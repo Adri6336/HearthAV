@@ -211,3 +211,146 @@ def validate():
         info[partition] = dict(files=len(cases), seed=PARTS[partition][0], crc32=checksum(cases),
                                version_bytes=[sum(len(v[i]) for v in cases.values()) for i in (0, 1)])
     return info
+
+
+class Reader:
+    """Count the signature adapter call and verify its descriptor, without a worker."""
+    def __init__(self, expected):
+        self.expected = expected
+        self.calls = 0
+
+    def scan(self, fd):
+        self.calls += 1
+        require(os.pread(fd, len(self.expected)+1, 0) == self.expected, "Unexpected descriptor bytes")
+
+
+def check_file(scanner, path, payload):
+    before = scanner.stamp(path.stat())
+    reader = Reader(payload)
+    wall = time.perf_counter_ns()
+    cpu = time.process_time_ns()
+    findings, fingerprint, after = scanner.inspect_file(path, reader)
+    cpu = time.process_time_ns() - cpu
+    wall = time.perf_counter_ns() - wall
+    require(reader.calls == 1 and before == after == scanner.stamp(path.stat()), "Incomplete file check")
+    return tuple(findings), fingerprint, cpu, wall
+
+
+def stored(log):
+    require(log.integrity().get("valid") is True, "History check failed")
+    count = log.db.execute("SELECT count(*) FROM events").fetchone()[0]
+    require(len(log.recent(250)) == min(250, count), "Activity count mismatch")
+    return count
+
+
+def measure(scanner, classify, log, files, revision):
+    before = stored(log)
+    cpu = Counter()
+    projects = set()
+    verdicts = {}
+    levels = Counter({level: 0 for level in ("review", "match", "limit", "error", "gap")})
+    callbacks = Counter()
+    reasons = Counter()
+    wall = 0
+    for key, path, pair in files:
+        title, group, _ = key
+        findings, fingerprint, elapsed, duration = check_file(scanner, path, pair[revision])
+        cpu[group] += elapsed
+        wall += duration
+        verdicts[key] = findings
+        if findings:
+            projects.add(title)
+        levels.update({level for level, _ in findings})
+        levels["gap"] += scanner.incomplete(findings)
+        for level, reason in findings:
+            callbacks[level] += 1
+            reasons[f"{group}/{classify(level, reason)[1]}"] += 1
+            require(log.emit(level, path, reason, fingerprint) is not False, "Unexpected approval")
+    after = stored(log)
+    return verdicts, dict(checked=len(verdicts), affected_projects=len(projects),
+                          affected_files=sum(bool(v) for v in verdicts.values()), file_counts=dict(levels),
+                          review_requests=callbacks["review"], all_requests=sum(callbacks.values()),
+                          requests_by_family_rule=dict(reasons), new_rows=after-before, stored_rows=after,
+                          cpu_ms=round(sum(cpu.values())/1e6, 3), wall_ms=round(wall/1e6, 3),
+                          family_cpu_ms={k: round(v/1e6, 3) for k, v in sorted(cpu.items())})
+
+
+def history_control(log, home):
+    """A separate accounting control after scoring. The content IDs are fixed placeholders."""
+    increments = []
+    before = stored(log)
+    for marker in ("1", "1", "2"):
+        log.emit("review", home/"Example note.txt", "Synthetic proofreading example.", marker*64)
+        after = stored(log)
+        increments.append(after-before)
+        before = after
+    require(increments == [1, 0, 1], "Review accounting control failed")
+    return increments
+
+
+def run(home, source, partition):
+    sys.path.insert(0, str(source))
+    import scanner
+    import events
+    from alert_rules import classify
+
+    require(scanner.HOME == home and events.STATE.is_relative_to(home), "Expected temporary state")
+    scanner._load_probe()
+    cases = corpus(partition)
+    rng = random.Random(f"hearth-writing-v1/{PARTS[partition][0]}/order")
+    files = []
+    for key, pair in cases.items():
+        title, group, name = key
+        path = home/"notes"/title/group/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as output:
+            output.write(pair[0])
+        files.append((key, path, pair))
+    rng.shuffle(files)
+    result = {"signature_calls": 0, "projects": len(PARTS[partition][1])}
+    with closing(events.Log(desktop=False)) as log:
+        require(stored(log) == 0, "Nonempty history")
+        first, result["initial"] = measure(scanner, classify, log, files, 0)
+        repeated, result["repeat"] = measure(scanner, classify, log, reversed(files), 0)
+        result["unchanged_disagreements"] = sum(first[k] != repeated[k] for k in first)
+        for key, path, pair in files:
+            path.write_bytes(pair[1])
+        edited, result["edited"] = measure(scanner, classify, log, files, 1)
+        result["edited_disagreements"] = sum(first[k] != edited[k] for k in first)
+        require(len(first) == len(repeated) == len(edited) == len(cases), "Incomplete pass")
+        sample = [row for row in files if row[0][0] == PARTS[partition][1][0][0]]
+        tracemalloc.start()
+        try:
+            for key, path, pair in sample:
+                require(check_file(scanner, path, pair[1])[0] == edited[key], "Memory sample verdict changed")
+            result["warm_peak_python_bytes"] = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        result["memory_sample_files"] = len(sample)
+        result["control_new_rows"] = history_control(log, home)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--partition", required=True, choices=tuple(PARTS))
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2]/"HearthAV")
+    parser.add_argument("--validate-only", action="store_true")
+    args = parser.parse_args()
+    if os.getuid() == 0 or os.getuid() != os.geteuid():
+        parser.error("Use an ordinary unprivileged account.")
+    os.umask(0o077)
+    result = dict(partition=args.partition, label="benign", python=sys.version.split()[0],
+                  **validate()[args.partition])
+    if not args.validate_only:
+        source = args.source.resolve(strict=True)
+        require((source/"scanner.py").is_file() and source != Path("/usr/lib/hearthav"),
+                "Choose trusted local application sources")
+        with tempfile.TemporaryDirectory(prefix="hearth-writing-") as root:
+            os.environ.update(HOME=root, XDG_CONFIG_HOME=root, XDG_CACHE_HOME=root, XDG_STATE_HOME=root)
+            result.update(run(Path(root).resolve(), source, args.partition))
+    print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

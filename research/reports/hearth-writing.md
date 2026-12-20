@@ -66,3 +66,36 @@ before opening the reserved scoring results. Keep all results. No
 production changes, model fitting or rule-specific selection are part
 of this work. Report unknowns and actual denominators. No operational
 false alarm rate follows from an artificial workload mix.
+
+## Generator and measurement freeze
+
+The generator at `938c9d4` produced 480 distinct byte strings, counting
+two revisions of each file. Discovery had 51,719 bytes per revision.
+Holdout had 76,187 bytes per revision. The paired-corpus CRC32 values
+were `6282d12b` and `e0febcdb` respectively. The generator compares
+raw bytes directly for uniqueness. It checks the generated Python
+with the AST parser, parses JSON and XML including Qt TS, and verifies
+the CSV record count. No generated code is run. Other formats are
+plain authored examples without external validation.
+
+A file's project stream uses
+`random.Random("hearth-writing-v1/{seed}/{slug}")`, where the slug is
+the lowercase title with spaces replaced by hyphens. The initial date is
+a deterministic weekday in the first full week of January 2026. The edit
+moves the schedule forward one day and updates the release identifier.
+An independent stream with `order` in place of the slug shuffles the
+initial order. The reverse pass uses the same bytes and file identities.
+
+Use `scanner.inspect_file` with an inert descriptor reader, a fresh
+`events.Log(desktop=False)` and the production rule classifier. Before
+scoring, add one separate accounting control to the protocol. After all
+three measured passes, issue a fabricated ordinary proofreading review
+with a placeholder content ID, repeat it, then supply a second ID.
+Expect new row counts of 1, 0 and 1. These are checks of the counter and
+history reader alone. They never enter the corpus or review totals.
+
+The memory sample uses the first listed project after the edit. It
+checks all 24 verdicts against the timed pass. The timer includes the
+adapter's byte comparison. File creation, post-call metadata checks
+and Activity operations remain outside. Freeze this reader before
+running either discovery or holdout through the policy.
