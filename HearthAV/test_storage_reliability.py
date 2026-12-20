@@ -119,3 +119,77 @@ class History(Storage):
         self.assert_closed()
         self.assert_verified()
         self.assert_unchanged()
+
+
+class ManualScan(Storage):
+    def setUp(self):
+        super().setUp()
+        enter = self.stack.enter_context
+        self.program = str(Path(__file__).with_name("hearthav"))
+        enter(patch.object(sys, "path", sys.path.copy()))
+        enter(patch.object(scanner, "HERE", self.home))
+        self.scan = runpy.run_path(self.program)["scan"]
+        self.engine = enter(patch.object(scanner, "Engine"))
+        self.engine.return_value.__enter__.return_value.info = {"db_time": time.time()}
+        self.review = "Document name with a second, executable extension"
+        self.inspect = enter(patch.object(scanner, "inspect_file", return_value=(
+            [("match", "Synthetic warning"), ("review", self.review)], self.sha, None)))
+        self.out = enter(redirect_stdout(io.StringIO()))
+        self.err = enter(redirect_stderr(io.StringIO()))
+
+    def cli(self, *paths):
+        previous = os.umask(0o077)
+        try:
+            with patch.object(sys, "argv", [self.program, "scan", *map(str, paths)]), \
+                    self.assertRaises(SystemExit) as caught:
+                runpy.run_path(self.program, run_name="__main__")
+            return caught.exception.code
+        finally:
+            os.umask(previous)
+
+    def retry(self):
+        self.assert_closed()
+        self.assert_unchanged()
+        self.assertEqual(self.cli(self.path), 1)
+        self.assertIn("Checked 1 file · 1 signature hits", self.out.getvalue())
+        self.assert_closed()
+        self.assert_verified()
+        self.assert_unchanged()
+
+    def test_history_cannot_open_or_record_start(self):
+        for action in ("history_baseline", "scan_started"):
+            with self.subTest(action=action), self.fail_records(action):
+                self.assertEqual(self.cli(self.path), 2)
+                self.assertIn("incomplete", self.err.getvalue().lower())
+                self.assertNotIn(str(self.path), self.err.getvalue())
+                self.assert_closed()
+                self.engine.assert_not_called()
+                self.err.seek(0)
+                self.err.truncate()
+        self.retry()
+
+    def test_completion_failed_after_observations(self):
+        with self.fail_records("scan_completed"):
+            self.assertEqual(self.cli(self.path), 2)
+        self.assertIn("Synthetic warning", self.out.getvalue())
+        self.assertNotIn("Checked 1 file", self.out.getvalue())
+        self.assertIn("incomplete", self.err.getvalue().lower())
+        with closing(events.Log()) as log:
+            self.assertEqual(len(log.recent()), 2)
+            self.assertIsNone(log.db.execute("SELECT 1 FROM activity WHERE action='scan_completed'").fetchone())
+        self.retry()
+
+    def test_secondary_write_failure_preserves_engine_failure_and_keyboard_interrupt(self):
+        for err, code in ((RuntimeError("worker interrupted"), 2), (KeyboardInterrupt(), 130)):
+            with self.subTest(err=err), self.fail_records("scan_interrupted"):
+                self.inspect.side_effect = err
+                self.assertEqual(self.cli(self.path), code)
+                self.assertIn("history", self.err.getvalue().lower())
+                if code == 2:
+                    self.assertIn("worker interrupted", self.err.getvalue())
+                self.assertNotIn(str(self.path), self.err.getvalue())
+                self.assert_closed()
+                self.err.seek(0)
+                self.err.truncate()
+        self.inspect.side_effect = None
+        self.retry()

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 import argparse
 from collections import Counter
+from contextlib import closing, suppress
 import io
 import os
 from pathlib import Path
@@ -184,25 +185,40 @@ def show_status():
     return 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
 
 
+class ScanHistoryError(RuntimeError):
+    """Only a history failure, distinct from a file read or worker failure."""
+
+
+def _history(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except (OSError, sqlite3.Error) as exc:
+        raise ScanHistoryError("Manual scan incomplete. Could not save local history. "
+                               "Check available storage and permissions, then rescan.") from exc
+
+
 def scan(paths):
     import ledger
-    log = events.Log()
     counts = Counter()
     scope = ledger.digest([str(Path(p).expanduser().absolute()) for p in paths or s.desktop_dirs()])
-    log.record("scan_started", "manual", scope=scope)
-    try:
-        code = scan_paths(paths, log, counts)
-    except BaseException:
-        log.record("scan_interrupted", "manual", scope=scope, **counts)
-        raise
-    else:
-        log.record("scan_completed", "manual", scope=scope, exit_code=code, **counts)
-        return code
-    finally:
-        log.close()
+    with closing(_history(events.Log)) as log:
+        _history(log.record, "scan_started", "manual", scope=scope)
+        try:
+            code = scan_paths(paths, log, counts, summary=False)
+            _history(log.record, "scan_completed", "manual", scope=scope, exit_code=code, **counts)
+        except BaseException:
+            try:
+                log.record("scan_interrupted", "manual", scope=scope, **counts)
+            except (OSError, sqlite3.Error, ValueError, RuntimeError):
+                # Preserve the original error or cancellation even if storage is full.
+                with suppress(OSError):
+                    print("Could not save the scan interruption in local history.", file=sys.stderr)
+            raise
+    _scan_summary(counts)
+    return code
 
 
-def scan_paths(paths, log, counts):
+def scan_paths(paths, log, counts, *, summary=True):
 
     def notice(path, reason, level="error", sha=""):
         if log.emit(level, path, reason, sha) is False:
@@ -234,13 +250,19 @@ def scan_paths(paths, log, counts):
                     notice(path, str(exc))
                 if counts["checked"] % 500 == 0:
                     print(f"Checked {counts['checked']:,} files…", flush=True)
+    if summary:
+        _scan_summary(counts)
+    if not counts["checked"] or counts["limit"] or counts["error"]:
+        return 2
+    return int(bool(counts["match"] or counts["review"]))
+
+
+def _scan_summary(counts):
     unit = "file" if counts["checked"] == 1 else "files"
     print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
           f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors")
     if not counts["checked"]:
         print("No regular files inspected.")
-        return 2
-    return 2 if counts["limit"] or counts["error"] else int(bool(counts["match"] or counts["review"]))
 
 
 def main():
