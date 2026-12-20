@@ -47,3 +47,16 @@ finding controls also passed.
 No real device was involved in O8. This tests the cleanup strategy with
 a populated temporary folder. It does not demonstrate that an actual
 read-only filesystem allowed a deletion.
+
+The five O4–O5 regressions originally failed, including an expired
+worker and an unavailable selector. On retest both ready orders returned
+one match and one named gap, and every retained descriptor was closed.
+The shortage fixture reused the still-idle worker for its second file.
+An unavailable selector returned two gaps after one attempt. All 37
+selected checks passed.
+
+Repeating O8 across the other modes revealed that startup and standalone
+recovery preserved the marker but replaced the simulated release error with
+a generic nonempty-directory error. Keep the original release failure in
+all three modes. An unexpected nonempty folder after an otherwise
+successful release must still prevent a successful report.
