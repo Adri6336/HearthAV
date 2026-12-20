@@ -100,3 +100,12 @@ live-only completion. The CLI label “Last queue completion” and
 [Activity guide](../../HearthAV/AUDIT.md) omit that distinction.
 Keep the existing checkpoint schedule and clarify the wording in
 integration. There is no basis for a per-arrival database write.
+
+An independent mixed pass over five scheduled documents confirmed A4a
+in a live status snapshot before stop. A returned clean note and one
+partial note, two failed opens (`PermissionError` and `ValueError`)
+and a disappeared note yielded four checked, three unknown, two errors
+and one vanished. The expected two checked and two unchecked failed
+before the fix. The ordered stop case also failed when it expected a
+separate interruption count. No changes to severity, alert evidence,
+readiness criteria, file selection or worker replacement are indicated.
