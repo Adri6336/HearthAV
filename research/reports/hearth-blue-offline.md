@@ -132,3 +132,51 @@ A missing, invalid or unrelated prior report must still yield a skipped
 attempt. An interrupted read must leave both records available for retry.
 Use only the system receipt to control cleanup. Never copy a user's
 existing file into the system receipt.
+
+Before O14 was fixed, two simulated read interruptions and four receipt
+retries failed their assertions. Afterward a missing or invalid transient
+return kept the same positive result in both complete and partial scans.
+An interrupted private read deferred collection. The same request had to
+match the correct startup or Rescue origin. Unrelated histories still
+yielded a skipped attempt. No fields from the private report entered the
+system receipt.
+
+## Verification and limits
+
+At `2a17760`, Python 3.10.12 passed all 66 selected tests. The 39 new
+cases also passed 20 shuffled orders in a single interpreter using seeds
+0 through 19. The descriptor count in `/proc/self/fd` was four before
+and after each round of garbage collection, including the descriptor
+used to list that directory. Those 780 executions test repeatability
+and cleanup. They are not 780 independent threat samples.
+
+Reproduce the selected checks from the checkout with an unprivileged
+account that can use a local Unix socket pair.
+
+```sh
+cd HearthAV
+HOME="$(mktemp -d)" python3 -B -W error::ResourceWarning -m unittest \
+  test_offline_safety \
+  test_alloy.Reports \
+  test_alloy.Startup.test_import_on_next_boot_only_and_cleanup_after_save \
+  test_offline_parallel.Workers \
+  test_offline_parallel.Reference \
+  test_recovery.OfflineVolume.test_pinned_regular_files_only_and_metadata \
+  test_recovery.OfflineVolume.test_protected_digest_for_an_unremarkable_file \
+  test_recovery.OfflineVolume.test_cleanup_stops_worker_before_unmount \
+  test_recovery.OfflineVolume.test_invalid_reports_and_bounds \
+  test_recovery.OfflineVolume.test_worker_protocol_and_static_detection \
+  test_recovery.OfflineVolume.test_priority_queues_resist_archive_and_gap_floods \
+  test_recovery.OfflineVolume.test_oversize_file_not_double_counted_in_gaps \
+  test_recovery.OfflineVolume.test_rfc8259_safe_path_sanitization \
+  test_rescue.Entry.test_failed_or_stopped_is_not_complete \
+  test_rescue.Entry.test_never_dispatch_unknown_drive_or_invalid_lv
+```
+
+The fixtures substitute clocks, mounts, launchers, workers, GTK and the
+Rescue return operation. No hardware or boot settings changed. The
+controls do not establish real device compatibility, power-loss durability,
+directory integrity between successive observations or detection rates
+against new threats. Commands involving actual boots, mounts, encryption
+or installed services were outside this run. Image and distribution
+testing are tracked separately.
