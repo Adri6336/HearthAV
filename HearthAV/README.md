@@ -27,7 +27,7 @@ These results cover particular x86-64 test images. The scanner needs Landlock AB
 
 On SteamOS the app can read and change files in your home folder so it can scan, quarantine and restore them. It runs without network access. A separate updater can go online and has access to the downloaded threat list. It checks on launch when the daily file is at least a day old. Reopen HearthAV while online to retry an update. Only scan files inside your home folder.
 
-For Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
+For Alpine, Arch and openSUSE Tumbleweed, see [portable builds](PORTABLE.md). A passing test in a virtual machine does not guarantee the same desktop, hardware or package availability on your computer.
 
 ## Choose what to check
 
