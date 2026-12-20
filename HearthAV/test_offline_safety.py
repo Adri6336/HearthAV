@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Routine offline errors using disposable files and simulated device operations only."""
 from contextlib import contextmanager, ExitStack, nullcontext
+import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import offline_report as reports
 from offline_boot import premount
@@ -304,3 +305,56 @@ class WorkerReplies(unittest.TestCase):
         for fd in pinned:
             with self.assertRaises(OSError):
                 os.fstat(fd)
+
+
+class SignatureWorker(unittest.TestCase):
+    def fake_worker(self, error=None, *, fail_write=False):
+        with ExitStack() as stack:
+            file = stack.enter_context(tempfile.TemporaryFile())
+            file.write(b"inert")
+            file.flush()
+            channel = MagicMock()
+            engine = MagicMock(info=INFO)
+            engine.scan.return_value = None
+            engine.scan.side_effect = error
+            if fail_write:
+                channel.sendall.side_effect = [None, BrokenPipeError("delivery failed")]
+            for obj, key, value in ((os, "getresuid", (65534,) * 3),
+                                    (os, "getresgid", (65534,) * 3),
+                                    (os, "getgroups", []),
+                                    (recovery.resource, "setrlimit", None),
+                                    (recovery.ctypes, "CDLL", Mock(prctl=lambda *_: 0)),
+                                    (scanner, "inspect_static", [("review", "Earlier observation")])):
+                stack.enter_context(patch.object(obj, key, return_value=value))
+            stack.enter_context(patch.object(recovery.socket, "socket", return_value=nullcontext(channel)))
+            stack.enter_context(patch.object(scanner, "Engine", return_value=nullcontext(engine)))
+            receive = stack.enter_context(patch.object(recovery.socket, "recv_fds", side_effect=[
+                (b"root/item", [os.dup(file.fileno())], 0, None), (b"", [], 0, None)]))
+            with patch.object(sys, "path", sys.path.copy()):
+                if fail_write:
+                    with self.assertRaises(BrokenPipeError):
+                        recovery.worker()
+                    self.assertEqual(channel.sendall.call_count, 2)
+                    return
+                status = recovery.worker()
+            self.assertEqual(channel.sendall.call_count, 2)
+            self.assertEqual(receive.call_count, 1 if error else 2)
+            return status, recovery.result(json.loads(channel.sendall.call_args.args[0]))
+
+    def test_failure_delivers_known_evidence_before_retirement(self):
+        for error in (OSError("read"), RuntimeError("stopped")):
+            with self.subTest(error=error):
+                status, (digest, findings) = self.fake_worker(error)
+                self.assertEqual(status, 2)
+                self.assertTrue(digest)
+                self.assertEqual(findings[0], ["review", "Earlier observation"])
+                self.assertEqual(findings[1][0], "error")
+                self.assertIn("incomplete", findings[1][1])
+
+    def test_ordinary_reply_still_accepts_the_next_request(self):
+        status, (_, findings) = self.fake_worker()
+        self.assertEqual(status, 0)
+        self.assertEqual(findings, [["review", "Earlier observation"]])
+
+    def test_broken_transport_does_not_send_a_second_verdict(self):
+        self.fake_worker(fail_write=True)

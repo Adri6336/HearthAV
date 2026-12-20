@@ -424,6 +424,7 @@ def worker():
                 return 0
             require(len(fds) == 1 and name and not flags, "Malformed scan request")
             fd = fds[0]
+            retire = False
             try:
                 os.set_inheritable(fd, False)
                 st = os.fstat(fd)
@@ -434,7 +435,13 @@ def worker():
                 except OSError:
                     findings = [("error", "Static inspection read failed")]
                 if 0 < st.st_size <= MAX_FILE:
-                    scanner.append_offline_signature(findings, engine.scan(fd))
+                    try:
+                        scanner.append_offline_signature(findings, engine.scan(fd))
+                    except (OSError, RuntimeError):
+                        # A late reply cannot be associated with a later file.
+                        # Deliver earlier static evidence before retiring.
+                        findings.append(("error", "Signature worker interrupted. Scan incomplete."))
+                        retire = True
                 digest = ""
                 if st.st_size <= MAX_FILE and (
                         PROTECTED.fullmatch(key) or any(k in ("match", "review") for k, _ in findings)):
@@ -442,11 +449,14 @@ def worker():
                         digest = scanner.digest(fd, st.st_size)
                     except OSError:
                         findings.append(("error", "File digest read failed"))
-                channel.sendall(encode([digest, findings]))
             except OSError:
-                channel.sendall(encode(["", [["error", "File read failed"]]]))
+                digest, findings = "", [("error", "File read failed")]
             finally:
                 os.close(fd)
+            # A transport failure is not a second verdict for this file.
+            channel.sendall(encode([digest, findings]))
+            if retire:
+                return 2
 
 
 def packet(channel):
