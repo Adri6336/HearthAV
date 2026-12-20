@@ -180,3 +180,15 @@ directory integrity between successive observations or detection rates
 against new threats. Commands involving actual boots, mounts, encryption
 or installed services were outside this run. Image and distribution
 testing are tracked separately.
+
+## 5. Standalone interruption follow-up at 7b547e1
+
+### O15. Retain valid earlier work after a fatal stop
+
+**High.** The standalone `recovery.session` builds its report only after traversal, worker teardown, volume release and the final cancellation check all succeed. The CLI currently treats any later error as grounds to discard all output. The worker already checks packet shape and bounds before handing its reply to `Walk.complete`, which rechecks the pinned file before accepting it. Test whether a subsequent ordinary worker interruption, invalid reply, cancellation, budget stop or failed cleanup can lose an earlier accepted match, review, count or protected record.
+
+Acceptance requires a fatal exit even with earlier positives, an unambiguous failed or cancelled status, an incomplete flag and a coverage note, a bounded summary of accepted evidence, and a digest of the exact emitted JSON after teardown. Never present a stopped scan as complete, trust a rejected or unfinished reply, disclose arbitrary exception text in the report, or promote device-selection data to a coverage claim. A startup failure or no accepted file should still have no success report. Preserve the successful CLI schema, indicator and coverage exit codes, original exception for direct callers, worker teardown ordering, reference limits and the distinction from startup and Rescue records. Use inert temporary files, mocked device and worker interfaces and memory streams only. No actual mount, elevated launch, host device, installed service or user report is involved.
+
+### O16. Output delivery under interruption
+
+**High.** The CLI issues one unchecked binary write, flushes it and reports the SHA-256 of the intended byte string. Simulate short writes, zero progress and failed flushes, including after a partial scan. Announce the existing independent digest only when every byte is delivered and flushed. Retry successful short writes without quadratic copies or a stalled loop. Never append a second JSON document or retry from the first byte after failure. Preserve existing redirection and the operator's responsibility to save to a new private destination. A standalone digest checks consistency. It cannot authenticate a recovery system.
