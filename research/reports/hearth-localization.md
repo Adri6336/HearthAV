@@ -15,3 +15,9 @@ Baseline `87da0e3`. All paths below refer to fresh private temporary homes. Ordi
 With a normal `~/.config/user-dirs.dirs`, the first file queue held one harmless file in each of `Téléchargements`, `Bureau` and `~/.local/bin`. The bulk-change list contained `Mes documents` and `Images`. Changing the three user preferences made a freshly constructed monitor select the new roots, and restoring the original settings cleared the old monitor’s mismatch. The live monitor kept its startup targets throughout.
 
 The ordinary folder reader accepted a syntactically valid group-writable fixture and took the last of duplicate assignments. The strict Documents and Downloads readers refused both. An invalid UTF-8 file produced the existing read-only fallback and strict refusal. A mapping to the whole home omitted the corresponding desktop roots. A setting in an alternate `XDG_CONFIG_HOME` alone left the fixed configuration path and defaults unchanged. These are different scopes. None of these observations justifies granting action authority, adopting a new enrollment or changing the fallback.
+
+### L4 · Recovery control before encoding changes
+
+At `4d9aa5c`, a synthetic byte-exact Inspector autostart entry in a UTF-8 home could not be read back in ASCII mode. The cleanup helper raised `UnicodeDecodeError`, and the creation helper left an empty file after an encoding error. With print output already escaped, the mocked KDialog and Zenity argument and progress streams still rejected the localized label or a progress ellipsis under the same encoding. All four dialog cases and both entry operations passed in UTF-8 mode.
+
+Require UTF-8 desktop entries that match the previous bytes exactly, no implicit normalization of edited entries, graceful refusal for an unrepresentable home and recovery across terminal encodings. Verify the wizard fallback’s argument and stream serialization without starting a dialog, inspector, clipboard or desktop service.
