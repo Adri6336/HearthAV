@@ -3,7 +3,7 @@
 //! same socket, endpoint, transaction and question can inform a later hint.
 //! Persistent state uses keyed hashes of names and never stores their text.
 use super::{Actor, Flow, Reader, Role, Signal, Slots, Stats, WallSample, SECOND};
-use crate::{identity::Task, recent, scope::canonical};
+use crate::{identity::Subject, recent, scope::canonical};
 use std::{
     hash::{BuildHasher, RandomState},
     net::IpAddr,
@@ -23,9 +23,9 @@ type Digest = u64;
 pub(super) struct Cache {
     key: RandomState,
     pending: Slots<(Flow, u16), Query, 2048>,
-    answers: Slots<(Task, Digest, bool), Binding, 4096>,
-    domains: Slots<(Task, Digest), Activity, 1024>,
-    nxdomain: Slots<Task, Activity, 512>,
+    answers: Slots<(Subject, Digest, bool), Binding, 4096>,
+    domains: Slots<(Subject, Digest), Activity, 1024>,
+    nxdomain: Slots<Subject, Activity, 512>,
 }
 
 struct Query {
@@ -91,7 +91,7 @@ impl Activity {
 impl Cache {
     pub fn mismatch(&self, actor: Actor, sample: &WallSample, name: &str) -> bool {
         let key = (
-            actor.task,
+            Subject::for_sample(actor, sample),
             self.key.hash_one(name.as_bytes()),
             sample.remote.is_ipv4(),
         );
@@ -123,6 +123,7 @@ impl Cache {
             return None;
         };
         stats.dns = stats.dns.saturating_add(1);
+        let subject = Subject::for_sample(actor, s);
         let transaction = (Flow::from(s), msg.id);
         let name = self.key.hash_one(msg.question.as_slice());
         let trusted = matches!(actor.effective_role(), Role::Dns | Role::Vpn | Role::Cloud);
@@ -141,7 +142,7 @@ impl Cache {
                     || (sub.len() >= 24 && matches!(msg.kind, 10 | 16))
                     || (sub.len() >= 40 && sub.iter().filter(|&&v| v == b'.').count() >= 3);
                 let group = self.domains.entry(
-                    (actor.task, query.apex),
+                    (subject, query.apex),
                     &mut stats.state_evictions,
                     Activity::default,
                 )?;
@@ -172,7 +173,7 @@ impl Cache {
         if msg.rcode == 3 && !trusted {
             let entry =
                 self.nxdomain
-                    .entry(actor.task, &mut stats.state_evictions, Activity::default)?;
+                    .entry(subject, &mut stats.state_evictions, Activity::default)?;
             return entry
                 .add(s.ts, query.apex, query.suspicious)
                 .then_some(Signal::new("wall.dns_name_burst", 29));
@@ -185,7 +186,10 @@ impl Cache {
             if !matches!((msg.kind, v4), (1, true) | (28, false) | (64 | 65, _)) {
                 continue;
             }
-            let key = (actor.task, name, v4);
+            let key = (subject, name, v4);
+            if self.answers.get(&key).is_some_and(|old| old.ts > query.ts) {
+                continue;
+            }
             let mut result = Binding {
                 ts: query.ts,
                 received: s.ts,

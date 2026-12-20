@@ -2,9 +2,10 @@
 //! Fixed, non-learning policy. Scores order reviews. Neither a high score nor
 //! peer-controlled content is permission to act on a socket.
 use crate::{
+    history::Related,
     identity::Actor,
     scope::{admin, control, Role, Scope},
-    Decision, Level, Mode,
+    Decision, Hints, Level, Mode,
 };
 use hearth_abi::{WallSample, AGENT, DOWNLOAD, MEMFD, QUARANTINED};
 
@@ -22,7 +23,7 @@ pub(super) struct Evidence {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Signal {
     label: &'static str,
-    weight: u8,
+    pub weight: u8,
 }
 
 impl Signal {
@@ -49,6 +50,41 @@ const OFFLINE: Signal = Signal::new("wall.offline_egress", 35);
 const UNEXPECTED: Signal = Signal::new("wall.unexpected_service", 19);
 const TUNNEL: Signal = Signal::new("wall.encapsulation", 24);
 const ISOLATED: Signal = Signal::new("wall.isolated_egress", 60);
+
+// Fisher's integral-degree combination, used as a *ranking function*.
+// Inputs are fixed local evidence weights in decibels, not calibrated
+// probabilities. Evaluate in log space. At most one weight per class and
+// one earlier observation from a different class can enter this score.
+fn rank(signals: impl Iterator<Item = Signal>) -> (u8, usize) {
+    let (sum, n) = signals.fold((0.0, 0usize), |(sum, n), s| {
+        (sum + f64::from(s.weight), n + 1)
+    });
+    if n < 2 {
+        return (sum.min(100.0) as u8, n);
+    }
+    let x = sum * std::f64::consts::LN_10 / 10.0;
+    let (mut term, mut series) = (1.0, 1.0);
+    for k in 1..n {
+        term *= x / k as f64;
+        series += term;
+    }
+    (
+        (sum - 10.0 * series.log10()).round().clamp(0.0, 100.0) as u8,
+        n,
+    )
+}
+
+fn propose(score: u8, count: usize, supervised: bool) -> Level {
+    if supervised && count >= 3 && score >= 80 {
+        Level::Freeze
+    } else if count >= 2 && score >= 60 {
+        Level::Sever
+    } else if score >= 45 {
+        Level::Throttle
+    } else {
+        Level::Observe
+    }
+}
 
 impl Evidence {
     pub fn new(a: Actor, scope: Scope, port: u16, proto: u8) -> Self {
@@ -103,12 +139,30 @@ impl Evidence {
         result
     }
 
+    /// Only direct, current observations can enrich the desktop graph.
+    /// Exclude aggregate lineage behavior and historical correlations.
+    pub fn hints(self) -> Hints {
+        Hints {
+            tls_mismatch: matches!(
+                self.protocol.map(|s| s.label),
+                Some("wall.tls_on_ssh" | "wall.tls_stack_mismatch" | "wall.dns_name_mismatch")
+            ),
+            network_burst: matches!(
+                self.behavior.map(|s| s.label),
+                Some(
+                    "wall.asymmetric_egress" | "wall.sustained_egress" | "wall.interactive_cadence"
+                )
+            ) || self.protocol.is_some_and(|s| s.label == "wall.dns_tunnel"),
+        }
+    }
+
     pub fn decide(
         self,
         mode: Mode,
         actor: Actor,
         ts: u64,
         packet: Option<&WallSample>,
+        related: Option<Related>,
     ) -> Option<Decision> {
         // Ordinary credential, persistence and process activity is common. It
         // must not produce a network alert without independent context.
@@ -128,29 +182,20 @@ impl Evidence {
             self.sensitive,
         ];
         let strongest = signals.iter().flatten().max_by_key(|s| s.weight)?;
-        let count = signals.iter().flatten().count();
-        let score = signals
-            .iter()
-            .flatten()
-            .fold(0u8, |sum, s| sum.saturating_add(s.weight))
-            .min(100);
-        let target = packet
-            .filter(|s| !s.ingress && s.cookie != 0 && s.cgroup != 0)
-            .map(|s| s.target());
-        // L4 is only a recommendation for an already supervised job. The
-        // daemon independently checks that the exact zone is still isolated.
-        let supervised = actor.zone != 0 && actor.flags & AGENT != 0;
-        let proposed = if supervised && !actor.role.protected() && count >= 3 && score >= 95 {
-            Level::Freeze
-        } else if count >= 2 && score >= 70 {
-            Level::Sever
-        } else if score >= 45 {
-            Level::Throttle
-        } else {
-            Level::Observe
-        };
-        let ceiling = self.enforcement_ceiling(mode, actor, packet);
-        let level = proposed.min(ceiling);
+        let mut factors: Vec<_> = signals.iter().flatten().map(|s| s.label).collect();
+        let (mut score, count) = rank(signals.iter().flatten().copied());
+        let supervised = actor.zone != 0 && actor.flags & AGENT != 0 && !actor.role.protected();
+        // Check the current facts and the trusted actuator scope first.
+        // Historical correlation can prioritize a review, never a response.
+        let mut proposed = propose(score, count, supervised);
+        let level = proposed.min(self.enforcement_ceiling(mode, actor, packet));
+        if let Some(prior) = related {
+            let (combined, n) = rank(signals.iter().flatten().copied().chain([prior.signal]));
+            score = score.max(combined);
+            proposed = proposed.max(propose(score, n, supervised));
+            factors.extend([prior.reason, prior.signal.label]);
+        }
+        let target = packet.map(|s| s.target());
         Some(Decision {
             uid: actor.task.uid,
             pid: actor.task.pid,
@@ -161,7 +206,7 @@ impl Evidence {
             zone_id: actor.zone,
             cookie: packet.map_or(0, |s| s.cookie),
             rule: strongest.label,
-            factors: signals.into_iter().flatten().map(|s| s.label).collect(),
+            factors,
             target: if level > Level::Observe { target } else { None },
             score,
             proposed,

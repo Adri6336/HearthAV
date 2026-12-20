@@ -373,3 +373,58 @@ fn malformed_peer_data_never_selects_a_response() {
         }
     }
 }
+
+#[test]
+fn tls_hints_are_one_shot_time_and_image_scoped_without_actions() {
+    use crate::Hints;
+    for case in 0..5 {
+        let mut wall = Engine::new(Mode::Strict);
+        let mut exec = event(Kind::Exec, Class::Other);
+        if case == 4 {
+            wall.exec_provenance(&exec, "/usr/bin/ssh");
+        }
+        wall.event(&exec);
+        let mut s = sample();
+        s.port = 22;
+        s.tcp_flags = 0x18;
+        send(&mut wall, &mut s, &hello("example.test"), 127);
+        let mut e = event(Kind::Sendmsg, Class::Tcp);
+        e.port = s.port;
+        e.ts = s.ts;
+        if case == 1 {
+            e.ts += 11 * SECOND;
+        } else if case == 2 {
+            exec.ts = e.ts;
+            wall.event(&exec); // same inode, new exec
+        } else if case == 3 {
+            wall.telemetry_lost();
+        }
+        for i in 0..7 {
+            let mut bad = e;
+            match i {
+                0 => bad.port += 1,
+                1 => bad.protocol = 17,
+                2 => bad.pid += 1,
+                3 => bad.start += 1,
+                4 => bad.cgroup += 1,
+                5 => bad.uid += 1,
+                _ => bad.zone_id += 1,
+            }
+            wall.event(&bad);
+            assert_eq!(wall.hints(&bad), Hints::default());
+        }
+        wall.event(&e);
+        assert_eq!(
+            wall.hints(&e),
+            Hints {
+                tls_mismatch: case == 0,
+                network_burst: false
+            }
+        );
+        assert_eq!(wall.hints(&e), Hints::default());
+        while let Some(d) = wall.pop() {
+            assert_eq!(d.level, Level::Observe);
+            assert!(d.target.is_none());
+        }
+    }
+}

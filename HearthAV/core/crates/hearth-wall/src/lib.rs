@@ -6,6 +6,7 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 mod behavior;
+mod history;
 mod identity;
 mod policy;
 mod protocol;
@@ -56,6 +57,14 @@ pub struct Decision {
     pub rule: &'static str,
     pub factors: Vec<&'static str>,
     pub score: u8,
+}
+
+/// Weak evidence for the next matching desktop send. The original sensor
+/// event has no socket cookie, so a hint cannot authorize any response.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hints {
+    pub tls_mismatch: bool,
+    pub network_burst: bool,
 }
 
 /// Counters for the analysis generation. Response counts reflect policy
@@ -116,6 +125,8 @@ struct Flow {
     dev: u32,
     ino: u64,
     generation: u32,
+    lineage: u64,
+    zone: u32,
 }
 
 impl From<&WallSample> for Flow {
@@ -129,6 +140,8 @@ impl From<&WallSample> for Flow {
             dev: s.dev,
             ino: s.ino,
             generation: s.generation,
+            lineage: s.lineage,
+            zone: s.zone_id,
         }
     }
 }
@@ -138,6 +151,7 @@ pub struct Engine {
     mode: Mode,
     loss: bool,
     behavior: behavior::Behavior,
+    history: history::History,
     identity: Identity,
     protocol: protocol::Inspector,
     queue: Queue,
@@ -207,7 +221,10 @@ impl Engine {
                 self.behavior
                     .connect(a, e.ts, ip, e.port, e.protocol, &mut self.stats);
         }
-        if let Some(d) = facts.decide(self.mode, a, e.ts, None) {
+        let prior = self
+            .history
+            .correlate(a, e.ts, None, facts, &mut self.stats);
+        if let Some(d) = facts.decide(self.mode, a, e.ts, None, prior) {
             self.stats.record(d.level);
             self.queue.push(d, &mut self.stats);
         }
@@ -227,10 +244,22 @@ impl Engine {
         let mut facts = Evidence::new(a, scope, s.port, s.protocol);
         facts.protocol = self.protocol.observe(a, s, &mut self.stats);
         facts.behavior = self.behavior.observe(a, s, &mut self.stats);
-        if let Some(d) = facts.decide(self.mode, a, s.ts, Some(s)) {
+        let prior = self
+            .history
+            .correlate(a, s.ts, Some(s), facts, &mut self.stats);
+        if let Some(d) = facts.decide(self.mode, a, s.ts, Some(s), prior) {
             self.stats.record(d.level);
             self.queue.push(d, &mut self.stats);
         }
+    }
+
+    /// Call immediately after event(). Consume at most once per ten seconds
+    /// for an exact task, exec, cgroup, zone, remote endpoint and transport.
+    pub fn hints(&mut self, e: &Event) -> Hints {
+        self.identity
+            .subject(e)
+            .and_then(|subject| self.history.take_hint(subject, e))
+            .unwrap_or_default()
     }
 
     pub fn pop(&mut self) -> Option<Decision> {
