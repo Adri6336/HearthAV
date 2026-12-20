@@ -358,3 +358,53 @@ class Quarantine(Storage):
             self.assertFalse(list(vault.VAULT.iterdir()))
             self.assert_proofs(0)
         self.round_trip()
+
+    def test_full_before_rename_and_successful_cancellation(self):
+        abort = Mock(side_effect=no_space())
+        with self.assertRaises(OSError) as caught:
+            vault.isolate(self.path, self.sha, before_move=abort)
+        abort.assert_called_once()
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assert_home()
+        self.assertFalse(list(vault.VAULT.iterdir()))
+        self.assert_proofs(0)
+        self.round_trip()
+
+    def test_failed_cancellation_retains_preparation_and_reports_the_move_error(self):
+        with self.fail_records("quarantine_cancelled"), self.assertRaises(OSError) as caught:
+            vault.isolate(self.path, self.sha, before_move=Mock(side_effect=no_space()))
+        self.assertEqual(caught.exception.errno, errno.ENOSPC)
+        self.assertIn("closed", str(caught.exception).lower())
+        self.assertNotIn(str(self.path), str(caught.exception))
+        self.assert_home()
+        [box] = vault.VAULT.iterdir()
+        self.assert_private_box(box)
+        self.assertFalse((box / "payload").exists())
+        self.assertEqual(list(vault.items()), [])
+        info, original, _ = vault._metadata(box, None)
+        self.assertEqual(original, self.path)
+        with closing(events.Log()) as log:
+            proof = vault.proof(log, ledger.digest(box.name))
+            self.assertEqual(proof, ledger.digest(["prepared", box.name, info, self.original.st_ino]))
+            self.assertIsNone(log.db.execute("SELECT 1 FROM activity WHERE action='quarantine_cancelled'").fetchone())
+        self.assert_proofs(1)
+        self.round_trip(remaining=1)
+
+    def test_cancellation_does_not_retire_metadata_changed_during_commit(self):
+        key = vault.secrets.token_hex(16)
+        record = vault.VAULT / key / "info.json"
+        add = ledger.add
+
+        def change(db, action, actor, **fields):
+            add(db, action, actor, **fields)
+            if action == "quarantine_cancelled":
+                record.write_bytes(b"altered")
+
+        with patch.object(vault.secrets, "token_hex", return_value=key), patch.object(ledger, "add", side_effect=change), \
+                self.assertRaisesRegex(ValueError, "cancel before move"):
+            vault.isolate(self.path, self.sha, before_move=Mock(side_effect=ValueError("cancel before move")))
+        self.assert_home()
+        self.assert_private_box(record.parent)
+        self.assertEqual(record.read_bytes(), b"altered")
+        self.assert_proofs(1)
+        self.round_trip(remaining=1)

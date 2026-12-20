@@ -194,8 +194,7 @@ def _partial_record(output, directory, info):
     return None
 
 
-def _discard_empty(root, key, node, record):
-    """Only retire our pinned record after verifying that no payload remains."""
+def _empty_record(root, key, node, record):
     if not os.path.samestat(os.fstat(node), os.stat(key, dir_fd=root, follow_symlinks=False)):
         return False
     try:
@@ -203,9 +202,28 @@ def _discard_empty(root, key, node, record):
         return False
     except FileNotFoundError:
         pass
+    return record is None or _same_record(node, record)
+
+
+def _cancel_preparation(log, actor, item, pending, root, key, node, record):
+    """Commit cancellation before discarding the only copy of a prepared record."""
+    log.require_current_history()
+    with transaction(log) as db:
+        if record is None or not _empty_record(root, key, node, record):
+            raise ValueError("Quarantine record changed during cancellation.")
+        removed = db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
+        if removed.rowcount != 1:
+            raise ValueError("Quarantine proof changed during cancellation.")
+        ledger.add(db, "quarantine_cancelled", actor, item=item)
+        if not _empty_record(root, key, node, record):
+            raise ValueError("Quarantine record changed during cancellation.")
+
+
+def _discard_empty(root, key, node, record):
+    """Only retire our pinned record after verifying that no payload remains."""
+    if not _empty_record(root, key, node, record):
+        return False
     if record is not None:
-        if not _same_record(node, record):
-            return False
         os.unlink("info.json", dir_fd=node)
     os.rmdir(key, dir_fd=root)
     _sync_dir(root)
@@ -328,15 +346,19 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
                                           "not be confirmed. Leave it closed and review the item.") from exc
                         raise RuntimeError("File moved to quarantine but verification or logging did not finish. "
                                            "Leave it closed and check both locations and permissions.") from exc
-                    # Keep a committed preparation and its metadata together
-                    # if the active journal cannot be verified for cancellation.
-                    if prepared and not log.history_current():
-                        raise
+                    # If cancellation fails, preserve both the preparation and
+                    # its metadata. Never replace the original failure with it.
+                    if prepared:
+                        try:
+                            _cancel_preparation(log, actor, item, pending, root, key, node, record)
+                        except Exception as failure:
+                            if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                                raise OSError(exc.errno, "Insufficient space. Quarantine stopped before the move. "
+                                              "Keep the file closed. Check storage and local history, "
+                                              "then rescan.") from failure
+                            raise exc from failure
                     with suppress(OSError):
-                        if _discard_empty(root, key, node, record) and prepared:
-                            with transaction(log) as db:
-                                db.execute("DELETE FROM vault_proofs WHERE item=? AND binding=?", (item, pending))
-                                ledger.add(db, "quarantine_cancelled", actor, item=item)
+                        _discard_empty(root, key, node, record)
                     raise
         finally:
             os.close(root)
