@@ -126,8 +126,15 @@ def memory_advice(snapshot):
     return observed + " Loading signatures may run out of memory. Close other apps or test with more RAM."
 
 
+def directory_observation(path):
+    try:
+        return Path(path).is_dir()
+    except OSError:
+        return None
+
+
 def runtime_snapshot():
-    return dict(proc_self_fd=Path("/proc/self/fd").is_dir(), seccomp_mode=seccomp_mode(),
+    return dict(proc_self_fd=directory_observation("/proc/self/fd"), seccomp_mode=seccomp_mode(),
                 memory=memory_snapshot())
 
 
@@ -164,7 +171,7 @@ def report():
         kernel=platform.release(),
         compiler=shutil.which("cc"),
         clamav_pkg_config=clamav_metadata(),
-        systemd=Path("/run/systemd/system").is_dir(),
+        systemd=directory_observation("/run/systemd/system"),
         gtk=False,
         svg_icon=False,
         signature_directory=None,
@@ -197,7 +204,7 @@ def report():
             info["svg_icon"] = True
         except GLib.Error:
             pass
-    except (ImportError, ValueError):
+    except (ImportError, ValueError, OSError, RuntimeError):
         pass
     return info
 
@@ -274,8 +281,11 @@ def main():
         build(args.build)
     else:
         info = report()
-        if (ROOT / "hearth-engine").is_file():
-            database_report(info)
+        try:
+            if (ROOT / "hearth-engine").is_file():
+                database_report(info)
+        except OSError:
+            info["worker"] = "Couldn’t inspect the local worker. Check file and directory permissions."
         print(json.dumps(info, indent=2))
 
 

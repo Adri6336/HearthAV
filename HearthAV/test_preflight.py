@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Read-only installer and portable observations with synthetic machine snapshots."""
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
-import io
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -282,6 +283,54 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(self.run.call_args.kwargs["timeout"], 5)
         self.which.return_value = None
         self.assertIn("C compiler", " ".join(portable.report()["guidance"]))
+
+    def test_inaccessible_optional_directories_and_worker_do_not_abort_the_report(self):
+        with patch.object(Path, "is_dir", side_effect=PermissionError()), \
+                patch.object(Path, "is_file", side_effect=PermissionError()), \
+                patch.object(sys, "argv", ["portable"]), redirect_stdout(io.StringIO()) as out:
+            portable.main()
+        report = json.loads(out.getvalue())
+        self.assertIsNone(report["proc_self_fd"])
+        self.assertIsNone(report["systemd"])
+        self.assertIn("permissions", report["worker"])
+        self.assertEqual(report["landlock_abi"], 4)
+
+        def directory(path):
+            if str(path) == "/proc/self/fd":
+                raise PermissionError
+            return True
+
+        with patch.object(Path, "is_dir", new=directory):
+            status, out, _, _ = self.guided()
+            self.assertEqual(status, 0)
+            self.assertIn("procfs", out)
+
+    def test_unreadable_alternate_helper_preserves_selected_route(self):
+        for denied, wizard in (("/usr/bin/pkexec", False), ("/usr/bin/sudo", True)):
+            def tool(path):
+                if str(path) == denied:
+                    raise PermissionError
+                return str(path) in self.tools
+
+            with self.subTest(denied=denied), patch.object(Path, "is_file", new=tool):
+                self.assertEqual(self.guided(check=False, wizard=wizard)[0], 0)
+                self.assertEqual(self.guided(check=False, wizard=not wizard)[0], 1)
+
+    def test_optional_desktop_loader_failure_leaves_cli_diagnostics(self):
+        self.libc.return_value.syscall.return_value = 1
+        gi = Mock(require_version=Mock(side_effect=OSError("fixture loader unavailable")))
+        with patch.dict(sys.modules, {"gi": gi}), patch.dict(os.environ, DISPLAY="fixture"), \
+                patch.object(os, "umask"), patch.object(sys, "path", sys.path.copy()), \
+                patch.object(sys, "argv", ["setup_desktop.py"]), redirect_stderr(io.StringIO()) as out:
+            sys.modules.pop("setup_ui", None)
+            report = portable.report()
+            self.assertFalse(report["gtk"])
+            self.assertEqual(report["landlock_abi"], 1)
+            with self.assertRaises(SystemExit) as stopped:
+                runpy.run_path(setup.__file__, run_name="__main__")
+            self.assertEqual(stopped.exception.code, 1)
+        self.assertIn("reports Landlock ABI 1", out.getvalue())
+        self.run.assert_not_called()
 
     def test_public_report_distinguishes_worker_and_signature_errors(self):
         self.tools.add(str(portable.ROOT / "hearth-engine"))

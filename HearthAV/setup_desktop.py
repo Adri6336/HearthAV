@@ -142,7 +142,10 @@ def existing():
 
 
 def executable(path):
-    return Path(path).is_file() and os.access(path, os.X_OK)
+    try:
+        return Path(path).is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
 
 
 def preflight():
@@ -857,9 +860,10 @@ if __name__ == "__main__":
     if not (args.terminal or args.check) and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
             import setup_ui
-        except (ImportError, ValueError):
+            available = setup_ui.Gtk.init_check()[0]
+        except (ImportError, ValueError, OSError, RuntimeError):
             pass
         else:
-            if setup_ui.Gtk.init_check()[0]:
+            if available:
                 sys.exit(setup_ui.launch(execute, args))
     sys.exit(execute(guide, args))
