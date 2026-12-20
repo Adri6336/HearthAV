@@ -1,0 +1,917 @@
+{
+  "method": "I77, I79 and I80 on the same read-only Mint discovery partition. Ubuntu 24.04 KVM. KiB from the signature worker in procfs. Driver observations only. No pruning or changes to budgets. A new worker per group, two consecutive passes. A signature response class is independent from the complete set of observations. Full test inputs and paths are omitted.",
+  "revision": "7881cfbe5d07335bd5341573402f31b720bede3d",
+  "survey": {
+    "start": {
+      "arm": "candidate",
+      "engine": {
+        "database": 28217,
+        "db_time": 1797748022,
+        "engine": "1.5.5",
+        "landlock": 4,
+        "signatures": 3628218
+      },
+      "kind": "worker",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "ready": {
+        "RssAnon": 972688,
+        "VmHWM": 985536,
+        "VmRSS": 985536,
+        "cpu_s": 13.46
+      },
+      "seconds": 13.47
+    },
+    "end": {
+      "arm": "candidate",
+      "before": {
+        "RssAnon": 972688,
+        "VmHWM": 985712,
+        "VmRSS": 985712,
+        "cpu_s": 13.47
+      },
+      "controls_passed": 9,
+      "first_hwm_128_mib": 6250,
+      "idle": {
+        "RssAnon": 979536,
+        "VmHWM": 1344400,
+        "VmRSS": 995512,
+        "cpu_s": 540.9
+      },
+      "immediate": {
+        "RssAnon": 979536,
+        "VmHWM": 1344400,
+        "VmRSS": 995512,
+        "cpu_s": 540.9
+      },
+      "kind": "end",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "retained_kib": 6848,
+      "scan_s": 881.13,
+      "totals": {
+        "bytes": 1247964204,
+        "checked": 30628,
+        "clean": 29001,
+        "empty": 1435,
+        "error": 0,
+        "files": 30633,
+        "inaccessible": 5,
+        "incomplete": 125,
+        "limit": 125,
+        "match": 0,
+        "review": 67
+      }
+    },
+    "windows": 613,
+    "window_width": 50,
+    "bands": "Empty, 1 byte to <2 MiB, 2 to <8 MiB, 8 to <32 MiB, 32 MiB or larger. Last window has 33 entries.",
+    "summary": "Intervals taking at least 6 s, setting a high-water mark at least 8 MiB higher, or ending with an absolute change in anonymous memory of at least 16 MiB.",
+    "changes": [
+      {
+        "end": 250,
+        "bands": [
+          3,
+          46,
+          1,
+          0,
+          0
+        ],
+        "seconds": 3.364,
+        "cpu_s": 2.6,
+        "peak_delta_kib": 17112,
+        "anon_delta_kib": 36,
+        "worker": {
+          "RssAnon": 972764,
+          "VmHWM": 1006420,
+          "VmRSS": 987828,
+          "cpu_s": 18.76
+        }
+      },
+      {
+        "end": 5250,
+        "bands": [
+          2,
+          48,
+          0,
+          0,
+          0
+        ],
+        "seconds": 1.483,
+        "cpu_s": 0.85,
+        "peak_delta_kib": 29184,
+        "anon_delta_kib": 39788,
+        "worker": {
+          "RssAnon": 1021364,
+          "VmHWM": 1037640,
+          "VmRSS": 1037172,
+          "cpu_s": 90.37
+        }
+      },
+      {
+        "end": 6250,
+        "bands": [
+          2,
+          48,
+          0,
+          0,
+          0
+        ],
+        "seconds": 1.669,
+        "cpu_s": 1.14,
+        "peak_delta_kib": 137984,
+        "anon_delta_kib": 0,
+        "worker": {
+          "RssAnon": 1021364,
+          "VmHWM": 1186612,
+          "VmRSS": 1037232,
+          "cpu_s": 106.45
+        }
+      },
+      {
+        "end": 9550,
+        "bands": [
+          1,
+          48,
+          0,
+          0,
+          1
+        ],
+        "seconds": 12.937,
+        "cpu_s": 12.19,
+        "peak_delta_kib": 0,
+        "anon_delta_kib": 0,
+        "worker": {
+          "RssAnon": 1021372,
+          "VmHWM": 1186612,
+          "VmRSS": 1037240,
+          "cpu_s": 170.09
+        }
+      },
+      {
+        "end": 10050,
+        "bands": [
+          3,
+          46,
+          0,
+          1,
+          0
+        ],
+        "seconds": 5.159,
+        "cpu_s": 4.2,
+        "peak_delta_kib": 157788,
+        "anon_delta_kib": 2100,
+        "worker": {
+          "RssAnon": 1023472,
+          "VmHWM": 1344400,
+          "VmRSS": 1039340,
+          "cpu_s": 179.69
+        }
+      },
+      {
+        "end": 15550,
+        "bands": [
+          3,
+          47,
+          0,
+          0,
+          0
+        ],
+        "seconds": 2.006,
+        "cpu_s": 1.37,
+        "peak_delta_kib": 0,
+        "anon_delta_kib": -30060,
+        "worker": {
+          "RssAnon": 996212,
+          "VmHWM": 1344400,
+          "VmRSS": 1012080,
+          "cpu_s": 255.46
+        }
+      },
+      {
+        "end": 21900,
+        "bands": [
+          1,
+          48,
+          0,
+          0,
+          1
+        ],
+        "seconds": 61.369,
+        "cpu_s": 60.78,
+        "peak_delta_kib": 0,
+        "anon_delta_kib": 12,
+        "worker": {
+          "RssAnon": 996224,
+          "VmHWM": 1344400,
+          "VmRSS": 1012128,
+          "cpu_s": 405.05
+        }
+      },
+      {
+        "end": 21950,
+        "bands": [
+          3,
+          47,
+          0,
+          0,
+          0
+        ],
+        "seconds": 2.791,
+        "cpu_s": 1.45,
+        "peak_delta_kib": 0,
+        "anon_delta_kib": -23312,
+        "worker": {
+          "RssAnon": 972912,
+          "VmHWM": 1344400,
+          "VmRSS": 988816,
+          "cpu_s": 406.5
+        }
+      },
+      {
+        "end": 24800,
+        "bands": [
+          2,
+          48,
+          0,
+          0,
+          0
+        ],
+        "seconds": 8.897,
+        "cpu_s": 7.89,
+        "peak_delta_kib": 0,
+        "anon_delta_kib": 0,
+        "worker": {
+          "RssAnon": 972912,
+          "VmHWM": 1344400,
+          "VmRSS": 988816,
+          "cpu_s": 453.04
+        }
+      }
+    ]
+  },
+  "groups": {
+    "bands": "Zero indexed. Empty, 1 byte to <32 KiB, 32 to <256 KiB, 256 KiB to <2 MiB, 2 to <8 MiB, 8 to <32 MiB, 32 MiB or larger.",
+    "selection": "Per-input records retained here if the post-response high-water mark rose by 8 MiB or more, or time was at least 1 s. Timing spans the full inspection. Signature time measures the synchronous worker call only. A single worker scans the whole group in order. High-water deltas depend on earlier activity.",
+    "trials": [
+      {
+        "end": 5250,
+        "reversed": false,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 12.929,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985760,
+          "VmRSS": 985760,
+          "cpu_s": 12.93
+        },
+        "passes": [
+          {
+            "seconds": 1.186,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1021340,
+              "VmHWM": 1037420,
+              "VmRSS": 1036880,
+              "cpu_s": 13.69
+            }
+          },
+          {
+            "seconds": 1.184,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1021340,
+              "VmHWM": 1037552,
+              "VmRSS": 1036880,
+              "cpu_s": 14.46
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 0.384436,
+            "signature_s": 0.27402,
+            "worker_cpu_s": 0.27,
+            "peak_delta_kib": 49664
+          }
+        ],
+        "immediate": {
+          "RssAnon": 1021340,
+          "VmHWM": 1037552,
+          "VmRSS": 1036880,
+          "cpu_s": 14.48
+        },
+        "idle": {
+          "RssAnon": 1021340,
+          "VmHWM": 1037552,
+          "VmRSS": 1036880,
+          "cpu_s": 14.48
+        },
+        "retained_kib": 48656
+      },
+      {
+        "end": 6250,
+        "reversed": false,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 12.62,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985780,
+          "VmRSS": 985780,
+          "cpu_s": 12.62
+        },
+        "passes": [
+          {
+            "seconds": 1.291,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 972760,
+              "VmHWM": 1137132,
+              "VmRSS": 988336,
+              "cpu_s": 13.55
+            }
+          },
+          {
+            "seconds": 1.306,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 972760,
+              "VmHWM": 1137744,
+              "VmRSS": 988336,
+              "cpu_s": 14.49
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "other",
+            "band": 2,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 0.417127,
+            "signature_s": 0.402493,
+            "worker_cpu_s": 0.4,
+            "peak_delta_kib": 149616
+          }
+        ],
+        "immediate": {
+          "RssAnon": 972760,
+          "VmHWM": 1137744,
+          "VmRSS": 988336,
+          "cpu_s": 14.51
+        },
+        "idle": {
+          "RssAnon": 972760,
+          "VmHWM": 1137744,
+          "VmRSS": 988336,
+          "cpu_s": 14.51
+        },
+        "retained_kib": 76
+      },
+      {
+        "end": 10050,
+        "reversed": false,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 14.02,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985732,
+          "VmRSS": 985732,
+          "cpu_s": 14.03
+        },
+        "passes": [
+          {
+            "seconds": 4.891,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1023464,
+              "VmHWM": 1343996,
+              "VmRSS": 1038912,
+              "cpu_s": 18.2
+            }
+          },
+          {
+            "seconds": 4.725,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1023464,
+              "VmHWM": 1343996,
+              "VmRSS": 1038912,
+              "cpu_s": 22.2
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "other",
+            "band": 5,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.84264,
+            "signature_s": 1.750799,
+            "worker_cpu_s": 1.75,
+            "peak_delta_kib": 8624
+          },
+          {
+            "repetition": 1,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.884647,
+            "signature_s": 1.788769,
+            "worker_cpu_s": 1.78,
+            "peak_delta_kib": 347616
+          },
+          {
+            "repetition": 2,
+            "format": "other",
+            "band": 5,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.686651,
+            "signature_s": 1.586338,
+            "worker_cpu_s": 1.59,
+            "peak_delta_kib": 0
+          },
+          {
+            "repetition": 2,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.878693,
+            "signature_s": 1.780569,
+            "worker_cpu_s": 1.79,
+            "peak_delta_kib": 0
+          }
+        ],
+        "immediate": {
+          "RssAnon": 1023464,
+          "VmHWM": 1343996,
+          "VmRSS": 1038912,
+          "cpu_s": 22.22
+        },
+        "idle": {
+          "RssAnon": 1023464,
+          "VmHWM": 1343996,
+          "VmRSS": 1038912,
+          "cpu_s": 22.22
+        },
+        "retained_kib": 50780
+      },
+      {
+        "end": 10050,
+        "reversed": true,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 12.654,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985732,
+          "VmRSS": 985732,
+          "cpu_s": 12.66
+        },
+        "passes": [
+          {
+            "seconds": 4.48,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1023460,
+              "VmHWM": 1343532,
+              "VmRSS": 1038908,
+              "cpu_s": 16.47
+            }
+          },
+          {
+            "seconds": 4.451,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1023460,
+              "VmHWM": 1343992,
+              "VmRSS": 1038908,
+              "cpu_s": 20.26
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.83615,
+            "signature_s": 1.740304,
+            "worker_cpu_s": 1.74,
+            "peak_delta_kib": 357736
+          },
+          {
+            "repetition": 1,
+            "format": "other",
+            "band": 5,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.600466,
+            "signature_s": 1.507797,
+            "worker_cpu_s": 1.51,
+            "peak_delta_kib": 0
+          },
+          {
+            "repetition": 2,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.80638,
+            "signature_s": 1.713739,
+            "worker_cpu_s": 1.72,
+            "peak_delta_kib": 460
+          },
+          {
+            "repetition": 2,
+            "format": "other",
+            "band": 5,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 1.589082,
+            "signature_s": 1.497951,
+            "worker_cpu_s": 1.5,
+            "peak_delta_kib": 0
+          }
+        ],
+        "immediate": {
+          "RssAnon": 1023460,
+          "VmHWM": 1343992,
+          "VmRSS": 1038908,
+          "cpu_s": 20.27
+        },
+        "idle": {
+          "RssAnon": 1023460,
+          "VmHWM": 1343992,
+          "VmRSS": 1038908,
+          "cpu_s": 20.27
+        },
+        "retained_kib": 50776
+      },
+      {
+        "end": 6250,
+        "reversed": true,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 12.674,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985768,
+          "VmRSS": 985768,
+          "cpu_s": 12.68
+        },
+        "passes": [
+          {
+            "seconds": 1.257,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 975084,
+              "VmHWM": 1140072,
+              "VmRSS": 990648,
+              "cpu_s": 13.57
+            }
+          },
+          {
+            "seconds": 1.258,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 975084,
+              "VmHWM": 1140104,
+              "VmRSS": 990648,
+              "cpu_s": 14.47
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "other",
+            "band": 2,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 0.39213,
+            "signature_s": 0.377627,
+            "worker_cpu_s": 0.38,
+            "peak_delta_kib": 151808
+          }
+        ],
+        "immediate": {
+          "RssAnon": 975084,
+          "VmHWM": 1140104,
+          "VmRSS": 990648,
+          "cpu_s": 14.48
+        },
+        "idle": {
+          "RssAnon": 975084,
+          "VmHWM": 1140104,
+          "VmRSS": 990648,
+          "cpu_s": 14.48
+        },
+        "retained_kib": 2400
+      },
+      {
+        "end": 5250,
+        "reversed": true,
+        "phase": "windows",
+        "controls": 9,
+        "ready_s": 12.689,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985732,
+          "VmRSS": 985732,
+          "cpu_s": 12.69
+        },
+        "passes": [
+          {
+            "seconds": 1.226,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1021344,
+              "VmHWM": 1037420,
+              "VmRSS": 1036920,
+              "cpu_s": 13.48
+            }
+          },
+          {
+            "seconds": 1.158,
+            "totals": {
+              "clear": 50
+            },
+            "after": {
+              "RssAnon": 1021344,
+              "VmHWM": 1037472,
+              "VmRSS": 1036920,
+              "cpu_s": 14.22
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "jpeg",
+            "band": 3,
+            "levels": [
+              "clear"
+            ],
+            "worker_result": "clear",
+            "wall_s": 0.381292,
+            "signature_s": 0.271092,
+            "worker_cpu_s": 0.28,
+            "peak_delta_kib": 49764
+          }
+        ],
+        "immediate": {
+          "RssAnon": 1021344,
+          "VmHWM": 1037472,
+          "VmRSS": 1036920,
+          "cpu_s": 14.23
+        },
+        "idle": {
+          "RssAnon": 1021344,
+          "VmHWM": 1037472,
+          "VmRSS": 1036920,
+          "cpu_s": 14.23
+        },
+        "retained_kib": 48660
+      },
+      {
+        "end": 9550,
+        "reversed": false,
+        "phase": "latency",
+        "controls": 9,
+        "ready_s": 12.586,
+        "before": {
+          "RssAnon": 972688,
+          "VmHWM": 985692,
+          "VmRSS": 985692,
+          "cpu_s": 12.58
+        },
+        "passes": [
+          {
+            "seconds": 12.148,
+            "totals": {
+              "clear": 47,
+              "limit": 3
+            },
+            "after": {
+              "RssAnon": 972768,
+              "VmHWM": 995724,
+              "VmRSS": 987568,
+              "cpu_s": 24.13
+            }
+          },
+          {
+            "seconds": 12.013,
+            "totals": {
+              "clear": 47,
+              "limit": 3
+            },
+            "after": {
+              "RssAnon": 972768,
+              "VmHWM": 995788,
+              "VmRSS": 987568,
+              "cpu_s": 35.54
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "elf",
+            "band": 6,
+            "levels": [
+              "limit"
+            ],
+            "worker_result": "clear",
+            "wall_s": 11.055942,
+            "signature_s": 10.874497,
+            "worker_cpu_s": 10.87,
+            "peak_delta_kib": 8344
+          },
+          {
+            "repetition": 2,
+            "format": "elf",
+            "band": 6,
+            "levels": [
+              "limit"
+            ],
+            "worker_result": "clear",
+            "wall_s": 10.927538,
+            "signature_s": 10.75163,
+            "worker_cpu_s": 10.75,
+            "peak_delta_kib": 64
+          }
+        ],
+        "immediate": {
+          "RssAnon": 972768,
+          "VmHWM": 995788,
+          "VmRSS": 987568,
+          "cpu_s": 35.56
+        },
+        "idle": {
+          "RssAnon": 972768,
+          "VmHWM": 995788,
+          "VmRSS": 987568,
+          "cpu_s": 35.56
+        },
+        "retained_kib": 80
+      },
+      {
+        "end": 21900,
+        "reversed": false,
+        "phase": "latency",
+        "controls": 9,
+        "ready_s": 12.558,
+        "before": {
+          "RssAnon": 972684,
+          "VmHWM": 985796,
+          "VmRSS": 985796,
+          "cpu_s": 12.56
+        },
+        "passes": [
+          {
+            "seconds": 61.122,
+            "totals": {
+              "clear": 48,
+              "limit": 2
+            },
+            "after": {
+              "RssAnon": 972780,
+              "VmHWM": 1028240,
+              "VmRSS": 988060,
+              "cpu_s": 73.28
+            }
+          },
+          {
+            "seconds": 61.16,
+            "totals": {
+              "clear": 48,
+              "limit": 2
+            },
+            "after": {
+              "RssAnon": 972780,
+              "VmHWM": 1029520,
+              "VmRSS": 988060,
+              "cpu_s": 134.04
+            }
+          }
+        ],
+        "notable": [
+          {
+            "repetition": 1,
+            "format": "zip",
+            "band": 6,
+            "levels": [
+              "limit"
+            ],
+            "worker_result": "limit",
+            "wall_s": 60.003088,
+            "signature_s": 60.002692,
+            "worker_cpu_s": 60.0,
+            "peak_delta_kib": 40696
+          },
+          {
+            "repetition": 2,
+            "format": "zip",
+            "band": 6,
+            "levels": [
+              "limit"
+            ],
+            "worker_result": "limit",
+            "wall_s": 60.020264,
+            "signature_s": 60.019861,
+            "worker_cpu_s": 60.02,
+            "peak_delta_kib": 1280
+          }
+        ],
+        "immediate": {
+          "RssAnon": 972780,
+          "VmHWM": 1029520,
+          "VmRSS": 988060,
+          "cpu_s": 134.06
+        },
+        "idle": {
+          "RssAnon": 972780,
+          "VmHWM": 1029520,
+          "VmRSS": 988060,
+          "cpu_s": 134.06
+        },
+        "retained_kib": 96
+      }
+    ],
+    "windows": {
+      "arm": "candidate",
+      "controls_passed": 54,
+      "distinct": 150,
+      "kind": "complete",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "observations": 600
+    },
+    "latency": {
+      "arm": "candidate",
+      "controls_passed": 18,
+      "distinct": 100,
+      "kind": "complete",
+      "manifest": "a3ef6fabf879059605eb218357e3569057ff7c3e40b8d5dd430450b0b4fbd4c2",
+      "observations": 200
+    }
+  }
+}
