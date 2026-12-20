@@ -90,9 +90,13 @@ def _current(authority_stamp, feed_stamp):
 
 def status(*, snapshot=False):
     try:
-        feed = _current(_stamp(AUTHORITY), _stamp(CURRENT))
-    except FileNotFoundError:
-        return {"state": "offline"}
+        try:
+            inputs = _stamp(AUTHORITY), _stamp(CURRENT)
+        except FileNotFoundError:
+            return {"state": "offline"}
+        # Once both inputs exist, a missing local verifier or an interrupted
+        # read is a verification failure. Retry on the next refresh.
+        feed = _current(*inputs)
     except ERRORS:
         return {"state": "invalid"}
     report = dict(state=feed.state(), generation=feed.generation, issued=feed.issued,
@@ -104,9 +108,16 @@ def status(*, snapshot=False):
 
 def summary():
     report = status()
-    if report["state"] == "ready":
+    state = report["state"]
+    if state == "ready":
+        if not report["count"]:
+            return "Site checks unavailable · Signed site list is empty"
         return f"Signed site list · {report['count']:,} entries · Browser checks unconfirmed"
-    return "Site checks unavailable · Local list " + report["state"]
+    if state == "offline":
+        return "Site checks unavailable · Local list offline · Check administrator setup"
+    if state == "expired":
+        return "Site checks unavailable · Ask your administrator to refresh the expired list"
+    return "Site checks unavailable · Cannot verify list · Check clock, list and verifier"
 
 
 def install(data, *, enroll=False):
@@ -148,11 +159,16 @@ def install(data, *, enroll=False):
 def native(source, sink):
     # Accept just one fixed request. No file names, URLs, lookup hashes or commands.
     request = b'"snapshot"'
-    if source.read(4) != struct.pack("=I", len(request)) or source.read(len(request)) != request:
+    try:
+        if source.read(4) != struct.pack("=I", len(request)) or source.read(len(request)) != request:
+            return 2
+        body = json.dumps(status(snapshot=True), separators=(",", ":")).encode("ascii")
+        packet = struct.pack("=I", len(body)) + body
+        if sink.write(packet) != len(packet):
+            return 2
+        sink.flush()
+    except (OSError, ValueError):
         return 2
-    body = json.dumps(status(snapshot=True), separators=(",", ":")).encode("ascii")
-    sink.write(struct.pack("=I", len(body)) + body)
-    sink.flush()
     return 0
 
 
@@ -169,8 +185,11 @@ def main(args):
         try:
             install(sys.stdin.buffer.read(MAX_BYTES+1), enroll=args == ["enroll"])
         except ERRORS:
-            print("Site list update failed. Check authority, current generation, signature, "
-                  "time and storage permissions.", file=sys.stderr)
+            print("Site list operation failed. Check the authority, generation, signature, "
+                  "local verifier, clock and storage permissions.", file=sys.stderr)
+            if args == ["update"]:
+                print("If the current list is missing or corrupt, restore a known-current "
+                      "checkpoint before updating.", file=sys.stderr)
             return 2
         return 0
     print("Usage: web_reputation.py {status|enroll|update|native}", file=sys.stderr)
