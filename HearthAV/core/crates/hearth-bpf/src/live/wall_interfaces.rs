@@ -181,6 +181,16 @@ fn neighbor_key(index: u32, ip: IpAddr, mac: [u8; 6]) -> Result<([u8; 24], [u8; 
 }
 
 impl Plane {
+    /// Check our link in the kernel for this interface now. Cached
+    /// aggregate counts cannot establish that a pinned peer is covered.
+    pub fn wall_interface_covered(&self, ifindex: u32) -> bool {
+        self.wall
+            .as_ref()
+            .filter(|wall| wall.mode != WallMode::Off)
+            .and_then(|wall| wall.interfaces.links.get(&ifindex))
+            .is_some_and(|(fd, _)| live(fd.as_fd(), ifindex))
+    }
+
     /// Reconcile interface additions and removals without disturbing
     /// other XDP owners. Counters expose unsupported and busy interfaces.
     pub fn refresh_wall_interfaces(&mut self) -> Result<()> {

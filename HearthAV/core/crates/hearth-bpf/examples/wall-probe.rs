@@ -205,10 +205,13 @@ fn loader() {
     let previous = xdp_checks(index);
     let mut p = Plane::load_wall(&[1000], true, false, WallMode::Shadow).unwrap();
     assert!(p.wall_fd().is_some());
+    assert!(!p.wall_interface_covered(0));
+    assert!(!p.wall_interface_covered(1));
     if let Some(index) = index {
         let busy = p.wall_stats().unwrap();
         assert_eq!((busy.xdp_interfaces, busy.xdp_skipped), (0, 1));
         assert_ne!(xdp_mode(index), 0);
+        assert!(!p.wall_interface_covered(index as u32));
     }
     drop(previous);
     p.refresh_wall_interfaces().unwrap();
@@ -220,6 +223,7 @@ fn loader() {
     assert!(p.wall_stats().unwrap().xdp_available);
     if ethernet {
         assert_eq!(p.wall_stats().unwrap().xdp_skipped, 0);
+        assert!(p.wall_interface_covered(index.unwrap() as u32));
         let mode = u32::from(xdp_mode(index.unwrap()));
         assert_eq!(
             mode,
@@ -346,6 +350,7 @@ fn loader() {
     assert_eq!(p.wall_stats().unwrap().active, 0);
     if let Some(index) = index {
         assert_eq!(xdp_mode(index), 0);
+        assert!(!p.wall_interface_covered(index as u32));
     }
     signal("off");
     wait("inactive");
@@ -360,6 +365,9 @@ fn loader() {
     let stats = p.wall_stats().unwrap();
     assert_eq!(stats.refused_family, 1);
     assert_eq!(stats.xdp_interfaces, usize::from(ethernet));
+    if let Some(index) = index {
+        assert!(p.wall_interface_covered(index as u32));
+    }
     drop(p);
     if let Some(index) = index {
         assert_eq!(xdp_mode(index), 0);
