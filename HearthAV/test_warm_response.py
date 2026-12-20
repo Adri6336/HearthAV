@@ -421,6 +421,7 @@ class Relay(unittest.TestCase):
         mock(self, notify, "MANAGED", True)
         mock(self, notify, "send")
         mock(self, notify, "job", None)
+        mock(self, notify, "job_history", None)
         mock(self, notify, "warm_relay", notify.WarmRelay())
         self.verify = mock(self, guard, "verify", return_value={"ok": True})
 

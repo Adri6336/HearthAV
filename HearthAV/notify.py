@@ -49,7 +49,9 @@ def send(critical, title, message):
         print("<2>"+title, flush=True)
     cue = {"Major intrusion alert": "intrusion", "Possible threat": "match",
            "Automatic response incomplete": "incomplete", "New security activity": "review",
-           "Response review finished": None}.get(title, "protection-lost" if critical else "advisory")
+           "Response review finished": None, "Earlier response review finished": None,
+           "Earlier automatic response incomplete": "incomplete"}.get(
+               title, "protection-lost" if critical else "advisory")
     if cue:
         voices.play(cue)
     options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
@@ -313,6 +315,7 @@ def findings(cursor, *, verified=True):
 
 
 job = None
+job_history = None
 job_deadline = 0
 MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 ON_DEMAND = False
@@ -336,8 +339,11 @@ def launch(*, warm=False):
         env={"HOME":str(Path.home()), "PATH":"/usr/bin:/bin"})
 
 
-def completion(success):
-    if success:
+def completion(success, earlier=False):
+    if earlier:
+        send(not success, "Earlier response review finished" if success else "Earlier automatic response incomplete",
+             "This outcome concerns an earlier history. Check current Activity and quarantine separately.")
+    elif success:
         send(False, "Response review finished", "Check activity and quarantine in HearthAV.")
     else:
         send(True, "Automatic response incomplete", "Review detections and the local activity log.")
@@ -368,7 +374,7 @@ class WarmRelay:
             self.stopping = clock + STOP_GRACE
 
     def check(self, cursor, health, status, now):
-        """Return whether the warm path owns the queue, and any previous outcome."""
+        """Return queue ownership and any (success, earlier history) outcome."""
         protections = status.get("protections")
         enabled = bool(MANAGED and isinstance(protections, dict)
                        and protections.get("auto_quarantine") is True and status.get("engine")
@@ -393,7 +399,7 @@ class WarmRelay:
                 if ack in (b"0", b"1"):
                     if same_history:
                         cursor["response_id"] = self.waiting
-                        finished = ack == b"1"
+                    finished = (ack == b"1", not same_history)
                     self.waiting = 0
                     self.deadline = None
                     self.idle_check = clock + 30
@@ -409,7 +415,7 @@ class WarmRelay:
                 self.retry_at = now if not enabled or exited == RELOAD else now + 60
                 if self.waiting:
                     self.waiting = 0
-                    finished = False
+                    finished = (False, not same_history)
                 # An unacknowledged ID remains eligible for a cold check.
                 worker = None
             elif not enabled or not same_history or worker.stdin.closed:
@@ -466,7 +472,7 @@ def response_status(cursor, health, status, now):
         protections = {}
     auto = protections.get("auto_quarantine") is True
     legacy = number(cursor, "response_id") and "response_history" not in cursor
-    if not request and not legacy and warm_relay.worker is None and not (MANAGED and auto):
+    if not request and not legacy and job is None and warm_relay.worker is None and not (MANAGED and auto):
         return status
     previous = cursor.get("response_history", cursor.get("event_history"))
     try:
@@ -499,7 +505,7 @@ def response_status(cursor, health, status, now):
 
 
 def respond(cursor, health, status, now):
-    global job, job_deadline
+    global job, job_history, job_deadline
     previous = None
     if job is not None:
         if job.poll() is None:
@@ -507,8 +513,8 @@ def respond(cursor, health, status, now):
                 job.kill()
                 job_deadline = time.monotonic() + STOP_GRACE
             return
-        previous = job.returncode == 0
-        job = None
+        previous = (job.returncode == 0, not status or job_history != cursor.get("response_history"))
+        job = job_history = None
     try:
         owned, finished = warm_relay.check(cursor, health, status, now)
         if finished is not None:
@@ -518,12 +524,13 @@ def respond(cursor, health, status, now):
                 or guard.readiness(health)!="ready" or not guard.verify()["ok"]):
             return
         job = launch()
+        job_history = cursor.get("response_history")
         job_deadline = time.monotonic() + 210  # Request TTL plus the pause rescue window.
         cursor["response_id"] = request
     finally:
         # A slow desktop notification must not hold up a queued wakeup.
         if previous is not None:
-            completion(previous)
+            completion(*previous)
 
 
 def tick():

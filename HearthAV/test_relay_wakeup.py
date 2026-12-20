@@ -23,7 +23,7 @@ class Wakeup(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.state = Path(temp.name)
-        paths = patch.multiple(notify, STATE=self.state, CURSOR=self.state / "relay.json", job=None)
+        paths = patch.multiple(notify, STATE=self.state, CURSOR=self.state / "relay.json", job=None, job_history=None)
         paths.start()
         self.addCleanup(paths.stop)
 

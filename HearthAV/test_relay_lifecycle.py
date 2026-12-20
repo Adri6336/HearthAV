@@ -37,7 +37,8 @@ class Relay(unittest.TestCase):
         enter(patch.multiple(scanner, STATE=self.state, HOME=self.home))
         enter(patch.object(events, "STATE", self.state))
         enter(patch.multiple(notify, STATE=self.state, CURSOR=self.state / "relay.json",
-                             MANAGED=False, ON_DEMAND=False, job=None, warm_relay=notify.WarmRelay()))
+                             MANAGED=False, ON_DEMAND=False, job=None, job_history=None,
+                             warm_relay=notify.WarmRelay()))
         enter(patch.object(notify.time, "time", return_value=NOW))
         enter(patch.object(notify.guard, "health", return_value=self.health))
         enter(patch.object(notify.guard, "local_anchor", return_value=None))
@@ -403,6 +404,7 @@ class SimulatedResponses(Relay):
         self.assertFalse(notify.load(notify.CURSOR).get("response_id"))
         self.assertTrue(worker.stdin.closed)
         self.assertNotIn((False, "Response review finished"), self.messages())
+        self.assertIn((False, "Earlier response review finished"), self.messages())
         worker.poll.return_value = 0
         notify.tick()
         self.assertEqual(self.launch.call_count, 2)
@@ -472,3 +474,40 @@ class SimulatedResponses(Relay):
         notify.tick()
         self.assertEqual(self.launch.call_count, 2)
         self.launch.assert_called_with()
+
+    def test_previous_worker_failure_stays_visible_without_advancing(self):
+        log, worker, ack_fd = self.warm_session()
+        log.close()
+        self.history.rename(self.state / "previous.sqlite")
+        self.queue(self.log())
+        os.write(ack_fd, b"0")
+        notify.tick()
+        self.assertTrue(worker.stdin.closed)
+        self.assertFalse(notify.load(notify.CURSOR).get("response_id"))
+        self.assertIn((True, "Earlier automatic response incomplete"), self.messages())
+        self.assertNotIn((True, "Automatic response incomplete"), self.messages())
+
+    def test_cold_completion_after_history_change_is_labeled_earlier(self):
+        first = self.log()
+        self.queue(first)
+        notify.tick()
+        first.close()
+        self.history.rename(self.state / "previous.sqlite")
+        self.log()
+        events.save("status.json", self.status)
+        self.launch.return_value.returncode = self.launch.return_value.poll.return_value = 0
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages().count((False, "Earlier response review finished")), 1)
+        self.assertNotIn((False, "Response review finished"), self.messages())
+        self.launch.assert_called_once_with()
+
+    def test_cold_completion_for_unchanged_history_retains_normal_label(self):
+        self.queue(self.log())
+        notify.tick()
+        self.launch.return_value.returncode = self.launch.return_value.poll.return_value = 0
+        notify.tick()
+        notify.tick()
+        self.assertEqual(self.messages().count((False, "Response review finished")), 1)
+        self.assertNotIn((False, "Earlier response review finished"), self.messages())
+        self.launch.assert_called_once_with()
