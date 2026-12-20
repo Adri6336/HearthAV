@@ -35,3 +35,7 @@ Local lists of 4, 1,000 and 12,000 entries took 6.6, 8.0 and 31.5 ms for the fir
 ### BR1 follow-up
 
 Five new recovery checks failed on the initial code. A failed first traversal created a false empty reference, then reported all recovered files as changes. A temporary checkpoint read denial also replaced the previous two-file reference with the new three-file view, losing the subsequent change comparison. Preserve the previous disk reference across transient read errors, retry reading it on the next pass and avoid declaring an empty inventory when the first walk could not observe any eligible file. A valid, fully observed empty tree can still establish a reference.
+
+### BR1 retry control
+
+Injecting a single queue error while refreshing a cached file counted a gap but inserted the file into the new inventory before submission. The next healthy pass did not retry it. Only mark the forced submission complete after the queue accepts it. A subsequent retry of unchanged content should produce no change event.
