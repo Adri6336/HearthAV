@@ -27,6 +27,10 @@ pub(super) struct Stream {
 }
 
 impl Stream {
+    pub fn expired(&self, now: u64) -> bool {
+        now.saturating_sub(self.first) > 30 * SECOND
+    }
+
     pub fn inspect(
         &mut self,
         a: Actor,
@@ -154,13 +158,76 @@ fn server_hello(bytes: &[u8], stats: &mut Stats) -> bool {
     let Some(record) = r.take(len) else {
         return false;
     };
-    if record.starts_with(&[2, 0])
-        && record.get(2..4) == Some(((len - 4) as u16).to_be_bytes().as_slice())
-        && record.get(4) == Some(&3)
-    {
+    if server_fields(record).is_some() {
         stats.tls_server = stats.tls_server.saturating_add(1);
+    } else {
+        stats.malformed = stats.malformed.saturating_add(1);
     }
     true
+}
+
+/// Validate one public ServerHello without interpreting subsequent records.
+/// Reject ambiguous negotiation fields and duplicate extensions. Neither a
+/// selected protocol nor a server-supplied value is an enforcement signal.
+fn server_fields(record: &[u8]) -> Option<()> {
+    let mut stream = Reader::new(record);
+    if stream.take(2)? != [2, 0] {
+        return None;
+    }
+    let len = usize::from(stream.u16()?);
+    let mut hello = Reader::new(stream.take(len)?);
+    if !matches!(hello.u16()?, 0x0300..=0x0303) {
+        return None;
+    }
+    hello.take(32)?;
+    let session_id = usize::from(hello.byte()?);
+    if session_id > 32 {
+        return None;
+    }
+    hello.take(session_id)?;
+    let cipher = hello.u16()?;
+    let [hi, lo] = cipher.to_be_bytes();
+    if cipher == 0 || (hi == lo && lo & 15 == 10) || hello.byte()? != 0 {
+        return None;
+    }
+    if hello.done() {
+        return Some(());
+    }
+    let size = usize::from(hello.u16()?);
+    let mut extensions = Reader::new(hello.take(size)?);
+    if !hello.done() {
+        return None;
+    }
+    let mut ids = [0u16; 128];
+    let mut used = 0;
+    while !extensions.done() {
+        let id = extensions.u16()?;
+        if ids.get(..used)?.contains(&id) {
+            return None;
+        }
+        *ids.get_mut(used)? = id;
+        used += 1;
+        let length = usize::from(extensions.u16()?);
+        let value = extensions.take(length)?;
+        match id {
+            0 if !value.is_empty() => return None,
+            43 if value != [3, 4] => return None,
+            16 => {
+                let mut list = Reader::new(value);
+                let size = usize::from(list.u16()?);
+                let name = usize::from(list.byte()?);
+                if name == 0 || name + 1 != size {
+                    return None;
+                }
+                list.take(name)?;
+                if !list.done() {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(())
 }
 
 fn dns_tcp(
@@ -208,7 +275,9 @@ fn ssh(
         else {
             return (true, None);
         };
-        if name.is_empty() || name.iter().any(|b| !(32..=126).contains(b)) {
+        if !name.first().is_some_and(u8::is_ascii_graphic)
+            || name.iter().any(|b| !(32..=126).contains(b))
+        {
             return (true, None);
         }
         *offset = Some(end + 1);
@@ -222,7 +291,7 @@ fn ssh(
     let Some(len) = r.u32().map(|n| n as usize) else {
         return (false, signal);
     };
-    if !(62..=STREAM_MAX - 4).contains(&len) {
+    if !(62..=STREAM_MAX - 4).contains(&len) || !(len + 4).is_multiple_of(8) {
         return (true, signal);
     }
     let Some(packet) = r.take(len) else {

@@ -16,23 +16,40 @@ const STREAM_SLOTS: usize = 1024;
 pub(super) struct Inspector {
     tcp: Slots<(Flow, bool), tcp::Stream, STREAM_SLOTS>,
     dns: dns::Cache,
+    next_expiry: u64,
 }
 
 impl Inspector {
+    pub fn expire(&mut self, now: u64) {
+        if now >= self.next_expiry {
+            self.next_expiry = now.saturating_add(SECOND);
+            self.tcp.retain(|stream| !stream.expired(now));
+        }
+    }
+
     pub fn observe(&mut self, a: Actor, s: &WallSample, stats: &mut Stats) -> Option<Signal> {
         if s.protocol == 6 {
-            let id = (Flow::from(s), s.ingress);
+            let id = (Flow::new(a, s), s.ingress);
             if s.tcp_flags & 0x04 != 0 {
                 self.tcp.remove(&id);
+                self.tcp.remove(&(id.0, !id.1));
                 return None;
             }
+            let fin = s.tcp_flags & 1 != 0;
             if s.payload_len == 0 && s.tcp_flags & 2 == 0 {
+                if fin {
+                    self.tcp.remove(&id);
+                }
                 return None;
             }
             let stream = self
                 .tcp
                 .entry(id, &mut stats.state_evictions, tcp::Stream::default)?;
-            return stream.inspect(a, s, &mut self.dns, stats);
+            let observation = stream.inspect(a, s, &mut self.dns, stats);
+            if fin {
+                self.tcp.remove(&id);
+            }
+            return observation;
         }
         if s.payload.is_empty() || s.payload.len() != s.payload_len as usize {
             return None;
@@ -50,6 +67,7 @@ impl Inspector {
     pub fn clear(&mut self) {
         self.tcp.clear();
         self.dns.clear();
+        self.next_expiry = 0;
     }
 
     #[cfg(test)]

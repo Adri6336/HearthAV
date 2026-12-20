@@ -94,6 +94,14 @@ impl<K: Eq + Hash, V, const C: usize> Slots<K, V, C> {
         Some(&mut row.value)
     }
 
+    pub fn retain(&mut self, keep: impl Fn(&V) -> bool) {
+        for entry in &mut self.entries {
+            if entry.as_ref().is_some_and(|row| !keep(&row.value)) {
+                *entry = None;
+            }
+        }
+    }
+
     pub fn clear(&mut self) {
         self.clock = 0;
         self.entries.fill_with(|| None);
