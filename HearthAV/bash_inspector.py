@@ -96,8 +96,9 @@ def plain_step(step):
 
 def inspect(text):
     """Each check owns its workers. No clipboard data goes in argv, logs or files."""
+    optional = DEFAULT_RUST_WORKER_BIN
     with HearthShellSandboxBroker(python_bin="/usr/bin/python3",
-                                  enable_rust_worker=DEFAULT_RUST_WORKER_BIN.is_file()) as broker:
+                                  enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK)) as broker:
         result = broker.inspect(text, compact=True)
     tier = result["tier"]
     steps = result["plain_english_steps"]
@@ -328,7 +329,10 @@ class Inspector:
 def available():
     import guard
     here = Path(__file__).resolve().parent
-    return os.uname().machine == "x86_64" and all((here / f).is_file() for f in guard.SHELL_NATIVE)
+    helpers = (*guard.SHELL_NATIVE, "hearthshell_sandbox_worker.py")
+    return (os.uname().machine == "x86_64"
+            and all((here / f).is_file() and os.access(here / f, os.R_OK) for f in helpers)
+            and os.access(here / "hs_sandbox_launcher", os.X_OK))
 
 
 def wayland():

@@ -188,6 +188,37 @@ class Watcher(unittest.TestCase):
                 inspector.preview_startup(app, False)
             self.assertEqual(entry.read_text(), "unrelated")
 
+    def test_missing_or_unusable_helpers_disable_inspection(self):
+        import guard
+        with tempfile.TemporaryDirectory() as tmp, patch.object(inspector, "__file__", tmp + "/app.py"), \
+                patch.object(inspector.os, "uname", return_value=SimpleNamespace(machine="x86_64")):
+            root = Path(tmp)
+            for name in guard.SHELL_NATIVE:
+                (root/name).touch(mode=0o600)
+            worker = root/"hearthshell_sandbox_worker.py"
+            worker.touch()
+            self.assertFalse(inspector.available())
+            (root/"hs_sandbox_launcher").chmod(0o700)
+            self.assertTrue(inspector.available())
+            worker.unlink()
+            self.assertFalse(inspector.available())
+            worker.touch()
+            (root/"libhs_lex_core.so").unlink()
+            self.assertFalse(inspector.available())
+
+    def test_optional_scanner_must_be_executable(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(inspector, "HearthShellSandboxBroker") as broker, \
+                patch.object(inspector, "DEFAULT_RUST_WORKER_BIN", Path(tmp)/"optional") as optional:
+            broker.return_value.__enter__.return_value.inspect.return_value = dict(
+                tier="T0", effects=["sample"], plain_english_steps=["1. Lists files."],
+                truncated_over_256kib=False, limited=False,
+                probe_bridge=dict(budget_capped=False, rust_worker_verdict="disabled"))
+            for mode in (0o600, 0o700):
+                optional.touch()
+                optional.chmod(mode)
+                self.assertEqual(inspector.inspect("ls")[0], "T0")
+                self.assertEqual(broker.call_args.kwargs["enable_rust_worker"], mode == 0o700)
+
     def test_listener_stops_on_application_change_or_removal(self):
         for action in ("removed", "replaced", "edited"):
             with self.subTest(action=action), tempfile.TemporaryDirectory() as tmp:

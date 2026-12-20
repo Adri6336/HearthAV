@@ -3,6 +3,8 @@
 import io
 import json
 import os
+from pathlib import Path
+import subprocess
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -169,6 +171,27 @@ class DataControl(unittest.TestCase):
 
 
 class Gnome(unittest.TestCase):
+    @patch.object(bash_gnome, "HERE", Path("/usr/lib/hearthav"))
+    @patch.object(bash_gnome, "bundle")
+    @patch.object(bash_gnome.subprocess, "run")
+    @patch.object(bash_gnome.subprocess, "check_output")
+    def test_setup_reports_missing_components_and_unrecognized_version(self, version, run, bundle):
+        for failure in (FileNotFoundError(), subprocess.TimeoutExpired("version", 5)):
+            version.side_effect = failure
+            with self.assertRaisesRegex(ValueError, "GNOME Shell"):
+                bash_gnome.install()
+        version.side_effect = None
+        version.return_value = "GNOME Shell unknown"
+        with self.assertRaisesRegex(ValueError, "GNOME Shell version"):
+            bash_gnome.install()
+        bundle.assert_not_called()
+        run.assert_not_called()
+        version.return_value = "GNOME Shell 46.3"
+        run.side_effect = FileNotFoundError()
+        with self.assertRaisesRegex(ValueError, "gnome-extensions"):
+            bash_gnome.install()
+        self.assertEqual(bundle.call_args.args[1:], (46, False))
+
     def test_console_reuses_log_for_opt_out_check(self):
         import preferences
         controller, stopped, log = Mock(), Mock(), Mock()

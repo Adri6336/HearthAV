@@ -50,15 +50,24 @@ def install():
     preview = HERE == Path.home() / ".local/share/hearthav-desktop"
     if not preview and HERE != Path("/usr/lib/hearthav"):
         raise ValueError("Install the desktop app before setting up the GNOME extension.")
-    version = subprocess.check_output(["/usr/bin/gnome-shell", "--version"], timeout=5, text=True)
-    major = int(re.search(r"\b\d+\b", version).group())
+    try:
+        version = subprocess.check_output(["/usr/bin/gnome-shell", "--version"], timeout=5, text=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Check that GNOME Shell is installed and responds to a version check.") from exc
+    match = re.search(r"\b\d+\b", version)
+    if not match:
+        raise ValueError("Couldn’t identify the GNOME Shell version. Check your desktop installation.")
+    major = int(match.group())
     if major < 42:
         raise ValueError("The extension needs GNOME Shell 42 or later.")
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / (UUID + ".shell-extension.zip")
         bundle(archive, major, preview)
-        result = subprocess.run(["/usr/bin/gnome-extensions", "install", str(archive)],
-                                capture_output=True, timeout=15)
+        try:
+            result = subprocess.run(["/usr/bin/gnome-extensions", "install", str(archive)],
+                                    capture_output=True, timeout=15)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("Check that gnome-extensions is installed and responding, then retry.") from exc
     if result.returncode:
         return "Check Extensions for HearthAV Bash inspector. Remove any older copy before reinstalling."
     return "Sign out and back in, then turn on HearthAV Bash inspector in the GNOME Extensions app."
