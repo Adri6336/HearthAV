@@ -143,6 +143,8 @@ class Log:
             self.db.execute("""CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY, at INTEGER, level TEXT, path BLOB, reason TEXT, sha TEXT)""")
             self.db.execute("CREATE INDEX IF NOT EXISTS by_time ON events(at)")
+            # Resolve the exact path before examining a day of repeat candidates.
+            self.db.execute("CREATE INDEX IF NOT EXISTS by_path_time ON events(path,at)")
             decisions.initialize(self.db)
             ledger.initialize(self.db)
         self.integrity()

@@ -18,9 +18,12 @@ POLICY_CHANGES = {"mark_safe", "undo_safe", "quarantine_prepared", "quarantine_c
                   "preferences_saved", "preferences_migrated"}
 
 
+# Reuse the encoding configuration, never a digest or a verification result.
+_CANONICAL = json.JSONEncoder(sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+
+
 def digest(data):
-    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=True,
-                                     separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+    return hashlib.sha256(_CANONICAL.encode(data).encode()).hexdigest()
 
 
 def preference_binding(db):

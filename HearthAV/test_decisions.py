@@ -135,6 +135,28 @@ class Decisions(unittest.TestCase):
     def test_open_matches_uses_snapshot_with_verified_approvals(self):
         self.check_consistent_read(lambda: self.log.open_matches(0))
 
+    def test_journal_encoding_stays_compatible_with_recorded_history(self):
+        values = [None, [], {"z": "old", "a": [True, False, None, -2, 3.25]},
+                  ["line\nbreak", "字", "\udcff", "\\", 2**63, {"a": "é"}]]
+        for value in values:
+            raw = json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+            self.assertEqual(ledger.digest(value), hashlib.sha256(raw.encode()).hexdigest())
+        with self.assertRaises(ValueError):
+            ledger.digest({"value": float("nan")})
+
+    def test_path_index_upgrade_preserves_existing_decisions(self):
+        self.emit()
+        self.decide()
+        with self.log.db:
+            self.log.db.execute("DROP INDEX IF EXISTS by_path_time")
+        before = self.log.integrity()
+        other = events.Log()
+        self.addCleanup(other.close)
+        self.assertEqual(other.integrity(), before)
+        self.assertFalse(other.emit("review", self.sample, REASON, self.sha))
+        self.assertTrue(other.emit("review", self.home / "new.jpg", REASON, self.sha))
+        self.assertTrue(other.integrity()["valid"])
+
     def test_restart_notification_and_undo(self):
         self.emit()
         view = self.get()["decision"]
