@@ -2,11 +2,15 @@
 
 HearthGate checks direct Linux execution requests in directories an administrator selects for enrolled accounts. It starts **off**. Test `shadow` in a disposable guest before enabling `enforce`. A gate refusal affects one execution attempt. It leaves the file untouched. All [existing kernel and firewall controls](UNIFIED.md) still apply, including any stricter guarded launch and interpreter policy.
 
-## Enroll a directory
+## Desktop setup
+
+From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent group or other writes. Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.
+
+## Administrator-provisioned directories
 
 Use the matching core package with `hearthd`, the confined `hearth-scan-worker`, `hearth-gate.service` and the separate `hearth-gate` system account. The current worker needs x86-64 Linux, Landlock and seccomp. The companion also needs fanotify access permissions, `openat2`, inotify, procfs and the daemon's Unix socket ACLs.
 
-As administrator, first confirm the numeric UID in `/etc/hearthd/enroll` owns the intended desktop home. Create a regular, root-owned UTF-8 file at `/etc/hearthd/gate` under the same trusted configuration directory. Both services must be able to read it. Use a single link, no group or other write permissions, and a maximum of 4 KiB. A missing or zero-byte file disables the component.
+For a separately administered core installation, first confirm the numeric UID in `/etc/hearthd/enroll` owns the intended desktop home. Create a regular, root-owned UTF-8 file at `/etc/hearthd/gate` under the same trusted configuration directory. Both services must be able to read it. Use a single link, no group or other write permissions, and a maximum of 4 KiB. A missing or zero-byte file disables the component.
 
 For example, to observe two directories for account 1000, use the following contents.
 
@@ -48,7 +52,7 @@ Additional heuristic denials become reviews after five distinct denials for one 
 
 ## Verify coverage
 
-The enrolled desktop and account-level `hearth-ctl status` see only that account’s mode, number of scopes, flags and five counters. Desktop status contains no file path, content digest or other account’s activity. `coverage.gate` signals a coverage problem. Counters refresh about once a second.
+The enrolled desktop receives only that account’s mode, number of scopes, flags and five counters. The account-level `hearth-ctl status` prints a short description. Its existing `--require-enforcement` check evaluates the kernel file and firewall policies separately. Use the root Gate report to verify the companion. Desktop status contains no file path, content digest or other account’s activity. `coverage.gate` signals a coverage problem. Counters refresh about once a second.
 
 | Field | Meaning |
 | --- | --- |
@@ -62,7 +66,7 @@ The enrolled desktop and account-level `hearth-ctl status` see only that account
 
 The supervisor drops its bootstrap capabilities before launching the worker and processing events. The worker receives read-only descriptors on a private socket. It verifies a complete read up to 16 MiB and checks file metadata again. Its 1,024-entry cache holds only clean decisions and checks the full digest, owner, device, inode and change time on every lookup. The supervisor must confirm a timely, delivered clean decision before the worker can reuse it. An unchanged name cannot authorize a replacement. The supervisor rechecks descriptor metadata and process credentials before replying.
 
-The nonblocking supervisor permits up to 32 outstanding requests. It aims to answer within 50 ms, allowing execution after a 45 ms userspace budget including worker queue time. That budget starts at kernel dequeue. Kernel backlogs, scheduling and a stalled host can increase total latency. Late replies are discarded. Oversized input, queue pressure, a missing worker or a missed deadline fail open and leave a coverage gap. A stuck scanner triggers companion recovery after two seconds. Closing the permission group releases waiters. The supervisor and daemon exchange heartbeats, and systemd watches the supervisor. The boot flags `hearth.safemode=1` and `avfw.safemode=1` each disable the gate. For troubleshooting inspect `journalctl -u hearth-gate.service -u hearthd.service` and the account's status before retrying.
+The nonblocking supervisor permits up to 32 outstanding requests. It aims to answer within 50 ms, allowing execution after a 45 ms userspace budget including worker queue time. That budget starts at kernel dequeue. Kernel backlogs, scheduling and a stalled host can increase total latency. A file below the size limit may still exceed the time budget, especially a large binary or archive. Late replies are discarded. Oversized input, queue pressure, a missing worker or a missed deadline fail open and leave a coverage gap. A stuck scanner triggers companion recovery after two seconds. Closing the permission group releases waiters. The supervisor and daemon exchange heartbeats, and systemd watches the supervisor. The boot flags `hearth.safemode=1` and `avfw.safemode=1` each disable the gate. For troubleshooting inspect `journalctl -u hearth-gate.service -u hearthd.service` and the account's status before retrying.
 
 ## Developer checks
 
@@ -73,4 +77,12 @@ cargo test --locked -p hearth-ipc -p hearth-scan-worker
 cargo test --locked -p hearthd --features live service::gate
 ```
 
-Verify kernel behavior in a disconnected disposable guest. Use inert fixtures owned by the enrolled account, a clean executable and a file containing the scanner's test marker. Check shadow and enforce outcomes, unchanged-file cache hits, the root and out-of-scope exclusions, a paused worker, a late response, reversal, service stop and empty configuration. Inspect timeout counts separately from successful decisions. Other kernel controls can independently refuse a launch.
+For the [disconnected lifecycle guest](core/bpf/tests/gate_lifecycle.py), follow the [guest prerequisites](core/bpf/README.md). Supply the guest kernel path in `KERNEL` and use the release build for timing checks.
+
+```sh
+cargo build --release --locked -p hearthd -p hearth-ctl -p hearth-scan-worker --features hearthd/live
+python3 -I bpf/tests/guest.py --daemon target/release/hearthd --kernel "$KERNEL" \
+    --systemd --defenses target/release --gate-lifecycle
+```
+
+The fixture checks descriptor isolation, cached file replacement, worker and daemon recovery, scope changes and shutdown. Expect `HEARTH_GATE_LIFECYCLE_PASS` and `HEARTH_DAEMON_PASS`. For broader integration checks use the combined defenses guest with its matching firewall modules. Use inert fixtures owned by the enrolled account, a clean executable and a file containing the scanner's test marker. Check shadow and enforce outcomes, unchanged-file cache hits, the root and out-of-scope exclusions, a paused worker, a late response, reversal, service stop and empty configuration. Inspect timeout counts separately from successful decisions. Other kernel controls can independently refuse a launch.

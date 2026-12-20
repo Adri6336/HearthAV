@@ -308,6 +308,63 @@ mod tests {
     }
 
     #[test]
+    fn host_burst_and_recent_capacity_demote_only_new_heuristics() {
+        let mut policy = Policy::default();
+        let event = |n: u32, at: u64| Review {
+            uid: 1100 + n % 32,
+            ts_ns: at,
+            ..sample(u64::from(n))
+        };
+        for n in 1..=32 {
+            assert!(
+                policy
+                    .decide(event(n, u64::from(n)), Mode::Enforce, true, high(0))
+                    .deny
+            );
+        }
+        assert!(
+            policy
+                .decide(event(33, 33), Mode::Enforce, true, high(0))
+                .demoted
+        );
+        for n in 33..=64 {
+            assert!(
+                policy
+                    .decide(event(n, BURST + u64::from(n)), Mode::Enforce, true, high(1))
+                    .deny
+            );
+        }
+        let now = 2 * BURST + 65;
+        assert_eq!(policy.recent(now).len(), MAX_RECENT);
+        assert!(
+            policy
+                .decide(event(65, now), Mode::Enforce, true, high(1))
+                .demoted
+        );
+        assert!(
+            policy
+                .decide(event(1, now + 1), Mode::Enforce, true, high(0))
+                .deny
+        );
+        assert!(
+            policy
+                .decide(
+                    event(66, now + 2),
+                    Mode::Enforce,
+                    true,
+                    Evidence::TestSignature
+                )
+                .deny
+        );
+        assert!(policy.reverse(1, now + 3));
+        assert!(
+            policy
+                .decide(event(65, now + 4), Mode::Enforce, true, high(1))
+                .deny
+        );
+    }
+
+    #[test]
     fn burst_is_bounded_by_distinct_files_and_expires() {
         let mut policy = Policy::default();
         for n in 1..=5 {
