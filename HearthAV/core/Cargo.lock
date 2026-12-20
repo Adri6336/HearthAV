@@ -1021,8 +1021,11 @@ version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "flate2",
+ "libc",
  "memchr",
  "regex",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

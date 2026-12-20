@@ -9,7 +9,7 @@
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
 use std::env;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process;
@@ -55,91 +55,71 @@ fn json_escape(input: &str) -> String {
     out
 }
 
-/// Extract a top-level JSON string field value (minimal zero-dep parser for manifest JSONL).
-fn extract_json_string_field(line: &str, key: &str) -> Option<String> {
-    let bytes = line.as_bytes();
-    let needle = format!("\"{key}\"");
-    let mut search_from = 0usize;
-
-    while let Some(rel) = line.get(search_from..)?.find(&needle) {
-        let mut idx = search_from + rel + needle.len();
-        // Skip whitespace
-        while let Some(&b) = bytes.get(idx) {
-            if b.is_ascii_whitespace() {
-                idx += 1;
-            } else {
-                break;
-            }
-        }
-        if bytes.get(idx) != Some(&b':') {
-            search_from = idx;
-            continue;
-        }
-        idx += 1;
-        while let Some(&b) = bytes.get(idx) {
-            if b.is_ascii_whitespace() {
-                idx += 1;
-            } else {
-                break;
-            }
-        }
-        if bytes.get(idx) != Some(&b'"') {
-            return None;
-        }
-        idx += 1;
-        let rest = line.get(idx..)?;
-        let mut chars = rest.chars();
-        let mut val = String::new();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => return Some(val),
-                '\\' => {
-                    let esc = chars.next()?;
-                    match esc {
-                        '"' => val.push('"'),
-                        '\\' => val.push('\\'),
-                        '/' => val.push('/'),
-                        'b' => val.push('\u{08}'),
-                        'f' => val.push('\u{0C}'),
-                        'n' => val.push('\n'),
-                        'r' => val.push('\r'),
-                        't' => val.push('\t'),
-                        'u' => {
-                            let mut hex = String::with_capacity(4);
-                            for _ in 0..4 {
-                                hex.push(chars.next()?);
-                            }
-                            if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                                if let Some(decoded) = char::from_u32(code) {
-                                    val.push(decoded);
-                                }
-                            }
-                        }
-                        other => val.push(other),
-                    }
-                }
-                other => val.push(other),
-            }
-        }
-        return None;
-    }
-    None
+#[derive(serde::Deserialize)]
+struct ManifestItem {
+    path: String,
+    hint: Option<String>,
 }
 
-fn parse_manifest_line(raw_line: &str) -> Option<TargetEntry> {
-    let trimmed = raw_line.trim();
-    if trimmed.is_empty() {
-        return None;
+const MAX_LINE: u64 = 1024 * 1024;
+
+fn parse_manifest_line(raw: &str) -> Result<Option<TargetEntry>, serde_json::Error> {
+    // Preserve whitespace in plain filenames. JSON permits surrounding spaces.
+    let line = raw.strip_suffix('\n').unwrap_or(raw);
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    if line.trim().is_empty() {
+        return Ok(None);
     }
-    if trimmed.starts_with('{') {
-        let path = extract_json_string_field(trimmed, "path")?;
-        let hint = extract_json_string_field(trimmed, "hint").unwrap_or_else(|| path.clone());
-        Some(TargetEntry { path, hint })
+    if line.trim_start().starts_with('{') {
+        let ManifestItem { path, hint } = serde_json::from_str(line)?;
+        Ok(Some(TargetEntry {
+            hint: hint.unwrap_or_else(|| path.clone()),
+            path,
+        }))
     } else {
-        Some(TargetEntry {
-            path: trimmed.to_string(),
-            hint: trimmed.to_string(),
-        })
+        Ok(Some(TargetEntry {
+            path: line.to_owned(),
+            hint: line.to_owned(),
+        }))
+    }
+}
+
+fn read_manifest(
+    mut reader: impl BufRead,
+    mut emit: impl FnMut(&TargetEntry) -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut valid = true;
+    let mut number = 0usize;
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        let count = reader
+            .by_ref()
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut bytes)?;
+        if count == 0 {
+            return Ok(valid);
+        }
+        number += 1;
+        if count as u64 > MAX_LINE {
+            if !bytes.ends_with(b"\n") {
+                reader.skip_until(b'\n')?;
+            }
+            eprintln!("input line {number} exceeds the {MAX_LINE}-byte limit");
+            valid = false;
+            continue;
+        }
+        let parsed = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|line| parse_manifest_line(line).ok());
+        match parsed {
+            Some(Some(entry)) => emit(&entry)?,
+            Some(None) => (),
+            None => {
+                eprintln!("invalid UTF-8 or manifest record on input line {number}");
+                valid = false;
+            }
+        }
     }
 }
 
@@ -252,7 +232,12 @@ fn print_usage() {
 }
 
 fn main() {
-    let mut args = env::args().skip(1);
+    let mut args = env::args_os().skip(1).map(|arg| {
+        arg.into_string().unwrap_or_else(|_| {
+            eprintln!("arguments must be valid UTF-8");
+            process::exit(2);
+        })
+    });
     let mut mode = ScanMode::Both;
     let mut manifest_path: Option<String> = None;
     let mut read_stdin = false;
@@ -309,6 +294,10 @@ fn main() {
                     }
                 }
             }
+            "--" => {
+                positional.extend(args);
+                break;
+            }
             "--stdin" => {
                 read_stdin = true;
             }
@@ -337,61 +326,42 @@ fn main() {
         }
     }
 
-    if let Some(mpath) = manifest_path {
-        if mpath == "-" {
-            let stdin = io::stdin();
-            for line_res in stdin.lock().lines() {
-                let Ok(line) = line_res else {
-                    break;
-                };
-                if let Some(entry) = parse_manifest_line(&line) {
-                    if let Err(err) = emit_result(&mut writer, &engine, &entry, mode, max_bytes) {
-                        eprintln!("io error writing output: {err}");
-                        process::exit(1);
-                    }
-                }
-            }
-        } else {
-            match fs::File::open(&mpath) {
-                Ok(file) => {
-                    let reader = BufReader::new(file);
-                    for line_res in reader.lines() {
-                        let Ok(line) = line_res else {
-                            break;
-                        };
-                        if let Some(entry) = parse_manifest_line(&line) {
-                            if let Err(err) =
-                                emit_result(&mut writer, &engine, &entry, mode, max_bytes)
-                            {
-                                eprintln!("io error writing output: {err}");
-                                process::exit(1);
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    eprintln!("error: failed to open manifest '{mpath}': {err}");
-                    process::exit(2);
-                }
-            }
-        }
-    } else if read_stdin {
-        let stdin = io::stdin();
-        for line_res in stdin.lock().lines() {
-            let Ok(line) = line_res else {
-                break;
-            };
-            if let Some(entry) = parse_manifest_line(&line) {
-                if let Err(err) = emit_result(&mut writer, &engine, &entry, mode, max_bytes) {
-                    eprintln!("io error writing output: {err}");
-                    process::exit(1);
-                }
-            }
-        }
-    }
-
+    let emit = |entry: &TargetEntry| emit_result(&mut writer, &engine, entry, mode, max_bytes);
+    let manifest = match manifest_path.as_deref() {
+        Some("-") => read_manifest(io::stdin().lock(), emit),
+        Some(name) => File::open(name).and_then(|f| read_manifest(BufReader::new(f), emit)),
+        None if read_stdin => read_manifest(io::stdin().lock(), emit),
+        None => Ok(true),
+    };
     if let Err(err) = writer.flush() {
         eprintln!("io error flushing stdout: {err}");
         process::exit(1);
+    }
+    match manifest {
+        Ok(true) => {}
+        Ok(false) => process::exit(2),
+        Err(err) => {
+            eprintln!("manifest input or output failed: {err}");
+            process::exit(2);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_records_do_not_discard_later_requests() -> io::Result<()> {
+        let mut input = vec![b'x'; MAX_LINE as usize + 1];
+        input.extend_from_slice(b"\n{\"path\":false}\n\xff\n notes \n");
+        let mut names = Vec::new();
+        let valid = read_manifest(input.as_slice(), |entry| {
+            names.push(entry.path.clone());
+            Ok(())
+        })?;
+        assert!(!valid);
+        assert_eq!(names, [" notes "]);
+        Ok(())
     }
 }
