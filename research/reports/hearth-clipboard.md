@@ -18,6 +18,15 @@ The user contract in [Protection](../../HearthAV/PROTECTION.md#bash-inspector) a
 | C06 | Eight reads while a write awaited acknowledgment queued eight callbacks indefinitely on each bridge. A synthetic GNOME success delivered after cancellation invoked the change handler and requested another read. | Bound waiting for write confirmation, report uncertainty on expiry, and release pending work on replacement, timeout or shutdown. Ignore late cancellation callbacks and do not re-inspect a late echo as a fresh command. |
 | C07 | A refused thread start left the inspector busy without a result. A long step was silently cut off with a low-risk verdict. A high-tier partial response omitted the limitation. | Show an incomplete review, release the busy state and permit later checks. Clearly signal incomplete or shortened results while preserving stronger warnings and complete ordinary results. Describe optional scanner coverage accurately. |
 
+### Follow-up controls before transport changes
+
+On `fe4f227` the 36 selected cases passed. Additional isolated controls produced the following observations.
+
+| ID | Observation | Required control |
+| --- | --- | --- |
+| C06a | Two successive GNOME selections issued two asynchronous output requests before the first finished. | Keep one output in flight and at most the newest waiting request. Drop superseded, expired and cancelled work without resending it. |
+| C08 | Explicit Ctrl+K requests on an empty or private selection produced no feedback. An injected GTK target request error escaped the callback. | Give manual checks a dismissible explanation without echoing the selection or writing to it. Keep automatic skips quiet. Bound unresponsive GTK callbacks and recover on the next request. |
+
 ## Limits
 
 These are controller and transport simulations. They cannot prove real display placement, clipboard ownership, GNOME compatibility across versions, desktop service availability, detection rates or prompt delivery under load. Host-level and native scanner testing belongs to the [integrated audit](hearth-audit.md).
