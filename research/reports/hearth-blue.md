@@ -200,3 +200,18 @@ without simulating removable-drive failure or physical media.
 | --- | --- | --- | --- |
 | B17 | Medium | A trace of a preference change showed no file or parent synchronization before the journal recorded the settings. A failed replacement or commit can leave the file and recorded consent out of agreement. | Request persistence of the temporary file before replacement, then its directory before the final record. Reject the action on either failure. Never add these synchronous writes to transient heartbeat updates. |
 | B18 | Low | Deliberately failing JSON serialization of a temporary status update left one extra file in the state directory. | Retire only the writer's own unpublished file after a failed save. Preserve a concurrent replacement. |
+
+All three B15–B16 controls failed on the original state path and passed after
+the checks. The extended 69-test run included profile, policy, vault,
+activity and hardening cases. The 8,192-character body round-tripped and
+one extra character rolled back without changing the verified head.
+
+All three B17–B18 regressions also failed on the original save path.
+After correction a successful preference update issued file sync, directory
+sync and then `preferences_saved`. Two transient heartbeat writes issued
+neither sync. A failed file sync left the existing settings and verified head
+alone. A failed directory sync left a detectable settings mismatch and
+the monitor used alert-only defaults. A failed JSON write left no extra file,
+while a concurrent replacement remained intact. Policy, verifier, response,
+platform, managed intake, activity and adaptive checks passed 164 tests.
+A filesystem and SQLite still do not provide a single shared commit point.
