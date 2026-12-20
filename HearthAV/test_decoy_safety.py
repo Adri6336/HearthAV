@@ -40,6 +40,41 @@ class DecoySafety(unittest.TestCase):
         tcp.close.assert_called_once_with()
         unix.close.assert_called_once_with()
 
+    def test_failed_private_file_publication_preserves_state_and_cleans_temporary(self):
+        target = self.state/d.STATE_FILE
+        before = {p: p.read_bytes() for p in self.state.iterdir()}
+        for operation in ("fchmod", "fsync", "replace"):
+            with self.subTest(operation=operation), patch.object(d.os, operation, side_effect=OSError("fixture")), \
+                    self.assertRaises(OSError):
+                d._safe_write_private(target, b"new state")
+            self.assertEqual({p: p.read_bytes() for p in self.state.iterdir()}, before)
+
+        def replaced(source, destination):
+            Path(source).unlink()
+            Path(source).write_bytes(b"independent file")
+            raise OSError("simulated rename error")
+
+        with patch.object(d.os, "replace", side_effect=replaced), self.assertRaises(OSError):
+            d._safe_write_private(target, b"new state")
+        replacement, = set(self.state.iterdir()) - before.keys()
+        self.assertEqual(replacement.read_bytes(), b"independent file")
+        self.assertEqual(target.read_bytes(), before[target])
+
+    def test_short_decoy_write_discards_only_original_partial_bytes(self):
+        path = self.home/"new"
+        write = os.write
+        with patch.object(d.os, "write", side_effect=lambda fd, data: write(fd, data[:2])), self.assertRaises(OSError):
+            d._create_exclusive(self.home, path, b"fixture", 0o600)
+        self.assertFalse(path.exists())
+
+        def edit(fd, data):
+            write(fd, b"user change")
+            raise OSError("interrupted")
+
+        with patch.object(d.os, "write", side_effect=edit), self.assertRaises(OSError):
+            d._create_exclusive(self.home, path, b"fixture", 0o600)
+        self.assertEqual(path.read_bytes(), b"user change")
+
     def test_listen_failure_retires_only_own_socket(self):
         tcp, unix = Mock(), Mock()
         tcp.listen.side_effect = unix.listen.side_effect = OSError("simulated listen failure")

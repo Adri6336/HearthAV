@@ -635,13 +635,43 @@ def _sample_organic_doc_name(docs_dir: Path, secret_key: bytes) -> str:
 # ---------------------------------------------------------------------------
 # Private Key & Manifest Persistence (0600, O_NOFOLLOW, HMAC-Verified)
 # ---------------------------------------------------------------------------
+@contextmanager
+def _new_file(fd: int, name: str, data: bytes, mode: int, *, parent=None):
+    """Own an exclusively created descriptor until its contents are published."""
+    written = 0
+    try:
+        os.fchmod(fd, mode)
+        written = os.write(fd, data)
+        if written != len(data):
+            raise OSError("Incomplete decoy write")
+        st = os.fstat(fd)
+        current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if (st.st_nlink != 1 or not os.path.samestat(st, current)
+                or st.st_ctime_ns != current.st_ctime_ns or st.st_size != len(data)
+                or stat.S_IMODE(st.st_mode) != mode or os.pread(fd, len(data) + 1, 0) != data):
+            raise OSError("Decoy file changed during publication")
+        yield st
+    except BaseException:
+        # The original descriptor stays open through cleanup. An edit or a
+        # different object at this name must survive even on a failed write.
+        with suppress(OSError):
+            st = os.fstat(fd)
+            if (st.st_nlink == 1 and st.st_size == written
+                    and os.pread(fd, len(data) + 1, 0) == data[:written]):
+                current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if os.path.samestat(st, current) and st.st_ctime_ns == current.st_ctime_ns:
+                    os.unlink(name, dir_fd=parent)
+        raise
+    finally:
+        os.close(fd)
+
+
 def _safe_write_private(path: Path, data: bytes, mode: int = 0o600) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        os.fchmod(tmp.fileno(), mode)
-        tmp.write(data)
-        tmp_name = tmp.name
-    os.replace(tmp_name, path)
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    with _new_file(fd, name, data, mode):
+        os.fsync(fd)
+        os.replace(name, path)
 
 
 def _safe_read_private(path: Path, limit: int = 262144) -> bytes:
@@ -724,20 +754,15 @@ def _filesystem_id(fd: int) -> int:
 
 def _create_exclusive(home: Path, path: Path, content: bytes, mode: int) -> tuple[int, int, int, int] | None:
     """Create a decoy file exclusively (O_CREAT|O_EXCL|O_NOFOLLOW). Never overwrite."""
-    try:
-        with _decoy_parent(home, path) as parent:
-            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    with ExitStack() as stack:
+        try:
+            parent = stack.enter_context(_decoy_parent(home, path))
+            flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC
             fd = os.open(path.name, flags, mode, dir_fd=parent)
-    except OSError:
-        return None
-    try:
-        os.fchmod(fd, mode)
-        if os.write(fd, content) != len(content):
-            raise OSError("Incomplete decoy write")
-        st = os.fstat(fd)
-        return st.st_dev, st.st_ino, st.st_ctime_ns, _filesystem_id(fd)
-    finally:
-        os.close(fd)
+        except OSError:
+            return None
+        with _new_file(fd, path.name, content, mode, parent=parent) as st:
+            return st.st_dev, st.st_ino, st.st_ctime_ns, _filesystem_id(fd)
 
 
 def _record_matches(item: dict, st: os.stat_result, *, fsid: int | None = None) -> bool:
