@@ -24,7 +24,8 @@ from hearthprobe_containers import MAX_LZMA_MEMORY
 # ---------------------------------------------------------------------------
 # Hard Resource & Anti-DoS Bounds
 # ---------------------------------------------------------------------------
-LARGE_FILE_THRESHOLD = 1 * 1024 * 1024     # 1 MiB triggers gapless anchor windowing
+LARGE_FILE_THRESHOLD = 64 * 1024           # 64 KiB triggers gapless anchor windowing
+MAX_VERBATIM_RAW_BYTES = 256 * 1024        # Keep full raw view alongside windows up to 256 KiB
 MAX_GAPLESS_SCAN_BYTES = 32 * 1024 * 1024  # Scan entire file up to 32 MiB
 GAPLESS_HEAD_TAIL_BYTES = 64 * 1024        # 64 KiB head / mid / tail slices
 GAPLESS_CONTEXT_BEFORE = 4 * 1024          # 4 KiB before anchor hit
@@ -83,8 +84,9 @@ _ZW_TRANSLATE = str.maketrans({cp: None for cp in _ZW_CODEPOINTS})
 _ANCHOR_TOKENS: tuple[bytes, ...] = (
     b"import ", b"urllib", b"requests.", b"socket", b"subprocess",
     b"os.", b"ctypes", b"eval(", b"exec(", b"decode",
+    b"base64", b"b64decode", b"atob(", b"base32", b"base85", b"a85decode",
     b"fromhex", b"decompress", b"gzinflate", b"EncodedCommand",
-    b".ssh", b".aws", b".kube", b".gnupg", b".git-credentials",
+    b".ssh", b".aws", b".kube", b".gnupg", b".git-credentials", b"ProxyCommand",
     b"/etc/shadow", b"169.254.169.254", b"curl ", b"wget ",
     b"/dev/tcp/", b"| sh", b"| bash", b"memfd", b"LD_",
     b"fromCharCode", b"child_process", b"__builtins__", b"Ignore previous",
@@ -281,13 +283,14 @@ def _try_utf16_to_utf8(raw: bytes) -> bytes | None:
 # ---------------------------------------------------------------------------
 # (a) Gapless / Streaming Anchor Windowing for Large Files (> 1 MiB)
 # ---------------------------------------------------------------------------
-def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int]:
+def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, bool]:
     """Scan entire file up to 32 MiB via C-speed bytes.find to eliminate blind gaps.
 
-    Returns (list_of_views, anchor_hit_count).
+    Returns (list_of_views, anchor_hit_count, truncated).
     """
     n = len(data)
     scan_limit = min(n, MAX_GAPLESS_SCAN_BYTES)
+    truncated = n > MAX_GAPLESS_SCAN_BYTES
     views: list[tuple[str, bytes]] = []
 
     head = data[:GAPLESS_HEAD_TAIL_BYTES]
@@ -315,6 +318,9 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int]:
             end = min(n, idx + GAPLESS_CONTEXT_AFTER)
             intervals.append((start, end))
             pos = end  # Jump past this 16 KiB window for O(1) skip on repeated tokens
+        if tok_hits >= MAX_ANCHOR_HITS_PER_TOKEN and pos < scan_limit:
+            if data.find(tok, pos, scan_limit) != -1:
+                truncated = True
 
     if intervals:
         intervals.sort()
@@ -326,18 +332,34 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int]:
             else:
                 merged.append((s, e))
 
+        # Partition anchor windows into <= 64 KiB views so downstream scanners never re-truncate them.
         chunks: list[bytes] = []
+        chunk_bytes = 0
         total = 0
+        part_idx = 0
         for s, e in merged:
             if total >= MAX_GAPLESS_MERGED_BYTES:
+                truncated = True
                 break
             take = min(e - s, MAX_GAPLESS_MERGED_BYTES - total)
-            chunks.append(data[s : s + take])
+            if take < (e - s):
+                truncated = True
+            piece = data[s : s + take]
             total += take
+            if chunk_bytes + len(piece) > GAPLESS_HEAD_TAIL_BYTES and chunks:
+                tag = "gapless_anchors" if part_idx == 0 else f"gapless_anchors_{part_idx}"
+                views.append((tag, b"\n".join(chunks)))
+                part_idx += 1
+                chunks = [piece]
+                chunk_bytes = len(piece)
+            else:
+                chunks.append(piece)
+                chunk_bytes += len(piece)
         if chunks:
-            views.append(("gapless_anchors", b"\n".join(chunks)))
+            tag = "gapless_anchors" if part_idx == 0 else f"gapless_anchors_{part_idx}"
+            views.append((tag, b"\n".join(chunks)))
 
-    return views, hits
+    return views, hits, truncated
 
 
 # ---------------------------------------------------------------------------
@@ -618,6 +640,7 @@ def _normalize_and_fold(
     signals: list[tuple[str, float, str]],
     extra_views: list[tuple[str, bytes]],
     xor_candidate_blobs: list[bytes],
+    limits: list[str] | None = None,
 ) -> bytes | None:
     """Run O(n) normalization, escape decoding, constant folding, and shell var unwinding."""
     if not raw:
@@ -626,6 +649,8 @@ def _normalize_and_fold(
     if len(raw) > MAX_NORM_INPUT_BYTES:
         half = MAX_NORM_INPUT_BYTES // 2
         work = raw[:half] + b"\n" + raw[-half:]
+        if limits is not None and "stage1:truncated" not in limits:
+            limits.append("stage1:truncated")
     else:
         work = raw
 
@@ -1166,7 +1191,7 @@ def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
     """Extract bounded (codec_hint, token) candidates from a text layer in O(n) time."""
     candidates: list[tuple[str, str]] = []
     seen_tok: set[str] = set()
-    scan_text = text[:65536]
+    scan_text = text[:MAX_NORM_INPUT_BYTES]
 
     def _push(kind: str, tok: str) -> None:
         if len(candidates) >= MAX_CANDIDATES_PER_LAYER:
@@ -1299,7 +1324,7 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
     Returned bytes are fed back into the multi-layer decoder worklist so chains like
     ROT13 -> hex -> zlib or char-shift -> base64 -> JS unpack automatically.
     """
-    scan = text[:65536]
+    scan = text[:MAX_NORM_INPUT_BYTES]
     transforms: list[tuple[str, object]] = []
 
     if ("rot" in scan.lower()) and _RE_ROT13_HINT.search(scan):
@@ -1404,11 +1429,11 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
 
 def _extract_reversed_strings(text: str) -> list[bytes]:
     """When `rev` / `[::-1]` / `.reverse()` / `strrev` appears, recover reversed strings with cribs."""
-    if not _RE_REV_HINT.search(text[:65536]):
+    scan = text[:MAX_NORM_INPUT_BYTES]
+    if not _RE_REV_HINT.search(scan):
         return []
     hits: list[bytes] = []
     seen: set[bytes] = set()
-    scan = text[:65536]
 
     def _test_rev(s: str) -> None:
         rev_b = s[::-1].encode("utf-8", errors="ignore")
@@ -1453,9 +1478,13 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
     """
     _p = Path(path) if not isinstance(path, Path) else path
     views: list[tuple[str, bytes]] = []
+    reentry_views: list[tuple[str, bytes]] = []
     signals: list[tuple[str, float, str]] = []
+    limits: list[str] = []
     seen_hashes: set[bytes] = set()
+    seen_reentry_hashes: set[bytes] = set()
     seen_signals: set[tuple[str, str]] = set()
+    seen_limits: set[str] = set()
     stats = {
         "layers_decoded": 0,
         "max_depth_reached": 0,
@@ -1465,6 +1494,11 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         "total_decoded_bytes": 0,
         "reversed_hits": 0,
     }
+
+    def _add_limit(lim: str) -> None:
+        if lim not in seen_limits:
+            seen_limits.add(lim)
+            limits.append(lim)
 
     def _add_signal(code: str, severity: float, detail: str) -> None:
         key = (code, detail)
@@ -1477,9 +1511,13 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             return False
         if count_budget:
             if stats["total_decoded_bytes"] >= MAX_TOTAL_DECODED_BYTES:
+                _add_limit("stage1:truncated")
                 return False
             remain = MAX_TOTAL_DECODED_BYTES - stats["total_decoded_bytes"]
-            content = content[: min(len(content), MAX_ITEM_DECODED_BYTES, remain)]
+            cap = min(len(content), MAX_ITEM_DECODED_BYTES, remain)
+            if cap < len(content):
+                _add_limit("stage1:truncated")
+            content = content[:cap]
         digest = hashlib.blake2b(content, digest_size=12).digest()
         if digest in seen_hashes:
             return False
@@ -1489,25 +1527,45 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         views.append((tag, content))
         return True
 
+    def _add_reentry(tag: str, content: bytes) -> bool:
+        if len(reentry_views) >= 8 or len(content) < 52:
+            return False
+        if not (content[:4] == b"\x7fELF" and content[4] in (1, 2) and content[5] in (1, 2)):
+            return False
+        capped = content[:MAX_ITEM_DECODED_BYTES]
+        digest = hashlib.blake2b(capped, digest_size=12).digest()
+        if digest in seen_reentry_hashes:
+            return False
+        seen_reentry_hashes.add(digest)
+        reentry_views.append((tag, capped))
+        return True
+
     if not data:
-        return {"views": views, "obfuscation_signals": signals, "stats": stats}
+        return {"views": views, "reentry_views": reentry_views, "obfuscation_signals": signals, "stats": stats, "limits": limits}
 
     # Fast exit for pure binary formats (ELFs, PNGs, archives, WASM, JVM) handled by Stage 0/3
     if _is_likely_binary_non_script(data):
-        if len(data) <= LARGE_FILE_THRESHOLD:
+        if len(data) <= MAX_VERBATIM_RAW_BYTES:
             _add_view("raw", data)
         else:
             _add_view("window_head", data[:GAPLESS_HEAD_TAIL_BYTES])
             _add_view("window_tail", data[-GAPLESS_HEAD_TAIL_BYTES:])
             stats["windowed"] = True
-        return {"views": views, "obfuscation_signals": signals, "stats": stats}
+        return {"views": views, "reentry_views": reentry_views, "obfuscation_signals": signals, "stats": stats, "limits": limits}
 
-    # Step 1: Gapless windowing for > 1 MiB files, verbatim for <= 1 MiB
+    # Step 1: Gapless anchor windowing from 64 KiB upward; keep verbatim raw up to 256 KiB
     seed_slices: list[tuple[str, bytes]] = []
     if len(data) > LARGE_FILE_THRESHOLD:
         stats["windowed"] = True
-        win_views, anchor_hits = _build_gapless_windows(data)
+        if len(data) <= MAX_VERBATIM_RAW_BYTES:
+            if _add_view("raw", data):
+                seed_slices.append(("raw", data))
+        else:
+            _add_limit("stage1:truncated")
+        win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
         stats["anchors_hit"] = anchor_hits
+        if win_truncated:
+            _add_limit("stage1:truncated")
         for tag, chunk in win_views:
             if _add_view(tag, chunk):
                 seed_slices.append((tag, chunk))
@@ -1530,7 +1588,10 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         norm_sigs: list[tuple[str, float, str]] = []
         extra_folded: list[tuple[str, bytes]] = []
         int_xor_blobs: list[bytes] = []
-        norm_bytes = _normalize_and_fold(chunk, norm_sigs, extra_folded, int_xor_blobs)
+        norm_limits: list[str] = []
+        norm_bytes = _normalize_and_fold(chunk, norm_sigs, extra_folded, int_xor_blobs, norm_limits)
+        for nl in norm_limits:
+            _add_limit(nl)
         for c, sev, det in norm_sigs:
             _add_signal(c, sev, det)
         if norm_bytes and _add_view(f"norm:{tag}", norm_bytes, count_budget=True):
@@ -1554,14 +1615,16 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         if depth >= MAX_DECODE_LAYERS:
             continue
 
-        in_digest = hashlib.blake2b(blob[:65536], digest_size=10).digest()
+        in_digest = hashlib.blake2b(blob[:MAX_NORM_INPUT_BYTES], digest_size=10).digest()
         if in_digest in seen_layer_inputs:
             continue
         seen_layer_inputs.add(in_digest)
 
         if _printable_ratio(blob[:2048]) < 0.60:
             continue
-        text = blob[:131072].decode("utf-8", errors="ignore")
+        if len(blob) > MAX_NORM_INPUT_BYTES:
+            _add_limit("stage1:truncated")
+        text = blob[:MAX_NORM_INPUT_BYTES].decode("utf-8", errors="ignore")
         if not text:
             continue
 
@@ -1627,7 +1690,16 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             if decomp is not None:
                 comp_name, plain = decomp
                 vtag = f"{kind}_{comp_name}:L{next_depth}"
-                if _add_view(vtag, plain, count_budget=True):
+                if _add_reentry(f"{vtag}.elf", plain):
+                    compressed_codec_hits += 1
+                    stats["layers_decoded"] += 1
+                    stats["max_depth_reached"] = max(stats["max_depth_reached"], next_depth)
+                    _add_signal(
+                        "obf.compressed_encoded_payload",
+                        4.5,
+                        f"Decoded {kind}+{comp_name} ELF binary ({len(plain)}B) at layer {next_depth}",
+                    )
+                elif _add_view(vtag, plain, count_budget=True):
                     compressed_codec_hits += 1
                     stats["layers_decoded"] += 1
                     stats["max_depth_reached"] = max(stats["max_depth_reached"], next_depth)
@@ -1637,6 +1709,17 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
                         f"Decoded {kind}+{comp_name} payload ({len(plain)}B) at layer {next_depth}",
                     )
                     worklist.append((next_depth, vtag, plain))
+                continue
+
+            # Check decoded binary ELF payload for bounded 1-hop Stage 0/3 re-entry
+            if _add_reentry(f"{kind}:L{next_depth}.elf", decoded):
+                stats["layers_decoded"] += 1
+                stats["max_depth_reached"] = max(stats["max_depth_reached"], next_depth)
+                _add_signal(
+                    "obf.encoded_elf_payload",
+                    4.5,
+                    f"Decoded {kind} ELF binary ({len(decoded)}B) at layer {next_depth}",
+                )
                 continue
 
             # Check if decoded output is clean printable text
@@ -1708,8 +1791,10 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
 
     return {
         "views": views,
+        "reentry_views": reentry_views,
         "obfuscation_signals": signals,
         "stats": stats,
+        "limits": limits,
     }
 
 

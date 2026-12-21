@@ -1081,8 +1081,33 @@ def inspect_zip_bytes(
     entries, base_offset = _parse_zip_central_directory(
         data, eocd_pos, total_entries, cd_size, cd_offset, state
     )
+
+    # ZIP EOCD comment carving (handles both normal and 0-entry ZIPs carrying EOCD comment payloads)
+    eocd_comment_handled = False
+    if eocd_pos + 22 <= len(data):
+        comment_len = struct.unpack_from("<H", data, eocd_pos + 20)[0]
+        if eocd_pos + 22 + comment_len > len(data):
+            state.add_limit("archive:zip_eocd_comment_truncated")
+        elif comment_len >= 16:
+            c_start = eocd_pos + 22
+            comment = data[c_start : c_start + comment_len]
+            if _is_valid_elf_at(comment, 0):
+                eocd_comment_handled = True
+                state.add_signal(
+                    "polyglot.zip_eocd_comment_elf",
+                    8.5,
+                    f"ZIP EOCD comment embeds ELF binary ({len(comment)} B at offset {c_start})",
+                )
+                state.add_view(f"{vprefix}!zip_eocd_comment_elf@{c_start}", comment[:MAX_MEMBER_BYTES])
+            else:
+                eocd_comment_handled = True
+                c_tag = f"{vprefix}!zip_eocd_comment@{c_start}"
+                state.add_view(c_tag, comment[:MAX_MEMBER_BYTES])
+                if _looks_like_container(comment):
+                    _inspect_recursive(comment, c_tag, depth + 1, state)
+
     if not entries:
-        return False
+        return eocd_comment_handled
 
     # Detect prefixed ZIP when not already handled as PDF/PNG polyglot or benign .pyz
     if depth == 0 and base_offset > 0 and not outer_polyglot_flagged:
@@ -1170,8 +1195,53 @@ def _parse_tar_size(raw: bytes) -> int:
         return -1
 
 
+MAX_PAX_HEADER_BYTES = 16 * 1024
+MAX_PAX_RECORDS = 128
+
+
+def _parse_pax_records(raw: bytes) -> tuple[dict[str, str], bool]:
+    """Parse POSIX.1-2001 PAX extended header records (`<len> <key>=<value>\\n`).
+
+    Strictly bounded to MAX_PAX_HEADER_BYTES and MAX_PAX_RECORDS.
+    Returns (extracted_kv_map, malformed_flag).
+    """
+    out: dict[str, str] = {}
+    malformed = False
+    n = min(len(raw), MAX_PAX_HEADER_BYTES)
+    pos = 0
+    recs = 0
+    while pos < n and recs < MAX_PAX_RECORDS:
+        sp = raw.find(b" ", pos, min(n, pos + 16))
+        if sp == -1 or sp == pos:
+            malformed = True
+            break
+        len_tok = raw[pos:sp]
+        if not len_tok.isdigit():
+            malformed = True
+            break
+        rec_len = int(len_tok)
+        rec_end = pos + rec_len
+        if rec_len < 5 or rec_end > n or raw[rec_end - 1] != 0x0A:
+            malformed = True
+            break
+        body = raw[sp + 1 : rec_end - 1]
+        eq = body.find(b"=")
+        if eq <= 0:
+            malformed = True
+            break
+        key = body[:eq].decode("utf-8", errors="replace")
+        val = body[eq + 1 : eq + 1 + 4096].decode("utf-8", errors="replace")
+        if key in ("path", "linkpath", "size"):
+            out[key] = val
+        pos = rec_end
+        recs += 1
+    if pos < n and recs >= MAX_PAX_RECORDS:
+        malformed = True
+    return out, malformed
+
+
 def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -> bool:
-    """Safely parse an in-memory POSIX/GNU TAR stream. Returns True if valid TAR."""
+    """Safely parse an in-memory POSIX/GNU/PAX TAR stream. Returns True if valid TAR."""
     if depth >= MAX_RECURSION_DEPTH:
         state.add_limit(f"archive:max_depth_reached:{MAX_RECURSION_DEPTH}")
         return False
@@ -1185,6 +1255,8 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
     traversal_names: list[str] = []
     regular_entries: list[tuple[str, str, int, int]] = []  # (raw_name, safe_name, data_off, size)
     pending_longname: str | None = None
+    global_pax: dict[str, str] = {}
+    pending_pax: dict[str, str] | None = None
 
     while pos + 512 <= n and header_count < MAX_CD_ENTRIES_SCANNED:
         hdr = data[pos : pos + 512]
@@ -1192,34 +1264,82 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
             break
         if not _tar_checksum_valid(hdr):
             state.add_limit("archive:tar_header_checksum")
+
+        typeflag = hdr[156:157]
         size = _parse_tar_size(hdr[124:136])
+
+        eff_pax: dict[str, str] = {}
+        if typeflag not in (b"x", b"g", b"L", b"K"):
+            if global_pax:
+                eff_pax.update(global_pax)
+            if pending_pax:
+                eff_pax.update(pending_pax)
+
+        if "size" in eff_pax:
+            pax_size_str = eff_pax["size"].strip()
+            if not pax_size_str.isdigit():
+                state.add_limit("archive:tar_pax_malformed")
+                break
+            pax_size = int(pax_size_str)
+            if pax_size < 0 or pax_size > n - (pos + 512):
+                state.add_limit("archive:tar_pax_malformed")
+                break
+            size = pax_size
+
         if size < 0 or size > n - (pos + 512):
             state.add_limit("archive:tar_member_truncated")
             break
 
-        typeflag = hdr[156:157]
         name_raw = hdr[0:100].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         prefix_raw = hdr[345:500].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         full_name = f"{prefix_raw}/{name_raw}" if prefix_raw else name_raw
-        if pending_longname is not None:
+        if pending_longname is not None and typeflag not in (b"x", b"g", b"L", b"K"):
             full_name = pending_longname
             pending_longname = None
+        if "path" in eff_pax:
+            full_name = eff_pax["path"]
+
+        link_name = eff_pax.get("linkpath") or hdr[157:257].split(b"\x00", 1)[0].decode("utf-8", errors="replace")
 
         data_off = pos + 512
         blocks = (size + 511) // 512
         next_pos = data_off + blocks * 512
 
-        header_count += 1  # GNU metadata records consume a header slot too.
-        if typeflag == b"L":  # GNU LongName
+        header_count += 1  # GNU/PAX metadata records consume a header slot too.
+        if typeflag == b"x":  # POSIX PAX per-file extended header
+            if size > MAX_PAX_HEADER_BYTES:
+                state.add_limit("archive:tar_pax_oversize")
+            pax_kv, pax_bad = _parse_pax_records(data[data_off : data_off + min(size, MAX_PAX_HEADER_BYTES)])
+            if pax_bad:
+                state.add_limit("archive:tar_pax_malformed")
+            pending_pax = pax_kv
+        elif typeflag == b"g":  # POSIX PAX global extended header
+            if size > MAX_PAX_HEADER_BYTES:
+                state.add_limit("archive:tar_pax_oversize")
+            pax_kv, pax_bad = _parse_pax_records(data[data_off : data_off + min(size, MAX_PAX_HEADER_BYTES)])
+            if pax_bad:
+                state.add_limit("archive:tar_pax_malformed")
+            global_pax.update(pax_kv)
+        elif typeflag == b"L":  # GNU LongName
             long_bytes = data[data_off : data_off + min(size, 4096)]
             pending_longname = long_bytes.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
         elif typeflag in (b"0", b"\x00", b""):
+            pending_pax = None
             if size:
                 member_names.append(full_name)
             safe_name, is_trav = _check_and_sanitize_member_name(full_name)
             if is_trav:
                 traversal_names.append(full_name)
             regular_entries.append((full_name, safe_name, data_off, size))
+        else:
+            pending_pax = None
+            _, is_trav = _check_and_sanitize_member_name(full_name)
+            if is_trav:
+                traversal_names.append(full_name)
+            if typeflag in (b"1", b"2") and link_name:
+                _, link_trav = _check_and_sanitize_member_name(link_name)
+                if link_trav:
+                    traversal_names.append(link_name)
 
         if next_pos <= pos:
             break
@@ -1228,7 +1348,7 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
     # A completed body alone cannot tell us whether later records were lost.
     # Require both terminal blocks. Reaching the exact budget is fine when the
     # next record is the terminator.
-    if data[pos:pos + 1024] != bytes(1024) or pending_longname is not None:
+    if data[pos:pos + 1024] != bytes(1024) or pending_longname is not None or pending_pax is not None:
         if header_count >= MAX_CD_ENTRIES_SCANNED:
             state.add_limit(f"archive:tar_entries_capped:{MAX_CD_ENTRIES_SCANNED}")
         else:
@@ -1521,7 +1641,7 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
 def has_archive_header(data: bytes) -> bool:
     """Recognize supported headers even when the following bytes are incomplete."""
     return (data.startswith((b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
-                             b"!<arch>\n", b"070701", b"070702"))
+                             b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"070701", b"070702"))
             or _is_valid_tar_header(data))
 
 
@@ -1531,7 +1651,8 @@ def _looks_like_container(data: bytes, name_hint: str = "") -> bool:
     if len(data) < 12:
         return False
     low = name_hint.lower()
-    if low.endswith((".zip", ".jar", ".pyz", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".deb", ".ar", ".cpio")):
+    if low.endswith((".zip", ".jar", ".pyz", ".tar", ".gz", ".tgz", ".bz2", ".xz",
+                     ".zst", ".zstd", ".tzst", ".deb", ".ar", ".cpio")):
         return True
     return False
 
@@ -1717,6 +1838,126 @@ def _inspect_gif_polyglot(data: bytes, vprefix: str, state: _ScanState) -> tuple
     return False, carved
 
 
+def _inspect_png_text_chunks(data: bytes, vprefix: str, state: _ScanState) -> None:
+    """Walk PNG tEXt / zTXt / iTXt chunks with strict bounds, emitting views for Stage 1/2/3."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return
+    pos = 8
+    n = len(data)
+    steps = 0
+    extracted = 0
+    while pos + 12 <= n and steps < 4096 and extracted < 16 and state.remaining_bytes > 0:
+        steps += 1
+        length = struct.unpack_from(">I", data, pos)[0]
+        ctype = data[pos + 4 : pos + 8]
+        body_end = pos + 8 + length
+        chunk_end = body_end + 4
+        if ctype == b"IEND":
+            break
+        if chunk_end <= pos or chunk_end > n:
+            break
+        body = data[pos + 8 : body_end]
+
+        if ctype == b"tEXt" and len(body) >= 18:
+            nul = body.find(b"\x00")
+            if nul != -1:
+                kw = body[:nul].decode("latin-1", errors="replace")[:64]
+                text = body[nul + 1 :]
+                if len(text) >= 16:
+                    tag = f"{vprefix}!png_tEXt:{kw}@{pos}"
+                    state.add_view(tag, text[:MAX_MEMBER_BYTES])
+                    extracted += 1
+                    if _looks_like_container(text):
+                        _inspect_recursive(text, tag, 1, state)
+        elif ctype == b"zTXt" and len(body) >= 12:
+            nul = body.find(b"\x00")
+            if nul != -1 and nul + 2 < len(body) and body[nul + 1] == 0:
+                kw = body[:nul].decode("latin-1", errors="replace")[:64]
+                comp_data = body[nul + 2 :]
+                out, _ = safe_decompress_stream(comp_data, "zlib", MAX_MEMBER_BYTES, state)
+                if out and len(out) >= 16:
+                    tag = f"{vprefix}!png_zTXt:{kw}@{pos}"
+                    state.add_view(tag, out, decoded=True)
+                    extracted += 1
+                    if _looks_like_container(out):
+                        _inspect_recursive(out, tag, 1, state)
+        elif ctype == b"iTXt" and len(body) >= 16:
+            nul1 = body.find(b"\x00")
+            if nul1 != -1 and nul1 + 3 < len(body):
+                kw = body[:nul1].decode("latin-1", errors="replace")[:64]
+                comp_flag = body[nul1 + 1]
+                comp_method = body[nul1 + 2]
+                nul2 = body.find(b"\x00", nul1 + 3)
+                nul3 = body.find(b"\x00", nul2 + 1) if nul2 != -1 else -1
+                if nul3 != -1 and nul3 + 1 < len(body):
+                    raw_payload = body[nul3 + 1 :]
+                    payload: bytes | None = None
+                    if comp_flag == 1 and comp_method == 0:
+                        payload, _ = safe_decompress_stream(raw_payload, "zlib", MAX_MEMBER_BYTES, state)
+                    elif comp_flag == 0:
+                        payload = raw_payload[:MAX_MEMBER_BYTES]
+                    if payload and len(payload) >= 16:
+                        tag = f"{vprefix}!png_iTXt:{kw}@{pos}"
+                        state.add_view(tag, payload, decoded=(comp_flag == 1))
+                        extracted += 1
+                        if _looks_like_container(payload):
+                            _inspect_recursive(payload, tag, 1, state)
+
+        pos = chunk_end
+
+
+def _inspect_pdf_flate_streams(data: bytes, vprefix: str, state: _ScanState) -> None:
+    """Bounded PDF /FlateDecode stream extractor mirroring Rust stage0 parity."""
+    if not data.startswith(b"%PDF-") or len(data) < 32:
+        return
+    scan_end = min(len(data), MAX_CARVE_SCAN_BYTES)
+    search = 5
+    inflated = 0
+
+    while search < scan_end and inflated < 64 and state.remaining_bytes > 0:
+        s_pos = data.find(b"stream", search, scan_end)
+        if s_pos == -1:
+            break
+        search = s_pos + 6
+        if s_pos > 0 and data[s_pos - 1 : s_pos].isalnum():
+            continue
+        body_start = s_pos + 6
+        if body_start < scan_end and data[body_start] == 0x0D:
+            body_start += 1
+        if body_start < scan_end and data[body_start] == 0x0A:
+            body_start += 1
+        elif body_start == s_pos + 6:
+            continue
+
+        hdr = data[max(0, s_pos - 512) : s_pos]
+        if not (b"/FlateDecode" in hdr or b"/Fl " in hdr or b"/Fl]" in hdr or b"/Fl/" in hdr):
+            continue
+        if b"/Subtype /Image" in hdr or b"/Subtype/Image" in hdr:
+            continue
+        is_embedded_file = b"/EmbeddedFile" in hdr
+
+        max_end = min(body_start + MAX_MEMBER_BYTES, scan_end)
+        end_pos = data.find(b"endstream", body_start, max_end)
+        if end_pos == -1:
+            continue
+        raw_stream = data[body_start:end_pos].rstrip(b"\r\n")
+        search = end_pos + 9
+        if len(raw_stream) < 8:
+            continue
+
+        inflated += 1
+        out, _ = safe_decompress_stream(raw_stream, "zlib", MAX_MEMBER_BYTES, state)
+        if out and len(out) >= 16:
+            tag = (
+                f"{vprefix}!pdf_embedded_flate@{body_start}"
+                if is_embedded_file
+                else f"{vprefix}!pdf_flate@{body_start}"
+            )
+            state.add_view(tag, out, decoded=True)
+            if _looks_like_container(out):
+                _inspect_recursive(out, tag, 1, state)
+
+
 def _find_png_logical_end(data: bytes) -> int | None:
     """Compute exact logical EOF after PNG IEND chunk (+4B CRC)."""
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -1790,8 +2031,9 @@ def _check_outer_masquerades_and_polyglots(
                 f"Lua bytecode masquerading with extension '{ext}'",
             )
 
-    # 2. PNG Outer Carrier + Trailing Overlay (after IEND)
+    # 2. PNG Outer Carrier + Text/Compressed Chunks + Trailing Overlay (after IEND)
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        _inspect_png_text_chunks(data, vprefix, state)
         iend_end = _find_png_logical_end(data)
         if iend_end is not None and iend_end < len(data):
             overlay = data[iend_end:]
@@ -2006,8 +2248,9 @@ def _check_outer_masquerades_and_polyglots(
                             )
                             break
 
-    # 4. PDF Outer Carrier + Appended/Embedded ZIP (incl. tail-padded) / Embedded ELF
+    # 4. PDF Outer Carrier + /FlateDecode Streams + Appended/Embedded ZIP / Embedded ELF
     if data.startswith(b"%PDF-"):
+        _inspect_pdf_flate_streams(data, vprefix, state)
         eof_pos = data.rfind(b"%%EOF")
         scan_lim = min(len(data), MAX_CARVE_SCAN_BYTES)
         search_pos = 5
@@ -2312,6 +2555,46 @@ def _inspect_recursive(
                     if _looks_like_container(out):
                         _inspect_recursive(out, name, depth + 1, state)
             return
+
+    # 2–4b. Standalone Zstandard (`\x28\xb5\x2f\xfd`): decode via Python 3.14+ stdlib
+    # `compression.zstd` if available, else fail closed with explicit coverage gap.
+    if not zip_handled and data.startswith(b"\x28\xb5\x2f\xfd"):
+        try:
+            from compression import zstd as _stdlib_zstd  # type: ignore[import-not-found]
+        except Exception:
+            state.add_limit("archive:unsupported_codec:zstd")
+            return
+        cap = min(MAX_MEMBER_BYTES, state.remaining_bytes)
+        if cap <= 0:
+            state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
+            return
+        try:
+            decomp = _stdlib_zstd.ZstdDecompressor()
+            out_chunks: list[bytes] = []
+            produced = 0
+            pos_z = 0
+            while pos_z < len(data) and not decomp.eof:
+                part = decomp.decompress(data[pos_z : pos_z + STREAM_IN_CHUNK], max_length=min(STREAM_OUT_CHUNK, cap - produced))
+                pos_z += STREAM_IN_CHUNK
+                if part:
+                    out_chunks.append(part)
+                    produced += len(part)
+                if produced >= cap and not decomp.eof:
+                    state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                    break
+            out = b"".join(out_chunks)
+        except Exception:
+            state.add_limit("archive:decode_failed:zstd")
+            return
+        if out:
+            name = f"{vprefix}!zstd"
+            if _is_valid_tar_header(out):
+                inspect_tar_bytes(out, name, depth + 1, state)
+            else:
+                state.add_view(name, out, decoded=True)
+                if _looks_like_container(out):
+                    _inspect_recursive(out, name, depth + 1, state)
+        return
 
     # 5. Raw TAR at offset 0
     if not zip_handled and _is_valid_tar_header(data):
