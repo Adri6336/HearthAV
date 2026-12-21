@@ -404,7 +404,9 @@ def worker():
     """Only this unprivileged process and its sandboxed child interpret file contents."""
     require(os.getresuid() == (65534,)*3 and os.getresgid() == (65534,)*3 and not os.getgroups(),
             "Unexpected worker identity")
-    libc = ctypes.CDLL(None)
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl.argtypes = (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong)
+    libc.prctl.restype = ctypes.c_int
     require(libc.prctl(38, 1, 0, 0, 0) == 0 and libc.prctl(4, 0, 0, 0, 0) == 0,
             "Failed to apply no_new_privs or disable dumpability")
     soft, hard = resource.getrlimit(resource.RLIMIT_AS)

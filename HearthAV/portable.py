@@ -32,8 +32,12 @@ def scanner_platform():
         try:
             import ctypes
 
+            libc = ctypes.CDLL(None, use_errno=True)
+            syscall = libc.syscall
+            syscall.argtypes = (ctypes.c_long, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32)
+            syscall.restype = ctypes.c_long
             # landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)
-            version = ctypes.CDLL(None).syscall(444, 0, 0, 1)
+            version = syscall(444, 0, 0, 1)
             if version > 0:
                 abi = version
         except (ImportError, AttributeError, OSError):

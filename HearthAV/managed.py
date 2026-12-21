@@ -535,14 +535,43 @@ def watch():
         time.sleep(5)
 
 
-def _policy_publisher(previous=None):
-    """Select no-overwrite or exchange before staging, with no replacing fallback."""
+_SYS_RENAMEAT2 = {
+    "x86_64": 316,
+    "aarch64": 276,
+    "riscv64": 276,
+    "ppc64le": 357,
+}
+
+
+def _resolve_renameat2():
+    """Return a typed renameat2 wrapper, falling back to SYS_renameat2 on musl < 1.2.6."""
+    libc = ctypes.CDLL(None, use_errno=True)
     try:
-        rename = ctypes.CDLL(None, use_errno=True).renameat2
+        rename = libc.renameat2
     except AttributeError:
-        raise OSError(errno.ENOSYS, "Atomic policy publication requires renameat2 support.") from None
+        nr = _SYS_RENAMEAT2.get(os.uname().machine)
+        if nr is None:
+            raise OSError(errno.ENOSYS, "Atomic policy publication requires renameat2 support.") from None
+        try:
+            raw_syscall = libc.syscall
+        except AttributeError:
+            raise OSError(errno.ENOSYS, "Atomic policy publication requires renameat2 support.") from None
+        raw_syscall.argtypes = (
+            ctypes.c_long, ctypes.c_int, ctypes.c_char_p,
+            ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+        )
+        raw_syscall.restype = ctypes.c_long
+        return lambda olddirfd, oldpath, newdirfd, newpath, flags: raw_syscall(
+            nr, olddirfd, oldpath, newdirfd, newpath, flags
+        )
     rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
     rename.restype = ctypes.c_int
+    return rename
+
+
+def _policy_publisher(previous=None):
+    """Select no-overwrite or exchange before staging, with no replacing fallback."""
+    rename = _resolve_renameat2()
     flags = 1 if previous is None else 2  # RENAME_NOREPLACE or RENAME_EXCHANGE
 
     def publish(candidate):
