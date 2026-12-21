@@ -14,12 +14,37 @@ import sys
 import subprocess
 
 # Never load any module, configuration or program from the volume being examined.
-ROOTS = ("boot", "usr/lib/modules", "usr/lib/firmware", "usr/lib/systemd", "usr/lib/hearthav",
-         "usr/lib/x86_64-linux-gnu/security", "usr/bin", "usr/sbin", "etc/kernel", "etc/kernelstub",
-         "etc/modprobe.d", "etc/modules-load.d", "etc/initramfs-tools", "etc/systemd", "etc/pam.d",
-         "etc/udev/rules.d", "etc/ld.so.conf.d", "etc/sudoers.d", "etc/cron.d", "etc/dkms")
-FILES = ("etc/passwd", "etc/group", "etc/sudoers", "etc/fstab", "etc/ld.so.preload",
-         "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", "usr/lib/x86_64-linux-gnu/libc.so.6")
+ROOTS = (
+    "boot", "usr/lib/modules", "usr/lib/firmware", "usr/lib/systemd", "usr/lib/hearthav",
+    "usr/lib/x86_64-linux-gnu/security", "usr/lib/aarch64-linux-gnu/security",
+    "usr/lib/riscv64-linux-gnu/security", "usr/lib/powerpc64le-linux-gnu/security",
+    "usr/lib64/security", "usr/lib/security", "lib64/security", "lib/security",
+    "usr/bin", "usr/sbin", "etc/kernel", "etc/kernelstub",
+    "etc/modprobe.d", "etc/modules-load.d", "etc/initramfs-tools", "etc/systemd", "etc/pam.d",
+    "etc/udev/rules.d", "etc/ld.so.conf.d", "etc/sudoers.d", "etc/cron.d", "etc/dkms",
+)
+FILES = (
+    "etc/passwd", "etc/group", "etc/sudoers", "etc/fstab", "etc/ld.so.preload",
+    "etc/freshclam.conf", "etc/clamav/freshclam.conf",
+    "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", "usr/lib/x86_64-linux-gnu/libc.so.6",
+    "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "usr/lib/aarch64-linux-gnu/libc.so.6",
+    "usr/lib/riscv64-linux-gnu/ld-linux-riscv64-lp64d.so.1", "usr/lib/riscv64-linux-gnu/libc.so.6",
+    "usr/lib/powerpc64le-linux-gnu/ld64.so.2", "usr/lib/powerpc64le-linux-gnu/libc.so.6",
+    "usr/lib64/ld-linux-x86-64.so.2", "usr/lib64/ld-linux-aarch64.so.1", "usr/lib64/libc.so.6",
+    "usr/lib/ld-linux-x86-64.so.2", "usr/lib/ld-linux-aarch64.so.1", "usr/lib/libc.so.6",
+    "lib64/ld-linux-x86-64.so.2", "lib64/ld-linux-aarch64.so.1", "lib64/libc.so.6",
+    "lib/ld-linux-x86-64.so.2", "lib/ld-linux-aarch64.so.1", "lib/libc.so.6",
+    "lib/ld-musl-x86_64.so.1", "lib/ld-musl-aarch64.so.1",
+    "lib/ld-musl-riscv64.so.1", "lib/ld-musl-powerpc64le.so.1",
+    "usr/lib/ld-musl-x86_64.so.1", "usr/lib/ld-musl-aarch64.so.1",
+    "usr/lib/ld-musl-riscv64.so.1", "usr/lib/ld-musl-powerpc64le.so.1",
+    "usr/lib/sudo/sudoers.so", "usr/lib64/sudo/sudoers.so", "usr/libexec/sudo/sudoers.so",
+    "usr/lib/polkit-1/polkitd", "usr/libexec/polkit-1/polkitd",
+)
+_MERGED_LIB_TARGETS = {
+    "lib": ("usr/lib", "/usr/lib"),
+    "lib64": ("usr/lib64", "/usr/lib64", "usr/lib", "/usr/lib"),
+}
 MAX_MANIFEST = 24*1024**2
 DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
 
@@ -282,8 +307,20 @@ class Survey:
         parts = relative.split("/")
         device = os.fstat(fd).st_dev
         try:
-            for part in parts[:-1]:
-                other = os.open(part, DIR, dir_fd=current)
+            for depth, part in enumerate(parts[:-1]):
+                try:
+                    other = os.open(part, DIR, dir_fd=current)
+                except FileNotFoundError:
+                    return
+                except OSError as exc:
+                    if depth == 0 and part in _MERGED_LIB_TARGETS and exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                        try:
+                            target = os.readlink(part, dir_fd=current)
+                        except OSError:
+                            target = None
+                        if target in _MERGED_LIB_TARGETS[part]:
+                            return
+                    raise
                 os.close(current)
                 current = other
                 if os.fstat(current).st_dev != device:
