@@ -4775,7 +4775,7 @@ class _SemanticTranslator:
             or (re.search(r"\b(?:fsockopen|stream_socket_client)\b", code) and re.search(r"(?:\bproc_open\b|\bexec\b|\bshell_exec\b|\bpassthru\b|/bin/(?:ba)?sh\b)", code))
             or (re.search(r"\b(?:TCPSocket|IO::Socket)\b", code) and re.search(r"(?:\bexec\b|\bpopen\b|\bsystem\b|\breopen\b|/bin/(?:ba)?sh\b)", code))
             or (re.search(r"\bnet\.(?:Socket|connect|createConnection)\b", code) and re.search(r"(?:\bchild_process\b|\bspawn\b|\bexec\b|/bin/(?:ba)?sh\b)", code))
-            or (re.search(r"require\s*\(?\s*['\"]socket['\"]", code) and re.search(r"(?:\bos\.execute\b|\bio\.popen\b|/bin/(?:ba)?sh\b)", code))
+            or (re.search(r"require\s*(?:\(\s*)?['\"]socket['\"]", code) and re.search(r"(?:\bos\.execute\b|\bio\.popen\b|/bin/(?:ba)?sh\b)", code))
         )
         if is_rev_shell:
             tgt = _safe(hosts[0], max_len=96) if hosts else "a remote host"

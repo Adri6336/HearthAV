@@ -48,7 +48,7 @@ less make man nice read sleep sort source split tail time top touch tree watch y
 SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
     r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
-    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s]*[*?\[][^/\s]*/?)+(?:\s|$|[<>;|&])"
+    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
     r"|[\w/.~-]+\.sh(?:\s|$)"
     r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
 )

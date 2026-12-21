@@ -171,7 +171,7 @@ _RE_JS_TPL_INTERP = re.compile(r"\$\{([A-Za-z_$][A-Za-z0-9_$]{0,31})\}")
 
 # Codec token extractors (linear, NO lookbehind/lookahead, bounded lengths)
 _RE_HEX_CALL = re.compile(
-    r"(?:fromhex|hex2bin|pack\(\s*['\"]H\*['\"]\s*,)\s*\(?\s*['\"]([0-9a-fA-F\s]{16,88000})['\"]"
+    r"(?:(?:fromhex|hex2bin)\s*(?:\(\s*)?|pack\(\s*['\"]H\*['\"]\s*,\s*)['\"]([0-9a-fA-F\s]{16,88000})['\"]"
 )
 _RE_DATA_URI_JS_B64 = re.compile(
     r"data:(?:text|application)/javascript(?:;[^,;\"'`\s]{1,40})?;base64,([A-Za-z0-9+/=_-]{16,88000})",

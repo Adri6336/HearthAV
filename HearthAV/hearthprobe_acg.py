@@ -442,7 +442,7 @@ _CTYPES_CDLL_RE = re.compile(r"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0
 _DEV_TCP_RE = re.compile(r"/dev/(?:tcp|udp)/[A-Za-z0-9._:/-]{3,80}")
 _MKFIFO_RE = re.compile(r"\bmkfifo\b")
 _MKFIFO_NET_RE = re.compile(
-    r"\bmkfifo\s+[^\n]{1,60}.{0,220}\b(?:nc|ncat|netcat|telnet|/bin/sh|/bin/bash)\b",
+    r"\bmkfifo[ \t]+\S.{0,280}?(?:\b(?:nc|ncat|netcat|telnet)\b|/bin/(?:ba)?sh\b)",
     re.DOTALL,
 )
 _PTY_SPAWN_RE = re.compile(r"\bpty\.spawn\s{0,4}\(")
