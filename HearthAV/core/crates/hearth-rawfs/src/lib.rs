@@ -365,4 +365,105 @@ menuentry 'Ubuntu' {
         assert!(rep.indicators.contains(&"RESILIENCE_TRUNCATED_IMAGE".to_string()));
         Ok(())
     }
+
+    #[test]
+    fn test_gpt_luks_and_btrfs_partitions_emit_unsupported_gap_fail_closed()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Minimal 2 MiB GPT disk with one LUKS2 partition at LBA 64..2048.
+        let mut img = vec![0u8; 2 * 1024 * 1024];
+        // Protective MBR
+        if let Some(sig) = img.get_mut(510..512) {
+            sig.copy_from_slice(&[0x55, 0xAA]);
+        }
+        if let Some(p0) = img.get_mut(446..462) {
+            p0.copy_from_slice(&[
+                0x00, 0x00, 0x02, 0x00, 0xEE, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0, 0xFF, 0x0F, 0, 0,
+            ]);
+        }
+        // GPT Partition Entry 0 at LBA 2 (offset 1024): Linux filesystem GUID, LBA 64..2047
+        let mut entries = vec![0u8; 128 * 128];
+        let linux_guid: [u8; 16] = [
+            0xAF, 0x3D, 0xC6, 0x0F, 0x83, 0x84, 0x72, 0x47, 0x8E, 0x79, 0x3D, 0x69, 0xD8, 0x47,
+            0x7D, 0xE4,
+        ];
+        if let Some(e0) = entries.get_mut(0..128) {
+            if let Some(tg) = e0.get_mut(0..16) {
+                tg.copy_from_slice(&linux_guid);
+            }
+            if let Some(ug) = e0.get_mut(16..32) {
+                ug.copy_from_slice(&[1u8; 16]);
+            }
+            if let Some(s) = e0.get_mut(32..40) {
+                s.copy_from_slice(&64u64.to_le_bytes());
+            }
+            if let Some(e) = e0.get_mut(40..48) {
+                e.copy_from_slice(&2047u64.to_le_bytes());
+            }
+        }
+        let entries_crc = crc32fast::hash(&entries);
+        if let Some(dst) = img.get_mut(1024..1024 + entries.len()) {
+            dst.copy_from_slice(&entries);
+        }
+        // Primary GPT Header at LBA 1 (offset 512)
+        let mut hdr = [0u8; 92];
+        if let Some(s) = hdr.get_mut(0..8) {
+            s.copy_from_slice(b"EFI PART");
+        }
+        if let Some(s) = hdr.get_mut(8..12) {
+            s.copy_from_slice(&0x0001_0000u32.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(12..16) {
+            s.copy_from_slice(&92u32.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(24..32) {
+            s.copy_from_slice(&1u64.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(32..40) {
+            s.copy_from_slice(&4095u64.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(40..48) {
+            s.copy_from_slice(&34u64.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(48..56) {
+            s.copy_from_slice(&4062u64.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(56..72) {
+            s.copy_from_slice(&[2u8; 16]);
+        }
+        if let Some(s) = hdr.get_mut(72..80) {
+            s.copy_from_slice(&2u64.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(80..84) {
+            s.copy_from_slice(&128u32.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(84..88) {
+            s.copy_from_slice(&128u32.to_le_bytes());
+        }
+        if let Some(s) = hdr.get_mut(88..92) {
+            s.copy_from_slice(&entries_crc.to_le_bytes());
+        }
+        let hdr_crc = crc32fast::hash(&hdr);
+        if let Some(s) = hdr.get_mut(16..20) {
+            s.copy_from_slice(&hdr_crc.to_le_bytes());
+        }
+        if let Some(dst) = img.get_mut(512..512 + 92) {
+            dst.copy_from_slice(&hdr);
+        }
+        // Write LUKS2 magic at partition start (LBA 64 = offset 32768)
+        if let Some(dst) = img.get_mut(32768..32774) {
+            dst.copy_from_slice(b"LUKS\xba\xbe");
+        }
+        let tmp = std::env::temp_dir().join("hearth_rawfs_unit_luks_gpt.img");
+        std::fs::write(&tmp, &img)?;
+        let rep = scan_image(&tmp)?;
+        let _ = std::fs::remove_file(&tmp);
+        assert!(rep.incomplete, "LUKS2 partition must mark scan incomplete");
+        assert!(
+            rep.indicators.contains(&"FS_UNSUPPORTED_PARTITION".to_string()),
+            "expected FS_UNSUPPORTED_PARTITION in {:?}",
+            rep.indicators
+        );
+        assert_ne!(rep.verdict, Verdict::Clean);
+        Ok(())
+    }
 }

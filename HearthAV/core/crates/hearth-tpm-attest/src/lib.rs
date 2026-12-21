@@ -5,10 +5,16 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod hw;
 pub mod supervisor;
 pub mod tpm2;
 pub mod types;
 pub mod uki;
+
+pub use hw::{
+    probe_hardware_tpm, probe_hardware_tpm_with_client, HardwareTpmAttestation, HardwareTpmClient,
+    DEFAULT_TPM_DEVICE,
+};
 
 pub use supervisor::{
     build_signed_uki, enroll_hearthboot, enroll_hearthboot_with_seed, evaluate_h1_json,

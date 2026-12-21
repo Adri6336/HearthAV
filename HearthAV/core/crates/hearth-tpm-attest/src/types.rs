@@ -180,6 +180,15 @@ pub enum TpmError {
     /// Monotonic counter overflow.
     #[error("NV counter overflow at index 0x{0:08x}")]
     CounterOverflow(u32),
+    /// Linux `/dev/tpmrm0` character device I/O error.
+    #[error("TPM hardware I/O error: {0}")]
+    HardwareIo(String),
+    /// Malformed or unexpected TCG TPM 2.0 wire response.
+    #[error("TPM hardware protocol error: {0}")]
+    HardwareProtocol(String),
+    /// Non-zero TCG TPM 2.0 response code returned by hardware TPM.
+    #[error("TPM hardware returned error code 0x{0:08x}")]
+    HardwareResponseCode(u32),
 }
 
 impl TpmError {

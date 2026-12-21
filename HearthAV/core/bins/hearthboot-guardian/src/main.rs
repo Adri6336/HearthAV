@@ -32,9 +32,9 @@ struct CliArgs {
 fn print_usage() {
     let _ = writeln!(
         std::io::stderr(),
-        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE] [--live-snap FILE] \
-         [--prev-baseline FILE] [--live-verify-key-hex HEX] [--expected-release VER] \
-         [--require-live-snap] [--hearth-recovery-service FILE] \
+        "Usage: hearthboot-guardian --disk IMAGE [--tpm-ctx FILE | --tpm-device PATH [--tpm-latch]] \
+         [--live-snap FILE] [--prev-baseline FILE] [--live-verify-key-hex HEX] \
+         [--expected-release VER] [--require-live-snap] [--hearth-recovery-service FILE] \
          [--hearth-recovery-main-rs FILE] [--export-v-off FILE] [--json-out FILE] [--compact]"
     );
 }
@@ -43,6 +43,8 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let args: Vec<String> = std::env::args().collect();
     let mut disk_path: Option<PathBuf> = None;
     let mut tpm_ctx_path: Option<PathBuf> = None;
+    let mut tpm_device_path: Option<PathBuf> = None;
+    let mut tpm_latch_pcr11 = false;
     let mut live_snap_path: Option<PathBuf> = None;
     let mut prev_baseline_path: Option<PathBuf> = None;
     let mut live_verify_key: Option<Vec<u8>> = None;
@@ -84,6 +86,12 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             }
             "--tpm-ctx" => {
                 tpm_ctx_path = Some(PathBuf::from(next_val(&mut i, "--tpm-ctx")?));
+            }
+            "--tpm-device" => {
+                tpm_device_path = Some(PathBuf::from(next_val(&mut i, "--tpm-device")?));
+            }
+            "--tpm-latch" => {
+                tpm_latch_pcr11 = true;
             }
             "--live-snap" => {
                 live_snap_path = Some(PathBuf::from(next_val(&mut i, "--live-snap")?));
@@ -139,6 +147,8 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
         config: GuardianConfig {
             disk_path,
             tpm_ctx_path,
+            tpm_device_path,
+            tpm_latch_pcr11,
             live_snap_path,
             prev_baseline_path,
             live_verify_key,

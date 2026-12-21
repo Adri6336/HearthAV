@@ -422,6 +422,46 @@ class LiveTrapAndPackagingTests(unittest.TestCase):
             self.assertEqual(snap["groups"][0]["focus"]["rule_id"], "deception.major")
             self.assertIn("offline scan", snap["groups"][0]["guidance"].lower())
 
+    def test_unattributed_read_does_not_disarm_cold_watch_and_spoofed_comm_fails_exe_check(self):
+        emitted = []
+        mgr = object.__new__(deception.DeceptionManager)
+        cold = dict(path=Path("/home/u/Documents/old.pdf"), role="cold_real",
+                    pillar=deception.PILLAR_COLD_REAL, dir_id="d1", target_id="t1")
+        meta = dict(path=Path("/home/u/.local/state/hearthav/deception.key"), role="meta",
+                    pillar=deception.PILLAR_META_RECON, dir_id="meta", target_id="meta:key")
+        mgr.__dict__.update(
+            manifest={"decoys": [], "zombies": []},
+            armed_cold={str(cold["path"]): cold},
+            disarmed_cold=set(),
+            wd_map={1: cold, 2: meta},
+            cold_candidates={},
+            inotify_fd=None,
+            attribution_timeouts=0,
+            last_attributed_pid=None,
+            emit=lambda lvl, subj, msg, **kw: emitted.append((lvl, kw.get("rule_id"))),
+            engine=deception.EvidenceEngine(sensitivity="balanced"),
+        )
+        # Unattributed fast reader (comm=="") with active seat must NOT disarm PILLAR_COLD_REAL.
+        with patch.object(deception, "_attribute_open_path", return_value=(None, "", False)), \
+             patch.object(deception, "_seat_recently_active", return_value=True), \
+             patch.object(deception, "_gui_session_active", return_value=True):
+            mgr._handle_inotify_event(1, deception.IN_OPEN, 100.0)
+        self.assertNotIn(str(cold["path"]), mgr.disarmed_cold)
+        self.assertIn(("review", "deception.cold_sweep"), emitted)
+
+        # Even a real BENIGN_READER_NAMES comm must NEVER exempt PILLAR_META_RECON reads.
+        with patch.object(deception, "_attribute_open_path", return_value=(4242, "tracker-extract", False)), \
+             patch.object(deception, "_seat_recently_active", return_value=True):
+            mgr._handle_inotify_event(2, deception.IN_OPEN, 105.0)
+        self.assertIn(("review", "deception.meta_recon"), emitted)
+
+        # Exe verification rejects PR_SET_NAME comm spoofing (/usr/bin/python3 claiming tracker-extract).
+        verified, exe_base = deception._verify_proc_exe_matches_comm(
+            Path("/proc/self"), "tracker-extract", exe="/usr/bin/python3"
+        )
+        self.assertFalse(verified)
+        self.assertEqual(exe_base, "python3")
+
 
 if __name__ == "__main__":
     unittest.main()

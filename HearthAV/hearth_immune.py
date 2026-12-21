@@ -535,6 +535,50 @@ class AutonomyCircuitBreaker:
             self._persist()
 
 
+_IMMUNE_KEY_NAME = "immune.key"
+
+
+def _load_or_create_immune_key(state_dir: Path, *, create: bool = False) -> bytes | None:
+    """Load or atomically publish a 32-byte 0600 HMAC key for baseline authentication."""
+    import secrets
+    import stat as _stat
+    import tempfile as _tempfile
+
+    path = Path(state_dir) / _IMMUNE_KEY_NAME
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            if (
+                not _stat.S_ISREG(st.st_mode)
+                or st.st_nlink != 1
+                or st.st_uid != os.getuid()
+                or (st.st_mode & 0o077)
+                or st.st_size != 32
+            ):
+                raise ValueError("Unsafe immune HMAC key file")
+            key = os.pread(fd, 33, 0)
+            if len(key) != 32:
+                raise ValueError("Invalid immune HMAC key length")
+            return key
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        if not create:
+            return None
+    key = secrets.token_bytes(32)
+    with _tempfile.NamedTemporaryFile(dir=state_dir) as tmp:
+        os.fchmod(tmp.fileno(), 0o600)
+        tmp.write(key)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        try:
+            os.link(tmp.name, path)
+        except FileExistsError:
+            return _load_or_create_immune_key(state_dir, create=False)
+    return key
+
+
 class ImmuneEngine:
     """Unified closed-loop HearthImmune orchestrator."""
 
@@ -553,9 +597,16 @@ class ImmuneEngine:
         shadow_quota_bytes: int = 64 * 1024 * 1024,
         repo_roots: Sequence[Path] = (),
         mountinfo_path: Path = Path("/proc/self/mountinfo"),
+        sign_key: bytes | None = None,
     ) -> None:
         self.core: HICore = get_core()
         self.state_dir = ensure_private_dir(Path(state_dir))
+        if sign_key is None:
+            try:
+                sign_key = _load_or_create_immune_key(self.state_dir, create=False)
+            except (OSError, ValueError):
+                sign_key = None
+        self._sign_key: bytes | None = sign_key
         self.home_root = Path(home_root).resolve()
         self.sys_root = Path(sys_root).resolve()
         self.protected_roots = tuple(Path(r).resolve() for r in protected_roots)
@@ -597,6 +648,7 @@ class ImmuneEngine:
             repo_roots=repo_roots,
             mountinfo_path=mountinfo_path,
             core=self.core,
+            sign_key=self._sign_key,
         )
         self.verifier = PostHealVerifier(
             proc_root=self.proc_root,
@@ -1273,14 +1325,16 @@ def initialize_baseline(
     docs = hroot / "Documents"
     protected = [docs] if docs.exists() else [hroot]
 
+    key = _load_or_create_immune_key(sdir, create=True)
     engine = ImmuneEngine(
         state_dir=sdir,
         home_root=hroot,
         sys_root=sroot,
         protected_roots=protected,
+        sign_key=key,
     )
     try:
-        manifest = engine.persist.capture_baseline(label="clean")
+        manifest = engine.persist.capture_baseline(label="clean", sign_key=key)
         engine.ledger.add(
             "immune_verified",
             "system",

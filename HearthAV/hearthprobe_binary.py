@@ -2916,12 +2916,9 @@ def _analyze_elf(
     valid_structure = (len(pt_loads) > 0 or parsed_shnum > 0) and not features["parse_warnings"]
     if valid_structure and overlay_len >= MIN_OVERLAY_BYTES:
         ov_sample = data[elf_end : min(len(data), elf_end + MAX_OVERLAY_SAMPLE_BYTES)]
-        tail_check = data[max(elf_end, len(data) - 8192) :]
-        is_benign_trailer = (
-            ov_sample.startswith((b"hsqs", b"sqsh"))  # AppImage SquashFS
-            or b"~Module signature appended~" in tail_check  # Linux kernel/PKCS#7 sig
-            or b"MEI\x0c\x0b\x0a\x0b\x0e" in tail_check  # PyInstaller CArchive cookie
-        )
+        from hearthprobe_containers import _is_verified_elf_trailer
+
+        is_benign_trailer = _is_verified_elf_trailer(data, elf_end)
         overlay_entropy, overlay_chi2 = _entropy_and_chi2(ov_sample)
         if not is_benign_trailer and overlay_entropy > 7.5 and overlay_chi2 < 650.0:
             signals.append(

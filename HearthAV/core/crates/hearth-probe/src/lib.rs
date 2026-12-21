@@ -1029,4 +1029,69 @@ vm.runInThisContext(_0x2b3c);
             v
         );
     }
+
+    #[test]
+    fn regression_eipad_fake_trailer_and_stage4b_128k_padding() {
+        let engine = ProbeEngine::new();
+        // 1. Non-zero e_ident[EI_PAD] ELF trailing a PNG must still be caught.
+        let mut png_elf = Vec::new();
+        png_elf.extend_from_slice(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR");
+        png_elf.extend_from_slice(&[0u8; 17]);
+        png_elf.extend_from_slice(b"\x00\x00\x00\x00IEND\xaeB`\x82");
+        let mut elf = Vec::new();
+        elf.extend_from_slice(b"\x7fELF");
+        elf.extend_from_slice(&[2, 1, 1, 0, 0]);
+        elf.extend_from_slice(b"EVADE!!"); // non-zero EI_PAD
+        elf.extend_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+        elf.extend_from_slice(&62u16.to_le_bytes()); // EM_X86_64
+        elf.extend_from_slice(&1u32.to_le_bytes()); // EV_CURRENT
+        elf.extend_from_slice(&0x401000u64.to_le_bytes());
+        elf.extend_from_slice(&64u64.to_le_bytes());
+        elf.extend_from_slice(&0u64.to_le_bytes());
+        elf.extend_from_slice(&0u32.to_le_bytes());
+        elf.extend_from_slice(&64u16.to_le_bytes());
+        elf.extend_from_slice(&56u16.to_le_bytes());
+        elf.extend_from_slice(&1u16.to_le_bytes());
+        elf.extend_from_slice(&64u16.to_le_bytes());
+        elf.extend_from_slice(&0u16.to_le_bytes());
+        elf.extend_from_slice(&0u16.to_le_bytes());
+        elf.extend_from_slice(&1u32.to_le_bytes());
+        elf.extend_from_slice(&5u32.to_le_bytes());
+        elf.extend_from_slice(&0u64.to_le_bytes());
+        elf.extend_from_slice(&0x400000u64.to_le_bytes());
+        elf.extend_from_slice(&0x400000u64.to_le_bytes());
+        elf.extend_from_slice(&120u64.to_le_bytes());
+        elf.extend_from_slice(&120u64.to_le_bytes());
+        elf.extend_from_slice(&0x1000u64.to_le_bytes());
+        png_elf.extend_from_slice(&elf);
+        let v_png = engine.scan_bytes("photo.png", &png_elf);
+        assert!(v_png.detected, "non-zero EI_PAD ELF in PNG must be detected: {v_png:?}");
+
+        // 2. Unauthenticated b"hsqs" or module-sig trailer must NOT exempt high-entropy overlay.
+        let mut fake_ov = elf.clone();
+        fake_ov.extend_from_slice(b"hsqs");
+        for i in 0..20480usize {
+            fake_ov.push(((i.wrapping_mul(73)).wrapping_add((i >> 3).wrapping_mul(19)).wrapping_add(41)) as u8);
+        }
+        let v_ov = engine.scan_bytes("packed", &fake_ov);
+        assert!(v_ov.detected, "fake hsqs overlay must be detected: {v_ov:?}");
+
+        // 3. Stage 4B obfuscated loader padded past 128 KiB must still be detected.
+        let mut padded = "# benign comment line padding past 128 KiB\n".repeat(3200);
+        let nums: String = (0..64)
+            .map(|i| ((i * 37 + 11) & 0xFF).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        padded.push_str(&format!(
+            "q8xK2mN9pL4vR = [{nums}]\n\
+             r7wZ3bC5tY8jK = bytearray()\n\
+             m4nP6kQ9xR2vL = 0x5A\n\
+             v9cX2bN7mK3qT = vars(__builtins__)['ev' + 'al']\n\
+             for z5xW8cV2bN4mP in q8xK2mN9pL4vR:\n\
+                 r7wZ3bC5tY8jK.append(((z5xW8cV2bN4mP >> 1) | ((z5xW8cV2bN4mP << 7) & 0xff)) ^ m4nP6kQ9xR2vL)\n\
+             v9cX2bN7mK3qT(r7wZ3bC5tY8jK.decode())\n"
+        ));
+        let v_ml = engine.scan_bytes("padded.py", padded.as_bytes());
+        assert!(v_ml.detected, ">128 KiB padded Stage 4B loader must be detected: {v_ml:?}");
+    }
 }

@@ -669,11 +669,12 @@ class PostHealVerifier:
         # Also directly verify files listed in trusted_manifest on disk
         for mpath, expected_sha in sorted(self.trusted_manifest.items()):
             mp = Path(mpath)
+            sev = TrustLevel.L3 if _is_critical_core_binary(mpath) else TrustLevel.L2
             if not mp.exists():
                 findings.append(
                     VerifyFinding(
                         code="PKG_BINARY_TAMPER",
-                        severity=TrustLevel.L2,
+                        severity=sev,
                         detail=f"Trusted manifest file missing: {mpath}",
                         artifact=mpath,
                     )
@@ -684,7 +685,7 @@ class PostHealVerifier:
                 findings.append(
                     VerifyFinding(
                         code="PKG_BINARY_TAMPER",
-                        severity=TrustLevel.L2,
+                        severity=sev,
                         detail=f"Trusted manifest digest mismatch: {mpath}",
                         artifact=mpath,
                     )

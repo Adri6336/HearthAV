@@ -19,7 +19,7 @@ pub mod stage3;
 pub mod stage4;
 pub mod stage5;
 
-use crate::stage0::execute_stage0;
+use crate::stage0::execute_stage0_with_device;
 use crate::stage1::execute_stage1;
 use crate::stage2::execute_stage2;
 use crate::stage3::execute_stage3;
@@ -34,6 +34,8 @@ use std::path::PathBuf;
 pub struct GuardianConfig {
     pub disk_path: PathBuf,
     pub tpm_ctx_path: Option<PathBuf>,
+    pub tpm_device_path: Option<PathBuf>,
+    pub tpm_latch_pcr11: bool,
     pub live_snap_path: Option<PathBuf>,
     pub prev_baseline_path: Option<PathBuf>,
     pub live_verify_key: Option<Vec<u8>>,
@@ -51,6 +53,8 @@ impl GuardianConfig {
         Self {
             disk_path,
             tpm_ctx_path: None,
+            tpm_device_path: None,
+            tpm_latch_pcr11: false,
             live_snap_path: None,
             prev_baseline_path: None,
             live_verify_key: None,
@@ -80,7 +84,12 @@ pub fn run_guardian_scan(cfg: &GuardianConfig) -> GuardianScanOutput {
     // STAGE 0: Pre-OS TPM 2.0 Attestation & Irreversible Phase-0 PCR 11 Latch
     //          (EXECUTED STRICTLY BEFORE READING ANY TARGET DISK BYTE!)
     // =========================================================================
-    let stage0_summary = execute_stage0(cfg.tpm_ctx_path.as_deref(), &mut queue);
+    let stage0_summary = execute_stage0_with_device(
+        cfg.tpm_ctx_path.as_deref(),
+        cfg.tpm_device_path.as_deref(),
+        cfg.tpm_latch_pcr11,
+        &mut queue,
+    );
 
     // =========================================================================
     // STAGE 1: Zero-Mount Raw Disk & Boot-Chain Forensics + SEAM-01 Carving

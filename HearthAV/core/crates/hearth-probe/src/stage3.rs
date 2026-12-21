@@ -3212,12 +3212,7 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     if valid_structure && overlay_len >= MIN_OVERLAY_BYTES {
         let ov_end = elf_end.saturating_add(MAX_OVERLAY_SAMPLE_BYTES).min(data.len());
         let ov_sample = data.get(elf_end..ov_end).unwrap_or(&[]);
-        let tail_start = elf_end.max(data.len().saturating_sub(8192));
-        let tail_check = data.get(tail_start..).unwrap_or(&[]);
-        let is_benign_trailer = ov_sample.starts_with(b"hsqs")
-            || ov_sample.starts_with(b"sqsh")
-            || memmem::find(tail_check, b"~Module signature appended~").is_some()
-            || memmem::find(tail_check, b"MEI\x0c\x0b\x0a\x0b\x0e").is_some();
+        let is_benign_trailer = crate::stage0::is_verified_elf_trailer(data, elf_end);
         let (ov_h, ov_chi2) = entropy_and_chi2(ov_sample);
         if !is_benign_trailer && ov_h > 7.5 && ov_chi2 < 650.0 {
             signals.push((
@@ -3436,7 +3431,7 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
     }
     if syscalls.contains(&41)
         && syscalls.contains(&42)
-        && syscalls.contains(&33)
+        && (syscalls.contains(&33) || syscalls.contains(&292))
         && syscalls.contains(&59)
     {
         signals.push((

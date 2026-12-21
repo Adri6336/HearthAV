@@ -23,12 +23,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **75** (70,003 LOC) / **93** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (102,217 LOC across 165 `.rs` files) |
+| Root Python Modules (non-test / test) | **75** (70,288 LOC) / **93** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (103,281 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **97** `SEC(...)` hooks / **22** ABI static asserts |
 | Python `ctypes` FFI Bridges | **13** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **75/75** (100%) / **25.0%** / **47.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **75/75** (100%) / **25.0%** / **48.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -71,6 +71,7 @@ flowchart LR
     monitoring_response -->|23 py imports| audit_policy_integrity
     monitoring_response -->|1 py imports| build_release_qa
     monitoring_response -->|2 py imports| desktop_ux
+    monitoring_response -->|2 py imports| hearth_immune
     monitoring_response -->|12 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
@@ -97,8 +98,8 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`deception.py`](../../deception.py) | **6** | `monitoring_response` | Local file and endpoint monitoring with heuristic alerts. |
+| Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | Python | [`inspection.py`](../../inspection.py) | **6** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
-| Python | [`alloy.py`](../../alloy.py) | **5** | `desktop_ux` | Shared chrome for GTK 3 and the unprivileged installer. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |

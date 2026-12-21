@@ -1261,11 +1261,11 @@
     "python_modules": 75,
     "python_tests": 93,
     "rust_docstrings": {
-      "pub_doc": 637,
-      "pub_total": 1334,
-      "rs_files": 165,
-      "rs_loc": 102217,
-      "rs_mod_doc": 143
+      "pub_doc": 651,
+      "pub_total": 1348,
+      "rs_files": 166,
+      "rs_loc": 103281,
+      "rs_mod_doc": 144
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -1817,7 +1817,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 2049,
+      "loc": 2123,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -2159,6 +2159,7 @@
         "desktop",
         "hearth_immune_persist",
         "hearth_immune_shadow",
+        "monitor",
         "preferences"
       ],
       "imports": [
@@ -2170,7 +2171,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 1417,
+      "loc": 1471,
       "name": "hearth_immune",
       "path": "HearthAV/hearth_immune.py",
       "public_classes": 3,
@@ -2198,7 +2199,7 @@
         "hearth_immune",
         "hi_bindings"
       ],
-      "loc": 1634,
+      "loc": 1638,
       "name": "hearth_immune_persist",
       "path": "HearthAV/hearth_immune_persist.py",
       "public_classes": 1,
@@ -2268,7 +2269,7 @@
         "hearth_immune_reflex",
         "hi_bindings"
       ],
-      "loc": 722,
+      "loc": 723,
       "name": "hearth_immune_verify",
       "path": "HearthAV/hearth_immune_verify.py",
       "public_classes": 1,
@@ -2353,8 +2354,10 @@
       "imported_by": [
         "hearthprobe"
       ],
-      "imports": [],
-      "loc": 4349,
+      "imports": [
+        "hearthprobe_containers"
+      ],
+      "loc": 4346,
       "name": "hearthprobe_binary",
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
@@ -2376,10 +2379,11 @@
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe",
+        "hearthprobe_binary",
         "hearthprobe_deobfuscate"
       ],
       "imports": [],
-      "loc": 2708,
+      "loc": 2777,
       "name": "hearthprobe_containers",
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
@@ -2424,7 +2428,7 @@
         "hearthprobe"
       ],
       "imports": [],
-      "loc": 416,
+      "loc": 420,
       "name": "hearthprobe_ml",
       "path": "HearthAV/hearthprobe_ml.py",
       "public_classes": 0,
@@ -2619,7 +2623,8 @@
         "hearth_immune_persist",
         "hearth_immune_reflex",
         "hearth_immune_shadow",
-        "hearth_immune_verify"
+        "hearth_immune_verify",
+        "monitor"
       ],
       "imports": [],
       "loc": 848,
@@ -2847,14 +2852,16 @@
         "deception",
         "events",
         "guard",
+        "hearth_immune",
         "hearthprobe",
+        "hi_bindings",
         "inspection",
         "notify",
         "preferences",
         "response",
         "scanner"
       ],
-      "loc": 1540,
+      "loc": 1622,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 9,
@@ -3908,7 +3915,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 18807,
+      "loc": 19050,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"
@@ -3932,7 +3939,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 9838,
+      "loc": 10018,
       "name": "hearth-rawfs",
       "path": "HearthAV/core/crates/hearth-rawfs",
       "summary": "`hearth-rawfs` \u2014 HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk &"
@@ -3966,7 +3973,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 6754,
+      "loc": 7279,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -4009,7 +4016,7 @@
         "hearth-tpm-attest"
       ],
       "kind": "bin",
-      "loc": 4383,
+      "loc": 4499,
       "name": "hearthboot-guardian",
       "path": "HearthAV/core/bins/hearthboot-guardian",
       "summary": "CLI entrypoint for `hearthboot-guardian`."

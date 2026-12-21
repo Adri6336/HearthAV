@@ -853,6 +853,7 @@ class Monitor:
         self.watch_profile = roots is None and startup is bh.STARTUP
         self.deception = None
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
+        self.immune = None
         self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
@@ -964,7 +965,72 @@ class Monitor:
         recorded = self.log.emit(level, *args, **kwargs)
         if recorded is not False and level == "review":
             self.reviews.set()
+        if (recorded is not False and self.immune is not None and level == "match"
+                and kwargs.get("rule_id") == "deception.major"):
+            self._dispatch_immune_major()
         return recorded
+
+    def _sync_immune(self):
+        enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
+        if not enabled:
+            if self.immune is not None:
+                with suppress(Exception):
+                    self.immune.close()
+                self.immune = None
+            return
+        if self.immune is not None:
+            self.immune.preferences = {
+                "watch_processes": True,
+                "immune_heal": True,
+                "immune_mode": "full",
+            }
+            return
+        try:
+            import hearth_immune
+            if not hearth_immune.available():
+                return
+            state_dir = events.STATE / "immune"
+            protected = [p for p in self.bulk if p.exists()] or [HOME / "Documents"]
+            eng = hearth_immune.ImmuneEngine(
+                state_dir=state_dir,
+                home_root=HOME,
+                sys_root=Path("/"),
+                protected_roots=protected,
+                preferences={
+                    "watch_processes": True,
+                    "immune_heal": True,
+                    "immune_mode": "full",
+                },
+            )
+            if (state_dir / "baseline" / "baseline_manifest.json").is_file():
+                eng.persist.load_baseline()
+            self.immune = eng
+        except (OSError, ValueError, RuntimeError):
+            self.immune = None
+
+    def _dispatch_immune_major(self):
+        if self.immune is None or self.deception is None:
+            return
+        pid = getattr(self.deception, "last_attributed_pid", None)
+        if not isinstance(pid, int) or pid <= 1 or pid == os.getpid():
+            return
+        try:
+            import hearth_immune
+            import hi_bindings
+
+            sig = hi_bindings.ImmuneSignal(
+                incident_id=f"live-{int(time.time())}-{pid}",
+                pid=pid,
+                score=0.95,
+                corroborated=True,
+                canary_tripped=True,
+                lineage_id=f"live-pid-{pid}",
+            )
+            receipt = self.immune.handle_signal(sig)
+            if receipt.escalated_m5:
+                self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).")
+        except (OSError, ValueError, RuntimeError):
+            pass
 
     def new_path(self, path):
         # A previous review may have an exact approval. In that case obtain
@@ -1022,6 +1088,7 @@ class Monitor:
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
         if self.deception is not None:
             self.deception.set_sensitivity(p["sensitivity"])
+        self._sync_immune()
         if self.watch_profile:
             if guard.LSM:
                 covered = literal_downloads()
@@ -1192,6 +1259,17 @@ class Monitor:
                 continue
             if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO):
                 self.burst.record(path, now, mask)
+            if (self.immune is not None and not content
+                    and mask & (bh.CREATE | bh.CLOSE_WRITE | bh.MOVED_TO)
+                    and any(path.is_relative_to(root) for root in self.bulk)):
+                with suppress(OSError, ValueError, RuntimeError):
+                    st = path.lstat()
+                    if stat.S_ISREG(st.st_mode) and st.st_size > 0:
+                        self.immune.shadow.record_pre_write(
+                            path,
+                            lineage_id="live-monitor",
+                            is_new_file=bool(mask & bh.CREATE),
+                        )
             if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
                 try:
                     st = path.lstat()
@@ -1500,6 +1578,10 @@ class Monitor:
             cleanup.callback(self.tasks.finish)
             if self.deception is not None:
                 self.deception.close()
+            if self.immune is not None:
+                with suppress(Exception):
+                    self.immune.close()
+                self.immune = None
 
     def _record_stop(self):
         # Snapshot after bounded joins. A late worker may still log evidence.

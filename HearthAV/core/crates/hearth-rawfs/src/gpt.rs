@@ -776,11 +776,13 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         let pslice = PartitionSlice::new(reader, base_off, pinfo.size_bytes, label.clone());
         let fs_kind = detect_partition_fs(&pslice);
         pinfo.detected_fs = fs_kind.to_string();
+        let type_guid = pinfo.type_guid.as_deref().unwrap_or("").to_string();
+        let part_size = pinfo.size_bytes;
         ctx.partitions.push(pinfo);
         match fs_kind {
             "fat32" => scan_fat32_partition(ctx, pslice, &label),
             "ext4" => scan_ext4_partition(ctx, pslice, &label),
-            _ => {}
+            other => emit_unsupported_partition_gap(ctx, &pslice, &label, other, &type_guid, part_size),
         }
     }
 }
@@ -894,11 +896,13 @@ pub fn scan_mbr_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         let pslice = PartitionSlice::new(reader, base_off, pinfo.size_bytes, label.clone());
         let fs_kind = detect_partition_fs(&pslice);
         pinfo.detected_fs = fs_kind.to_string();
+        let type_guid = pinfo.type_guid.as_deref().unwrap_or("").to_string();
+        let part_size = pinfo.size_bytes;
         ctx.partitions.push(pinfo);
         match fs_kind {
             "fat32" => scan_fat32_partition(ctx, pslice, &label),
             "ext4" => scan_ext4_partition(ctx, pslice, &label),
-            _ => {}
+            other => emit_unsupported_partition_gap(ctx, &pslice, &label, other, &type_guid, part_size),
         }
     }
 }
@@ -974,7 +978,50 @@ pub fn looks_like_mbr_partition_table(sec0: &[u8], total_size: u64) -> bool {
     valid_parts > 0
 }
 
-/// Detect whether a partition slice contains `ext4`, `fat32`, or `unknown`.
+/// Emit a fail-closed `FS_UNSUPPORTED_PARTITION` coverage gap for non-ext4/non-FAT32
+/// partitions (Btrfs, XFS, LUKS/dm-crypt, LVM2, F2FS, NTFS, exFAT, or non-zero unknown)
+/// so zero-mount scans never silently report `CLEAN` while skipping an OS/data volume.
+fn emit_unsupported_partition_gap(
+    ctx: &mut ScanContext,
+    pslice: &PartitionSlice<'_>,
+    label: &str,
+    fs_kind: &str,
+    type_guid: &str,
+    size_bytes: u64,
+) {
+    // Skip Linux swap and BIOS Boot partitions which contain no inspectable OS filesystem.
+    if fs_kind == "swap"
+        || type_guid.eq_ignore_ascii_case("21686148-6449-6e6f-744e-656564454649")
+        || type_guid.eq_ignore_ascii_case("0657fd6d-a4ab-43c4-84e5-0933c84b4f4f")
+        || type_guid.eq_ignore_ascii_case("mbr:0x82")
+    {
+        return;
+    }
+    // For unrecognized signatures, skip all-zero unformatted placeholder partitions.
+    if fs_kind == "unknown" {
+        let head = pslice.pread(0, 4096);
+        let mid = pslice.pread(65536, 4096);
+        if head.iter().all(|&b| b == 0) && mid.iter().all(|&b| b == 0) {
+            return;
+        }
+    }
+    let mut ev = Map::new();
+    ev.insert("partition".to_string(), Value::String(label.to_string()));
+    ev.insert("detected_fs".to_string(), Value::String(fs_kind.to_string()));
+    ev.insert("type_guid".to_string(), Value::String(type_guid.to_string()));
+    ev.insert("size_bytes".to_string(), Value::from(size_bytes));
+    ctx.add_gap(
+        "FS_UNSUPPORTED_PARTITION",
+        format!(
+            "Partition {label} uses unsupported or encrypted filesystem '{fs_kind}' ({size_bytes} bytes); zero-mount inspection covers ext4 and FAT32 only"
+        ),
+        ev,
+        &["RAWFS_UNSUPPORTED_FS"],
+        Some(&format!("rawfs:unsupported_part:{label}:{fs_kind}")),
+    );
+}
+
+/// Detect the filesystem or container signature inside a partition slice.
 #[must_use]
 pub fn detect_partition_fs(pslice: &PartitionSlice<'_>) -> &'static str {
     let sb_magic = pslice.pread(1024 + 56, 2);
@@ -984,6 +1031,38 @@ pub fn detect_partition_fs(pslice: &PartitionSlice<'_>) -> &'static str {
     let sec0 = pslice.pread(0, 512);
     if looks_like_fat32_vbr(&sec0) {
         return "fat32";
+    }
+    if sec0.get(0..6) == Some(b"LUKS\xba\xbe".as_slice()) {
+        return "luks";
+    }
+    if sec0.get(0..4) == Some(b"XFSB".as_slice()) {
+        return "xfs";
+    }
+    if sec0.get(3..11) == Some(b"NTFS    ".as_slice()) {
+        return "ntfs";
+    }
+    if sec0.get(3..11) == Some(b"EXFAT   ".as_slice()) {
+        return "exfat";
+    }
+    let btrfs_magic = pslice.pread(65536 + 64, 8);
+    if btrfs_magic.as_slice() == b"_BHRfS_M" {
+        return "btrfs";
+    }
+    let f2fs_magic = pslice.pread(1024, 4);
+    if read_u32_le(&f2fs_magic, 0) == Some(0xF2F5_2010) {
+        return "f2fs";
+    }
+    for lvm_off in [512u64, 0, 1024, 1536] {
+        let lbl = pslice.pread(lvm_off, 8);
+        if lbl.as_slice() == b"LABELONE" {
+            return "lvm2";
+        }
+    }
+    for swap_off in [4086u64, 16374, 65526] {
+        let sw = pslice.pread(swap_off, 10);
+        if sw.as_slice() == b"SWAPSPACE2" || sw.as_slice() == b"SWAP-SPACE" {
+            return "swap";
+        }
     }
     "unknown"
 }

@@ -265,6 +265,28 @@ pub fn execute_stage2(
     }
 
     if ext4_vols.is_empty() {
+        let non_esp: Vec<String> = slices
+            .iter()
+            .filter(|(_, kind, _, _)| *kind != "fat32" && *kind != "swap")
+            .map(|(lbl, kind, _, _)| format!("{lbl}:{kind}"))
+            .collect();
+        if !non_esp.is_empty() {
+            let mut ev = Map::new();
+            ev.insert(
+                "uninspected_partitions".to_string(),
+                Value::Array(non_esp.iter().cloned().map(Value::String).collect()),
+            );
+            queue.add_gap(
+                "GUARDIAN_NO_EXT4_ROOTFS",
+                &disk_path.to_string_lossy(),
+                format!(
+                    "No inspectable ext4 root filesystem found; skipped non-ext4/encrypted partitions ({})",
+                    non_esp.join(", ")
+                ),
+                ev,
+                Some("stage2:no_ext4_rootfs"),
+            );
+        }
         return empty_stage2("SKIPPED_NO_EXT4");
     }
 

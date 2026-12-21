@@ -237,7 +237,7 @@ pub fn is_valid_elf_at(data: &[u8], pos: usize) -> bool {
     let Some(hdr) = data.get(pos..pos.saturating_add(52)) else {
         return false;
     };
-    let [0x7f, b'E', b'L', b'F', ei_class, ei_data, ei_version, _, _, 0, 0, 0, 0, 0, 0, 0, t0, t1, ..] =
+    let [0x7f, b'E', b'L', b'F', ei_class, ei_data, ei_version, _, _, p0, p1, p2, p3, p4, p5, p6, t0, t1, ..] =
         *hdr
     else {
         return false;
@@ -250,7 +250,165 @@ pub fn is_valid_elf_at(data: &[u8], pos: usize) -> bool {
     } else {
         u16::from_be_bytes([t0, t1])
     };
-    e_type <= 4
+    if e_type > 4 {
+        return false;
+    }
+    // Standard and synthetic stub ELFs have zeroed EI_PAD bytes [9..16].
+    if [p0, p1, p2, p3, p4, p5, p6] == [0; 7] {
+        return true;
+    }
+    // Linux fs/binfmt_elf.c ignores e_ident[EI_PAD]. Accept non-zero EI_PAD when
+    // the remaining ELF header fields satisfy kernel-loadable structural invariants.
+    let hdr_size: usize = if ei_class == 1 { 52 } else { 64 };
+    if !(1..=3).contains(&e_type) || data.len().saturating_sub(pos) < hdr_size {
+        return false;
+    }
+    let read_u16 = |off: usize| -> Option<u16> {
+        let b: [u8; 2] = data.get(pos.checked_add(off)?..pos.checked_add(off + 2)?)?.try_into().ok()?;
+        Some(if ei_data == 1 { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+    };
+    let read_u32 = |off: usize| -> Option<u32> {
+        let b: [u8; 4] = data.get(pos.checked_add(off)?..pos.checked_add(off + 4)?)?.try_into().ok()?;
+        Some(if ei_data == 1 { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+    };
+    let ehsize_off = if ei_class == 1 { 40 } else { 52 };
+    let expected_phent: u16 = if ei_class == 1 { 32 } else { 56 };
+    let Some(e_machine) = read_u16(18) else { return false };
+    let Some(e_version) = read_u32(20) else { return false };
+    let Some(e_ehsize) = read_u16(ehsize_off) else { return false };
+    let Some(e_phentsize) = read_u16(ehsize_off + 2) else { return false };
+    e_machine != 0
+        && e_version == 1
+        && usize::from(e_ehsize) == hdr_size
+        && (e_phentsize == 0 || e_phentsize == expected_phent)
+}
+
+/// Structurally verify legitimate ELF trailers (SquashFS 4.0, ET_REL module signature, PyInstaller MEI).
+pub(crate) fn is_verified_elf_trailer(data: &[u8], elf_end: usize) -> bool {
+    let n = data.len();
+    if elf_end == 0 || elf_end >= n {
+        return false;
+    }
+    let overlay_len = n - elf_end;
+    let Some(overlay) = data.get(elf_end..) else {
+        return false;
+    };
+
+    // 1. AppImage SquashFS 4.0 superblock (96 bytes at elf_end)
+    if overlay_len >= 96 && (overlay.starts_with(b"hsqs") || overlay.starts_with(b"sqsh")) {
+        let le = overlay.starts_with(b"hsqs");
+        let u16_at = |off: usize| -> Option<u16> {
+            let b: [u8; 2] = overlay.get(off..off + 2)?.try_into().ok()?;
+            Some(if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+        };
+        let u32_at = |off: usize| -> Option<u32> {
+            let b: [u8; 4] = overlay.get(off..off + 4)?.try_into().ok()?;
+            Some(if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+        };
+        let u64_at = |off: usize| -> Option<u64> {
+            let b: [u8; 8] = overlay.get(off..off + 8)?.try_into().ok()?;
+            Some(if le { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) })
+        };
+        if let (Some(block_size), Some(comp_id), Some(block_log), Some(s_major), Some(s_minor), Some(bytes_used)) = (
+            u32_at(12),
+            u16_at(20),
+            u16_at(22),
+            u16_at(28),
+            u16_at(30),
+            u64_at(40),
+        ) {
+            if s_major == 4
+                && s_minor == 0
+                && (1..=6).contains(&comp_id)
+                && (12..=20).contains(&block_log)
+                && block_size == (1u32 << block_log)
+                && bytes_used >= 96
+                && bytes_used <= overlay_len as u64
+            {
+                return true;
+            }
+        }
+    }
+
+    // 2. Linux kernel module signature (ET_REL only, exact EOF magic + struct module_signature + DER)
+    let mod_magic = b"~Module signature appended~\n";
+    if overlay_len >= 72 && data.ends_with(mod_magic) {
+        if let (Some(&ei_data), Some(et_bytes)) = (data.get(5), data.get(16..18)) {
+            if let Ok(et_arr) = <[u8; 2]>::try_from(et_bytes) {
+                let e_type = if ei_data == 1 {
+                    u16::from_le_bytes(et_arr)
+                } else if ei_data == 2 {
+                    u16::from_be_bytes(et_arr)
+                } else {
+                    0
+                };
+                if e_type == 1 {
+                    let hdr_off = n.saturating_sub(mod_magic.len() + 12);
+                    if hdr_off > elf_end {
+                        if let (Some(&id_type), Some(&signer_len), Some(&key_id_len), Some(sl_bytes)) = (
+                            data.get(hdr_off + 2),
+                            data.get(hdr_off + 3),
+                            data.get(hdr_off + 4),
+                            data.get(hdr_off + 8..hdr_off + 12),
+                        ) {
+                            if let Ok(sl_arr) = <[u8; 4]>::try_from(sl_bytes) {
+                                let sig_len = u32::from_be_bytes(sl_arr) as usize;
+                                let der_ok = id_type != 2
+                                    || (signer_len == 0
+                                        && key_id_len == 0
+                                        && data.get(elf_end) == Some(&0x30));
+                                if id_type <= 2
+                                    && sig_len >= 32
+                                    && elf_end.saturating_add(sig_len).saturating_add(12 + mod_magic.len()) == n
+                                    && der_ok
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len)
+    is_verified_pyinstaller_mei(data, elf_end)
+}
+
+/// Structurally verify a PyInstaller CArchive MEI cookie at EOF.
+pub(crate) fn is_verified_pyinstaller_mei(data: &[u8], elf_end: usize) -> bool {
+    let n = data.len();
+    if elf_end == 0 || elf_end >= n {
+        return false;
+    }
+    let overlay_len = n - elf_end;
+    let mei_magic = b"MEI\x0c\x0b\x0a\x0b\x0e";
+    for cookie_len in [88usize, 24usize] {
+        if overlay_len >= cookie_len && n >= cookie_len {
+            let cookie_pos = n - cookie_len;
+            if cookie_pos >= elf_end && data.get(cookie_pos..cookie_pos + 8) == Some(mei_magic.as_slice()) {
+                let be32 = |off: usize| -> Option<usize> {
+                    let b: [u8; 4] = data.get(cookie_pos + off..cookie_pos + off + 4)?.try_into().ok()?;
+                    Some(u32::from_be_bytes(b) as usize)
+                };
+                if let (Some(pkg_len), Some(toc_pos), Some(toc_len), Some(pyvers)) =
+                    (be32(8), be32(12), be32(16), be32(20))
+                {
+                    if pkg_len >= cookie_len
+                        && pkg_len <= overlay_len
+                        && overlay_len.saturating_sub(pkg_len) <= 4096
+                        && toc_len >= 18
+                        && toc_pos.saturating_add(toc_len) <= pkg_len
+                        && (20..=400).contains(&pyvers)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 pub fn is_valid_gzip_at(data: &[u8], pos: usize) -> bool {
@@ -2850,11 +3008,8 @@ fn check_outer_masquerades_and_polyglots(
                 let ov_scan = overlay
                     .get(..overlay.len().min(MAX_CARVE_SCAN_BYTES))
                     .unwrap_or(overlay);
-                // Skip PyInstaller MEI CArchive overlays (handled natively by Stage 3 MEI TOC extractor)
-                let tail_start = elf_end.max(data.len().saturating_sub(4096));
-                let is_pyinstaller = data
-                    .get(tail_start..)
-                    .is_some_and(|tail| memmem::find(tail, b"MEI\x0c\x0b\x0a\x0b\x0e").is_some());
+                // Skip structurally verified PyInstaller MEI CArchive overlays (handled natively by Stage 3 MEI TOC extractor)
+                let is_pyinstaller = is_verified_pyinstaller_mei(data, elf_end);
                 if !is_pyinstaller {
                     let ov_head = ov_scan.get(..ov_scan.len().min(4096)).unwrap_or(ov_scan);
                     if let Some(pk_rel) = memmem::find(ov_scan, b"PK\x03\x04") {

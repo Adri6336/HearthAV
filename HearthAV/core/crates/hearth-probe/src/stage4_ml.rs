@@ -197,37 +197,43 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
     let bytes = text.as_bytes();
     let n = bytes.len();
 
-    // 2. Identifier entropy & random-identifier density (bounded to first 32 KiB of code)
-    let id_scan_end = n.min(32768);
+    // 2. Identifier entropy & random-identifier density (bounded to 32 KiB: head+tail if larger)
     let mut seen_idents: HashSet<&[u8]> = HashSet::new();
     let mut ent_sum = 0.0f64;
-    let mut i = 0usize;
-    while i < id_scan_end {
-        let Some(&b) = bytes.get(i) else {
-            break;
-        };
-        if b.is_ascii_alphabetic() || b == b'_' {
-            let start = i;
-            i += 1;
-            while i < id_scan_end
-                && bytes
-                    .get(i)
-                    .is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_')
-            {
+    let ranges: [(usize, usize); 2] = if n > 32768 {
+        [(0, 16384), (n.saturating_sub(16384), n)]
+    } else {
+        [(0, n), (n, n)]
+    };
+    for (r_start, r_end) in ranges {
+        let mut i = r_start;
+        while i < r_end && seen_idents.len() < 512 {
+            let Some(&b) = bytes.get(i) else {
+                break;
+            };
+            if b.is_ascii_alphabetic() || b == b'_' {
+                let start = i;
                 i += 1;
-            }
-            if let Some(tok) = bytes.get(start..i) {
-                if tok.len() >= 6 && seen_idents.insert(tok) {
-                    summary.total_idents += 1;
-                    let (is_rand, ent) = is_random_high_entropy_ident(tok);
-                    if is_rand {
-                        summary.high_ent_idents += 1;
-                        ent_sum += ent;
+                while i < r_end
+                    && bytes
+                        .get(i)
+                        .is_some_and(|&c| c.is_ascii_alphanumeric() || c == b'_')
+                {
+                    i += 1;
+                }
+                if let Some(tok) = bytes.get(start..i) {
+                    if tok.len() >= 6 && seen_idents.insert(tok) {
+                        summary.total_idents += 1;
+                        let (is_rand, ent) = is_random_high_entropy_ident(tok);
+                        if is_rand {
+                            summary.high_ent_idents += 1;
+                            ent_sum += ent;
+                        }
                     }
                 }
+            } else {
+                i += 1;
             }
-        } else {
-            i += 1;
         }
     }
     if summary.total_idents > 0 {
@@ -362,9 +368,19 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
 /// Returns `Some(Signal)` only when calibrated linear margin AND multi-axis
 /// convergence thresholds are both satisfied (0% FP on real OS stdlib).
 pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Signal> {
-    if data.len() < 128 || data.len() > MAX_ML_SCAN_BYTES {
+    if data.len() < 128 {
         return None;
     }
+    let windowed_buf: Vec<u8>;
+    let data: &[u8] = if data.len() > MAX_ML_SCAN_BYTES {
+        let half = MAX_ML_SCAN_BYTES / 2;
+        let head = data.get(..half)?;
+        let tail = data.get(data.len().saturating_sub(half)..)?;
+        windowed_buf = [head, b"\n", tail].concat();
+        &windowed_buf
+    } else {
+        data
+    };
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         if matches!(
             ext.to_ascii_lowercase().as_str(),
@@ -391,12 +407,24 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
     if printable * 10 < sample.len() * 8 {
         return None;
     }
-    let text = String::from_utf8_lossy(data);
-    if !passes_fast_gate(path, &text) || is_minified_js(path, &text) {
+    let raw_text = String::from_utf8_lossy(data);
+    let mut stripped = String::with_capacity(raw_text.len());
+    for line in raw_text.lines() {
+        let s = line.trim_start();
+        if s.starts_with('#') || s.starts_with("//") || s.starts_with("/*") || s.starts_with('*') {
+            continue;
+        }
+        stripped.push_str(line);
+        stripped.push('\n');
+    }
+    if stripped.len() < 64 {
+        return None;
+    }
+    if !passes_fast_gate(path, &stripped) || is_minified_js(path, &stripped) {
         return None;
     }
 
-    let f = extract_features(&text);
+    let f = extract_features(&stripped);
 
     // Multi-axis convergence guard:
     // Axis A: Randomized high-entropy identifiers (>= 4, ratio >= 0.15)

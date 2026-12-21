@@ -86,7 +86,10 @@ _MERGEABLE_VECTORS: frozenset[PersistenceVector] = frozenset(
 
 # Structural persistence / suspicious line patterns used as fallback when no pre-taint snapshot exists
 _MALICIOUS_LINE_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"(?i)(proxycommand|localcommand|match\s+exec)"),
+    re.compile(
+        r"(?i)(proxycommand\s+.*(?:\b(?:sh|bash|dash|python3?|perl|ruby|curl|wget|nc|ncat|base64)\b|/tmp/|/dev/shm/|/dev/tcp/|\|)"
+        r"|localcommand|match\s+exec)"
+    ),
     re.compile(r"(?i)(ld_preload|pam_exec\.so|dpkg::post-invoke|apt::update::post-invoke)"),
     re.compile(r"(?i)(run\+=|core\.hookspath|core\.fsmonitor)"),
     re.compile(r"(?i)(curl|wget|nc\s+-e|ncat|bash\s+-i|/dev/tcp/|/dev/shm/|/tmp/[.\w-]+)"),
@@ -119,6 +122,7 @@ class PersistenceHealer:
         repo_roots: Sequence[Path] = (),
         mountinfo_path: Path = Path("/proc/self/mountinfo"),
         core: HICore | None = None,
+        sign_key: bytes | None = None,
     ) -> None:
         self._core = core or get_core()
         self.home_root = Path(home_root).resolve()
@@ -134,7 +138,7 @@ class PersistenceHealer:
         self._manifest_path = self.baseline_dir / "baseline_manifest.json"
         self._sig_path = self.baseline_dir / "baseline_manifest.json.sig"
         self._anchor_path = self.vault_dir / "baseline_anchor.json"
-        self._sign_key: bytes | None = None
+        self._sign_key: bytes | None = bytes(sign_key) if sign_key is not None else None
         self._expected_digest: str | None = None
         self._expected_raw_digest: str | None = None
         self._expected_raw_size: int | None = None

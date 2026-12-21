@@ -1176,6 +1176,51 @@ def _check_attribution_time(deadline: float | None) -> None:
         raise _AttributionExpired
 
 
+# Trusted system binary prefixes for verifying BENIGN_READER_NAMES / INTERACTIVE_GUI_NAMES
+# against kernel-resolved /proc/<pid>/exe (blocks PR_SET_NAME comm spoofing).
+_TRUSTED_EXE_PREFIXES = (
+    "/usr/bin/",
+    "/usr/sbin/",
+    "/usr/libexec/",
+    "/usr/lib/",
+    "/bin/",
+    "/sbin/",
+    "/lib/",
+)
+_HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor"})
+_HEARTH_EXE_DIR = Path(__file__).resolve().parent
+
+
+def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = None) -> tuple[bool, str]:
+    """Verify /proc/<pid>/exe matches a claimed benign reader or GUI viewer comm."""
+    if exe is None:
+        try:
+            exe = os.readlink(proc_dir / "exe")
+        except OSError:
+            return False, ""
+    if not exe or not exe.startswith("/") or exe.endswith(" (deleted)") or exe.startswith("/memfd:"):
+        return False, ""
+    exe_path = Path(exe)
+    exe_base = exe_path.name
+    if exe_base[:15] != comm[:15]:
+        return False, exe_base
+    try:
+        st = os.stat(exe_path)
+    except OSError:
+        return False, exe_base
+    if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o022):
+        return False, exe_base
+    if exe.startswith(_TRUSTED_EXE_PREFIXES) and st.st_uid == 0:
+        return True, exe_base
+    if comm in _HEARTH_READER_NAMES and st.st_uid in (0, os.getuid()):
+        try:
+            if exe_path.resolve().parent == _HEARTH_EXE_DIR:
+                return True, exe_base
+        except OSError:
+            pass
+    return False, exe_base
+
+
 def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
     """Best-effort same-UID /proc attribution for an inotify event.
 
@@ -1202,13 +1247,19 @@ def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tu
                             _check_attribution_time(deadline)
                             try:
                                 if os.readlink(fd_ent.path) == target_str:
-                                    comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
+                                    proc_dir = Path(entry.path)
+                                    comm = (proc_dir / "comm").read_text(errors="ignore").strip()
                                     exe = ""
                                     try:
-                                        exe = os.readlink(Path(entry.path) / "exe")
+                                        exe = os.readlink(proc_dir / "exe")
                                     except OSError:
                                         pass
                                     tainted = exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:")) or "/Downloads/" in exe
+                                    if comm in BENIGN_READER_NAMES or comm in INTERACTIVE_GUI_NAMES:
+                                        verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm, exe)
+                                        if not verified:
+                                            tainted = True
+                                            comm = f"spoofed:{exe_base or 'unknown'}"
                                     return pid, comm, tainted
                             except OSError:
                                 continue
@@ -1597,6 +1648,7 @@ class DeceptionManager:
         return len(self.armed_cold)
 
     def _emit_signal(self, rule_id: str, reason: str, subject: str, decision: dict, pid: int | None = None) -> None:
+        self.last_attributed_pid = pid
         suffix = f" (PID {pid})" if pid else ""
         self.emit("review", subject, reason + suffix, rule_id=rule_id)
         if decision.get("emit_major"):
@@ -1626,21 +1678,33 @@ class DeceptionManager:
         if not is_mutation and not is_read and not (mask & IN_ATTRIB):
             return
 
+        attribution_timed_out = False
         try:
             pid, comm, tainted = _attribute_open_path(path, deadline)
         except _AttributionExpired:
             self.attribution_timeouts += 1
+            attribution_timed_out = True
             pid, comm, tainted = None, "", False
         if pid == os.getpid():
             return
-        if comm in BENIGN_READER_NAMES and not is_mutation and not tainted:
+        if (
+            pillar != PILLAR_META_RECON
+            and comm in BENIGN_READER_NAMES
+            and not is_mutation
+            and not tainted
+        ):
             return
 
         seat_active = _seat_recently_active()
         gui_interactive = bool(comm) and (comm in INTERACTIVE_GUI_NAMES) and _gui_session_active()
-        interactive_human = (not tainted) and (
-            (seat_active and (not comm or comm in INTERACTIVE_GUI_NAMES))
-            or gui_interactive
+        # Require an attributed, exe-verified interactive GUI viewer; never treat
+        # unattributed or timed-out accesses (`not comm`) as interactive human reads.
+        interactive_human = (
+            (not tainted)
+            and (not attribution_timed_out)
+            and bool(comm)
+            and (comm in INTERACTIVE_GUI_NAMES)
+            and (seat_active or gui_interactive)
         )
 
         # Pillar 1: Cold real-asset interactive human auto-disarm on single benign GUI read
@@ -1831,24 +1895,34 @@ class DeceptionManager:
             pid = int(entry.name)
             if pid == my_pid:
                 continue
+            proc_dir = Path(entry.path)
             try:
                 if entry.stat().st_uid != uid:
                     continue
-                comm = (Path(entry.path) / "comm").read_text(errors="ignore").strip()
+                comm = (proc_dir / "comm").read_text(errors="ignore").strip()
             except OSError:
                 continue
+            exe_base = ""
             if comm in BENIGN_READER_NAMES:
-                continue
+                verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm)
+                if verified:
+                    continue
+            else:
+                try:
+                    exe_base = Path(os.readlink(proc_dir / "exe")).name
+                except OSError:
+                    exe_base = ""
 
             # 1. Known forensic/BPF anti-honeypot binary check (bpftool, filefrag, lsattr, linpeas, pspy)
-            if comm in RECON_BINARIES:
+            recon_name = comm if comm in RECON_BINARIES else (exe_base if exe_base in RECON_BINARIES else "")
+            if recon_name:
                 key = (pid, "recon_bin")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now
                     dec = self.engine.record(
                         PILLAR_META_RECON,
                         now,
-                        target_id=f"bin:{comm}:{pid}",
+                        target_id=f"bin:{recon_name}:{pid}",
                         dir_id="meta:binary",
                         interactive_human=False,
                         tainted=True,

@@ -147,7 +147,7 @@ class _ScanState:
 # Magic Validators (High-Precision Pre-Checks)
 # ---------------------------------------------------------------------------
 def _is_valid_elf_at(data: bytes, pos: int) -> bool:
-    """Validate an ELF header at offset `pos` (handles standard and synthetic stub ELFs)."""
+    """Validate an ELF header at offset `pos` (handles standard, synthetic stub, and non-zero EI_PAD ELFs)."""
     rem = len(data) - pos
     if rem < 52:
         return False
@@ -158,12 +158,91 @@ def _is_valid_elf_at(data: bytes, pos: int) -> bool:
     ei_version = data[pos + 6]
     if ei_class not in (1, 2) or ei_data not in (1, 2) or ei_version != 1:
         return False
-    # ELF EI_PAD bytes [9..16] are zero in standard & synthetic ELFs
-    if data[pos + 9 : pos + 16] != b"\x00\x00\x00\x00\x00\x00\x00":
-        return False
     endian = "<" if ei_data == 1 else ">"
     e_type = struct.unpack_from(endian + "H", data, pos + 16)[0]
-    return e_type in (0, 1, 2, 3, 4)
+    if e_type not in (0, 1, 2, 3, 4):
+        return False
+    # Standard and synthetic stub ELFs have zeroed EI_PAD bytes [9..16].
+    if data[pos + 9 : pos + 16] == b"\x00\x00\x00\x00\x00\x00\x00":
+        return True
+    # Linux fs/binfmt_elf.c ignores e_ident[EI_PAD]. Accept non-zero EI_PAD when
+    # the remaining ELF header fields satisfy kernel-loadable structural invariants.
+    hdr_size = 52 if ei_class == 1 else 64
+    if rem < hdr_size or e_type not in (1, 2, 3):
+        return False
+    e_machine = struct.unpack_from(endian + "H", data, pos + 18)[0]
+    e_version = struct.unpack_from(endian + "I", data, pos + 20)[0]
+    ehsize_off = 40 if ei_class == 1 else 52
+    e_ehsize, e_phentsize = struct.unpack_from(endian + "HH", data, pos + ehsize_off)
+    expected_phent = 32 if ei_class == 1 else 56
+    return (
+        e_machine != 0
+        and e_version == 1
+        and e_ehsize == hdr_size
+        and e_phentsize in (0, expected_phent)
+    )
+
+
+def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:
+    """Structurally verify legitimate ELF trailers (SquashFS 4.0, ET_REL module sig, PyInstaller MEI)."""
+    n = len(data)
+    if elf_end <= 0 or elf_end >= n:
+        return False
+    overlay_len = n - elf_end
+
+    # 1. AppImage SquashFS 4.0 superblock (96 bytes at elf_end)
+    if overlay_len >= 96 and data[elf_end : elf_end + 4] in (b"hsqs", b"sqsh"):
+        sq_endian = "<" if data[elf_end : elf_end + 4] == b"hsqs" else ">"
+        block_size = struct.unpack_from(sq_endian + "I", data, elf_end + 12)[0]
+        comp_id, block_log = struct.unpack_from(sq_endian + "HH", data, elf_end + 20)
+        s_major, s_minor = struct.unpack_from(sq_endian + "HH", data, elf_end + 28)
+        bytes_used = struct.unpack_from(sq_endian + "Q", data, elf_end + 40)[0]
+        if (
+            s_major == 4
+            and s_minor == 0
+            and 1 <= comp_id <= 6
+            and 12 <= block_log <= 20
+            and block_size == (1 << block_log)
+            and 96 <= bytes_used <= overlay_len
+        ):
+            return True
+
+    # 2. Linux kernel module signature (ET_REL only, exact EOF magic + struct module_signature + DER)
+    mod_magic = b"~Module signature appended~\n"
+    if overlay_len >= 72 and data.endswith(mod_magic) and len(data) >= 20:
+        ei_data = data[5]
+        if ei_data in (1, 2):
+            e_type = struct.unpack_from(("<" if ei_data == 1 else ">") + "H", data, 16)[0]
+            if e_type == 1:  # ET_REL
+                hdr_off = n - len(mod_magic) - 12
+                if hdr_off > elf_end:
+                    _algo, _hash, id_type, signer_len, key_id_len = data[hdr_off : hdr_off + 5]
+                    sig_len = struct.unpack_from(">I", data, hdr_off + 8)[0]
+                    if (
+                        id_type in (0, 1, 2)
+                        and sig_len >= 32
+                        and elf_end + sig_len + 12 + len(mod_magic) == n
+                        and (id_type != 2 or (signer_len == 0 and key_id_len == 0 and data[elf_end] == 0x30))
+                    ):
+                        return True
+
+    # 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len)
+    mei_magic = b"MEI\x0c\x0b\x0a\x0b\x0e"
+    for cookie_len in (88, 24):
+        if overlay_len >= cookie_len and n >= cookie_len:
+            cookie_pos = n - cookie_len
+            if cookie_pos >= elf_end and data[cookie_pos : cookie_pos + 8] == mei_magic:
+                pkg_len, toc_pos, toc_len, pyvers = struct.unpack_from(">IIII", data, cookie_pos + 8)
+                if (
+                    cookie_len <= pkg_len <= overlay_len
+                    and overlay_len - pkg_len <= 4096
+                    and toc_len >= 18
+                    and toc_pos + toc_len <= pkg_len
+                    and 20 <= pyvers <= 400
+                ):
+                    return True
+
+    return False
 
 
 def _is_valid_gzip_at(data: bytes, pos: int) -> bool:
@@ -2156,12 +2235,7 @@ def _check_outer_masquerades_and_polyglots(
         elf_end = _find_elf_logical_end(data)
         if elf_end is not None and elf_end + 16 <= len(data):
             overlay = data[elf_end:]
-            tail_check = data[max(elf_end, len(data) - 8192) :]
-            is_known_runtime_trailer = (
-                overlay.startswith((b"hsqs", b"sqsh"))
-                or b"~Module signature appended~" in tail_check
-                or b"MEI\x0c\x0b\x0a\x0b\x0e" in tail_check
-            )
+            is_known_runtime_trailer = _is_verified_elf_trailer(data, elf_end)
             if not is_known_runtime_trailer:
                 scan_lim = min(len(data), elf_end + MAX_CARVE_SCAN_BYTES)
                 # 1) Embedded ZIP (handles arbitrary tail-padding past 66 KiB EOCD window!)
@@ -2342,12 +2416,7 @@ def _carve_non_zero_magics(
         if elf_end is None or elf_end >= scan_len:
             return
         carve_start = elf_end
-        tail_check = data[max(elf_end, len(data) - 8192) :]
-        if (
-            data[elf_end : elf_end + 4] in (b"hsqs", b"sqsh")
-            or b"~Module signature appended~" in tail_check
-            or b"MEI\x0c\x0b\x0a\x0b\x0e" in tail_check
-        ):
+        if _is_verified_elf_trailer(data, elf_end):
             return
 
     # 1. Embedded ELF at non-zero offsets

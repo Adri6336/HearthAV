@@ -197,7 +197,11 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     if data.startswith(_BINARY_MAGICS):
         return {"anomaly_score": 0.0, "signals": [], "features": {}}
 
-    sample = data[:MAX_STAT_SCAN_BYTES]
+    if len(data) > MAX_STAT_SCAN_BYTES:
+        half = MAX_STAT_SCAN_BYTES // 2
+        sample = data[:half] + b"\n" + data[-half:]
+    else:
+        sample = data
     # Reject binary/non-text buffers quickly
     check_n = min(len(sample), 2048)
     printable = sum(1 for b in sample[:check_n] if (32 <= b <= 126) or b in (9, 10, 13))
