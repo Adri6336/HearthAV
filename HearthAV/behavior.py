@@ -2,6 +2,7 @@
 """Defensive observations only. No process intervention or collection of raw arguments."""
 from collections import Counter, OrderedDict, namedtuple
 import ctypes
+import hashlib
 import adaptive
 import inspection
 import ipaddress
@@ -224,7 +225,7 @@ class Startup:
 TEMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
 # Well-known read-only FUSE/toolchain temp prefixes that are routine on Linux desktops.
 _BENIGN_TEMP_PREFIXES = ("/tmp/.mount_", "/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of-")
-_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/.mount_", "/tmp/jna-")
+_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/.mount_", "/tmp/jna-", "/tmp/pip-build-env-", "/tmp/go-build")
 
 
 def _suspicious_temp(path):
@@ -478,8 +479,65 @@ def remote_stdio(base, sockets, active):
         return False
 
 
+_EXE_HASH_LIMIT = 64 * 1024 * 1024
+_EXE_SHA_CACHE = OrderedDict()
+_EXE_SHA_CACHE_MAX = 256
+
+
+def _process_exe_sha256(base, exe):
+    """Compute bounded SHA-256 of /proc/<pid>/exe for regular non-deleted non-memfd binaries."""
+    if not exe or exe.endswith(" (deleted)") or exe.startswith("/memfd:"):
+        return ""
+    try:
+        fd = os.open(base + "/exe", os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= _EXE_HASH_LIMIT:
+            return ""
+        if os.readlink(base + "/exe") != exe:
+            return ""
+        key = stamp(st)
+        cached = _EXE_SHA_CACHE.get(key)
+        if cached is not None:
+            _EXE_SHA_CACHE.move_to_end(key)
+            return cached
+        hasher = hashlib.sha256()
+        total = 0
+        with self_identity.suppress_self_read(st):
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > _EXE_HASH_LIMIT:
+                    return ""
+                hasher.update(chunk)
+        if total != st.st_size or stamp(os.fstat(fd)) != key:
+            return ""
+        digest_hex = hasher.hexdigest()
+        _EXE_SHA_CACHE[key] = digest_hex
+        while len(_EXE_SHA_CACHE) > _EXE_SHA_CACHE_MAX:
+            _EXE_SHA_CACHE.popitem(last=False)
+        return digest_hex
+    except OSError:
+        return ""
+    finally:
+        os.close(fd)
+
+
+def _process_exe_context(base, exe, rule_id):
+    if not rule_id:
+        return ""
+    exe_sha = _process_exe_sha256(base, exe)
+    if not exe_sha:
+        return ""
+    return {"exe_sha256": exe_sha, "rule_id": rule_id}
+
+
 def risky_origin(exe, downloads):
-    return (exe.startswith(TEMP_DIRS + ("/memfd:",))
+    return (_suspicious_temp(exe) or exe.startswith("/memfd:")
             or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/"))
             or any(Path(exe).is_relative_to(d) for d in downloads))
 
@@ -546,7 +604,28 @@ def launch_evidence(base, identity, downloads):
     return [], ""
 
 
+_PROCESS_RULE_IDS = {
+    inspection.STDIO_TCP: "process.remote_stdio",
+    inspection.CREDENTIAL_TCP: "process.remote_credentials",
+    inspection.ORIGIN_TCP: "process.remote_origin",
+    inspection.LAUNCH_TCP: "process.remote_launch",
+    inspection.PIPED_INTERPRETER: "process.piped_interpreter",
+    CREDENTIAL_THEN_TCP: "process.credential_then_tcp",
+    MAPPING_THEN_TCP: "process.mapping_then_tcp",
+    TEMP_MAPPING: "process.temporary_mapping",
+    DELETED_MAPPING: "process.deleted_mapping",
+    adaptive.LIVE: "adaptive.process",
+}
+
+
 class Processes:
+    def _emit_process_review(self, base, exe, pid, reason, rule_id):
+        ctx = _process_exe_context(base, exe, rule_id)
+        if ctx:
+            self.emit("review", exe, reason + f" (PID {pid})", context=ctx)
+        else:
+            self.emit("review", exe, reason + f" (PID {pid})")
+
     def __init__(self, emit, downloads):
         self.emit = emit
         self.downloads = downloads
@@ -672,7 +751,7 @@ class Processes:
         base = "/proc/"+pid
         areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
         wx = areas.wx
-        volatile = exe.startswith(TEMP_DIRS+("/memfd:",))
+        volatile = _suspicious_temp(exe) or exe.startswith("/memfd:")
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
         maps_partial = partial
         read = written = None
@@ -730,7 +809,7 @@ class Processes:
             self.stats["tcp_correlated"] += 1
             alerts = self.network_alerts.setdefault(identity, set())
             if connection not in alerts:
-                self.emit("review", exe, connection + f" (PID {pid})")
+                self._emit_process_review(base, exe, pid, connection, _PROCESS_RULE_IDS.get(connection))
                 alerts.add(connection)
                 if connection == CREDENTIAL_THEN_TCP:
                     self.stats["credential_then_tcp"] += 1
@@ -741,7 +820,11 @@ class Processes:
                                               wx or (maps_partial and prev.wx), prev.sample + 1)
         risky = wx and (volatile or downloaded or hits)
         if risky and not prev.wx:
-            self.emit("review", exe, f"New writable executable mapping and unusual executable origin (PID {pid})")
+            self._emit_process_review(
+                base, exe, pid,
+                "New writable executable mapping and unusual executable origin",
+                "process.mapping_origin",
+            )
         if self.baseline is None or partial:
             return
         if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
@@ -760,7 +843,7 @@ class Processes:
                   float(prev.code is not None and areas.count > prev.code)]
         if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
                                or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
-            self.emit("review", exe, adaptive.LIVE + f" (PID {pid})")
+            self._emit_process_review(base, exe, pid, adaptive.LIVE, "adaptive.process")
             now = time.monotonic()
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
                 self.last_rescan = now
@@ -831,7 +914,7 @@ class Processes:
                 self.missing_observation(identity)
             previous = self.mapped.get(identity, set())
             for reason in sorted(hits - previous):
-                self.emit("review", exe, reason + f" (PID {pid})")
+                self._emit_process_review(base, exe, pid, reason, _PROCESS_RULE_IDS.get(reason))
             self.mapped[identity] = hits | previous if partial else hits
         self.tcp = None
 
