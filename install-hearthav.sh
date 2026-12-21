@@ -275,6 +275,11 @@ if command -v kernelstub >/dev/null 2>&1 && [[ -f /etc/kernelstub/configuration 
     BOOTLOADER="kernelstub"
 elif [[ -f /etc/default/grub ]] && (command -v update-grub >/dev/null 2>&1 || command -v grub2-mkconfig >/dev/null 2>&1); then
     BOOTLOADER="grub"
+elif [[ -f /etc/kernel/cmdline ]] && command -v bootctl >/dev/null 2>&1 && (
+    [[ -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] \
+    || /usr/bin/bootctl is-installed >/dev/null 2>&1
+); then
+    BOOTLOADER="systemd-boot"
 fi
 
 SELINUX_ENFORCING=0
@@ -874,15 +879,55 @@ pathlib.Path(out_path).write_text(json.dumps(state, indent=2), encoding="utf-8")
 PYEOF
 }
 
-# ── Helper: safely activate or revert BPF LSM in kernelstub / GRUB ───────────
+# ── Helper: safely activate or revert BPF LSM in kernelstub / GRUB / systemd-boot ──
 BPF_LSM_CONFIGURED_NOW=0
 BPF_LSM_UNDO_CMD=""
+
+_regenerate_grub_config() {
+    local lsm_action=${1:-} lsm_arg=${2:-}
+    local regenerated=0
+    if command -v update-grub >/dev/null 2>&1; then
+        sudo -n update-grub >>"$LOG_FILE" 2>&1 || return 1
+        regenerated=1
+    elif sudo -n test -f /boot/grub2/grub.cfg; then
+        local mk_args=()
+        if grub2-mkconfig --help 2>&1 | grep -q -- '--update-bls-cmdline'; then
+            mk_args+=(--update-bls-cmdline)
+        fi
+        sudo -n grub2-mkconfig "${mk_args[@]}" -o /boot/grub2/grub.cfg >>"$LOG_FILE" 2>&1 || return 1
+        if command -v grubby >/dev/null 2>&1 && sudo -n test -d /boot/loader/entries; then
+            if [[ $lsm_action == "set" && -n $lsm_arg ]]; then
+                sudo -n grubby --update-kernel=ALL --args="$lsm_arg" >>"$LOG_FILE" 2>&1 || return 1
+            elif [[ $lsm_action == "remove" && -n $lsm_arg ]]; then
+                sudo -n grubby --update-kernel=ALL --remove-args="$lsm_arg" >>"$LOG_FILE" 2>&1 || return 1
+            fi
+        fi
+        regenerated=1
+    elif sudo -n test -f /boot/grub/grub.cfg; then
+        sudo -n grub2-mkconfig -o /boot/grub/grub.cfg >>"$LOG_FILE" 2>&1 || return 1
+        regenerated=1
+    fi
+    [[ $regenerated -eq 1 ]]
+}
+
+_regenerate_systemd_boot_entries() {
+    if command -v reinstall-kernels >/dev/null 2>&1; then
+        sudo -n reinstall-kernels >>"$LOG_FILE" 2>&1 && return 0
+    fi
+    if command -v kernel-install >/dev/null 2>&1 && [[ -e "/lib/modules/$KREL/vmlinuz" ]]; then
+        sudo -n kernel-install add "$KREL" "/lib/modules/$KREL/vmlinuz" >>"$LOG_FILE" 2>&1 && return 0
+    fi
+    if command -v dracut >/dev/null 2>&1; then
+        sudo -n dracut --regenerate-all --force >>"$LOG_FILE" 2>&1 && return 0
+    fi
+    return 1
+}
 
 enable_bpf_lsm_boot() {
     [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && -n $TARGET_LSM ]] || return 0
     if [[ $BOOTLOADER == "kernelstub" ]]; then
         local status_and_old
-        status_and_old=$(/usr/bin/python3 -c '
+        status_and_old=$(/usr/bin/python3 -IB -c '
 import json, pathlib
 cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
 opts = cfg.get("user", {}).get("kernel_options", [])
@@ -890,11 +935,15 @@ existing = [o for o in opts if isinstance(o, str) and o.startswith("lsm=")]
 if any("bpf" in o[4:].split(",") for o in existing):
     print("ALREADY")
 elif existing:
-    print("REPLACE:" + existing[0])
+    print("REPLACE:" + existing[-1])
 else:
     print("ADD")
 ' 2>/dev/null || echo "ADD")
         if [[ $status_and_old == "ALREADY" ]]; then
+            if ! sudo -n test -f /etc/kernelstub/hearthav-lsm.prev; then
+                printf 'PREEXISTING\n' | sudo -n tee /etc/kernelstub/hearthav-lsm.prev >/dev/null 2>&1 || true
+                sudo -n chmod 0644 /etc/kernelstub/hearthav-lsm.prev >/dev/null 2>&1 || true
+            fi
             BPF_LSM_CONFIGURED_NOW=1
             tui_update --activity "BPF LSM already configured in kernelstub (activates on reboot)."
             return 0
@@ -924,56 +973,182 @@ else:
             tui_update --activity "Warning: kernelstub could not add $target_opt; continuing."
         fi
     elif [[ $BOOTLOADER == "grub" ]]; then
-        local py_result
-        py_result=$(sudo -n /usr/bin/python3 -I - "$TARGET_LSM" <<'PYEOF'
-import os, pathlib, re, shutil, sys, tempfile
+        local py_result status_word eff_lsm
+        py_result=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
+import json, os, pathlib, shutil, sys, tempfile
 
-target_lsm = sys.argv[1]
-if not re.fullmatch(r"[a-z0-9_]+(,[a-z0-9_]+)*", target_lsm):
-    sys.exit("Invalid LSM list")
+sys.path.insert(0, sys.argv[1])
+import setup_desktop
+
+target_lsm = sys.argv[2]
 grub = pathlib.Path("/etc/default/grub")
 backup = pathlib.Path("/etc/default/grub.hearthav.bak")
+state_path = pathlib.Path("/etc/default/grub.hearthav.state")
 text = grub.read_text(encoding="utf-8")
-lines = text.splitlines(keepends=True)
+status, new_text, state, eff_lsm = setup_desktop._edit_grub_bpf_lsm(text, target_lsm)
 
-key_idx = None
-for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
-    for idx, line in enumerate(lines):
-        if re.match(rf"^\s*{preferred}=", line):
-            key_idx = idx
-            break
-    if key_idx is not None:
-        break
+def write_atomic(dest, data_bytes):
+    fd, tmp = tempfile.mkstemp(dir=str(dest.parent), prefix="." + dest.name + ".tmp.")
+    try:
+        os.write(fd, data_bytes)
+        os.fchmod(fd, 0o644)
+        os.fsync(fd)
+        os.close(fd)
+        os.replace(tmp, dest)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
-if key_idx is None:
-    lines.append(f'GRUB_CMDLINE_LINUX_DEFAULT="lsm={target_lsm}"\n')
-    changed = True
-else:
-    line = lines[key_idx]
-    m = re.match(r'^(\s*GRUB_CMDLINE_LINUX(?:_DEFAULT)?=)(["\'])(.*)\2(\s*)$', line.rstrip("\n"))
-    if not m:
-        sys.exit("Unsupported GRUB_CMDLINE_LINUX syntax")
-    prefix, quote, val, suffix = m.groups()
-    tokens = val.split()
-    lsm_indices = [i for i, t in enumerate(tokens) if t.startswith("lsm=")]
-    if any("bpf" in tokens[i][4:].split(",") for i in lsm_indices):
-        print("ALREADY")
-        sys.exit(0)
-    if lsm_indices:
-        i = lsm_indices[-1]
-        cur = tokens[i][4:]
-        tokens[i] = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
-    else:
-        tokens.append(f"lsm={target_lsm}")
-    lines[key_idx] = f"{prefix}{quote}{' '.join(tokens)}{quote}{suffix}\n"
-    changed = True
+if status == "ALREADY":
+    if not state_path.exists():
+        write_atomic(state_path, (json.dumps(state, sort_keys=True) + "\n").encode("utf-8"))
+    print(f"ALREADY\t{eff_lsm}")
+    sys.exit(0)
 
+if not backup.exists():
+    shutil.copy2(grub, backup)
+write_atomic(grub, new_text.encode("utf-8"))
+write_atomic(state_path, (json.dumps(state, sort_keys=True) + "\n").encode("utf-8"))
+print(f"UPDATED\t{eff_lsm}")
+PYEOF
+) || {
+            tui_update --activity "Warning: could not update /etc/default/grub; continuing."
+            return 0
+        }
+        IFS=$'\t' read -r status_word eff_lsm <<< "$py_result"
+        if [[ $status_word == "ALREADY" ]]; then
+            BPF_LSM_CONFIGURED_NOW=1
+            tui_update --activity "BPF LSM already configured in /etc/default/grub (activates on reboot)."
+            return 0
+        fi
+        if _regenerate_grub_config "set" "$eff_lsm"; then
+            BPF_LSM_CONFIGURED_NOW=1
+            BPF_LSM_UNDO_CMD="./install-hearthav.sh --purge (or edit /etc/default/grub to remove bpf and regenerate GRUB)"
+            tui_update --activity "Configured GRUB with $eff_lsm (surgical revert state saved)."
+        else
+            tui_update --activity "Warning: GRUB config regeneration failed — reverting /etc/default/grub edit."
+            revert_bpf_lsm_boot
+        fi
+    elif [[ $BOOTLOADER == "systemd-boot" ]]; then
+        local py_result status_word eff_lsm
+        py_result=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
+import json, os, pathlib, sys, tempfile
+
+sys.path.insert(0, sys.argv[1])
+import setup_desktop
+
+target_lsm = sys.argv[2]
+cmdline = pathlib.Path("/etc/kernel/cmdline")
+state_path = pathlib.Path("/etc/kernel/hearthav-lsm.state")
+text = cmdline.read_text(encoding="utf-8")
+status, new_text, state, eff_lsm = setup_desktop._edit_cmdline_bpf_lsm(text, target_lsm)
+
+def write_atomic(dest, data_bytes):
+    fd, tmp = tempfile.mkstemp(dir=str(dest.parent), prefix="." + dest.name + ".tmp.")
+    try:
+        os.write(fd, data_bytes)
+        os.fchmod(fd, 0o644)
+        os.fsync(fd)
+        os.close(fd)
+        os.replace(tmp, dest)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+if status == "ALREADY":
+    if not state_path.exists():
+        write_atomic(state_path, (json.dumps(state, sort_keys=True) + "\n").encode("utf-8"))
+    print(f"ALREADY\t{eff_lsm}")
+    sys.exit(0)
+
+write_atomic(cmdline, new_text.encode("utf-8"))
+write_atomic(state_path, (json.dumps(state, sort_keys=True) + "\n").encode("utf-8"))
+print(f"UPDATED\t{eff_lsm}")
+PYEOF
+) || {
+            tui_update --activity "Warning: could not update /etc/kernel/cmdline; continuing."
+            return 0
+        }
+        IFS=$'\t' read -r status_word eff_lsm <<< "$py_result"
+        if [[ $status_word == "ALREADY" ]]; then
+            BPF_LSM_CONFIGURED_NOW=1
+            tui_update --activity "BPF LSM already configured in /etc/kernel/cmdline (activates on reboot)."
+            return 0
+        fi
+        if _regenerate_systemd_boot_entries; then
+            BPF_LSM_CONFIGURED_NOW=1
+            BPF_LSM_UNDO_CMD="./install-hearthav.sh --purge (reverts /etc/kernel/cmdline surgically)"
+            tui_update --activity "Configured systemd-boot /etc/kernel/cmdline with $eff_lsm."
+        else
+            tui_update --activity "Updated /etc/kernel/cmdline with $eff_lsm (rebuild your boot entries if needed)."
+            BPF_LSM_CONFIGURED_NOW=1
+            BPF_LSM_UNDO_CMD="./install-hearthav.sh --purge (reverts /etc/kernel/cmdline surgically)"
+        fi
+    fi
+}
+
+revert_bpf_lsm_boot() {
+    if [[ $BOOTLOADER == "kernelstub" ]]; then
+        local existing prev_marker=""
+        if [[ -f /etc/kernelstub/hearthav-lsm.prev && ! -L /etc/kernelstub/hearthav-lsm.prev ]]; then
+            prev_marker=$(head -n 1 /etc/kernelstub/hearthav-lsm.prev 2>/dev/null || true)
+        fi
+        # Only revert if HearthAV recorded an explicit ADD or previous lsm= value.
+        # Never strip a user's PREEXISTING bpf option!
+        if [[ $prev_marker == "ADD" || $prev_marker == lsm=* ]]; then
+            existing=$(/usr/bin/python3 -IB -c '
+import json, pathlib
+cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
+for o in cfg.get("user", {}).get("kernel_options", []):
+    if isinstance(o, str) and o.startswith("lsm=") and "bpf" in o[4:].split(","):
+        print(o)
+' 2>/dev/null || true)
+            if [[ -n $existing ]]; then
+                while IFS= read -r opt; do
+                    [[ -n $opt ]] || continue
+                    sudo -n kernelstub -d "$opt" >>"$LOG_FILE" 2>&1 || true
+                    if [[ $prev_marker == lsm=* ]]; then
+                        sudo -n kernelstub -a "$prev_marker" >>"$LOG_FILE" 2>&1 || true
+                    fi
+                done <<< "$existing"
+            fi
+        fi
+        sudo -n rm -f /etc/kernelstub/hearthav-lsm.prev >>"$LOG_FILE" 2>&1 || true
+    elif [[ $BOOTLOADER == "grub" ]] && (sudo -n test -f /etc/default/grub.hearthav.state || sudo -n test -f /etc/default/grub.hearthav.bak); then
+        local py_rev="" rev_action="" rev_arg=""
+        py_rev=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" <<'PYEOF'
+import json, os, pathlib, sys, tempfile
+
+sys.path.insert(0, sys.argv[1])
+import setup_desktop
+
+grub = pathlib.Path("/etc/default/grub")
+state_path = pathlib.Path("/etc/default/grub.hearthav.state")
+backup = pathlib.Path("/etc/default/grub.hearthav.bak")
+if not state_path.is_file() or state_path.is_symlink():
+    # Refuse destructive full-file overwrite from legacy .bak; leave user edits intact.
+    backup.unlink(missing_ok=True)
+    print("NOOP\t")
+    sys.exit(0)
+try:
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    state_path.unlink(missing_ok=True)
+    backup.unlink(missing_ok=True)
+    print("NOOP\t")
+    sys.exit(0)
+text = grub.read_text(encoding="utf-8")
+changed, new_text, info = setup_desktop._revert_grub_bpf_lsm(text, state)
 if changed:
-    if not backup.exists():
-        shutil.copy2(grub, backup)
     fd, tmp = tempfile.mkstemp(dir=str(grub.parent), prefix=".grub-hearthav-")
     try:
-        os.write(fd, "".join(lines).encode("utf-8"))
+        os.write(fd, new_text.encode("utf-8"))
         os.fchmod(fd, 0o644)
         os.fsync(fd)
         os.close(fd)
@@ -984,78 +1159,65 @@ if changed:
         except OSError:
             pass
         raise
-    print("UPDATED")
+state_path.unlink(missing_ok=True)
+backup.unlink(missing_ok=True)
+if changed and info:
+    kind, tok = info
+    print(f"{'set' if kind == 'replace' else 'remove'}\t{tok}")
+elif changed:
+    print("CHANGED\t")
+else:
+    print("NOOP\t")
 PYEOF
-) || {
-            tui_update --activity "Warning: could not update /etc/default/grub; continuing."
-            return 0
-        }
-        if [[ $py_result == "ALREADY" ]]; then
-            BPF_LSM_CONFIGURED_NOW=1
-            tui_update --activity "BPF LSM already configured in /etc/default/grub (activates on reboot)."
-            return 0
+) || py_rev="NOOP	"
+        IFS=$'\t' read -r rev_action rev_arg <<< "$py_rev"
+        if [[ $rev_action != "NOOP" && -n $rev_action ]]; then
+            _regenerate_grub_config "$rev_action" "$rev_arg" || true
         fi
-        if command -v update-grub >/dev/null 2>&1; then
-            sudo -n update-grub >>"$LOG_FILE" 2>&1 || true
-        elif [[ -f /boot/grub2/grub.cfg ]]; then
-            sudo -n grub2-mkconfig -o /boot/grub2/grub.cfg >>"$LOG_FILE" 2>&1 || true
-        elif [[ -f /boot/grub/grub.cfg ]]; then
-            sudo -n grub2-mkconfig -o /boot/grub/grub.cfg >>"$LOG_FILE" 2>&1 || true
-        fi
-        BPF_LSM_CONFIGURED_NOW=1
-        BPF_LSM_UNDO_CMD="sudo cp /etc/default/grub.hearthav.bak /etc/default/grub && sudo update-grub"
-        tui_update --activity "Configured GRUB with lsm=$TARGET_LSM (backup saved)."
-    fi
-}
+    elif [[ $BOOTLOADER == "systemd-boot" ]] && sudo -n test -f /etc/kernel/hearthav-lsm.state; then
+        local sb_changed=""
+        sb_changed=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" <<'PYEOF'
+import json, os, pathlib, sys, tempfile
 
-revert_bpf_lsm_boot() {
-    if [[ $BOOTLOADER == "kernelstub" ]]; then
-        local existing prev_marker=""
-        if [[ -f /etc/kernelstub/hearthav-lsm.prev && ! -L /etc/kernelstub/hearthav-lsm.prev ]]; then
-            prev_marker=$(head -n 1 /etc/kernelstub/hearthav-lsm.prev 2>/dev/null || true)
-        fi
-        existing=$(/usr/bin/python3 -c '
-import json, pathlib
-cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
-for o in cfg.get("user", {}).get("kernel_options", []):
-    if isinstance(o, str) and o.startswith("lsm=") and "bpf" in o[4:].split(","):
-        print(o)
-' 2>/dev/null || true)
-        if [[ -n $existing ]]; then
-            while IFS= read -r opt; do
-                [[ -n $opt ]] || continue
-                sudo -n kernelstub -d "$opt" >>"$LOG_FILE" 2>&1 || true
-                if [[ $prev_marker == lsm=* ]]; then
-                    sudo -n kernelstub -a "$prev_marker" >>"$LOG_FILE" 2>&1 || true
-                elif [[ $prev_marker != "ADD" ]]; then
-                    local stripped
-                    stripped=$(/usr/bin/python3 -c '
-import sys
-items = [x for x in sys.argv[1][4:].split(",") if x and x != "bpf"]
-print("lsm=" + ",".join(items) if items else "")
-' "$opt" 2>/dev/null || true)
-                    if [[ -n $stripped ]]; then
-                        sudo -n kernelstub -a "$stripped" >>"$LOG_FILE" 2>&1 || true
-                    fi
-                fi
-            done <<< "$existing"
-        fi
-        sudo -n rm -f /etc/kernelstub/hearthav-lsm.prev >>"$LOG_FILE" 2>&1 || true
-    elif [[ $BOOTLOADER == "grub" && -f /etc/default/grub.hearthav.bak ]]; then
-        sudo -n cp /etc/default/grub.hearthav.bak /etc/default/grub >>"$LOG_FILE" 2>&1 || true
-        sudo -n rm -f /etc/default/grub.hearthav.bak >>"$LOG_FILE" 2>&1 || true
-        if command -v update-grub >/dev/null 2>&1; then
-            sudo -n update-grub >>"$LOG_FILE" 2>&1 || true
-        elif [[ -f /boot/grub2/grub.cfg ]]; then
-            sudo -n grub2-mkconfig -o /boot/grub2/grub.cfg >>"$LOG_FILE" 2>&1 || true
-        elif [[ -f /boot/grub/grub.cfg ]]; then
-            sudo -n grub2-mkconfig -o /boot/grub/grub.cfg >>"$LOG_FILE" 2>&1 || true
+sys.path.insert(0, sys.argv[1])
+import setup_desktop
+
+cmdline = pathlib.Path("/etc/kernel/cmdline")
+state_path = pathlib.Path("/etc/kernel/hearthav-lsm.state")
+try:
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    state_path.unlink(missing_ok=True)
+    print("NOOP")
+    sys.exit(0)
+text = cmdline.read_text(encoding="utf-8")
+changed, new_text = setup_desktop._revert_cmdline_bpf_lsm(text, state)
+if changed:
+    fd, tmp = tempfile.mkstemp(dir=str(cmdline.parent), prefix=".cmdline-hearthav-")
+    try:
+        os.write(fd, new_text.encode("utf-8"))
+        os.fchmod(fd, 0o644)
+        os.fsync(fd)
+        os.close(fd)
+        os.replace(tmp, cmdline)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+state_path.unlink(missing_ok=True)
+print("CHANGED" if changed else "NOOP")
+PYEOF
+) || sb_changed="NOOP"
+        if [[ $sb_changed == "CHANGED" ]]; then
+            _regenerate_systemd_boot_entries || true
         fi
     fi
 }
 
 # ── Helper: one-shot post-reboot HearthWall activation prompt ────────────────
-AUTOSTART_FINISH="$HOME/.config/autostart/hearthav-activate-bpf-lsm.desktop"
+AUTOSTART_FINISH="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/hearthav-activate-bpf-lsm.desktop"
 AUTOSTART_SCRIPT="$CACHE_DIR/activate-bpf-lsm.sh"
 
 clear_post_reboot_helper() {
@@ -1064,20 +1226,22 @@ clear_post_reboot_helper() {
 
 schedule_post_reboot_hearthwall() {
     local cached_bundle="$CACHE_DIR/HearthAV-Setup.run"
-    [[ -f $cached_bundle && ! -L $cached_bundle ]] || return 0
-    mkdir -p "$HOME/.config/autostart"
-    mkdir -p -m 0700 "$CACHE_DIR"
+    ensure_private_cache_dir || return 0
+    verify_cached_artifact "$cached_bundle" || return 0
+    mkdir -p "$(dirname -- "$AUTOSTART_FINISH")"
     local bundle_sha
     bundle_sha=$(sha256sum "$cached_bundle" | awk '{print $1}')
     [[ $bundle_sha =~ ^[0-9a-f]{64}$ ]] || return 0
     local extra_args=()
-    [[ $OPT_GATE -eq 1 ]]       && extra_args+=(--gate enforce)     || extra_args+=(--gate off)
+    extra_args+=(--gate "${EFFECTIVE_GATE:-off}")
+    [[ $OPT_WATCH -eq 0 ]]      && extra_args+=(--no-autostart)
     [[ $OPT_ENHANCED -eq 1 ]]   && extra_args+=(--enhanced)         || extra_args+=(--no-enhanced)
     [[ $OPT_INSPECTOR -eq 1 ]]  && extra_args+=(--inspector)        || extra_args+=(--no-inspector)
     [[ $OPT_QUARANTINE -eq 1 ]] && extra_args+=(--auto-quarantine)  || extra_args+=(--no-auto-quarantine)
     [[ $OPT_PAUSE -eq 1 ]]      && extra_args+=(--pause-process)    || extra_args+=(--no-pause-process)
     [[ $OPT_IMMUNE -eq 1 ]]     && extra_args+=(--immune-heal)      || extra_args+=(--no-immune-heal)
-    [[ $OPT_RESCUE -eq 1 ]]     && extra_args+=(--offline --rescue) || extra_args+=(--no-offline --no-rescue)
+    # Skip 448 MiB Rescue reinstall on post-reboot HearthWall activation; Rescue is already installed.
+    extra_args+=(--no-offline --no-rescue)
     [[ $OPT_DESKTOP -eq 1 ]]    && extra_args+=(--desktop-shortcut) || extra_args+=(--no-desktop-shortcut)
     local quoted_args=""
     local arg
@@ -1103,8 +1267,7 @@ APP_DIR=$q_app
 EXPECTED_SHA="$bundle_sha"
 OPT_IMMUNE=$OPT_IMMUNE
 EXTRA_ARGS=($quoted_args)
-rm -f -- "\$FINISH" "\$SELF"
-if [[ ! -f "\$BUNDLE" || -L "\$BUNDLE" ]]; then
+if [[ ! -f "\$BUNDLE" || -L "\$BUNDLE" || ! -O "\$BUNDLE" ]]; then
     exit 1
 fi
 ACTUAL_SHA=\$(sha256sum "\$BUNDLE" | awk '{print \$1}')
@@ -1115,10 +1278,16 @@ wall_mode="autonomous"
 if [[ -r /sys/fs/selinux/enforce ]] && [[ \$(tr -d '\n' < /sys/fs/selinux/enforce) == "1" ]]; then
     wall_mode="shadow"
 fi
-/bin/sh "\$BUNDLE" --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+if [[ -t 0 && -t 1 && -z "\${DISPLAY:-}" && -z "\${WAYLAND_DISPLAY:-}" ]]; then
+    /bin/sh "\$BUNDLE" --terminal --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+else
+    /bin/sh "\$BUNDLE" --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+fi
 if [[ \$OPT_IMMUNE -eq 1 && -f "\$APP_DIR/hearth_immune.py" ]]; then
     /usr/bin/python3 -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true
 fi
+# Remove the one-shot trigger ONLY after activation succeeds cleanly.
+rm -f -- "\$FINISH" "\$SELF"
 EOF
     chmod 0700 "$AUTOSTART_SCRIPT"
     cat > "$AUTOSTART_FINISH" <<EOF
@@ -1677,11 +1846,6 @@ if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB && $USE_CACHED_BUNDLE -eq 0 ]]; 
     fi
 fi
 
-if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
-    enable_bpf_lsm_boot
-    tui_update --step 0 --detail "packages ready · BPF LSM enabled ($BOOTLOADER)" --percent 20 --draw --in-place
-fi
-
 if [[ ! -e "$HOME/Downloads" ]]; then
     mkdir -p -m 0755 "$HOME/Downloads"
     tui_update --activity "Created ~/Downloads for download scanning and HearthGate." --draw --in-place
@@ -1813,7 +1977,14 @@ else
     fi
 fi
 
-# ── Step 5: Run installer with selected AV settings ──────────────────────────
+# ── Step 5: Configure BPF LSM (only if Core built) & run installer ───────────
+if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then
+    enable_bpf_lsm_boot
+    if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 ]]; then
+        tui_update --step 0 --detail "packages ready · BPF LSM enabled ($BOOTLOADER)" --draw --in-place
+    fi
+fi
+
 SETUP_ARGS=()
 [[ $OPT_ENHANCED -eq 1 ]]   && SETUP_ARGS+=(--enhanced)         || SETUP_ARGS+=(--no-enhanced)
 [[ $OPT_INSPECTOR -eq 1 ]]  && SETUP_ARGS+=(--inspector)        || SETUP_ARGS+=(--no-inspector)
@@ -1823,19 +1994,19 @@ SETUP_ARGS=()
 [[ $OPT_DESKTOP -eq 1 ]]    && SETUP_ARGS+=(--desktop-shortcut) || SETUP_ARGS+=(--no-desktop-shortcut)
 [[ $OPT_WATCH -eq 0 ]]      && SETUP_ARGS+=(--no-autostart)
 
+EFFECTIVE_GATE="off"
 if [[ $CORE_BUILT -eq 1 ]]; then
     SETUP_ARGS+=(--unified --wall "$BEST_WALL")
-    if [[ $OPT_GATE -eq 1 ]] && /usr/bin/python3 -c '
+    if [[ $OPT_GATE -eq 1 ]] && /usr/bin/python3 -IB -c '
 import os, stat
 from pathlib import Path
 home, dl = Path.home(), Path.home() / "Downloads"
 ok = all(stat.S_ISDIR((m := p.lstat()).st_mode) and m.st_uid == os.getuid() and not (m.st_mode & 0o022) for p in (home, dl))
 raise SystemExit(0 if ok else 1)
 ' 2>/dev/null; then
-        SETUP_ARGS+=(--gate enforce)
-    else
-        SETUP_ARGS+=(--gate off)
+        EFFECTIVE_GATE="enforce"
     fi
+    SETUP_ARGS+=(--gate "$EFFECTIVE_GATE")
 elif [[ $OPT_WATCH -eq 0 ]]; then
     SETUP_ARGS+=(--scanner-only)
 fi
@@ -1903,6 +2074,7 @@ if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
         "BPF LSM has been enabled in $BOOTLOADER (all existing security modules preserved)."
         "After you restart and sign in, HearthAV will pop up once to finish enabling"
         "HearthWall + full kernel LSM enforcement (or re-run ./install-hearthav.sh in ~10s)."
+        "Headless / Sway / Hyprland / i3 manual step after reboot: bash \"$AUTOSTART_SCRIPT\""
     )
     [[ -n $BPF_LSM_UNDO_CMD ]] && DONE_LINES+=("Revert boot setting anytime: $BPF_LSM_UNDO_CMD")
 else

@@ -1510,6 +1510,245 @@ def install_offline_companions(guide, work, options, info):
         options.notes.append("Debian Live Offline Recovery (HearthAV Rescue) installed and verified.")
 
 
+_GRUB_KEY_RE = re.compile(r"^([ \t]*)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
+_LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
+
+
+def _parse_grub_assignment(line):
+    """Parse one /etc/default/grub assignment line safely (quote- & comment-aware)."""
+    stripped = line.rstrip("\r\n")
+    eol = line[len(stripped):]
+    m = _GRUB_KEY_RE.match(stripped)
+    if not m:
+        return None
+    indent, key, rhs = m.groups()
+    if rhs.startswith(('"', "'")):
+        quote = rhs[0]
+        i = 1
+        end = -1
+        while i < len(rhs):
+            ch = rhs[i]
+            if quote == '"' and ch == "\\" and i + 1 < len(rhs):
+                i += 2
+                continue
+            if ch == quote:
+                end = i
+                break
+            i += 1
+        if end < 0:
+            raise ValueError(f"Unclosed quote in {key}")
+        val = rhs[1:end]
+        suffix = rhs[end + 1:]
+        s_strip = suffix.lstrip(" \t")
+        if s_strip and not s_strip.startswith("#"):
+            raise ValueError(f"Unsupported trailing syntax after quote in {key}")
+        if "$(" in val or "`" in val:
+            raise ValueError(f"Unsupported shell expansion in {key}")
+        return indent, key, quote, val, suffix, eol
+    if any(ch in rhs for ch in ('"', "'", "$", "`", ";")) or rhs.rstrip().endswith("\\"):
+        raise ValueError(f"Unsupported unquoted syntax in {key}")
+    raw_val, hash_ch, comment = rhs.partition("#")
+    val = raw_val.strip()
+    if hash_ch:
+        lead = raw_val[len(raw_val.rstrip(" \t")):] or " "
+        suffix = f"{lead}#{comment}"
+    else:
+        suffix = ""
+    return indent, key, '"', val, suffix, eol
+
+
+def _edit_grub_bpf_lsm(text, target_lsm):
+    """Add bpf to /etc/default/grub cleanly, honoring last-assignment & both cmdline keys."""
+    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
+        raise ValueError("Invalid LSM list")
+    lines = text.splitlines(keepends=True)
+    last_assign = {}
+    for idx, line in enumerate(lines):
+        if line.lstrip(" \t").startswith("#") or not line.strip():
+            continue
+        parsed = _parse_grub_assignment(line)
+        if parsed is not None:
+            last_assign[parsed[1]] = (idx, parsed)
+
+    # Effective kernel order: GRUB_CMDLINE_LINUX followed by GRUB_CMDLINE_LINUX_DEFAULT.
+    combined_lsm = []
+    for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
+        if k in last_assign:
+            _, parsed = last_assign[k]
+            tokens = parsed[3].split()
+            for ti, tok in enumerate(tokens):
+                if tok.startswith("lsm="):
+                    combined_lsm.append((k, ti, tok))
+
+    if combined_lsm and "bpf" in combined_lsm[-1][2][4:].split(","):
+        return "ALREADY", text, {"action": "preexisting"}, combined_lsm[-1][2]
+
+    if combined_lsm:
+        edit_key = combined_lsm[-1][0]
+        idx, (indent, key, quote, val, suffix, eol) = last_assign[edit_key]
+        tokens = val.split()
+        ti = [i for i, t in enumerate(tokens) if t.startswith("lsm=")][-1]
+        old_tok = tokens[ti]
+        cur = old_tok[4:]
+        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
+        tokens[ti] = new_tok
+        lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+        state = {"action": "appended_bpf", "key": key, "previous_token": old_tok, "new_token": new_tok}
+        return "UPDATED", "".join(lines), state, new_tok
+
+    for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
+        if preferred in last_assign:
+            idx, (indent, key, quote, val, suffix, eol) = last_assign[preferred]
+            tokens = val.split()
+            added_tok = f"lsm={target_lsm}"
+            tokens.append(added_tok)
+            lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            state = {"action": "added_token", "key": key, "added_token": added_tok}
+            return "UPDATED", "".join(lines), state, added_tok
+
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    added_tok = f"lsm={target_lsm}"
+    lines.append(f'GRUB_CMDLINE_LINUX_DEFAULT="{added_tok}"\n')
+    state = {"action": "added_line", "key": "GRUB_CMDLINE_LINUX_DEFAULT", "added_token": added_tok}
+    return "UPDATED", "".join(lines), state, added_tok
+
+
+def _revert_grub_bpf_lsm(text, state):
+    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/default/grub."""
+    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
+        return False, text, None
+    action = state.get("action")
+    target_key = state.get("key")
+    if target_key not in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
+        return False, text, None
+    lines = text.splitlines(keepends=True)
+    last_idx = None
+    last_parsed = None
+    for idx, line in enumerate(lines):
+        if line.lstrip(" \t").startswith("#") or not line.strip():
+            continue
+        parsed = _parse_grub_assignment(line)
+        if parsed is not None and parsed[1] == target_key:
+            last_idx, last_parsed = idx, parsed
+    if last_idx is None:
+        return False, text, None
+    indent, key, quote, val, suffix, eol = last_parsed
+    tokens = val.split()
+    changed = False
+    grubby_info = None
+
+    if action in ("added_token", "added_line"):
+        added = state.get("added_token", "")
+        if added and added in tokens:
+            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
+            tokens.pop(rev_i)
+            changed = True
+            grubby_info = ("remove", added)
+        else:
+            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+            if lsm_idxs:
+                ti = lsm_idxs[-1]
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    new_tok = "lsm=" + ",".join(items)
+                    tokens[ti] = new_tok
+                    grubby_info = ("replace", new_tok)
+                else:
+                    old_tok = tokens.pop(ti)
+                    grubby_info = ("remove", old_tok)
+                changed = True
+        if changed:
+            if action == "added_line" and not tokens and not suffix.strip():
+                lines.pop(last_idx)
+            else:
+                lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+    elif action == "appended_bpf":
+        prev_tok = state.get("previous_token", "")
+        new_tok = state.get("new_token", "")
+        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+        if lsm_idxs:
+            ti = lsm_idxs[-1]
+            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                tokens[ti] = prev_tok
+                grubby_info = ("replace", prev_tok)
+            else:
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    restored = "lsm=" + ",".join(items)
+                    tokens[ti] = restored
+                    grubby_info = ("replace", restored)
+                else:
+                    old_tok = tokens.pop(ti)
+                    grubby_info = ("remove", old_tok)
+            lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            changed = True
+    return changed, "".join(lines), grubby_info
+
+
+def _edit_cmdline_bpf_lsm(text, target_lsm):
+    """Add bpf to pure systemd-boot /etc/kernel/cmdline cleanly."""
+    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
+        raise ValueError("Invalid LSM list")
+    tokens = text.strip().split()
+    lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=")]
+    if lsm_idxs and "bpf" in tokens[lsm_idxs[-1]][4:].split(","):
+        return "ALREADY", text, {"action": "preexisting"}, tokens[lsm_idxs[-1]]
+    if lsm_idxs:
+        ti = lsm_idxs[-1]
+        old_tok = tokens[ti]
+        cur = old_tok[4:]
+        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
+        tokens[ti] = new_tok
+        state = {"action": "appended_bpf", "previous_token": old_tok, "new_token": new_tok}
+        return "UPDATED", " ".join(tokens) + "\n", state, new_tok
+    added_tok = f"lsm={target_lsm}"
+    tokens.append(added_tok)
+    state = {"action": "added_token", "added_token": added_tok}
+    return "UPDATED", " ".join(tokens) + "\n", state, added_tok
+
+
+def _revert_cmdline_bpf_lsm(text, state):
+    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/kernel/cmdline."""
+    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
+        return False, text
+    tokens = text.strip().split()
+    action = state.get("action")
+    changed = False
+    if action == "added_token":
+        added = state.get("added_token", "")
+        if added and added in tokens:
+            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
+            tokens.pop(rev_i)
+            changed = True
+        else:
+            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+            if lsm_idxs:
+                ti = lsm_idxs[-1]
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    tokens[ti] = "lsm=" + ",".join(items)
+                else:
+                    tokens.pop(ti)
+                changed = True
+    elif action == "appended_bpf":
+        prev_tok = state.get("previous_token", "")
+        new_tok = state.get("new_token", "")
+        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+        if lsm_idxs:
+            ti = lsm_idxs[-1]
+            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                tokens[ti] = prev_tok
+            else:
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    tokens[ti] = "lsm=" + ",".join(items)
+                else:
+                    tokens.pop(ti)
+            changed = True
+    return changed, (" ".join(tokens) + "\n") if tokens else ""
+
+
 def wall_options():
     """Preview only. The privileged transaction checks the live kernel again."""
     uncertain = False
