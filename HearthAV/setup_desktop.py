@@ -53,12 +53,9 @@ UNIFIED_PACKAGES = {
 
 
 def _harden_umask():
-    """Never create world-writable files or directories under permissive umasks (e.g. 0000)."""
+    """Never create group- or world-writable files or directories under permissive umasks."""
     current = os.umask(0o022)
-    if not (current & 0o002):
-        os.umask(current | 0o022)
-    else:
-        os.umask(current)
+    os.umask(current | 0o022)
 
 
 _harden_umask()
