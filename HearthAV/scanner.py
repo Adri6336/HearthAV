@@ -254,10 +254,14 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
         if root != mp and not root.is_relative_to(mp)
     )
     skip_dirs = active_skip_roots | active_virtual_mounts
+    state_quarantine = STATE / "quarantine"
+    active_state_dirs = self_identity.state_directories()
+    if STATE not in active_state_dirs:
+        active_state_dirs = (*active_state_dirs, STATE)
     pending = [root]
     while pending:
         path = pending.pop()
-        if path.is_relative_to(STATE) or path.is_relative_to(external_vault):
+        if path.is_relative_to(state_quarantine) or path.is_relative_to(external_vault):
             continue
         if path != root and path in skip_dirs:
             continue
@@ -268,7 +272,10 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                 if path != root and is_timeshift_snapshot_dir(path, st):
                     continue
                 if stat.S_ISREG(st.st_mode):
-                    if self_identity.is_managed_decoy_stat(st, decoy_records):
+                    if path != root and (
+                        self_identity.is_hearthav_state_artifact(path, active_state_dirs)
+                        or self_identity.is_managed_decoy_stat(st, decoy_records, path=path)
+                    ):
                         continue
                     yield path, st
                 elif links and stat.S_ISLNK(st.st_mode):
@@ -293,7 +300,8 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                                         continue
                                     pending.append(child)
                                 elif stat.S_ISREG(info.st_mode):
-                                    if self_identity.is_managed_decoy_stat(info, decoy_records):
+                                    if (self_identity.is_hearthav_state_artifact(child, active_state_dirs)
+                                            or self_identity.is_managed_decoy_stat(info, decoy_records, path=child)):
                                         continue
                                     yield child, info
                                 elif links and stat.S_ISLNK(info.st_mode):
