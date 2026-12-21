@@ -67,6 +67,7 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "installer_tui",
         "notify",
         "offline_ui",
         "setup_core",

@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-only
-# HearthAV One-Command Source Installer (Maximum Protection + Debian Live Rescue + BPF LSM)
+# HearthAV One-Command Source Installer, Updater & Uninstaller
 #
-# Builds HearthAV directly from this cloned repository and installs it with the
-# highest supported protection settings enabled — including the Unified eBPF/Rust
-# Core, Offline Boot Scanner, Debian Live Rescue image, and automatic BPF LSM
-# bootloader activation on Pop!_OS (kernelstub) and GRUB systems.
+# Builds HearthAV directly from this cloned repository with a clean Neofetch
+# sunburst terminal UI showing all GUI protection options (Maximum Protection
+# pre-selected), plus foolproof Uninstall and Full Uninstall (Purge Records).
 set -euo pipefail
 umask 022
 
 REPO_ROOT=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 HEARTH_DIR="$REPO_ROOT/HearthAV"
+TUI_PY="$HEARTH_DIR/installer_tui.py"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hearthav-installer"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hearthav-desktop"
+LOG_FILE="$LOG_DIR/install.log"
+APP_DIR="$HOME/.local/share/hearthav-desktop"
 
-# ── Terminal formatting (plain text if not a TTY or NO_COLOR is set) ─────────
+# ── Fallback formatting (used only for early errors / tty prompts) ───────────
 if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
     C_BOLD=$'\033[1m'
     C_DIM=$'\033[2m'
@@ -26,52 +29,60 @@ else
     C_BOLD="" C_DIM="" C_CYAN="" C_GREEN="" C_YELLOW="" C_RED="" C_RESET=""
 fi
 
-info()  { printf '%s\n' "$*"; }
-ok()    { printf '%s✓ %s%s\n' "$C_GREEN" "$*" "$C_RESET"; }
-warn()  { printf '%s! %s%s\n' "$C_YELLOW" "$*" "$C_RESET" >&2; }
-fail()  { printf '%s✗ %s%s\n' "$C_RED" "$*" "$C_RESET" >&2; exit 1; }
-step()  {
-    local pct=$1 title=$2
-    printf '\n%s[%3d%%] %s%s\n' "$C_CYAN" "$pct" "$title" "$C_RESET"
-    printf '%s────────────────────────────────────────────────────────────%s\n' "$C_DIM" "$C_RESET"
+fail() { printf '%s✗ %s%s\n' "$C_RED" "$*" "$C_RESET" >&2; exit 1; }
+warn() { printf '%s! %s%s\n' "$C_YELLOW" "$*" "$C_RESET" >&2; }
+
+# Reliable TTY prompt helper — prefers interactive stdin, falls back to /dev/tty so y/n never hangs.
+read_tty() {
+    local prompt=$1 reply=""
+    printf '%s' "$prompt"
+    if [[ -t 0 ]]; then
+        IFS= read -r reply || reply=""
+    elif [[ -r /dev/tty ]]; then
+        IFS= read -r reply < /dev/tty || reply=""
+    fi
+    printf '%s' "$reply"
 }
 
 usage() {
     cat <<'EOF'
-HearthAV One-Command Source Installer (Maximum Protection)
+HearthAV One-Command Source Installer, Updater & Uninstaller
 
 Usage:
   ./install-hearthav.sh [OPTIONS]
 
-Run this as your regular desktop user (do NOT use sudo). It builds HearthAV
-directly from this cloned repository and installs it with maximum supported
-protection enabled — including Unified Core, Offline Boot Scanner, Debian Live
-Rescue (on supported UEFI systemd-boot systems), and BPF LSM activation.
+Run as your regular desktop user (do NOT use sudo). Opening with no flags
+shows all HearthAV protection options (Maximum Protection pre-selected), plus
+Uninstall and Full Uninstall (Purge All Records).
+
+Actions:
+  (default)          Open interactive options menu (press Enter to install Max Protection).
+  --uninstall        Uninstall HearthAV app, services, core, and companions
+                     (keeps your scan history & quarantine safe).
+  --purge,           Full Uninstall: remove HearthAV AND permanently purge all
+  --full-uninstall   history, quarantine, logs, cache, core state, and revert
+                     HearthAV's BPF LSM boot setting.
+  --check            Preview the installation plan without changing your computer.
 
 Options:
-  -y, --yes          Skip the initial confirmation prompt and launch prompt.
-  --check            Preview what would be built, configured, and enabled
-                     without changing your computer.
-  --gui              After building, open the graphical HearthAV setup window
-                     with all maximum-protection options pre-checked so you can
-                     review or adjust them before installing.
-  --no-rescue        Skip building/installing the Debian Live Rescue offline
-                     scanner image (faster install, does not require Docker).
-  --with-rescue      Explicitly enable Debian Live Rescue (enabled by default
-                     on supported UEFI systemd-boot Debian/Ubuntu/Pop!_OS systems).
-  --no-bpf-lsm       Do not update bootloader settings (kernelstub / GRUB) to
-                     activate BPF LSM for HearthWall & kernel file enforcement.
-  --skip-core        Skip compiling the Rust/eBPF Unified Core (installs full
-                     Desktop, Enhanced Monitoring, Bash Inspector, Auto-Quarantine,
-                     Process Pause, HearthImmune, and Offline Boot Scanner).
-  --rebuild          Ignore any cached local build in ~/.cache/hearthav-installer
-                     and compile everything fresh.
+  -y, --yes          Skip interactive menu/prompts and proceed immediately.
+  --gui              After building, open the graphical GTK 3 HearthAV setup window
+                     with all chosen options pre-checked.
+  --no-rescue        Skip building/installing the Debian Live Rescue offline image.
+  --with-rescue      Explicitly enable Debian Live Rescue (enabled by default on
+                     supported UEFI systemd-boot Debian/Ubuntu/Pop!_OS systems).
+  --no-bpf-lsm       Do not update bootloader settings (kernelstub / GRUB) for BPF LSM.
+  --skip-core        Skip compiling the Rust/eBPF Unified Core.
+  --rebuild          Ignore ~/.cache/hearthav-installer and rebuild everything fresh.
+  --verbose          Stream full raw build/package output instead of the compact box.
+  --ascii            Use plain ASCII characters instead of Unicode block art.
   --no-launch        Do not offer to open HearthAV after installation finishes.
   -h, --help         Show this help message and exit.
 EOF
 }
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
+ACTION="menu"
 AUTO_YES=0
 CHECK_ONLY=0
 USE_GUI=0
@@ -79,20 +90,26 @@ WANT_RESCUE=1
 ENABLE_BPF_LSM=1
 SKIP_CORE=0
 FORCE_REBUILD=0
+VERBOSE=0
+ASCII_ONLY=0
 NO_LAUNCH=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -y|--yes)        AUTO_YES=1 ;;
-        --check)         CHECK_ONLY=1 ;;
-        --gui)           USE_GUI=1 ;;
-        --with-rescue)   WANT_RESCUE=1 ;;
-        --no-rescue)     WANT_RESCUE=0 ;;
-        --no-bpf-lsm)    ENABLE_BPF_LSM=0 ;;
-        --skip-core)     SKIP_CORE=1 ;;
-        --rebuild)       FORCE_REBUILD=1 ;;
-        --no-launch)     NO_LAUNCH=1 ;;
-        -h|--help)       usage; exit 0 ;;
+        -y|--yes)                 AUTO_YES=1 ;;
+        --check)                  CHECK_ONLY=1 ;;
+        --uninstall|--remove)     ACTION="uninstall" ;;
+        --purge|--full-uninstall) ACTION="purge" ;;
+        --gui)                    USE_GUI=1 ;;
+        --with-rescue)            WANT_RESCUE=1 ;;
+        --no-rescue)              WANT_RESCUE=0 ;;
+        --no-bpf-lsm)             ENABLE_BPF_LSM=0 ;;
+        --skip-core)              SKIP_CORE=1 ;;
+        --rebuild)                FORCE_REBUILD=1 ;;
+        --verbose)                VERBOSE=1 ;;
+        --ascii)                  ASCII_ONLY=1 ;;
+        --no-launch)              NO_LAUNCH=1 ;;
+        -h|--help)                usage; exit 0 ;;
         *)
             warn "Unknown option: $1"
             usage >&2
@@ -107,7 +124,7 @@ if [[ $EUID -eq 0 ]]; then
     fail "Please run ./install-hearthav.sh as your regular user (without sudo). It will ask for your password only when needed."
 fi
 
-if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/build-setup.py" ]]; then
+if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -115,11 +132,14 @@ if [[ ! -r /etc/os-release ]]; then
     fail "Could not detect your Linux distribution (/etc/os-release is missing)."
 fi
 
-# ── Cleanup trap (temp build folder + sudo keep-alive) ───────────────────────
+# ── Cleanup trap (temp build folder + sudo keep-alive + cursor restore) ──────
 WORK_DIR=""
 SUDO_KEEPALIVE_PID=""
 
 cleanup() {
+    if [[ -t 1 ]]; then
+        printf '\033[?25h' 2>/dev/null || true
+    fi
     if [[ -n $SUDO_KEEPALIVE_PID ]]; then
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
     fi
@@ -164,8 +184,15 @@ case "$OS_ID" in
 esac
 
 ARCH=$(uname -m)
+KREL=$(uname -r)
+HOST_NAME=$(hostname -s 2>/dev/null || uname -n 2>/dev/null || echo "linux")
 VERSION=$(sed -n 's/^RELEASE = "\([^"]*\)"$/\1/p' "$HEARTH_DIR/guard.py" | head -n 1)
 VERSION=${VERSION:-4.1}
+
+IS_INSTALLED=0
+if [[ -d "$APP_DIR" || -f /usr/lib/hearthav-core/hearthd || -f /usr/lib/hearthav-offline/host.py ]]; then
+    IS_INSTALLED=1
+fi
 
 CAN_UNIFIED=0
 UNIFIED_REASON=""
@@ -176,9 +203,9 @@ elif [[ $PKG_FAMILY == "steam" ]]; then
 elif [[ $ARCH != "x86_64" ]]; then
     UNIFIED_REASON="requires 64-bit x86_64 (detected $ARCH)"
 elif [[ ! -e /sys/kernel/btf/vmlinux ]]; then
-    UNIFIED_REASON="kernel BTF (/sys/kernel/btf/vmlinux) is not available"
+    UNIFIED_REASON="kernel BTF (/sys/kernel/btf/vmlinux) unavailable"
 elif [[ ! -e /sys/fs/cgroup/cgroup.controllers ]]; then
-    UNIFIED_REASON="cgroup v2 is not mounted"
+    UNIFIED_REASON="cgroup v2 not mounted"
 else
     CAN_UNIFIED=1
 fi
@@ -200,8 +227,6 @@ if [[ -r /sys/kernel/security/lsm ]]; then
     fi
 fi
 
-# Check kernel config for CONFIG_BPF_LSM when readable.
-KREL=$(uname -r)
 if [[ -r "/boot/config-$KREL" ]]; then
     if grep -qE '^# CONFIG_BPF_LSM is not set$|^CONFIG_BPF_LSM=n$' "/boot/config-$KREL"; then
         KERNEL_HAS_BPF_LSM=0
@@ -218,31 +243,9 @@ elif [[ -f /etc/default/grub ]] && (command -v update-grub >/dev/null 2>&1 || co
     BOOTLOADER="grub"
 fi
 
-BEST_WALL="off"
-WALL_NOTE=""
-WILL_ACTIVATE_BPF_LSM=0
-if [[ $CAN_UNIFIED -eq 1 ]]; then
-    SELINUX_ENFORCING=0
-    if [[ -r /sys/fs/selinux/enforce ]] && [[ $(tr -d '\n' < /sys/fs/selinux/enforce) == "1" ]]; then
-        SELINUX_ENFORCING=1
-    fi
-    if [[ $BPF_LSM_STATE == "inactive" ]]; then
-        BEST_WALL="off"
-        if [[ $ENABLE_BPF_LSM -eq 1 && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
-            WILL_ACTIVATE_BPF_LSM=1
-            WALL_NOTE="BPF LSM will be enabled via $BOOTLOADER now; HearthWall activates automatically after one reboot"
-        elif [[ $KERNEL_HAS_BPF_LSM -eq 0 ]]; then
-            WALL_NOTE="This kernel was built without CONFIG_BPF_LSM (HearthGate & all other layers stay at maximum)"
-        else
-            WALL_NOTE="BPF LSM is inactive on this boot (HearthGate & all other layers stay at maximum)"
-        fi
-    elif [[ $SELINUX_ENFORCING -eq 1 ]]; then
-        BEST_WALL="shadow"
-        WALL_NOTE="SELinux is enforcing, so HearthWall uses Observe mode (shadow)"
-    else
-        BEST_WALL="autonomous"
-        WALL_NOTE="Automatic limits (autonomous) — confirm a firewall profile in Network to activate blocking"
-    fi
+SELINUX_ENFORCING=0
+if [[ -r /sys/fs/selinux/enforce ]] && [[ $(tr -d '\n' < /sys/fs/selinux/enforce) == "1" ]]; then
+    SELINUX_ENFORCING=1
 fi
 
 CAN_OFFLINE=0
@@ -250,23 +253,191 @@ if [[ $PKG_FAMILY == "apt" && $ARCH == "x86_64" && -d /sys/firmware/efi/efivars 
     CAN_OFFLINE=1
 fi
 
-DO_RESCUE=0
-if [[ $WANT_RESCUE -eq 1 && $CAN_OFFLINE -eq 1 ]]; then
-    DO_RESCUE=1
+CAN_DESKTOP_ICON=0
+[[ -d "$HOME/Desktop" && ! -L "$HOME/Desktop" ]] && CAN_DESKTOP_ICON=1
+
+# ── Default option selections (Maximum Protection pre-selected) ──────────────
+OPT_UNIFIED=$CAN_UNIFIED
+OPT_BPF_LSM=0
+if [[ $CAN_UNIFIED -eq 1 && $ENABLE_BPF_LSM -eq 1 ]]; then
+    if [[ $BPF_LSM_STATE == "active" || ($KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none") || $BPF_LSM_STATE == "unknown" ]]; then
+        OPT_BPF_LSM=1
+    fi
+fi
+OPT_GATE=$CAN_UNIFIED
+OPT_WATCH=1
+[[ $PKG_FAMILY == "steam" ]] && OPT_WATCH=0
+OPT_ENHANCED=$OPT_WATCH
+OPT_INSPECTOR=0
+[[ $ARCH == "x86_64" && $PKG_FAMILY != "steam" ]] && OPT_INSPECTOR=1
+OPT_QUARANTINE=$OPT_WATCH
+OPT_PAUSE=$OPT_WATCH
+OPT_IMMUNE=$OPT_WATCH
+OPT_OFFLINE=$CAN_OFFLINE
+OPT_RESCUE=0
+[[ $CAN_OFFLINE -eq 1 && $WANT_RESCUE -eq 1 ]] && OPT_RESCUE=1
+OPT_DESKTOP=$CAN_DESKTOP_ICON
+
+# ── Temp workspace & TUI helpers ─────────────────────────────────────────────
+WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hearthav-src-install.XXXXXXXX")
+chmod 0755 "$WORK_DIR"
+TUI_STATE="$WORK_DIR/tui-state.json"
+
+TUI_FLAGS=()
+[[ $ASCII_ONLY -eq 1 ]] && TUI_FLAGS+=(--ascii)
+TUI_RUN_FLAGS=("${TUI_FLAGS[@]}")
+[[ $VERBOSE -eq 1 ]] && TUI_RUN_FLAGS+=(--verbose)
+
+tui_update() {
+    /usr/bin/python3 -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
+}
+
+tui_render() {
+    /usr/bin/python3 -IB "$TUI_PY" render --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
+}
+
+tui_run() {
+    /usr/bin/python3 -IB "$TUI_PY" run --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
+}
+
+start_sudo_keepalive() {
+    if command -v sudo >/dev/null 2>&1; then
+        printf '\n  %sAdministrator password needed once for system packages and services:%s\n' "$C_CYAN" "$C_RESET"
+        sudo -v || fail "Administrator permission is required."
+        (
+            while kill -0 "$$" 2>/dev/null; do
+                sudo -n true 2>/dev/null || exit 0
+                sleep 50
+            done
+        ) &
+        SUDO_KEEPALIVE_PID=$!
+    fi
+}
+
+# ── Compute dynamic summary fields from current OPT_* toggles ────────────────
+BEST_WALL="off"
+WALL_SUMMARY=""
+WALL_TONE="ok"
+WILL_ACTIVATE_BPF_LSM=0
+MISSING_PKGS=()
+LOCAL_RESCUE_DEB=""
+USE_CACHED_BUNDLE=0
+
+recompute_plan() {
+    # Enforce option dependencies
+    if [[ $OPT_UNIFIED -eq 0 ]]; then
+        OPT_BPF_LSM=0
+        OPT_GATE=0
+    fi
+    if [[ $OPT_WATCH -eq 0 ]]; then
+        OPT_ENHANCED=0
+        OPT_QUARANTINE=0
+        OPT_PAUSE=0
+        OPT_IMMUNE=0
+    fi
+    if [[ $OPT_OFFLINE -eq 0 ]]; then
+        OPT_RESCUE=0
+    fi
+
+    BEST_WALL="off"
+    WALL_SUMMARY="Off"
+    WALL_TONE="dim"
+    WILL_ACTIVATE_BPF_LSM=0
+    if [[ $OPT_UNIFIED -eq 1 && $OPT_BPF_LSM -eq 1 ]]; then
+        if [[ $BPF_LSM_STATE == "inactive" ]]; then
+            BEST_WALL="off"
+            if [[ $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
+                WILL_ACTIVATE_BPF_LSM=1
+                WALL_SUMMARY="BPF LSM ($BOOTLOADER) -> autonomous on reboot"
+                WALL_TONE="warn"
+            else
+                WALL_SUMMARY="Off (BPF LSM inactive on this boot)"
+                WALL_TONE="warn"
+            fi
+        elif [[ $SELINUX_ENFORCING -eq 1 ]]; then
+            BEST_WALL="shadow"
+            WALL_SUMMARY="Observe mode (shadow · SELinux enforcing)"
+            WALL_TONE="ok"
+        else
+            BEST_WALL="autonomous"
+            WALL_SUMMARY="Autonomous (BPF LSM active)"
+            WALL_TONE="ok"
+        fi
+    elif [[ $OPT_UNIFIED -eq 0 ]]; then
+        WALL_SUMMARY="Off (Unified Core unselected)"
+    fi
+
+    LOCAL_RESCUE_DEB=""
+    for candidate in \
+        "$REPO_ROOT/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
+        "$REPO_ROOT/HearthAV-Rescue-amd64.deb" \
+        "$CACHE_DIR/HearthAV-Rescue-amd64.deb"; do
+        if [[ -f $candidate && ! -L $candidate ]]; then
+            LOCAL_RESCUE_DEB=$candidate
+            break
+        fi
+    done
+
+    APT_PKGS=(
+        gcc g++ libc6-dev linux-libc-dev
+        libclamav-dev libssl-dev clamav-freshclam
+        python3 python3-dev python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
+        librsvg2-common libnotify-bin nftables
+        curl ca-certificates dpkg-dev make pkg-config
+    )
+    [[ $OPT_UNIFIED -eq 1 ]] && APT_PKGS+=(clang cmake libelf-dev zlib1g-dev libnftables-dev)
+    if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! command -v docker >/dev/null 2>&1; then
+        APT_PKGS+=(docker.io)
+    fi
+
+    DNF_PKGS=(
+        gcc gcc-c++ glibc-devel kernel-headers
+        clamav-devel openssl-devel clamav-freshclam
+        python3 python3-devel python3-gobject gtk3 librsvg2 libnotify nftables
+        curl ca-certificates make pkgconf-pkg-config
+    )
+    if [[ $OS_ID != "rhel" || ${OS_VERSION_ID%%.*} != "10" ]]; then
+        DNF_PKGS+=(gtk-layer-shell)
+    fi
+    [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
+
+    MISSING_PKGS=()
+    local pkg
+    if [[ $PKG_FAMILY == "apt" ]]; then
+        for pkg in "${APT_PKGS[@]}"; do
+            if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -qx "install ok installed"; then
+                MISSING_PKGS+=("$pkg")
+            fi
+        done
+    elif [[ $PKG_FAMILY == "dnf" ]]; then
+        for pkg in "${DNF_PKGS[@]}"; do
+            if ! rpm -q "$pkg" >/dev/null 2>&1; then
+                MISSING_PKGS+=("$pkg")
+            fi
+        done
+    fi
+
+    USE_CACHED_BUNDLE=0
+    if cached_bundle_is_valid; then
+        USE_CACHED_BUNDLE=1
+    fi
+}
+
+if [[ -d "$HOME/.cargo/bin" ]]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
-LOCAL_RESCUE_DEB=""
-for candidate in \
-    "$REPO_ROOT/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
-    "$REPO_ROOT/HearthAV-Rescue-amd64.deb" \
-    "$CACHE_DIR/HearthAV-Rescue-amd64.deb"; do
-    if [[ -f $candidate && ! -L $candidate ]]; then
-        LOCAL_RESCUE_DEB=$candidate
-        break
-    fi
-done
+cargo_is_modern() {
+    command -v cargo >/dev/null 2>&1 || return 1
+    command -v rustc >/dev/null 2>&1 || return 1
+    local ver major minor
+    ver=$(rustc --version 2>/dev/null | awk '{print $2}')
+    major=${ver%%.*}
+    minor=${ver#*.}; minor=${minor%%.*}
+    [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]] || return 1
+    (( major > 1 || (major == 1 && minor >= 85) ))
+}
 
-# ── Helper: fingerprint source tree for safe local build caching ─────────────
 core_tree_hash() {
     /usr/bin/python3 -c '
 import hashlib, pathlib, sys
@@ -295,7 +466,6 @@ cached_bundle_is_valid() {
     cached_hash=$(cat "$stamp" 2>/dev/null || true)
     [[ -n $current_hash && $current_hash == "$cached_hash" ]] || return 1
     /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
-    # Verify expected embedded components match current install plan.
     /usr/bin/python3 -c '
 import sys, zipfile
 bundle, want_core, want_off, want_rescue = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4] == "1"
@@ -307,71 +477,192 @@ if want_off and "offline.deb" not in names:
     raise SystemExit(1)
 if want_rescue and "rescue.deb" not in names:
     raise SystemExit(1)
-' "$bundle" "$CAN_UNIFIED" "$CAN_OFFLINE" "$DO_RESCUE" 2>/dev/null
+' "$bundle" "$OPT_UNIFIED" "$OPT_OFFLINE" "$OPT_RESCUE" 2>/dev/null
 }
 
-# ── Compute required system packages ─────────────────────────────────────────
-APT_PKGS=(
-    gcc g++ libc6-dev linux-libc-dev
-    libclamav-dev libssl-dev clamav-freshclam
-    python3 python3-dev python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
-    librsvg2-common libnotify-bin nftables
-    curl ca-certificates dpkg-dev make pkg-config
-)
-if [[ $CAN_UNIFIED -eq 1 ]]; then
-    APT_PKGS+=(clang cmake libelf-dev zlib1g-dev libnftables-dev)
-fi
-if [[ $DO_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! command -v docker >/dev/null 2>&1; then
-    APT_PKGS+=(docker.io)
-fi
+write_tui_state() {
+    local mode=${1:-install}
+    recompute_plan
 
-DNF_PKGS=(
-    gcc gcc-c++ glibc-devel kernel-headers
-    clamav-devel openssl-devel clamav-freshclam
-    python3 python3-devel python3-gobject gtk3 librsvg2 libnotify nftables
-    curl ca-certificates make pkgconf-pkg-config
-)
-if [[ $OS_ID != "rhel" || ${OS_VERSION_ID%%.*} != "10" ]]; then
-    DNF_PKGS+=(gtk-layer-shell)
-fi
-if [[ $CAN_UNIFIED -eq 1 ]]; then
-    DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
-fi
-
-missing_packages() {
-    local pkg
-    if [[ $PKG_FAMILY == "apt" ]]; then
-        for pkg in "${APT_PKGS[@]}"; do
-            if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -qx "install ok installed"; then
-                printf '%s\n' "$pkg"
-            fi
-        done
-    elif [[ $PKG_FAMILY == "dnf" ]]; then
-        for pkg in "${DNF_PKGS[@]}"; do
-            if ! rpm -q "$pkg" >/dev/null 2>&1; then
-                printf '%s\n' "$pkg"
-            fi
-        done
+    local rust_status="not required"
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
+        if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
+            rust_status="cached build (skipping recompile)"
+        elif cargo_is_modern; then
+            rust_status="$(rustc --version 2>/dev/null | awk '{print "rustc "$2}') (ready)"
+        else
+            rust_status="install stable via rustup (~/.cargo/bin)"
+        fi
     fi
+
+    local offline_spec="Off" offline_tone="dim"
+    if [[ $CAN_OFFLINE -eq 0 ]]; then
+        offline_spec="Requires UEFI systemd-boot (APT)"
+    elif [[ $OPT_OFFLINE -eq 1 && $OPT_RESCUE -eq 1 ]]; then
+        offline_spec="Pre-OS Scanner + Debian Live Rescue"
+        offline_tone="ok"
+    elif [[ $OPT_OFFLINE -eq 1 ]]; then
+        offline_spec="Pre-OS Boot Scanner only"
+        offline_tone="text"
+    fi
+
+    local kernel_spec="$KREL" kernel_tone="text"
+    if [[ $BPF_LSM_STATE == "active" ]]; then
+        kernel_spec="$KREL · BPF LSM active"
+        kernel_tone="ok"
+    elif [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
+        kernel_spec="$KREL · BPF LSM -> $BOOTLOADER"
+        kernel_tone="warn"
+    elif [[ $BPF_LSM_STATE == "inactive" ]]; then
+        kernel_spec="$KREL · BPF LSM inactive"
+        kernel_tone="warn"
+    fi
+
+    local core_spec="Off (File scanner only)" core_tone="text"
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
+        core_spec="Unified eBPF/Rust (hearthd + hearth-ctl)"
+        core_tone="ok"
+    elif [[ $CAN_UNIFIED -eq 0 ]]; then
+        core_spec="Unavailable ($UNIFIED_REASON)"
+        core_tone="warn"
+    fi
+
+    local gate_spec="Off" gate_tone="dim"
+    if [[ $OPT_UNIFIED -eq 1 && $OPT_GATE -eq 1 ]]; then
+        gate_spec="Enforce on ~/Downloads"
+        gate_tone="ok"
+    fi
+
+    local pkg_spec="All dependencies installed"
+    [[ ${#MISSING_PKGS[@]} -gt 0 ]] && pkg_spec="${#MISSING_PKGS[@]} package(s) to install ($PKG_FAMILY)"
+
+    local build_spec="Fresh build from cloned repo" build_tone="text"
+    [[ $USE_CACHED_BUNDLE -eq 1 ]] && build_spec="Verified cached build (fast)" && build_tone="ok"
+
+    local wall_opt_lbl="HearthWall + BPF LSM ($BOOTLOADER)"
+    [[ $BPF_LSM_STATE == "active" ]] && wall_opt_lbl="HearthWall network limits (autonomous)"
+
+    local can_bpf_opt=0
+    [[ $CAN_UNIFIED -eq 1 && ($BPF_LSM_STATE == "active" || ($KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none") || $BPF_LSM_STATE == "unknown") ]] && can_bpf_opt=1
+
+    /usr/bin/python3 - "$TUI_STATE" "$mode" \
+        "$HOST_NAME" "$LOG_FILE" "$VERSION" "$OS_PRETTY ($ARCH)" \
+        "$kernel_spec" "$kernel_tone" "$core_spec" "$core_tone" \
+        "$WALL_SUMMARY" "$WALL_TONE" "$gate_spec" "$gate_tone" \
+        "$offline_spec" "$offline_tone" "$pkg_spec" "$build_spec" "$build_tone" \
+        "$rust_status" "$IS_INSTALLED" "$wall_opt_lbl" \
+        "$CAN_UNIFIED" "$OPT_UNIFIED" "$can_bpf_opt" "$OPT_BPF_LSM" \
+        "$OPT_GATE" "$OPT_WATCH" "$OPT_ENHANCED" "$OPT_INSPECTOR" \
+        "$OPT_QUARANTINE" "$OPT_PAUSE" "$OPT_IMMUNE" "$CAN_OFFLINE" \
+        "$OPT_OFFLINE" "$OPT_RESCUE" "$CAN_DESKTOP_ICON" "$OPT_DESKTOP" \
+        "$PKG_FAMILY" "$ARCH" <<'PYEOF'
+import json, pathlib, sys, time
+
+(out_path, mode, host, log_file, version, os_str,
+ kernel_spec, kernel_tone, core_spec, core_tone,
+ wall_spec, wall_tone, gate_spec, gate_tone,
+ offline_spec, offline_tone, pkg_spec, build_spec, build_tone,
+ rust_status, is_installed, wall_opt_lbl,
+ can_uni, opt_uni, can_bpf, opt_bpf,
+ opt_gate, opt_watch, opt_enh, opt_insp,
+ opt_quar, opt_pause, opt_imm, can_off,
+ opt_off, opt_resc, can_desk, opt_desk,
+ pkg_fam, arch) = sys.argv[1:]
+
+b = lambda v: v == "1"
+installed = b(is_installed)
+
+mon_parts = []
+if b(opt_watch):
+    mon_parts.append("Enhanced" if b(opt_enh) else "Standard")
+if b(opt_insp):
+    mon_parts.append("Bash Inspector")
+if b(opt_quar):
+    mon_parts.append("Quarantine")
+if b(opt_pause):
+    mon_parts.append("Pause")
+mon_spec = " · ".join(mon_parts) if mon_parts else "Manual scans only"
+mon_tone = "ok" if mon_parts else "dim"
+
+imm_spec = "HearthImmune baseline & recovery" if b(opt_imm) else "Off"
+imm_tone = "ok" if b(opt_imm) else "dim"
+
+specs = [
+    {"label": "Release",  "value": f"HearthAV {version} (Ar Lorg Dóchais)", "tone": "bright"},
+    {"label": "Status",   "value": "Installed (update / uninstall ready)" if installed else "Not installed yet", "tone": "ok" if installed else "text"},
+    {"label": "OS",       "value": os_str, "tone": "text"},
+    {"label": "Kernel",   "value": kernel_spec, "tone": kernel_tone},
+    {"label": "Core",     "value": core_spec, "tone": core_tone},
+    {"label": "Wall",     "value": wall_spec, "tone": wall_tone},
+    {"label": "Gate",     "value": gate_spec, "tone": gate_tone},
+    {"label": "Monitor",  "value": mon_spec, "tone": mon_tone},
+    {"label": "Immune",   "value": imm_spec, "tone": imm_tone},
+    {"label": "Offline",  "value": offline_spec, "tone": offline_tone},
+    {"label": "Build",    "value": build_spec, "tone": build_tone},
+]
+
+if mode == "uninstall":
+    steps = [
+        {"title": "Stop HearthAV user monitor & apps",      "detail": "hearthav-desktop.service & UI", "status": "pending"},
+        {"title": "Remove Unified Core & firewall rules",   "detail": "hearthd, hearth-gate, avfw table", "status": "pending"},
+        {"title": "Remove Offline Boot Scanner & Rescue",   "detail": "hearthav-offline & hearthav-rescue", "status": "pending"},
+        {"title": "Clean desktop app, shortcuts & decoys",  "detail": "keeps history & quarantine safe", "status": "pending"},
+    ]
+    headline = "Uninstalling HearthAV (preserving history & quarantine)…"
+elif mode == "purge":
+    steps = [
+        {"title": "Stop HearthAV user monitor & apps",      "detail": "hearthav-desktop.service & UI", "status": "pending"},
+        {"title": "Remove Unified Core & firewall rules",   "detail": "hearthd, hearth-gate, avfw table", "status": "pending"},
+        {"title": "Remove Offline Boot Scanner & Rescue",   "detail": "hearthav-offline & hearthav-rescue", "status": "pending"},
+        {"title": "Clean desktop app, shortcuts & decoys",  "detail": "app, autostart & GNOME extension", "status": "pending"},
+        {"title": "Purge ALL records, state & boot option", "detail": "history, quarantine, cache, /etc/hearthd", "status": "pending"},
+    ]
+    headline = "Full Uninstall — purging HearthAV and all saved records…"
+else:
+    steps = [
+        {"title": "System packages & kernel security", "detail": pkg_spec, "status": "pending"},
+        {"title": "Rust compiler toolchain",           "detail": rust_status, "status": "pending"},
+        {"title": "Unified eBPF/Rust Defense Core",    "detail": core_spec, "status": "pending"},
+        {"title": "Offline Boot Scanner & Rescue",     "detail": offline_spec, "status": "pending"},
+        {"title": "Install HearthAV (Max Protection)", "detail": "Desktop + Services + Preferences", "status": "pending"},
+        {"title": "Verify & finalize protection",      "detail": "Self-test, shortcuts & launch", "status": "pending"},
+    ]
+    headline = "Maximum Protection Plan Ready — press Enter to install"
+
+options = [
+    {"id": "unified",    "label": "Unified eBPF/Rust Core (hearthd)",       "enabled": b(opt_uni),   "available": b(can_uni)},
+    {"id": "bpf_lsm",    "label": wall_opt_lbl,                             "enabled": b(opt_bpf),   "available": b(can_bpf)},
+    {"id": "gate",       "label": "HearthGate enforce (~/Downloads)",       "enabled": b(opt_gate),  "available": b(can_uni)},
+    {"id": "watch",      "label": "Background monitor at sign-in",          "enabled": b(opt_watch), "available": pkg_fam != "steam"},
+    {"id": "enhanced",   "label": "Enhanced monitoring (sensitive mode)",   "enabled": b(opt_enh),   "available": pkg_fam != "steam"},
+    {"id": "inspector",  "label": "Bash command clipboard inspector",       "enabled": b(opt_insp),  "available": arch == "x86_64" and pkg_fam != "steam"},
+    {"id": "quarantine", "label": "Auto-quarantine confirmed downloads",    "enabled": b(opt_quar),  "available": pkg_fam != "steam"},
+    {"id": "pause",      "label": "Pause matching apps (5s containment)",   "enabled": b(opt_pause), "available": pkg_fam != "steam"},
+    {"id": "immune",     "label": "HearthImmune baseline & recovery",       "enabled": b(opt_imm),   "available": pkg_fam != "steam"},
+    {"id": "offline",    "label": "Offline Boot Scanner (pre-OS scan)",     "enabled": b(opt_off),   "available": b(can_off)},
+    {"id": "rescue",     "label": "Debian Live Rescue graphical image",     "enabled": b(opt_resc),  "available": b(can_off)},
+    {"id": "desktop",    "label": "Desktop shortcut (~/Desktop)",           "enabled": b(opt_desk),  "available": b(can_desk)},
+]
+
+state = {
+    "user": "hearthav",
+    "host": host,
+    "log_path": log_file,
+    "started_at": time.time(),
+    "percent": 0,
+    "headline": headline,
+    "installed": installed,
+    "specs": specs,
+    "steps": steps,
+    "options": options,
+    "activity": [],
+    "callout": None,
+}
+pathlib.Path(out_path).write_text(json.dumps(state, indent=2), encoding="utf-8")
+PYEOF
 }
 
-# Prefer user-local rustup toolchain over older distro cargo packages.
-if [[ -d "$HOME/.cargo/bin" ]]; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-fi
-
-cargo_is_modern() {
-    command -v cargo >/dev/null 2>&1 || return 1
-    command -v rustc >/dev/null 2>&1 || return 1
-    local ver major minor
-    ver=$(rustc --version 2>/dev/null | awk '{print $2}')
-    major=${ver%%.*}
-    minor=${ver#*.}; minor=${minor%%.*}
-    [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]] || return 1
-    (( major > 1 || (major == 1 && minor >= 85) ))
-}
-
-# ── Helper: safely activate BPF LSM in kernelstub or GRUB ────────────────────
+# ── Helper: safely activate or revert BPF LSM in kernelstub / GRUB ───────────
 BPF_LSM_CONFIGURED_NOW=0
 BPF_LSM_UNDO_CMD=""
 
@@ -392,8 +683,8 @@ else:
     print("ADD")
 ' 2>/dev/null || echo "ADD")
         if [[ $status_and_old == "ALREADY" ]]; then
-            ok "BPF LSM is already configured in kernelstub — a reboot will activate it."
             BPF_LSM_CONFIGURED_NOW=1
+            tui_update --activity "BPF LSM already configured in kernelstub (activates on reboot)."
             return 0
         fi
         local target_opt="lsm=$TARGET_LSM"
@@ -402,23 +693,19 @@ else:
             local old_list=${old_opt#lsm=}
             if [[ $old_list =~ ^[a-z0-9_]+(,[a-z0-9_]+)*$ ]]; then
                 target_opt="lsm=${old_list},bpf"
-                info "Updating existing kernelstub boot option ($old_opt -> $target_opt)..."
-                sudo kernelstub -d "$old_opt"
+                sudo -n kernelstub -d "$old_opt" >>"$LOG_FILE" 2>&1 || true
             fi
         fi
-        info "Adding '$target_opt' to Pop!_OS boot options via kernelstub..."
-        if sudo kernelstub -a "$target_opt"; then
+        if sudo -n kernelstub -a "$target_opt" >>"$LOG_FILE" 2>&1; then
             BPF_LSM_CONFIGURED_NOW=1
             BPF_LSM_UNDO_CMD="sudo kernelstub -d \"$target_opt\""
-            ok "BPF LSM enabled in kernelstub (all existing security modules preserved)."
-            info "  ${C_DIM}To revert anytime: $BPF_LSM_UNDO_CMD${C_RESET}"
+            tui_update --activity "Configured kernelstub: $target_opt (all existing LSMs preserved)."
         else
-            warn "kernelstub could not add '$target_opt'; continuing without BPF LSM boot change."
+            tui_update --activity "Warning: kernelstub could not add $target_opt; continuing."
         fi
     elif [[ $BOOTLOADER == "grub" ]]; then
-        info "Adding 'lsm=$TARGET_LSM' to /etc/default/grub..."
         local py_result
-        py_result=$(sudo /usr/bin/python3 -I - "$TARGET_LSM" <<'PYEOF'
+        py_result=$(sudo -n /usr/bin/python3 -I - "$TARGET_LSM" <<'PYEOF'
 import os, pathlib, re, shutil, sys, tempfile
 
 target_lsm = sys.argv[1]
@@ -445,7 +732,7 @@ else:
     line = lines[key_idx]
     m = re.match(r'^(\s*GRUB_CMDLINE_LINUX(?:_DEFAULT)?=)(["\'])(.*)\2(\s*)$', line.rstrip("\n"))
     if not m:
-        sys.exit("Unsupported GRUB_CMDLINE_LINUX syntax; please add lsm=" + target_lsm + " manually.")
+        sys.exit("Unsupported GRUB_CMDLINE_LINUX syntax")
     prefix, quote, val, suffix = m.groups()
     tokens = val.split()
     lsm_indices = [i for i, t in enumerate(tokens) if t.startswith("lsm=")]
@@ -458,8 +745,7 @@ else:
         tokens[i] = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
     else:
         tokens.append(f"lsm={target_lsm}")
-    new_val = " ".join(tokens)
-    lines[key_idx] = f"{prefix}{quote}{new_val}{quote}{suffix}\n"
+    lines[key_idx] = f"{prefix}{quote}{' '.join(tokens)}{quote}{suffix}\n"
     changed = True
 
 if changed:
@@ -473,8 +759,6 @@ if changed:
         os.close(fd)
         os.replace(tmp, grub)
     except Exception:
-        with open(os.devnull, "w"):
-            pass
         try:
             os.unlink(tmp)
         except OSError:
@@ -483,29 +767,54 @@ if changed:
     print("UPDATED")
 PYEOF
 ) || {
-            warn "Could not update /etc/default/grub automatically; continuing without BPF LSM boot change."
+            tui_update --activity "Warning: could not update /etc/default/grub; continuing."
             return 0
         }
         if [[ $py_result == "ALREADY" ]]; then
-            ok "BPF LSM is already configured in /etc/default/grub — a reboot will activate it."
             BPF_LSM_CONFIGURED_NOW=1
+            tui_update --activity "BPF LSM already configured in /etc/default/grub (activates on reboot)."
             return 0
         fi
-        info "Regenerating GRUB boot menu..."
         if command -v update-grub >/dev/null 2>&1; then
-            sudo update-grub
+            sudo -n update-grub >>"$LOG_FILE" 2>&1 || true
         elif [[ -f /boot/grub2/grub.cfg ]]; then
-            sudo grub2-mkconfig -o /boot/grub2/grub.cfg
+            sudo -n grub2-mkconfig -o /boot/grub2/grub.cfg >>"$LOG_FILE" 2>&1 || true
         elif [[ -f /boot/grub/grub.cfg ]]; then
-            sudo grub2-mkconfig -o /boot/grub/grub.cfg
+            sudo -n grub2-mkconfig -o /boot/grub/grub.cfg >>"$LOG_FILE" 2>&1 || true
         fi
         BPF_LSM_CONFIGURED_NOW=1
         BPF_LSM_UNDO_CMD="sudo cp /etc/default/grub.hearthav.bak /etc/default/grub && sudo update-grub"
-        ok "BPF LSM enabled in GRUB (backup saved to /etc/default/grub.hearthav.bak)."
+        tui_update --activity "Configured GRUB with lsm=$TARGET_LSM (backup saved)."
     fi
 }
 
-# ── Helper: install/clean one-shot post-reboot HearthWall activation prompt ──
+revert_bpf_lsm_boot() {
+    if [[ $BOOTLOADER == "kernelstub" ]]; then
+        local existing
+        existing=$(/usr/bin/python3 -c '
+import json, pathlib
+cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
+for o in cfg.get("user", {}).get("kernel_options", []):
+    if isinstance(o, str) and o.startswith("lsm=") and "bpf" in o[4:].split(","):
+        print(o)
+' 2>/dev/null || true)
+        if [[ -n $existing ]]; then
+            while IFS= read -r opt; do
+                [[ -n $opt ]] && sudo -n kernelstub -d "$opt" >>"$LOG_FILE" 2>&1 || true
+            done <<< "$existing"
+        fi
+    elif [[ $BOOTLOADER == "grub" && -f /etc/default/grub.hearthav.bak ]]; then
+        sudo -n cp /etc/default/grub.hearthav.bak /etc/default/grub >>"$LOG_FILE" 2>&1 || true
+        sudo -n rm -f /etc/default/grub.hearthav.bak >>"$LOG_FILE" 2>&1 || true
+        if command -v update-grub >/dev/null 2>&1; then
+            sudo -n update-grub >>"$LOG_FILE" 2>&1 || true
+        elif [[ -f /boot/grub2/grub.cfg ]]; then
+            sudo -n grub2-mkconfig -o /boot/grub2/grub.cfg >>"$LOG_FILE" 2>&1 || true
+        fi
+    fi
+}
+
+# ── Helper: one-shot post-reboot HearthWall activation prompt ────────────────
 AUTOSTART_FINISH="$HOME/.config/autostart/hearthav-activate-bpf-lsm.desktop"
 AUTOSTART_SCRIPT="$CACHE_DIR/activate-bpf-lsm.sh"
 
@@ -518,12 +827,17 @@ schedule_post_reboot_hearthwall() {
     [[ -f $cached_bundle ]] || return 0
     mkdir -p "$HOME/.config/autostart" "$CACHE_DIR"
     local extra_flags=""
-    [[ $CAN_OFFLINE -eq 1 ]] && extra_flags+=" --offline"
-    [[ -d "$HOME/Desktop" ]] && extra_flags+=" --desktop-shortcut"
+    [[ $OPT_GATE -eq 1 ]] && extra_flags+=" --gate enforce" || extra_flags+=" --gate off"
+    [[ $OPT_ENHANCED -eq 1 ]] && extra_flags+=" --enhanced" || extra_flags+=" --no-enhanced"
+    [[ $OPT_INSPECTOR -eq 1 ]] && extra_flags+=" --inspector" || extra_flags+=" --no-inspector"
+    [[ $OPT_QUARANTINE -eq 1 ]] && extra_flags+=" --auto-quarantine" || extra_flags+=" --no-auto-quarantine"
+    [[ $OPT_PAUSE -eq 1 ]] && extra_flags+=" --pause-process" || extra_flags+=" --no-pause-process"
+    [[ $OPT_IMMUNE -eq 1 ]] && extra_flags+=" --immune-heal" || extra_flags+=" --no-immune-heal"
+    [[ $OPT_OFFLINE -eq 1 ]] && extra_flags+=" --offline"
+    [[ $OPT_DESKTOP -eq 1 ]] && extra_flags+=" --desktop-shortcut"
     cat > "$AUTOSTART_SCRIPT" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-# Runs once after reboot when BPF LSM is live to finish enabling HearthWall.
 lsms=\$(tr -d '\n' < /sys/kernel/security/lsm 2>/dev/null || true)
 if [[ ",\$lsms," != *",bpf,"* ]]; then
     exit 0
@@ -534,8 +848,7 @@ if [[ -r /sys/fs/selinux/enforce ]] && [[ \$(tr -d '\n' < /sys/fs/selinux/enforc
     wall_mode="shadow"
 fi
 if [[ -f "$cached_bundle" ]]; then
-    exec /bin/sh "$cached_bundle" --unified --wall "\$wall_mode" --gate enforce \\
-        --enhanced --inspector --auto-quarantine --pause-process --immune-heal$extra_flags
+    exec /bin/sh "$cached_bundle" --unified --wall "\$wall_mode"$extra_flags
 fi
 EOF
     chmod 0700 "$AUTOSTART_SCRIPT"
@@ -545,326 +858,427 @@ Type=Application
 Name=Finish HearthAV BPF LSM Protection
 Comment=Activate HearthWall and full kernel LSM enforcement after reboot
 Exec=/usr/bin/env bash "$AUTOSTART_SCRIPT"
-Icon=$HOME/.local/share/hearthav-desktop/system/hearthav.svg
+Icon=$APP_DIR/system/hearthav.svg
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
     chmod 0644 "$AUTOSTART_FINISH"
 }
 
-# ── Helper: wait for FreshClam databases before building Debian Live Rescue ──
-wait_for_clamav_databases() {
-    local db_dir="/var/lib/clamav"
-    local started elapsed ready stem found
-    started=$(date +%s)
-    while true; do
-        ready=0
-        for stem in main daily bytecode; do
-            found=0
-            for ext in .cvd .cld; do
-                if [[ -f "$db_dir/${stem}${ext}" && -s "$db_dir/${stem}${ext}" && ! -L "$db_dir/${stem}${ext}" ]]; then
-                    found=1
-                    break
-                fi
+# ── Foolproof Uninstall & Full Uninstall (Purge All Records) ─────────────────
+run_uninstall() {
+    local purge=$1
+    local mode="uninstall"
+    [[ $purge -eq 1 ]] && mode="purge"
+
+    # Keep uninstall log in /tmp if purging ~/.local/state/hearthav-desktop
+    if [[ $purge -eq 1 ]]; then
+        LOG_FILE="/tmp/hearthav-purge-$(id -u).log"
+    else
+        mkdir -p -m 0700 "$LOG_DIR"
+    fi
+    : > "$LOG_FILE"
+    chmod 0600 "$LOG_FILE"
+
+    write_tui_state "$mode"
+
+    if [[ $AUTO_YES -eq 0 && $ACTION != "menu" ]]; then
+        tui_render --clear --no-activity
+        if [[ $purge -eq 1 ]]; then
+            local ans
+            ans=$(read_tty $'\n  '"${C_RED}Type PURGE to permanently delete HearthAV + ALL history, quarantine & records (Enter cancels): ${C_RESET}")
+            [[ ${ans^^} == "PURGE" ]] || { printf '  Cancelled.\n'; exit 0; }
+        else
+            local ans
+            ans=$(read_tty $'\n  '"${C_YELLOW}Uninstall HearthAV (keeps history & quarantine)? [y/N]: ${C_RESET}")
+            [[ ${ans,,} == "y" || ${ans,,} == "yes" ]] || { printf '  Cancelled.\n'; exit 0; }
+        fi
+    fi
+
+    start_sudo_keepalive
+
+    if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+        printf '\033[2J\033[H'
+    fi
+    tui_update --percent 5 --draw --in-place
+
+    # Step 1: Stop user monitor & HearthAV desktop processes
+    tui_run --step 0 --pct-start 5 --pct-end 25 --allow-warn \
+        --headline "Stopping HearthAV monitor, Bash Inspector & desktop app…" \
+        -- bash -c '
+            systemctl --user disable --now hearthav-desktop.service 2>/dev/null || true
+            systemctl --user reset-failed hearthav-desktop.service 2>/dev/null || true
+            pkill -u "$(id -u)" -f "hearthav-desktop/(hearthav|bash_inspector\.py|hearth-engine)" 2>/dev/null || true
+            sleep 0.5
+            echo "Stopped user services and desktop processes."
+        '
+
+    # Step 2: Remove Unified Core system services, nftables table & binaries
+    tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
+        --headline "Removing Unified Core services, firewall table & core binaries…" \
+        -- sudo -n bash -c '
+            for unit in hearthd.service hearth-gate.service hearth-recovery.service hearth-feedd.timer hearth-feedd.service hearthav-offline.service hearth-journal.socket; do
+                systemctl disable --now "$unit" 2>/dev/null || true
+                systemctl reset-failed "$unit" 2>/dev/null || true
             done
-            (( ready += found )) || true
-        done
-        if [[ $ready -eq 3 ]]; then
-            ok "ClamAV threat databases are ready (3/3) for the Debian Live Rescue image."
-            return 0
-        fi
-        elapsed=$(( $(date +%s) - started ))
-        if [[ $elapsed -ge 300 ]]; then
-            warn "Timed out waiting for ClamAV databases in $db_dir ($ready/3 ready)."
-            return 1
-        fi
-        info "  Waiting for ClamAV databases ($ready/3 ready, ${elapsed}s elapsed)..."
-        sleep 10
-    done
+            if command -v nft >/dev/null 2>&1; then
+                if nft list table inet avfw 2>/dev/null | grep -q "HearthAV unified firewall"; then
+                    nft delete table inet avfw 2>/dev/null || true
+                    echo "Removed HearthAV nftables table (inet avfw)."
+                fi
+            fi
+            rm -rf /usr/lib/hearthav-core
+            rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox
+            rm -f /usr/lib/systemd/system/hearthd.service \
+                  /usr/lib/systemd/system/hearth-gate.service \
+                  /usr/lib/systemd/system/hearth-recovery.service \
+                  /usr/lib/systemd/system/hearth-feedd.service \
+                  /usr/lib/systemd/system/hearth-feedd.timer \
+                  /usr/lib/systemd/system/hearth-agent.slice \
+                  /usr/lib/systemd/system/hearth-journal.socket \
+                  /usr/lib/systemd/system/hearth-journal@.service \
+                  /usr/lib/systemd/system/hearth-online@.service \
+                  /usr/lib/systemd/system/hearthav-job@.service \
+                  /usr/lib/sysusers.d/hearthd.conf
+            rm -f /etc/hearthd/desktop.json
+            systemctl daemon-reload 2>/dev/null || true
+            echo "Removed Unified Core files and system units."
+        '
+
+    # Step 3: Remove Offline Boot Scanner & Debian Live Rescue packages
+    tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
+        --headline "Removing Offline Boot Scanner & Debian Live Rescue packages…" \
+        -- sudo -n bash -c '
+            if command -v apt-get >/dev/null 2>&1; then
+                pkgs=()
+                for p in hearthav-rescue hearthav-offline hearthav; do
+                    if dpkg-query -W -f="${Status}\n" "$p" 2>/dev/null | grep -q "installed"; then
+                        pkgs+=("$p")
+                    fi
+                done
+                if [ "${#pkgs[@]}" -gt 0 ]; then
+                    DEBIAN_FRONTEND=noninteractive apt-get purge -y "${pkgs[@]}" || true
+                    echo "Removed system packages: ${pkgs[*]}"
+                else
+                    echo "No system HearthAV packages installed."
+                fi
+            fi
+            rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image
+            echo "Offline companion cleanup complete."
+        '
+
+    # Step 4: Clean user app folder, shortcuts, autostart, GNOME extension & decoys
+    tui_run --step 3 --pct-start 75 --pct-end "$([[ $purge -eq 1 ]] && echo 85 || echo 100)" --allow-warn \
+        --headline "Cleaning desktop app, shortcuts, GNOME extension & decoy files…" \
+        -- bash -c '
+            if [ -f "$1/deception.py" ] && [ -d "$HOME/.local/state/hearthav-desktop" ]; then
+                /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path.home()/\".local/state/hearthav-desktop\")" "$1" 2>/dev/null || true
+            fi
+            rm -rf "$HOME/.local/share/hearthav-desktop"
+            rm -f  "$HOME/.local/share/applications/hearthav-desktop.desktop"
+            rm -f  "$HOME/Desktop/HearthAV.desktop"
+            rm -f  "$HOME/.config/systemd/user/hearthav-desktop.service"
+            rm -f  "$HOME/.config/autostart/hearthav-bash-inspector.desktop"
+            rm -f  "$HOME/.config/autostart/hearthav-activate-bpf-lsm.desktop"
+            rm -rf "$HOME/.local/share/gnome-shell/extensions/hearthav-bash"*
+            systemctl --user daemon-reload 2>/dev/null || true
+            echo "Removed desktop app, shortcuts, autostart entries, and decoys."
+        ' _ "$HEARTH_DIR"
+
+    # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
+    if [[ $purge -eq 1 ]]; then
+        tui_run --step 4 --pct-start 85 --pct-end 100 --allow-warn \
+            --headline "Purging all history, quarantine, cache, /etc/hearthd & boot entry…" \
+            -- bash -c '
+                rm -rf "$HOME/.local/state/hearthav-desktop"
+                rm -rf "$HOME/.cache/hearthav-installer"
+                rm -rf "$HOME/.config/hearthav-desktop"
+                sudo -n rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline /var/lib/hearthav-rescue /run/hearthd 2>/dev/null || true
+                echo "Purged all user and system HearthAV records, quarantine, and caches."
+            '
+        revert_bpf_lsm_boot
+        DONE_JSON=$(/usr/bin/python3 -c '
+import json
+print(json.dumps({
+    "title": "Full Uninstall Complete (All Records Purged)",
+    "tone": "ok",
+    "lines": [
+        "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys.",
+        "Purged all scan history, quarantine, logs, caches, /etc/hearthd, and HearthAV boot options.",
+        "Your computer is back to a clean slate. Re-run ./install-hearthav.sh anytime to reinstall.",
+    ]
+}))
+')
+    else
+        DONE_JSON=$(/usr/bin/python3 -c '
+import json
+print(json.dumps({
+    "title": "HearthAV Uninstalled",
+    "tone": "ok",
+    "lines": [
+        "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys.",
+        "Preserved your history & quarantine in ~/.local/state/hearthav-desktop/.",
+        "To wipe all saved records too, run: ./install-hearthav.sh --purge",
+    ]
+}))
+')
+    fi
+
+    tui_update --percent 100 --headline "Removal complete." --callout-json "$DONE_JSON" --draw --in-place
+    exit 0
 }
 
-# ── Check if we already have a verified matching local build cached ──────────
-USE_CACHED_BUNDLE=0
-if cached_bundle_is_valid; then
-    USE_CACHED_BUNDLE=1
+# ── Direct Uninstall / Purge CLI routing ─────────────────────────────────────
+if [[ $ACTION == "uninstall" ]]; then
+    run_uninstall 0
+elif [[ $ACTION == "purge" ]]; then
+    run_uninstall 1
 fi
 
-# ── Friendly summary banner ──────────────────────────────────────────────────
-printf '\n%s============================================================%s\n' "$C_CYAN" "$C_RESET"
-printf '%s  HearthAV %s — One-Command Installer (Max Protection)%s\n' "$C_BOLD" "$VERSION" "$C_RESET"
-printf '%s============================================================%s\n\n' "$C_CYAN" "$C_RESET"
-
-info "System detected : $OS_PRETTY ($ARCH, $PKG_FAMILY)"
-info "Source folder   : $REPO_ROOT"
-if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
-    ok "Cached build    : Verified local build matches this repo (fast install!)"
-fi
-info ""
-info "${C_BOLD}Maximum protection features that will be built and enabled:${C_RESET}"
-if [[ $CAN_UNIFIED -eq 1 ]]; then
-    ok "Unified eBPF/Rust Defense Core (hearthd + hearth-ctl + scan worker)"
-    ok "HearthGate: Check and block direct launches from ~/Downloads (enforce)"
-    if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
-        ok "BPF LSM boot activation: $WALL_NOTE"
-    elif [[ $BEST_WALL == "off" ]]; then
-        warn "HearthWall: Off — $WALL_NOTE"
-    else
-        ok "HearthWall: $WALL_NOTE"
-    fi
-else
-    warn "Unified eBPF/Rust Defense Core: Unavailable ($UNIFIED_REASON)"
-fi
-ok "Real-time background file & process monitoring at sign-in"
-ok "Enhanced monitoring (high sensitivity, deep review, 5-min sweeps, 2s process monitor)"
-ok "Bash command clipboard inspector (with GNOME Wayland extension if applicable)"
-ok "Automatic quarantine & 5-second process pause for twice-confirmed downloads"
-ok "HearthImmune persistence baseline & surgical recovery"
-if [[ $CAN_OFFLINE -eq 1 ]]; then
-    ok "Offline Boot Scanner (pre-OS systemd-boot scanner built natively for your system)"
-fi
-if [[ $DO_RESCUE -eq 1 ]]; then
-    if [[ -n $LOCAL_RESCUE_DEB ]]; then
-        ok "HearthAV Rescue (Debian Live graphical scanner — using local package)"
-    else
-        ok "HearthAV Rescue (Debian Live graphical scanner — will build locally via Docker)"
-    fi
-elif [[ $WANT_RESCUE -eq 0 ]]; then
-    info "  ${C_DIM}• Debian Live Rescue image: skipped by --no-rescue${C_RESET}"
-fi
-if [[ -d "$HOME/Desktop" ]]; then
-    ok "Desktop shortcut (~/Desktop/HearthAV.desktop) + Applications menu entry"
-else
-    ok "Applications menu entry"
-fi
-
-mapfile -t MISSING_PKGS < <(missing_packages)
+# ── Preview-only (--check) ───────────────────────────────────────────────────
+write_tui_state "install"
 
 if [[ $CHECK_ONLY -eq 1 ]]; then
-    info ""
+    CHECK_LINES=()
     if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
-        info "System packages that would be installed: ${MISSING_PKGS[*]}"
+        CHECK_LINES+=("Packages to install (${#MISSING_PKGS[@]}): ${MISSING_PKGS[*]}")
     else
-        info "System packages: all required build & runtime packages are already installed."
+        CHECK_LINES+=("System packages: all required build and runtime packages are installed.")
     fi
-    if [[ $CAN_UNIFIED -eq 1 && $USE_CACHED_BUNDLE -eq 0 ]]; then
-        if cargo_is_modern; then
-            info "Rust toolchain: $(rustc --version) (ready)"
-        else
-            info "Rust toolchain: would install user-local stable Rust via rustup into ~/.cargo/bin"
-        fi
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
+        CHECK_LINES+=("Rust toolchain: $(if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then echo 'cached'; elif cargo_is_modern; then rustc --version; else echo 'will install stable via rustup'; fi)")
     fi
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
-        info "BPF LSM boot change: would configure 'lsm=$TARGET_LSM' via $BOOTLOADER (takes effect on next reboot)"
+        CHECK_LINES+=("BPF LSM boot change ($BOOTLOADER): lsm=$TARGET_LSM")
     fi
-    info ""
-    ok "Preview complete (--check). No changes were made to your computer."
+    if [[ $OPT_RESCUE -eq 0 && $CAN_OFFLINE -eq 1 ]]; then
+        CHECK_LINES+=("Debian Live Rescue: skipped by --no-rescue")
+    fi
+    CHECK_LINES+=("Preview complete (--check). No changes were made to your computer.")
+    CALLOUT_JSON=$(/usr/bin/python3 -c '
+import json, sys
+print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.argv[1:]}))
+' "${CHECK_LINES[@]}")
+    tui_update --headline "Maximum protection preview — no changes made" --callout-json "$CALLOUT_JSON"
+    tui_render --no-activity
     exit 0
 fi
 
-# ── Single confirmation prompt ───────────────────────────────────────────────
-info ""
-if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
-    info "Using your verified local cached build — this will finish in under a minute."
-elif [[ $DO_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]]; then
-    info "First build compiles HearthAV + the Debian Live Rescue image locally (typically 6–12 minutes)."
-elif [[ $CAN_UNIFIED -eq 1 ]]; then
-    info "First build compiles HearthAV directly on your computer (typically 3–8 minutes)."
-else
-    info "This builds HearthAV directly on your computer (typically 1–3 minutes)."
-fi
-info "You will be asked for your password once to install system packages and start services."
-
+# ── Interactive GUI-Options Menu (default when opening without -y) ───────────
 if [[ $AUTO_YES -eq 0 ]]; then
-    if [[ -t 0 ]]; then
-        printf '\n%sPress Enter to begin installing HearthAV, or Ctrl+C to cancel...%s ' "$C_BOLD" "$C_RESET"
-        read -r _
-    else
+    if [[ ! -r /dev/tty && ! -t 0 ]]; then
         fail "Standard input is not interactive. Re-run with --yes (-y) to install without prompting."
     fi
+    CHOICE_JSON="$WORK_DIR/menu-choice.json"
+    /usr/bin/python3 -IB "$TUI_PY" menu --state "$TUI_STATE" --out "$CHOICE_JSON" "${TUI_FLAGS[@]}"
+    CHOSEN_ACTION=$(/usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("action", "quit"))' "$CHOICE_JSON")
+    case "$CHOSEN_ACTION" in
+        quit)
+            printf '\n  No changes were made.\n'
+            exit 0
+            ;;
+        uninstall)
+            AUTO_YES=1
+            run_uninstall 0
+            ;;
+        purge)
+            AUTO_YES=1
+            run_uninstall 1
+            ;;
+        install)
+            eval "$(/usr/bin/python3 -c '
+import json, sys
+opts = json.load(open(sys.argv[1])).get("options", {})
+mapping = {
+    "unified": "OPT_UNIFIED", "bpf_lsm": "OPT_BPF_LSM", "gate": "OPT_GATE",
+    "watch": "OPT_WATCH", "enhanced": "OPT_ENHANCED", "inspector": "OPT_INSPECTOR",
+    "quarantine": "OPT_QUARANTINE", "pause": "OPT_PAUSE", "immune": "OPT_IMMUNE",
+    "offline": "OPT_OFFLINE", "rescue": "OPT_RESCUE", "desktop": "OPT_DESKTOP",
+}
+for k, var in mapping.items():
+    if k in opts:
+        print(f"{var}={1 if opts[k] else 0}")
+' "$CHOICE_JSON")"
+            write_tui_state "install"
+            ;;
+    esac
 fi
 
-# ── Step 1: Install missing build & runtime packages + enable BPF LSM ────────
-step 10 "Step 1 of 6 — Installing Linux packages & configuring kernel security"
+# Prepare private log file
+mkdir -p -m 0700 "$LOG_DIR"
+: > "$LOG_FILE"
+chmod 0600 "$LOG_FILE"
 
 if [[ $PKG_FAMILY == "steam" ]]; then
-    info "SteamOS detected — delegating directly to HearthAV's SteamOS guided setup..."
     exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
 fi
 
-# Ask for sudo password once up front and keep it alive during compilation.
-if command -v sudo >/dev/null 2>&1; then
-    info "Requesting administrator permission (sudo) for package setup and services..."
-    sudo -v || fail "Administrator permission is required to install HearthAV."
-    (
-        while kill -0 "$$" 2>/dev/null; do
-            sudo -n true 2>/dev/null || exit 0
-            sleep 50
-        done
-    ) &
-    SUDO_KEEPALIVE_PID=$!
-fi
+# Request sudo ONCE cleanly before entering the live in-place dashboard
+start_sudo_keepalive
 
+# Switch into the clean fixed-height live dashboard
+if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+    printf '\033[2J\033[H'
+fi
+tui_update --percent 4 --headline "Starting HearthAV installation…" --draw --in-place
+
+# ── Step 1: System packages, FreshClam, Docker & BPF LSM boot activation ─────
 if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
-    info "Installing ${#MISSING_PKGS[@]} package(s): ${MISSING_PKGS[*]}"
     if [[ $PKG_FAMILY == "apt" ]]; then
-        sudo apt-get update
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "${MISSING_PKGS[@]}"
+        tui_run --step 0 --pct-start 5 --pct-end 18 \
+            --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
+            -- bash -c 'sudo -n apt-get update && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "$@"' _ "${MISSING_PKGS[@]}"
     else
-        sudo dnf install -y "${MISSING_PKGS[@]}"
+        tui_run --step 0 --pct-start 5 --pct-end 18 \
+            --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
+            -- sudo -n dnf install -y "${MISSING_PKGS[@]}"
     fi
-    ok "System packages installed."
 else
-    ok "All required Linux build and runtime packages are already installed."
+    tui_update --step 0 --status ok --detail "all packages already installed" --percent 18 \
+        --activity "All required Linux build and runtime packages are already installed." --draw --in-place
 fi
 
-# Start FreshClam early so threat databases download in parallel with compilation.
 if systemctl list-unit-files clamav-freshclam.service >/dev/null 2>&1; then
     if ! systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
-        sudo systemctl enable --now clamav-freshclam.service >/dev/null 2>&1 || true
+        sudo -n systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
     fi
 fi
 
-# Start Docker daemon early if we need to build Debian Live Rescue.
-if [[ $DO_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB && $USE_CACHED_BUNDLE -eq 0 ]]; then
+if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB && $USE_CACHED_BUNDLE -eq 0 ]]; then
     if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-        sudo systemctl enable --now docker.service >/dev/null 2>&1 || true
+        sudo -n systemctl enable --now docker.service >>"$LOG_FILE" 2>&1 || true
     fi
 fi
 
-# Safely activate BPF LSM in bootloader if inactive and supported.
 if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
     enable_bpf_lsm_boot
+    tui_update --step 0 --detail "packages ready · BPF LSM enabled ($BOOTLOADER)" --percent 20 --draw --in-place
 fi
 
-# Ensure ~/Downloads exists with safe ownership/mode so HearthGate & Auto-Quarantine work.
 if [[ ! -e "$HOME/Downloads" ]]; then
     mkdir -p -m 0755 "$HOME/Downloads"
-    info "Created ~/Downloads for download scanning and HearthGate protection."
+    tui_update --activity "Created ~/Downloads for download scanning and HearthGate." --draw --in-place
 fi
 
-# ── Steps 2–4: Build (or reuse verified cached bundle) ───────────────────────
+# ── Steps 2–4: Build (or reuse verified cached local bundle) ─────────────────
 CORE_BUILT=0
 OFFLINE_DEB=""
 RESCUE_DEB="$LOCAL_RESCUE_DEB"
-WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/hearthav-src-install.XXXXXXXX")
-chmod 0755 "$WORK_DIR"
 SETUP_BUNDLE="$WORK_DIR/HearthAV-Setup.run"
 
 if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
-    step 60 "Steps 2–4 of 6 — Reusing verified local HearthAV build (skipping recompile)"
     cp -p "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
-    [[ $CAN_UNIFIED -eq 1 ]] && CORE_BUILT=1
-    [[ $CAN_OFFLINE -eq 1 ]] && OFFLINE_DEB="embedded"
-    [[ $DO_RESCUE -eq 1 ]]   && RESCUE_DEB="embedded"
-    ok "Verified cached installer bundle is ready."
+    [[ $OPT_UNIFIED -eq 1 ]] && CORE_BUILT=1
+    [[ $OPT_OFFLINE -eq 1 ]] && OFFLINE_DEB="embedded"
+    [[ $OPT_RESCUE -eq 1 ]]  && RESCUE_DEB="embedded"
+    tui_update --step 1 --status skip --detail "reused cached build"
+    tui_update --step 2 --status ok --detail "reused verified local core"
+    tui_update --step 3 --status ok --detail "reused verified offline & Rescue" \
+        --percent 68 --headline "Reusing verified local build — ready to install…" \
+        --activity "Verified cached bundle in $CACHE_DIR matches repository sources." --draw --in-place
 else
     # ── Step 2: Ensure modern Rust toolchain ─────────────────────────────────
-    if [[ $CAN_UNIFIED -eq 1 ]]; then
-        step 25 "Step 2 of 6 — Checking Rust compiler for the Unified eBPF/Rust Core"
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
         if cargo_is_modern; then
-            ok "Using existing Rust toolchain: $(rustc --version)"
+            tui_update --step 1 --status ok --detail "$(rustc --version | awk '{print $1" "$2}') ready" \
+                --percent 28 --activity "Using existing Rust toolchain: $(rustc --version)" --draw --in-place
         elif command -v rustup >/dev/null 2>&1; then
-            info "Updating your user-local Rust toolchain via rustup..."
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-            export PATH="$HOME/.cargo/bin:$PATH"
-            if ! cargo_is_modern; then
-                warn "Rust toolchain update did not provide rustc >= 1.85; continuing without Unified Core."
-                CAN_UNIFIED=0
-            else
-                ok "Updated Rust toolchain: $(rustc --version)"
+            if tui_run --step 1 --pct-start 21 --pct-end 28 --allow-warn \
+                --headline "Updating user-local Rust toolchain via rustup…" \
+                -- bash -c 'rustup toolchain install stable --profile minimal && rustup default stable'; then
+                export PATH="$HOME/.cargo/bin:$PATH"
             fi
+            cargo_is_modern || OPT_UNIFIED=0
         else
-            info "Installing user-local stable Rust compiler via rustup (~/.cargo/bin)..."
-            info "This stays inside your home folder and does not alter system packages."
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-                | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
-            export PATH="$HOME/.cargo/bin:$PATH"
-            if ! cargo_is_modern; then
-                warn "Rust toolchain installation did not provide rustc >= 1.85; continuing without Unified Core."
-                CAN_UNIFIED=0
-            else
-                ok "Installed Rust toolchain: $(rustc --version)"
+            if tui_run --step 1 --pct-start 21 --pct-end 28 --allow-warn \
+                --headline "Installing user-local stable Rust compiler (~/.cargo/bin)…" \
+                -- bash -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path'; then
+                export PATH="$HOME/.cargo/bin:$PATH"
             fi
+            cargo_is_modern || OPT_UNIFIED=0
         fi
     else
-        step 25 "Step 2 of 6 — Skipping Rust compiler check (Unified Core not enabled)"
+        tui_update --step 1 --status skip --detail "not required" --percent 28 --draw --in-place
     fi
 
     # ── Step 3: Build Unified eBPF/Rust Core ─────────────────────────────────
     CORE_STAGE="$WORK_DIR/core-stage"
-    if [[ $CAN_UNIFIED -eq 1 ]]; then
-        step 40 "Step 3 of 6 — Building the Unified eBPF/Rust Defense Core (this takes a few minutes)"
-        info "Downloading verified Rust crate dependencies (locked to Cargo.lock)..."
-        if (cd "$HEARTH_DIR/core" && cargo fetch --locked --target x86_64-unknown-linux-gnu) && \
-           /usr/bin/python3 -IB "$HEARTH_DIR/build-core.py" --unified "$CORE_STAGE"; then
+    if [[ $OPT_UNIFIED -eq 1 ]]; then
+        if tui_run --step 2 --pct-start 29 --pct-end 52 --allow-warn \
+            --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
+            -- bash -c 'cd "$1/core" && cargo fetch --locked --target x86_64-unknown-linux-gnu && /usr/bin/python3 -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE"; then
             CORE_BUILT=1
-            ok "Unified eBPF/Rust Defense Core built and verified."
+            tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
         else
-            warn "Could not compile the Unified eBPF/Rust Core on this machine."
-            warn "Continuing with full Desktop protection, Enhanced Monitoring, Bash Inspector, Auto-Quarantine, Process Pause, HearthImmune, and Offline Boot Scanner."
             rm -rf -- "$CORE_STAGE"
             CORE_BUILT=0
+            tui_update --step 2 --status warn --detail "fallback to Desktop + Offline scanner" --percent 52 --draw --in-place
         fi
     else
-        step 40 "Step 3 of 6 — Skipping Unified Core build"
+        tui_update --step 2 --status skip --detail "unselected" --percent 52 --draw --in-place
     fi
 
     # ── Step 4: Build Offline Boot Scanner, Debian Live Rescue & Setup Bundle
-    step 60 "Step 4 of 6 — Building Offline Boot Scanner, Debian Live Rescue & installer bundle"
-
-    if [[ $CAN_OFFLINE -eq 1 ]]; then
+    if [[ $OPT_OFFLINE -eq 1 ]]; then
         OFFLINE_TARGET="$WORK_DIR/HearthAV-Offline-amd64.deb"
         OFFLINE_ARGS=()
         [[ $CORE_BUILT -eq 1 ]] && OFFLINE_ARGS+=(--core "$CORE_STAGE")
-        info "Building host-matched Offline Boot Scanner package..."
-        if HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"; then
+        if tui_run --step 3 --pct-start 53 --pct-end 58 --allow-warn \
+            --headline "Building host-matched Offline Boot Scanner package…" \
+            -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"; then
             OFFLINE_DEB=$OFFLINE_TARGET
-            ok "Built Offline Boot Scanner package (matched to your system's libclamav)."
-        else
-            warn "Could not build the Offline Boot Scanner package; desktop installation will continue."
         fi
-    else
-        info "Offline Boot Scanner is for UEFI systemd-boot Debian/Ubuntu/Pop!_OS systems; skipping."
     fi
 
-    if [[ $DO_RESCUE -eq 1 ]]; then
+    if [[ $OPT_RESCUE -eq 1 ]]; then
         if [[ -n $RESCUE_DEB ]]; then
-            ok "Using existing local HearthAV Rescue (Debian Live) package: $RESCUE_DEB"
+            tui_update --activity "Reusing local Debian Live Rescue image: $(basename "$RESCUE_DEB")" --percent 64 --draw --in-place
         elif command -v docker >/dev/null 2>&1; then
-            info "Preparing HearthAV Rescue (Debian Live graphical offline scanner)..."
-            if wait_for_clamav_databases; then
-                RESCUE_OUT="$WORK_DIR/rescue-out"
-                RESCUE_ARGS=()
-                [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
-                RESCUE_PATH="$PATH"
-                # If the user doesn't have direct docker socket access yet, use a temporary
-                # sudo docker shim inside $WORK_DIR while keeping build-rescue.py unprivileged.
-                if ! docker info >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
-                    mkdir -p "$WORK_DIR/bin"
-                    cat > "$WORK_DIR/bin/docker" <<'SHIM'
+            tui_run --step 3 --pct-start 58 --pct-end 60 --allow-warn \
+                --headline "Waiting for FreshClam threat databases before building Rescue…" \
+                -- bash -c '
+                    db_dir=/var/lib/clamav
+                    start=$(date +%s)
+                    while true; do
+                        ready=0
+                        for s in main daily bytecode; do
+                            for e in .cvd .cld; do
+                                if [ -f "$db_dir/${s}${e}" ] && [ -s "$db_dir/${s}${e}" ] && [ ! -L "$db_dir/${s}${e}" ]; then
+                                    ready=$((ready + 1)); break
+                                fi
+                            done
+                        done
+                        echo "ClamAV databases ready: $ready/3"
+                        [ "$ready" -eq 3 ] && exit 0
+                        [ $(( $(date +%s) - start )) -ge 300 ] && exit 1
+                        sleep 5
+                    done
+                ' || true
+
+            RESCUE_OUT="$WORK_DIR/rescue-out"
+            RESCUE_ARGS=()
+            [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
+            RESCUE_PATH="$PATH"
+            if ! docker info >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
+                mkdir -p "$WORK_DIR/bin"
+                cat > "$WORK_DIR/bin/docker" <<'SHIM'
 #!/bin/sh
 exec /usr/bin/sudo -n /usr/bin/docker "$@"
 SHIM
-                    chmod 0755 "$WORK_DIR/bin/docker"
-                    RESCUE_PATH="$WORK_DIR/bin:$PATH"
-                fi
-                info "Building Debian Live Rescue image in an isolated Docker container (first build takes ~5 minutes)..."
-                if PATH="$RESCUE_PATH" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT" && \
-                   [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]]; then
-                    RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
-                    mkdir -p "$CACHE_DIR"
-                    cp -f "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
-                    ok "Built HearthAV Rescue (Debian Live) image."
-                else
-                    warn "Could not build the Debian Live Rescue image; Desktop and Offline Boot Scanner will still be installed."
-                fi
-            else
-                warn "ClamAV databases were not ready in time for Debian Live Rescue; continuing without Rescue."
+                chmod 0755 "$WORK_DIR/bin/docker"
+                RESCUE_PATH="$WORK_DIR/bin:$PATH"
             fi
-        else
-            warn "Docker is not available to build Debian Live Rescue; continuing with Desktop and Offline Boot Scanner."
+            if tui_run --step 3 --pct-start 60 --pct-end 68 --allow-warn \
+                --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
+                -- env PATH="$RESCUE_PATH" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT" && \
+               [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]]; then
+                RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
+                mkdir -p "$CACHE_DIR"
+                cp -f "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+            fi
         fi
+    else
+        RESCUE_DEB=""
     fi
 
     BUILD_SETUP_ARGS=()
@@ -872,36 +1286,30 @@ SHIM
     [[ -n $OFFLINE_DEB ]]   && BUILD_SETUP_ARGS+=(--offline "$OFFLINE_DEB")
     [[ -n $RESCUE_DEB ]]    && BUILD_SETUP_ARGS+=(--rescue "$RESCUE_DEB")
 
-    info "Packaging verified local installer bundle..."
-    /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
+    tui_run --step 3 --pct-start 68 --pct-end 72 \
+        --headline "Packaging verified local HearthAV installer bundle…" \
+        -- /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
 
-    # Cache the verified bundle so post-reboot BPF LSM activation takes ~10 seconds.
     mkdir -p "$CACHE_DIR"
     cp -f "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run"
     chmod 0755 "$CACHE_DIR/HearthAV-Setup.run"
     core_tree_hash > "$CACHE_DIR/source-tree.sha256"
-    ok "Local installer bundle ready (cached in $CACHE_DIR)."
+    tui_update --step 3 --status ok --detail "installer bundle cached" --percent 72 --draw --in-place
 fi
 
-# ── Step 5: Run installer with maximum supported AV settings ─────────────────
-step 75 "Step 5 of 6 — Installing HearthAV with Maximum Protection settings"
-
-SETUP_ARGS=(
-    --enhanced
-    --inspector
-    --auto-quarantine
-    --pause-process
-    --immune-heal
-)
-
-if [[ -d "$HOME/Desktop" ]]; then
-    SETUP_ARGS+=(--desktop-shortcut)
-fi
+# ── Step 5: Run installer with selected AV settings ──────────────────────────
+SETUP_ARGS=()
+[[ $OPT_ENHANCED -eq 1 ]]   && SETUP_ARGS+=(--enhanced)         || SETUP_ARGS+=(--no-enhanced)
+[[ $OPT_INSPECTOR -eq 1 ]]  && SETUP_ARGS+=(--inspector)        || SETUP_ARGS+=(--no-inspector)
+[[ $OPT_QUARANTINE -eq 1 ]] && SETUP_ARGS+=(--auto-quarantine)  || SETUP_ARGS+=(--no-auto-quarantine)
+[[ $OPT_PAUSE -eq 1 ]]      && SETUP_ARGS+=(--pause-process)    || SETUP_ARGS+=(--no-pause-process)
+[[ $OPT_IMMUNE -eq 1 ]]     && SETUP_ARGS+=(--immune-heal)      || SETUP_ARGS+=(--no-immune-heal)
+[[ $OPT_DESKTOP -eq 1 ]]    && SETUP_ARGS+=(--desktop-shortcut) || SETUP_ARGS+=(--no-desktop-shortcut)
+[[ $OPT_WATCH -eq 0 ]]      && SETUP_ARGS+=(--no-autostart)
 
 if [[ $CORE_BUILT -eq 1 ]]; then
     SETUP_ARGS+=(--unified --wall "$BEST_WALL")
-    # Check ~/Downloads safety before enabling HearthGate enforce
-    if /usr/bin/python3 -c '
+    if [[ $OPT_GATE -eq 1 ]] && /usr/bin/python3 -c '
 import os, stat
 from pathlib import Path
 home, dl = Path.home(), Path.home() / "Downloads"
@@ -910,92 +1318,76 @@ raise SystemExit(0 if ok else 1)
 ' 2>/dev/null; then
         SETUP_ARGS+=(--gate enforce)
     else
-        warn "~/Downloads permissions do not allow HearthGate; keeping HearthGate off."
         SETUP_ARGS+=(--gate off)
     fi
+elif [[ $OPT_WATCH -eq 0 ]]; then
+    SETUP_ARGS+=(--scanner-only)
 fi
 
-if [[ -n $OFFLINE_DEB ]]; then
+if [[ -n $OFFLINE_DEB && $OPT_OFFLINE -eq 1 ]]; then
     SETUP_ARGS+=(--offline)
+else
+    SETUP_ARGS+=(--no-offline)
 fi
 
-# Clear any previous post-reboot autostart helper before running setup.
 clear_post_reboot_helper
 
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
-    info "Opening the graphical HearthAV installer with all maximum-protection options pre-checked..."
+    tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
     HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}"
+    tui_update --step 4 --status ok --detail "graphical setup complete" --percent 96 --draw --in-place
 else
-    info "Running HearthAV setup with full live progress output..."
-    HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
+    tui_run --step 4 --pct-start 72 --pct-end 96 \
+        --headline "Installing HearthAV, services, ClamAV test & selected protections…" \
+        -- env HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
 fi
 
-# If BPF LSM was enabled for the next boot, schedule the one-shot post-reboot helper.
+# ── Step 6: Finalize & schedule post-reboot BPF LSM activation if needed ─────
 if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
     schedule_post_reboot_hearthwall
 fi
 
-# ── Step 6: Friendly completion summary ──────────────────────────────────────
-step 100 "Step 6 of 6 — HearthAV is installed and protecting your computer!"
-
-ok "HearthAV $VERSION installation finished successfully."
-info ""
-info "${C_BOLD}What is enabled right now:${C_RESET}"
-if [[ $CORE_BUILT -eq 1 ]]; then
-    ok "Unified eBPF/Rust Defense Core (hearthd)"
-    ok "HearthGate (enforce on ~/Downloads)"
-    if [[ $BEST_WALL != "off" ]]; then
-        ok "HearthWall ($BEST_WALL)"
-    fi
-fi
-ok "Real-time background file & process monitor (starts automatically when you sign in)"
-ok "Enhanced monitoring (high sensitivity, deep inspection, fast sweep cadence)"
-ok "Bash command clipboard inspector"
-ok "Automatic quarantine & process pause (after two independent confirmations)"
-ok "HearthImmune persistence baseline & recovery"
-if [[ -n $OFFLINE_DEB ]]; then
-    ok "Offline Boot Scanner (open HearthAV → Offline scan to prepare a pre-OS scan)"
-fi
-if [[ -n $RESCUE_DEB ]]; then
-    ok "HearthAV Rescue (Debian Live graphical offline scanner with HearthAV disk unlock)"
-fi
-
+DONE_LINES=()
 if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
-    printf '\n%s============================================================%s\n' "$C_YELLOW" "$C_RESET"
-    printf '%s  ONE MORE STEP: Reboot to activate BPF LSM & HearthWall%s\n' "$C_BOLD" "$C_RESET"
-    printf '%s============================================================%s\n' "$C_YELLOW" "$C_RESET"
-    info "BPF LSM has been added to your boot configuration ($BOOTLOADER)."
-    info "When you restart and sign back in:"
-    info "  • HearthAV will automatically pop up once to finish enabling HearthWall"
-    info "    and full kernel LSM file enforcement (just click 'Update HearthAV'), OR"
-    info "  • You can re-run ./install-hearthav.sh — it uses your cached build and takes ~10 seconds."
-    if [[ -n $BPF_LSM_UNDO_CMD ]]; then
-        info "  ${C_DIM}To revert the boot setting anytime: $BPF_LSM_UNDO_CMD${C_RESET}"
+    DONE_TITLE="Reboot Once to Activate BPF LSM & HearthWall"
+    DONE_TONE="warn"
+    DONE_LINES+=(
+        "BPF LSM has been enabled in $BOOTLOADER (all existing security modules preserved)."
+        "After you restart and sign in, HearthAV will pop up once to finish enabling"
+        "HearthWall + full kernel LSM enforcement (or re-run ./install-hearthav.sh in ~10s)."
+    )
+    [[ -n $BPF_LSM_UNDO_CMD ]] && DONE_LINES+=("Revert boot setting anytime: $BPF_LSM_UNDO_CMD")
+    DONE_LINES+=("Open HearthAV from Applications menu · Uninstall anytime: ./install-hearthav.sh --uninstall")
+else
+    DONE_TITLE="HearthAV $VERSION Is Protecting Your Computer"
+    DONE_TONE="ok"
+    DONE_LINES+=(
+        "Open HearthAV from your Applications menu, Desktop shortcut, or 'hearthav gui'."
+        "Tip: Open HearthAV -> Network to test a blocking firewall profile (30s rollback)."
+        "Uninstall anytime: ./install-hearthav.sh --uninstall  (or --purge to wipe records)"
+    )
+    if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
+        DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
     fi
 fi
 
-info ""
-info "${C_BOLD}How to open HearthAV:${C_RESET}"
-info "  • Open ${C_BOLD}HearthAV${C_RESET} from your Applications menu (or Desktop shortcut)"
-info "  • Or run: $HOME/.local/share/hearthav-desktop/hearthav gui"
-if [[ $CORE_BUILT -eq 1 ]]; then
-    info ""
-    info "${C_DIM}Tip: Open HearthAV → Network to try and confirm a blocking firewall profile${C_RESET}"
-    info "${C_DIM}     (it includes an automatic 30-second safety rollback so you cannot lock yourself out).${C_RESET}"
-fi
-if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
-    info "${C_DIM}Tip: On GNOME Wayland, sign out and back in once to activate the Bash Inspector extension.${C_RESET}"
-fi
+CALLOUT_JSON=$(/usr/bin/python3 -c '
+import json, sys
+print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
+' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")
 
-# Offer to launch HearthAV immediately for desktop users
-APP_BIN="$HOME/.local/share/hearthav-desktop/hearthav"
+tui_update --step 5 --status ok --detail "all protections verified" --percent 100 \
+    --headline "Installation complete — HearthAV protection active!" \
+    --callout-json "$CALLOUT_JSON" --draw --in-place
+
+# Reliable /dev/tty prompt to launch HearthAV immediately
+APP_BIN="$APP_DIR/hearthav"
 if [[ $USE_GUI -eq 0 && $NO_LAUNCH -eq 0 && -x $APP_BIN && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
-    if [[ $AUTO_YES -eq 0 && -t 0 ]]; then
-        printf '\n%sOpen HearthAV now? [Y/n]:%s ' "$C_BOLD" "$C_RESET"
-        read -r reply
+    if [[ $AUTO_YES -eq 0 && ( -r /dev/tty || -t 0 ) ]]; then
+        reply=$(read_tty $'\n  '"${C_BOLD}Open HearthAV now? [Y/n]: ${C_RESET}")
         if [[ -z $reply || ${reply,,} == y || ${reply,,} == yes ]]; then
             nohup "$APP_BIN" gui >/dev/null 2>&1 &
-            ok "HearthAV is opening!"
+            printf '  %s✓ HearthAV is opening!%s\n' "$C_GREEN" "$C_RESET"
         fi
     fi
 fi

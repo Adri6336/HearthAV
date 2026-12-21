@@ -1251,14 +1251,14 @@
     "abi_static_asserts": 22,
     "bpf_hooks": 97,
     "python_docstrings": {
-      "mod_doc": 75,
-      "mod_total": 75,
+      "mod_doc": 76,
+      "mod_total": 76,
       "pub_cls_doc": 49,
       "pub_cls_total": 146,
-      "pub_fn_doc": 349,
-      "pub_fn_total": 1386
+      "pub_fn_doc": 354,
+      "pub_fn_total": 1400
     },
-    "python_modules": 75,
+    "python_modules": 76,
     "python_tests": 94,
     "rust_docstrings": {
       "pub_doc": 651,
@@ -1817,7 +1817,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 2161,
+      "loc": 2192,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -1899,11 +1899,11 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 3325,
+      "loc": 3416,
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
-      "public_functions": 132,
+      "public_functions": 134,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
@@ -1912,6 +1912,7 @@
         "test_lifecycle_review.py",
         "test_localization.py",
         "test_notice_delivery.py",
+        "test_popos_ux_fixes.py",
         "test_verifier_status.py"
       ],
       "uses_ctypes": false,
@@ -2719,6 +2720,24 @@
         "test_preflight.py",
         "test_resilience.py",
         "test_security.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
+    "installer_tui": {
+      "has_typed_ffi": false,
+      "imported_by": [],
+      "imports": [],
+      "loc": 1126,
+      "name": "installer_tui",
+      "path": "HearthAV/installer_tui.py",
+      "public_classes": 0,
+      "public_functions": 12,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthAV terminal installer UI \u2014 Neofetch sunburst emblem & clean live dashboard.",
+      "tests": [
+        "test_popos_ux_fixes.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4066,6 +4085,7 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "installer_tui",
         "notify",
         "offline_ui",
         "setup_core",

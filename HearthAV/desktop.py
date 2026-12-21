@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import threading
 import time
@@ -544,12 +545,19 @@ class Window(Gtk.Window):
         self.first_step = label(wrap=True, role="smallhead")
         self.crisis_review = button("Review activity", self.show_results)
         self.crisis_recovery = button("Open offline scan", lambda *_: self.show_page("Offline scan"), True)
+        self.crisis_dismiss = button("Dismiss false alarm…", self.dismiss_major_alert)
         for n, item in enumerate((self.first_step, self.crisis_review, self.crisis_recovery), 1):
             row = box(gap=10)
             put(row, label(f"{n:02d}", role="number"))
             row.pack_start(item, True, True, 0)
             row.show_all()
             put(self.checklist, row)
+        self.crisis_dismiss_row = box(gap=10)
+        self.crisis_dismiss_row.set_no_show_all(True)
+        put(self.crisis_dismiss_row, label("04", role="number"))
+        self.crisis_dismiss_row.pack_start(self.crisis_dismiss, True, True, 0)
+        self.crisis_dismiss.show()
+        put(self.checklist, self.crisis_dismiss_row)
         put(details, self.checklist)
         self.network_shortcut = button("Open Network", lambda *_: self.show_page("Network"), True)
         self.alert_shortcut = style(button("Review alerts", self.show_attention), "safe")
@@ -2530,12 +2538,14 @@ class Window(Gtk.Window):
                 scope = "A file matched a signature. Keep it closed."
                 advice = "Open Activity to review all warnings and quarantine the file if needed."
             network_hint = None
+        self._last_status_data = d
         decoy = d.get("deception")
-        major = d["active"] and (hit == "deception.major" or
-                                 isinstance(decoy, dict) and decoy.get("major_alert") is True)
+        decoy_major = (isinstance(decoy, dict) and decoy.get("major_alert") is True
+                       and not self._deception_acknowledged(d, decoy))
+        major = d["active"] and (hit == "deception.major" or decoy_major)
         if major:
             title, quiet = "Critical · Intrusion traps triggered", False
-            scope = "Multiple trap signals suggest unexpected activity. Scans can also trigger file traps."
+            scope = "Multiple trap signals suggest unexpected activity. Scans, startup services, or backups can also trigger file traps."
             network_hint = None
         if d.get("audit", {}).get("valid") is False:
             title, quiet = "Critical · Can’t verify activity", False
@@ -2565,6 +2575,9 @@ class Window(Gtk.Window):
                                      "Keep flagged files closed. Verify past safe decisions independently.")
             self.crisis_review.set_label("Review trap alerts in Activity" if major else "Check recent activity")
             self.crisis_recovery.set_label("Prepare an offline scan…")
+            self.crisis_dismiss_row.set_visible(bool(major))
+            if major:
+                self.crisis_dismiss_row.show_all()
         self.alert_shortcut.set_visible(bool((pending or hit) and not crisis and not network_hint))
         self.watch.set_visible(self.watcher is not None or
                                (not SYSTEM_APP and not HOME_ONLY and not d.get("managed")
@@ -2804,9 +2817,87 @@ class Window(Gtk.Window):
 
         def change():
             self.log.decide(ident, decision["review_token"], mark)
+            if mark and decision.get("rule_id") == "deception.major":
+                self._write_deception_ack()
             return f"Moved #{ident} to Safe list." if mark else f"Decision reversed for #{ident}."
 
         self.background(change)
+
+    @staticmethod
+    def _deception_ack_path():
+        return events.STATE / "deception.ack"
+
+    def _read_deception_ack(self):
+        path = self._deception_ack_path()
+        try:
+            st = path.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o077) or st.st_size > 1024:
+                return None
+            data = json.loads(path.read_text(encoding="ascii"))
+            if isinstance(data, dict) and isinstance(data.get("pid"), int) and isinstance(data.get("major_count"), int):
+                return data
+        except (OSError, ValueError):
+            pass
+        return None
+
+    def _deception_acknowledged(self, status_data, decoy):
+        ack = self._read_deception_ack()
+        if not ack:
+            return False
+        pid = status_data.get("pid")
+        count = decoy.get("major_count")
+        if not isinstance(pid, int):
+            return False
+        # Matches the current monitor session and no new major_count has occurred since dismissal.
+        return ack["pid"] == pid and (not isinstance(count, int) or count <= ack["major_count"])
+
+    def _write_deception_ack(self):
+        data = getattr(self, "_last_status_data", None) or {}
+        decoy = data.get("deception") if isinstance(data, dict) else {}
+        pid = data.get("pid")
+        count = decoy.get("major_count", 1) if isinstance(decoy, dict) else 1
+        if not isinstance(pid, int):
+            return
+        if not isinstance(count, int) or count < 1:
+            count = 1
+        path = self._deception_ack_path()
+        try:
+            events.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd = os.open(str(path) + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            try:
+                os.write(fd, json.dumps({"pid": pid, "major_count": count, "at": int(time.time())}).encode("ascii"))
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.replace(str(path) + ".tmp", path)
+        except OSError:
+            pass
+
+    def dismiss_major_alert(self, *_):
+        if not self.confirm(
+            "Dismiss this intrusion trap alert?",
+            "Only dismiss this alert if you confirmed it was caused by normal startup, "
+            "desktop indexing, or backups. Any new trap trigger will still alert immediately.",
+            "Dismiss alert",
+            tone="caution",
+        ):
+            return
+
+        def clear_all():
+            dismissed = 0
+            for _at, kind, _path, _reason, _sha, ident, decision in list(getattr(self, "records", ())):
+                if (kind == "match" and decision.get("rule_id") == "deception.major"
+                        and not decision.get("marked_safe") and decision.get("scope")):
+                    try:
+                        self.log.decide(ident, decision["review_token"], True)
+                        dismissed += 1
+                    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                        pass
+            self._write_deception_ack()
+            return ("Dismissed intrusion trap alert." if dismissed == 0 else
+                    f"Dismissed {dismissed} intrusion trap alert(s).")
+
+        self.background(clear_all)
 
     def confirm(self, title, message, action, *, path=None, subject="File", reason=None, sha=None, tone="primary"):
         dialog = themed_dialog(Gtk.Dialog(title="HearthAV", transient_for=self, modal=True))

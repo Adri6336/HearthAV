@@ -90,7 +90,8 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 3325 | 0 | 16 | `subproc` | 5 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop.py`](../../desktop.py) | 3416 | 0 | 16 | `subproc` | 6 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`installer_tui.py`](../../installer_tui.py) | 1126 | 0 | 0 | `subproc` | 1 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
 | [`notify.py`](../../notify.py) | 843 | 4 | 4 | `FFI` `subproc` | 19 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 639 | 1 | 3 | `subproc` | 1 | Unprivileged offline scan controls and report viewer. All scans run outside GTK. |
 | [`setup_core.py`](../../setup_core.py) | 443 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
@@ -140,7 +141,7 @@ flowchart LR
 | [`adaptive.py`](../../adaptive.py) | 703 | 2 | 2 | — | 4 | Tiny local online autoencoders. Decisions here can request review only. |
 | [`behavior.py`](../../behavior.py) | 902 | 1 | 5 | `FFI` | 9 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../browser.py) | 323 | 1 | 3 | — | 2 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../deception.py) | 2161 | 6 | 3 | `FFI` | 13 | Local file and endpoint monitoring with heuristic alerts. |
+| [`deception.py`](../../deception.py) | 2192 | 6 | 3 | `FFI` | 13 | Local file and endpoint monitoring with heuristic alerts. |
 | [`intake.py`](../../intake.py) | 187 | 1 | 5 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`monitor.py`](../../monitor.py) | 1623 | 0 | 15 | `subproc` | 25 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |

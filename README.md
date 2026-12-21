@@ -20,10 +20,11 @@ cd HearthAV
 ./install-hearthav.sh
 ```
 
+- Opening `./install-hearthav.sh` displays all protection options (Maximum Protection pre-selected) so you can toggle any feature, or press **Enter** to install immediately.
 - Preview first without changing anything: `./install-hearthav.sh --check`
-- Review or customize options visually in the setup window: `./install-hearthav.sh --gui`
+- Uninstall HearthAV (keeps history & quarantine): `./install-hearthav.sh --uninstall`
+- Full Uninstall (purge all history, quarantine, caches, and revert BPF LSM boot entry): `./install-hearthav.sh --purge`
 - Faster install without the Debian Live Rescue image (no Docker needed): `./install-hearthav.sh --no-rescue`
-- Skip modifying bootloader settings for BPF LSM: `./install-hearthav.sh --no-bpf-lsm`
 
 ### Or use the pre-built guided installer from GitHub Releases
 

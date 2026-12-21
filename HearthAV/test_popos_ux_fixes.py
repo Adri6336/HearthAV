@@ -289,21 +289,70 @@ class SourceInstallerScriptTests(unittest.TestCase):
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
         self.assertIn("--check", help_res.stdout)
         self.assertIn("--gui", help_res.stdout)
+        self.assertIn("--uninstall", help_res.stdout)
+        self.assertIn("--purge", help_res.stdout)
         self.assertIn("--no-rescue", help_res.stdout)
         self.assertIn("--no-bpf-lsm", help_res.stdout)
         self.assertIn("--rebuild", help_res.stdout)
         check_res = subprocess.run([str(script), "--check"], capture_output=True, text=True, timeout=15)
         self.assertEqual(check_res.returncode, 0, check_res.stderr)
-        self.assertIn("Maximum protection features", check_res.stdout)
+        self.assertIn("Preview Only (--check)", check_res.stdout)
         self.assertIn("Preview complete (--check)", check_res.stdout)
         no_rescue = subprocess.run(
             [str(script), "--check", "--no-rescue", "--no-bpf-lsm"],
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(no_rescue.returncode, 0, no_rescue.stderr)
-        self.assertIn("skipped by --no-rescue", no_rescue.stdout)
+        self.assertIn("Preview complete (--check)", no_rescue.stdout)
         bad_res = subprocess.run([str(script), "--unknown-flag"], capture_output=True, text=True, timeout=15)
         self.assertEqual(bad_res.returncode, 2)
+
+    def test_installer_tui_emblem_sanitizer_and_menu_deps(self):
+        import installer_tui as tui
+        rows, inks = tui.build_emblem(unicode_blocks=True)
+        self.assertEqual(len(rows), tui.ART_HEIGHT)
+        self.assertEqual(len(rows[0]), tui.ART_WIDTH)
+        self.assertTrue(any("█" in r for r in rows))
+        self.assertTrue(any("E" in i and "L" in i for i in inks))
+        # Noisy apt/partial-load lines are stripped
+        self.assertIsNone(tui._sanitize_activity_line("42% [Working]"))
+        self.assertIsNone(tui._sanitize_activity_line("Reading database ... 65%"))
+        self.assertEqual(tui._sanitize_activity_line("12%\rBuilt hearthd cleanly"), "Built hearthd cleanly")
+        # Menu dependency enforcement
+        opts = [
+            {"id": "unified", "enabled": False, "available": True},
+            {"id": "bpf_lsm", "enabled": True, "available": True},
+            {"id": "gate", "enabled": True, "available": True},
+            {"id": "watch", "enabled": False, "available": True},
+            {"id": "enhanced", "enabled": True, "available": True},
+            {"id": "offline", "enabled": False, "available": True},
+            {"id": "rescue", "enabled": True, "available": True},
+        ]
+        tui._enforce_option_deps(opts)
+        by_id = {o["id"]: o["enabled"] for o in opts}
+        self.assertFalse(by_id["bpf_lsm"])
+        self.assertFalse(by_id["gate"])
+        self.assertFalse(by_id["enhanced"])
+        self.assertFalse(by_id["rescue"])
+
+    def test_deception_login_benign_readers_and_ack_dismissal(self):
+        self.assertIn("gnome-keyring-d", deception.BENIGN_READER_NAMES)
+        self.assertIn("gcr-ssh-agent", deception.BENIGN_READER_NAMES)
+        self.assertIn("ssh-agent", deception.BENIGN_READER_NAMES)
+        self.assertIn("hearth-ctl", deception.BENIGN_READER_NAMES)
+        import desktop
+        with tempfile.TemporaryDirectory() as tmp:
+            ack_file = Path(tmp) / "deception.ack"
+            win = desktop.Window.__new__(desktop.Window)
+            win._last_status_data = {"pid": 4321, "deception": {"major_alert": True, "major_count": 1}}
+            with patch.object(desktop.Window, "_deception_ack_path", staticmethod(lambda: ack_file)), \
+                    patch.object(desktop.events, "STATE", Path(tmp)):
+                self.assertFalse(win._deception_acknowledged({"pid": 4321}, {"major_alert": True, "major_count": 1}))
+                win._write_deception_ack()
+                self.assertTrue(win._deception_acknowledged({"pid": 4321}, {"major_alert": True, "major_count": 1}))
+                # A new trap firing (major_count=2) or a new monitor PID immediately un-dismisses
+                self.assertFalse(win._deception_acknowledged({"pid": 4321}, {"major_alert": True, "major_count": 2}))
+                self.assertFalse(win._deception_acknowledged({"pid": 9999}, {"major_alert": True, "major_count": 1}))
 
     def test_setup_desktop_yes_and_desktop_shortcut_cli_flags(self):
         res = subprocess.run(

@@ -147,11 +147,15 @@ SCORE_LABELS = {
                    "No intrusion probability or false alarm rate is estimated."),
 }
 
-# Benign desktop indexers / thumbnailers / backup tools / HearthAV workers ignored on read-only hits
+# Benign desktop indexers / thumbnailers / login keyrings / backup tools / HearthAV tools ignored on read-only hits
 BENIGN_READER_NAMES = frozenset({
     "tracker-miner-f", "tracker-extract", "localsearch-3", "localsearch-ext",
     "baloo_file", "baloo_file_extr", "tumblerd", "hearth-scan-wor", "hearth-engine",
+    "hearth-ctl", "hearthd", "hearthav",
     "timeshift", "timeshift-gtk", "timeshift-launc",
+    "gnome-keyring-d", "gcr-ssh-agent", "ssh-agent", "gpg-agent",
+    "gvfsd", "gvfsd-metadata", "gvfsd-trash", "xdg-desktop-por",
+    "gnome-shell", "nautilus", "cosmic-files",
 })
 INTERACTIVE_GUI_NAMES = frozenset({
     "evince", "okular", "libreoffice", "soffice.bin", "nautilus", "dolphin",
@@ -1188,8 +1192,33 @@ _TRUSTED_EXE_PREFIXES = (
     "/sbin/",
     "/lib/",
 )
-_HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor"})
+_HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor", "hearth-ctl", "hearthd", "hearthav"})
 _HEARTH_EXE_DIR = Path(__file__).resolve().parent
+
+
+def _is_hearthav_process(proc_dir: Path) -> bool:
+    """Return True if proc_dir is a HearthAV component (desktop GUI/CLI/installer or unified core)."""
+    try:
+        exe = os.readlink(proc_dir / "exe")
+    except OSError:
+        return False
+    if exe in ("/usr/bin/hearth-ctl", "/usr/lib/hearthav-core/hearthd",
+               "/usr/lib/hearthav-core/hearth-scan-worker", "/usr/lib/hearthav-core/hearth-recovery"):
+        return True
+    try:
+        if Path(exe).resolve().parent == _HEARTH_EXE_DIR:
+            return True
+    except OSError:
+        pass
+    try:
+        cmdline = (proc_dir / "cmdline").read_bytes().split(b"\x00")
+        hearth_dir_bytes = os.fsencode(_HEARTH_EXE_DIR)
+        for arg in cmdline[1:4]:
+            if arg.startswith(hearth_dir_bytes + b"/") or arg.endswith((b"/hearthav", b"/setup_desktop.py", b"/install-hearthav.sh")):
+                return True
+    except OSError:
+        pass
+    return False
 
 
 def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = None) -> tuple[bool, str]:
@@ -1936,6 +1965,8 @@ class DeceptionManager:
             proc_dir = Path(entry.path)
             try:
                 if entry.stat().st_uid != uid:
+                    continue
+                if _is_hearthav_process(proc_dir):
                     continue
                 comm = (proc_dir / "comm").read_text(errors="ignore").strip()
             except OSError:
