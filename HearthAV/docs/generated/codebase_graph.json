@@ -3245,6 +3245,7 @@
       "public_functions": 6,
       "runtime_paths": [],
       "so_targets": [
+        "HearthAV/libhi_core.so",
         "HearthAV/libhs_confinement.so",
         "HearthAV/libhs_lex_core.so"
       ],
