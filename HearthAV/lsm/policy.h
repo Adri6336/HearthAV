@@ -121,12 +121,12 @@ static __always_inline int classify_access(const struct policy *rule, const char
     if (STARTS(rel, ".local/")) {
         if (writing) {
             if (TREE(rel, ".local/bin") || TREE(rel, ".local/share/systemd/user") ||
-                TREE(rel, ".local/share/dbus-1/services"))
+                TREE(rel, ".local/share/dbus-1/services") ||
+                TREE(rel, ".local/state/hearthav/quarantine"))
                 return STARTUP;
             if (EXACT(rel, ".local/share") || EXACT(rel, ".local/share/systemd") ||
                 EXACT(rel, ".local/share/dbus-1") || EXACT(rel, ".local/state") ||
-                EXACT(rel, ".local/state/hearthav") ||
-                EXACT(rel, ".local/state/hearthav/quarantine"))
+                EXACT(rel, ".local/state/hearthav"))
                 return STARTUP;
         }
         return OTHER;

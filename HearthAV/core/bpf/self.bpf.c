@@ -97,6 +97,11 @@ int BPF_PROG(guard_truncate, const struct path *p, int ret) {
     (void)ctx;
     return ret ? ret : disk_deny(p->dentry,TRUNCATE);
 }
+SEC("lsm/file_truncate")
+int BPF_PROG(guard_file_truncate, struct file *file, int ret) {
+    (void)ctx;
+    return ret ? ret : disk_deny(file->f_path.dentry,TRUNCATE);
+}
 SEC("lsm/path_rmdir")
 int BPF_PROG(guard_rmdir,const struct path *dir,struct dentry *d,int ret) {
     (void)ctx;(void)dir;

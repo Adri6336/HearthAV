@@ -191,6 +191,31 @@ static void aliases_and_depth(void) {
     folder.d_name.name = (unsigned char *)"ordinary";
     fs.root.dentry = &folder;
     assert(ancestry(&leaf, WRITE_OPEN) == UNRESOLVED);
+    // Separate mounts (e.g. /usr, /home) must resolve across mount boundaries on Linux <= 6.17.
+    struct mount root_m = {.mnt = {.mnt_root = &root}, .mnt_mountpoint = &root};
+    root_m.mnt_parent = &root_m;
+    fs.root.dentry = &root;
+    fs.root.mnt = &root_m.mnt;
+    struct dentry usr_mp = {.d_parent = &root, .d_name.name = (unsigned char *)"usr"};
+    struct dentry usr_root = {.d_name.name = (unsigned char *)"/"};
+    usr_root.d_parent = &usr_root;
+    struct mount usr_m = {.mnt = {.mnt_root = &usr_root}, .mnt_mountpoint = &usr_mp, .mnt_parent = &root_m};
+    struct dentry lib_dir = {.d_parent = &usr_root, .d_name.name = (unsigned char *)"lib"};
+    struct dentry lib_so = {.d_parent = &lib_dir, .d_name.name = (unsigned char *)"libfoo.so"};
+    struct file cross_file = {.f_path = {.mnt = &usr_m.mnt, .dentry = &lib_so}};
+    struct vm_area_struct cross_vma = {.vm_file = &cross_file};
+    path_kfunc = 0;
+    rule.grants[0].ino++;
+    assert(!hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0));
+    lib_dir.d_name.name = (unsigned char *)"Downloads";
+    assert(hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0) == -EACCES);
+    // Detached mount (mnt_parent == self != root_mnt) must fail closed.
+    lib_dir.d_name.name = (unsigned char *)"lib";
+    usr_m.mnt_parent = &usr_m;
+    assert(hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0) == -EACCES);
+    path_kfunc = 1;
+    rule.grants[0].ino--;
+    fs.root.mnt = NULL;
     folder.d_parent = &leaf;
     assert(ancestry(&leaf, LINK) == UNRESOLVED);
     assert(hearth_link(NULL, &leaf, &outside, &dest, 0) == -EACCES);
@@ -296,8 +321,10 @@ static void scoped_paths(void) {
     const char sibling[256] = "/data/test/.local/state/hearthav/quarantine-old/x";
     const char secret[256] = "/data/test/.ssh/private";
     assert(classify(&managed, held, 1, 0) == DOWNLOADS);
-    assert(classify(&managed, held, 0, 1) == OTHER);
+    assert(classify(&managed, held, 0, 1) == STARTUP);
     assert(classify(&rule, held, 1, 0) == OTHER);
+    assert(classify(&rule, held, 0, 1) == STARTUP);
+    assert(classify(&rule, sibling, 0, 1) == OTHER);
     assert(classify(&legacy, held, 1, 0) == OTHER);
     assert(classify_access(&managed, held, 0, 1, 1) == DOWNLOADS);
     assert(classify_access(&managed, download, 0, 0, 1) == DOWNLOADS);
@@ -394,6 +421,16 @@ static void mutations(void) {
     assert(hearth_rename(NULL, &outside, &folder, &outside, &name, 0, 0) == -EACCES);
     struct path config = {.dentry="/data/test/.config"};
     assert(!hearth_unlink(NULL, &config, &name, 0));
+    // Quarantine subtree must be protected against child unlink, truncate, write, and RENAME_EXCHANGE.
+    struct path qdir = {.dentry="/data/test/.local/state/hearthav/quarantine/abc123"};
+    struct path qpay = {.dentry="/data/test/.local/state/hearthav/quarantine/abc123/payload"};
+    struct dentry pay = {.d_name.name=(unsigned char *)"payload"};
+    struct file qfile = {.f_path=qpay};
+    assert(hearth_unlink(NULL, &qdir, &pay, 0) == -EACCES);
+    assert(hearth_truncate(NULL, &qpay, 0) == -EACCES);
+    assert(hearth_file_truncate(NULL, &qfile, 0) == -EACCES);
+    assert(hearth_rename(NULL, &outside, &name, &qdir, &pay, 2 /* RENAME_EXCHANGE */, 0) == -EACCES);
+    assert(hearth_rename(NULL, &qdir, &pay, &outside, &name, 2 /* RENAME_EXCHANGE */, 0) == -EACCES);
 }
 
 static void hooks(void) {
