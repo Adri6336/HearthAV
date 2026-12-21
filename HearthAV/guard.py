@@ -158,10 +158,10 @@ BOOT_CONFIG = ("etc/initramfs-tools", "etc/kernel", "etc/kernelstub", "etc/defau
 WATCH = ORIGINAL_WATCH + BOOT_CONFIG + ("etc/modules-load.d", "etc/modprobe.d", "etc/udev/rules.d", "etc/ld.so.conf.d",
          "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/apt/apt.conf.d",
          "etc/cron.hourly", "etc/cron.daily", "etc/cron.weekly", "etc/cron.monthly",
-         "etc/NetworkManager/dispatcher.d", "etc/dbus-1/system.d", "etc/clamav")
+         "etc/NetworkManager/dispatcher.d", "etc/dbus-1/system.d", "etc/clamav", "etc/freshclam.conf")
 SENSITIVE = BOOT_CONFIG + ("etc/ld.so.preload", "etc/pam.d", "etc/sudoers", "etc/sudoers.d",
              "etc/systemd/system-generators", "etc/systemd/user-generators", "etc/modprobe.d",
-             "etc/modules-load.d", "etc/udev/rules.d", "etc/clamav/freshclam.conf",
+             "etc/modules-load.d", "etc/udev/rules.d", "etc/clamav/freshclam.conf", "etc/freshclam.conf",
              "etc/NetworkManager/dispatcher.d")
 INSTANCE = re.compile(r"hearthav-monitor@[a-z_][a-z0-9_-]{0,30}\.service")
 MAX_ACCOUNTS = 64
@@ -1384,13 +1384,53 @@ def firmware_view(root):
 
 # Only fixed system locations. Never run commands found in these locations.
 MULTIARCH = getattr(sys.implementation, "_multiarch", "x86_64-linux-gnu")
-CORE = ("usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
-        "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3",
-        "usr/bin/systemctl", "usr/sbin/sshd", "usr/lib/systemd/systemd",
-        f"usr/lib/{MULTIARCH}/ld-linux-x86-64.so.2", f"usr/lib/{MULTIARCH}/libc.so.6",
-        f"usr/lib/{MULTIARCH}/ld-linux-aarch64.so.1", f"usr/lib/{MULTIARCH}/ld-linux-riscv64-lp64d.so.1",
-        f"usr/lib/{MULTIARCH}/security/pam_unix.so", "usr/lib/sudo/sudoers.so",
-        "usr/lib/systemd/boot/efi/systemd-bootx64.efi")
+_LIB_DIRS = tuple(dict.fromkeys((f"usr/lib/{MULTIARCH}", "usr/lib64", "usr/lib", "lib64", "lib")))
+_CORE_LIBS = (
+    "ld-linux-x86-64.so.2",
+    "ld-linux-aarch64.so.1",
+    "ld-linux-riscv64-lp64d.so.1",
+    "ld64.so.2",
+    "libc.so.6",
+    "security/pam_unix.so",
+)
+_MUSL_LOADERS = (
+    "lib/ld-musl-x86_64.so.1",
+    "lib/ld-musl-aarch64.so.1",
+    "lib/ld-musl-riscv64.so.1",
+    "lib/ld-musl-powerpc64le.so.1",
+    "usr/lib/ld-musl-x86_64.so.1",
+    "usr/lib/ld-musl-aarch64.so.1",
+    "usr/lib/ld-musl-riscv64.so.1",
+    "usr/lib/ld-musl-powerpc64le.so.1",
+)
+CORE = (
+    "usr/bin/sudo", "usr/bin/su", "usr/bin/pkexec", "usr/bin/login", "usr/bin/passwd",
+    "usr/bin/ssh", "usr/bin/ps", "usr/bin/ls", "usr/bin/bash", "usr/bin/python3",
+    "usr/bin/systemctl", "usr/sbin/sshd", "usr/lib/systemd/systemd",
+    *(f"{folder}/{lib}" for folder in _LIB_DIRS for lib in _CORE_LIBS),
+    *_MUSL_LOADERS,
+    "usr/lib/sudo/sudoers.so", "usr/lib64/sudo/sudoers.so", "usr/libexec/sudo/sudoers.so",
+    "usr/lib/polkit-1/polkitd", "usr/libexec/polkit-1/polkitd",
+    "usr/lib/systemd/boot/efi/systemd-bootx64.efi",
+    "etc/freshclam.conf", "etc/clamav/freshclam.conf",
+)
+_MERGED_LIB_TARGETS = {
+    "lib": ("usr/lib", "/usr/lib"),
+    "lib64": ("usr/lib64", "/usr/lib64", "usr/lib", "/usr/lib"),
+}
+
+
+def _is_merged_usr_lib(root, name, owner):
+    head = name.partition("/")[0]
+    allowed = _MERGED_LIB_TARGETS.get(head)
+    if not allowed:
+        return False
+    try:
+        link = root / head
+        info = link.lstat()
+        return stat.S_ISLNK(info.st_mode) and info.st_uid == owner and os.readlink(link) in allowed
+    except OSError:
+        return False
 
 
 def system_files(root, cache, owner=0):
@@ -1418,6 +1458,8 @@ def system_files(root, cache, owner=0):
         gaps.append("boot_inventory")
     budget = 1024**3
     for name in sorted(names):
+        if _is_merged_usr_lib(root, name, owner):
+            continue
         path = root/name
         try:
             trusted_parent(root, name, owner)

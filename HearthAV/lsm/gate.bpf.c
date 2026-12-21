@@ -3,6 +3,7 @@
 #include <linux/errno.h>
 #ifndef HEARTH_GATE_TEST
 #include <bpf/bpf_helpers.h>
+#include <bpf/bpf_core_read.h>
 #include <bpf/bpf_tracing.h>
 #endif
 #include "policy.h"
@@ -13,6 +14,12 @@
 #endif
 struct qstr { const unsigned char *name; };
 struct dentry { struct qstr d_name; struct dentry *d_parent; };
+struct vfsmount { struct dentry *mnt_root; };
+struct mount {
+    struct vfsmount mnt;
+    struct dentry *mnt_mountpoint;
+    struct mount *mnt_parent;
+};
 struct path { void *mnt; void *dentry; };
 struct super_block { unsigned int s_dev; };
 typedef struct { unsigned int val; } kuid_t;
@@ -148,10 +155,134 @@ static __noinline int ancestry(struct dentry *d, int op) {
     return UNRESOLVED;
 }
 
+struct cross_mount_ctx {
+    struct dentry *d;
+    struct vfsmount *cur_mnt;
+    struct dentry *root_dentry;
+    struct vfsmount *root_mnt;
+    int op;
+    int result;
+};
+
+static long cross_mount_step(__u32 idx, void *data) {
+    (void)idx;
+    struct cross_mount_ctx *st = data;
+    struct dentry *d = st->d;
+    struct vfsmount *cur_mnt = st->cur_mnt;
+    struct component name = {};
+#ifdef HEARTH_GATE_TEST
+    const unsigned char *dname = d->d_name.name;
+#else
+    const unsigned char *dname = BPF_CORE_READ(d, d_name.name);
+#endif
+    if (!dname || bpf_probe_read_kernel_str(&name, sizeof(name), dname) < 1) {
+        st->result = UNRESOLVED;
+        return 1;
+    }
+    const __u32 *zone = bpf_map_lookup_elem(&names, &name);
+    if (zone) {
+        if (st->op == LINK) {
+            st->result = *zone;
+            return 1;
+        }
+        if (st->op == EXECUTE && *zone == DOWNLOADS) {
+            st->result = DOWNLOADS;
+            return 1;
+        }
+        if (st->op != EXECUTE && *zone != DOWNLOADS &&
+            (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
+            st->result = *zone;
+            return 1;
+        }
+    }
+    if (d == st->root_dentry && cur_mnt == st->root_mnt) {
+        st->result = OTHER;
+        return 1;
+    }
+#ifdef HEARTH_GATE_TEST
+    struct dentry *parent = d->d_parent;
+    struct dentry *mnt_root = cur_mnt->mnt_root;
+#else
+    struct dentry *parent = BPF_CORE_READ(d, d_parent);
+    struct dentry *mnt_root = BPF_CORE_READ(cur_mnt, mnt_root);
+#endif
+    if (!parent) {
+        st->result = UNRESOLVED;
+        return 1;
+    }
+    if (d == mnt_root || parent == d) {
+        if (cur_mnt == st->root_mnt) {
+            st->result = (d == st->root_dentry) ? OTHER : UNRESOLVED;
+            return 1;
+        }
+#ifdef HEARTH_GATE_TEST
+        struct mount *m = (struct mount *)((char *)cur_mnt - __builtin_offsetof(struct mount, mnt));
+        struct mount *outer = m->mnt_parent;
+        if (!outer || outer == m) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        struct dentry *mp = m->mnt_mountpoint;
+        if (!mp) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        st->d = mp;
+        st->cur_mnt = &outer->mnt;
+#else
+        struct mount *m = (void *)cur_mnt - bpf_core_field_offset(struct mount, mnt);
+        struct mount *outer = BPF_CORE_READ(m, mnt_parent);
+        if (!outer || outer == m) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        struct dentry *mp = BPF_CORE_READ(m, mnt_mountpoint);
+        if (!mp) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        st->d = mp;
+        st->cur_mnt = (struct vfsmount *)((void *)outer + bpf_core_field_offset(struct mount, mnt));
+#endif
+        return 0;
+    }
+    st->d = parent;
+    return 0;
+}
+
+static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cur_mnt, int op) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs) return UNRESOLVED;
+    struct dentry *root_dentry = task->fs->root.dentry;
+    struct vfsmount *root_mnt = task->fs->root.mnt;
+    if (!d || !cur_mnt || !root_dentry || !root_mnt) return UNRESOLVED;
+    struct cross_mount_ctx st = {
+        .d = d,
+        .cur_mnt = cur_mnt,
+        .root_dentry = root_dentry,
+        .root_mnt = root_mnt,
+        .op = op,
+        .result = UNRESOLVED,
+    };
+#ifdef HEARTH_GATE_TEST
+    for (__u32 i = 0; i < 128; i++) {
+        if (cross_mount_step(i, &st)) break;
+    }
+#else
+    bpf_loop(128, cross_mount_step, &st, 0);
+#endif
+    return st.result;
+}
+
 static __always_inline int unresolved_path(const struct path *path, int op) {
     struct task_struct *task = bpf_get_current_task_btf();
-    if (!task->fs || task->fs->root.mnt != path->mnt) return deny(UNRESOLVED);
-    int scope = ancestry(path->dentry, op);
+    if (!task->fs) return deny(UNRESOLVED);
+    int scope;
+    if (task->fs->root.mnt == path->mnt) {
+        scope = ancestry(path->dentry, op);
+    } else {
+        scope = ancestry_cross_mount(path->dentry, path->mnt, op);
+    }
     return scope == OTHER ? 0 : deny(scope);
 }
 
@@ -311,6 +442,28 @@ int BPF_PROG(hearth_truncate, const struct path *path, int ret) {
     (void)ctx;
     if (ret) return ret;
     return mutation(path, NULL, 0);
+}
+
+static __noinline int file_truncate_blocked(struct file *file) {
+    __u32 key = 0;
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
+    if (!rule || !rule->core || rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
+    // Legacy bpf_d_path() is not allowlisted for lsm/file_truncate in Linux.
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs) return deny(UNRESOLVED) != 0;
+    int scope = (task->fs->root.mnt == file->f_path.mnt)
+        ? ancestry(file->f_path.dentry, WRITE_OPEN)
+        : ancestry_cross_mount(file->f_path.dentry, file->f_path.mnt, WRITE_OPEN);
+    if (scope == UNRESOLVED) return deny(UNRESOLVED) != 0;
+    if (scope != OTHER) return enforce_scope(rule, scope) != 0;
+    return 0;
+}
+
+SEC("?lsm/file_truncate")
+int BPF_PROG(hearth_file_truncate, struct file *file, int ret) {
+    (void)ctx;
+    if (ret) return ret;
+    return file_truncate_blocked(file) ? -EACCES : 0;
 }
 
 SEC("lsm/path_unlink")

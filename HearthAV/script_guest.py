@@ -22,6 +22,28 @@ READ_FILE, READ_DIR = 1 << 2, 1 << 3
 CLOSE_RANGE, CREATE, ADD, RESTRICT = 436, 444, 445, 446
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.syscall.restype = ctypes.c_long
+LIBC.prctl.argtypes = (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong)
+LIBC.prctl.restype = ctypes.c_int
+_REAL_SYSCALL = LIBC.syscall
+_SYSCALL_ADDR = ctypes.cast(_REAL_SYSCALL, ctypes.c_void_p).value
+_SYSCALL_CLOSE_RANGE = ctypes.CFUNCTYPE(
+    ctypes.c_long, ctypes.c_long, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, use_errno=True
+)(_SYSCALL_ADDR)
+_SYSCALL_CREATE = ctypes.CFUNCTYPE(
+    ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, use_errno=True
+)(_SYSCALL_ADDR)
+_SYSCALL_ADD = ctypes.CFUNCTYPE(
+    ctypes.c_long, ctypes.c_long, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, use_errno=True
+)(_SYSCALL_ADDR)
+_SYSCALL_RESTRICT = ctypes.CFUNCTYPE(
+    ctypes.c_long, ctypes.c_long, ctypes.c_int, ctypes.c_uint32, use_errno=True
+)(_SYSCALL_ADDR)
+
+
+def _call_syscall(typed_fn, *args):
+    if LIBC.syscall is not _REAL_SYSCALL:
+        return LIBC.syscall(*args)
+    return typed_fn(*args)
 
 
 def require(ok):
@@ -53,27 +75,27 @@ def streams():
     info = os.fstat(null)
     require(stat.S_ISCHR(info.st_mode) and info.st_rdev == os.makedev(1, 3))
     os.dup2(null, 0)
-    checked(LIBC.syscall(CLOSE_RANGE, 3, ctypes.c_uint(0xffffffff), 0))
+    checked(_call_syscall(_SYSCALL_CLOSE_RANGE, CLOSE_RANGE, 3, 0xffffffff, 0))
 
 
 def restrict(script):
     """Only system Python modules and an optional single pinned file may be read."""
-    abi = checked(LIBC.syscall(CREATE, None, 0, 1))
+    abi = checked(_call_syscall(_SYSCALL_CREATE, CREATE, None, 0, 1))
     require(abi >= 3)
     # Linux UAPI through TRUNCATE, IOCTL_DEV and RESOLVE_UNIX as supported.
     fs = (1 << (15 + (abi >= 5) + (abi >= 9))) - 1
     net = 15 if abi >= 10 else 3 if abi >= 4 else 0
     rules = struct.pack("=QQQ", fs, net, 3 if abi >= 6 else 0)
     checked(LIBC.prctl(38, 1, 0, 0, 0))  # PR_SET_NO_NEW_PRIVS
-    group = checked(LIBC.syscall(CREATE, rules, len(rules), 0))
+    group = checked(_call_syscall(_SYSCALL_CREATE, CREATE, rules, len(rules), 0))
     try:
         runtime = os.open(STDLIB, PIN | os.O_DIRECTORY)
         try:
             beneath = struct.pack("=Qi", READ_FILE | READ_DIR, runtime)
-            checked(LIBC.syscall(ADD, group, 1, beneath, 0))
+            checked(_call_syscall(_SYSCALL_ADD, ADD, group, 1, beneath, 0))
             if script is not None:
-                checked(LIBC.syscall(ADD, group, 1, struct.pack("=Qi", READ_FILE, script), 0))
-            checked(LIBC.syscall(RESTRICT, group, 0))
+                checked(_call_syscall(_SYSCALL_ADD, ADD, group, 1, struct.pack("=Qi", READ_FILE, script), 0))
+            checked(_call_syscall(_SYSCALL_RESTRICT, RESTRICT, group, 0))
         finally:
             os.close(runtime)
     finally:
@@ -156,7 +178,7 @@ def main():
         trusted(LIB)
         sys.path.insert(0, str(LIB))
         source, filename, args = prepare(sys.argv[1:])
-        checked(LIBC.syscall(CLOSE_RANGE, 3, ctypes.c_uint(0xffffffff), 0))
+        checked(_call_syscall(_SYSCALL_CLOSE_RANGE, CLOSE_RANGE, 3, 0xffffffff, 0))
     except (ValueError, OSError, KeyError, RuntimeError, ImportError):
         print("Python intake refused. Check the installed launcher, account, input and Landlock support.",
               file=sys.stderr)

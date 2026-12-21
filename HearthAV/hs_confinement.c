@@ -45,6 +45,24 @@
 #define SECCOMP_FILTER_FLAG_TSYNC (1UL << 0)
 #endif
 
+#if defined(__x86_64__) && !defined(__ILP32__)
+#define HS_SECCOMP_SUPPORTED 1
+#define HS_AUDIT_ARCH AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define HS_SECCOMP_SUPPORTED 1
+#define HS_AUDIT_ARCH AUDIT_ARCH_AARCH64
+#else
+#define HS_SECCOMP_SUPPORTED 0
+#endif
+
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define HS_ARG_LO(idx) ((uint32_t)offsetof(struct seccomp_data, args[(idx)]) + 4U)
+#define HS_ARG_HI(idx) ((uint32_t)offsetof(struct seccomp_data, args[(idx)]))
+#else
+#define HS_ARG_LO(idx) ((uint32_t)offsetof(struct seccomp_data, args[(idx)]))
+#define HS_ARG_HI(idx) ((uint32_t)offsetof(struct seccomp_data, args[(idx)]) + 4U)
+#endif
+
 /* ============================================================================
  * Secure Buffer Scrubbing (explicit_bzero + compiler barrier)
  * ============================================================================ */
@@ -340,8 +358,10 @@ int hs_apply_landlock_phase2(
 }
 
 /* ============================================================================
- * Strict x86-64 Seccomp-BPF Filter Builder & Installer (RS-13)
+ * Strict Multi-Arch Default-Deny Seccomp-BPF Allowlist Builder & Installer (RS-13)
  * ============================================================================ */
+
+#if HS_SECCOMP_SUPPORTED
 
 static int emit_insn(
     struct sock_filter *prog,
@@ -358,18 +378,18 @@ static int emit_insn(
 }
 
 size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
-    if (out_prog == NULL || max_insns < 16) {
+    if (out_prog == NULL || max_insns < 32) {
         return 0;
     }
 
     const uint32_t ret_eperm = (uint32_t)(SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA));
     size_t n = 0;
 
-    /* 1. Audit architecture == AUDIT_ARCH_X86_64 (kill immediately on wrong arch) */
+    /* 1. Audit architecture == HS_AUDIT_ARCH (kill immediately on wrong arch) */
     if (emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, arch))) < 0 ||
         emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0)) < 0 ||
+            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_AUDIT_ARCH, 1, 0)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS)) < 0) {
         return 0;
@@ -381,6 +401,7 @@ size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
         return 0;
     }
 
+#if defined(__x86_64__)
     /* 3. Reject x32 ABI (nr >= 0x40000000) with EPERM (RS-13) */
     if (emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, HS_X32_SYSCALL_BIT, 0, 1)) < 0 ||
@@ -388,45 +409,26 @@ size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
             (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0) {
         return 0;
     }
+#endif
 
-    /* 4. ioctl (16): block TIOCSTI, TIOCLINUX, TIOCSCTTY, TIOCSETD on low 32-bit cmd */
-    if (emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_NR_ioctl, 0, 7)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[1]))) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_TIOCSTI, 3, 0)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_TIOCLINUX, 2, 0)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_TIOCSCTTY, 1, 0)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_TIOCSETD, 0, 1)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)) < 0) {
-        return 0;
-    }
-
-    /* 4b. prctl (157): allow ONLY PR_SET_DUMPABLE (4) with arg2 == 0 (full 64-bit check);
+    /* 4. prctl: allow ONLY PR_SET_DUMPABLE (4) with arg1 == 0 (full 64-bit check);
      * deny PR_SET_DUMPABLE=1, PR_SET_PDEATHSIG=0, PR_SET_PTRACER, PR_SET_MM, etc. */
     if (emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_NR_prctl, 0, 10)) < 0 ||
+            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)SYS_prctl, 0, 10)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[0]))) < 0 ||
+            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, HS_ARG_LO(0))) < 0 ||
         emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)PR_SET_DUMPABLE, 0, 6)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[0]) + 4U)) < 0 ||
+            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, HS_ARG_HI(0))) < 0 ||
         emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0U, 0, 4)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[1]))) < 0 ||
+            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, HS_ARG_LO(1))) < 0 ||
         emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0U, 0, 2)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[1]) + 4U)) < 0 ||
+            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, HS_ARG_HI(1))) < 0 ||
         emit_insn(out_prog, &n, max_insns,
             (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0U, 1, 0)) < 0 ||
         emit_insn(out_prog, &n, max_insns,
@@ -436,13 +438,13 @@ size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
         return 0;
     }
 
-    /* 5. W^X guard via BPF_JSET against PROT_EXEC (0x4) on mmap (9) and mprotect (10) (RS-13) */
-    const uint32_t wx_syscalls[2] = { HS_NR_mmap, HS_NR_mprotect };
+    /* 5. W^X guard via BPF_JSET against PROT_EXEC (0x4) on mmap and mprotect (RS-13) */
+    const uint32_t wx_syscalls[2] = { (uint32_t)SYS_mmap, (uint32_t)SYS_mprotect };
     for (size_t i = 0; i < 2; i++) {
         if (emit_insn(out_prog, &n, max_insns,
                 (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, wx_syscalls[i], 0, 4)) < 0 ||
             emit_insn(out_prog, &n, max_insns,
-                (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[2]))) < 0 ||
+                (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, HS_ARG_LO(2))) < 0 ||
             emit_insn(out_prog, &n, max_insns,
                 (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, (uint32_t)PROT_EXEC, 0, 1)) < 0 ||
             emit_insn(out_prog, &n, max_insns,
@@ -453,156 +455,78 @@ size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
         }
     }
 
-    /* 6. pkey_mprotect (329): verify PROT_EXEC bit via BPF_JSET and deny unconditionally (RS-13) */
-    if (emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, HS_NR_pkey_mprotect, 0, 4)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, args[2]))) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, (uint32_t)PROT_EXEC, 0, 1)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0 ||
-        emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0) {
-        return 0;
-    }
-
-    /* 7. Explicitly denied syscalls -> deterministic EPERM */
-    static const uint32_t denied_syscalls[] = {
-        /* Process execution & spawning */
-        HS_NR_execve,
-        HS_NR_execveat,
-        HS_NR_fork,
-        HS_NR_vfork,
-        HS_NR_clone,
-        HS_NR_clone3,
-        /* Network & IPC sockets */
-        HS_NR_socket,
-        HS_NR_connect,
-        HS_NR_bind,
-        HS_NR_listen,
-        HS_NR_accept,
-        HS_NR_accept4,
-        HS_NR_sendto,
-        HS_NR_sendmsg,
-        HS_NR_sendmmsg,
-        HS_NR_socketpair,
-        /* Cross-process inspection, signals & FD theft */
-        HS_NR_ptrace,
-        HS_NR_process_vm_readv,
-        HS_NR_process_vm_writev,
-        HS_NR_process_madvise,
-        HS_NR_process_mrelease,
-        HS_NR_pidfd_open,
-        HS_NR_pidfd_getfd,
-        HS_NR_pidfd_send_signal,
-        HS_NR_kill,
-        HS_NR_rt_sigqueueinfo,
-        HS_NR_rt_tgsigqueueinfo,
-        HS_NR_kcmp,
-        /* SysV IPC, POSIX MQ & Linux kernel keyrings (bypass Landlock FS!) */
-        HS_NR_shmget,
-        HS_NR_shmat,
-        HS_NR_shmctl,
-        HS_NR_shmdt,
-        HS_NR_semget,
-        HS_NR_semop,
-        HS_NR_semctl,
-        HS_NR_semtimedop,
-        HS_NR_msgget,
-        HS_NR_msgsnd,
-        HS_NR_msgrcv,
-        HS_NR_msgctl,
-        HS_NR_mq_open,
-        HS_NR_mq_unlink,
-        HS_NR_mq_timedsend,
-        HS_NR_mq_timedreceive,
-        HS_NR_mq_notify,
-        HS_NR_mq_getsetattr,
-        HS_NR_add_key,
-        HS_NR_request_key,
-        HS_NR_keyctl,
-        /* Execution domain, kernel attack surface, io_uring, memfd, fs-watch */
-        HS_NR_personality,
-        HS_NR_bpf,
-        HS_NR_io_uring_setup,
-        HS_NR_io_uring_enter,
-        HS_NR_io_uring_register,
-        HS_NR_memfd_create,
-        HS_NR_memfd_secret,
-        HS_NR_userfaultfd,
-        HS_NR_perf_event_open,
-        HS_NR_inotify_init,
-        HS_NR_inotify_add_watch,
-        HS_NR_inotify_init1,
-        HS_NR_fanotify_init,
-        HS_NR_fanotify_mark,
-        HS_NR_kexec_load,
-        HS_NR_kexec_file_load,
-        HS_NR_init_module,
-        HS_NR_finit_module,
-        HS_NR_delete_module,
-        HS_NR_reboot,
-        HS_NR_swapon,
-        HS_NR_swapoff,
-        HS_NR_modify_ldt,
-        HS_NR_iopl,
-        HS_NR_ioperm,
-        /* Mount / namespace / container / handle escape */
-        HS_NR_mount,
-        HS_NR_umount2,
-        HS_NR_pivot_root,
-        HS_NR_unshare,
-        HS_NR_setns,
-        HS_NR_chroot,
-        HS_NR_open_tree,
-        HS_NR_move_mount,
-        HS_NR_fsopen,
-        HS_NR_fsmount,
-        HS_NR_name_to_handle_at,
-        HS_NR_open_by_handle_at,
-        /* Filesystem open & mutation syscalls */
-        HS_NR_open,
-        HS_NR_openat,
-        HS_NR_openat2,
-        HS_NR_creat,
-        HS_NR_unlink,
-        HS_NR_unlinkat,
-        HS_NR_rename,
-        HS_NR_renameat,
-        HS_NR_renameat2,
-        HS_NR_mkdir,
-        HS_NR_mkdirat,
-        HS_NR_rmdir,
-        HS_NR_symlink,
-        HS_NR_symlinkat,
-        HS_NR_link,
-        HS_NR_linkat,
-        HS_NR_chmod,
-        HS_NR_fchmodat,
-        HS_NR_fchmodat2,
-        HS_NR_chown,
-        HS_NR_lchown,
-        HS_NR_fchownat,
-        HS_NR_mknod,
-        HS_NR_mknodat,
-        HS_NR_truncate,
-        HS_NR_ftruncate
+    /* 6. Strict Phase-2 allowlist: pure compute, existing-FD pipe I/O, memory, time, exit */
+    static const uint32_t allowed_syscalls[] = {
+        /* Existing-FD IPC pipe I/O & status */
+        (uint32_t)SYS_read,
+        (uint32_t)SYS_write,
+        (uint32_t)SYS_readv,
+        (uint32_t)SYS_writev,
+        (uint32_t)SYS_pread64,
+        (uint32_t)SYS_pwrite64,
+        (uint32_t)SYS_lseek,
+        (uint32_t)SYS_close,
+        (uint32_t)SYS_fstat,
+        /* Heap & virtual memory (non-executable mmap/mprotect handled above) */
+        (uint32_t)SYS_brk,
+        (uint32_t)SYS_munmap,
+        (uint32_t)SYS_mremap,
+        (uint32_t)SYS_madvise,
+        /* Clocks, timers & entropy */
+        (uint32_t)SYS_clock_gettime,
+        (uint32_t)SYS_clock_getres,
+        (uint32_t)SYS_gettimeofday,
+        (uint32_t)SYS_nanosleep,
+        (uint32_t)SYS_clock_nanosleep,
+        (uint32_t)SYS_times,
+        (uint32_t)SYS_getrandom,
+        /* Synchronization & signal delivery for Python/libc runtime */
+        (uint32_t)SYS_futex,
+        (uint32_t)SYS_sched_yield,
+        (uint32_t)SYS_rt_sigaction,
+        (uint32_t)SYS_rt_sigprocmask,
+        (uint32_t)SYS_rt_sigreturn,
+        (uint32_t)SYS_sigaltstack,
+        (uint32_t)SYS_restart_syscall,
+        /* Read-only process identity & resource accounting */
+        (uint32_t)SYS_getpid,
+        (uint32_t)SYS_gettid,
+        (uint32_t)SYS_getuid,
+        (uint32_t)SYS_geteuid,
+        (uint32_t)SYS_getgid,
+        (uint32_t)SYS_getegid,
+        (uint32_t)SYS_getrusage,
+        /* Pipe readiness polling (already-open FDs only) */
+#ifdef SYS_poll
+        (uint32_t)SYS_poll,
+#endif
+#ifdef SYS_ppoll
+        (uint32_t)SYS_ppoll,
+#endif
+#ifdef SYS_select
+        (uint32_t)SYS_select,
+#endif
+#ifdef SYS_pselect6
+        (uint32_t)SYS_pselect6,
+#endif
+        /* Clean termination */
+        (uint32_t)SYS_exit,
+        (uint32_t)SYS_exit_group
     };
 
-    const size_t n_denied = sizeof(denied_syscalls) / sizeof(denied_syscalls[0]);
-    for (size_t i = 0; i < n_denied; i++) {
+    const size_t n_allowed = sizeof(allowed_syscalls) / sizeof(allowed_syscalls[0]);
+    for (size_t i = 0; i < n_allowed; i++) {
         if (emit_insn(out_prog, &n, max_insns,
-                (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, denied_syscalls[i], 0, 1)) < 0 ||
+                (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, allowed_syscalls[i], 0, 1)) < 0 ||
             emit_insn(out_prog, &n, max_insns,
-                (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0) {
+                (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)) < 0) {
             return 0;
         }
     }
 
-    /* 8. Allow remaining compute / pipe I/O / memory / signal-self syscalls */
+    /* 7. Default-deny everything else with deterministic EPERM */
     if (emit_insn(out_prog, &n, max_insns,
-            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)) < 0) {
+            (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, ret_eperm)) < 0) {
         return 0;
     }
 
@@ -647,6 +571,23 @@ int hs_apply_seccomp_phase2(uint32_t *out_insn_count) {
     }
     return 0;
 }
+
+#else /* !HS_SECCOMP_SUPPORTED */
+
+size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
+    (void)out_prog;
+    (void)max_insns;
+    return 0;
+}
+
+int hs_apply_seccomp_phase2(uint32_t *out_insn_count) {
+    if (out_insn_count != NULL) {
+        *out_insn_count = 0;
+    }
+    return -ENOTSUP;
+}
+
+#endif /* HS_SECCOMP_SUPPORTED */
 
 /* ============================================================================
  * Phase-2 Atomic Lockdown Entrypoint (called inside Python worker pre-IPC)

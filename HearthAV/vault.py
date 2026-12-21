@@ -57,15 +57,38 @@ def _verify_move(path, fd, before, mode, ident):
         os.close(node)
 
 
+_SYS_RENAMEAT2 = {
+    "x86_64": 316,
+    "aarch64": 276,
+    "riscv64": 276,
+    "ppc64le": 357,
+}
+
+
 def _renameat2():
     """A replacing rename is never a fallback for an unavailable no-overwrite move."""
-    try:
-        rename = ctypes.CDLL(None, use_errno=True).renameat2
-    except AttributeError:
-        raise OSError(errno.ENOSYS, "Quarantine and restore require renameat2 support.") from None
-    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    rename.restype = ctypes.c_int
-    return rename
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = getattr(libc, "renameat2", None)
+    if rename is not None:
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        return rename
+    nr = _SYS_RENAMEAT2.get(os.uname().machine)
+    syscall = getattr(libc, "syscall", None)
+    if nr is None or syscall is None:
+        raise OSError(errno.ENOSYS, "Quarantine and restore require renameat2 support.")
+    syscall.argtypes = [
+        ctypes.c_long,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    ]
+    syscall.restype = ctypes.c_long
+    return lambda olddirfd, oldpath, newdirfd, newpath, flags: int(
+        syscall(nr, olddirfd, oldpath, newdirfd, newpath, flags)
+    )
 
 
 @contextmanager

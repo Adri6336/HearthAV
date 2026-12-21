@@ -27,18 +27,85 @@ SUPPORTED_PYTHON = ((3, 10), (3, 11), (3, 12), (3, 13))
 SUPPORTED_TAGS = tuple(f"cpython-{maj}{minor}" for maj, minor in SUPPORTED_PYTHON)
 PY_MINOR = f"{sys.version_info.major}.{sys.version_info.minor}"
 LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info[:2] in SUPPORTED_PYTHON else "libpython3"
+
+
+def clamav_floor(version=None):
+    """Derive the minimum ClamAV major.minor version from the build environment."""
+    if version is None:
+        multiarch = getattr(sys.implementation, "_multiarch", "x86_64-linux-gnu")
+        pc_dirs = [Path(p) for p in os.environ.get("PKG_CONFIG_PATH", "").split(":") if p]
+        pc_dirs.extend((
+            Path(f"/usr/lib/{multiarch}/pkgconfig"),
+            Path("/usr/lib64/pkgconfig"),
+            Path("/usr/lib/pkgconfig"),
+            Path("/usr/share/pkgconfig"),
+        ))
+        for folder in pc_dirs:
+            try:
+                text = (folder / "libclamav.pc").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            match = re.search(r"^Version:\s*([0-9]+\.[0-9]+)", text, re.MULTILINE)
+            if match:
+                version = match.group(1)
+                break
+        if version is None:
+            try:
+                header = Path("/usr/include/clamav-version.h").read_text(encoding="utf-8", errors="replace")
+                match = re.search(r'"(?:clamav-)?([0-9]+\.[0-9]+)', header)
+                if match:
+                    version = match.group(1)
+            except OSError:
+                pass
+    if version:
+        match = re.match(r"([0-9]+)\.([0-9]+)", str(version))
+        if match:
+            major, minor = int(match.group(1)), int(match.group(2))
+            if (major, minor) == (1, 4):
+                return "1.4"
+            if (major, minor) >= (1, 5):
+                return f"{major}.{minor}"
+    return "1.4"
+
+
+def python_bounds(version_info=None):
+    maj, minor = (version_info or sys.version_info)[:2]
+    return f"{maj}.{minor}", f"{maj}.{minor + 1}"
+
+
+def package_alternates(name):
+    if name == "libelf1":
+        return ("libelf1t64", "libelf1")
+    if name.startswith("libpython3.") and not name.endswith("t64"):
+        return (f"{name}t64", name)
+    return (name,)
+
+
+def format_depends(dependencies, *, bytecode=False, version_info=None):
+    deps = dict(dependencies)
+    py_high = None
+    if bytecode:
+        # Optional launchers and checked bytecode target the build's CPython minor ABI.
+        py_low, py_high = python_bounds(version_info)
+        deps["python3"] = py_low
+    parts = []
+    for name, version in deps.items():
+        suffix = f" (>= {version})" if version else ""
+        parts.append(" | ".join(alt + suffix for alt in package_alternates(name)))
+    if py_high is not None:
+        parts.append(f"python3 (<< {py_high})")
+    return ", ".join(parts)
+
+
+CLAMAV_MIN = clamav_floor()
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
-                "libclamav12":"1.5", "clamav":"1.5", "clamav-freshclam":"1.5", "libnotify-bin":""}
+                "libclamav12":CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
 if guard.LSM:
     DEPENDENCIES.update({"libelf1":"", "zlib1g":"", LIBPYTHON:""})
 if guard.SESSION:
     DEPENDENCIES.update({"apparmor":"3.0", LIBPYTHON:""})
-DEPS = ", ".join(name+(f" (>= {version})" if version else "") for name, version in DEPENDENCIES.items())
-if guard.BYTECODE:
-    # The optional launchers and site hook currently use CPython 3.10.
-    # Keep this ABI constraint out of the standard desktop package.
-    DEPS += ", python3 (<< 3.11)"
+DEPS = format_depends(DEPENDENCIES, bytecode=bool(guard.BYTECODE))
 CONTROL = f"""Package: hearthav
 Version: {guard.RELEASE}
 Architecture: {ARCH}
@@ -78,7 +145,7 @@ def files():
     if guard.BYTECODE:
         tag = sys.implementation.cache_tag
         if tag not in SUPPORTED_TAGS or any(not name.endswith(f".{tag}.pyc") for name in guard.BYTECODE):
-            raise ValueError("The optional launchers and cache paths require CPython 3.10")
+            raise ValueError(f"The optional launchers and cache paths require CPython {PY_MINOR}")
     data = {}
     for path, src in guard.SOURCES.items():
         if path in guard.BYTECODE:

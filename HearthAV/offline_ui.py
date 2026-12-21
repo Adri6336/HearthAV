@@ -82,7 +82,8 @@ def platform_issue(home_only):
     if not Path("/sys/firmware/efi/efivars").is_dir():
         return "One-time startup requires UEFI and systemd-boot."
     if not Path("/usr/sbin/mkinitramfs").is_file() or not Path("/usr/bin/bootctl").is_file():
-        return "This version needs initramfs-tools and systemd-boot."
+        return ("This version currently requires initramfs-tools and systemd-boot "
+                "(dracut, mkinitcpio and GRUB2 are not supported yet).")
     if not AUTH.is_file():
         return "Administrator authorization is unavailable. Check the desktop PolicyKit installation."
     if not HELPER.is_file():
@@ -332,14 +333,14 @@ class Offline:
                 self.body.add(label("This scan covered one volume. Keep your system and backups up to date.", "muted"))
             known = []
             if doc.get("reference"):
-                known.append(f"{doc['reference']:,} in the Pop!_OS 22.04 NVIDIA image")
+                known.append(f"{doc['reference']:,} in the distribution reference image")
             if doc.get("sources"):
                 known.append(f"{doc['sources']:,} in HearthAV build files")
             if known:
                 self.body.add(label("Other indicators match " + " and ".join(known) +
                                     ". File paths, content and permissions also matched.", "muted"))
             for name, group in (("Matches", "matches"), ("Review", "reviews"), ("Coverage gaps", "gaps"),
-                                ("Pop!_OS indicators", "reference"), ("HearthAV build files", "sources")):
+                                ("Distribution indicators", "reference"), ("HearthAV build files", "sources")):
                 items = doc.get("first_" + group)
                 if not items:
                     continue

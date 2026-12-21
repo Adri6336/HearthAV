@@ -1679,3 +1679,41 @@ fn netfilter_watcher_handles_enobufs_without_crashing() -> TestResult {
     assert!(changes.on_receive_error(&ebadf).is_err());
     Ok(())
 }
+
+#[test]
+fn c2_sets_precede_cidrless_outbound_allow() -> TestResult {
+    let policy = Policy::parse(
+        r#"profile = "strict"
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.7""#,
+    )?;
+    let rules = preview(&policy);
+    let (_, output) = rules
+        .split_once("chain host_output")
+        .ok_or("missing host_output")?;
+    let scoped = output
+        .find("ip daddr 203.0.113.7/32 tcp dport 443 counter accept")
+        .ok_or("missing scoped allow")?;
+    let c2_v4 = output
+        .find("ip daddr @c2_4 counter drop")
+        .ok_or("missing c2_4 drop")?;
+    let c2_v6 = output
+        .find("ip6 daddr @c2_6 counter drop")
+        .ok_or("missing c2_6 drop")?;
+    let cidrless = output
+        .find("\n    tcp dport 443 counter accept")
+        .ok_or("missing cidrless allow")?;
+    assert!(scoped < c2_v4, "scoped outbound allow must precede @c2_4");
+    assert!(c2_v4 < cidrless && c2_v6 < cidrless, "@c2 sets must precede CIDR-less outbound allow");
+    Ok(())
+}

@@ -161,6 +161,12 @@ typedef struct hs_bench_result {
     uint64_t mean_ns;
 } hs_bench_result_t;
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(hs_finding_t) == 24, "hs_finding_t ABI size mismatch");
+_Static_assert(sizeof(hs_scan_result_t) == 3480, "hs_scan_result_t ABI size mismatch");
+_Static_assert(sizeof(hs_bench_result_t) == 56, "hs_bench_result_t ABI size mismatch");
+#endif
+
 /*
  * Zero-malloc, strictly O(n) single-pass pre-scanner.
  * Returns 0 on success, -1 on NULL arguments.

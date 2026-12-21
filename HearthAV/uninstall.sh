@@ -1,4 +1,48 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
-exec /usr/bin/python3 -I -B -S "$(/usr/bin/dirname -- "$0")/installer.py" remove "$@"
+here=$(/usr/bin/dirname -- "$0")
+
+stat_uid() {
+    if [ -x /usr/bin/stat ]; then
+        /usr/bin/stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    elif [ -x /bin/stat ]; then
+        /bin/stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    else
+        stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    fi
+}
+
+find_python() {
+    root_uid=$(stat_uid /usr/bin)
+    case "$root_uid" in
+        0|65534) ;;
+        *) root_uid=0 ;;
+    esac
+    for py in /usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
+        [ -x "$py" ] || continue
+        uid=$(stat_uid "$py")
+        [ "$uid" = "0" ] || [ "$uid" = "$root_uid" ] || continue
+        if "$py" -I -B -S -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+            printf '%s\n' "$py"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if ! PY=$(find_python); then
+    echo "HearthAV needs Python 3.10 or newer." >&2
+    exit 1
+fi
+
+# If a guided per-user desktop install is present (and no system package at /usr/lib/hearthav),
+# delegate cleanly to guided setup removal; otherwise remove the system Debian package.
+if [ -f "${HOME:-}/.local/share/hearthav-desktop/.desktop-install" ] && [ ! -e /usr/lib/hearthav ]; then
+    if [ -f "$here/../HearthAV-Setup.run" ] && "$PY" -I -B "$here/build-setup.py" --check-source "$here/../HearthAV-Setup.run" 2>/dev/null; then
+        exec /bin/sh "$here/../HearthAV-Setup.run" --remove "$@"
+    fi
+    exec "$PY" -I -B "$here/setup_desktop.py" --remove "$@"
+fi
+
+exec "$PY" -I -B -S "$here/installer.py" remove "$@"

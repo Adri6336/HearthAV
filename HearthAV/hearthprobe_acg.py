@@ -453,7 +453,7 @@ _GAWK_INET_RE = re.compile(r"/inet/(?:tcp|udp)/")
 # Require dynamic command execution (variable pipe `cmd | getline`, `system(...)`, or shell exec)
 # so benign gawk HTTP server demos (`coreserv.awk`, `panic.awk`) do not false-positive.
 _GAWK_CMD_EXEC_RE = re.compile(
-    r"(?:[A-Za-z_][A-Za-z0-9_]*\s{0,4}\|\s{0,4}getline\b|\bsystem\s{0,4}\(|/bin/(?:ba|da|z|k)?sh\b)"
+    r"(?:\b[A-Za-z_][A-Za-z0-9_]{0,63}\s{0,4}\|\s{0,4}getline\b|\bsystem\s{0,4}\(|/bin/(?:ba|da|z|k)?sh\b)"
 )
 
 # 10. SUPPLY_CHAIN_OR_AGENT

@@ -265,7 +265,7 @@ static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
     // Isolated NULs are separators. Skip mostly binary samples and never
     // combine indicators across separate members.
     size_t controls = 0;
-    static char sample[PREFIX+1];
+    _Thread_local static char sample[PREFIX+1];
     for (size_t i = 0; i < length; i++) {
         unsigned char c = data[i];
         if (c < ' ' && c != '\t' && c != '\r' && c != '\n') {

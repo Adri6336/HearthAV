@@ -3,8 +3,11 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "$(id -u)" -eq 0 ]; then echo 'Build as a regular account.' >&2; exit 2; fi
-# The confinement filter and syscall table are specific to x86-64.
-[ "$(uname -m)" = x86_64 ] || exit 0
+# The confinement filter supports x86_64 and aarch64.
+case "$(uname -m)" in
+  x86_64|aarch64) ;;
+  *) exit 0 ;;
+esac
 tmp=$(mktemp -d ./hearthshell-build.XXXXXXXX)
 trap 'rm -f -- "$tmp/libhs_lex_core.so" "$tmp/libhs_confinement.so" "$tmp/hs_sandbox_launcher"; rmdir "$tmp"' EXIT
 build() {

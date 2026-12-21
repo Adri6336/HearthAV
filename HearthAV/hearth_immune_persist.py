@@ -1,6 +1,7 @@
 """HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter."""
 from __future__ import annotations
 
+import base64
 import difflib
 import hashlib
 import hmac
@@ -63,7 +64,11 @@ if TYPE_CHECKING:
 
 _FS_IMMUTABLE_FL = 0x00000010
 _FS_APPEND_FL = 0x00000020
-_MAX_BASELINE_FILE_BYTES = 256 * 1024  # 256 KiB per config file (keeps manifest < 2 MiB)
+_MAX_BASELINE_FILE_BYTES = 256 * 1024  # 256 KiB per config file
+_MAX_MANIFEST_BYTES = 16 * 1024 * 1024  # 16 MiB cap for baseline manifest JSON
+MAX_WALK_DEPTH = 16
+MAX_ENUM_FILES = 4096
+_STAT_FASTPATH_MIN_AGE_NS = 50_000_000  # 50 ms guard against coarse kernel tick races
 
 # Vectors that represent shared user/system config files suitable for hunk-level 3-way merge
 _MERGEABLE_VECTORS: frozenset[PersistenceVector] = frozenset(
@@ -135,6 +140,8 @@ class PersistenceHealer:
         self._expected_raw_size: int | None = None
         self._baseline_files: dict[str, dict[str, Any]] = {}
         self._baseline_mounts: set[str] = set()
+        # (st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns, st_mode) clean-state cache
+        self._stat_cache: dict[str, tuple[int, int, int, int, int, int]] = {}
 
         # Pre-taint snapshots & benign edit attribution for 3-way surgical merge
         self._pre_taint_snapshots: dict[str, str] = {}
@@ -164,15 +171,32 @@ class PersistenceHealer:
         git_hook_dirs = [r / ".git" / "hooks" for r in self.repo_roots]
 
         return {
-            PersistenceVector.XDG_AUTOSTART: [h / ".config" / "autostart"],
-            PersistenceVector.SYSTEMD_USER: [h / ".config" / "systemd" / "user"],
+            PersistenceVector.XDG_AUTOSTART: [
+                h / ".config" / "autostart",
+                h / ".local" / "share" / "applications",
+                s / "etc" / "xdg" / "autostart",
+            ],
+            PersistenceVector.SYSTEMD_USER: [
+                h / ".config" / "systemd" / "user",
+                h / ".config" / "systemd" / "user-generators",
+                h / ".local" / "share" / "systemd" / "user",
+            ],
             PersistenceVector.DBUS_USER: [h / ".local" / "share" / "dbus-1" / "services"],
             PersistenceVector.SHELL_PROFILE: [
                 h / ".bashrc",
                 h / ".bash_profile",
+                h / ".bash_login",
                 h / ".profile",
                 h / ".zshrc",
+                h / ".zshenv",
+                h / ".zprofile",
+                h / ".zlogin",
+                h / ".xprofile",
+                h / ".xinitrc",
                 h / ".config" / "fish" / "config.fish",
+                h / ".config" / "fish" / "conf.d",
+                h / ".local" / "bin",
+                s / "etc" / "profile.d",
             ],
             PersistenceVector.SSH_AUTH_KEYS: [
                 h / ".ssh" / "authorized_keys",
@@ -182,6 +206,7 @@ class PersistenceHealer:
             PersistenceVector.PYTHON_PTH: py_sp_dirs,
             PersistenceVector.GIT_HOOKS_DEV: [
                 h / ".gitconfig",
+                h / ".config" / "git" / "config",
                 h / ".mcp.json",
                 h / ".config" / "Code" / "User" / "tasks.json",
                 *git_hook_dirs,
@@ -192,7 +217,11 @@ class PersistenceHealer:
                 h / ".config" / "chromium" / "NativeMessagingHosts",
             ],
             PersistenceVector.CRON_AT: [
+                s / "var" / "spool" / "cron",
                 s / "var" / "spool" / "cron" / "crontabs",
+                s / "var" / "spool" / "cron" / "atjobs",
+                s / "var" / "spool" / "at",
+                s / "var" / "spool" / "atjobs",
                 s / "etc" / "crontab",
                 s / "etc" / "cron.d",
                 s / "etc" / "cron.hourly",
@@ -205,7 +234,9 @@ class PersistenceHealer:
                 s / "etc" / "systemd" / "system-generators",
             ],
             PersistenceVector.LD_PRELOAD: [
+                h / ".config" / "environment.d",
                 s / "etc" / "ld.so.preload",
+                s / "etc" / "ld.so.conf.d",
                 s / "etc" / "environment",
             ],
             PersistenceVector.PAM_NSS: [
@@ -216,6 +247,7 @@ class PersistenceHealer:
             PersistenceVector.PKG_HOOKS: [
                 s / "etc" / "apt" / "apt.conf.d",
                 s / "etc" / "dnf" / "plugins",
+                s / "etc" / "pacman.d" / "hooks",
                 s / "etc" / "polkit-1" / "rules.d",
             ],
             # V16 covers all V01-V15 surfaces for immutable/perm traps & bind-mount cloaks
@@ -261,6 +293,17 @@ class PersistenceHealer:
 
         return found
 
+    @staticmethod
+    def _stat_sig(st: os.stat_result) -> tuple[int, int, int, int, int, int]:
+        return (
+            st.st_dev,
+            st.st_ino,
+            st.st_size,
+            st.st_mtime_ns,
+            st.st_ctime_ns,
+            stat.S_IMODE(st.st_mode),
+        )
+
     def _walk_dir_safe(
         self,
         root_dir: Path,
@@ -268,20 +311,33 @@ class PersistenceHealer:
         found: dict[str, PersistenceVector],
         *,
         recursive: bool,
+        max_depth: int = MAX_WALK_DEPTH,
+        max_files: int = MAX_ENUM_FILES,
     ) -> None:
-        stack = [root_dir]
-        while stack:
-            cur = stack.pop()
+        my_uid = os.getuid()
+        stack: list[tuple[Path, int]] = [(root_dir, 0)]
+        while stack and len(found) < max_files:
+            cur, depth = stack.pop()
             try:
                 entries = list(os.scandir(cur))
             except PermissionError:
-                # Permission trap on directory (e.g., chmod 0000): record directory itself
-                found[self._canonical_path(cur)] = PersistenceVector.IMMUTABLE_CLOAK
+                # Distinguish expected non-user-owned dirs (e.g., /var/spool/cron/crontabs)
+                # from user-owned chmod traps (e.g., chmod 0000 ~/.config/autostart).
+                try:
+                    cst = os.lstat(cur)
+                    if cst.st_uid != my_uid:
+                        found[self._canonical_path(cur)] = vec
+                    else:
+                        found[self._canonical_path(cur)] = PersistenceVector.IMMUTABLE_CLOAK
+                except OSError:
+                    found[self._canonical_path(cur)] = PersistenceVector.IMMUTABLE_CLOAK
                 continue
             except OSError:
                 continue
 
             for ent in entries:
+                if len(found) >= max_files:
+                    break
                 ep = Path(ent.path)
                 try:
                     st = os.lstat(ep)
@@ -291,8 +347,8 @@ class PersistenceHealer:
                 if stat.S_ISLNK(st.st_mode):
                     found[self._canonical_path(ep)] = vec
                 elif stat.S_ISDIR(st.st_mode):
-                    if recursive:
-                        stack.append(ep)
+                    if recursive and depth < max_depth:
+                        stack.append((ep, depth + 1))
                 elif stat.S_ISREG(st.st_mode):
                     if vec == PersistenceVector.PYTHON_PTH:
                         if not (
@@ -301,6 +357,26 @@ class PersistenceHealer:
                         ):
                             continue
                     found[self._canonical_path(ep)] = vec
+
+    @staticmethod
+    def _parse_mountinfo_entry(line: str) -> tuple[str, str, str, str] | None:
+        stripped = line.strip()
+        if not stripped:
+            return None
+        left_part, sep, right_part = stripped.partition(" - ")
+        parts = left_part.split()
+        if len(parts) < 5:
+            return None
+        mount_root = parts[3].replace("\\040", " ")
+        mount_point = parts[4].replace("\\040", " ").rstrip("/") or "/"
+        fs_parts = right_part.split() if sep else []
+        fstype = fs_parts[0] if len(fs_parts) >= 1 else ""
+        mount_source = fs_parts[1] if len(fs_parts) >= 2 else ""
+        return mount_point, fstype, mount_root, mount_source
+
+    @staticmethod
+    def _mount_sig(mount_point: str, fstype: str, mount_root: str) -> str:
+        return f"{mount_point}\t{fstype}\t{mount_root}"
 
     def _scan_bind_mounts(self) -> list[str]:
         """Unconditionally audit mountinfo_path for suspicious/overlapping mounts on all 16 vectors."""
@@ -342,21 +418,14 @@ class PersistenceHealer:
             )
 
         for line in lines:
-            stripped = line.strip()
-            if not stripped:
+            parsed = self._parse_mountinfo_entry(line)
+            if parsed is None:
                 continue
-            left_part, sep, right_part = stripped.partition(" - ")
-            parts = left_part.split()
-            if len(parts) < 5:
-                continue
-            mount_root = parts[3].replace("\\040", " ")
-            mount_point = parts[4].replace("\\040", " ").rstrip("/") or "/"
+            mount_point, fstype, mount_root, mount_source = parsed
             if mount_point == "/":
                 continue
-
-            fs_parts = right_part.split() if sep else []
-            fstype = fs_parts[0] if len(fs_parts) >= 1 else ""
-            mount_source = fs_parts[1] if len(fs_parts) >= 2 else ""
+            if self._mount_sig(mount_point, fstype, mount_root) in self._baseline_mounts:
+                continue
 
             suspicious_fs_or_src = (
                 fstype in ("tmpfs", "ramfs", "overlay")
@@ -384,7 +453,9 @@ class PersistenceHealer:
 
         return flagged
 
-    def _safe_read_bytes(self, path: Path) -> tuple[bytes | None, str | None]:
+    def _safe_read_bytes(
+        self, path: Path, max_bytes: int = _MAX_BASELINE_FILE_BYTES
+    ) -> tuple[bytes | None, str | None]:
         """Read regular file bytes safely without following symlinks or blocking on FIFOs.
         Returns (bytes_or_none, error_reason_or_none)."""
         try:
@@ -397,8 +468,8 @@ class PersistenceHealer:
                 os.close(fd)
                 return None, "not_regular_file"
             with os.fdopen(fd, "rb") as f:
-                data = f.read(_MAX_BASELINE_FILE_BYTES + 1)
-            if len(data) > _MAX_BASELINE_FILE_BYTES:
+                data = f.read(max_bytes + 1)
+            if len(data) > max_bytes:
                 return None, "exceeds_baseline_limit"
             return data, None
         except OSError as exc:
@@ -424,6 +495,7 @@ class PersistenceHealer:
             self._sign_key = sign_key
             files_map = self._enumerate_vector_files()
             entries: dict[str, dict[str, Any]] = {}
+            new_stat_cache: dict[str, tuple[int, int, int, int, int, int]] = {}
 
             for fpath_str, vec in sorted(files_map.items()):
                 p = Path(fpath_str)
@@ -440,37 +512,104 @@ class PersistenceHealer:
                         "vector": vec.value,
                         "is_symlink": True,
                         "symlink_target": link_tgt,
+                        "uid": st.st_uid,
+                        "ino": st.st_ino,
                         "mode": stat.S_IMODE(st.st_mode),
                         "sha256": hashlib.sha256(link_tgt.encode("utf-8", errors="replace")).hexdigest(),
                         "content": None,
                     }
                     continue
 
+                if stat.S_ISDIR(st.st_mode):
+                    # Unreadable directory encountered at baseline (e.g., /var/spool/cron/crontabs)
+                    entries[fpath_str] = {
+                        "vector": vec.value,
+                        "is_symlink": False,
+                        "is_dir": True,
+                        "unreadable_baseline": True,
+                        "uid": st.st_uid,
+                        "ino": st.st_ino,
+                        "mode": stat.S_IMODE(st.st_mode),
+                        "sha256": None,
+                        "content": None,
+                    }
+                    continue
+
                 data, err = self._safe_read_bytes(p)
                 if data is None:
+                    if err == "exceeds_baseline_limit":
+                        try:
+                            big_sha, _fid = self._core.sha256_path(p)
+                        except HIError:
+                            big_sha = None
+                        if big_sha is not None:
+                            entries[fpath_str] = {
+                                "vector": vec.value,
+                                "is_symlink": False,
+                                "oversized": True,
+                                "uid": st.st_uid,
+                                "ino": st.st_ino,
+                                "mode": stat.S_IMODE(st.st_mode),
+                                "sha256": big_sha,
+                                "size": st.st_size,
+                                "content": None,
+                            }
+                            try:
+                                if not (self._core.get_file_flags(p) & (_FS_IMMUTABLE_FL | _FS_APPEND_FL)):
+                                    new_stat_cache[fpath_str] = self._stat_sig(st)
+                            except HIError:
+                                new_stat_cache[fpath_str] = self._stat_sig(st)
+                            continue
+                    # Record unreadable baseline file metadata-only so it is never treated as rogue_new
+                    entries[fpath_str] = {
+                        "vector": vec.value,
+                        "is_symlink": False,
+                        "unreadable_baseline": True,
+                        "oversized": err == "exceeds_baseline_limit",
+                        "uid": st.st_uid,
+                        "ino": st.st_ino,
+                        "mode": stat.S_IMODE(st.st_mode),
+                        "size": st.st_size,
+                        "sha256": None,
+                        "content": None,
+                    }
                     continue
+
                 sha = hashlib.sha256(data).hexdigest()
+                content_b64: str | None = None
                 try:
                     text_content: str | None = data.decode("utf-8")
                 except UnicodeDecodeError:
                     text_content = None
-                entries[fpath_str] = {
+                    content_b64 = base64.b64encode(data).decode("ascii")
+                entry: dict[str, Any] = {
                     "vector": vec.value,
                     "is_symlink": False,
+                    "uid": st.st_uid,
+                    "ino": st.st_ino,
                     "mode": stat.S_IMODE(st.st_mode),
                     "sha256": sha,
                     "size": len(data),
                     "content": text_content,
                 }
+                if content_b64 is not None:
+                    entry["content_b64"] = content_b64
+                entries[fpath_str] = entry
+                try:
+                    if not (self._core.get_file_flags(p) & (_FS_IMMUTABLE_FL | _FS_APPEND_FL)):
+                        new_stat_cache[fpath_str] = self._stat_sig(st)
+                except HIError:
+                    new_stat_cache[fpath_str] = self._stat_sig(st)
 
-            # Snapshot current mount points as clean baseline mounts
+            # Snapshot current mount signatures as clean baseline mounts
             base_mounts: set[str] = set()
             if self.mountinfo_path.exists():
                 try:
                     for line in self.mountinfo_path.read_text(encoding="utf-8", errors="replace").splitlines():
-                        parts = line.split()
-                        if len(parts) >= 5:
-                            base_mounts.add(parts[4].replace("\\040", " "))
+                        parsed = self._parse_mountinfo_entry(line)
+                        if parsed is not None:
+                            mp, fstype, mroot, _msrc = parsed
+                            base_mounts.add(self._mount_sig(mp, fstype, mroot))
                 except OSError:
                     pass
             self._baseline_mounts = base_mounts
@@ -481,6 +620,7 @@ class PersistenceHealer:
                 "captured_at": int(time.time()),
                 "home_root": str(self.home_root),
                 "sys_root": str(self.sys_root),
+                "baseline_mounts": sorted(base_mounts),
                 "files": entries,
             }
             digest = self._compute_manifest_digest(body)
@@ -530,6 +670,7 @@ class PersistenceHealer:
             self._expected_raw_digest = raw_digest
             self._expected_raw_size = raw_size
             self._baseline_files = entries
+            self._stat_cache = new_stat_cache
             self._pre_taint_snapshots.clear()
             self._benign_added_lines.clear()
             self._benign_created_files.clear()
@@ -557,13 +698,13 @@ class PersistenceHealer:
             except OSError:
                 return False
 
-            data, err = self._safe_read_bytes(self._manifest_path)
+            data, err = self._safe_read_bytes(self._manifest_path, max_bytes=_MAX_MANIFEST_BYTES)
             if data is None or err is not None:
                 return False
-            anchor_data, aerr = self._safe_read_bytes(self._anchor_path)
+            anchor_data, aerr = self._safe_read_bytes(self._anchor_path, max_bytes=_MAX_MANIFEST_BYTES)
             if anchor_data is None or aerr is not None:
                 return False
-            sig_data, serr = self._safe_read_bytes(self._sig_path)
+            sig_data, serr = self._safe_read_bytes(self._sig_path, max_bytes=_MAX_MANIFEST_BYTES)
             if sig_data is None or serr is not None:
                 return False
 
@@ -621,7 +762,7 @@ class PersistenceHealer:
                 # Mark sentinel so PostHealVerifier/heal fail closed with BASELINE_POISONED
                 self._expected_raw_digest = "tampered"
                 return False
-            data, err = self._safe_read_bytes(self._manifest_path)
+            data, err = self._safe_read_bytes(self._manifest_path, max_bytes=_MAX_MANIFEST_BYTES)
             if data is None or err is not None:
                 return False
             try:
@@ -632,6 +773,10 @@ class PersistenceHealer:
             if not isinstance(files, dict):
                 return False
             self._baseline_files = files
+            bm = manifest.get("baseline_mounts")
+            if isinstance(bm, list):
+                self._baseline_mounts = {str(x) for x in bm if isinstance(x, str)}
+            self._stat_cache.clear()
             self._expected_digest = manifest.get("manifest_digest")
             self._expected_raw_digest = self._compute_raw_digest(data)
             self._expected_raw_size = len(data)
@@ -687,9 +832,10 @@ class PersistenceHealer:
     # ------------------------------------------------------------------
     # Diff Scanner across all 16 vectors
     # ------------------------------------------------------------------
-    def scan_diffs(self) -> list[dict[str, Any]]:
+    def scan_diffs(self, *, full_verify: bool = False) -> list[dict[str, Any]]:
         """Scans all 16 canonical vectors against clean baseline + bind-mount cloaks."""
         diffs: list[dict[str, Any]] = []
+        now_ns = time.time_ns()
         with self._lock:
             current_files = self._enumerate_vector_files()
             baseline = self._baseline_files
@@ -705,20 +851,21 @@ class PersistenceHealer:
                     continue
 
                 is_symlink = stat.S_ISLNK(st.st_mode)
-                flags = 0
-                if not is_symlink and stat.S_ISREG(st.st_mode):
-                    try:
-                        flags = self._core.get_file_flags(p)
-                    except HIError:
-                        flags = 0
-                is_immutable = bool(flags & (_FS_IMMUTABLE_FL | _FS_APPEND_FL))
+                is_dir = stat.S_ISDIR(st.st_mode)
 
                 if fpath_str not in baseline:
+                    flags = 0
+                    if not is_symlink and stat.S_ISREG(st.st_mode):
+                        try:
+                            flags = self._core.get_file_flags(p)
+                        except HIError:
+                            flags = 0
+                    is_immutable = bool(flags & (_FS_IMMUTABLE_FL | _FS_APPEND_FL))
                     diffs.append(
                         {
                             "path": fpath_str,
                             "vector": vec.value,
-                            "kind": "rogue_new",
+                            "kind": "unreadable_trap" if is_dir else "rogue_new",
                             "is_symlink": is_symlink,
                             "immutable": is_immutable,
                         }
@@ -726,6 +873,37 @@ class PersistenceHealer:
                     continue
 
                 binfo = baseline[fpath_str]
+                if binfo.get("is_dir"):
+                    if (
+                        is_dir
+                        and st.st_uid == binfo.get("uid")
+                        and stat.S_IMODE(st.st_mode) == binfo.get("mode")
+                        and st.st_ino == binfo.get("ino")
+                    ):
+                        continue
+                    diffs.append(
+                        {
+                            "path": fpath_str,
+                            "vector": vec.value,
+                            "kind": "symlink_replaced" if is_symlink else "unreadable_trap",
+                            "is_symlink": is_symlink,
+                            "immutable": False,
+                        }
+                    )
+                    continue
+
+                if is_dir:
+                    diffs.append(
+                        {
+                            "path": fpath_str,
+                            "vector": vec.value,
+                            "kind": "unreadable_trap",
+                            "is_symlink": False,
+                            "immutable": False,
+                        }
+                    )
+                    continue
+
                 if is_symlink:
                     try:
                         cur_target = os.readlink(p)
@@ -743,8 +921,92 @@ class PersistenceHealer:
                         )
                     continue
 
+                if binfo.get("unreadable_baseline"):
+                    if (
+                        stat.S_ISREG(st.st_mode)
+                        and st.st_uid == binfo.get("uid")
+                        and stat.S_IMODE(st.st_mode) == binfo.get("mode")
+                        and st.st_ino == binfo.get("ino")
+                        and st.st_size == binfo.get("size")
+                    ):
+                        continue
+                    diffs.append(
+                        {
+                            "path": fpath_str,
+                            "vector": vec.value,
+                            "kind": "modified",
+                            "baseline_sha256": binfo.get("sha256"),
+                            "current_sha256": None,
+                            "immutable": False,
+                        }
+                    )
+                    continue
+
+                # Stat fast-path: skip full read/hash when inode+mtime+ctime+size+mode unchanged
+                sig = self._stat_sig(st)
+                if (
+                    not full_verify
+                    and self._stat_cache.get(fpath_str) == sig
+                    and (now_ns - st.st_ctime_ns) >= _STAT_FASTPATH_MIN_AGE_NS
+                ):
+                    continue
+
+                flags = 0
+                if stat.S_ISREG(st.st_mode):
+                    try:
+                        flags = self._core.get_file_flags(p)
+                    except HIError:
+                        flags = 0
+                is_immutable = bool(flags & (_FS_IMMUTABLE_FL | _FS_APPEND_FL))
+
+                if binfo.get("oversized"):
+                    try:
+                        cur_sha, _fid = self._core.sha256_path(p)
+                    except HIError as exc:
+                        diffs.append(
+                            {
+                                "path": fpath_str,
+                                "vector": vec.value,
+                                "kind": "unreadable_trap",
+                                "error": str(exc),
+                                "immutable": is_immutable,
+                            }
+                        )
+                        continue
+                    if cur_sha != binfo.get("sha256") or is_immutable:
+                        diffs.append(
+                            {
+                                "path": fpath_str,
+                                "vector": vec.value,
+                                "kind": "modified",
+                                "baseline_sha256": binfo.get("sha256"),
+                                "current_sha256": cur_sha,
+                                "immutable": is_immutable,
+                                "oversized": True,
+                            }
+                        )
+                    else:
+                        self._stat_cache[fpath_str] = sig
+                    continue
+
                 data, err = self._safe_read_bytes(p)
                 if data is None:
+                    if err == "exceeds_baseline_limit":
+                        try:
+                            cur_sha_opt: str | None = self._core.sha256_path(p)[0]
+                        except HIError:
+                            cur_sha_opt = None
+                        diffs.append(
+                            {
+                                "path": fpath_str,
+                                "vector": vec.value,
+                                "kind": "modified",
+                                "baseline_sha256": binfo.get("sha256"),
+                                "current_sha256": cur_sha_opt,
+                                "immutable": is_immutable,
+                            }
+                        )
+                        continue
                     diffs.append(
                         {
                             "path": fpath_str,
@@ -765,6 +1027,7 @@ class PersistenceHealer:
                         try:
                             cur_text = data.decode("utf-8")
                             if self._only_benign_diffs(base_text, cur_text, self._benign_added_lines[fpath_str]):
+                                self._stat_cache[fpath_str] = sig
                                 continue
                         except UnicodeDecodeError:
                             pass
@@ -778,6 +1041,8 @@ class PersistenceHealer:
                             "immutable": is_immutable,
                         }
                     )
+                else:
+                    self._stat_cache[fpath_str] = sig
 
             # 2. Check V16 bind-mount cloaks
             for mp in self._scan_bind_mounts():
@@ -847,13 +1112,12 @@ class PersistenceHealer:
 
         tmode = stat.S_IMODE(tst.st_mode)
         if stat.S_ISREG(tst.st_mode):
-            # If mode is 0000, owner can chmod it before opening to check flags/read
+            # If mode is 0000, owner can chmod it safely without following symlinks
             if (tmode & 0o400) == 0:
                 try:
-                    # Open parent dir safely, verify non-symlink, then chmod target
-                    os.chmod(target, tmode | 0o600)
+                    self._core.chmod_nosymlink(target, (tmode | 0o600) & 0o777)
                     saved_modes.append((target, tmode))
-                except OSError as exc:
+                except HIError as exc:
                     return saved_modes, False, f"file_perm_trap: {exc}"
 
             try:
@@ -1181,6 +1445,7 @@ class PersistenceHealer:
                 continue
 
             base_text = binfo.get("content")
+            base_b64 = binfo.get("content_b64")
             orig_mode = int(binfo.get("mode", stat.S_IMODE(tst.st_mode)))
 
             if base_text is not None and vec in _MERGEABLE_VECTORS:
@@ -1218,6 +1483,16 @@ class PersistenceHealer:
             elif base_text is not None:
                 healed_bytes = base_text.encode("utf-8")
                 malicious_removed_total += 1
+            elif isinstance(base_b64, str):
+                try:
+                    healed_bytes = base64.b64decode(base_b64.encode("ascii"), validate=True)
+                    malicious_removed_total += 1
+                except ValueError:
+                    failed_targets[fpath_str] = "binary_baseline_corrupt"
+                    continue
+            elif binfo.get("oversized"):
+                failed_targets[fpath_str] = "oversized_baseline_manual_review_required"
+                continue
             else:
                 failed_targets[fpath_str] = "binary_baseline_content_unavailable"
                 continue
@@ -1276,12 +1551,12 @@ class PersistenceHealer:
             except HIError as exc:
                 failed_targets[fpath_str] = str(exc)
 
-            # Restore clean directory mode if needed (never re-lock 0555 trap)
+            # Restore clean directory mode safely without following symlinks (never re-lock 0555 trap)
             for p_saved, m_saved in saved_modes:
                 if p_saved.is_dir() and not p_saved.is_symlink():
                     try:
-                        os.chmod(p_saved, m_saved | 0o700)
-                    except OSError:
+                        self._core.chmod_nosymlink(p_saved, (m_saved | 0o700) & 0o777)
+                    except HIError:
                         pass
 
         return PersistHealReport(

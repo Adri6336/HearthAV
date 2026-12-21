@@ -5,70 +5,77 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
-        "line": 248,
+        "line": 399,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 257,
+        "line": 408,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 265,
+        "line": 416,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 273,
+        "line": 424,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 281,
+        "line": 432,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 343,
+        "line": 499,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
+        "function": "hearth_file_truncate",
+        "line": 524,
+        "section": "lsm/file_truncate"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 350,
+        "line": 531,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 357,
+        "line": 538,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 364,
+        "line": 545,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 375,
+        "line": 556,
         "section": "lsm/path_link"
       },
       {
@@ -89,77 +96,77 @@
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_connect4",
-        "line": 82,
+        "line": 83,
         "section": "cgroup/connect4"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_sendmsg4",
-        "line": 84,
+        "line": 85,
         "section": "cgroup/sendmsg4"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_recvmsg4",
-        "line": 86,
+        "line": 87,
         "section": "cgroup/recvmsg4"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_peer4",
-        "line": 88,
+        "line": 89,
         "section": "cgroup/getpeername4"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_connect6",
-        "line": 90,
+        "line": 91,
         "section": "cgroup/connect6"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_sendmsg6",
-        "line": 92,
+        "line": 93,
         "section": "cgroup/sendmsg6"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_recvmsg6",
-        "line": 94,
+        "line": 95,
         "section": "cgroup/recvmsg6"
       },
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_peer6",
-        "line": 96,
+        "line": 97,
         "section": "cgroup/getpeername6"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_connect",
-        "line": 233,
+        "line": 256,
         "section": "lsm/socket_connect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_send",
-        "line": 242,
+        "line": 265,
         "section": "lsm/socket_sendmsg"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/net_lsm.bpf.c",
         "function": "check_bind",
-        "line": 259,
+        "line": 283,
         "section": "lsm/socket_bind"
       },
       {
@@ -200,169 +207,176 @@
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
-        "function": "guard_rmdir",
+        "function": "guard_file_truncate",
         "line": 100,
+        "section": "lsm/file_truncate"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_rmdir",
+        "line": 105,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_link",
-        "line": 105,
+        "line": 110,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_create",
-        "line": 111,
+        "line": 116,
         "section": "lsm/inode_create"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_symlink",
-        "line": 117,
+        "line": 122,
         "section": "lsm/inode_symlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_bpf4",
-        "line": 124,
-        "section": "lsm/bpf"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/core/bpf/self.bpf.c",
-        "function": "guard_bpf3",
         "line": 129,
         "section": "lsm/bpf"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
+        "function": "guard_bpf3",
+        "line": 134,
+        "section": "lsm/bpf"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_signal",
-        "line": 135,
+        "line": 140,
         "section": "lsm/task_kill"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/self.bpf.c",
         "function": "guard_trace",
-        "line": 142,
+        "line": 147,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_fork",
-        "line": 360,
+        "line": 365,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exec",
-        "line": 377,
+        "line": 382,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 410,
+        "line": 415,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_open",
-        "line": 424,
+        "line": 429,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 471,
+        "line": 486,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 478,
+        "line": 493,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 486,
+        "line": 501,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 493,
+        "line": 508,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 502,
+        "line": 517,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 509,
+        "line": 524,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 523,
+        "line": 538,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 529,
+        "line": 544,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 576,
+        "line": 615,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 582,
+        "line": 621,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 590,
+        "line": 629,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 604,
+        "line": 649,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -432,119 +446,126 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/wall_identity.bpf.c",
         "function": "wall_connect",
-        "line": 154,
+        "line": 162,
         "section": "lsm/socket_connect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/wall_identity.bpf.c",
         "function": "wall_send",
-        "line": 160,
+        "line": 168,
         "section": "lsm/socket_sendmsg"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/wall_identity.bpf.c",
         "function": "wall_create",
-        "line": 168,
+        "line": 176,
         "section": "lsm/socket_create"
       },
       {
         "family": "cgroup_skb",
         "file": "HearthAV/core/bpf/wall_packets.bpf.c",
         "function": "wall_egress",
-        "line": 226,
+        "line": 243,
         "section": "cgroup_skb/egress"
       },
       {
         "family": "cgroup_skb",
         "file": "HearthAV/core/bpf/wall_packets.bpf.c",
         "function": "wall_ingress",
-        "line": 228,
+        "line": 245,
         "section": "cgroup_skb/ingress"
       },
       {
         "family": "sockops",
         "file": "HearthAV/core/bpf/wall_packets.bpf.c",
         "function": "wall_sockops",
-        "line": 231,
+        "line": 248,
         "section": "sockops"
       },
       {
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 178,
+        "line": 179,
         "section": "xdp"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_open",
-        "line": 240,
+        "line": 371,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 247,
+        "line": 378,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 254,
+        "line": 385,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 262,
+        "line": 393,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 270,
+        "line": 401,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 309,
+        "line": 440,
         "section": "lsm/path_truncate"
+      },
+      {
+        "family": "?lsm",
+        "file": "HearthAV/lsm/gate.bpf.c",
+        "function": "hearth_file_truncate",
+        "line": 462,
+        "section": "?lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 316,
+        "line": 469,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 323,
+        "line": 476,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 330,
+        "line": 483,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_link",
-        "line": 340,
+        "line": 493,
         "section": "lsm/path_link"
       },
       {
@@ -678,17 +699,17 @@
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 52,
+        "line": 60,
         "name": "v4_initial"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 53,
+        "line": 61,
         "name": "v6_initial"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 66,
+        "line": 74,
         "name": "outgoing_initial"
       },
       {
@@ -703,27 +724,27 @@
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 47,
+        "line": 54,
         "name": "rules"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 57,
+        "line": 64,
         "name": "observed"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 68,
+        "line": 75,
         "name": "scratch"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 107,
+        "line": 114,
         "name": "denials"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 115,
+        "line": 122,
         "name": "names"
       },
       {
@@ -778,27 +799,27 @@
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 39,
+        "line": 40,
         "name": "zone_dns_allow_map (MAP: LRU_HASH, struct dns_key, __u64, 32768, BPF_F_RDONLY_PROG)"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 43,
+        "line": 44,
         "name": "observed (MAP: ARRAY, __u32, __u32, 1, BPF_F_RDONLY)"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 44,
+        "line": 45,
         "name": "daemon_start (MAP: ARRAY, __u32, __u64, 1, BPF_F_RDONLY)"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 45,
+        "line": 46,
         "name": "sk_verdict_storage (MAP: SK_STORAGE, int, struct sk_policy_cache, 0, BPF_F_NO_PREALLOC)"
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 71,
+        "line": 79,
         "name": "dns_origins (MAP: SK_STORAGE, int, struct resolver, 0, BPF_F_NO_PREALLOC)"
       }
     ],
@@ -860,25 +881,25 @@
         "assertion": "sizeof(struct settings)==120",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "enrollment ABI",
-        "line": 39
+        "line": 43
       },
       {
         "assertion": "sizeof(struct proc_lineage)==72",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "lineage ABI",
-        "line": 40
+        "line": 44
       },
       {
         "assertion": "sizeof(struct dns_key)==24",
         "file": "HearthAV/core/bpf/include/hearth_abi.h",
         "label": "DNS key ABI",
-        "line": 41
+        "line": 45
       },
       {
         "assertion": "sizeof(struct outgoing_key)==24",
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
         "label": "outbound service ABI",
-        "line": 59
+        "line": 67
       },
       {
         "assertion": "sizeof(struct hw_rule) == 48",
@@ -891,6 +912,60 @@
         "file": "HearthAV/core/bpf/sock_kill.bpf.c",
         "label": "HearthWall task ABI",
         "line": 27
+      },
+      {
+        "assertion": "sizeof(hi_file_id_t) == 72",
+        "file": "HearthAV/hi_core.h",
+        "label": "hi_file_id_t ABI",
+        "line": 73
+      },
+      {
+        "assertion": "sizeof(hi_copy_result_t) == 160",
+        "file": "HearthAV/hi_core.h",
+        "label": "hi_copy_result_t ABI",
+        "line": 74
+      },
+      {
+        "assertion": "sizeof(hi_kill_result_t) == 24",
+        "file": "HearthAV/hi_core.h",
+        "label": "hi_kill_result_t ABI",
+        "line": 75
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_ruleset_attr) == 48",
+        "file": "HearthAV/hs_confinement.h",
+        "label": "hs_landlock_ruleset_attr ABI size mismatch",
+        "line": 135
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_path_beneath_attr) == 12",
+        "file": "HearthAV/hs_confinement.h",
+        "label": "hs_landlock_path_beneath_attr ABI size mismatch",
+        "line": 136
+      },
+      {
+        "assertion": "sizeof(struct hs_confinement_status) == 56",
+        "file": "HearthAV/hs_confinement.h",
+        "label": "hs_confinement_status ABI size mismatch",
+        "line": 137
+      },
+      {
+        "assertion": "sizeof(hs_finding_t) == 24",
+        "file": "HearthAV/hs_lex_core.h",
+        "label": "hs_finding_t ABI size mismatch",
+        "line": 165
+      },
+      {
+        "assertion": "sizeof(hs_scan_result_t) == 3480",
+        "file": "HearthAV/hs_lex_core.h",
+        "label": "hs_scan_result_t ABI size mismatch",
+        "line": 166
+      },
+      {
+        "assertion": "sizeof(hs_bench_result_t) == 56",
+        "file": "HearthAV/hs_lex_core.h",
+        "label": "hs_bench_result_t ABI size mismatch",
+        "line": 167
       },
       {
         "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
@@ -1173,23 +1248,23 @@
     }
   },
   "metrics": {
-    "abi_static_asserts": 13,
-    "bpf_hooks": 94,
+    "abi_static_asserts": 22,
+    "bpf_hooks": 97,
     "python_docstrings": {
       "mod_doc": 75,
       "mod_total": 75,
       "pub_cls_doc": 49,
       "pub_cls_total": 146,
-      "pub_fn_doc": 341,
-      "pub_fn_total": 1363
+      "pub_fn_doc": 343,
+      "pub_fn_total": 1373
     },
     "python_modules": 75,
-    "python_tests": 90,
+    "python_tests": 93,
     "rust_docstrings": {
-      "pub_doc": 638,
+      "pub_doc": 637,
       "pub_total": 1334,
       "rs_files": 165,
-      "rs_loc": 101426,
+      "rs_loc": 102217,
       "rs_mod_doc": 143
     },
     "rust_members": 24,
@@ -1268,7 +1343,7 @@
       "imports": [
         "voices"
       ],
-      "loc": 584,
+      "loc": 608,
       "name": "alloy",
       "path": "HearthAV/alloy.py",
       "public_classes": 1,
@@ -1276,7 +1351,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Shared chrome for GTK 3 and the unprivileged installer.",
-      "tests": [],
+      "tests": [
+        "test_audit_distro_safety.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -1369,7 +1446,7 @@
       "imports": [
         "alloy"
       ],
-      "loc": 511,
+      "loc": 526,
       "name": "bash_drawer",
       "path": "HearthAV/bash_drawer.py",
       "public_classes": 1,
@@ -1378,6 +1455,7 @@
       "so_targets": [],
       "summary": "Command review in a screen-edge window or a Wayland overlay.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_bash_drawer.py",
         "test_bash_wayland.py"
       ],
@@ -1396,15 +1474,16 @@
         "guard",
         "hearthshell_sandbox"
       ],
-      "loc": 313,
+      "loc": 355,
       "name": "bash_gnome",
       "path": "HearthAV/bash_gnome.py",
       "public_classes": 1,
-      "public_functions": 19,
+      "public_functions": 20,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Per-user GNOME Shell bridge for sessions without data control.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_bash_wayland.py",
         "test_hearth_immune.py",
         "test_setup_protection.py"
@@ -1430,7 +1509,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 789,
+      "loc": 934,
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 1,
@@ -1439,6 +1518,7 @@
       "so_targets": [],
       "summary": "Opt-in clipboard checks for the graphical session. Never invoke a shell.",
       "tests": [
+        "test_audit_static_shell.py",
         "test_bash_inspector.py",
         "test_bash_wayland.py",
         "test_hearth_immune.py",
@@ -1473,7 +1553,7 @@
       "uses_subprocess": false
     },
     "behavior": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [
         "monitor"
       ],
@@ -1484,7 +1564,7 @@
         "inspection",
         "scanner"
       ],
-      "loc": 893,
+      "loc": 902,
       "name": "behavior",
       "path": "HearthAV/behavior.py",
       "public_classes": 5,
@@ -1493,6 +1573,7 @@
       "so_targets": [],
       "summary": "Defensive observations only. No process intervention or collection of raw arguments.",
       "tests": [
+        "test_audit_runtime_immune.py",
         "test_behavior_contract.py",
         "test_behavior_immunity.py",
         "test_decisions.py",
@@ -1592,7 +1673,7 @@
         "portable",
         "setup_core"
       ],
-      "loc": 104,
+      "loc": 130,
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -1608,7 +1689,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 93,
+      "loc": 94,
       "name": "check-source",
       "path": "HearthAV/check-source.py",
       "public_classes": 0,
@@ -1722,7 +1803,7 @@
       "uses_subprocess": false
     },
     "deception": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [
         "alert_rules",
         "audit",
@@ -1736,7 +1817,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 1988,
+      "loc": 2049,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -1748,6 +1829,7 @@
       "so_targets": [],
       "summary": "Local file and endpoint monitoring with heuristic alerts.",
       "tests": [
+        "test_audit_runtime_immune.py",
         "test_deception.py",
         "test_deception_calibration.py",
         "test_decisions.py",
@@ -1815,7 +1897,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 3177,
+      "loc": 3184,
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
@@ -1876,6 +1958,7 @@
         "test_archive_stores.py",
         "test_arrival_review.py",
         "test_audit.py",
+        "test_audit_runtime_immune.py",
         "test_behavior_contract.py",
         "test_browser_coverage.py",
         "test_deception.py",
@@ -1919,15 +2002,18 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 57,
+      "loc": 95,
       "name": "freshclam_status",
       "path": "HearthAV/freshclam_status.py",
       "public_classes": 1,
       "public_functions": 1,
-      "runtime_paths": [],
+      "runtime_paths": [
+        "/run/systemd/system"
+      ],
       "so_targets": [],
       "summary": "Read the distribution's three FreshClam units in one systemctl invocation.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_guided_recovery.py",
         "test_resilience.py",
         "test_setup_desktop.py"
@@ -1980,6 +2066,7 @@
         "notify",
         "package",
         "portable",
+        "preferences",
         "response",
         "setup_desktop",
         "setup_ui",
@@ -1987,7 +2074,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1756,
+      "loc": 1798,
       "name": "guard",
       "path": "HearthAV/guard.py",
       "public_classes": 0,
@@ -2002,14 +2089,32 @@
       ],
       "so_targets": [
         "_hearthav_policy.so",
+        "ld-linux-aarch64.so.1",
+        "ld-linux-riscv64-lp64d.so.1",
+        "ld-linux-x86-64.so.2",
+        "ld64.so.2",
+        "lib/ld-musl-aarch64.so.1",
+        "lib/ld-musl-powerpc64le.so.1",
+        "lib/ld-musl-riscv64.so.1",
+        "lib/ld-musl-x86_64.so.1",
+        "libc.so.6",
         "libhi_core.so",
         "libhs_confinement.so",
         "libhs_lex_core.so",
-        "usr/lib/sudo/sudoers.so"
+        "security/pam_unix.so",
+        "usr/lib/ld-musl-aarch64.so.1",
+        "usr/lib/ld-musl-powerpc64le.so.1",
+        "usr/lib/ld-musl-riscv64.so.1",
+        "usr/lib/ld-musl-x86_64.so.1",
+        "usr/lib/sudo/sudoers.so",
+        "usr/lib64/sudo/sudoers.so",
+        "usr/libexec/sudo/sudoers.so"
       ],
       "summary": "Independent integrity checker. No imports from the monitored application.",
       "tests": [
         "test_arrival_review.py",
+        "test_audit_distro_safety.py",
+        "test_audit_runtime_immune.py",
         "test_bash_inspector.py",
         "test_cold_response.py",
         "test_core_guard.py",
@@ -2065,17 +2170,18 @@
         "preferences",
         "scanner"
       ],
-      "loc": 1293,
+      "loc": 1417,
       "name": "hearth_immune",
       "path": "HearthAV/hearth_immune.py",
       "public_classes": 3,
-      "public_functions": 22,
+      "public_functions": 24,
       "runtime_paths": [],
       "so_targets": [
         "libhi_core.so"
       ],
       "summary": "HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker.",
       "tests": [
+        "test_audit_runtime_immune.py",
         "test_hearth_immune.py",
         "test_setup_protection.py"
       ],
@@ -2092,7 +2198,7 @@
         "hearth_immune",
         "hi_bindings"
       ],
-      "loc": 1359,
+      "loc": 1634,
       "name": "hearth_immune_persist",
       "path": "HearthAV/hearth_immune_persist.py",
       "public_classes": 1,
@@ -2100,7 +2206,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter.",
-      "tests": [],
+      "tests": [
+        "test_audit_runtime_immune.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2113,7 +2221,7 @@
       "imports": [
         "hi_bindings"
       ],
-      "loc": 760,
+      "loc": 779,
       "name": "hearth_immune_reflex",
       "path": "HearthAV/hearth_immune_reflex.py",
       "public_classes": 2,
@@ -2121,7 +2229,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3).",
-      "tests": [],
+      "tests": [
+        "test_audit_runtime_immune.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2134,7 +2244,7 @@
         "hearth_immune",
         "hi_bindings"
       ],
-      "loc": 751,
+      "loc": 884,
       "name": "hearth_immune_shadow",
       "path": "HearthAV/hearth_immune_shadow.py",
       "public_classes": 1,
@@ -2142,7 +2252,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal.",
-      "tests": [],
+      "tests": [
+        "test_audit_runtime_immune.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2156,18 +2268,28 @@
         "hearth_immune_reflex",
         "hi_bindings"
       ],
-      "loc": 692,
+      "loc": 722,
       "name": "hearth_immune_verify",
       "path": "HearthAV/hearth_immune_verify.py",
       "public_classes": 1,
       "public_functions": 2,
       "runtime_paths": [],
       "so_targets": [
+        "/lib/aarch64-linux-gnu/libc.so",
+        "/lib/libc.so",
         "/lib/x86_64-linux-gnu/libc.so",
-        "/usr/lib/x86_64-linux-gnu/libc.so"
+        "/lib64/libc.so",
+        "/usr/lib/aarch64-linux-gnu/libc.so",
+        "/usr/lib/libc.so",
+        "/usr/lib/sudo/sudoers.so",
+        "/usr/lib/x86_64-linux-gnu/libc.so",
+        "/usr/lib64/libc.so",
+        "/usr/libexec/sudo/sudoers.so"
       ],
       "summary": "HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR).",
-      "tests": [],
+      "tests": [
+        "test_audit_runtime_immune.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2187,7 +2309,7 @@
         "inspection",
         "scanner"
       ],
-      "loc": 546,
+      "loc": 604,
       "name": "hearthprobe",
       "path": "HearthAV/hearthprobe.py",
       "public_classes": 0,
@@ -2196,6 +2318,7 @@
       "so_targets": [],
       "summary": "HearthProbe-Py v4 \u2014 Unified Multi-Stage Static Threat Detection Engine.",
       "tests": [
+        "test_audit_static_shell.py",
         "test_hearthprobe.py",
         "test_offline_parallel.py",
         "test_scan_audit.py",
@@ -2219,6 +2342,7 @@
       "so_targets": [],
       "summary": "HearthProbe-Py v4 \u2014 Stage 2: Language-Agnostic Abstract Capability Graph (ACG)",
       "tests": [
+        "test_audit_static_shell.py",
         "test_scanner_contract.py"
       ],
       "uses_ctypes": true,
@@ -2230,7 +2354,7 @@
         "hearthprobe"
       ],
       "imports": [],
-      "loc": 4325,
+      "loc": 4349,
       "name": "hearthprobe_binary",
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
@@ -2242,7 +2366,9 @@
       ],
       "so_targets": [],
       "summary": "Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer.",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2253,7 +2379,7 @@
         "hearthprobe_deobfuscate"
       ],
       "imports": [],
-      "loc": 2425,
+      "loc": 2708,
       "name": "hearthprobe_containers",
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
@@ -2262,6 +2388,7 @@
       "so_targets": [],
       "summary": "HearthProbe-Py v3 \u2014 Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection",
       "tests": [
+        "test_audit_static_shell.py",
         "test_scan_audit.py",
         "test_scanner_contract.py"
       ],
@@ -2276,7 +2403,7 @@
       "imports": [
         "hearthprobe_containers"
       ],
-      "loc": 1781,
+      "loc": 1866,
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/hearthprobe_deobfuscate.py",
       "public_classes": 0,
@@ -2285,6 +2412,7 @@
       "so_targets": [],
       "summary": "HearthProbe-Py v2 \u2014 Stage 1: Gapless Windowing, Multi-Codec Deobfuscation,",
       "tests": [
+        "test_audit_static_shell.py",
         "test_scan_audit.py"
       ],
       "uses_ctypes": false,
@@ -2320,7 +2448,7 @@
       "imports": [
         "hearthshell_parser"
       ],
-      "loc": 6759,
+      "loc": 6862,
       "name": "hearthshell_deobf",
       "path": "HearthAV/hearthshell_deobf.py",
       "public_classes": 3,
@@ -2331,6 +2459,7 @@
       "so_targets": [],
       "summary": "Bounded symbolic evaluation and recovery of encoded shell commands.",
       "tests": [
+        "test_audit_static_shell.py",
         "test_scan_audit.py"
       ],
       "uses_ctypes": false,
@@ -2355,7 +2484,9 @@
         "libhs_lex_core.so"
       ],
       "summary": "C11 visual-spoofing checks and display escaping for the confined worker.",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": true,
       "uses_subprocess": false
     },
@@ -2370,7 +2501,7 @@
       "imports": [
         "hearthshell_lex"
       ],
-      "loc": 3288,
+      "loc": 3295,
       "name": "hearthshell_parser",
       "path": "HearthAV/hearthshell_parser.py",
       "public_classes": 30,
@@ -2378,7 +2509,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Bounded POSIX and Bash parser, including terminal display and hidden text checks.",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2422,7 +2555,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Launch and verify a confined HearthShell worker before sending any clipboard data.",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -2446,7 +2581,9 @@
         "libhs_confinement.so"
       ],
       "summary": "HearthShell Pillar E \u2014 Kernel-Confined Sandbox Worker (H9, RS-11..RS-14).",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": true,
       "uses_subprocess": false
     },
@@ -2461,7 +2598,7 @@
         "hearthshell_lex",
         "hearthshell_parser"
       ],
-      "loc": 5093,
+      "loc": 5491,
       "name": "hearthshell_translate",
       "path": "HearthAV/hearthshell_translate.py",
       "public_classes": 0,
@@ -2469,7 +2606,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Describe effects of recovered commands and assign a risk tier, without running them.",
-      "tests": [],
+      "tests": [
+        "test_audit_static_shell.py"
+      ],
       "uses_ctypes": true,
       "uses_subprocess": false
     },
@@ -2483,17 +2622,18 @@
         "hearth_immune_verify"
       ],
       "imports": [],
-      "loc": 830,
+      "loc": 848,
       "name": "hi_bindings",
       "path": "HearthAV/hi_bindings.py",
       "public_classes": 32,
-      "public_functions": 28,
+      "public_functions": 29,
       "runtime_paths": [],
       "so_targets": [
         "libhi_core.so"
       ],
       "summary": "Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types.",
       "tests": [
+        "test_audit_runtime_immune.py",
         "test_hearth_immune.py"
       ],
       "uses_ctypes": true,
@@ -2520,6 +2660,7 @@
       "summary": "Bounded data transforms and binary checks. Never load the file as code.",
       "tests": [
         "test_archive_stores.py",
+        "test_audit_runtime_immune.py",
         "test_behavior_contract.py",
         "test_behavior_immunity.py",
         "test_decisions.py",
@@ -2548,7 +2689,7 @@
         "portable",
         "voices"
       ],
-      "loc": 530,
+      "loc": 537,
       "name": "installer",
       "path": "HearthAV/installer.py",
       "public_classes": 1,
@@ -2564,6 +2705,7 @@
       "so_targets": [],
       "summary": "Single-account installation. Only OS utilities are ever invoked through sudo.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_input_service.py",
         "test_install_lifecycle.py",
         "test_lsm_package.py",
@@ -2645,7 +2787,7 @@
       "imports": [
         "guard"
       ],
-      "loc": 247,
+      "loc": 237,
       "name": "ledger",
       "path": "HearthAV/ledger.py",
       "public_classes": 0,
@@ -2655,6 +2797,7 @@
       "summary": "Transactional activity records. A hash chain makes accidental edits detectable.",
       "tests": [
         "test_arrival_review.py",
+        "test_audit_runtime_immune.py",
         "test_decisions.py",
         "test_evidence_review.py",
         "test_investigation_compat.py",
@@ -2676,7 +2819,7 @@
         "generation",
         "guard"
       ],
-      "loc": 723,
+      "loc": 752,
       "name": "managed",
       "path": "HearthAV/managed.py",
       "public_classes": 0,
@@ -2687,6 +2830,7 @@
       "so_targets": [],
       "summary": "Administrator-only evaluation enrollment and independent boot admission checks.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_managed.py"
       ],
       "uses_ctypes": true,
@@ -2710,11 +2854,11 @@
         "response",
         "scanner"
       ],
-      "loc": 1485,
+      "loc": 1540,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 9,
-      "public_functions": 70,
+      "public_functions": 72,
       "runtime_paths": [
         "/run/hearthav-shield-"
       ],
@@ -2725,6 +2869,7 @@
         "test_adaptive_restart.py",
         "test_archive_stores.py",
         "test_arrival_review.py",
+        "test_audit_runtime_immune.py",
         "test_decisions.py",
         "test_energy.py",
         "test_fast_detection.py",
@@ -2775,7 +2920,7 @@
       "uses_subprocess": false
     },
     "notify": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [
         "audit",
         "events",
@@ -2788,7 +2933,7 @@
         "guard",
         "voices"
       ],
-      "loc": 841,
+      "loc": 843,
       "name": "notify",
       "path": "HearthAV/notify.py",
       "public_classes": 1,
@@ -2800,6 +2945,7 @@
       "summary": "Desktop relay. Independent of scanner modules and its decision API.",
       "tests": [
         "test_alloy.py",
+        "test_audit_distro_safety.py",
         "test_cold_response.py",
         "test_core_guard.py",
         "test_deception.py",
@@ -2825,18 +2971,48 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 431,
+      "loc": 468,
       "name": "offline",
       "path": "HearthAV/offline.py",
       "public_classes": 1,
       "public_functions": 16,
       "runtime_paths": [],
       "so_targets": [
+        "lib/ld-linux-aarch64.so.1",
+        "lib/ld-linux-x86-64.so.2",
+        "lib/ld-musl-aarch64.so.1",
+        "lib/ld-musl-powerpc64le.so.1",
+        "lib/ld-musl-riscv64.so.1",
+        "lib/ld-musl-x86_64.so.1",
+        "lib/libc.so.6",
+        "lib64/ld-linux-aarch64.so.1",
+        "lib64/ld-linux-x86-64.so.2",
+        "lib64/libc.so.6",
+        "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1",
+        "usr/lib/aarch64-linux-gnu/libc.so.6",
+        "usr/lib/ld-linux-aarch64.so.1",
+        "usr/lib/ld-linux-x86-64.so.2",
+        "usr/lib/ld-musl-aarch64.so.1",
+        "usr/lib/ld-musl-powerpc64le.so.1",
+        "usr/lib/ld-musl-riscv64.so.1",
+        "usr/lib/ld-musl-x86_64.so.1",
+        "usr/lib/libc.so.6",
+        "usr/lib/powerpc64le-linux-gnu/ld64.so.2",
+        "usr/lib/powerpc64le-linux-gnu/libc.so.6",
+        "usr/lib/riscv64-linux-gnu/ld-linux-riscv64-lp64d.so.1",
+        "usr/lib/riscv64-linux-gnu/libc.so.6",
+        "usr/lib/sudo/sudoers.so",
         "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
-        "usr/lib/x86_64-linux-gnu/libc.so.6"
+        "usr/lib/x86_64-linux-gnu/libc.so.6",
+        "usr/lib64/ld-linux-aarch64.so.1",
+        "usr/lib64/ld-linux-x86-64.so.2",
+        "usr/lib64/libc.so.6",
+        "usr/lib64/sudo/sudoers.so",
+        "usr/libexec/sudo/sudoers.so"
       ],
       "summary": "Standalone offline comparison. Run from trusted recovery media, outside the inspected OS.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_offline_reader.py",
         "test_platform.py"
       ],
@@ -2880,7 +3056,7 @@
         "offline_report",
         "voices"
       ],
-      "loc": 467,
+      "loc": 468,
       "name": "offline_ui",
       "path": "HearthAV/offline_ui.py",
       "public_classes": 1,
@@ -2900,15 +3076,16 @@
       "imports": [
         "guard"
       ],
-      "loc": 234,
+      "loc": 301,
       "name": "package",
       "path": "HearthAV/package.py",
       "public_classes": 0,
-      "public_functions": 6,
+      "public_functions": 10,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build an unprivileged, script-free Debian package for one audited inventory.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_input_service.py",
         "test_platform.py",
         "test_security.py"
@@ -2917,7 +3094,7 @@
       "uses_subprocess": true
     },
     "portable": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [
         "build-offline",
         "build-setup",
@@ -2928,7 +3105,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 296,
+      "loc": 300,
       "name": "portable",
       "path": "HearthAV/portable.py",
       "public_classes": 0,
@@ -2939,6 +3116,7 @@
       "so_targets": [],
       "summary": "Build an unprivileged Linux directory for the current distro. No installer or startup edits.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_deception.py",
         "test_definition_readiness.py",
         "test_hearth_immune.py",
@@ -2963,11 +3141,12 @@
       "imports": [
         "bash_inspector",
         "events",
+        "guard",
         "hearth_immune",
         "ledger",
         "scanner"
       ],
-      "loc": 309,
+      "loc": 400,
       "name": "preferences",
       "path": "HearthAV/preferences.py",
       "public_classes": 0,
@@ -2979,6 +3158,7 @@
         "test_adaptive.py",
         "test_adaptive_restart.py",
         "test_archive_stores.py",
+        "test_audit_runtime_immune.py",
         "test_bash_wayland.py",
         "test_behavior_contract.py",
         "test_browser_coverage.py",
@@ -3027,14 +3207,14 @@
       "uses_subprocess": false
     },
     "recovery": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [
         "build-offline"
       ],
       "imports": [
         "scanner"
       ],
-      "loc": 857,
+      "loc": 859,
       "name": "recovery",
       "path": "HearthAV/recovery.py",
       "public_classes": 1,
@@ -3045,6 +3225,7 @@
       ],
       "summary": "Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_offline_parallel.py",
         "test_offline_safety.py",
         "test_recovery.py",
@@ -3160,7 +3341,7 @@
         "mountpolicy",
         "response"
       ],
-      "loc": 1230,
+      "loc": 1240,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 5,
@@ -3176,6 +3357,8 @@
         "test_adaptive_immunity.py",
         "test_archive_stores.py",
         "test_arrival_review.py",
+        "test_audit_runtime_immune.py",
+        "test_audit_static_shell.py",
         "test_browser_coverage.py",
         "test_cold_response.py",
         "test_daily_hash.py",
@@ -3221,13 +3404,13 @@
       "uses_subprocess": true
     },
     "script_guest": {
-      "has_typed_ffi": false,
+      "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
         "preservation",
         "scanner"
       ],
-      "loc": 174,
+      "loc": 196,
       "name": "script_guest",
       "path": "HearthAV/script_guest.py",
       "public_classes": 0,
@@ -3236,6 +3419,7 @@
       "so_targets": [],
       "summary": "Voluntary Python input restriction for the managed desktop. Not a general sandbox.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_script_guest.py"
       ],
       "uses_ctypes": true,
@@ -3248,7 +3432,7 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 407,
+      "loc": 443,
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
@@ -3262,6 +3446,7 @@
       "so_targets": [],
       "summary": "One isolated administrator transaction for the desktop edition of the unified core.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_core_space.py",
         "test_defense_setup.py",
         "test_setup_desktop.py"
@@ -3288,7 +3473,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1323,
+      "loc": 1360,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 3,
@@ -3300,6 +3485,7 @@
       "so_targets": [],
       "summary": "Install, update or remove HearthAV for your desktop account.",
       "tests": [
+        "test_audit_distro_safety.py",
         "test_core_space.py",
         "test_defense_setup.py",
         "test_guided_recovery.py",
@@ -3323,7 +3509,7 @@
         "guard",
         "voices"
       ],
-      "loc": 376,
+      "loc": 378,
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
@@ -3375,7 +3561,7 @@
         "preservation",
         "scanner"
       ],
-      "loc": 552,
+      "loc": 575,
       "name": "vault",
       "path": "HearthAV/vault.py",
       "public_classes": 0,
@@ -3384,6 +3570,7 @@
       "so_targets": [],
       "summary": "Explicit, hash-bound isolation of a single file on the same filesystem.",
       "tests": [
+        "test_audit_runtime_immune.py",
         "test_intake.py",
         "test_mountpolicy.py",
         "test_response.py",
@@ -3540,7 +3727,7 @@
         "hearth-wall"
       ],
       "kind": "crate",
-      "loc": 5632,
+      "loc": 5773,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -3597,7 +3784,7 @@
         "hearth-policy"
       ],
       "kind": "crate",
-      "loc": 1452,
+      "loc": 1514,
       "name": "hearth-dns",
       "path": "HearthAV/core/crates/hearth-dns",
       "summary": "One loopback socket pair per admin-created scope. Only reconstruct an exact,"
@@ -3653,7 +3840,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 695,
+      "loc": 700,
       "name": "hearth-ipc",
       "path": "HearthAV/core/crates/hearth-ipc",
       "summary": "Bounded local messages. Credential checks precede parsing or descriptor use."
@@ -3691,7 +3878,7 @@
         "hearth-policy"
       ],
       "kind": "crate",
-      "loc": 5547,
+      "loc": 5598,
       "name": "hearth-netlink",
       "path": "HearthAV/core/crates/hearth-netlink",
       "summary": "Linux firewall controller. Only an explicitly enabled daemon opens this."
@@ -3708,7 +3895,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 1118,
+      "loc": 1185,
       "name": "hearth-policy",
       "path": "HearthAV/core/crates/hearth-policy",
       "summary": "A single typed policy for the desktop, simulator, BPF map projection and nft compiler."
@@ -3720,7 +3907,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 18362,
+      "loc": 18807,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"
@@ -3755,7 +3942,7 @@
         "hearth-netlink"
       ],
       "kind": "bin",
-      "loc": 316,
+      "loc": 326,
       "name": "hearth-recovery",
       "path": "HearthAV/core/bins/hearth-recovery",
       "summary": "(no module //! doc)"
@@ -3843,7 +4030,7 @@
         "hearth-wall"
       ],
       "kind": "bin",
-      "loc": 7826,
+      "loc": 7836,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "(no module //! doc)"
@@ -4363,18 +4550,21 @@
       },
       {
         "ambient_caps": "\u2014",
-        "bounding_caps": "(unset)",
+        "bounding_caps": "CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER",
         "description": "Save the HearthAV offline report and remove temporary startup files",
         "exec": "/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect",
         "flags": [
+          "PRIVILEGED_CAPS",
           "DEFAULT_UID_CHECK",
+          "AF_UNIX_ONLY",
+          "PROTECT_SYSTEM_STRICT",
           "NO_NEW_PRIVS"
         ],
         "identity": "(root/default)",
         "kind": "service",
         "no_new_privs": "yes",
-        "protect_system": "full",
-        "restrict_af": "unset",
+        "protect_system": "strict",
+        "restrict_af": "AF_UNIX",
         "slice": "",
         "unit": "offline_boot/hearthav-offline.service"
       },
@@ -4525,12 +4715,13 @@
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
+          "PROTECT_SYSTEM_STRICT",
           "NO_NEW_PRIVS"
         ],
         "identity": "hearthav-shield:hearthav-shield",
         "kind": "service",
         "no_new_privs": "yes",
-        "protect_system": "unset",
+        "protect_system": "strict",
         "restrict_af": "AF_UNIX",
         "slice": "",
         "unit": "system/hearthav-lsm@.service"

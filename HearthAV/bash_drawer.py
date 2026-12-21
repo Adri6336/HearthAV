@@ -165,7 +165,10 @@ class Drawer:
             self.window.set_name("hearth")
             self.window.set_keep_above(True)
             self.window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-            self.window.set_icon_from_file(str(alloy.ICON))
+            try:
+                self.window.set_icon_from_file(str(alloy.ICON))
+            except GLib.Error:
+                pass
             if wayland:
                 self.anchored = anchor(self.window)
                 # Mutter can give us less height than GDK reports when a
@@ -386,20 +389,32 @@ class Drawer:
             # Layer-shell stretches the surface between its vertical anchors.
             # A default size lets GNOME adjust for panels on the actual
             # monitor. A minimum height here would push actions off screen.
-            monitor = display.get_primary_monitor() or display.get_monitor(0)
-            height = monitor.get_workarea().height
+            monitor = (display.get_primary_monitor() or display.get_monitor(0)) if display else None
+            height = monitor.get_workarea().height if monitor is not None else 720
             self.compact(height)
             if not self.anchored:
                 self.window.set_default_size(-1, height)
             self.window.show()
             self.reveal(True)
             return
-        _, x, y = display.get_default_seat().get_pointer().get_position()
-        area = display.get_monitor_at_point(x, y).get_workarea()
-        self.right = area.x + area.width
-        self.top = area.y
-        self.compact(area.height)
-        self.frame.set_size_request(418, area.height)
+        seat = display.get_default_seat() if display else None
+        pointer = seat.get_pointer() if seat else None
+        if pointer is not None:
+            _, x, y = pointer.get_position()
+            monitor = display.get_monitor_at_point(x, y)
+        else:
+            monitor = (display.get_primary_monitor() or display.get_monitor(0)) if display else None
+        if monitor is not None:
+            area = monitor.get_workarea()
+            self.right = area.x + area.width
+            self.top = area.y
+            height = area.height
+        else:
+            self.right = 1024
+            self.top = 0
+            height = 720
+        self.compact(height)
+        self.frame.set_size_request(418, height)
         self.window.show()
         self.slide(True)
 

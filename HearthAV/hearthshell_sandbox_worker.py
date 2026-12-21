@@ -396,7 +396,7 @@ def _main(argv: list[str] | None = None) -> int:
                 del decoded
 
                 t_c0 = time.perf_counter()
-                pc = hs_translate.analyze_pillar_c(raw_bytes)
+                pc = hs_translate.analyze_pillar_c(raw_bytes, serialize_ast=False)
                 t_c1 = time.perf_counter()
 
                 report = hs_probe.analyze_pillar_d(

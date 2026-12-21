@@ -21,7 +21,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def directory():
-    return Path(GLib.get_user_data_dir()) / "gnome-shell/extensions" / UUID
+    xdg = os.environ.get("XDG_DATA_HOME", "")
+    base = Path(xdg) if xdg.startswith("/") else Path.home() / ".local/share"
+    return base / "gnome-shell/extensions" / UUID
 
 
 def installed():
@@ -49,9 +51,15 @@ def bundle(target, version, preview):
         script = ("const {Gio, GLib, Meta, St} = imports.gi;\n" + script +
                   "\nfunction init() { return new InspectorExtension(); }\n")
     script = script.replace("const PREVIEW = false;", f"const PREVIEW = {json.dumps(preview)};")
+    if version >= 45:
+        versions = ["45", "46", "47", "48", "49"]
+        if str(version) not in versions:
+            versions.append(str(version))
+    else:
+        versions = [str(version)]
     metadata = {"uuid": UUID, "name": "HearthAV Bash inspector",
                 "description": "Review copied commands while the Bash inspector is enabled in HearthAV.",
-                "shell-version": [str(version)], "version": VERSION}
+                "shell-version": versions, "version": VERSION}
     with zipfile.ZipFile(target, "w") as archive:
         archive.writestr("metadata.json", json.dumps(metadata))
         archive.writestr("extension.js", script)
@@ -178,6 +186,40 @@ def refresh(*, preview, enable=False, add=False):
     if changed:
         note += " Sign out and back in for GNOME to load it."
     return note, False
+
+
+def _disable():
+    """Remove this UUID from enabled user extensions in GSettings if present."""
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup("org.gnome.shell", True) if source else None
+    if not schema:
+        return False
+    settings = Gio.Settings.new_full(schema, None, None)
+    enabled = list(settings.get_strv("enabled-extensions"))
+    if UUID not in enabled:
+        return True
+    settings.set_strv("enabled-extensions", [v for v in enabled if v != UUID])
+    Gio.Settings.sync()
+    return UUID not in settings.get_strv("enabled-extensions")
+
+
+def remove(*, preview=True):
+    """Safely remove an authentic HearthAV GNOME Shell extension matching this edition."""
+    target = directory()
+    if not os.path.lexists(target):
+        return False
+    guard.check_folder(target)
+    _existing(target, preview)
+    try:
+        _disable()
+    except GLib.Error:
+        pass
+    for name in ("metadata.json", "extension.js"):
+        path = target / name
+        if os.path.lexists(path):
+            path.unlink()
+    target.rmdir()
+    return True
 
 
 def install():

@@ -10,7 +10,15 @@ use std::path::Path;
     any(target_arch = "x86_64", target_arch = "x86", target_arch = "riscv64")
 ))]
 const O_NOFOLLOW: i32 = 0o400000;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc64",
+        target_arch = "powerpc"
+    )
+))]
 const O_NOFOLLOW: i32 = 0o100000;
 #[cfg(not(all(
     target_os = "linux",
@@ -19,10 +27,12 @@ const O_NOFOLLOW: i32 = 0o100000;
         target_arch = "x86",
         target_arch = "riscv64",
         target_arch = "aarch64",
-        target_arch = "arm"
+        target_arch = "arm",
+        target_arch = "powerpc64",
+        target_arch = "powerpc"
     )
 )))]
-const O_NOFOLLOW: i32 = 0;
+compile_error!("Unsupported target architecture for O_NOFOLLOW");
 
 #[cfg(target_os = "linux")]
 const O_NONBLOCK: i32 = 0o4000;

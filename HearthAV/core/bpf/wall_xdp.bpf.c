@@ -83,6 +83,7 @@ static __always_inline int hw_ndp(__u32 ifindex, const __u8 *eth, const __u8 *ip
         if (*opt == kind && (opt[1] != 1 || hw_diff(pin,opt+2))) return HW_CONFLICT;
         opt += (__u32)opt[1]*8;
     }
+    if (opt < end) return HW_INVALID;
     return HW_PASS;
 }
 

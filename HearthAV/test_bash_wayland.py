@@ -297,7 +297,7 @@ class ExtensionUpgrade(unittest.TestCase):
             self.assertIn("const PREVIEW = true;", self.js.read_text())
             meta = json.loads(self.meta.read_text())
             self.assertEqual(meta["version"], bash_gnome.VERSION)
-            self.assertEqual(meta["shell-version"], ["46"])
+            self.assertEqual(meta["shell-version"], ["45", "46", "47", "48", "49"])
             before = self.js.stat().st_ino
             self.assertIn("current", bash_gnome.refresh(preview=True)[0])
             self.assertEqual(self.js.stat().st_ino, before)
@@ -505,13 +505,18 @@ class Gnome(unittest.TestCase):
                     thread.assert_called_once()
 
     def test_bundle_pins_shell_version_and_install_location(self):
-        for version, preview in [(42, True), (45, False), (49, True), (51, True)]:
+        for version, preview, expected in [
+            (42, True, ["42"]),
+            (45, False, ["45", "46", "47", "48", "49"]),
+            (49, True, ["45", "46", "47", "48", "49"]),
+            (51, True, ["45", "46", "47", "48", "49", "51"]),
+        ]:
             data = io.BytesIO()
             bash_gnome.bundle(data, version, preview)
             with zipfile.ZipFile(data) as bundle:
                 metadata = json.loads(bundle.read("metadata.json"))
                 script = bundle.read("extension.js").decode()
-            self.assertEqual(metadata["shell-version"], [str(version)])
+            self.assertEqual(metadata["shell-version"], expected)
             self.assertEqual(metadata["version"], 4)
             self.assertEqual("export default" in script, version >= 45)
             self.assertEqual("imports.gi" in script, version < 45)

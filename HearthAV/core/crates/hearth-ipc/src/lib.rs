@@ -261,9 +261,13 @@ pub fn read_sealed(fd: OwnedFd, limit: u64) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 /// Install after trusted startup, before processing any untrusted bytes.
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 pub fn confine(fetch: bool) -> io::Result<()> {
     use libc::*;
+    #[cfg(target_arch = "x86_64")]
+    const SECCOMP_AUDIT_ARCH: u32 = 0xc000_003e; // AUDIT_ARCH_X86_64
+    #[cfg(target_arch = "aarch64")]
+    const SECCOMP_AUDIT_ARCH: u32 = 0xc000_00b7; // AUDIT_ARCH_AARCH64
     let status = fs::read_to_string("/proc/self/status")?;
     if unsafe { geteuid() } == 0
         || !["CapPrm:", "CapEff:", "CapAmb:"].iter().all(|k| {
@@ -342,7 +346,7 @@ pub fn confine(fetch: bool) -> io::Result<()> {
     let deny = SECCOMP_RET_ERRNO | EPERM as u32;
     let mut filters = vec![
         ins(0x20, 0, 0, 4),
-        ins(0x15, 1, 0, 0xc000003e),
+        ins(0x15, 1, 0, SECCOMP_AUDIT_ARCH),
         ins(0x06, 0, 0, SECCOMP_RET_KILL_PROCESS),
         ins(0x20, 0, 0, 0),
     ];
@@ -378,11 +382,12 @@ pub fn confine(fetch: bool) -> io::Result<()> {
         SYS_readv,
         SYS_writev,
         SYS_sched_getaffinity,
-        SYS_poll,
         SYS_ppoll,
         SYS_getuid,
         SYS_geteuid,
     ];
+    #[cfg(target_arch = "x86_64")]
+    calls.push(SYS_poll);
     if fetch {
         calls.extend([
             SYS_openat,
@@ -429,20 +434,20 @@ pub fn confine(fetch: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// Worker confinement validates `AUDIT_ARCH_X86_64` and uses x86-64 syscall
-/// numbers. Fail closed on unsupported architectures rather than running unconfined.
-#[cfg(not(target_arch = "x86_64"))]
+/// Worker confinement validates the target `AUDIT_ARCH_*` and uses architecture-specific
+/// syscall numbers. Fail closed on unsupported architectures rather than running unconfined.
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub fn confine(_fetch: bool) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "hearth_ipc::confine requires x86_64 (AUDIT_ARCH_X86_64 seccomp filter)",
+        "hearth_ipc::confine requires x86_64 or aarch64 seccomp filter support",
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     #[test]
     fn executable_memory_is_rejected() -> io::Result<()> {
         // confine synchronizes the filter across the entire process. Run

@@ -3,7 +3,7 @@
 //! The daemon remains the single writer for all configuration and policy.
 use super::{bad, clock, map, put, read, wall_interfaces::Interfaces, Plane, ZERO};
 use hearth_abi::{WallSample, WallTarget};
-use libbpf_rs::{MapCore, Object, RingBuffer, RingBufferBuilder};
+use libbpf_rs::{MapCore, MapFlags, Object, RingBuffer, RingBufferBuilder};
 use std::{
     collections::BTreeMap,
     io::{Error, ErrorKind, Result},
@@ -249,43 +249,59 @@ fn owned(flow: &[u8], t: WallTarget, rev: u32) -> bool {
         && flow.get(84..88) == Some(t.uid.to_ne_bytes().as_slice())
 }
 
+fn sum_wall_counters(per_cpu: &[Vec<u8>]) -> Result<[u64; 15]> {
+    if per_cpu.is_empty() {
+        return Err(bad("invalid wall counters"));
+    }
+    let mut totals = [0u64; 15];
+    for cpu in per_cpu {
+        let (chunks, []) = cpu.as_chunks::<8>() else {
+            return Err(bad("invalid wall counters"));
+        };
+        if chunks.len() != totals.len() {
+            return Err(bad("invalid wall counters"));
+        }
+        for (total, raw) in totals.iter_mut().zip(chunks) {
+            *total = total.saturating_add(u64::from_ne_bytes(*raw));
+        }
+    }
+    Ok(totals)
+}
+
 impl Plane {
     pub fn wall_stats(&self) -> Result<WallStats> {
         let Some(wall) = &self.wall else {
             return Ok(WallStats::default());
         };
-        let data = read(&self.obj, "hw_counters", &ZERO)?;
-        let (
-            [sampled, dropped, denied, throttled, malformed, unattributed, xdp_observed, xdp_anomalies, xdp_dropped, shared, established, retransmits, refused_family, neighbor_conflicts, xdp_replies],
-            [],
-        ) = data.as_chunks::<8>()
-        else {
-            return Err(bad("invalid wall counters"));
-        };
+        let per_cpu = map(&self.obj, "hw_counters")?
+            .lookup_percpu(&ZERO, MapFlags::ANY)
+            .map_err(Error::other)?
+            .ok_or_else(|| bad("missing wall counters"))?;
+        let [sampled, dropped, denied, throttled, malformed, unattributed, xdp_observed, xdp_anomalies, xdp_dropped, shared, established, retransmits, refused_family, neighbor_conflicts, xdp_replies] =
+            sum_wall_counters(&per_cpu)?;
         let now = clock(libc::CLOCK_BOOTTIME)?;
-        let count = |n: &[u8; 8]| u64::from_ne_bytes(*n);
         Ok(WallStats {
-            sampled: count(sampled),
-            dropped: count(dropped),
-            denied: count(denied),
-            throttled: count(throttled),
-            malformed: count(malformed),
+            sampled,
+            dropped,
+            denied,
+            throttled,
+            malformed,
             rejected: wall.rejected,
-            unattributed: count(unattributed),
-            shared: count(shared),
-            established: count(established),
-            retransmits: count(retransmits),
-            refused_family: count(refused_family),
+            unattributed,
+            shared,
+            established,
+            retransmits,
+            refused_family,
             active: wall.rules.values().filter(|(_, _, end)| *end > now).count(),
             xdp_available: wall.interfaces.available,
             xdp_interfaces: wall.interfaces.count(),
             xdp_generic: wall.interfaces.generic(),
             xdp_skipped: wall.interfaces.skipped,
-            xdp_observed: count(xdp_observed),
-            xdp_anomalies: count(xdp_anomalies),
-            xdp_dropped: count(xdp_dropped),
-            neighbor_conflicts: count(neighbor_conflicts),
-            xdp_replies: count(xdp_replies),
+            xdp_observed,
+            xdp_anomalies,
+            xdp_dropped,
+            neighbor_conflicts,
+            xdp_replies,
         })
     }
 
@@ -510,5 +526,20 @@ mod tests {
         assert!(deadline(10, Duration::ZERO).is_err());
         assert!(deadline(10, Duration::from_secs(301)).is_err());
         assert!(deadline(u64::MAX, Duration::from_secs(1)).is_err());
+    }
+
+    #[test]
+    fn percpu_wall_counters_sum_across_cpus() {
+        let encode = |vals: [u64; 15]| -> Vec<u8> {
+            vals.into_iter().flat_map(u64::to_ne_bytes).collect()
+        };
+        let c0 = encode([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+        let c1 = encode([10, 0, 2, 0, 1, 0, 3, 1, 2, 0, 4, 1, 0, 2, 5]);
+        assert_eq!(
+            sum_wall_counters(&[c0, c1]).unwrap(),
+            [11, 2, 5, 4, 6, 6, 10, 9, 11, 10, 15, 13, 13, 16, 20]
+        );
+        assert!(sum_wall_counters(&[]).is_err());
+        assert!(sum_wall_counters(&[vec![0u8; 8]]).is_err());
     }
 }

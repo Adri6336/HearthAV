@@ -17,16 +17,42 @@ import setup_core as core
 ENTRY = b"""#!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
-if [ ! -x /usr/bin/python3 ]; then
+stat_uid() {
+    if [ -x /usr/bin/stat ]; then
+        /usr/bin/stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    elif [ -x /bin/stat ]; then
+        /bin/stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    else
+        stat -L -c '%u' -- "$1" 2>/dev/null || printf ''
+    fi
+}
+find_python() {
+    root_uid=$(stat_uid /usr/bin)
+    case "$root_uid" in
+        0|65534) ;;
+        *) root_uid=0 ;;
+    esac
+    for py in /usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
+        [ -x "$py" ] || continue
+        uid=$(stat_uid "$py")
+        [ "$uid" = "0" ] || [ "$uid" = "$root_uid" ] || continue
+        if "$py" -I -B -S -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+            printf '%s\n' "$py"
+            return 0
+        fi
+    done
+    return 1
+}
+if ! PY=$(find_python); then
     echo "HearthAV needs Python 3.10 or newer. Install Python 3 from your software center first." >&2
     exit 1
 fi
-exec /usr/bin/python3 -IB -c '
+exec "$PY" -IB -c '
 import subprocess, sys, tempfile, zipfile
 with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
     with zipfile.ZipFile(sys.argv[1]) as archive:
         archive.extractall(work)
-    sys.exit(subprocess.call(["/usr/bin/python3", "-IB", work + "/setup_desktop.py", *sys.argv[2:]]))
+    sys.exit(subprocess.call([sys.executable, "-IB", work + "/setup_desktop.py", *sys.argv[2:]]))
 ' "$0" "$@"
 """
 

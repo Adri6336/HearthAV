@@ -873,6 +873,8 @@ class Monitor:
         self.reset_at = None
         self.started = time.time()
         self.started_monotonic = time.monotonic()
+        self._published_state = None
+        self._published_at = -1e9
         self.integrity = {"valid": None}
         self.settings = preferences.DEFAULTS.copy()
         self.settings_stamp = None
@@ -992,13 +994,16 @@ class Monitor:
             self.settings_verify_at = now + 10
         # Capture before configure, so a concurrent save remains observable.
         self.settings_stamp = current
-        self.configure()
+        self.configure(periodic=(periodic and not changed))
         return True
 
-    def configure(self):
+    def configure(self, *, periodic=False):
         previous_verified = self.integrity["valid"]
         try:
-            self.integrity, settings = preferences.snapshot(self.log)
+            if periodic:
+                self.integrity, settings = preferences.snapshot(self.log, periodic=True)
+            else:
+                self.integrity, settings = preferences.snapshot(self.log)
         except (OSError, ValueError, RecursionError, sqlite3.Error):
             self.integrity, settings = {"valid": False, "issue": "unreadable"}, None
         if settings is None:
@@ -1242,10 +1247,10 @@ class Monitor:
             return "kernel"
         return "ready"
 
-    def publish(self):
+    def _build_status(self):
         _, remaining = self.tasks.load()
         counts, info, _ = self.worker.summary()
-        data = dict(pid=os.getpid() if not self.stop else 0, started=self.started,
+        return dict(pid=os.getpid() if not self.stop else 0, started=self.started,
                     updated=time.time(), started_monotonic=self.started_monotonic, **guard.heartbeat(),
                     phase=self.worker.phase if not self.stop else "Stopped",
                     loading_since=self.worker.last_progress if self.worker.phase == notify.LOADING else None,
@@ -1264,7 +1269,41 @@ class Monitor:
                     deception=self.trap_status(),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
+
+    def publish(self):
+        data = self._build_status()
         events.save("status.json", data)
+        self._published_state = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        self._published_at = time.monotonic()
+
+    def publish_periodic(self, now, min_interval=10.0):
+        data = self._build_status()
+        state_key = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        if (
+            not self.stop
+            and self._published_state == state_key
+            and (now - self._published_at) < min_interval
+        ):
+            return False
+        self.publish()
+        self._published_at = now
+        return True
+
+    def idle_wait_seconds(self, now, *, walking, next_deadlines):
+        if walking:
+            return self.power["idle"]
+        rapid_active = bool(
+            self.processes
+            and self.settings["watch_processes"]
+            and self.settings["deep_review"]
+            and not self.power["economy"]
+        )
+        if rapid_active:
+            return 0.4
+        upcoming = [t for t in next_deadlines if t and t > now]
+        if not upcoming:
+            return 2.0
+        return max(0.05, min(2.0, min(upcoming) - now))
 
     def run(self, *, install_stop_handlers=False):
         recorded = initialized = False
@@ -1398,9 +1437,14 @@ class Monitor:
                     self.kernel_denials.poll(self.emit)
                 self.refresh_shield(time.monotonic(), periodic)
                 self.refresh_learning(info, periodic=periodic)
-                if self.reviews.take(time.monotonic()) or periodic or configured or request != published_request:
+                reviewed = self.reviews.take(time.monotonic())
+                if reviewed or configured or request != published_request:
                     published_request = request
                     self.publish()
+                    self._published_at = now
+                elif periodic:
+                    published_request = request
+                    self.publish_periodic(now, min_interval=10.0)
                 if self.verifier and request:
                     self.verifier.tick(request, self.log)
                 if periodic:
@@ -1413,7 +1457,18 @@ class Monitor:
                               self.scanner_state(info) if self.managed_identity else None)
                     publish_at = now + 2
                 extra_fds = self.deception.select_fds() if self.deception is not None else ()
-                self.reviews.wait(self.watches.fd, self.power["idle"] if walking else .4, self.shield_wake, extra_fds)
+                deadlines = (
+                    publish_at,
+                    startup_at,
+                    sweep_at,
+                    profile_at,
+                    self.settings_verify_at,
+                    self.process_at if self.settings["watch_processes"] else 0,
+                )
+                wait_for = self.idle_wait_seconds(
+                    time.monotonic(), walking=bool(walking), next_deadlines=deadlines
+                )
+                self.reviews.wait(self.watches.fd, wait_for, self.shield_wake, extra_fds)
         except BaseException as primary:
             try:
                 self._finish(recorded, initialized)

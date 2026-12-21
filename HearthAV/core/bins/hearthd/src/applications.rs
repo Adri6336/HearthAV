@@ -102,8 +102,14 @@ fn parse(line: &str, ids: &[u32]) -> Result<(AppGrant, bool)> {
     ))
 }
 impl Applications {
-    pub(super) fn managed(&self) -> bool {
-        !self.list.is_empty()
+    pub(super) fn until_refresh(&self) -> Option<Duration> {
+        if self.list.is_empty() {
+            return None;
+        }
+        Some(
+            self.next
+                .map_or(Duration::ZERO, |t| t.saturating_duration_since(Instant::now())),
+        )
     }
 
     pub(super) fn open(

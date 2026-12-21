@@ -106,6 +106,7 @@ fn prepare(
     if lsm && !matches!(bpf_arity, 3 | 4) {
         return Err(bad("unsupported bpf hook"));
     }
+    let lsm_file_trunc = arity("bpf_lsm_file_truncate") == 1;
     for mut map in open.maps_mut() {
         let name = map.name().to_str().unwrap_or("");
         if name.starts_with("hw_") && !wall.includes(name) {
@@ -118,6 +119,8 @@ fn prepare(
             name if name.starts_with("wall_") => wall.includes(name),
             "guard_bpf4" => lsm && bpf_arity == 4,
             "guard_bpf3" => lsm && bpf_arity == 3,
+            "guard_file_truncate" => guard && lsm_file_trunc,
+            "hearth_file_truncate" => lsm && lsm_file_trunc,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
             "udp_session" => {
                 lsm && observe_udp
@@ -484,6 +487,23 @@ impl Plane {
                 protect(2, info.id)?;
                 protect(3, info.prog_id)?;
             }
+            // Protect every loaded program ID (including wall_xdp and iter/* programs
+            // attached outside the initial link vector) before freezing the map.
+            for prog in obj.progs().filter(|p| p.autoload()) {
+                let mut info = libbpf_sys::bpf_prog_info::default();
+                let mut len = std::mem::size_of_val(&info) as u32;
+                // SAFETY: live loaded BPF program fd and zeroed bpf_prog_info buffer.
+                let rc = unsafe {
+                    libbpf_sys::bpf_prog_get_info_by_fd(
+                        prog.as_fd().as_raw_fd(),
+                        &mut info,
+                        &mut len,
+                    )
+                };
+                if rc == 0 && info.id != 0 {
+                    protect(3, info.id)?;
+                }
+            }
             MapHandle::try_from(&map(&obj, "protected_bpf_objs")?)
                 .map_err(Error::other)?
                 .freeze()
@@ -598,11 +618,10 @@ impl Plane {
         self.drain_batch(LANE_BATCH)
     }
 
-    /// Return to the priority ring at every ordinary 32-frame service
-    /// checkpoint. A new packet verdict need not wait behind a full batch
-    /// of slower classification and ledger writes on the normal lane.
+    /// Drain up to 256 ordinary frames per pass (service.rs checkpoints every
+    /// 32 frames to service control/heartbeat/priority traffic promptly).
     pub fn drain_service(&mut self) -> Result<Vec<[u8; 128]>> {
-        self.drain_batch(32)
+        self.drain_batch(256)
     }
 
     fn drain_batch(&mut self, ordinary: usize) -> Result<Vec<[u8; 128]>> {
@@ -889,15 +908,51 @@ impl Plane {
             put(&self.obj, name, &id.to_ne_bytes(), &value.to_ne_bytes())
         }
     }
+    fn refresh_quarantine_active(&self) -> Result<()> {
+        let any = map(&self.obj, "quarantine_cgroup_map")?
+            .keys()
+            .next()
+            .is_some()
+            || map(&self.obj, "quarantine_lineage_map")?
+                .keys()
+                .next()
+                .is_some();
+        put(
+            &self.obj,
+            "quarantine_active",
+            &ZERO,
+            &u32::from(any).to_ne_bytes(),
+        )
+    }
     /// Caller must resolve a dedicated scope and reject shared session groups.
     pub fn quarantine(&mut self, cgroup: u64, isolate: bool) -> Result<()> {
-        self.membership("quarantine_cgroup_map", cgroup, u32::from(isolate))
+        if isolate {
+            put(&self.obj, "quarantine_active", &ZERO, &1u32.to_ne_bytes())?;
+            if let Err(err) = self.membership("quarantine_cgroup_map", cgroup, 1) {
+                let _ = self.refresh_quarantine_active();
+                return Err(err);
+            }
+            Ok(())
+        } else {
+            self.membership("quarantine_cgroup_map", cgroup, 0)?;
+            self.refresh_quarantine_active()
+        }
     }
     pub fn quarantine_lineage(&mut self, key: u64, isolate: bool) -> Result<()> {
         if !self.lsm {
             return Err(bad("lineage isolation requires LSM"));
         }
-        self.membership("quarantine_lineage_map", key, u32::from(isolate))
+        if isolate {
+            put(&self.obj, "quarantine_active", &ZERO, &1u32.to_ne_bytes())?;
+            if let Err(err) = self.membership("quarantine_lineage_map", key, 1) {
+                let _ = self.refresh_quarantine_active();
+                return Err(err);
+            }
+            Ok(())
+        } else {
+            self.membership("quarantine_lineage_map", key, 0)?;
+            self.refresh_quarantine_active()
+        }
     }
     pub fn bind_zone(&mut self, cgroup: u64, zone: u32) -> Result<()> {
         if !self.lsm || zone == 0 || !self.stubs.contains_key(&zone) {
@@ -1134,12 +1189,18 @@ fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
         {
             return Err(bad("unsafe native image"));
         }
+        #[cfg(target_arch = "x86_64")]
+        const ELF_MACHINE: [u8; 2] = [62, 0]; // EM_X86_64
+        #[cfg(target_arch = "aarch64")]
+        const ELF_MACHINE: [u8; 2] = [183, 0]; // EM_AARCH64
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        compile_error!("Unsupported target architecture for native ELF verification");
         let mut hdr = [0u8; 64];
         file.read_exact_at(&mut hdr, 0)?;
         if &hdr[..6] != b"\x7fELF\x02\x01"
             || !matches!(hdr[16], 2 | 3)
             || hdr[17] != 0
-            || hdr[18..20] != [62, 0]
+            || hdr[18..20] != ELF_MACHINE
             || hdr[24..32] == [0; 8]
         {
             return Err(bad("expected a native executable"));
@@ -1810,11 +1871,14 @@ mod tests {
             "rules",
             "zone_dns_allow_map",
             "quarantine_cgroup_map",
+            "quarantine_active",
         ] {
             assert!(object.maps().any(|m| m.name() == name));
         }
         for program in [
             "hearth_open",
+            "hearth_file_truncate",
+            "guard_file_truncate",
             "on_exec",
             "check_connect",
             "cg_sendmsg6",

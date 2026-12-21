@@ -42,7 +42,24 @@ PACKAGES = {
 }
 # EL10's EPEL packages provide ClamAV but not the optional Wayland
 # positioning library. The Bash drawer also supports a plain GTK window.
+PACKAGES["dnf-el9"] = PACKAGES["dnf"]
 PACKAGES["dnf-el10"] = tuple(name for name in PACKAGES["dnf"] if name != "gtk-layer-shell")
+UNIFIED_PACKAGES = {
+    "apt": ("nftables",),
+    "dnf": ("nftables", "elfutils-libelf"),
+    "dnf-el9": ("nftables", "elfutils-libelf"),
+    "dnf-el10": ("nftables", "elfutils-libelf"),
+}
+
+
+def _harden_umask():
+    """Never create group- or world-writable files or directories under permissive umasks."""
+    current = os.umask(0o022)
+    os.umask(current | 0o022)
+
+
+_harden_umask()
+PYTHON = sys.executable or "/usr/bin/python3"
 DEBIAN_ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
@@ -73,8 +90,12 @@ def family(info, atomic=False):
         return managers[name]
     likes = info.get("ID_LIKE", "").lower().split()
     matches = {managers[key] for key in likes if key in managers}
-    if matches == {"dnf"} and "rhel" in likes and info.get("VERSION_ID", "").partition(".")[0] == "10":
-        return "dnf-el10"
+    major = info.get("VERSION_ID", "").partition(".")[0]
+    if not (matches - {"dnf"}) and (name == "rhel" or (matches == {"dnf"} and "rhel" in likes)):
+        if major == "10":
+            return "dnf-el10"
+        if major == "9":
+            return "dnf-el9"
     if len(matches) == 1:
         return matches.pop()
     raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
@@ -289,7 +310,7 @@ def run(args, problem, *, timeout=1200, cwd="/"):
 
 def missing(kind, unified=False):
     """Query the package database once, retaining native and architecture-independent records."""
-    names = PACKAGES[kind] + (("nftables",) if unified else ())
+    names = PACKAGES[kind] + (UNIFIED_PACKAGES[kind] if unified else ())
     problem = "Couldn’t read the installed software list. Check the Linux package manager before trying again."
     if kind == "apt":
         query = ["/usr/bin/dpkg-query", "-W", r"-f=${Package}\t${Architecture}\t${db:Status-Status}\n"]
@@ -307,7 +328,7 @@ def missing(kind, unified=False):
         raise ValueError(problem) from exc
     observed, present, absent = set(), set(), set()
     for line in result.stdout.splitlines():
-        if kind in ("dnf", "dnf-el10") and line.startswith("package ") and line.endswith(" is not installed"):
+        if kind.startswith("dnf") and line.startswith("package ") and line.endswith(" is not installed"):
             absent.add(line.removeprefix("package ").removesuffix(" is not installed"))
             continue
         fields = line.split("\t")
@@ -519,8 +540,9 @@ class Protection:
             parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
                          + " and ".join(actions) + ". False positives are possible.")
         if self.immune_heal:
-            parts.append("Active immune healing freezes confirmed threats, rolls back tainted files and "
-                         "persistence safely, and escalates kernel anomalies to offline recovery.")
+            parts.append("Active immune healing prepares the HearthImmune baseline for on-demand "
+                         "verification and surgical recovery via 'hearthav immune' (live background "
+                         "auto-healing is not active in the file monitor yet).")
         return " ".join(parts)
 
 
@@ -539,6 +561,7 @@ class Options:
 
 def protection_plan(options, args):
     """Read-only suggestions. The installed copy checks the ledger before applying them."""
+    _harden_umask()
     import preferences
     import scanner
     state = Path.home()/".local/state/hearthav-desktop"
@@ -589,7 +612,7 @@ def apply_protection(guide, options):
         guide.step("Saving your protection choices…")
         approved = str(profile.root) if profile.pause or profile.quarantine else None
         try:
-            subprocess.run(["/usr/bin/python3", "-IBS", "-c", APPLY, str(APP)],
+            subprocess.run([PYTHON, "-IBS", "-c", APPLY, str(APP)],
                            input=json.dumps(dict(expected=profile.expected, changes=profile.changes(),
                                                  root=approved)), text=True, cwd="/", timeout=90,
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -613,7 +636,7 @@ def apply_protection(guide, options):
         options.warnings.append("Couldn’t update the Bash inspector extension. Check GNOME Extensions and Protection.")
     if enabled and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
-            subprocess.Popen(["/usr/bin/python3", "-IB", APP/"bash_inspector.py", "--after-update"],
+            subprocess.Popen([PYTHON, "-IB", APP/"bash_inspector.py", "--after-update"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              cwd="/", start_new_session=True)
         except OSError:
@@ -703,7 +726,7 @@ def admin_core(guide, enable, wall="off", gate="off"):
     guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…")
     auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
     script = (ROOT/"setup_core.py").read_text()
-    args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
+    args = auth + [PYTHON, "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
         result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
     if result.returncode == core.SPACE_EXIT:
@@ -868,6 +891,7 @@ def change_icon(enable, steam_os):
 
 
 def publish(guide, work, app, steam_os, before, after):
+    _harden_umask()
     old = work/"previous"
     entry = work/"shortcut"
     entry.write_bytes(shortcut(steam_os).encode("utf-8"))
@@ -945,6 +969,7 @@ def publish(guide, work, app, steam_os, before, after):
 
 
 def install(guide, kind, commands, before, after):
+    _harden_umask()
     APP.parent.mkdir(parents=True, exist_ok=True)
     SHORTCUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".hearthav-") as tmp:
@@ -960,7 +985,7 @@ def install(guide, kind, commands, before, after):
         else:
             prepare_native(guide, commands)
             build = [app/"build.sh"]
-            test = ["/usr/bin/python3", "-IB", "-c", CHECK, app]
+            test = [PYTHON, "-IB", "-c", CHECK, app]
         guide.step("Rebuilding the scanner and Bash analysis tools for this computer…")
         run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.")
         guide.step("Checking that the scanner can recognize a harmless test file…")
@@ -1043,6 +1068,11 @@ def remove(guide, before):
                 write_new_entry(marker, STAMP.encode())
         raise
     try:
+        import bash_gnome
+        bash_gnome.remove(preview=True)
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass
+    try:
         import deception
         deception.cleanup(Path.home() / ".local/state/hearthav-desktop")
     except (OSError, ValueError):
@@ -1117,6 +1147,7 @@ def completion(options):
 
 
 def main(guide, args):
+    _harden_umask()
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise ValueError("Open setup as your regular desktop user, without sudo.")
     installed = existing()
@@ -1158,7 +1189,7 @@ def main(guide, args):
     can_pin = can_offer_icon()
     graphical = getattr(guide, "wizard", False) is True
     notes = portable.runtime_advice(portable.runtime_snapshot())
-    if kind == "dnf-el10":
+    if kind in ("dnf-el9", "dnf-el10"):
         notes.append("Check that ClamAV development files and FreshClam are available, "
                      "for example through EPEL. HearthAV doesn’t add software sources.")
     config = os.environ.get("XDG_CONFIG_HOME")
@@ -1262,7 +1293,8 @@ def main(guide, args):
     success, attention = completion(options)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
                      fresh_install=not installed and not attention) and guide.ui:
-        launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
+        launch = ([PYTHON, "-IB", APP/"steam.py"] if steam_os else
+                  [PYTHON, "-IB", APP/"hearthav", "gui"] if PYTHON != "/usr/bin/python3" else [APP/"hearthav", "gui"])
         try:
             subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1306,7 +1338,7 @@ if __name__ == "__main__":
                             ("inspector", "review copied shell commands locally"),
                             ("auto-quarantine", "quarantine twice-confirmed downloads"),
                             ("pause-process", "briefly pause matching programs after two scans"),
-                            ("immune-heal", "active immune containment, rollback and post-heal verification")):
+                            ("immune-heal", "prepare HearthImmune baseline for on-demand 'hearthav immune' verification and recovery")):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     args = parser.parse_args()
@@ -1319,5 +1351,10 @@ if __name__ == "__main__":
             pass
         else:
             if available:
-                sys.exit(setup_ui.launch(execute, args))
+                try:
+                    code = setup_ui.launch(execute, args)
+                except (setup_ui.GLib.Error, OSError, RuntimeError):
+                    pass
+                else:
+                    sys.exit(code)
     sys.exit(execute(guide, args))

@@ -129,16 +129,16 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
             return 0;
         }
     }
-    if (changed || !exe || id->uid != uid || uid != sk->sk_uid.val || id->cgroup != cg ||
+    int mismatch = changed || !exe || id->uid != uid || uid != sk->sk_uid.val || id->cgroup != cg ||
         id->pid != (__u32)task->tgid || id->start != task->group_leader->start_boottime ||
         id->exe.ino != exe->i_ino || id->exe.dev != exe->i_sb->s_dev ||
-        id->exe.generation != exe->i_generation) {
+        id->exe.generation != exe->i_generation;
+    if (mismatch) {
         if (!id->shared) HW_COUNT(shared);
         id->shared = 1;
-        return 0;
     }
-    // Sharing suppresses all subsequent packet attribution. A previously
-    // installed deny still covers sends by the original, verified owner.
+    // Sharing suppresses identity mutation, never active enforcement.
+    // Evaluate policy for both the original owner and current task identity.
     if (!id->shared) {
         __u32 tags = hw_tags(task,exe,uid);
         if (tags) __sync_fetch_and_or(&id->taint_flags,tags);
@@ -147,6 +147,14 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
     if (rule && rule->action == HW_DENY && hw_destination(sk,name,len,rule)) {
         HW_COUNT(denied);
         return -EPERM;
+    }
+    if (mismatch) {
+        struct hw_identity cur = {.uid=uid, .start=task->group_leader->start_boottime};
+        const struct hw_rule *cur_rule = hw_policy(&cur,revision,id->cookie);
+        if (cur_rule && cur_rule->action == HW_DENY && hw_destination(sk,name,len,cur_rule)) {
+            HW_COUNT(denied);
+            return -EPERM;
+        }
     }
     return 0;
 }

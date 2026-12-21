@@ -52,16 +52,42 @@ _CRITICAL_CORE_BINARY_PATTERNS: tuple[str, ...] = (
     "/usr/sbin/sshd",
     "/usr/bin/pkexec",
     "/usr/lib/polkit-1/polkitd",
+    "/usr/libexec/polkit-1/polkitd",
+    "/usr/lib/sudo/sudoers.so",
+    "/usr/libexec/sudo/sudoers.so",
     "/lib/x86_64-linux-gnu/ld-linux",
-    "/lib64/ld-linux",
     "/usr/lib/x86_64-linux-gnu/ld-linux",
+    "/lib/aarch64-linux-gnu/ld-linux",
+    "/usr/lib/aarch64-linux-gnu/ld-linux",
+    "/lib64/ld-linux",
+    "/usr/lib64/ld-linux",
+    "/lib/ld-linux-aarch64",
+    "/usr/lib/ld-linux-aarch64",
+    "/lib/ld-musl-",
+    "/usr/lib/ld-musl-",
     "/lib/x86_64-linux-gnu/libc.so",
     "/usr/lib/x86_64-linux-gnu/libc.so",
+    "/lib/aarch64-linux-gnu/libc.so",
+    "/usr/lib/aarch64-linux-gnu/libc.so",
+    "/lib64/libc.so",
+    "/usr/lib64/libc.so",
+    "/lib/libc.so",
+    "/usr/lib/libc.so",
+    "/lib/libc.musl-",
+    "/usr/lib/libc.musl-",
 )
 
 _CANONICAL_PERSIST_MOUNT_SUFFIXES: tuple[str, ...] = (
     "/.config/autostart",
+    "/etc/xdg/autostart",
+    "/.local/share/applications",
     "/.config/systemd/user",
+    "/.config/systemd/user-generators",
+    "/.local/share/systemd/user",
+    "/.config/environment.d",
+    "/.config/fish/conf.d",
+    "/.config/git/config",
+    "/.local/bin",
     "/.local/share/dbus-1/services",
     "/.ssh",
     "/.mozilla/native-messaging-hosts",
@@ -72,14 +98,21 @@ _CANONICAL_PERSIST_MOUNT_SUFFIXES: tuple[str, ...] = (
     "/etc/cron.daily",
     "/etc/cron.weekly",
     "/etc/cron.monthly",
+    "/var/spool/cron",
     "/var/spool/cron/crontabs",
+    "/var/spool/cron/atjobs",
+    "/var/spool/at",
+    "/var/spool/atjobs",
     "/etc/systemd/system",
     "/etc/systemd/system-generators",
     "/etc/ld.so.preload",
+    "/etc/ld.so.conf.d",
+    "/etc/profile.d",
     "/etc/pam.d",
     "/etc/udev/rules.d",
     "/etc/apt/apt.conf.d",
     "/etc/dnf/plugins",
+    "/etc/pacman.d/hooks",
     "/etc/polkit-1/rules.d",
 )
 
@@ -133,11 +166,8 @@ class PostHealVerifier:
             sha, _fid = self._core.sha256_path(path)
             return sha
         except HIError:
-            try:
-                data = path.read_bytes()
-                return hashlib.sha256(data).hexdigest()
-            except OSError:
-                return None
+            # Fail closed on symlinks, TOCTOU, or unreadable targets — never follow symlinks
+            return None
 
     def _scan_boot_hashes(self) -> dict[str, str]:
         hashes: dict[str, str] = {}

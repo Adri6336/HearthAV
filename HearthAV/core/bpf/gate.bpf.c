@@ -102,6 +102,8 @@ static __noinline int ancestry(struct dentry *d, int op, int managed) {
         const __u32 *zone = bpf_map_lookup_elem(&names, &name);
         if (zone) {
             if (*zone == HELD_COMPONENT || *zone == VOLATILE_COMPONENT) {
+                if (op == WRITE_OPEN && *zone == HELD_COMPONENT && EXACT(name.name, "quarantine"))
+                    return GATE_STARTUP;
                 if (managed && (op == EXECUTE ||
                     (*zone == HELD_COMPONENT && (op == LINK || op == READER_ALIAS))))
                     return DOWNLOADS;
@@ -124,10 +126,149 @@ static __noinline int ancestry(struct dentry *d, int op, int managed) {
     return UNRESOLVED;
 }
 
+struct cross_mount_ctx {
+    struct dentry *d;
+    struct vfsmount *cur_mnt;
+    struct dentry *root_dentry;
+    struct vfsmount *root_mnt;
+    int op;
+    int managed;
+    int result;
+};
+
+static long cross_mount_step(__u32 idx, void *data) {
+    (void)idx;
+    struct cross_mount_ctx *st = data;
+    struct dentry *d = st->d;
+    struct vfsmount *cur_mnt = st->cur_mnt;
+    struct gate_component name = {};
+#ifdef HEARTH_MANAGED_GATE_TEST
+    const unsigned char *dname = d->d_name.name;
+#else
+    const unsigned char *dname = BPF_CORE_READ(d, d_name.name);
+#endif
+    if (!dname || bpf_probe_read_kernel_str(&name, sizeof(name), dname) < 1) {
+        st->result = UNRESOLVED;
+        return 1;
+    }
+    const __u32 *zone = bpf_map_lookup_elem(&names, &name);
+    if (zone) {
+        if (*zone == HELD_COMPONENT || *zone == VOLATILE_COMPONENT) {
+            if (st->op == WRITE_OPEN && *zone == HELD_COMPONENT && EXACT(name.name, "quarantine")) {
+                st->result = GATE_STARTUP;
+                return 1;
+            }
+            if (st->managed && (st->op == EXECUTE ||
+                (*zone == HELD_COMPONENT && (st->op == LINK || st->op == READER_ALIAS)))) {
+                st->result = DOWNLOADS;
+                return 1;
+            }
+        } else {
+            if (st->op == LINK) {
+                st->result = *zone;
+                return 1;
+            }
+            if ((st->op == EXECUTE || st->op == READER_ALIAS) && *zone == DOWNLOADS) {
+                st->result = DOWNLOADS;
+                return 1;
+            }
+            if ((st->op == READ_OPEN || st->op == WRITE_OPEN) && *zone != DOWNLOADS &&
+                (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != GATE_STARTUP))) {
+                st->result = *zone;
+                return 1;
+            }
+        }
+    }
+    if (d == st->root_dentry && cur_mnt == st->root_mnt) {
+        st->result = OTHER;
+        return 1;
+    }
+#ifdef HEARTH_MANAGED_GATE_TEST
+    struct dentry *parent = d->d_parent;
+    struct dentry *mnt_root = cur_mnt->mnt_root;
+#else
+    struct dentry *parent = BPF_CORE_READ(d, d_parent);
+    struct dentry *mnt_root = BPF_CORE_READ(cur_mnt, mnt_root);
+#endif
+    if (!parent) {
+        st->result = UNRESOLVED;
+        return 1;
+    }
+    if (d == mnt_root || parent == d) {
+        if (cur_mnt == st->root_mnt) {
+            st->result = (d == st->root_dentry) ? OTHER : UNRESOLVED;
+            return 1;
+        }
+#ifdef HEARTH_MANAGED_GATE_TEST
+        struct mount *m = (struct mount *)((char *)cur_mnt - __builtin_offsetof(struct mount, mnt));
+        struct mount *outer = m->mnt_parent;
+        if (!outer || outer == m) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        struct dentry *mp = m->mnt_mountpoint;
+        if (!mp) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        st->d = mp;
+        st->cur_mnt = &outer->mnt;
+#else
+        struct mount *m = (void *)cur_mnt - bpf_core_field_offset(struct mount, mnt);
+        struct mount *outer = BPF_CORE_READ(m, mnt_parent);
+        if (!outer || outer == m) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        struct dentry *mp = BPF_CORE_READ(m, mnt_mountpoint);
+        if (!mp) {
+            st->result = UNRESOLVED;
+            return 1;
+        }
+        st->d = mp;
+        st->cur_mnt = (struct vfsmount *)((void *)outer + bpf_core_field_offset(struct mount, mnt));
+#endif
+        return 0;
+    }
+    st->d = parent;
+    return 0;
+}
+
+static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cur_mnt,
+                                           int op, int managed) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs) return UNRESOLVED;
+    struct dentry *root_dentry = task->fs->root.dentry;
+    struct vfsmount *root_mnt = task->fs->root.mnt;
+    if (!d || !cur_mnt || !root_dentry || !root_mnt) return UNRESOLVED;
+    struct cross_mount_ctx st = {
+        .d = d,
+        .cur_mnt = cur_mnt,
+        .root_dentry = root_dentry,
+        .root_mnt = root_mnt,
+        .op = op,
+        .managed = managed,
+        .result = UNRESOLVED,
+    };
+#ifdef HEARTH_MANAGED_GATE_TEST
+    for (__u32 i = 0; i < 128; i++) {
+        if (cross_mount_step(i, &st)) break;
+    }
+#else
+    bpf_loop(128, cross_mount_step, &st, 0);
+#endif
+    return st.result;
+}
+
 static __always_inline int unresolved_path(const struct path *path, int op, int managed) {
     struct task_struct *task = bpf_get_current_task_btf();
-    if (!task->fs || task->fs->root.mnt != path->mnt) return deny(UNRESOLVED);
-    int scope = ancestry(path->dentry, op, managed);
+    if (!task->fs) return deny(UNRESOLVED);
+    int scope;
+    if (task->fs->root.mnt == path->mnt) {
+        scope = ancestry(path->dentry, op, managed);
+    } else {
+        scope = ancestry_cross_mount(path->dentry, path->mnt, op, managed);
+    }
     return scope == OTHER ? 0 : deny(scope);
 }
 
@@ -231,14 +372,24 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     } else {
         scope = classify_access(rule, buf->bytes, exec, writing, reading);
         // The visible path can be outside the held tree on a bind mount.
-        // Check the underlying ancestry for user-owned files there too.
-        if (scope == OTHER && managed && reading && target->i_uid.val &&
-            (target->i_nlink > 1 ||
-             ancestry(file->f_path.dentry->d_parent, READER_ALIAS, 1) != OTHER))
-            scope = DOWNLOADS;
+        // Check interpreter identity first so ordinary processes skip the dentry walk.
+        if (scope == OTHER && managed && reading && target->i_uid.val) {
+            if (!check_interpreter(rule, buf)) return 0;
+            if (target->i_nlink > 1 ||
+                ancestry(file->f_path.dentry->d_parent, READER_ALIAS, 1) != OTHER)
+                return deny(DOWNLOADS);
+            return 0;
+        }
         if (scope == OTHER) return 0;
         if (exec) return deny(scope);
-        if (rule->core && scope != DOWNLOADS) return enforce_scope(rule, scope);
+        if (rule->core && scope != DOWNLOADS) {
+            if (writing && !reading && is_quarantine_path(rule, buf->bytes)) {
+                struct task_struct *task = bpf_get_current_task_btf();
+                if (!task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+                    return 0;
+            }
+            return enforce_scope(rule, scope);
+        }
     }
     // Keep registered interpreter reads separate from ordinary scans. Check
     // interpreter identity only for held paths or an incomplete path walk.
@@ -320,17 +471,22 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
     int scope = gate_classify(rule, buf->bytes, 0, 1);
     if (op == MUT_LINK && (scope != OTHER || gate_classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
-    if (scope != OTHER) return enforce_scope(rule, scope);
-    if (op >= MUT_RENAME_SRC && managed) {
+    if (op >= MUT_RENAME_SRC && managed && is_quarantine_path(rule, buf->bytes)) {
         // vault.restore authorizes and rechecks the held file before
         // renameat2(RENAME_NOREPLACE). Destination policy still applies.
-        if (is_quarantine_path(rule, buf->bytes)) {
-            struct task_struct *task = bpf_get_current_task_btf();
-            if (op == MUT_NOREPLACE_SRC && leaf && EXACT(buf->bytes + n, "payload") &&
-                !task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
-                return 0;
-            return deny(DOWNLOADS);
-        }
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (op == MUT_NOREPLACE_SRC && leaf && EXACT(buf->bytes + n, "payload") &&
+            !task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+            return 0;
+        return deny(DOWNLOADS);
+    }
+    if (op == MUT_WRITE && is_quarantine_path(rule, buf->bytes)) {
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (!task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+            return 0;
+    }
+    if (scope != OTHER) return enforce_scope(rule, scope);
+    if (op >= MUT_RENAME_SRC && managed) {
         // Block enrolled interpreters from smuggling scripts/data out of
         // held directories (Downloads, Desktop, removable media) via rename.
         if (classify_access(rule, buf->bytes, 0, 0, 1) == DOWNLOADS &&
@@ -345,6 +501,31 @@ int BPF_PROG(hearth_truncate, const struct path *path, int ret) {
     (void)ctx;
     if (ret) return ret;
     return gate_mutation(path, NULL, MUT_WRITE);
+}
+
+static __noinline int file_truncate_blocked(struct file *file) {
+    if (isolated()) return refuse(WRITE, ISOLATION) != 0;
+    __u32 uid = bpf_get_current_uid_gid();
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
+    if (!rule || !rule->core) return 0;
+    // Legacy bpf_d_path() is not allowlisted for lsm/file_truncate in Linux.
+    // Walk the trusted dentry/mount ancestry directly and enforce scope grants.
+    struct task_struct *task = bpf_get_current_task_btf();
+    if (!task->fs) return deny(UNRESOLVED) != 0;
+    int managed = managed_readers(rule);
+    int scope = (task->fs->root.mnt == file->f_path.mnt)
+        ? ancestry(file->f_path.dentry, WRITE_OPEN, managed)
+        : ancestry_cross_mount(file->f_path.dentry, file->f_path.mnt, WRITE_OPEN, managed);
+    if (scope == UNRESOLVED) return deny(UNRESOLVED) != 0;
+    if (scope != OTHER) return enforce_scope(rule, scope) != 0;
+    return 0;
+}
+
+SEC("lsm/file_truncate")
+int BPF_PROG(hearth_file_truncate, struct file *file, int ret) {
+    (void)ctx;
+    if (ret) return ret;
+    return file_truncate_blocked(file) ? -EPERM : 0;
 }
 
 SEC("lsm/path_unlink")
@@ -366,10 +547,10 @@ int BPF_PROG(hearth_rename, const struct path *old_dir, struct dentry *old_dentr
              const struct path *new_dir, struct dentry *new_dentry, unsigned int flags, int ret) {
     (void)ctx;
     if (ret) return ret;
-    ret = gate_mutation(old_dir, old_dentry, flags == 1 /* RENAME_NOREPLACE */ ?
-                        MUT_NOREPLACE_SRC : MUT_RENAME_SRC);
+    int old_op = ((flags & 1) && !(flags & 2)) ? MUT_NOREPLACE_SRC : MUT_RENAME_SRC;
+    ret = gate_mutation(old_dir, old_dentry, old_op);
     if (ret) return ret;
-    return gate_mutation(new_dir, new_dentry, MUT_WRITE);
+    return gate_mutation(new_dir, new_dentry, (flags & 2) ? MUT_RENAME_SRC : MUT_WRITE);
 }
 
 SEC("lsm/path_link")

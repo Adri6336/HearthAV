@@ -164,16 +164,6 @@ def begin_verified(db):
     db.execute("BEGIN IMMEDIATE")
     if version != db.execute("PRAGMA data_version").fetchone()[0]:
         return verify(db)
-    if check["valid"]:
-        try:
-            pin = guard.local_anchor()
-        except ValueError:
-            return {"valid": False, "issue": "checkpoint_unavailable"}
-        issue = checkpoint_issue(db, pin)
-        if issue:
-            return {"valid": False, "issue": issue}
-        check.update(verified_sequence=pin["sequence"] if pin else 0,
-                     verified_head=pin["head"] if pin else ZERO)
     return check
 
 

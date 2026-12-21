@@ -50,12 +50,18 @@ fn deny(policy: &Policy) -> &'static str {
 }
 // A permitted service needs the same exemption on its conntrack reply path.
 // A source-port match by itself must never become an inbound grant.
-fn user_rules(out: &mut String, policy: &Policy, direction: Direction, early: bool, reply: bool) {
-    for r in policy
-        .rules()
-        .iter()
-        .filter(|r| (r.direction != direction) == reply)
-    {
+fn user_rules_scoped(
+    out: &mut String,
+    policy: &Policy,
+    direction: Direction,
+    early: bool,
+    reply: bool,
+    cidr_filter: Option<bool>,
+) {
+    for r in policy.rules().iter().filter(|r| {
+        (r.direction != direction) == reply
+            && cidr_filter.is_none_or(|want| r.cidr.is_some() == want)
+    }) {
         out.push_str("    ");
         if reply {
             out.push_str("ct direction reply ct state established ");
@@ -90,6 +96,10 @@ fn user_rules(out: &mut String, policy: &Policy, direction: Direction, early: bo
         out.push_str(verdict);
         out.push('\n');
     }
+}
+
+fn user_rules(out: &mut String, policy: &Policy, direction: Direction, early: bool, reply: bool) {
+    user_rules_scoped(out, policy, direction, early, reply, None);
 }
 
 fn meter_sets(out: &mut String, v6: bool) {
@@ -349,13 +359,16 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     oifname \"lo\" accept
     ct state invalid {blocked}\n"
     ));
-    user_rules(out, policy, Direction::Out, false, false);
+    // Only CIDR-scoped outbound rules may precede @c2_4/@c2_6 threat feeds.
+    // CIDR-less port rules (e.g. `allow out tcp 443`) must evaluate AFTER @c2_4/@c2_6.
+    user_rules_scoped(out, policy, Direction::Out, false, false, Some(true));
     user_rules(out, policy, Direction::Out, false, true);
     out.push_str(&format!(
         "    ip daddr @c2_4 {blocked}
-    ip6 daddr @c2_6 {blocked}
-    ct state established,related accept\n"
+    ip6 daddr @c2_6 {blocked}\n"
     ));
+    user_rules_scoped(out, policy, Direction::Out, false, false, Some(false));
+    out.push_str("    ct state established,related accept\n");
     icmp_rules(out, strict_egress);
     // Renewals can be unicast after conntrack expiry. Restrict them to
     // system-owned client sockets after explicit rules and threat lists.

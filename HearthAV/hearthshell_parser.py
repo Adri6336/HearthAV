@@ -18,7 +18,6 @@ MAX_HEREDOC_BYTES = 131_072
 
 _ASSIGN_NAME_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([^\]]*)\])?(\+?=)(.*)$", re.DOTALL)
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_ARITH_SUBSCRIPT_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\[")
 
 _RESERVED_WORDS = frozenset(
     {
@@ -3148,7 +3147,12 @@ def _detect_evidence_wipe_tail(ast: Script) -> bool:
 # ============================================================================
 
 
-def analyze_pillar_a(raw_bytes: bytes | str) -> dict[str, Any]:
+def analyze_pillar_a(
+    raw_bytes: bytes | str,
+    *,
+    serialize_ast: bool = True,
+    return_ast: bool = False,
+) -> dict[str, Any] | tuple[dict[str, Any], Script]:
     """Unified Pillar A analyzer combining C11 forensics, VT100 diff, Bash AST, and risk flags."""
     if isinstance(raw_bytes, str):
         data = raw_bytes.encode("utf-8", errors="surrogateescape")
@@ -3263,7 +3267,7 @@ def analyze_pillar_a(raw_bytes: bytes | str) -> dict[str, Any]:
 
     rank_names = {0: "NONE", 1: "INFO", 2: "MEDIUM", 3: "HIGH", 4: "CRITICAL"}
 
-    return {
+    result = {
         "schema_version": "hearthshell.pillar_a.v1",
         "input_sha256": sha256_hex,
         "input_bytes_len": len(data),
@@ -3282,7 +3286,10 @@ def analyze_pillar_a(raw_bytes: bytes | str) -> dict[str, Any]:
             "safe_display_pango": safe_pango,
             "safe_display_pango_truncated": safe_pango_trunc,
         },
-        "ast": ast.to_dict(),
+        "ast": ast.to_dict() if serialize_ast else {},
         "parse_anomalies": list(ast.parse_anomalies),
         "budget_exceeded": bool(ast.budget_exceeded or ("HS_FLAG_TRUNCATED" in flags_set)),
     }
+    if return_ast:
+        return result, ast
+    return result

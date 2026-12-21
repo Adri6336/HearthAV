@@ -23,10 +23,10 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **75** (67,621 LOC) / **90** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (101,426 LOC across 165 `.rs` files) |
-| Systemd Units / Privileged-Cap Units | **27** total / **11** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **94** `SEC(...)` hooks / **13** ABI static asserts |
+| Root Python Modules (non-test / test) | **75** (70,003 LOC) / **93** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (102,217 LOC across 165 `.rs` files) |
+| Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **97** `SEC(...)` hooks / **22** ABI static asserts |
 | Python `ctypes` FFI Bridges | **13** modules |
 | Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **75/75** (100%) / **25.0%** / **47.8%** |
 
@@ -89,7 +89,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
-| Python | [`guard.py`](../../guard.py) | **22** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
+| Python | [`guard.py`](../../guard.py) | **23** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../scanner.py) | **21** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`ledger.py`](../../ledger.py) | **8** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
