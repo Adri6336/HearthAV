@@ -456,11 +456,15 @@ DAILY = Path("/var/lib/clamav/daily.cld")
 
 
 def _daily_owners():
-    try:
-        uid = pwd.getpwnam("clamav").pw_uid
-    except KeyError:
-        uid = 0
-    return 0, uid if 0 < uid < 1000 else 0
+    owners = [0]
+    for name in ("clamav", "clamupdate", "vscan"):
+        try:
+            uid = pwd.getpwnam(name).pw_uid
+        except KeyError:
+            continue
+        if 0 < uid < 1000 and uid not in owners:
+            owners.append(uid)
+    return tuple(owners)
 
 
 def _daily_path():
@@ -915,6 +919,12 @@ def _samples(path, fd, st):
         budget, gap = BINARY_BUDGET, inspection.BINARY_GAP
     elif _scriptlike(path, head, st.st_mode):
         budget, gap = TEXT_BUDGET, inspection.SCRIPT_GAP
+    elif head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"%PDF-")):
+        gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
+        if size <= 2 * SAMPLE:
+            return head, head + _read_at(fd, size - SAMPLE, SAMPLE), gap
+        tail = _read_at(fd, SAMPLE, size - SAMPLE)
+        return head, head + b"\n" + tail, gap
     else:
         gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
         return head, head, gap

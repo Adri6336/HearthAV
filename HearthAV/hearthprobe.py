@@ -63,6 +63,7 @@ _MITRE_MAP: dict[str, str] = {
     "polyglot.shell_wrapped_elf": "T1027.009",
     "polyglot.elf_embedded_archive_or_script": "T1027.009",
     "polyglot.gif_embedded_script": "T1027.009",
+    "polyglot.zip_eocd_comment_elf": "T1027.009",
     "polyglot.embedded_elf": "T1027.009",
     "polyglot.prefixed_zip": "T1027.009",
     "stat.unknown_obfuscated_loader": "T1027+T1059",
@@ -80,6 +81,7 @@ _MITRE_MAP: dict[str, str] = {
     "obf.reversed_string": "T1027.010",
     "obf.utf16_encoded_command": "T1027.010",
     "obf.compressed_encoded_payload": "T1027",
+    "obf.encoded_elf_payload": "T1027",
     "obf.exotic_codec_b32": "T1132.001",
     "obf.exotic_codec_b85": "T1132.001",
     "obf.exotic_codec_a85": "T1132.001",
@@ -96,6 +98,7 @@ _STAGE1_PRIMARY_CODES: frozenset[str] = frozenset({
     "obf.xor_single_byte_recovered",
     "obf.xor_multibyte_recovered",
     "obf.deep_nested_encoding",
+    "obf.encoded_elf_payload",
 })
 
 
@@ -244,11 +247,26 @@ def _run_text_pipeline(
     raw_size: int,
     collector: list[dict[str, Any]],
     *,
+    add_limit: Callable[[str], None] | None = None,
+    reentry_queue: list[tuple[str, bytes]] | None = None,
     view_label: str = "",
 ) -> None:
     """Run Stage 1 (Deobfuscation) -> Stage 2 (ACG) on a text/script/unknown buffer."""
     s1 = deobfuscate_views(vpath, data)
     prefix = f"[{view_label}] " if view_label else ""
+
+    if add_limit is not None:
+        for lim in s1.get("limits", []):
+            add_limit(lim)
+
+    if reentry_queue is not None:
+        for rtag, rbytes in s1.get("reentry_views", []):
+            if len(reentry_queue) >= 8:
+                if add_limit is not None:
+                    add_limit("engine:max_reentry_views")
+                break
+            label = f"{view_label}!{rtag}" if view_label else rtag
+            reentry_queue.append((label, rbytes))
 
     for code, sev, detail in s1.get("obfuscation_signals", []):
         collector.append({
@@ -296,6 +314,9 @@ def _run_binary_pipeline(
     """Run Stage 3 (Binary/Bytecode) and feed any recovered_views into Stage 1 + Stage 2."""
     s3 = analyze_binary_and_bytecode(vpath, data)
     prefix = f"[{view_label}] " if view_label else ""
+
+    for lim in s3.get("limits", []):
+        add_limit(lim)
 
     for code, sev, mitre, detail in s3.get("signals", []):
         collector.append({
@@ -407,11 +428,19 @@ def scan_bytes(
 
     # Primary File Dispatch (Stage 3 for binary/bytecode, Stage 1+2 for text/script/other)
     stage3_runs = 0
+    reentry_queue: list[tuple[str, bytes]] = []
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
     else:
-        _run_text_pipeline(p, data, total_size, collected_signals)
+        _run_text_pipeline(
+            p,
+            data,
+            total_size,
+            collected_signals,
+            add_limit=_add_limit,
+            reentry_queue=reentry_queue,
+        )
 
     # Extracted Views Dispatch (Bounded Total Work Budget)
     extracted_views = s0.get("extracted_views", [])
@@ -446,8 +475,33 @@ def scan_bytes(
                 vbytes[:take],
                 len(vbytes),
                 collected_signals,
+                add_limit=_add_limit,
+                reentry_queue=reentry_queue,
                 view_label=vname,
             )
+
+    # Bounded 1-hop Stage 1 -> Stage 0/3 Re-Entry for decoded ELF binaries
+    for rname, rbytes in reentry_queue[:8]:
+        if not rbytes:
+            continue
+        rpath = _virtual_path_from_view(rname, p)
+        rs0 = inspect_containers_and_carve(rpath, rbytes)
+        for lim in rs0.get("limits", []):
+            _add_limit(lim)
+        for code, sev, detail in rs0.get("signals", []):
+            collected_signals.append({
+                "code": code,
+                "severity": float(sev),
+                "mitre": _map_mitre(code),
+                "detail": f"[{rname}] {detail}",
+                "stage": "stage0",
+            })
+        if _is_binary_or_bytecode(rpath, rbytes):
+            if stage3_runs >= MAX_STAGE3_VIEWS:
+                _add_limit(f"engine:max_stage3_views:{MAX_STAGE3_VIEWS}")
+                continue
+            stage3_runs += 1
+            _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
 
     # Stage 4: Calibrated Evidence Fusion
     verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)

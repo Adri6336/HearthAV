@@ -2,9 +2,9 @@
  *
  * HearthShell Pillar E — Kernel Containment Core Header (H9, RS-11..RS-14)
  *
- * Self-contained Linux x86-64 Landlock ABI v1..v10 + Seccomp-BPF + W^X (MDWE)
- * + explicit_bzero confinement primitives shared by `hs_sandbox_launcher` and
- * `libhs_confinement.so`.
+ * Linux x86-64 & aarch64 Landlock ABI v1..v10 + Default-Deny Seccomp-BPF +
+ * W^X (MDWE) + explicit_bzero confinement primitives shared by
+ * `hs_sandbox_launcher` and `libhs_confinement.so`.
  */
 
 #ifndef HS_CONFINEMENT_H
@@ -12,137 +12,45 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/syscall.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Self-contained Linux x86-64 syscall numbers (verified against asm/unistd_64.h) */
-#define HS_NR_read                   0
-#define HS_NR_write                  1
-#define HS_NR_open                   2
-#define HS_NR_close                  3
-#define HS_NR_mmap                   9
-#define HS_NR_mprotect               10
-#define HS_NR_ioctl                  16
-#define HS_NR_shmget                 29
-#define HS_NR_shmat                  30
-#define HS_NR_shmctl                 31
-#define HS_NR_socket                 41
-#define HS_NR_connect                42
-#define HS_NR_accept                 43
-#define HS_NR_sendto                 44
-#define HS_NR_sendmsg                46
-#define HS_NR_bind                   49
-#define HS_NR_listen                 50
-#define HS_NR_socketpair             53
-#define HS_NR_clone                  56
-#define HS_NR_fork                   57
-#define HS_NR_vfork                  58
-#define HS_NR_execve                 59
-#define HS_NR_kill                   62
-#define HS_NR_semget                 64
-#define HS_NR_semop                  65
-#define HS_NR_semctl                 66
-#define HS_NR_shmdt                  67
-#define HS_NR_msgget                 68
-#define HS_NR_msgsnd                 69
-#define HS_NR_msgrcv                 70
-#define HS_NR_msgctl                 71
-#define HS_NR_truncate               76
-#define HS_NR_ftruncate              77
-#define HS_NR_rename                 82
-#define HS_NR_mkdir                  83
-#define HS_NR_rmdir                  84
-#define HS_NR_creat                  85
-#define HS_NR_link                   86
-#define HS_NR_unlink                 87
-#define HS_NR_symlink                88
-#define HS_NR_chmod                  90
-#define HS_NR_chown                  92
-#define HS_NR_lchown                 94
-#define HS_NR_ptrace                 101
-#define HS_NR_rt_sigqueueinfo        129
-#define HS_NR_mknod                  133
-#define HS_NR_personality            135
-#define HS_NR_modify_ldt             154
-#define HS_NR_pivot_root             155
-#define HS_NR_prctl                  157
-#define HS_NR_chroot                 161
-#define HS_NR_mount                  165
-#define HS_NR_umount2                166
-#define HS_NR_swapon                 167
-#define HS_NR_swapoff                168
-#define HS_NR_reboot                 169
-#define HS_NR_iopl                   172
-#define HS_NR_ioperm                 173
-#define HS_NR_init_module            175
-#define HS_NR_delete_module          176
-#define HS_NR_semtimedop             220
-#define HS_NR_mq_open                240
-#define HS_NR_mq_unlink              241
-#define HS_NR_mq_timedsend           242
-#define HS_NR_mq_timedreceive        243
-#define HS_NR_mq_notify              244
-#define HS_NR_mq_getsetattr          245
-#define HS_NR_kexec_load             246
-#define HS_NR_add_key                248
-#define HS_NR_request_key            249
-#define HS_NR_keyctl                 250
-#define HS_NR_inotify_init           253
-#define HS_NR_inotify_add_watch      254
-#define HS_NR_openat                 257
-#define HS_NR_mkdirat                258
-#define HS_NR_mknodat                259
-#define HS_NR_fchownat               260
-#define HS_NR_unlinkat               263
-#define HS_NR_renameat               264
-#define HS_NR_linkat                 265
-#define HS_NR_symlinkat              266
-#define HS_NR_fchmodat               268
-#define HS_NR_unshare                272
-#define HS_NR_accept4                288
-#define HS_NR_inotify_init1          294
-#define HS_NR_rt_tgsigqueueinfo      297
-#define HS_NR_perf_event_open        298
-#define HS_NR_fanotify_init          300
-#define HS_NR_fanotify_mark          301
-#define HS_NR_name_to_handle_at      303
-#define HS_NR_open_by_handle_at      304
-#define HS_NR_sendmmsg               307
-#define HS_NR_setns                  308
-#define HS_NR_process_vm_readv       310
-#define HS_NR_process_vm_writev      311
-#define HS_NR_kcmp                   312
-#define HS_NR_finit_module           313
-#define HS_NR_renameat2              316
-#define HS_NR_seccomp                317
-#define HS_NR_memfd_create           319
-#define HS_NR_kexec_file_load        320
-#define HS_NR_bpf                    321
-#define HS_NR_execveat               322
-#define HS_NR_userfaultfd            323
-#define HS_NR_pkey_mprotect          329
-#define HS_NR_pidfd_send_signal      424
-#define HS_NR_io_uring_setup         425
-#define HS_NR_io_uring_enter         426
-#define HS_NR_io_uring_register      427
-#define HS_NR_open_tree              428
-#define HS_NR_move_mount             429
-#define HS_NR_fsopen                 430
-#define HS_NR_fsmount                432
-#define HS_NR_pidfd_open             434
-#define HS_NR_clone3                 435
-#define HS_NR_close_range            436
-#define HS_NR_openat2                437
-#define HS_NR_pidfd_getfd            438
-#define HS_NR_process_madvise        440
+/* Portable syscall numbers derived from <sys/syscall.h> with UAPI fallbacks
+ * for newer syscalls on older LTS distro headers (x86_64 and aarch64). */
+#if defined(SYS_seccomp)
+#define HS_NR_seccomp SYS_seccomp
+#elif defined(__x86_64__) && !defined(__ILP32__)
+#define HS_NR_seccomp 317
+#elif defined(__aarch64__)
+#define HS_NR_seccomp 277
+#endif
+
+#if defined(SYS_close_range)
+#define HS_NR_close_range SYS_close_range
+#elif defined(__x86_64__) || defined(__aarch64__)
+#define HS_NR_close_range 436
+#endif
+
+#if defined(SYS_landlock_create_ruleset)
+#define HS_NR_landlock_create_ruleset SYS_landlock_create_ruleset
+#elif defined(__x86_64__) || defined(__aarch64__)
 #define HS_NR_landlock_create_ruleset 444
-#define HS_NR_landlock_add_rule      445
+#endif
+
+#if defined(SYS_landlock_add_rule)
+#define HS_NR_landlock_add_rule SYS_landlock_add_rule
+#elif defined(__x86_64__) || defined(__aarch64__)
+#define HS_NR_landlock_add_rule 445
+#endif
+
+#if defined(SYS_landlock_restrict_self)
+#define HS_NR_landlock_restrict_self SYS_landlock_restrict_self
+#elif defined(__x86_64__) || defined(__aarch64__)
 #define HS_NR_landlock_restrict_self 446
-#define HS_NR_memfd_secret           447
-#define HS_NR_process_mrelease       448
-#define HS_NR_fchmodat2              452
+#endif
 
 /* Self-contained Landlock ABI v1..v10 definitions (immune to header drift) */
 #define HS_LANDLOCK_MAX_ABI          10
@@ -222,6 +130,12 @@ struct hs_confinement_status {
     uint64_t handled_access_net;
     uint64_t handled_scoped;
 };
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(struct hs_landlock_ruleset_attr) == 48, "hs_landlock_ruleset_attr ABI size mismatch");
+_Static_assert(sizeof(struct hs_landlock_path_beneath_attr) == 12, "hs_landlock_path_beneath_attr ABI size mismatch");
+_Static_assert(sizeof(struct hs_confinement_status) == 56, "hs_confinement_status ABI size mismatch");
+#endif
 
 /* Pure unit-testable ABI helper: fills ruleset attr for ABI v1..v10, returns wire size */
 size_t hs_landlock_fill_ruleset_attr(int abi, struct hs_landlock_ruleset_attr *out);

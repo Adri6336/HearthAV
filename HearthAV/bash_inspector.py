@@ -48,14 +48,134 @@ less make man nice read sleep sort source split tail time top touch tree watch y
 SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
     r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\("
-    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|[\w/.~-]+\.sh(?:\s|$)"
+    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s]*[*?\[][^/\s]*/?)+(?:\s|$|[<>;|&])"
+    r"|[\w/.~-]+\.sh(?:\s|$)"
     r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
 )
 SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|])")
-COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&]|$)")
+COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&()]|$)")
+LEADING_REDIR = re.compile(
+    r"^(?:[0-9]{0,2}(?:<<<|<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*)\s+)+"
+)
+_SPOOF_CHARS = frozenset(
+    "\x1b\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+)
+_ANSI_C_ESC = re.compile(r"\\(?:x([0-9a-fA-F]{2})|([0-7]{1,3})|(.))")
 PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
                    "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
 MAX_STEPS, MAX_STEP_CHARS = 64, 1024
+
+
+def _decode_ansi_c_chunk(s):
+    def _rep(m):
+        if m.group(1) is not None:
+            return chr(int(m.group(1), 16))
+        if m.group(2) is not None:
+            return chr(int(m.group(2), 8) & 0xFF)
+        ch = m.group(3)
+        return {"n": "\n", "r": "\r", "t": "\t", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b"}.get(ch, ch)
+    return _ANSI_C_ESC.sub(_rep, s)
+
+
+def _extract_first_shell_word(line):
+    """Extract and dequote/unbackslash the leading shell token in O(n) time."""
+    out = []
+    i = 0
+    n = len(line)
+    quoted = False
+    while i < n:
+        ch = line[i]
+        if ch in " \t<>;|&()":
+            break
+        if ch == "\\" and i + 1 < n:
+            quoted = True
+            out.append(line[i + 1])
+            i += 2
+            continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "'":
+            end = i + 2
+            while end < n:
+                if line[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if line[end] == "'":
+                    break
+                end += 1
+            if end < n and line[end] == "'":
+                quoted = True
+                out.append(_decode_ansi_c_chunk(line[i + 2:end]))
+                i = end + 1
+                continue
+        if ch in ("'", '"'):
+            end = i + 1
+            while end < n:
+                if ch == '"' and line[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if line[end] == ch:
+                    break
+                end += 1
+            if end < n and line[end] == ch:
+                quoted = True
+                seg = line[i + 1:end]
+                if ch == '"':
+                    seg = re.sub(r'\\(["\\$`])', r"\1", seg)
+                out.append(seg)
+                i = end + 1
+                continue
+        out.append(ch)
+        i += 1
+    word = "".join(out)
+    return word, line[i:].strip(), quoted
+
+
+def _line_looks_like_bash(raw_line):
+    line = raw_line.lstrip()
+    if not line.isascii():
+        line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
+    if not line or (line.startswith("#") and not line.startswith("#!")):
+        return False
+    if SHELL_START.match(line):
+        return True
+    line = line.removeprefix("$ ").lstrip()
+    # Unwrap leading subshell `(` / brace group `{` and leading redirections `< /dev/null ...`
+    for _ in range(4):
+        prev = line
+        if line.startswith(("(", "{")):
+            line = line[1:].lstrip()
+        m_redir = LEADING_REDIR.match(line)
+        if m_redir:
+            line = line[m_redir.end():].lstrip()
+        if line == prev:
+            break
+    if not line:
+        return False
+    if SHELL_START.match(line):
+        return True
+    match = COMMAND.match(line)
+    if match:
+        word = match[1]
+        args = line[match.end():].strip()
+    else:
+        word, args, _quoted = _extract_first_shell_word(line)
+    # Also handle backslashed/quoted verbs even when COMMAND matched a partial prefix (e.g. `c\url`)
+    if ("\\" in line[:32] or "'" in line[:32] or '"' in line[:32]):
+        dq_word, dq_args, was_quoted = _extract_first_shell_word(line)
+        if was_quoted and dq_word:
+            if SHELL_START.match(dq_word + (" " + dq_args if dq_args else "")):
+                return True
+            word, args = dq_word, dq_args
+    if word:
+        if word in COMMANDS and (word not in AMBIGUOUS or not args or " " not in args
+                                 or args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&"))
+                                 or (word == "go" and args.split()[0] in ("build", "run", "install", "test"))
+                                 or any(x in args for x in (" |", " &&", " >", " <", "|", ";", "}"))):
+            return True
+        if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
+            return True
+    if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(line)):
+        return True
+    return False
 
 
 def reviewable(text):
@@ -70,30 +190,19 @@ def reviewable(text):
 def looks_like_bash(text):
     if not reviewable(text):
         return False
-    for line in text.split("\n"):
-        line = line.lstrip()[:2048]
-        # Check a normalized prefix for common invisible characters, but
-        # always send and restore the unmodified text, including newlines.
-        if not line.isascii():
-            line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
-        if not line or (line.startswith("#") and not line.startswith("#!")):
-            continue
-        if SHELL_START.match(line):
-            return True
-        line = line.removeprefix("$ ").lstrip()
-        match = COMMAND.match(line)
-        if match:
-            word = match[1]
-            args = line[match.end():].strip()
-            if word in COMMANDS and (word not in AMBIGUOUS or not args or " " not in args
-                                     or args.startswith(("-", ".", "/", "~", "$", "'", '"'))
-                                     or (word == "go" and args.split()[0] in ("build", "run", "install", "test"))
-                                     or any(x in args for x in (" |", " &&", " >", " <"))):
+    # Terminal escape / BiDi / Unicode Tag / nonstandard newline / lone CR / horizontal-pad
+    # pastejacking primitives must always reach the confined worker.
+    if "\r" in text.replace("\r\n", "\n"):
+        return True
+    if " " * 64 in text or "\t" * 16 in text:
+        return True
+    if any(c in _SPOOF_CHARS or (0xE0000 <= ord(c) <= 0xE007F) for c in text):
+        return True
+    for raw_line in text.replace("\r\n", "\n").split("\n"):
+        slices = (raw_line[:2048], raw_line[-2048:]) if len(raw_line) > 2048 else (raw_line,)
+        for seg in slices:
+            if _line_looks_like_bash(seg):
                 return True
-            if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
-                return True
-        if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(line)):
-            return True
     return False
 
 

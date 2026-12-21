@@ -74,7 +74,8 @@ DT_FINI_ARRAYSZ = 28
 DT_RUNPATH = 29
 DT_PREINIT_ARRAY = 32
 DT_PREINIT_ARRAYSZ = 33
-DT_AUDIT = 0x6FFFFEF8
+DT_DEPAUDIT = 0x6FFFFEFB
+DT_AUDIT = 0x6FFFFEFC
 DT_AUXILIARY = 0x7FFFFFFD
 DT_FILTER = 0x7FFFFFFF
 
@@ -2310,6 +2311,7 @@ def _analyze_elf(
 ) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
+    limits: list[str] = []
     features: dict[str, Any] = {
         "truncated": False,
         "parse_warnings": [],
@@ -2319,22 +2321,26 @@ def _analyze_elf(
     if len(data) < 52:
         features["truncated"] = True
         features["parse_warnings"].append("elf_header_truncated")
+        limits.append("elf:malformed_header")
         return {
             "format": "elf",
             "signals": signals,
             "recovered_views": recovered_views,
             "features": features,
+            "limits": limits,
         }
 
     ei_class = data[4]
     ei_data = data[5]
     if ei_class not in (1, 2) or ei_data not in (1, 2):
         features["parse_warnings"].append("invalid_elf_ident")
+        limits.append("elf:malformed_header")
         return {
             "format": "elf",
             "signals": signals,
             "recovered_views": recovered_views,
             "features": features,
+            "limits": limits,
         }
 
     wide = ei_class == 2
@@ -2343,11 +2349,13 @@ def _analyze_elf(
     if len(data) < hdr_size:
         features["truncated"] = True
         features["parse_warnings"].append("elf64_header_truncated")
+        limits.append("elf:malformed_header")
         return {
             "format": "elf",
             "signals": signals,
             "recovered_views": recovered_views,
             "features": features,
+            "limits": limits,
         }
 
     if wide:
@@ -2398,8 +2406,10 @@ def _analyze_elf(
 
     if e_phnum > MAX_PHNUM:
         features["parse_warnings"].append(f"phnum_capped:{e_phnum}")
+        limits.append("elf:malformed_header")
     if e_shnum > MAX_SHNUM:
         features["parse_warnings"].append(f"shnum_capped:{e_shnum}")
+        limits.append("elf:malformed_header")
 
     # ------------------------------------------------------------------
     # 1. Program Headers (strictly bounded)
@@ -2416,6 +2426,9 @@ def _analyze_elf(
 
     if e_phnum > 0 and e_phentsize >= exp_phent and e_phentsize <= 256 and 0 < e_phoff < len(data):
         max_fit = (len(data) - e_phoff) // e_phentsize
+        if e_phnum > max_fit:
+            features["parse_warnings"].append("phdr_oob")
+            limits.append("elf:malformed_header")
         ph_count = min(e_phnum, MAX_PHNUM, max_fit)
         if ph_count > 0:
             max_phdr_end = max(max_phdr_end, e_phoff + ph_count * e_phentsize)
@@ -2455,6 +2468,9 @@ def _analyze_elf(
                     interp_str = _cstr(data, p_offset, min(p_filesz, 256))
             elif p_type == PT_GNU_STACK and (p_flags & PF_X):
                 has_exec_stack = True
+    elif e_phnum > 0:
+        features["parse_warnings"].append("phdr_invalid_bounds")
+        limits.append("elf:malformed_header")
 
     def _vaddr_to_offset(va: int) -> int | None:
         for seg in pt_loads:
@@ -2478,6 +2494,9 @@ def _analyze_elf(
 
     if e_shnum > 0 and e_shentsize >= exp_shent and e_shentsize <= 256 and 0 < e_shoff < len(data):
         max_fit = (len(data) - e_shoff) // e_shentsize
+        if e_shnum > max_fit:
+            features["parse_warnings"].append("shdr_oob")
+            limits.append("elf:malformed_header")
         sh_count = min(e_shnum, MAX_SHNUM, max_fit)
         if sh_count > 0:
             max_shdr_end = max(max_shdr_end, e_shoff + sh_count * e_shentsize)
@@ -2511,6 +2530,9 @@ def _analyze_elf(
                 section_entsizes[sec_name] = sh_entsize
             if sh_size > 0 and sh_type != 0:
                 section_list.append((sec_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size))
+    elif e_shnum > 0:
+        features["parse_warnings"].append("shdr_invalid_bounds")
+        limits.append("elf:malformed_header")
 
     # Handle EM_BPF immediately after header & section parsing
     if e_machine == EM_BPF:
@@ -2521,6 +2543,7 @@ def _analyze_elf(
             "signals": signals,
             "recovered_views": recovered_views,
             "features": features,
+            "limits": limits,
         }
 
     # Count dynamic imports & defined exports, and check .symtab
@@ -2584,7 +2607,7 @@ def _analyze_elf(
                 needed_offs.append(val)
             elif tag in (DT_RPATH, DT_RUNPATH):
                 rpath_offs.append(val)
-            elif tag == DT_AUDIT:
+            elif tag in (DT_AUDIT, DT_DEPAUDIT):
                 audit_offs.append(val)
             elif tag in (DT_AUXILIARY, DT_FILTER):
                 aux_offs.append(val)
@@ -3630,6 +3653,7 @@ def _analyze_elf(
         "signals": signals,
         "recovered_views": recovered_views,
         "features": features,
+        "limits": limits,
     }
 
 
