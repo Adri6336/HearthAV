@@ -9,8 +9,8 @@ use std::collections::VecDeque;
 
 const SECOND: u64 = 1_000_000_000;
 const DAY: u64 = 86400 * SECOND;
-const BURST: u64 = 300 * SECOND;
 pub(super) const MAX_RECENT: usize = 64;
+const MAX_RECENT_PER_UID: usize = 16;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -65,26 +65,25 @@ impl Decision {
 
 #[derive(Default, Clone)]
 pub(super) struct Policy {
-    pending: VecDeque<(Recent, Key)>,
+    pending: VecDeque<(Recent, Key, u64)>,
     exceptions: VecDeque<(u64, Key)>,
     suspended: VecDeque<(u64, u32, [u8; 32])>,
-    burst: VecDeque<(u64, u32)>,
+    last_id: u64,
 }
 
 impl Policy {
     fn prune(&mut self, at: u64) {
         self.pending
-            .retain(|(row, _)| at.saturating_sub(row.id) < DAY);
+            .retain(|(_, _, seen)| at.saturating_sub(*seen) < DAY);
         self.exceptions
             .retain(|(ts, _)| at.saturating_sub(*ts) < DAY);
         self.suspended
             .retain(|(ts, ..)| at.saturating_sub(*ts) < 7 * DAY);
-        self.burst.retain(|(ts, _)| at.saturating_sub(*ts) < BURST);
     }
 
     pub(super) fn recent(&mut self, at: u64) -> Vec<Recent> {
         self.prune(at);
-        self.pending.iter().map(|(row, _)| *row).collect()
+        self.pending.iter().map(|(row, _, _)| *row).collect()
     }
 
     /// Only the authenticated administrator can reverse a previously
@@ -92,10 +91,10 @@ impl Policy {
     /// suspend that heuristic for this UID for up to seven days.
     pub(super) fn reverse(&mut self, id: u64, at: u64) -> bool {
         self.prune(at);
-        let Some(index) = self.pending.iter().position(|(row, _)| row.id == id) else {
+        let Some(index) = self.pending.iter().position(|(row, _, _)| row.id == id) else {
             return false;
         };
-        let Some((_, key)) = self.pending.remove(index) else {
+        let Some((_, key, _)) = self.pending.remove(index) else {
             return false;
         };
         if self
@@ -113,6 +112,49 @@ impl Policy {
         }
         self.exceptions.push_back((at, key));
         true
+    }
+
+    fn allocate_id(&mut self, ts_ns: u64) -> u64 {
+        let mut id = ts_ns.max(1);
+        if id <= self.last_id {
+            id = self.last_id.saturating_add(1);
+        }
+        while self.pending.iter().any(|(row, _, _)| row.id == id) {
+            id = id.saturating_add(1);
+        }
+        self.last_id = id;
+        id
+    }
+
+    fn record_recent(&mut self, uid: u32, pid: u32, ts_ns: u64, dual: bool, tier: u8, key: Key) {
+        // Bound pending per-UID as an LRU so one noisy UID cannot crowd out other
+        // UIDs' reversal entries and capacity limits NEVER fail-open enforcement.
+        if self
+            .pending
+            .iter()
+            .filter(|(row, _, _)| row.uid == uid)
+            .count()
+            >= MAX_RECENT_PER_UID
+        {
+            if let Some(pos) = self.pending.iter().position(|(row, _, _)| row.uid == uid) {
+                self.pending.remove(pos);
+            }
+        }
+        while self.pending.len() >= MAX_RECENT {
+            self.pending.pop_front();
+        }
+        let id = self.allocate_id(ts_ns);
+        self.pending.push_back((
+            Recent {
+                id,
+                uid,
+                pid,
+                rule: if dual { Rule::Dual } else { Rule::Probe },
+                tier,
+            },
+            key,
+            ts_ns,
+        ));
     }
 
     pub(super) fn decide(
@@ -174,31 +216,16 @@ impl Policy {
             deny: true,
             demoted: false,
         };
-        if let Some((row, _)) = self.pending.iter_mut().find(|(_, k)| *k == key) {
-            // Repeated launches of one file neither consume the burst
-            // budget nor turn a denial into a bypass after five retries.
-            row.pid = pid;
+        if let Some(pos) = self.pending.iter().position(|(_, k, _)| *k == key) {
+            if let Some((mut row, k, _)) = self.pending.remove(pos) {
+                row.pid = pid;
+                self.pending.push_back((row, k, ts_ns));
+            }
             return deny;
         }
-        if self.pending.len() >= MAX_RECENT
-            || self.burst.len() >= 32
-            || self.burst.iter().filter(|(_, u)| *u == uid).count() >= 5
-            || ts_ns == 0
-            || self.pending.iter().any(|(row, _)| row.id == ts_ns)
-        {
-            return Decision::demote();
-        }
-        self.burst.push_back((ts_ns, uid));
-        self.pending.push_back((
-            Recent {
-                id: ts_ns,
-                uid,
-                pid,
-                rule: if dual { Rule::Dual } else { Rule::Probe },
-                tier,
-            },
-            key,
-        ));
+        // In Mode::Enforce, never fail-open on Evidence::High after a burst of
+        // distinct detections; keep denying and maintain per-UID bounded LRU history.
+        self.record_recent(uid, pid, ts_ns, dual, tier, key);
         deny
     }
 }
@@ -308,81 +335,39 @@ mod tests {
     }
 
     #[test]
-    fn host_burst_and_recent_capacity_demote_only_new_heuristics() {
+    fn high_evidence_never_fails_open_under_burst_and_pending_is_per_uid_lru() {
         let mut policy = Policy::default();
-        let event = |n: u32, at: u64| Review {
-            uid: 1100 + n % 32,
-            ts_ns: at,
-            ..sample(u64::from(n))
-        };
-        for n in 1..=32 {
-            assert!(
-                policy
-                    .decide(event(n, u64::from(n)), Mode::Enforce, true, high(0))
-                    .deny
-            );
+        // One noisy UID dropping 100 distinct malicious files must ALWAYS be denied
+        // (never fail-open after 5 detections or when pending reaches MAX_RECENT).
+        for n in 1..=100u64 {
+            let d = policy.decide(sample(n), Mode::Enforce, true, high((n % 250) as u8));
+            assert!(d.deny, "file {n} must still be denied");
+            assert!(!d.demoted, "file {n} must not be demoted");
         }
-        assert!(
-            policy
-                .decide(event(33, 33), Mode::Enforce, true, high(0))
-                .demoted
-        );
-        for n in 33..=64 {
-            assert!(
-                policy
-                    .decide(event(n, BURST + u64::from(n)), Mode::Enforce, true, high(1))
-                    .deny
-            );
-        }
-        let now = 2 * BURST + 65;
-        assert_eq!(policy.recent(now).len(), MAX_RECENT);
-        assert!(
-            policy
-                .decide(event(65, now), Mode::Enforce, true, high(1))
-                .demoted
-        );
-        assert!(
-            policy
-                .decide(event(1, now + 1), Mode::Enforce, true, high(0))
-                .deny
-        );
-        assert!(
-            policy
-                .decide(
-                    event(66, now + 2),
-                    Mode::Enforce,
-                    true,
-                    Evidence::TestSignature
-                )
-                .deny
-        );
-        assert!(policy.reverse(1, now + 3));
-        assert!(
-            policy
-                .decide(event(65, now + 4), Mode::Enforce, true, high(1))
-                .deny
-        );
-    }
+        let recent = policy.recent(100);
+        assert_eq!(recent.len(), MAX_RECENT_PER_UID);
+        assert_eq!(recent.first().map(|r| r.id), Some(85));
+        assert_eq!(recent.last().map(|r| r.id), Some(100));
 
-    #[test]
-    fn burst_is_bounded_by_distinct_files_and_expires() {
-        let mut policy = Policy::default();
-        for n in 1..=5 {
-            assert!(policy.decide(sample(n), Mode::Enforce, true, high(0)).deny);
+        // Another UID retains its own reversal entries without being evicted by UID 1200.
+        let mut other_uid = sample(101);
+        other_uid.uid = 1201;
+        assert!(policy.decide(other_uid, Mode::Enforce, true, high(1)).deny);
+        for n in 102..=150u64 {
+            assert!(policy.decide(sample(n), Mode::Enforce, true, high(1)).deny);
         }
-        for _ in 0..10 {
-            assert!(policy.decide(sample(1), Mode::Enforce, true, high(0)).deny);
+        assert!(policy.recent(150).iter().any(|r| r.uid == 1201));
+
+        // Across many UIDs, total pending never exceeds MAX_RECENT and still denies.
+        for u in 0..80u32 {
+            let ev = Review {
+                uid: 1300 + u,
+                ts_ns: 200 + u64::from(u),
+                ..sample(200 + u64::from(u))
+            };
+            assert!(policy.decide(ev, Mode::Enforce, true, high(0)).deny);
         }
-        assert!(
-            policy
-                .decide(sample(6), Mode::Enforce, true, high(0))
-                .demoted
-        );
-        assert!(
-            policy
-                .decide(sample(BURST + 1), Mode::Enforce, true, high(0))
-                .deny
-        );
-        assert!(policy.recent(BURST + DAY + 1).is_empty());
+        assert_eq!(policy.recent(300).len(), MAX_RECENT);
+        assert!(policy.recent(300 + DAY + 1).is_empty());
     }
 }
