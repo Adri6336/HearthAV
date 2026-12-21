@@ -1023,11 +1023,15 @@ def _samples(path, fd, st):
         return head, head, None
     if head.startswith((b"\x7fELF", b"MZ")):
         budget, gap = BINARY_BUDGET, inspection.BINARY_GAP
+    elif head.startswith((b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe", b"\x1bLua", b"\x1bLJ")) or (
+        len(head) >= 4 and head[2:4] == b"\r\n" and 3000 <= int.from_bytes(head[:2], "little") <= 3800
+    ):
+        budget, gap = TEXT_BUDGET, inspection.BINARY_GAP
     elif _scriptlike(path, head, st.st_mode):
         budget, gap = TEXT_BUDGET, inspection.SCRIPT_GAP
     elif head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"%PDF-")):
         gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
-        if size <= 2 * SAMPLE:
+        if size <= 2 * SAMPLE + 1:
             return head, head + _read_at(fd, size - SAMPLE, SAMPLE), gap
         tail = _read_at(fd, SAMPLE, size - SAMPLE)
         return head, head + b"\n" + tail, gap
