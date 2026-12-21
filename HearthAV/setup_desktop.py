@@ -33,6 +33,7 @@ import guard
 from guard import check_folder
 import portable
 import steam
+import setup_apt
 import setup_core as core
 import voices
 from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
@@ -572,8 +573,8 @@ def native_plan(kind, unified=False):
     engine = ("libclamav-dev" if kind == "apt" else "clamav-devel", "clamav-freshclam")
     present = [name for name in engine if name not in packages]
     if kind == "apt":
-        commands = [["/usr/bin/apt-get", "update"],
-                    ["/usr/bin/apt-get", "-y", "--no-remove", "install", *packages, *present]]
+        apt = setup_apt.command()
+        commands = [[*apt, "update"], [*apt, "-y", "--no-remove", "install", *packages, *present]]
     else:
         commands = []
         if packages:
@@ -631,6 +632,15 @@ def _ready_definition_summary(folder=Path("/var/lib/clamav")):
     return ready, ", ".join(parts)
 
 
+def _authorization(guide):
+    if guide.ui:
+        return ["/usr/bin/pkexec"]
+    # The live source installer has already prompted and owns the terminal.
+    if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":
+        return ["/usr/bin/sudo", "-n", "--"]
+    return ["/usr/bin/sudo", "--"]
+
+
 def prepare_native(guide, commands):
     packages = [command for command in commands if command[0] != SYSTEMCTL]
 
@@ -639,12 +649,15 @@ def prepare_native(guide, commands):
             guide.step("Starting automatic updates for the list of known threats…", percent)
             problem = ("Linux couldn’t configure automatic threat list updates. Check administrator approval "
                        "and the FreshClam services before trying again.")
+        elif command[0] == setup_apt.APT and command[-1] == "update":
+            guide.step("Refreshing distribution package lists for ClamAV and FreshClam…", percent)
+            problem = ("APT could not refresh the distribution package lists. Check the repository error, "
+                       "network connection and administrator approval, then retry setup.")
         else:
             guide.step("Updating the ClamAV engine and FreshClam through your Linux software manager…", percent)
             problem = ("Your Linux software manager couldn’t finish. Check disk space, your connection and "
                        "administrator approval. Check for incomplete updates before trying again.")
-        auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
-        run(auth + command, problem)
+        run(_authorization(guide) + command, problem)
     for idx, command in enumerate(packages):
         pct = 12 + int(20 * idx / max(1, len(packages)))
         authorize(command, pct)
@@ -1178,9 +1191,9 @@ def install_offline_companions(guide, work, options, info):
             )
         debs.append(str(rescue_staged))
         guide.step("Installing HearthAV Debian Live Offline Recovery…", 91)
-        auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+        install = [*_authorization(guide), *setup_apt.command(), "-y", "--no-remove", "--reinstall", "install"]
         try:
-            run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "--reinstall", "install", *debs],
+            run(install + debs,
                 "Couldn’t install HearthAV Debian Live Offline Recovery.", guide=guide)
         except ValueError:
             # If a prebuilt offline.deb had a distro libclamav ABI mismatch, rebuild natively and retry once.
@@ -1190,7 +1203,7 @@ def install_offline_companions(guide, work, options, info):
                 if rebuilt is None:
                     raise ValueError("Couldn’t rebuild a verified HearthAV-Offline-amd64.deb for this distro.")
                 retry_debs = [str(rebuilt), str(rescue_staged)]
-                run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "--reinstall", "install", *retry_debs],
+                run(install + retry_debs,
                     "Couldn’t install HearthAV Debian Live Offline Recovery after native rebuild.", guide=guide)
             else:
                 raise
@@ -1240,7 +1253,7 @@ def admin_core(guide, enable, wall="off", gate="off", start=True):
             guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…",
                        90 if enable else 60)
         _guide_log(guide, f"Running privileged unified core transaction: action={action} wall={wall} gate={gate} start={start}")
-    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+    auth = _authorization(guide)
     script = (ROOT/"setup_core.py").read_text()
     if action == "start":
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
@@ -1967,11 +1980,12 @@ def main(guide, args):
                    "when you open HearthAV. Run setup again to refresh the scanner engine.")
     else:
         packages, plans = native_plan(kind, options.unified)
-        _guide_log(guide, "Missing base packages: " + (", ".join(packages) if packages else "none (up to date)"))
+        _guide_log(guide, "Missing base packages: " + (", ".join(packages) if packages else "none"))
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
         details += (" Setup will request background checks at sign-in." if options.watch else
                     " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
-        details += (" Setup will update ClamAV and FreshClam from your configured Linux software sources, "
+        sources = "the distribution archives only" if kind == "apt" else "your configured Linux software sources"
+        details += (f" Setup will update ClamAV and FreshClam from {sources}, "
                     "rebuild the scanner and check automatic threat updates.")
         details += " Setup refreshes existing HearthAV GNOME extensions for this account."
         if options.protection and (selection := options.protection.describe()):

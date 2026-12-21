@@ -26,6 +26,8 @@ import steam
 import freshclam_status as updates
 
 IMAGE = "sha256:" + "e" * 64
+APT = ["/usr/bin/apt-get", "-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/system.sources",
+       "-o", "Dir::Etc::sourceparts=-"]
 
 
 def services(*active):
@@ -151,12 +153,13 @@ class Plans(unittest.TestCase):
                         setup.preflight()
 
     def test_manager_actions_update_engine_and_only_install_other_missing_packages(self):
-        with patch.object(setup, "read_units", return_value=services()), patch.object(
+        with patch.object(setup.setup_apt, "command", return_value=APT), \
+                patch.object(setup, "read_units", return_value=services()), patch.object(
                 setup, "missing", side_effect=[["libclamav-dev"], ["clamav-devel"]]):
             apt = setup.native_plan("apt")[1]
             dnf = setup.native_plan("dnf")[1]
-        self.assertEqual(apt[0], ["/usr/bin/apt-get", "update"])
-        self.assertEqual(apt[1], ["/usr/bin/apt-get", "-y", "--no-remove", "install", "libclamav-dev",
+        self.assertEqual(apt[0], [*APT, "update"])
+        self.assertEqual(apt[1], [*APT, "-y", "--no-remove", "install", "libclamav-dev",
                                   "clamav-freshclam"])
         self.assertEqual(dnf[:2], [["/usr/bin/dnf", "-y", "--refresh", "install", "clamav-devel"],
                                    ["/usr/bin/dnf", "-y", "--refresh", "upgrade", "clamav-freshclam"]])
@@ -386,11 +389,12 @@ class Plans(unittest.TestCase):
         self.assertNotIn("openssl-devel", setup.PACKAGES["dnf"])
 
     def test_no_competing_updater(self):
-        with patch.object(setup, "missing", return_value=[]), patch.object(
+        with patch.object(setup.setup_apt, "command", return_value=APT), \
+                patch.object(setup, "missing", return_value=[]), patch.object(
                 setup, "read_units", return_value=services(setup.TIMER)):
             with patch.object(setup.guard, "definitions", return_value=[]):
-                self.assertEqual(setup.native_plan("apt")[1], [["/usr/bin/apt-get", "update"],
-                    ["/usr/bin/apt-get", "-y", "--no-remove", "install", "libclamav-dev", "clamav-freshclam"]])
+                self.assertEqual(setup.native_plan("apt")[1], [[*APT, "update"],
+                    [*APT, "-y", "--no-remove", "install", "libclamav-dev", "clamav-freshclam"]])
                 setup.prepare_native(Mock(), [])
             with patch.object(setup.guard, "definitions", return_value=["daily_database_age"]), \
                     self.assertRaisesRegex(ValueError, "scheduled"):
@@ -1413,11 +1417,13 @@ class LifecycleHardening(unittest.TestCase):
                 self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
 
             with patch.object(setup, "run", side_effect=fake_run), \
+                    patch.object(setup.setup_apt, "command", return_value=APT), \
                     patch.object(setup, "executable", return_value=True), \
                     patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
                 setup.install_offline_companions(self.guide, work, opts, info)
             self.assertEqual(len(recorded_cmds), 1)
             self.assertIn("--reinstall", recorded_cmds[0])
+            self.assertIn("Dir::Etc::sourceparts=-", recorded_cmds[0])
 
     def test_setup_core_package_index_format_and_no_start_then_start(self):
         with tempfile.TemporaryDirectory() as tmp:

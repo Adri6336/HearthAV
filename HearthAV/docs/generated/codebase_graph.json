@@ -1251,15 +1251,15 @@
     "abi_static_asserts": 22,
     "bpf_hooks": 97,
     "python_docstrings": {
-      "mod_doc": 77,
-      "mod_total": 77,
+      "mod_doc": 78,
+      "mod_total": 78,
       "pub_cls_doc": 50,
       "pub_cls_total": 147,
-      "pub_fn_doc": 389,
-      "pub_fn_total": 1446
+      "pub_fn_doc": 390,
+      "pub_fn_total": 1450
     },
-    "python_modules": 77,
-    "python_tests": 95,
+    "python_modules": 78,
+    "python_tests": 97,
     "rust_docstrings": {
       "pub_doc": 653,
       "pub_total": 1355,
@@ -2747,15 +2747,16 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1134,
+      "loc": 1204,
       "name": "installer_tui",
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
-      "public_functions": 12,
+      "public_functions": 15,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthAV terminal installer UI \u2014 Neofetch sunburst emblem & clean live dashboard.",
       "tests": [
+        "test_installer_tui.py",
         "test_popos_ux_fixes.py"
       ],
       "uses_ctypes": false,
@@ -3294,7 +3295,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 96,
+      "loc": 97,
       "name": "release-sign",
       "path": "HearthAV/release-sign.py",
       "public_classes": 0,
@@ -3513,6 +3514,26 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "setup_apt": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [],
+      "loc": 76,
+      "name": "setup_apt",
+      "path": "HearthAV/setup_apt.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Select a distribution-only APT command for the source and bundled installers.",
+      "tests": [
+        "test_setup_apt.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
     "setup_core": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -3556,12 +3577,13 @@
         "portable",
         "preferences",
         "scanner",
+        "setup_apt",
         "setup_core",
         "setup_ui",
         "steam",
         "voices"
       ],
-      "loc": 2105,
+      "loc": 2119,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
@@ -3582,6 +3604,7 @@
         "test_hearth_immune.py",
         "test_popos_ux_fixes.py",
         "test_preflight.py",
+        "test_setup_apt.py",
         "test_setup_desktop.py",
         "test_setup_locales.py",
         "test_setup_protection.py",
@@ -4141,6 +4164,7 @@
         "installer_tui",
         "notify",
         "offline_ui",
+        "setup_apt",
         "setup_core",
         "setup_desktop",
         "setup_ui",

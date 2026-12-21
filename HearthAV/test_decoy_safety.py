@@ -356,6 +356,7 @@ class DecoySafety(unittest.TestCase):
                 patch.object(os, "readlink", return_value="/tmp/inert") as lookup, \
                 patch.object(os, "read", return_value=events), \
                 patch.object(d, "_seat_recently_active", return_value=False), \
+                patch.object(d, "_timeshift_backup_active", return_value=False), \
                 patch.object(time, "monotonic", side_effect=lambda: next(clock)*0.001), \
                 patch.object(mgr, "refresh_cold_pool"):
             mgr.poll(100)

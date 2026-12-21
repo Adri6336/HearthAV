@@ -70,6 +70,7 @@
         "installer_tui",
         "notify",
         "offline_ui",
+        "setup_apt",
         "setup_core",
         "setup_desktop",
         "setup_ui",

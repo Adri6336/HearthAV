@@ -27,6 +27,7 @@ class Preflight(unittest.TestCase):
         enter = stack.enter_context
         self.files = {"/proc/self/status": "Name:\ttest\nSeccomp:\t2\n"}
         self.tools = {"/usr/bin/apt-get", "/usr/bin/sudo", "/usr/bin/pkexec"}
+        enter(patch.object(setup.setup_apt, "command", return_value=[setup.setup_apt.APT, "-o", "Dir::Etc::sourceparts=-"]))
 
         def read(path):
             if str(path) not in self.files:

@@ -2,9 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # HearthAV One-Command Source Installer, Updater & Uninstaller
 #
-# Builds HearthAV directly from this cloned repository with a clean Neofetch
-# sunburst terminal UI showing all GUI protection options (Maximum Protection
-# pre-selected), plus foolproof Uninstall and Full Uninstall (Purge Records).
+# Build HearthAV from this checkout with a responsive terminal menu.
 set -euo pipefail
 umask 022
 
@@ -17,7 +15,7 @@ LOG_FILE="$LOG_DIR/install.log"
 APP_DIR="$HOME/.local/share/hearthav-desktop"
 
 # ── Fallback formatting (used only for early errors / tty prompts) ───────────
-if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
     C_BOLD=$'\033[1m'
     C_DIM=$'\033[2m'
     C_CYAN=$'\033[1;36m'
@@ -35,7 +33,8 @@ warn() { printf '%s! %s%s\n' "$C_YELLOW" "$*" "$C_RESET" >&2; }
 # Reliable TTY prompt helper — prefers interactive stdin, falls back to /dev/tty so y/n never hangs.
 read_tty() {
     local prompt=$1 reply=""
-    printf '%s' "$prompt"
+    # Callers capture stdout for the reply. Keep the prompt visible.
+    printf '%s' "$prompt" >&2
     if [[ -t 0 ]]; then
         IFS= read -r reply || reply=""
     elif [[ -r /dev/tty ]]; then
@@ -131,11 +130,17 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── Sanity checks ────────────────────────────────────────────────────────────
+if [[ $CHECK_ONLY -eq 1 && $ACTION != menu ]]; then
+    warn "--check previews installation only. It cannot be combined with --$ACTION."
+    exit 2
+fi
+
 if [[ $EUID -eq 0 ]]; then
     fail "Please run ./install-hearthav.sh as your regular user (without sudo). It will ask for your password only when needed."
 fi
 
-if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$TUI_PY" ]]; then
+if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/setup_apt.py" ||
+      ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -155,7 +160,7 @@ WAS_ACTIVE_GATE=0
 
 cleanup() {
     local rc=$?
-    if [[ -t 1 ]]; then
+    if [[ -t 1 && ${TERM:-} != dumb ]]; then
         printf '\033[?25h' 2>/dev/null || true
     fi
     if [[ $QUIESCED_SERVICES -eq 1 && $INSTALL_COMMITTED -eq 0 && $rc -ne 0 ]]; then
@@ -328,16 +333,19 @@ OPT_DESKTOP=$CAN_DESKTOP_ICON
 
 # ── Private mode-0700 workspace (never run shims/scripts from /tmp) ──────────
 make_private_workdir() {
-    local base=""
-    if [[ -n ${XDG_RUNTIME_DIR:-} && -d ${XDG_RUNTIME_DIR} && ! -L ${XDG_RUNTIME_DIR} && -O ${XDG_RUNTIME_DIR} && -w ${XDG_RUNTIME_DIR} ]]; then
+    local base="" cache_parent="${CACHE_DIR%/*}"
+    # The ISO, Rescue package and bundle can exhaust a laptop's runtime tmpfs.
+    # Keep purge work outside the cache that it removes.
+    if [[ $CHECK_ONLY -eq 0 && $cache_parent == /* && -d $cache_parent && ! -L $cache_parent &&
+            -O $cache_parent && -w $cache_parent ]]; then
+        base="$cache_parent"
+    elif [[ -n ${XDG_RUNTIME_DIR:-} && -d ${XDG_RUNTIME_DIR} && ! -L ${XDG_RUNTIME_DIR} && -O ${XDG_RUNTIME_DIR} && -w ${XDG_RUNTIME_DIR} ]]; then
         base="$XDG_RUNTIME_DIR"
-    elif mkdir -p -m 0700 "$CACHE_DIR" 2>/dev/null && [[ -d $CACHE_DIR && ! -L $CACHE_DIR && -w $CACHE_DIR ]]; then
-        base="$CACHE_DIR"
     else
         base="${TMPDIR:-/tmp}"
     fi
     local dir
-    dir=$(mktemp -d "$base/work.XXXXXXXX")
+    dir=$(mktemp -d "$base/hearthav-work.XXXXXXXX") || return 1
     chmod 0700 "$dir"
     printf '%s' "$dir"
 }
@@ -351,7 +359,7 @@ TUI_RUN_FLAGS=("${TUI_FLAGS[@]}")
 [[ $VERBOSE -eq 1 ]] && TUI_RUN_FLAGS+=(--verbose)
 
 tui_update() {
-    /usr/bin/python3 -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
+    /usr/bin/python3 -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
 }
 
 tui_render() {
@@ -360,6 +368,33 @@ tui_render() {
 
 tui_run() {
     /usr/bin/python3 -IB "$TUI_PY" run --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
+}
+
+APT_GET=()
+select_apt_sources() {
+    local args
+    args=$(/usr/bin/python3 -IB "$HEARTH_DIR/setup_apt.py") || fail "Could not select distribution APT sources."
+    mapfile -t APT_GET <<< "$args"
+    [[ ${APT_GET[0]} == /usr/bin/apt-get && ${APT_GET[2]:-} == Dir::Etc::sourcelist=/etc/apt/* ]] ||
+        fail "Invalid APT package plan."
+}
+
+install_apt_prerequisites() {
+    tui_run --step 0 --pct-start 5 --pct-end 9 \
+        --headline "Refreshing distribution package lists…" \
+        -- /usr/bin/sudo -n -- "${APT_GET[@]}" update
+    tui_run --step 0 --pct-start 9 --pct-end 18 \
+        --headline "Installing $# Linux build and security packages…" \
+        -- /usr/bin/sudo -n -- /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" -y --no-remove install "$@"
+}
+
+prepare_log() {
+    local new_log
+    mkdir -p -m 0700 "$LOG_DIR"
+    [[ -d $LOG_DIR && ! -L $LOG_DIR && -O $LOG_DIR ]] || fail "Unsafe installer log directory."
+    # Replace the directory entry without truncating an existing link target.
+    new_log=$(mktemp "$LOG_DIR/.install.XXXXXXXX")
+    mv -fT -- "$new_log" "$LOG_FILE"
 }
 
 start_sudo_keepalive() {
@@ -551,7 +586,7 @@ import sys, zipfile
 bundle, want_core, want_off, want_rescue = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4] == "1"
 with zipfile.ZipFile(bundle) as zf:
     names = set(zf.namelist())
-if want_core and "core.bin" not in names:
+if want_core != ("core.bin" in names):
     raise SystemExit(1)
 if want_off and "offline.deb" not in names:
     raise SystemExit(1)
@@ -1015,15 +1050,6 @@ run_uninstall() {
     local mode="uninstall"
     [[ $purge -eq 1 ]] && mode="purge"
 
-    # Keep uninstall log in /tmp if purging ~/.local/state/hearthav-desktop
-    if [[ $purge -eq 1 ]]; then
-        LOG_FILE="/tmp/hearthav-purge-$(id -u).log"
-    else
-        mkdir -p -m 0700 "$LOG_DIR"
-    fi
-    : > "$LOG_FILE"
-    chmod 0600 "$LOG_FILE"
-
     write_tui_state "$mode"
 
     if [[ $AUTO_YES -eq 0 && $ACTION != "menu" ]]; then
@@ -1039,9 +1065,15 @@ run_uninstall() {
         fi
     fi
 
+    if [[ $purge -eq 1 ]]; then
+        LOG_FILE=$(mktemp /tmp/hearthav-purge.XXXXXXXX.log)
+        write_tui_state "$mode"
+    else
+        prepare_log
+    fi
     start_sudo_keepalive
 
-    if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+    if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
     fi
     tui_update --percent 5 --draw --in-place
@@ -1115,12 +1147,12 @@ run_uninstall() {
             if command -v apt-get >/dev/null 2>&1; then
                 pkgs=()
                 for p in hearthav-rescue hearthav-offline hearthav; do
-                    if dpkg-query -W -f="${Status}\n" "$p" 2>/dev/null | grep -q "installed"; then
+                    if dpkg-query -W -f="\${Status}\n" "$p" 2>/dev/null | grep -qx "install ok installed"; then
                         pkgs+=("$p")
                     fi
                 done
                 if [ "${#pkgs[@]}" -gt 0 ]; then
-                    DEBIAN_FRONTEND=noninteractive apt-get purge -y "${pkgs[@]}" || true
+                    DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get --no-download -y purge "${pkgs[@]}" || exit 1
                     echo "Removed system packages: ${pkgs[*]}"
                 else
                     echo "No system HearthAV packages installed."
@@ -1261,24 +1293,6 @@ wait_clamav_dbs_cmd='
     done
 '
 
-install_debs_via_apt() {
-    # Stage only public read-only .deb copies in /tmp/hearthav-apt-debs.* (mode 0755) for _apt.
-    if [[ -z $APT_DEB_STAGE || ! -d $APT_DEB_STAGE ]]; then
-        APT_DEB_STAGE=$(mktemp -d /tmp/hearthav-apt-debs.XXXXXXXX)
-        chmod 0755 "$APT_DEB_STAGE"
-    fi
-    local args=() f base
-    for f in "$@"; do
-        [[ -n $f && -f $f ]] || continue
-        base=$(basename "$f")
-        cp -f "$f" "$APT_DEB_STAGE/$base"
-        chmod 0644 "$APT_DEB_STAGE/$base"
-        args+=("$APT_DEB_STAGE/$base")
-    done
-    [[ ${#args[@]} -gt 0 ]] || return 1
-    sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove --reinstall install "${args[@]}"
-}
-
 quiesce_existing_services() {
     # Stop already-running HearthAV monitors & core services BEFORE modifying packages/building,
     # eliminating mid-installation self-alerts and freeing ~1.5 GiB RAM for builds & self-tests.
@@ -1305,15 +1319,14 @@ run_install_rescue_only() {
     if [[ $CAN_OFFLINE -eq 0 ]]; then
         fail "Debian Live Rescue requires an x86_64 Debian/Ubuntu/Pop!_OS UEFI systemd-boot system (${OFFLINE_REASON:-unsupported})."
     fi
-    mkdir -p -m 0700 "$LOG_DIR"
-    : > "$LOG_FILE"
-    chmod 0600 "$LOG_FILE"
+    select_apt_sources
+    prepare_log
     write_tui_state "install-rescue"
 
     start_sudo_keepalive
     quiesce_existing_services
 
-    if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+    if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
     fi
     tui_update --percent 5 --draw --in-place
@@ -1321,16 +1334,19 @@ run_install_rescue_only() {
     # Step 1: Ensure Docker, libclamav-dev, and ClamAV threat databases are ready
     local need_pkgs=()
     for p in gcc libc6-dev libclamav-dev libssl-dev clamav-freshclam dpkg-dev docker.io; do
+        if [[ $p == docker.io ]] && { [[ -n $LOCAL_RESCUE_DEB ]] || command -v docker >/dev/null 2>&1; }; then
+            continue
+        fi
         if ! dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -qx "install ok installed"; then
             need_pkgs+=("$p")
         fi
     done
     if [[ ${#need_pkgs[@]} -gt 0 ]]; then
-        tui_run --step 0 --pct-start 5 --pct-end 18 \
-            --headline "Installing Docker & build prerequisites (${need_pkgs[*]})…" \
-            -- bash -c 'sudo -n apt-get update && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "$@"' _ "${need_pkgs[@]}"
+        install_apt_prerequisites "${need_pkgs[@]}"
     fi
-    sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+    if [[ -z $LOCAL_RESCUE_DEB ]]; then
+        sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+    fi
     if systemctl list-unit-files clamav-freshclam.service >/dev/null 2>&1; then
         if ! systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
             sudo -n systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
@@ -1369,22 +1385,13 @@ run_install_rescue_only() {
     fi
 
     # Step 4: Install HearthAV-Rescue-amd64.deb + offline companion via public /tmp stage with --reinstall
-    if [[ -z $APT_DEB_STAGE || ! -d $APT_DEB_STAGE ]]; then
-        APT_DEB_STAGE=$(mktemp -d /tmp/hearthav-apt-debs.XXXXXXXX)
-        chmod 0755 "$APT_DEB_STAGE"
-    fi
+    APT_DEB_STAGE=$(mktemp -d /tmp/hearthav-apt-debs.XXXXXXXX)
+    install -m 0644 -- "$off_deb" "$rescue_deb" "$APT_DEB_STAGE/"
+    chmod 0755 "$APT_DEB_STAGE"
     tui_run --step 3 --pct-start 82 --pct-end 98 \
         --headline "Installing HearthAV Rescue (Debian Live) package…" \
-        -- bash -c '
-            stage="$1"; shift
-            args=()
-            for f in "$@"; do
-                base=$(basename "$f")
-                cp -f "$f" "$stage/$base" && chmod 0644 "$stage/$base"
-                args+=("$stage/$base")
-            done
-            sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove --reinstall install "${args[@]}"
-        ' _ "$APT_DEB_STAGE" "$off_deb" "$rescue_deb"
+        -- /usr/bin/sudo -n -- /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" \
+            -y --no-remove --reinstall install "$APT_DEB_STAGE/${off_deb##*/}" "$APT_DEB_STAGE/${rescue_deb##*/}"
 
     if [[ -f /usr/lib/hearthav-rescue-image/vmlinuz && -f /usr/lib/hearthav-rescue-image/initrd.img && -f /usr/lib/hearthav-offline/host.py ]]; then
         if [[ $WAS_ACTIVE_HEARTHD -eq 1 ]]; then
@@ -1431,6 +1438,10 @@ write_tui_state "install"
 
 if [[ $CHECK_ONLY -eq 1 ]]; then
     CHECK_LINES=()
+    if [[ $PKG_FAMILY == apt ]]; then
+        select_apt_sources
+        CHECK_LINES+=("APT distribution archives only (${APT_GET[2]#*=}).")
+    fi
     if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
         CHECK_LINES+=("Packages to install (${#MISSING_PKGS[@]}): ${MISSING_PKGS[*]}")
     else
@@ -1459,7 +1470,7 @@ fi
 
 # ── Interactive GUI-Options Menu (default when opening without -y) ───────────
 if [[ $AUTO_YES -eq 0 ]]; then
-    if [[ ! -r /dev/tty && ! -t 0 ]]; then
+    if [[ ! -t 0 ]] && ! { : </dev/tty; } 2>/dev/null; then
         fail "Standard input is not interactive. Re-run with --yes (-y) to install without prompting."
     fi
     CHOICE_JSON="$WORK_DIR/menu-choice.json"
@@ -1498,10 +1509,11 @@ for k, var in mapping.items():
     esac
 fi
 
-# Prepare private log file
-mkdir -p -m 0700 "$LOG_DIR"
-: > "$LOG_FILE"
-chmod 0600 "$LOG_FILE"
+if [[ $PKG_FAMILY == apt ]]; then
+    select_apt_sources
+fi
+
+prepare_log
 
 if [[ $PKG_FAMILY == "steam" ]]; then
     exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
@@ -1510,8 +1522,8 @@ fi
 # Request sudo ONCE cleanly before entering the live in-place dashboard
 start_sudo_keepalive
 
-# Switch into the clean fixed-height live dashboard
-if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+# Switch into the live dashboard
+if [[ -t 1 && ${TERM:-} != dumb && $VERBOSE -eq 0 ]]; then
     printf '\033[2J\033[H'
 fi
 tui_update --percent 4 --headline "Starting HearthAV installation…" --draw --in-place
@@ -1522,9 +1534,7 @@ quiesce_existing_services
 # ── Step 1: System packages, FreshClam, Docker & BPF LSM boot activation ─────
 if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
     if [[ $PKG_FAMILY == "apt" ]]; then
-        tui_run --step 0 --pct-start 5 --pct-end 18 \
-            --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
-            -- bash -c 'sudo -n apt-get update && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "$@"' _ "${MISSING_PKGS[@]}"
+        install_apt_prerequisites "${MISSING_PKGS[@]}"
     else
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
@@ -1559,6 +1569,7 @@ fi
 
 # ── Steps 2–4: Build (or reuse verified cached local bundle) ─────────────────
 CORE_BUILT=0
+CORE_REQUESTED=$OPT_UNIFIED
 OFFLINE_DEB=""
 RESCUE_DEB="$LOCAL_RESCUE_DEB"
 SETUP_BUNDLE="$WORK_DIR/HearthAV-Setup.run"
@@ -1569,8 +1580,17 @@ if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
     [[ $OPT_OFFLINE -eq 1 ]] && OFFLINE_DEB="embedded"
     [[ $OPT_RESCUE -eq 1 ]]  && RESCUE_DEB="embedded"
     tui_update --step 1 --status skip --detail "reused cached build"
-    tui_update --step 2 --status ok --detail "reused verified local core"
-    tui_update --step 3 --status ok --detail "reused verified offline & Rescue" \
+    if [[ $CORE_BUILT -eq 1 ]]; then
+        tui_update --step 2 --status ok --detail "reused cached core"
+    else
+        tui_update --step 2 --status skip --detail "unselected"
+    fi
+    if [[ $OPT_RESCUE -eq 1 ]]; then
+        tui_update --step 3 --status ok --detail "reused cached offline & Rescue"
+    else
+        tui_update --step 3 --status skip --detail "offline recovery disabled"
+    fi
+    tui_update \
         --percent 68 --headline "Reusing verified local build — ready to install…" \
         --activity "Verified cached bundle in $CACHE_DIR matches repository sources." --draw --in-place
 else
@@ -1716,7 +1736,7 @@ if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
 else
     tui_run --step 4 --pct-start 72 --pct-end 94 \
         --headline "Installing HearthAV, services, ClamAV test & selected protections…" \
-        -- env HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
+        -- env HEARTH_VERBOSE=1 HEARTH_NONINTERACTIVE_SUDO=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
 fi
 
 # ── Step 6: Verify actual on-disk state & active services ────────────────────
@@ -1756,30 +1776,37 @@ fi
 INSTALL_COMMITTED=1
 DONE_LINES=()
 STEP6_STATUS="ok"
-STEP6_DETAIL="all protections & services verified"
+STEP6_DETAIL="post-install checks passed"
 if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
     DONE_TITLE="Reboot Once to Activate BPF LSM & HearthWall"
     DONE_TONE="warn"
     DONE_LINES+=(
         "BPF LSM has been enabled in $BOOTLOADER (all existing security modules preserved)."
-        "After you restart and sign in, HearthAV will pop up once to finish enabling"
-        "HearthWall + full kernel LSM enforcement (or re-run ./install-hearthav.sh in ~10s)."
+        "Restart and sign in to finish enabling HearthWall."
     )
     [[ -n $BPF_LSM_UNDO_CMD ]] && DONE_LINES+=("Revert boot setting anytime: $BPF_LSM_UNDO_CMD")
 else
-    DONE_TITLE="HearthAV $VERSION Is Protecting Your Computer"
+    DONE_TITLE="HearthAV $VERSION installed"
     DONE_TONE="ok"
     DONE_LINES+=(
-        "Open HearthAV from your Applications menu, Desktop shortcut, or 'hearthav gui'."
-        "Tip: Open HearthAV -> Network to test a blocking firewall profile (30s rollback)."
+        "Open HearthAV from Applications or run 'hearthav gui'."
     )
 fi
 
+if [[ $CORE_REQUESTED -eq 1 && $CORE_BUILT -eq 0 ]]; then
+    STEP6_STATUS="warn"
+    STEP6_DETAIL="file scanner only"
+    DONE_TONE="warn"
+    DONE_LINES+=("The Unified Core build failed. Check $LOG_FILE before retrying.")
+fi
+if [[ $OPT_WATCH -eq 0 ]]; then
+    DONE_LINES+=("Background checks are off. Start scans manually in HearthAV.")
+fi
 if [[ $OPT_RESCUE -eq 1 ]]; then
     DONE_LINES+=("Debian Live Rescue verified: /usr/lib/hearthav-rescue-image/{vmlinuz,initrd.img}")
 fi
-DONE_LINES+=("Uninstall anytime: ./install-hearthav.sh --uninstall  (or --purge to wipe records)")
-if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
+DONE_LINES+=("Uninstall with ./install-hearthav.sh --uninstall")
+if [[ $OPT_INSPECTOR -eq 1 && ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
     DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
 fi
 
@@ -1789,7 +1816,7 @@ print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3
 ' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")
 
 tui_update --step 5 --status "$STEP6_STATUS" --detail "$STEP6_DETAIL" --percent 100 \
-    --headline "Installation complete — HearthAV protection active!" \
+    --headline "HearthAV installation complete" \
     --callout-json "$CALLOUT_JSON" --draw --in-place
 
 # Reliable /dev/tty prompt to launch HearthAV immediately

@@ -91,11 +91,12 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../desktop.py) | 3948 | 0 | 16 | `subproc` | 7 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`installer_tui.py`](../../installer_tui.py) | 1134 | 0 | 0 | `subproc` | 1 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
+| [`installer_tui.py`](../../installer_tui.py) | 1204 | 0 | 0 | `subproc` | 2 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
 | [`notify.py`](../../notify.py) | 878 | 4 | 4 | `FFI` `subproc` | 20 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 792 | 1 | 3 | `subproc` | 1 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
+| [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_core.py`](../../setup_core.py) | 633 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 2105 | 0 | 14 | `subproc` | 11 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 2119 | 0 | 15 | `subproc` | 12 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 520 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -311,4 +312,4 @@ flowchart LR
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 301 | 1 | 1 | `subproc` | 4 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../portable.py) | 300 | 4 | 2 | `FFI` `subproc` | 6 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../release-sign.py) | 96 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`release-sign.py`](../../release-sign.py) | 97 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |

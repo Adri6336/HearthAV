@@ -69,6 +69,7 @@ class GuidedRecovery(unittest.TestCase):
             enter(patch.object(setup.portable, "runtime_snapshot", return_value=dict(
                 proc_self_fd=True, seccomp_mode=2, memory=dict(available_mib=4096, visible_cgroup_max_mib=None))))
             enter(patch.object(setup.guard, "definitions", return_value=[]))
+            enter(patch.object(setup.setup_apt, "command", return_value=[setup.setup_apt.APT, "-o", "Dir::Etc::sourceparts=-"]))
             enter(patch.object(core_alerts, "current_status", return_value=self.status))
             enter(patch.multiple(deception, provision=Mock(), cleanup=Mock()))
             enter(patch.dict(sys.modules, {"bash_inspector": Mock()}))
@@ -142,6 +143,8 @@ class GuidedRecovery(unittest.TestCase):
         if args[0] in ("/usr/bin/sudo", "/usr/bin/pkexec"):
             cmd = args[2:] if args[0] == "/usr/bin/sudo" else args[1:]
             if cmd[0] in ("/usr/bin/apt-get", "/usr/bin/dnf"):
+                if cmd[0] == setup.setup_apt.APT:
+                    self.assertIn("Dir::Etc::sourceparts=-", cmd)
                 if "install" in cmd:
                     packages = cmd[cmd.index("install") + 1:]
                     expected = self.missing | ({"libclamav-dev", "clamav-freshclam"} if self.kind == "apt" else set())

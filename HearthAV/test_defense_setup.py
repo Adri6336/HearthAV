@@ -15,6 +15,8 @@ import guard
 import setup_core as core
 import setup_desktop as setup
 
+PACKAGE_INDEX = b"ownership-v1 dpkg\n1 2 3 4 /usr/bin/example\n"
+
 
 @contextmanager
 def installation(legacy=False):
@@ -44,6 +46,7 @@ def installation(legacy=False):
                 patch.object(core.os, "fstat", lambda fd: owned(fstat(fd))), \
                 patch.object(core.pwd, "getpwuid", return_value=user), \
                 patch.object(core.pwd, "getpwnam", side_effect=KeyError), \
+                patch.object(core, "build_package_index", return_value=PACKAGE_INDEX), \
                 patch.object(core, "command"), patch.object(core, "firewall_handle", return_value=None), \
                 patch.object(core.sys, "stdin", SimpleNamespace(buffer=BytesIO(b"".join(new.values())))), \
                 patch.object(core, "system", return_value=Mock(returncode=0)) as systemctl:
@@ -89,7 +92,9 @@ class Upgrade(unittest.TestCase):
             current = core.inventory(1000)
             self.assertEqual(current[core.CONFIG/"gate"], b"1000 enforce /home/alex/Downloads\n")
             self.assertIn(call("start", core.GATE), ctl.call_args_list)
-            self.assertEqual(len(current), len(old)+3)
+            self.assertEqual(set(current), {*old, core.SYSTEM/core.GATE, core.CONFIG/"gate",
+                                            core.CONFIG/"wall", core.package_index_path()})
+            self.assertEqual(current[core.package_index_path()], PACKAGE_INDEX)
             (core.CONFIG/"wall").write_bytes(b"autonomous\n")
             with self.assertRaisesRegex(ValueError, "changed"):
                 core.inventory(1000)

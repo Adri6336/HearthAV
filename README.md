@@ -10,9 +10,9 @@ The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) i
 
 ## Install HearthAV
 
-### Fastest way (build & install from this repo with maximum protection)
+### Build and install from this repository
 
-Clone the repository and run the one-command installer as your regular user (without `sudo`). It installs any missing build dependencies, compiles HearthAV (including the Unified eBPF/Rust Core, Offline Boot Scanner, and Debian Live Rescue image on supported UEFI `systemd-boot` systems) directly on your computer, automatically enables BPF LSM in your bootloader (`kernelstub` on Pop!_OS or GRUB) when needed, and enables all maximum supported protection settings:
+Clone the repository and run the installer as your regular user. It requests administrator approval for packages and services. Review the selected options before continuing. Depending on your choices and system support, setup can build the Unified Core and Debian Live Rescue, and configure BPF LSM in your bootloader.
 
 ```sh
 git clone https://github.com/Adri6336/HearthAV.git
@@ -20,11 +20,16 @@ cd HearthAV
 ./install-hearthav.sh
 ```
 
-- Opening `./install-hearthav.sh` displays all protection options (Maximum Protection pre-selected) so you can toggle any feature, or press **Enter** to install immediately.
+- Enter option numbers to toggle features. Enhanced monitoring and immune healing are opt-in. Press **Enter** on an empty line to install or **Q** then **Enter** to quit.
+- The menu and progress display adapt to resizing. In a short window, type `>` or `<` and press **Enter** to change pages. Use `--verbose` to see the raw build output.
 - Preview first without changing anything: `./install-hearthav.sh --check`
 - Uninstall HearthAV (keeps history & quarantine): `./install-hearthav.sh --uninstall`
 - Full Uninstall (purge all history, quarantine, caches, and revert BPF LSM boot entry): `./install-hearthav.sh --purge`
 - Faster install without the Debian Live Rescue image (no Docker needed): `./install-hearthav.sh --no-rescue`
+
+On APT systems, `--check` shows the distribution source file that setup will use. Setup skips third-party repository files and leaves system-wide APT settings unchanged. On Pop!_OS it looks for `/etc/apt/sources.list.d/system.sources` first. If setup cannot identify a supported archive, check that the distribution sources are enabled and separate from third-party entries. Custom mirror domains may be unsupported.
+
+For a failed build or install, check the first error and the log path in the final message. The default log is `~/.local/state/hearthav-desktop/install.log`.
 
 ### Or use the pre-built guided installer from GitHub Releases
 

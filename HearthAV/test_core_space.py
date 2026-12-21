@@ -21,7 +21,7 @@ import setup_desktop as setup
 
 
 @contextmanager
-def fixture(upgrade):
+def fixture(upgrade, *, package_index=None):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         binary, config, units = root / "bin", root / "config", root / "units"
@@ -53,6 +53,7 @@ def fixture(upgrade):
                             SETTINGS=settings, RECEIPT=receipt, PINS=pins, USERS=payload[-1], STATE=root/"state"), \
                 patch.object(core.sys, "stdin", stdin), patch.object(core, "command"), \
                 patch.object(core, "inventory", return_value=original), \
+                patch.object(core, "build_package_index", return_value=package_index), \
                 patch.object(core, "system", return_value=Mock(returncode=0)) as system, \
                 patch.object(core, "desktop_account", return_value=True), \
                 patch.object(core, "firewall_handle", return_value=None), \
@@ -69,8 +70,11 @@ def files_at(root):
 class GuidedCoreSpace(unittest.TestCase):
     def test_every_failed_staging_write_keeps_the_earlier_installation_running(self):
         native = tempfile.NamedTemporaryFile
-        for upgrade in (False, True):
-            for n in range(1, 23 if upgrade else 12):
+        index = b"ownership-v1 dpkg\n1 2 3 4 /usr/bin/example\n"
+        for upgrade, data in ((False, None), (True, None), (False, index), (True, index)):
+            # Seven payloads, three settings and a receipt per generation.
+            staged = (22 if upgrade else 11) + int(data is not None)
+            for n in range(1, staged + 1):
                 writes = 0
 
                 def factory(**kwargs):
@@ -87,7 +91,8 @@ class GuidedCoreSpace(unittest.TestCase):
                         stream.write = full
                     return stream
 
-                with self.subTest(upgrade=upgrade, ordinal=n), fixture(upgrade) as (root, old, system, files):
+                with self.subTest(upgrade=upgrade, indexed=data is not None, ordinal=n), \
+                        fixture(upgrade, package_index=data) as (root, old, system, files):
                     with patch.object(core.tempfile, "NamedTemporaryFile", side_effect=factory), \
                             self.assertRaises(OSError) as failure:
                         core.change("install", 1000)
@@ -99,7 +104,11 @@ class GuidedCoreSpace(unittest.TestCase):
                     self.assertNotIn(call("start", core.SERVICE), system.call_args_list)
                     core.sys.stdin.buffer.seek(0)
                     core.change("install", 1000)
-                    self.assertEqual(set(files_at(root)), {*files, *core.SETTINGS, core.RECEIPT})
+                    expected = {*files, *core.SETTINGS, core.RECEIPT}
+                    if data is not None:
+                        expected.add(core.package_index_path())
+                        self.assertEqual(core.package_index_path().read_bytes(), data)
+                    self.assertEqual(set(files_at(root)), expected)
                     self.assertTrue(all(p.read_bytes() == data for p, data in files.items()))
                     self.assertEqual(core.RECEIPT.read_bytes(), core.receipt(files_at(root), 1000))
 
