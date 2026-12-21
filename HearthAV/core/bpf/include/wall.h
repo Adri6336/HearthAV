@@ -18,10 +18,13 @@ enum hw_taint {
     HW_FD_RECEIVED=1U<<12, HW_ANON_EXEC=1U<<13, HW_PRIVILEGE=1U<<14
 };
 TRACK(hw_taints,struct process_key,__u64,8192);
+// Per-socket SCM_RIGHTS receipt markers (keyed by kernel struct sock address).
+// Consumed on first hw_socket() use so receiving a socket never poisons future sockets.
+TRACK(hw_received_sk,__u64,__u64,4096);
 
 // The owner is fixed at first use, not replaced on every send. Stop
-// attribution when the identity changes. A shared descriptor is not proof
-// that another process owns any of the traffic previously observed.
+// attribution when the identity changes. Same-lineage sharing (1, e.g. fork)
+// retains sample emission; cross-lineage sharing (2) stops sample emission.
 struct hw_identity {
     __u64 start, cgroup, lineage;
     struct file_key exe;
@@ -29,6 +32,8 @@ struct hw_identity {
     __u64 taint_flags;
     __u64 cookie;
     __u64 shared;
+    __u16 frag_port, frag_local_port;
+    __u32 frag_pad;
 };
 struct hw_rule {
     __u64 expires_boot, start;
@@ -122,6 +127,14 @@ static __always_inline const struct hw_rule *hw_policy(const struct hw_identity 
 static __always_inline int hw_target(const struct hw_rule *r, __u8 family, __u8 protocol,
                                      __u16 port, const __u8 ip[16]) {
     if (r->family != family || r->protocol != protocol || r->port != port) return 0;
+    __u32 diff = 0;
+#pragma unroll
+    for (int i = 0; i < 16; i++) diff |= r->remote[i] ^ ip[i];
+    return !diff;
+}
+static __always_inline int hw_target_ip(const struct hw_rule *r, __u8 family, __u8 protocol,
+                                        const __u8 ip[16]) {
+    if (r->family != family || r->protocol != protocol) return 0;
     __u32 diff = 0;
 #pragma unroll
     for (int i = 0; i < 16; i++) diff |= r->remote[i] ^ ip[i];

@@ -4,21 +4,30 @@
 // address tuple is needed, even with loopback, veth and interface churn.
 #include "include/wall.h"
 
-// Read at most six extension headers. Fragmentation and unsupported
-// protocols are left to the network stack and existing firewall.
-static __noinline int hw_transport(struct __sk_buff *skb, struct hw_header *h) {
+// Read at most six extension headers. Parse UDP/TCP on first IPv4/IPv6
+// fragments (frag_state == 1) and flag trailing fragments (frag_state == 2)
+// so hw_packet() still enforces HW_DENY/HW_THROTTLE and byte accounting via skb->sk.
+static __noinline int hw_transport(struct __sk_buff *skb, struct hw_header *h, int *frag_state) {
     __u8 ip[40];
     __u32 length = skb->len;
     __u32 offset;
+    *frag_state = 0;
     if (skb->protocol == bpf_htons(0x0800)) {
         if (bpf_skb_load_bytes(skb,0,ip,20) || (ip[0] >> 4) != 4) return -1;
-        if ((ip[6] & 0x3f) || ip[7]) return 0;
         offset = (ip[0] & 15) * 4;
         if (offset < 20) return -1;
         h->family = 2;
         h->protocol = ip[9];
         __builtin_memcpy(h->remote,ip+(h->ingress ? 12 : 16),4);
         __builtin_memcpy(h->local,ip+(h->ingress ? 16 : 12),4);
+        if ((ip[6] & 0x1f) || ip[7]) {
+            if (h->protocol != 6 && h->protocol != 17) return 0;
+            if (offset > length || length - offset > (1U << 20)) return -1;
+            h->payload_len = length - offset;
+            *frag_state = 2;
+            return offset;
+        }
+        if (ip[6] & 0x20) *frag_state = 1;
     } else if (skb->protocol == bpf_htons(0x86dd)) {
         if (bpf_skb_load_bytes(skb,0,ip,40) || (ip[0] >> 4) != 6) return -1;
         h->family = 10;
@@ -28,12 +37,29 @@ static __noinline int hw_transport(struct __sk_buff *skb, struct hw_header *h) {
         offset = 40;
 #pragma clang loop unroll(disable)
         for (int i = 0; i < 6; i++) {
+            if (h->protocol == 44) {
+                __u8 frag[8];
+                if (bpf_skb_load_bytes(skb,offset,frag,8)) return -1;
+                offset += 8;
+                h->protocol = frag[0];
+                __u16 frag_off = ((__u16)frag[2] << 8) | (frag[3] & 0xf8);
+                if (frag_off) {
+                    if (offset > length || length - offset > (1U << 20)) return -1;
+                    h->payload_len = length - offset;
+                    *frag_state = 2;
+                    return offset;
+                }
+                if (frag[3] & 1) *frag_state = 1;
+                continue;
+            }
             if (h->protocol != 0 && h->protocol != 43 && h->protocol != 60) break;
             __u8 ext[2];
             if (bpf_skb_load_bytes(skb,offset,ext,2)) return -1;
             offset += ((__u32)ext[1]+1)*8;
             h->protocol = ext[0];
         }
+        if (h->protocol == 0 || h->protocol == 43 || h->protocol == 44 || h->protocol == 60)
+            return -1;
     } else return 0;
     __u8 t[20];
     if (h->protocol == 6) {
@@ -187,7 +213,8 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         h.zone_id = *zone;
         h.taint_flags |= AGENT_LINEAGE;
     }
-    int offset = hw_transport(skb,&h);
+    int frag_state = 0;
+    int offset = hw_transport(skb,&h,&frag_state);
     if (offset < 0) { HW_COUNT(malformed); return 1; }
     if (!offset) return 1;
     // Exclude local service traffic, including enrolled DNS stub users.
@@ -198,6 +225,47 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         for (int i = 0; i < 15; i++) nonzero |= h.remote[i];
         if (!nonzero) return 1;
     }
+    if (frag_state == 1) {
+        id->frag_port = h.port;
+        id->frag_local_port = h.local_port;
+    } else if (frag_state == 2) {
+        if (h.protocol != 6 && h.protocol != 17) {
+            h.protocol = (__u8)sk->protocol;
+            if (h.protocol != 6 && h.protocol != 17) return 1;
+        }
+        h.port = sk->dst_port ? bpf_ntohs(sk->dst_port) : id->frag_port;
+        h.local_port = sk->src_port ? (__u16)sk->src_port : id->frag_local_port;
+        const struct hw_rule *r = hw_policy(id,revision,cookie);
+        int matched = r && (h.port ?
+            hw_target(r,h.family,h.protocol,h.port,h.remote) :
+            hw_target_ip(r,h.family,h.protocol,h.remote));
+        int action = matched ? r->action : 0;
+        if (action == HW_DENY) {
+            HW_COUNT(denied);
+            return 0;
+        }
+        __u16 flow_port = h.port ? h.port : (matched ? r->port : 0);
+        if (flow_port) {
+            struct hw_peer fkey = {.cookie=cookie,.port=flow_port,.protocol=h.protocol,.family=h.family};
+            __builtin_memcpy(fkey.remote,h.remote,16);
+            struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&fkey);
+            if ((!flow || flow->revision != revision) && !ingress && action == HW_THROTTLE) {
+                struct hw_flow initial = {.revision=revision,.owner_start=h.start,.uid=h.uid};
+                bpf_map_update_elem(&hw_flows,&fkey,&initial,BPF_ANY);
+                flow = bpf_map_lookup_elem(&hw_flows,&fkey);
+            }
+            if (flow && flow->revision == revision) {
+                if (!ingress && action == HW_THROTTLE && hw_police(flow,h.ts,h.payload_len)) {
+                    HW_COUNT(throttled);
+                    return 0;
+                }
+                struct hw_dir *dir = ingress ? &flow->rx : &flow->tx;
+                __sync_fetch_and_add(&dir->packets,1);
+                __sync_fetch_and_add(&dir->bytes,h.payload_len);
+            }
+        }
+        return 1;
+    }
     struct hw_peer key = {.cookie=cookie,.port=h.port,.protocol=h.protocol,.family=h.family};
     __builtin_memcpy(key.remote,h.remote,16);
     const struct hw_rule *r = hw_policy(id,revision,cookie);
@@ -206,9 +274,10 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         HW_COUNT(denied);
         return 0;
     }
-    // Shared sockets never emit attributed packet samples, but active
-    // HW_DENY and HW_THROTTLE verdicts still enforce on every packet.
-    if (id->shared) {
+    // Cross-lineage shared sockets (id->shared > 1) never emit attributed
+    // samples, while same-lineage shared sockets (e.g. fork) keep sampling.
+    // Active HW_DENY and HW_THROTTLE verdicts always enforce on every packet.
+    if (id->shared > 1) {
         if (!ingress && action == HW_THROTTLE && (h.payload_len || h.protocol != 6)) {
             struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
             if (!flow || flow->revision != revision) {
@@ -249,7 +318,7 @@ SEC("sockops")
 int wall_sockops(struct bpf_sock_ops *ops) {
     if (!(hw_revision() & 3) || !ops->sk) return 1;
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,ops->sk,0,0);
-    if (!id || id->shared) return 1;
+    if (!id || id->shared > 1) return 1;
     if (ops->op == BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB) {
         HW_COUNT(established);
         bpf_sock_ops_cb_flags_set(ops,ops->bpf_sock_ops_cb_flags | BPF_SOCK_OPS_RETRANS_CB_FLAG);
