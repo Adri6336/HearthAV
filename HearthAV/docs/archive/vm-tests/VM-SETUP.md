@@ -4,7 +4,7 @@
 
 See the [follow-up lifecycle journal](../../../../research/reports/vm-lifecycle.md) for the newer installer, direct upgrade, protection, reboot and removal results. It links the [SteamOS trials](../../../../research/reports/vm-steamos.md) and [offline and package checks](../../../../research/reports/vm-release.md). The [native guest probe](../../../vm/desktop_lifecycle.py) checks both background and manual results.
 
-**Historical build only.** These observations apply to the hash below. The [signed manifest](../../../../SHA256SUMS) lists a different setup file, and the [source audit](../../../../research/reports/preview-audit.md) made later changes. Repeat the guest tests on each new candidate before carrying over any pass.
+**Historical build only.** These observations apply to the hash below. The [signed manifest on GitHub Releases](https://github.com/Adri6336/HearthAV/releases) lists a different setup file, and the [source audit](../../../../research/reports/preview-audit.md) made later changes. Repeat the guest tests on each new candidate before carrying over any pass.
 
 Tested December 17–18, 2026 on four fresh x86-64 QEMU/KVM guests. The tested installer was built from the working tree including the unified core. The final test used the same file in every guest. Its SHA-256 was `3d3d0ebf6d9cc7c20dafe5b24ab5c9cc8d4c4af68d73c13e2288e4315b94809f`. Repackaging the same inputs produced identical bytes. This identifies the tested file and does not authenticate its publisher.
 

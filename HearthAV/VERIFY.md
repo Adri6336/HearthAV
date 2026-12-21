@@ -2,13 +2,13 @@
 
 Always verify the release signature and checksums before installing HearthAV. Keep the files for each build in a separate directory.
 
-The detached Ed25519 signature covers [SHA256SUMS](../SHA256SUMS), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. The separate Debian Live Rescue image is outside this release.
+The detached Ed25519 signature covers `SHA256SUMS` from [GitHub Releases](https://github.com/Adri6336/HearthAV/releases), including the guided installer, Linux archive, desktop package, optional offline companion and non-bootable tools ISO. Separate Rescue and all-in-one Rescue digests are provided in `ALL-IN-ONE-SHA256SUMS` on the release page.
 
 **Get the SHA-256 fingerprint of the public key through an independent trusted channel.** Each signed release uses its own release key. Anyone who replaces all the downloads could also replace the public key and signature. Without an independently trusted fingerprint you can check consistency only.
 
 ## Verify the installer
 
-Use a trusted computer with OpenSSL 3. Put [HearthAV-Setup.run](../HearthAV-Setup.run), [SHA256SUMS](../SHA256SUMS), [SHA256SUMS.sig](../SHA256SUMS.sig) and [HearthAV-release.pem](../HearthAV-release.pem) in the same directory. Replace `INDEPENDENT_PEM_SHA256` with the fingerprint you obtained separately. Stop on any error.
+Use a trusted computer with OpenSSL 3. Download `HearthAV-Setup.run`, `SHA256SUMS`, `SHA256SUMS.sig` and `HearthAV-release.pem` from [GitHub Releases](https://github.com/Adri6336/HearthAV/releases) into the same directory. Replace `INDEPENDENT_PEM_SHA256` with the fingerprint you obtained separately. Stop on any error.
 
 ~~~sh
 printf '%s  HearthAV-release.pem\n' INDEPENDENT_PEM_SHA256 | sha256sum --check - &&

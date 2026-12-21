@@ -2,7 +2,7 @@
 
 HearthAV checks downloads and other files for possible threats. Scans run locally. You can review findings in Activity and choose when HearthAV can act automatically.
 
-**HearthAV** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
+**HearthAV** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer from GitHub Releases](https://github.com/Adri6336/HearthAV/releases) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
 
 **Building from source?** Build a complete release bundle with `bash build-release.sh <DIR>` — see [VERIFY.md](HearthAV/VERIFY.md#build-the-release-files). It includes HearthImmune, [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md), and the unified core.
 
@@ -118,14 +118,15 @@ Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/RE
 
 ## Signed release downloads
 
-[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the release key fingerprint independently before verifying.
+Pre-built installers, packages, and signed checksums (`SHA256SUMS`, `SHA256SUMS.sig`, `HearthAV-release.pem`) are published on [GitHub Releases](https://github.com/Adri6336/HearthAV/releases). [Verify the signed checksums](HearthAV/VERIFY.md) after downloading and obtain the release key fingerprint independently before verifying.
 
-| Download | Contents |
+| Download (on [GitHub Releases](https://github.com/Adri6336/HearthAV/releases)) | Contents |
 | --- | --- |
-| [HearthAV-Setup.run](HearthAV-Setup.run) | Guided desktop installer with the file scanner and optional Unified core. |
-| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the desktop Debian package. Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system installation. |
-| [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
-| [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
+| `HearthAV-Setup-AllInOne-with-Rescue.run` | Complete single-package guided installer with Desktop, Unified core, Offline boot scanner, and embedded Debian Live Rescue. |
+| `HearthAV-Setup.run` | Lightweight guided desktop installer with Desktop, Unified core, and Offline boot scanner (without the 448 MiB Debian Live Rescue image). |
+| `HearthAV-linux-x86_64.tar.gz` | Includes setup, source, native helpers, the offline companion and the desktop Debian package. Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system installation. |
+| `HearthAV-Offline-amd64.deb` | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
+| `HearthAV-offline-tools-x86_64.iso` | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
 
 ## For administrators, security auditors, and contributors
 

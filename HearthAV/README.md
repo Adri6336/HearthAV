@@ -8,7 +8,7 @@ HearthAV integrates HearthImmune and [HearthWall and HearthGate](HEARTH-DEFENSES
 
 ## Set up the app
 
-Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-hearthav). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
+Open the verified **`HearthAV-Setup.run`** (or **`HearthAV-Setup-AllInOne-with-Rescue.run`**) from [GitHub Releases](https://github.com/Adri6336/HearthAV/releases) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-hearthav). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If an adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
 On supported Intel and AMD PCs, **Unified protection** adds a system service that watches for suspicious activity for your account. Choose **File scanner** to leave the system service out. **Check files in the background when I sign in** starts the file monitor and keeps it running after the window closes.
 

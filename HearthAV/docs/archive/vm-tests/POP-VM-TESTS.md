@@ -2,7 +2,7 @@
 
 **Result on 16 December 2026 UTC** — Installation, online updates, reboot, tamper alarms, rollback detection and automatic scanner recovery passed in a disposable KVM guest. All 77 automated tests passed there. This was a functional and defensive test by the implementer. It does not measure the probability of detecting a particular adversary.
 
-[Security model and recovery](../../../SECURITY.md) · [Installation guide](../../../README.md) · [Audit API](../../../AUDIT.md) · [Bundle checksums](../../../../SHA256SUMS)
+[Security model and recovery](../../../SECURITY.md) · [Installation guide](../../../README.md) · [Audit API](../../../AUDIT.md) · [Bundle checksums (GitHub Releases)](https://github.com/Adri6336/HearthAV/releases)
 
 ![Pop!_OS guest showing the GNOME critical notification, the HearthAV integrity warning and two pairs of harmless test events](../../../Pop-alert.jpg)
 
