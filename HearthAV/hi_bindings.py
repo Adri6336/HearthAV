@@ -455,7 +455,7 @@ class HICore:
         if lib_path is None:
             lib_path = Path(__file__).resolve().parent / "libhi_core.so"
         self.lib_path = Path(lib_path)
-        self._lib = ctypes.CDLL(str(self.lib_path))
+        self._lib = ctypes.CDLL(str(self.lib_path), use_errno=True)
         self._bind_signatures()
         ver = self._lib.hi_abi_version()
         if ver != HI_ABI_VERSION:
@@ -514,6 +514,11 @@ class HICore:
             ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(HIFileId)
         ]
         lib.hi_unlink_nosymlink.restype = ctypes.c_int32
+
+        lib.hi_chmod_nosymlink.argtypes = [
+            ctypes.c_int32, ctypes.c_char_p, ctypes.c_uint32
+        ]
+        lib.hi_chmod_nosymlink.restype = ctypes.c_int32
 
         lib.hi_get_file_flags.argtypes = [
             ctypes.c_int32, ctypes.c_char_p, ctypes.POINTER(ctypes.c_uint32)
@@ -706,6 +711,19 @@ class HICore:
             )
         )
         raise_for_code(rc, f"unlink_nosymlink({target_path})")
+
+    def chmod_nosymlink(
+        self,
+        target_path: str | os.PathLike[str],
+        mode: int,
+        *,
+        root_fd: int = -1,
+    ) -> None:
+        btarget = _encode_path(target_path, "target_path")
+        if not (0 <= mode <= 0o7777):
+            raise HIError(HIErr.EINVAL, f"Invalid mode: {mode:#o}")
+        rc = int(self._lib.hi_chmod_nosymlink(int(root_fd), btarget, int(mode)))
+        raise_for_code(rc, f"chmod_nosymlink({target_path})")
 
     def get_file_flags(
         self, path: str | os.PathLike[str], root_fd: int = -1

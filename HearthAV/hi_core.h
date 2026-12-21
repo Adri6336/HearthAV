@@ -69,6 +69,12 @@ typedef struct {
     uint32_t reserved;
 } hi_kill_result_t;
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(sizeof(hi_file_id_t) == 72, "hi_file_id_t ABI");
+_Static_assert(sizeof(hi_copy_result_t) == 160, "hi_copy_result_t ABI");
+_Static_assert(sizeof(hi_kill_result_t) == 24, "hi_kill_result_t ABI");
+#endif
+
 /* Copy backend flags */
 #define HI_COPY_PREFER_FICLONE   0x01u
 #define HI_COPY_REQUIRE_FICLONE  0x02u
@@ -111,9 +117,10 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
                                const hi_file_id_t *expected_id,
                                char out_sha256[HI_SHA256_HEX_LEN]);
 
-/* 6. Safe unlink without following symlinks */
+/* 6. Safe unlink & chmod without following symlinks */
 int32_t hi_unlink_nosymlink(int32_t root_fd, const char *target_path,
                             int32_t allow_symlink, const hi_file_id_t *expected_id);
+int32_t hi_chmod_nosymlink(int32_t root_fd, const char *target_path, uint32_t mode);
 
 /* 7. Immutable & append-only flag management (chattr +i / +a defense) */
 int32_t hi_get_file_flags(int32_t root_fd, const char *path, uint32_t *out_flags);

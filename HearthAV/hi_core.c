@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <linux/fs.h>
 #include <linux/openat2.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -961,7 +962,7 @@ int32_t hi_copy_file_safe(int32_t src_root_fd, const char *src_path,
     }
 
     if (rc == HI_OK) {
-        if (fchmod(dst_fd, (mode_t)(dst_mode & 07777u)) != 0) {
+        if (fchmod(dst_fd, (mode_t)(dst_mode & 0777u)) != 0) {
             rc = map_errno(errno);
         }
     }
@@ -1119,7 +1120,7 @@ int32_t hi_atomic_replace_file(int32_t root_fd, const char *target_path,
     char sha_hex[HI_SHA256_HEX_LEN];
     sha256_final_hex(&ctx, sha_hex);
 
-    if (rc == HI_OK && fchmod(tmp_fd, (mode_t)(mode & 07777u)) != 0) {
+    if (rc == HI_OK && fchmod(tmp_fd, (mode_t)(mode & 0777u)) != 0) {
         rc = map_errno(errno);
     }
     if (rc == HI_OK && fsync(tmp_fd) != 0) {
@@ -1205,6 +1206,57 @@ int32_t hi_unlink_nosymlink(int32_t root_fd, const char *target_path,
 
     (void)fsync(dir_fd);
     close(dir_fd);
+    return HI_OK;
+}
+
+int32_t hi_chmod_nosymlink(int32_t root_fd, const char *target_path, uint32_t mode) {
+    if (target_path == NULL) {
+        return HI_ERR_EINVAL;
+    }
+
+    int32_t dir_fd = -1;
+    char base[NAME_MAX + 1];
+    int32_t prc = open_parent_dir_nosymlink(root_fd, target_path, &dir_fd, base);
+    if (prc != HI_OK) {
+        return prc;
+    }
+
+    int fd = openat(dir_fd, base, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    int saved = errno;
+    close(dir_fd);
+    if (fd < 0) {
+        return map_errno(saved);
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        saved = errno;
+        close(fd);
+        return map_errno(saved);
+    }
+    if (S_ISLNK(st.st_mode)) {
+        close(fd);
+        return HI_ERR_SYMLINK;
+    }
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) {
+        close(fd);
+        return HI_ERR_CORRUPT;
+    }
+
+    char proc_fd_path[64];
+    int n = snprintf(proc_fd_path, sizeof(proc_fd_path), "/proc/self/fd/%d", fd);
+    if (n <= 0 || (size_t)n >= sizeof(proc_fd_path)) {
+        close(fd);
+        return HI_ERR_IO;
+    }
+
+    mode_t safe_mode = (mode_t)(mode & 0777u);
+    int crc = chmod(proc_fd_path, safe_mode);
+    saved = errno;
+    close(fd);
+    if (crc != 0) {
+        return map_errno(saved);
+    }
     return HI_OK;
 }
 
@@ -1323,29 +1375,78 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
     if (cgroup_dir == NULL || cgroup_dir[0] == '\0') {
         return HI_ERR_EINVAL;
     }
-    size_t len = strnlen(cgroup_dir, HI_MAX_PATH);
-    if (len == 0 || len >= HI_MAX_PATH) {
+    size_t raw_len = strnlen(cgroup_dir, HI_MAX_PATH);
+    if (raw_len == 0 || raw_len >= HI_MAX_PATH) {
         return HI_ERR_EINVAL;
     }
 
-    /* Normalize trailing slashes in local buffer */
+    /* Collapse repeated slashes and reject '.' / '..' traversal components */
     char norm[HI_MAX_PATH];
-    memcpy(norm, cgroup_dir, len + 1);
-    while (len > 1 && norm[len - 1] == '/') {
-        norm[--len] = '\0';
+    size_t out = 0;
+    size_t i = 0;
+    while (i < raw_len) {
+        if (cgroup_dir[i] == '/') {
+            if (out == 0 || norm[out - 1] != '/') {
+                norm[out++] = '/';
+            }
+            while (i < raw_len && cgroup_dir[i] == '/') {
+                i++;
+            }
+            continue;
+        }
+        size_t comp_start = i;
+        while (i < raw_len && cgroup_dir[i] != '/') {
+            i++;
+        }
+        size_t comp_len = i - comp_start;
+        if ((comp_len == 1 && cgroup_dir[comp_start] == '.') ||
+            (comp_len == 2 && cgroup_dir[comp_start] == '.' && cgroup_dir[comp_start + 1] == '.')) {
+            return HI_ERR_BOUNDARY;
+        }
+        memcpy(norm + out, cgroup_dir + comp_start, comp_len);
+        out += comp_len;
     }
+    while (out > 1 && norm[out - 1] == '/') {
+        out--;
+    }
+    norm[out] = '\0';
 
-    if (strcmp(norm, "/") == 0 ||
-        strcmp(norm, "/sys/fs/cgroup") == 0 ||
-        strcmp(norm, "/init.scope") == 0 ||
-        strcmp(norm, "/system.slice") == 0 ||
-        str_ends_with(norm, "/init.scope") ||
-        str_ends_with(norm, "/system.slice")) {
+    if (strcmp(norm, "/") == 0 || strcmp(norm, "/sys/fs/cgroup") == 0) {
         return 1;
     }
 
-    static const char *const PROTECTED_SUBSTRS[] = {
-        "/init.scope/",
+    const char *rel = norm;
+    static const char CG_ROOT[] = "/sys/fs/cgroup/";
+    const size_t cg_root_len = sizeof(CG_ROOT) - 1u;
+    if (strncmp(norm, CG_ROOT, cg_root_len) == 0) {
+        rel = norm + cg_root_len - 1u; /* Keep leading '/' */
+    } else if (norm[0] != '/') {
+        return HI_ERR_EINVAL;
+    }
+
+    if (strcmp(rel, "/") == 0 ||
+        strcmp(rel, "/init.scope") == 0 ||
+        str_starts_with(rel, "/init.scope/") ||
+        strcmp(rel, "/system.slice") == 0 ||
+        strcmp(rel, "/user.slice") == 0) {
+        return 1;
+    }
+
+    /* Protect top-level user-*.slice without blocking child scopes beneath it */
+    const char *user_slice_cand = NULL;
+    if (str_starts_with(rel, "/user.slice/")) {
+        user_slice_cand = rel + strlen("/user.slice/");
+    } else if (rel[0] == '/') {
+        user_slice_cand = rel + 1;
+    }
+    if (user_slice_cand != NULL &&
+        str_starts_with(user_slice_cand, "user-") &&
+        str_ends_with(user_slice_cand, ".slice") &&
+        strchr(user_slice_cand, '/') == NULL) {
+        return 1;
+    }
+
+    static const char *const PROTECTED_PREFIXES[] = {
         "/system.slice/systemd-",
         "/system.slice/dbus",
         "/system.slice/display-manager",
@@ -1356,11 +1457,14 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
         "/system.slice/polkit",
         "/system.slice/ssh",
         "/system.slice/hearth",
+        "/system.slice/NetworkManager",
+        "/system.slice/wpa_supplicant",
+        "/system.slice/iwd",
         NULL
     };
 
-    for (size_t i = 0; PROTECTED_SUBSTRS[i] != NULL; ++i) {
-        if (strstr(norm, PROTECTED_SUBSTRS[i]) != NULL) {
+    for (size_t k = 0; PROTECTED_PREFIXES[k] != NULL; ++k) {
+        if (str_starts_with(rel, PROTECTED_PREFIXES[k])) {
             return 1;
         }
     }
@@ -1448,6 +1552,65 @@ static bool is_canonical_sys_prefix(const char *exe) {
     return false;
 }
 
+static bool is_allowed_hearth_exe_base(const char *base) {
+    static const char *const ALLOWED[] = {
+        "hearthav", "hearth-engine", "hearth-shield",
+        "hs_sandbox_launcher", "hearthd", "hearth-anchor",
+        "hearth-scan-worker", NULL
+    };
+    for (size_t i = 0; ALLOWED[i] != NULL; ++i) {
+        if (strcmp(base, ALLOWED[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool is_protected_user_hearth_exe(const char *exe, bool verify_disk_stat) {
+    uid_t uid = getuid();
+    struct passwd pwd;
+    struct passwd *pwres = NULL;
+    char pwbuf[4096];
+    if (getpwuid_r(uid, &pwd, pwbuf, sizeof(pwbuf), &pwres) != 0 ||
+        pwres == NULL || pwres->pw_dir == NULL || pwres->pw_dir[0] != '/') {
+        return false;
+    }
+
+    size_t hlen = strlen(pwres->pw_dir);
+    while (hlen > 1 && pwres->pw_dir[hlen - 1] == '/') {
+        hlen--;
+    }
+
+    char prefix[HI_MAX_PATH];
+    int n = snprintf(prefix, sizeof(prefix), "%.*s/.local/share/hearthav-desktop/",
+                     (int)hlen, pwres->pw_dir);
+    if (n <= 0 || (size_t)n >= sizeof(prefix)) {
+        return false;
+    }
+    if (!str_starts_with(exe, prefix)) {
+        return false;
+    }
+
+    const char *base = exe + (size_t)n;
+    if (base[0] == '\0' || strchr(base, '/') != NULL) {
+        return false;
+    }
+    if (!is_allowed_hearth_exe_base(base)) {
+        return false;
+    }
+
+    if (verify_disk_stat) {
+        struct stat st;
+        if (stat(exe, &st) != 0) {
+            return false;
+        }
+        if (!S_ISREG(st.st_mode) || st.st_uid != uid || (st.st_mode & 0022u) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
     if (exe == NULL || exe[0] != '/') {
         return false;
@@ -1459,10 +1622,8 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
         return false;
     }
 
-    /* HearthAV user-installed path protection */
-    if (strstr(exe, "/.local/share/hearthav-desktop/") != NULL ||
-        str_starts_with(exe, "/usr/lib/hearthav/") ||
-        str_starts_with(exe, "/usr/libexec/hearthav/")) {
+    /* Anchored HearthAV user-installed executable protection */
+    if (is_protected_user_hearth_exe(exe, verify_disk_stat)) {
         return true;
     }
 
@@ -1477,6 +1638,15 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
         }
         if (!S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0002u) != 0) {
             return false;
+        }
+    }
+
+    /* HearthAV system-installed binaries (already verified root-owned above) */
+    if (str_starts_with(exe, "/usr/lib/hearthav/") ||
+        str_starts_with(exe, "/usr/libexec/hearthav/")) {
+        const char *hbase = strrchr(exe, '/');
+        if (hbase != NULL && hbase[1] != '\0' && is_allowed_hearth_exe_base(hbase + 1)) {
+            return true;
         }
     }
 
@@ -1780,11 +1950,12 @@ typedef struct {
     uint64_t starttime;
     bool     stopped_sent;
     bool     killed_sent;
+    bool     retired;
 } hi_tracked_proc_t;
 
 static int find_tracked(const hi_tracked_proc_t *arr, size_t count, pid_t pid) {
     for (size_t i = 0; i < count; ++i) {
-        if (arr[i].pid == pid) {
+        if (!arr[i].retired && arr[i].pid == pid) {
             return (int)i;
         }
     }
@@ -1961,24 +2132,36 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
 
         /* Pin pidfds and SIGSTOP every live non-stopped member */
         for (size_t i = 0; i < tracked_cnt; ++i) {
+            if (tracked[i].retired) {
+                continue;
+            }
             if (tracked[i].pidfd < 0) {
                 long pfd = syscall(SYS_pidfd_open, tracked[i].pid, 0u);
                 if (pfd >= 0) {
-                    /* Re-check E_sys after pinning pidfd */
-                    if (hi_is_esys_pid(tracked[i].pid, proot) != 0) {
+                    /* Re-verify starttime and E_sys AFTER pinning pidfd to defeat PID reuse */
+                    hi_proc_stat_t ps_verify;
+                    int32_t vrc = read_proc_stat(proot, tracked[i].pid, &ps_verify);
+                    if (vrc != HI_OK ||
+                        ps_verify.starttime != tracked[i].starttime ||
+                        hi_is_esys_pid(tracked[i].pid, proot) != 0) {
                         close((int)pfd);
+                        tracked[i].retired = true;
                         continue;
                     }
                     tracked[i].pidfd = (int)pfd;
                 } else {
+                    if (errno == ESRCH) {
+                        tracked[i].retired = true;
+                    }
                     continue;
                 }
             }
 
-            /* Find current state in snapshot */
+            /* Find current state in snapshot (bound to exact starttime) */
             char cur_state = 'Z';
             for (size_t j = 0; j < snap_cnt; ++j) {
-                if (snapshot[j].pid == tracked[i].pid) {
+                if (snapshot[j].pid == tracked[i].pid &&
+                    snapshot[j].starttime == tracked[i].starttime) {
                     cur_state = snapshot[j].state;
                     break;
                 }
@@ -2015,7 +2198,7 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
     /* Phase 2: Batch SIGKILL all pinned pidfds unless HI_KILL_STOP_ONLY */
     if ((flags & HI_KILL_STOP_ONLY) == 0) {
         for (size_t i = 0; i < tracked_cnt; ++i) {
-            if (tracked[i].pidfd >= 0) {
+            if (!tracked[i].retired && tracked[i].pidfd >= 0) {
                 long krc = syscall(SYS_pidfd_send_signal, tracked[i].pidfd, SIGKILL, NULL, 0u);
                 if (krc == 0 || errno == ESRCH) {
                     if (!tracked[i].killed_sent) {
@@ -2032,6 +2215,9 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
             size_t snap_cnt = scan_all_procs(proot, snapshot, HI_MAX_PIDS);
             survivors = 0;
             for (size_t i = 0; i < tracked_cnt; ++i) {
+                if (tracked[i].retired) {
+                    continue;
+                }
                 for (size_t j = 0; j < snap_cnt; ++j) {
                     if (snapshot[j].pid == tracked[i].pid &&
                         snapshot[j].starttime == tracked[i].starttime &&
