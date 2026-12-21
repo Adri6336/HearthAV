@@ -1282,6 +1282,95 @@ fn inspect_plain_members(
     }
 }
 
+const MAX_PAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_PAX_RECORDS: usize = 128;
+const MAX_GNU_LONGNAME_BYTES: usize = 4096;
+
+#[derive(Default)]
+struct PaxMeta {
+    path: Option<String>,
+    linkpath: Option<String>,
+    size: Option<Result<usize, ()>>,
+}
+
+impl PaxMeta {
+    fn is_empty(&self) -> bool {
+        self.path.is_none() && self.linkpath.is_none() && self.size.is_none()
+    }
+}
+
+fn parse_pax_records(raw: &[u8], out: &mut PaxMeta) -> bool {
+    let mut offset = 0usize;
+    let mut records = 0usize;
+    while offset < raw.len() {
+        if records >= MAX_PAX_RECORDS {
+            return false;
+        }
+        let Some(rest) = raw.get(offset..) else {
+            return false;
+        };
+        let Some(space_rel) = rest.iter().position(|&b| b == b' ') else {
+            return false;
+        };
+        let Some(len_bytes) = rest.get(..space_rel) else {
+            return false;
+        };
+        let Ok(len_str) = std::str::from_utf8(len_bytes) else {
+            return false;
+        };
+        let Ok(rec_len) = len_str.parse::<usize>() else {
+            return false;
+        };
+        if rec_len < space_rel.saturating_add(3) || rec_len > rest.len() {
+            return false;
+        }
+        let Some(rec) = rest.get(..rec_len) else {
+            return false;
+        };
+        if rec.last() != Some(&b'\n') {
+            return false;
+        }
+        let Some(kv) = rec.get(space_rel + 1..rec_len - 1) else {
+            return false;
+        };
+        let Some(eq_rel) = kv.iter().position(|&b| b == b'=') else {
+            return false;
+        };
+        let key = kv.get(..eq_rel).unwrap_or(&[]);
+        let val = kv.get(eq_rel + 1..).unwrap_or(&[]);
+        match key {
+            b"path" => {
+                if val.is_empty() {
+                    out.path = None;
+                } else {
+                    out.path = Some(String::from_utf8_lossy(val).into_owned());
+                }
+            }
+            b"linkpath" => {
+                if val.is_empty() {
+                    out.linkpath = None;
+                } else {
+                    out.linkpath = Some(String::from_utf8_lossy(val).into_owned());
+                }
+            }
+            b"size" => {
+                if val.is_empty() {
+                    out.size = None;
+                } else {
+                    let parsed = std::str::from_utf8(val)
+                        .ok()
+                        .and_then(|s| s.parse::<usize>().ok());
+                    out.size = Some(parsed.ok_or(()));
+                }
+            }
+            _ => {}
+        }
+        records += 1;
+        offset = offset.saturating_add(rec_len);
+    }
+    true
+}
+
 fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) -> bool {
     if depth >= MAX_RECURSION_DEPTH {
         state.add_limit(format!("archive:max_depth_reached:{MAX_RECURSION_DEPTH}"));
@@ -1295,6 +1384,9 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
     let n = data.len();
     let mut member_names = Vec::new();
     let mut members: Vec<(String, usize, usize)> = Vec::new();
+    let mut global_pax = PaxMeta::default();
+    let mut pending_pax = PaxMeta::default();
+    let mut pending_longname: Option<String> = None;
 
     let mut headers = 0usize;
     while headers < MAX_CD_ENTRIES_SCANNED {
@@ -1311,13 +1403,82 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         if !tar_checksum_valid(hdr) {
             state.add_limit("archive:tar_checksum".to_string());
         }
+
+        let typeflag = hdr.get(156).copied().unwrap_or(0);
+        let hdr_size = hdr.get(124..136).and_then(parse_tar_size);
+        let data_start = pos.saturating_add(512);
+
+        // Metadata headers (POSIX PAX 'x'/'g' and GNU LongName 'L') apply to subsequent member(s).
+        if matches!(typeflag, b'x' | b'g') {
+            let Some(size) = hdr_size else {
+                state.add_limit("archive:tar_invalid_size".to_string());
+                break;
+            };
+            if size > n.saturating_sub(data_start) {
+                state.add_limit("archive:tar_member_oob".to_string());
+                break;
+            }
+            if size > MAX_PAX_HEADER_BYTES {
+                state.add_limit("archive:tar_pax_oversized".to_string());
+            } else if let Some(pax_bytes) = data.get(data_start..data_start.saturating_add(size)) {
+                let target = if typeflag == b'g' {
+                    &mut global_pax
+                } else {
+                    &mut pending_pax
+                };
+                if !parse_pax_records(pax_bytes, target) {
+                    state.add_limit("archive:tar_pax_malformed".to_string());
+                }
+            }
+            let padded = (size.saturating_add(511)) & !511;
+            let next = data_start.saturating_add(padded);
+            if next <= pos {
+                break;
+            }
+            pos = next;
+            continue;
+        }
+
+        if typeflag == b'L' {
+            let Some(size) = hdr_size else {
+                state.add_limit("archive:tar_invalid_size".to_string());
+                break;
+            };
+            if size > n.saturating_sub(data_start) {
+                state.add_limit("archive:tar_member_oob".to_string());
+                break;
+            }
+            if size > MAX_GNU_LONGNAME_BYTES {
+                state.add_limit("archive:tar_longname_oversized".to_string());
+            }
+            let take = size.min(MAX_GNU_LONGNAME_BYTES);
+            if let Some(long_bytes) = data.get(data_start..data_start.saturating_add(take)) {
+                let end = long_bytes
+                    .iter()
+                    .position(|&b| b == 0)
+                    .unwrap_or(long_bytes.len());
+                let name = String::from_utf8_lossy(long_bytes.get(..end).unwrap_or(long_bytes))
+                    .into_owned();
+                if !name.is_empty() {
+                    pending_longname = Some(name);
+                }
+            }
+            let padded = (size.saturating_add(511)) & !511;
+            let next = data_start.saturating_add(padded);
+            if next <= pos {
+                break;
+            }
+            pos = next;
+            continue;
+        }
+
         let name_raw = hdr.get(0..100).unwrap_or(&[]);
         let name_end = name_raw.iter().position(|&b| b == 0).unwrap_or(name_raw.len());
         let base_name =
             String::from_utf8_lossy(name_raw.get(..name_end).unwrap_or(name_raw)).into_owned();
         let prefix_raw = hdr.get(345..500).unwrap_or(&[]);
         let pfx_end = prefix_raw.iter().position(|&b| b == 0).unwrap_or(0);
-        let full_name = if pfx_end > 0 {
+        let hdr_full_name = if pfx_end > 0 {
             format!(
                 "{}/{}",
                 String::from_utf8_lossy(prefix_raw.get(..pfx_end).unwrap_or(&[])),
@@ -1327,12 +1488,31 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
             base_name
         };
 
-        let Some(size) = hdr.get(124..136).and_then(parse_tar_size) else {
-            state.add_limit("archive:tar_invalid_size".to_string());
-            break;
+        let member_pax = std::mem::take(&mut pending_pax);
+        let member_longname = pending_longname.take();
+
+        let full_name = member_pax
+            .path
+            .or(member_longname)
+            .or_else(|| global_pax.path.clone())
+            .unwrap_or(hdr_full_name);
+
+        let size_override = member_pax.size.or(global_pax.size);
+        let size = match size_override {
+            Some(Ok(sz)) => sz,
+            Some(Err(())) => {
+                state.add_limit("archive:tar_invalid_size".to_string());
+                break;
+            }
+            None => {
+                let Some(sz) = hdr_size else {
+                    state.add_limit("archive:tar_invalid_size".to_string());
+                    break;
+                };
+                sz
+            }
         };
-        let typeflag = hdr.get(156).copied().unwrap_or(0);
-        let data_start = pos + 512;
+
         let data_end = data_start.saturating_add(size).min(n);
         if size > n.saturating_sub(data_start) {
             state.add_limit("archive:tar_member_oob".to_string());
@@ -1347,6 +1527,29 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
                 format!("TAR member contains path traversal: {full_name}"),
             );
         }
+
+        if matches!(typeflag, b'1' | b'2') {
+            let link_raw = hdr.get(157..257).unwrap_or(&[]);
+            let link_end = link_raw.iter().position(|&b| b == 0).unwrap_or(link_raw.len());
+            let hdr_link =
+                String::from_utf8_lossy(link_raw.get(..link_end).unwrap_or(link_raw)).into_owned();
+            let link_target = member_pax
+                .linkpath
+                .or_else(|| global_pax.linkpath.clone())
+                .unwrap_or(hdr_link);
+            if !link_target.is_empty() {
+                let (_, link_trav) = check_and_sanitize_member_name(&link_target);
+                if link_trav {
+                    state.add_limit("archive:path_traversal_rejected".to_string());
+                    state.add_signal(
+                        "archive.path_traversal",
+                        2.0,
+                        format!("TAR link target contains path traversal: {link_target}"),
+                    );
+                }
+            }
+        }
+
         if matches!(typeflag, 0 | b'0') && size > 0 && data_start < data_end {
             member_names.push(full_name);
             members.push((safe_name, data_start, data_end));
@@ -1360,11 +1563,14 @@ fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanS
         pos = next;
     }
 
-    // A complete TAR ends in two zero blocks and optional zero padding.
+    // A complete TAR ends in two zero blocks and optional zero padding, with no dangling metadata.
     let tail = data.get(pos..).unwrap_or_default();
     if headers == MAX_CD_ENTRIES_SCANNED && is_valid_tar_header(tail) {
         state.add_limit(format!("archive:max_cd_entries_scanned:{MAX_CD_ENTRIES_SCANNED}"));
-    } else if !tail.get(..1024).is_some_and(|end| end.iter().all(|&b| b == 0)) {
+    } else if !pending_pax.is_empty()
+        || pending_longname.is_some()
+        || !tail.get(..1024).is_some_and(|end| end.iter().all(|&b| b == 0))
+    {
         state.add_limit("archive:tar_end_unverified".to_string());
     } else if tail.get(1024..).is_some_and(|rest| rest.iter().any(|&b| b != 0)) {
         state.add_limit("archive:tar_trailing_data".to_string());
@@ -3161,5 +3367,129 @@ mod coverage_tests {
             (Some(b"hello".to_vec()), Some("archive:decode_failed:gzip".into()))
         );
         Ok(())
+    }
+
+    fn make_tar_header(name: &str, typeflag: u8, size: usize) -> [u8; 512] {
+        let mut hdr = [0u8; 512];
+        let nb = name.as_bytes();
+        let nlen = nb.len().min(100);
+        if let (Some(dst), Some(src)) = (hdr.get_mut(..nlen), nb.get(..nlen)) {
+            dst.copy_from_slice(src);
+        }
+        if let Some(dst) = hdr.get_mut(100..108) {
+            dst.copy_from_slice(b"0000644\0");
+        }
+        if let Some(dst) = hdr.get_mut(108..116) {
+            dst.copy_from_slice(b"0000000\0");
+        }
+        if let Some(dst) = hdr.get_mut(116..124) {
+            dst.copy_from_slice(b"0000000\0");
+        }
+        let sz_oct = format!("{size:011o}\0");
+        if let Some(dst) = hdr.get_mut(124..136) {
+            dst.copy_from_slice(sz_oct.as_bytes());
+        }
+        if let Some(dst) = hdr.get_mut(136..148) {
+            dst.copy_from_slice(b"00000000000\0");
+        }
+        if let Some(dst) = hdr.get_mut(148..156) {
+            dst.fill(b' ');
+        }
+        if let Some(slot) = hdr.get_mut(156) {
+            *slot = typeflag;
+        }
+        if let Some(dst) = hdr.get_mut(257..265) {
+            dst.copy_from_slice(b"ustar\x0000");
+        }
+        let sum: u32 = hdr.iter().map(|&b| u32::from(b)).sum();
+        let chk = format!("{sum:06o}\0 ");
+        if let Some(dst) = hdr.get_mut(148..156) {
+            dst.copy_from_slice(chk.as_bytes());
+        }
+        hdr
+    }
+
+    fn append_tar_record(out: &mut Vec<u8>, name: &str, typeflag: u8, payload: &[u8]) {
+        out.extend_from_slice(&make_tar_header(name, typeflag, payload.len()));
+        out.extend_from_slice(payload);
+        let rem = payload.len() % 512;
+        if rem != 0 {
+            out.resize(out.len() + (512 - rem), 0);
+        }
+    }
+
+    fn pax_record(key: &str, val: &str) -> Vec<u8> {
+        let body = format!(" {key}={val}\n");
+        let mut digits = 1usize;
+        loop {
+            let total = digits + body.len();
+            let s = total.to_string();
+            if s.len() == digits {
+                return format!("{s}{body}").into_bytes();
+            }
+            digits = s.len();
+        }
+    }
+
+    #[test]
+    fn tar_pax_path_traversal_and_malformed_size_fail_closed() {
+        let mut tar = Vec::new();
+        let pax = pax_record("path", "../../../etc/cron.d/safe_test_marker");
+        append_tar_record(&mut tar, "PaxHeader/m", b'x', &pax);
+        append_tar_record(&mut tar, "benign.txt", b'0', b"payload-data");
+        tar.resize(tar.len() + 1024, 0);
+
+        let mut state = ScanState::new();
+        assert!(inspect_tar_bytes(&tar, "test.tar", 0, &mut state));
+        assert!(
+            state.signals.iter().any(|(c, _, _)| c == "archive.path_traversal"),
+            "expected archive.path_traversal, got {:?}",
+            state.signals
+        );
+        assert!(
+            state.limits.iter().any(|l| l == "archive:path_traversal_rejected"),
+            "expected path_traversal_rejected limit, got {:?}",
+            state.limits
+        );
+
+        let mut bad_tar = Vec::new();
+        let bad_pax = pax_record("size", "not_a_number");
+        append_tar_record(&mut bad_tar, "PaxHeader/bad", b'x', &bad_pax);
+        append_tar_record(&mut bad_tar, "a.txt", b'0', b"abc");
+        bad_tar.resize(bad_tar.len() + 1024, 0);
+
+        let mut bad_state = ScanState::new();
+        assert!(inspect_tar_bytes(&bad_tar, "bad.tar", 0, &mut bad_state));
+        assert!(
+            bad_state.limits.iter().any(|l| l == "archive:tar_invalid_size"),
+            "expected tar_invalid_size limit, got {:?}",
+            bad_state.limits
+        );
+    }
+
+    #[test]
+    fn tar_gnu_longname_and_pax_long_cred_bundle_detected() {
+        let long_prefix = "a/".repeat(60);
+        let mut tar = Vec::new();
+        let gnu_name = format!("{long_prefix}.ssh/id_rsa\0");
+        append_tar_record(&mut tar, "././@LongLink", b'L', gnu_name.as_bytes());
+        append_tar_record(&mut tar, "truncated_0", b'0', b"ssh-key-data");
+
+        let pax_aws = pax_record("path", &format!("{long_prefix}.aws/credentials"));
+        append_tar_record(&mut tar, "PaxHeader/1", b'x', &pax_aws);
+        append_tar_record(&mut tar, "truncated_1", b'0', b"aws-key-data");
+
+        let pax_kube = pax_record("path", &format!("{long_prefix}.kube/config"));
+        append_tar_record(&mut tar, "PaxHeader/2", b'x', &pax_kube);
+        append_tar_record(&mut tar, "truncated_2", b'0', b"kube-cfg-data");
+        tar.resize(tar.len() + 1024, 0);
+
+        let mut state = ScanState::new();
+        assert!(inspect_tar_bytes(&tar, "creds.tar", 0, &mut state));
+        assert!(
+            state.signals.iter().any(|(c, _, _)| c == "archive.private_stores_v2"),
+            "expected private_stores_v2 from GNU L + PAX x paths, got {:?}",
+            state.signals
+        );
     }
 }
