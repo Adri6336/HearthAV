@@ -376,6 +376,124 @@ start_sudo_keepalive() {
     fi
 }
 
+# ── Hardened cache & companion .deb verification helpers (V2-001) ────────────
+ensure_private_cache_dir() {
+    if [[ -L $CACHE_DIR ]]; then
+        return 1
+    fi
+    if [[ -e $CACHE_DIR && ( ! -d $CACHE_DIR || ! -O $CACHE_DIR ) ]]; then
+        return 1
+    fi
+    mkdir -p -m 0700 "$CACHE_DIR" 2>/dev/null || return 1
+    chmod 0700 "$CACHE_DIR" 2>/dev/null || return 1
+    [[ -d $CACHE_DIR && ! -L $CACHE_DIR && -O $CACHE_DIR && -w $CACHE_DIR ]] || return 1
+    local mode
+    mode=$(stat -c '%a' "$CACHE_DIR" 2>/dev/null || true)
+    [[ $mode == "700" ]]
+}
+
+verify_companion_deb() {
+    local deb_path=$1 expected_pkg=$2
+    [[ -n $deb_path && -f $deb_path && ! -L $deb_path && -s $deb_path ]] || return 1
+    /usr/bin/python3 -IB -c '
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import setup_desktop
+raise SystemExit(0 if setup_desktop._verified_deb(Path(sys.argv[2]), sys.argv[3]) else 1)
+' "$HEARTH_DIR" "$deb_path" "$expected_pkg" >/dev/null 2>&1
+}
+
+record_cached_artifact() {
+    local src=$1 dst=$2 mode=$3
+    ensure_private_cache_dir || return 1
+    /usr/bin/python3 -IB - "$src" "$dst" "$mode" <<'PYEOF'
+import hashlib, os, pathlib, stat, sys, tempfile
+
+src = pathlib.Path(sys.argv[1])
+dst = pathlib.Path(sys.argv[2])
+mode = int(sys.argv[3], 8)
+sha_dst = pathlib.Path(str(dst) + ".sha256")
+h = hashlib.sha256()
+fd_in = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+try:
+    st = os.fstat(fd_in)
+    if not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
+        raise SystemExit(1)
+    with os.fdopen(fd_in, "rb") as fin:
+        fd_tmp, tmp_name = tempfile.mkstemp(dir=str(dst.parent), prefix="." + dst.name + ".tmp.")
+        try:
+            with os.fdopen(fd_tmp, "wb") as fout:
+                while chunk := fin.read(1024 * 1024):
+                    fout.write(chunk)
+                    h.update(chunk)
+                fout.flush()
+                os.fsync(fout.fileno())
+            os.chmod(tmp_name, mode)
+            os.replace(tmp_name, dst)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+except BaseException:
+    raise
+digest = h.hexdigest() + "\n"
+fd_s, tmp_s = tempfile.mkstemp(dir=str(sha_dst.parent), prefix="." + sha_dst.name + ".tmp.")
+try:
+    with os.fdopen(fd_s, "wb") as fout:
+        fout.write(digest.encode("ascii"))
+        fout.flush()
+        os.fsync(fout.fileno())
+    os.chmod(tmp_s, 0o600)
+    os.replace(tmp_s, sha_dst)
+except Exception:
+    try:
+        os.unlink(tmp_s)
+    except OSError:
+        pass
+    raise
+PYEOF
+}
+
+verify_cached_artifact() {
+    local target=$1 sha_override=${2:-}
+    ensure_private_cache_dir || return 1
+    /usr/bin/python3 -IB - "$target" "$sha_override" <<'PYEOF'
+import hashlib, os, pathlib, re, stat, sys
+
+target = pathlib.Path(sys.argv[1])
+sha_file = pathlib.Path(sys.argv[2]) if sys.argv[2] else pathlib.Path(str(target) + ".sha256")
+uid = os.getuid()
+
+def open_private(p):
+    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    st = os.fstat(fd)
+    if (not stat.S_ISREG(st.st_mode) or st.st_uid != uid or st.st_nlink != 1
+            or (st.st_mode & 0o077) != 0 or st.st_size <= 0):
+        os.close(fd)
+        raise SystemExit(1)
+    return fd
+
+try:
+    fd_sha = open_private(sha_file)
+    with os.fdopen(fd_sha, "rb") as f:
+        expected = f.read(128).decode("ascii", errors="strict").strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise SystemExit(1)
+    fd_t = open_private(target)
+    h = hashlib.sha256()
+    with os.fdopen(fd_t, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    if h.hexdigest() != expected:
+        raise SystemExit(1)
+except (OSError, UnicodeError):
+    raise SystemExit(1)
+PYEOF
+}
+
 # ── Compute dynamic summary fields from current OPT_* toggles ────────────────
 BEST_WALL="off"
 WALL_SUMMARY=""
@@ -438,8 +556,13 @@ recompute_plan() {
             "$REPO_ROOT/HearthAV-Rescue-amd64.deb" \
             "$CACHE_DIR/HearthAV-Rescue-amd64.deb"; do
             if [[ -f $candidate && ! -L $candidate && -s $candidate ]]; then
-                LOCAL_RESCUE_DEB=$candidate
-                break
+                if [[ $candidate == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
+                    verify_cached_artifact "$candidate" || continue
+                fi
+                if verify_companion_deb "$candidate" "hearthav-rescue"; then
+                    LOCAL_RESCUE_DEB=$candidate
+                    break
+                fi
             fi
         done
     fi
@@ -540,13 +663,15 @@ cached_bundle_is_valid() {
     [[ $FORCE_REBUILD -eq 0 ]] || return 1
     local bundle="$CACHE_DIR/HearthAV-Setup.run"
     local stamp="$CACHE_DIR/source-tree.sha256"
-    [[ -f $bundle && ! -L $bundle && -f $stamp ]] || return 1
+    ensure_private_cache_dir || return 1
+    verify_cached_artifact "$bundle" || return 1
+    [[ -f $stamp && ! -L $stamp && -O $stamp ]] || return 1
     local current_hash cached_hash
     current_hash=$(core_tree_hash)
     cached_hash=$(cat "$stamp" 2>/dev/null || true)
     [[ -n $current_hash && $current_hash == "$cached_hash" ]] || return 1
     /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
-    /usr/bin/python3 -c '
+    /usr/bin/python3 -IB -c '
 import sys, zipfile
 bundle, want_core, want_off, want_rescue = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4] == "1"
 with zipfile.ZipFile(bundle) as zf:
@@ -1346,11 +1471,11 @@ run_install_rescue_only() {
         --headline "Building host-matched Offline Boot Scanner companion…" \
         -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "$off_deb"
 
-    # Step 3: Build (or reuse local) HearthAV-Rescue-amd64.deb
+    # Step 3: Build (or reuse verified local) HearthAV-Rescue-amd64.deb
     local rescue_deb=""
-    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB && -f $LOCAL_RESCUE_DEB ]]; then
+    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB ]] && verify_companion_deb "$LOCAL_RESCUE_DEB" "hearthav-rescue"; then
         rescue_deb="$LOCAL_RESCUE_DEB"
-        tui_update --step 2 --status ok --detail "using local $(basename "$rescue_deb")" --percent 80 --draw --in-place
+        tui_update --step 2 --status ok --detail "using verified $(basename "$rescue_deb")" --percent 80 --draw --in-place
     else
         local rescue_path
         if ! rescue_path=$(prepare_docker_path); then
@@ -1363,28 +1488,33 @@ run_install_rescue_only() {
             --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
             -- env PATH="$rescue_path" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
         rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
-        [[ -f $rescue_deb ]] || fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. See $LOG_FILE."
-        mkdir -p -m 0700 "$CACHE_DIR"
-        cp -f "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+        verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
+            fail "build-rescue.py output failed strict script-free .deb verification. See $LOG_FILE."
+        record_cached_artifact "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 || true
     fi
+
+    verify_companion_deb "$off_deb" "hearthav-offline" || \
+        fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. See $LOG_FILE."
+    verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
+        fail "HearthAV-Rescue-amd64.deb failed strict script-free .deb verification. See $LOG_FILE."
 
     # Step 4: Install HearthAV-Rescue-amd64.deb + offline companion via public /tmp stage with --reinstall
     if [[ -z $APT_DEB_STAGE || ! -d $APT_DEB_STAGE ]]; then
         APT_DEB_STAGE=$(mktemp -d /tmp/hearthav-apt-debs.XXXXXXXX)
         chmod 0755 "$APT_DEB_STAGE"
     fi
+    cp -f "$off_deb" "$APT_DEB_STAGE/HearthAV-Offline-amd64.deb"
+    chmod 0644 "$APT_DEB_STAGE/HearthAV-Offline-amd64.deb"
+    cp -f "$rescue_deb" "$APT_DEB_STAGE/HearthAV-Rescue-amd64.deb"
+    chmod 0644 "$APT_DEB_STAGE/HearthAV-Rescue-amd64.deb"
+    verify_companion_deb "$APT_DEB_STAGE/HearthAV-Offline-amd64.deb" "hearthav-offline" || \
+        fail "Staged HearthAV-Offline-amd64.deb failed verification."
+    verify_companion_deb "$APT_DEB_STAGE/HearthAV-Rescue-amd64.deb" "hearthav-rescue" || \
+        fail "Staged HearthAV-Rescue-amd64.deb failed verification."
     tui_run --step 3 --pct-start 82 --pct-end 98 \
         --headline "Installing HearthAV Rescue (Debian Live) package…" \
-        -- bash -c '
-            stage="$1"; shift
-            args=()
-            for f in "$@"; do
-                base=$(basename "$f")
-                cp -f "$f" "$stage/$base" && chmod 0644 "$stage/$base"
-                args+=("$stage/$base")
-            done
-            sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove --reinstall install "${args[@]}"
-        ' _ "$APT_DEB_STAGE" "$off_deb" "$rescue_deb"
+        -- sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove --reinstall install \
+            "$APT_DEB_STAGE/HearthAV-Offline-amd64.deb" "$APT_DEB_STAGE/HearthAV-Rescue-amd64.deb"
 
     if [[ -f /usr/lib/hearthav-rescue-image/vmlinuz && -f /usr/lib/hearthav-rescue-image/initrd.img && -f /usr/lib/hearthav-offline/host.py ]]; then
         if [[ $WAS_ACTIVE_HEARTHD -eq 1 ]]; then
@@ -1564,7 +1694,13 @@ RESCUE_DEB="$LOCAL_RESCUE_DEB"
 SETUP_BUNDLE="$WORK_DIR/HearthAV-Setup.run"
 
 if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
-    cp -p "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
+    cp -- "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
+    chmod 0700 "$SETUP_BUNDLE"
+    if ! verify_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run.sha256" \
+         || ! /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
+        rm -f -- "$SETUP_BUNDLE"
+        fail "Cached HearthAV-Setup.run failed integrity verification after copy. Re-run with --rebuild."
+    fi
     [[ $OPT_UNIFIED -eq 1 ]] && CORE_BUILT=1
     [[ $OPT_OFFLINE -eq 1 ]] && OFFLINE_DEB="embedded"
     [[ $OPT_RESCUE -eq 1 ]]  && RESCUE_DEB="embedded"
@@ -1624,8 +1760,10 @@ else
             --headline "Building host-matched Offline Boot Scanner companion…" \
             -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
         OFFLINE_DEB=$OFFLINE_TARGET
+        verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
+            fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
 
-        if [[ $FORCE_REBUILD -eq 0 && -n $RESCUE_DEB && -f $RESCUE_DEB ]]; then
+        if [[ $FORCE_REBUILD -eq 0 && -n $RESCUE_DEB ]] && verify_companion_deb "$RESCUE_DEB" "hearthav-rescue"; then
             tui_update --activity "Reusing verified local Debian Live Rescue image: $(basename "$RESCUE_DEB")" --percent 64 --draw --in-place
         else
             if ! command -v docker >/dev/null 2>&1; then
@@ -1646,8 +1784,9 @@ else
             [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]] || \
                 fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. Check $LOG_FILE."
             RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
-            mkdir -p -m 0700 "$CACHE_DIR"
-            cp -f "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+            verify_companion_deb "$RESCUE_DEB" "hearthav-rescue" || \
+                fail "build-rescue.py output failed strict script-free .deb verification. Check $LOG_FILE."
+            record_cached_artifact "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 || true
         fi
     else
         OFFLINE_DEB=""
@@ -1663,10 +1802,10 @@ else
         --headline "Packaging verified local HearthAV installer bundle…" \
         -- /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
 
-    mkdir -p -m 0700 "$CACHE_DIR"
-    cp -f "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run"
-    chmod 0755 "$CACHE_DIR/HearthAV-Setup.run"
-    core_tree_hash > "$CACHE_DIR/source-tree.sha256"
+    if record_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run" 0700; then
+        core_tree_hash > "$CACHE_DIR/source-tree.sha256"
+        chmod 0600 "$CACHE_DIR/source-tree.sha256"
+    fi
     if [[ $OPT_RESCUE -eq 1 ]]; then
         tui_update --step 3 --status ok --detail "Debian Live Rescue bundled & cached" --percent 72 --draw --in-place
     else

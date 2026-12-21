@@ -13,6 +13,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -1367,18 +1368,73 @@ class LifecycleHardening(unittest.TestCase):
             self.assertEqual(setup._wait_update_plan(self.guide, max_wait=30), [])
         self.assertEqual(pause.call_count, 2)
 
+    @staticmethod
+    def _make_deb(path, pkg, files, *, control_extra=None, symlinks=None, compress="xz"):
+        def _ar_entry(name, payload):
+            hdr = f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(payload):<10}`\n".encode("ascii")
+            return hdr + payload + (b"\n" if len(payload) % 2 else b"")
+
+        ctrl_buf = io.BytesIO()
+        with tarfile.open(fileobj=ctrl_buf, mode=f"w:{compress}") as tf:
+            ctrl_txt = f"Package: {pkg}\nVersion: 1.0\nArchitecture: amd64\n".encode("utf-8")
+            ti = tarfile.TarInfo("./control")
+            ti.size = len(ctrl_txt)
+            ti.mode = 0o644
+            tf.addfile(ti, io.BytesIO(ctrl_txt))
+            for cname, cdata in (control_extra or {}).items():
+                ci = tarfile.TarInfo(f"./{cname}")
+                ci.size = len(cdata)
+                ci.mode = 0o755
+                tf.addfile(ci, io.BytesIO(cdata))
+        data_buf = io.BytesIO()
+        with tarfile.open(fileobj=data_buf, mode=f"w:{compress}") as tf:
+            for rel, body in files.items():
+                di = tarfile.TarInfo(f"./{rel.lstrip('/')}")
+                di.size = len(body)
+                di.mode = 0o644
+                tf.addfile(di, io.BytesIO(body))
+            for rel, target in (symlinks or {}).items():
+                si = tarfile.TarInfo(f"./{rel.lstrip('/')}")
+                si.type = tarfile.SYMTYPE
+                si.linkname = target
+                tf.addfile(si)
+        ext = f".{compress}" if compress else ""
+        blob = (
+            b"!<arch>\n"
+            + _ar_entry("debian-binary", b"2.0\n")
+            + _ar_entry(f"control.tar{ext}", ctrl_buf.getvalue())
+            + _ar_entry(f"data.tar{ext}", data_buf.getvalue())
+        )
+        path.write_bytes(blob)
+        path.chmod(0o644)
+
     def test_offline_rescue_mandatory_disallows_barebones_and_uses_tmp_reinstall(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            aio = work / "dist-all-in-one"
-            aio.mkdir()
-            rescue = aio / "HearthAV-Rescue-amd64.deb"
-            rescue.write_bytes(b"!<arch>\nfake-rescue\n")
-            rescue.chmod(0o644)
+            work.chmod(0o700)
+            rescue = work / "HearthAV-Rescue-amd64.deb"
+            self._make_deb(
+                rescue,
+                "hearthav-rescue",
+                {
+                    "usr/lib/hearthav-rescue-image/vmlinuz": b"kernel",
+                    "usr/lib/hearthav-rescue-image/initrd.img": b"initrd",
+                },
+                compress="",
+            )
             offline = work / "HearthAV-Offline-amd64.deb"
-            offline.write_bytes(b"!<arch>\nfake-offline\n")
-            offline.chmod(0o644)
-
+            self._make_deb(
+                offline,
+                "hearthav-offline",
+                {
+                    "usr/lib/hearthav-offline/host.py": b"# host\n",
+                    "usr/lib/systemd/system/hearthav-offline.service": b"[Unit]\n",
+                },
+                symlinks={
+                    "usr/lib/systemd/system/multi-user.target.wants/hearthav-offline.service":
+                        "../hearthav-offline.service",
+                },
+            )
             # Barebones (offline=True, rescue=False) must fail loudly.
             bare = setup.Options()
             bare.offline = True
@@ -1386,17 +1442,24 @@ class LifecycleHardening(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Barebones"):
                 setup.install_offline_companions(self.guide, work, bare, {"offline_deb": offline})
 
-            # dist-all-in-one search finds HearthAV-Rescue-amd64.deb.
-            def fake_dpkg(cmd, **kw):
-                return "hearthav-rescue\tamd64\n" if "Rescue" in cmd[-1] else "hearthav-offline\tamd64\n"
-
+            # Direct explicit HEARTHAV_BUNDLE_DIR finds strictly verified companions (without Archive).
             with patch.object(setup, "offline_capable", return_value=True), \
-                    patch.dict(os.environ, {"HEARTHAV_BUNDLE_DIR": str(work)}), \
-                    patch.object(setup, "executable", return_value=True), \
-                    patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
+                    patch.dict(os.environ, {"HEARTHAV_BUNDLE_DIR": str(work)}, clear=False):
+                os.environ.pop("HEARTHAV_BUNDLE_ARCHIVE", None)
                 info = setup.offline_sources("apt")
             self.assertIsNotNone(info)
             self.assertEqual(info["rescue_deb"], rescue)
+            self.assertEqual(info["offline_deb"], offline)
+
+            # Inside a single-file bundle (HEARTHAV_BUNDLE_ARCHIVE set), unpinned adjacent .debs MUST be ignored.
+            with patch.object(setup, "offline_capable", return_value=True), \
+                    patch.dict(os.environ, {
+                        "HEARTHAV_BUNDLE_DIR": str(work),
+                        "HEARTHAV_BUNDLE_ARCHIVE": str(work / "HearthAV-Setup.run"),
+                    }):
+                isolated = setup.offline_sources("apt")
+            self.assertIsNone(isolated["rescue_deb"])
+            self.assertIsNone(isolated["offline_deb"])
 
             # Verify staging dir is explicitly under /tmp/hearthav-apt-debs-* (mode 0755) and passes --reinstall.
             opts = setup.Options()
@@ -1412,9 +1475,7 @@ class LifecycleHardening(unittest.TestCase):
                 self.assertTrue(parent.name.startswith("hearthav-apt-debs-"))
                 self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
 
-            with patch.object(setup, "run", side_effect=fake_run), \
-                    patch.object(setup, "executable", return_value=True), \
-                    patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
+            with patch.object(setup, "run", side_effect=fake_run):
                 setup.install_offline_companions(self.guide, work, opts, info)
             self.assertEqual(len(recorded_cmds), 1)
             self.assertIn("--reinstall", recorded_cmds[0])

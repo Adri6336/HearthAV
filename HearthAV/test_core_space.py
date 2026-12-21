@@ -53,6 +53,7 @@ def fixture(upgrade):
                             SETTINGS=settings, RECEIPT=receipt, PINS=pins, USERS=payload[-1], STATE=root/"state"), \
                 patch.object(core.sys, "stdin", stdin), patch.object(core, "command"), \
                 patch.object(core, "inventory", return_value=original), \
+                patch.object(core, "build_package_index", return_value=b"ownership-v1 dpkg\n1 2 3 4 /usr/bin/true\n"), \
                 patch.object(core, "system", return_value=Mock(returncode=0)) as system, \
                 patch.object(core, "desktop_account", return_value=True), \
                 patch.object(core, "firewall_handle", return_value=None), \
@@ -70,7 +71,7 @@ class GuidedCoreSpace(unittest.TestCase):
     def test_every_failed_staging_write_keeps_the_earlier_installation_running(self):
         native = tempfile.NamedTemporaryFile
         for upgrade in (False, True):
-            for n in range(1, 23 if upgrade else 12):
+            for n in range(1, 24 if upgrade else 13):
                 writes = 0
 
                 def factory(**kwargs):
@@ -99,7 +100,10 @@ class GuidedCoreSpace(unittest.TestCase):
                     self.assertNotIn(call("start", core.SERVICE), system.call_args_list)
                     core.sys.stdin.buffer.seek(0)
                     core.change("install", 1000)
-                    self.assertEqual(set(files_at(root)), {*files, *core.SETTINGS, core.RECEIPT})
+                    self.assertEqual(
+                        set(files_at(root)),
+                        {*files, *core.SETTINGS, core.RECEIPT, core.package_index_path()},
+                    )
                     self.assertTrue(all(p.read_bytes() == data for p, data in files.items()))
                     self.assertEqual(core.RECEIPT.read_bytes(), core.receipt(files_at(root), 1000))
 
@@ -114,7 +118,7 @@ class GuidedCoreSpace(unittest.TestCase):
 
     def test_late_replace_error_can_restore_without_another_file_allocation(self):
         native, replace = tempfile.NamedTemporaryFile, os.replace
-        for n in range(1, 12):
+        for n in range(1, 13):
             replacements = 0
             full = False
 
@@ -141,7 +145,7 @@ class GuidedCoreSpace(unittest.TestCase):
 
     def test_fresh_replace_failure_cleans_staging_before_removing_folders(self):
         replace = os.replace
-        for n in range(1, 12):
+        for n in range(1, 13):
             index = 0
 
             def move(source, dest):
