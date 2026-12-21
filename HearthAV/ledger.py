@@ -16,7 +16,7 @@ MAX_BODY = 8192
 # verification and storage even if an installation never sees its guard again.
 MAX_BACKLOG = 80000
 POLICY_CHANGES = {"mark_safe", "undo_safe", "quarantine_prepared", "quarantine_cancelled", "quarantined", "restored",
-                  "preferences_saved", "preferences_migrated"}
+                  "preferences_saved", "preferences_migrated", "dismissed", "event_pruned"}
 
 
 # Reuse the encoding configuration, never a digest or a verification result.
@@ -55,6 +55,23 @@ def detection_digest(ident, at, level, name, reason, sha, key, rule_id):
     return digest(fields)
 
 
+def _dismissed_rows(db):
+    """Read-only 4.0 journals may not yet have dismissed_events."""
+    entry = db.execute(
+        "SELECT type FROM main.sqlite_schema WHERE name='dismissed_events' COLLATE NOCASE"
+    ).fetchone()
+    if not entry:
+        return []
+    if entry[0] != "table":
+        raise ValueError("Unexpected dismissed_events schema")
+    return [
+        list(r)
+        for r in db.execute(
+            "SELECT event_id,at,action,actor FROM main.dismissed_events ORDER BY event_id"
+        )
+    ]
+
+
 def policy(db):
     rule = "e.rule_id" if has_rule_ids(db) else "NULL"
     rows = db.execute(f"""SELECT a.key,a.event_id,a.marked,a.actor,e.safety_key,e.at,e.level,hex(e.path),e.reason,e.sha,{rule}
@@ -66,6 +83,9 @@ def policy(db):
     binding = preference_binding(db)
     if binding:
         state.append(binding)
+    dismissed = _dismissed_rows(db)
+    if dismissed:
+        state.append({"dismissed": dismissed})
     return digest(state)
 
 
