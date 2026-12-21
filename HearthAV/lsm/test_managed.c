@@ -324,8 +324,10 @@ static void managed_renames(void) {
     path = "/home/test/.local/state/hearthav/quarantine/id";
     program.i_ino = 99;
     assert(hearth_unlink(NULL, &src_dir_path, &leaf, 0) == -EPERM);
-    path = "/home/test/.local/state/hearthav/quarantine/id/payload";
+    parent.d_name.name = (void *)"quarantine";
     assert(hearth_file_truncate(NULL, &data, 0) == -EPERM);
+    parent.d_name.name = (void *)"work";
+    assert(!hearth_file_truncate(NULL, &data, 0));
     policy = enrolled;
 
     // Moving a file INTO quarantine, writing info.json, and cleaning up after restore

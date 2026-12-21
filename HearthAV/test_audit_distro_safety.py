@@ -544,6 +544,46 @@ class TestAud042MultiDistroPolish(unittest.TestCase):
         self.assertIn("Flatpak", doc)
         self.assertIn("org.freedesktop.portal.WebExtensions", doc)
 
+    def test_bash_gnome_remove_cleans_preview_and_rejects_foreign(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            ext_dir = home / ".local/share/gnome-shell/extensions" / bash_gnome.UUID
+            ext_dir.mkdir(parents=True, mode=0o700)
+            buf = io.BytesIO()
+            bash_gnome.bundle(buf, 46, True)
+            with zipfile.ZipFile(buf) as zf:
+                for name in ("extension.js", "metadata.json"):
+                    p = ext_dir / name
+                    p.write_bytes(zf.read(name))
+                    p.chmod(0o600)
+            with patch.object(Path, "home", return_value=home), \
+                 patch.object(bash_gnome, "directory", return_value=ext_dir), \
+                 patch.object(bash_gnome, "_disable", return_value=True) as disable_mock:
+                self.assertTrue(bash_gnome.remove(preview=True))
+                disable_mock.assert_called_once()
+                self.assertFalse(ext_dir.exists())
+                # Second call is a safe no-op
+                self.assertFalse(bash_gnome.remove(preview=True))
+
+            # Foreign extra file inside extension directory must be rejected fail-closed
+            ext_dir.mkdir(parents=True, mode=0o700)
+            (ext_dir / "foreign.txt").write_text("keep", encoding="utf-8")
+            with patch.object(Path, "home", return_value=home), \
+                 patch.object(bash_gnome, "directory", return_value=ext_dir):
+                with self.assertRaises(ValueError):
+                    bash_gnome.remove(preview=True)
+                self.assertTrue((ext_dir / "foreign.txt").exists())
+
+    def test_uninstall_sh_probes_python_and_supports_guided_desktop_removal(self):
+        uninstall_sh = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
+        self.assertIn("find_python", uninstall_sh)
+        self.assertIn(".local/share/hearthav-desktop/.desktop-install", uninstall_sh)
+        self.assertIn("setup_desktop.py", uninstall_sh)
+        self.assertIn("--remove", uninstall_sh)
+        self.assertIn("installer.py", uninstall_sh)
+        res = subprocess.run(["/bin/sh", "-n", str(ROOT / "uninstall.sh")], capture_output=True)
+        self.assertEqual(res.returncode, 0, res.stderr.decode(errors="replace"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
