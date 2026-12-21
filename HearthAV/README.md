@@ -1,14 +1,14 @@
 # Getting started with HearthAV
 
-**HearthAV 4.1 preview (`4.1.0~rc2~dev6.4.1`)** is for a test computer or virtual machine you can reset. If you're running the 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
+**HearthAV (first working release)** provides guided desktop installation, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified defense core. If you're running an earlier 4.0 or dev6 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
 
-[Verify the signed preview](VERIFY.md) before installing. It keeps the GTK startup fix identified in the [source audit](../research/reports/hearth-audit.md). If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
+[Verify the release checksums](VERIFY.md) before installing. If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
-The **dev6.4.2 desktop source** supports [HearthWall and HearthGate](HEARTH-DEFENSES.md) to unified protection. Build the desktop and core together for these optional checks. The signed dev6.4.1 preview above uses the earlier engine.
+The current desktop source (`4.1.0~rc2~dev6.4.2`) integrates HearthImmune and [HearthWall and HearthGate](HEARTH-DEFENSES.md) into unified protection. Build the desktop and core together with `build-release.sh` to include all current protections.
 
 ## Set up the app
 
-Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-the-preview). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
+Open the verified [**HearthAV-Setup.run**](../HearthAV-Setup.run) and follow the prompts. [See the illustrated starting screen and step-by-step instructions](../README.md#install-hearthav). From its `HearthAV/` subdirectory, `sh install.sh` starts the same setup. If the adjacent bundle lacks a matching source record the launcher stops. Build a current bundle before retrying.
 
 On supported Intel and AMD PCs, **Unified protection** adds a system service that watches for suspicious activity for your account. Choose **File scanner** to leave the system service out. **Check files in the background when I sign in** starts the file monitor and keeps it running after the window closes.
 
@@ -62,13 +62,13 @@ If you turned off sign-in checks, **Start watching** checks for changes until yo
 
 Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** previews the suggested choices on both settings pages. Review the unsaved counts, then choose **Save settings** or **Discard** for both pages. **Watch running apps** must be on to check loaded code or pause matching apps. SteamOS shows only the desktop controls.
 
-Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and preview installer compile the helpers automatically.
+Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and guided installer compile the helpers automatically.
 
 In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. The preview identifies each cue as **Status & completion**, **Attention & review** or **Critical threat**. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
 
 ![The First Light waveform and preview controls in Protection](HearthAV-Sounds.png)
 
-For a one-time startup check on a compatible systemd-boot test machine, see [Scan before the system volume mounts](OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
+For a one-time startup check on a compatible systemd-boot machine, see [Scan before the system volume mounts](OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
 
 ## What a warning means
 
@@ -105,9 +105,9 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 | The first download is taking a long time | Keep the computer online. The first threat list can take several minutes. If setup stops, try again later. |
 | A security feature is missing | Apply your Linux updates and restart. Keep the system’s security features enabled. Some versions can’t run the scanner. |
 | You want to check the scanner | Go to **Quick guide → Test scanner**. The test uses harmless examples. It checks that the scanner works, without checking your personal files. |
-| Another installation was found | Leave it in place. The preview won’t replace a system installation or an older user copy. Use a separate test computer. |
+| Another installation was found | Leave it in place. Guided setup won’t overwrite a separate system installation or an older user copy. Remove the existing installation first or keep using it. |
 
-## Update or remove the preview
+## Update or remove HearthAV
 
 **Threat lists** update through FreshClam. On SteamOS, open the app while online. The updater runs when a required list is missing or the daily list needs refreshing.
 
@@ -115,11 +115,11 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 
 On SteamOS, setup rebuilds the separate scanner environment with available Debian packages. FreshClam may recommend a newer engine even when your distributor’s packages and threat lists are current.
 
-**Saved choices** carry forward. If you previously used background checks without a saved profile, review the new preselected options before updating. Setup refreshes an existing Bash inspector GNOME extension even if you leave the inspector off. On GNOME Wayland it also installs the extension when needed and requests activation if you select the inspector. Sign out and back in to load changed files. If GNOME blocks extensions or setup reports a warning, check **Protection** and GNOME Extensions.
+**Saved choices** carry forward. If you previously used background checks without a saved profile, review the selected options before updating. Setup refreshes an existing Bash inspector GNOME extension even if you leave the inspector off. On GNOME Wayland it also installs the extension when needed and requests activation if you select the inspector. Sign out and back in to load changed files. If GNOME blocks extensions or setup reports a warning, check **Protection** and GNOME Extensions.
 
-To uninstall, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh install.sh --remove`.
+To uninstall, open the installer, choose **Remove…** and confirm **Remove HearthAV**. In a terminal, run `sh HearthAV-Setup.run --remove` or, in this source folder, `sh uninstall.sh` (or `sh install.sh --remove`).
 
-Removal stops HearthAV’s services and removes the application, shortcuts and its own firewall rules. Your settings, history and quarantine stay in `~/.local/state/hearthav-desktop`. Reinstall the preview for this account to review them again. Use GNOME Extensions to remove the separate **HearthAV Bash inspector** extension. System packages, the threat list and the system updater stay in place. The unified service’s inactive account and archived history are retained. SteamOS keeps the downloaded Podman images and threat list.
+Removal stops HearthAV’s services and removes the application, shortcuts, Bash inspector autostart entry, HearthAV GNOME extension and its own firewall rules. Your settings, history and quarantine stay in `~/.local/state/hearthav-desktop`. Reinstall HearthAV for this account to review them again. System packages, the threat list and the system updater stay in place. The unified service’s inactive account and archived history are retained. SteamOS keeps the downloaded Podman images and threat list.
 
 ## For administrators and developers
 
@@ -135,9 +135,9 @@ work=$(mktemp -d)
 /usr/bin/python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
 ~~~
 
-The builder verifies the staging inventory and includes the daemon, client, recovery tool and Landlock+seccomp `HearthProbe` + YARA-X scan worker. Omitting `--core` makes a scanner-only bundle. The scanner builds locally. See the [portable build guide](PORTABLE.md) for library requirements. The setup window uses Python 3.10+, GTK 3 and PyGObject. Zenity, KDialog and terminal prompts provide simpler fallbacks. SteamOS needs rootless Podman and a working desktop display. See the [VM results](docs/archive/vm-tests/VM-SETUP.md) and [privilege boundaries](SECURITY.md#guided-desktop-preview) before testing.
+The builder verifies the staging inventory and includes the daemon, client, recovery tool and Landlock+seccomp `HearthProbe` + YARA-X scan worker. Omitting `--core` makes a scanner-only bundle. The scanner builds locally. See the [portable build guide](PORTABLE.md) for library requirements. The setup window uses Python 3.10+, GTK 3 and PyGObject. Zenity, KDialog and terminal prompts provide simpler fallbacks. SteamOS needs rootless Podman and a working desktop display. See the [VM results](docs/archive/vm-tests/VM-SETUP.md) and [privilege boundaries](SECURITY.md#guided-desktop-installation) for architecture details.
 
-**The sections below cover the separate system installation.** Its boot scanner, independent integrity service and managed policies require system installation. The guided preview uses a separate per-user verifier for [automatic actions](PROTECTION.md#when-hearthav-can-act). For the current source, see [Rebuild from source](#rebuild-from-source).
+**The sections below cover the separate system installation.** Its boot scanner, independent integrity service and managed policies require system installation. Guided desktop installation uses a separate per-user verifier for [automatic actions](PROTECTION.md#when-hearthav-can-act). For building from source, see [Rebuild from source](#rebuild-from-source).
 
 <details>
 <summary>System services, terminal commands, security limits and recovery</summary>
@@ -275,7 +275,7 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>4.1 preview system package and upgrades from 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 on Pop!_OS</summary>
+<summary>System package installation and upgrades from 4.0 or dev6 on Pop!_OS</summary>
 
 These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 

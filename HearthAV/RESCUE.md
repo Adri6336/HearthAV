@@ -1,6 +1,6 @@
 # HearthAV Rescue
 
-**Unsigned x86-64 UEFI preview for disposable test systems.** Rescue boots Debian Live into the Ar Lorg Dóchais interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair.
+**Unsigned x86-64 UEFI live scanner.** Rescue boots Debian Live into the Ar Lorg Dóchais interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair. Because the live image is unsigned and has no Secure Boot trust chain, Secure Boot must be disabled to boot it.
 
 ![Rescue drive selection with an example volume](HearthAV-Rescue.png)
 
@@ -20,10 +20,10 @@ The original **Prepare scan…** [early startup scan](OFFLINE-STARTUP.md) remain
 
 ## Start from the desktop
 
-Use a test computer with Secure Boot already off, an explicit normal Linux default in systemd-boot, a standard single-kernel entry, an ext4 system volume and a writable GPT EFI partition at `/boot/efi`. The preparation check requires at least 5 GiB of usable RAM. Allow 8 GiB or more and about 550 MiB of free EFI space for this build. The tested VM used a 1.5 GiB EFI partition. Restart normally after a kernel update before preparing Rescue.
+Use a compatible x86-64 UEFI system with Secure Boot off, an explicit normal Linux default in systemd-boot, a standard single-kernel entry, an ext4 system volume and a writable GPT EFI partition at `/boot/efi`. The preparation check requires at least 5 GiB of usable RAM. Allow 8 GiB or more and about 550 MiB of free EFI space for this build. The tested VM used a 1.5 GiB EFI partition. Restart normally after a kernel update before preparing Rescue.
 
-1. From the preview folder, check `sha256sum -c SHA256SUMS`. The local hashes detect changes relative to the build. Obtain artifacts from a trusted source.
-2. Install the matching desktop with `sh HearthAV-Setup.run`. Install the two packages together on the disposable guest.
+1. From the release folder, check `sha256sum -c SHA256SUMS`. The local hashes detect changes relative to the build. Obtain artifacts from a trusted source.
+2. Install the matching desktop with `sh HearthAV-Setup.run`, then install the two packages together:
 
    ```sh
    sudo apt install ./HearthAV-Offline-amd64.deb ./HearthAV-Rescue-amd64.deb
@@ -50,7 +50,7 @@ The USB route requires no HearthAV installation, boot-loader modification or net
 - **Report** separates matches, heuristic reviews, coverage gaps and recognized files. Review the retained examples. An indicator alone does not establish infection. A cancelled or failed scan may still contain significant findings.
 - **Sound** previews the First Light vocal synth cues and offers a session-only mute. Select the playing cue again to stop it. The live system uses the default ALSA device. Visual status works without audio. **F1** opens help, **F2** focuses drive selection or activity, and **F3** opens the report.
 
-The inspected filesystem is mounted with `ro,noload,nosuid,nodev,noexec` on read-only device mappings. Skipping ext4 journal replay may hide recent changes on a dirty volume. The walker skips links, special files and other mounts. A separate home, EFI, boot or data volume is outside the selected filesystem. This preview does not inspect running memory or firmware. It does not support Btrfs, NTFS/BitLocker, ZFS, RAID or thin LVM.
+The inspected filesystem is mounted with `ro,noload,nosuid,nodev,noexec` on read-only device mappings. Skipping ext4 journal replay may hide recent changes on a dirty volume. The walker skips links, special files and other mounts. A separate home, EFI, boot or data volume is outside the selected filesystem. This live scanner does not inspect running memory or firmware. It does not support Btrfs, NTFS/BitLocker, ZFS, RAID or thin LVM.
 
 ## Interpreting recognized files
 

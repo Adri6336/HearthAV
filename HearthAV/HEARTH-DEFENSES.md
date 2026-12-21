@@ -1,6 +1,6 @@
 # HearthWall and HearthGate in HearthAV
 
-The dev6.4.2 desktop source integrates both defenses into the unified engine. **Both start off.** Use a disposable x86-64 Linux guest with a snapshot and an independent local console. The older signed preview in this repository predates these controls. Keep each development installer with its matching desktop (`4.1.0~rc2~dev6.4.2`) and core (`0.2.0~dev6.4`) sources.
+HearthAV integrates both HearthWall and HearthGate into the unified engine. **Both start off** until you opt in. Keep each installer paired with its matching desktop (`4.1.0~rc2~dev6.4.2`) and core (`0.2.0~dev6.4`) build.
 
 | Component | Shadow | Active response | Coverage limit |
 | --- | --- | --- | --- |
@@ -11,11 +11,11 @@ The signed dev6.4.1 installer and its checksum list belong to the previous relea
 
 HearthImmune keeps its separate desktop preference for active healing. Selecting a Wall or Gate mode does not change that preference. For a test limited to observation, also review the desktop’s automatic actions before installing.
 
-## Try both in a guest
+## Enable both with guided setup
 
 Use one installation method. Guided setup manages its own settings and receipt. The separate system packages are for administrators who manage the files themselves.
 
-1. From the repository root, build a matching installer using the [build prerequisites](UNIFIED.md#build-and-check-without-installing) and the [desktop build guide](README.md#rebuild-from-source). Use an ordinary user and a new output directory.
+1. From the repository root, build a matching installer using the [build prerequisites](UNIFIED.md#build-and-check-without-installing) and the [desktop build guide](README.md#rebuild-from-source) (or use the release bundle built by `build-release.sh`). Use an ordinary user and a new output directory.
 
    ```sh
    out=$(mktemp -d)
@@ -24,9 +24,9 @@ Use one installation method. Guided setup manages its own settings and receipt. 
    (cd "$out/core" && sha256sum -c usr/share/doc/hearthav-core/SHA256SUMS)
    ```
 
-2. In the test guest, sign in as the intended account and check that its private `~/Downloads` directory exists. If readable, check `cat /sys/kernel/security/lsm` for a separate `bpf` entry. Without it, leave Wall off and try `--unified --wall off --gate shadow` for Gate alone. Guided setup leaves the boot configuration unchanged. With SELinux enforcing, guided setup leaves the firewall to Linux and permits at most observation for Wall. The administrator step rechecks the live kernel even if the unprivileged preview cannot read these settings.
+2. Sign in as the intended account and check that its private `~/Downloads` directory exists. If readable, check `cat /sys/kernel/security/lsm` for a separate `bpf` entry. Without it, leave Wall off and try `--unified --wall off --gate shadow` for Gate alone. Guided setup leaves the boot configuration unchanged. With SELinux enforcing, guided setup leaves the firewall to Linux and permits at most observation for Wall. The administrator step rechecks the live kernel even if the unprivileged check cannot read these settings.
 
-   On a supported kernel, preview both defenses from the directory containing the new installer.
+   On a supported kernel, preview the installation plan for both defenses from the directory containing the installer.
 
    ```sh
    sh HearthAV-Setup.run --check --unified --wall shadow --gate shadow
@@ -40,7 +40,7 @@ Use one installation method. Guided setup manages its own settings and receipt. 
 
 ## Administrator settings and reports
 
-For a separately installed [unified core](UNIFIED.md#configuration-in-a-disposable-guest), provision the packaged system accounts and enroll the intended UIDs. Use regular root-owned files in `/etc/hearthd` without group or other write access. Finish each line with LF. Example values below assume a real account with UID 1000 and home `/home/alex`. Substitute the reviewed account and network inventory.
+For a separately installed [unified core](UNIFIED.md#administrator-configuration), provision the packaged system accounts and enroll the intended UIDs. Use regular root-owned files in `/etc/hearthd` without group or other write access. Finish each line with LF. Example values below assume a real account with UID 1000 and home `/home/alex`. Substitute the reviewed account and network inventory.
 
 | File | Example contents | Meaning |
 | --- | --- | --- |

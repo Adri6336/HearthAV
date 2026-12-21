@@ -1,6 +1,6 @@
 # HearthGate
 
-HearthGate checks direct Linux execution requests in directories an administrator selects for enrolled accounts. It starts **off**. Test `shadow` in a disposable guest before enabling `enforce`. A gate refusal affects one execution attempt. It leaves the file untouched. All [existing kernel and firewall controls](UNIFIED.md) still apply, including any stricter guarded launch and interpreter policy.
+HearthGate checks direct Linux execution requests in directories an administrator selects for enrolled accounts. It starts **off**. Observe with `shadow` first before enabling `enforce`. A gate refusal affects one execution attempt. It leaves the file untouched. All [existing kernel and firewall controls](UNIFIED.md) still apply, including any stricter guarded launch and interpreter policy.
 
 See [the integrated setup and validation guide](HEARTH-DEFENSES.md) to evaluate HearthGate alongside HearthWall.
 

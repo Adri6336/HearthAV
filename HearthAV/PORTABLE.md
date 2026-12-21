@@ -1,8 +1,8 @@
 # HearthAV portable Linux build
 
-For guided installation, see the [desktop preview](README.md#set-up-the-app) and build a current installer from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual build.
+For guided installation, see [Set up the app](README.md#set-up-the-app) and use the verified installer or build one from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual portable build.
 
-**Desktop 4.1 development source.** Test on a disposable account with its own home. Reading or saving settings may migrate a 4.0.0 journal to the new preference binding. Earlier versions cannot validate that binding. Keep the development profile separate from any existing installation. The self-test uses temporary fixture files and leaves the journal alone.
+Reading or saving settings may migrate an older 4.0.0 journal to the current preference binding. Earlier versions cannot validate that binding. Keep a portable profile separate from any system installation. The self-test uses temporary fixture files and leaves the journal alone.
 
 Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The separate kernel policy, service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
 

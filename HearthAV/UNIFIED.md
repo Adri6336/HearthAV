@@ -1,8 +1,8 @@
-# Unified protection · dev6.1 evaluation
+# Unified protection
 
-**Use a disposable x86-64 Linux guest with a local console.** Desktop `4.1.0~rc2~dev6.4.1` and unified core `0.2.0~dev6.1` are preview builds. [Verify the current installer and packages](VERIFY.md) before use. See the [managed evaluation guide](docs/archive/legacy-core/MANAGED.md) for the signed bundle format, account coverage, boot requirements, restrictions and outstanding tests. The measurements and release comparison below describe the previous dev5.2 evaluation. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
+HearthAV's unified core combines eBPF kernel telemetry, firewall management, HearthWall, and HearthGate in a single hardened `hearthd` service. [Verify the release installer and packages](VERIFY.md) before use. See the [managed deployment guide](docs/archive/legacy-core/MANAGED.md) for the signed bundle format, account coverage, boot requirements and restrictions. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
 
-The [dev6.4.2 integration guide](HEARTH-DEFENSES.md) covers HearthWall and HearthGate in the updated sources. Build both components together. Existing signed installers and the historical measurements below predate the new checks. Use the individual reports to verify coverage.
+The [HearthWall and HearthGate guide](HEARTH-DEFENSES.md) covers opting into both defenses with the current release. Build both components together when compiling from source. Use the individual reports to verify coverage.
 
 ### Checking file and network enforcement in the updated sources
 
@@ -58,11 +58,11 @@ For an optional upgrade rehearsal, set `OLD_RELEASE` to a separate copy of the o
 
 See the [kernel test harness](core/bpf/README.md), [firewall harness](core/crates/hearth-netlink/README.md) and [replay tests](core/crates/hearth-fusion/README.md) for the separate isolation and measurement procedures. The live firewall tests need a disposable QEMU guest. The ordinary Cargo suite skips them.
 
-## Configuration in a disposable guest
+## Administrator configuration
 
-Use the following settings for an unmarked trial only. The [managed workflow](docs/archive/legacy-core/MANAGED.md) generates its own configuration from signed inputs and uses loopback-only safe boot.
+Use the following settings for a standalone administrator-managed unified core installation. Guided desktop setup manages `/etc/hearthd` automatically, and the [managed workflow](docs/archive/legacy-core/MANAGED.md) generates its own configuration from signed inputs and uses loopback-only safe boot.
 
-Start with a snapshot and keep the console available. Avoid remote-only testing. The examples below refer to the **guest**. The development packages have no production upgrade or removal procedure. Revert the guest snapshot after testing.
+Keep a local console available when enabling strict firewall or file-access policies for the first time, and verify rules before confirming changes.
 
 The service runs as the static `hearthd` system account with CAP_BPF, CAP_PERFMON and CAP_NET_ADMIN. Provision `hearthd`, `hearth-feedd` and `hearth-gate` from the packaged sysusers file, reload the guest service manager and stop legacy per-user loaders before starting `hearthd.service`. The runtime directory needs POSIX ACLs. Use root-owned configuration files under a root-owned `/etc/hearthd` with no group or other write permissions. Ordinary files are limited to 4 KiB unless a component states otherwise.
 

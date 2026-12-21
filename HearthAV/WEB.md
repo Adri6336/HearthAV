@@ -1,8 +1,8 @@
-# Local site checks in an isolated Firefox guest
+# Local site checks in Firefox
 
-This evaluation adds an optional Firefox warning list. **Keep Firefox’s built-in protections on.**
+This optional integration adds a local Firefox warning list. **Keep Firefox’s built-in protections on.**
 The Debian package stages inert assets. It does not register a native application, enable an
-extension, ship a production list or enroll a publisher. Verifying a list alone cannot prove
+extension, ship a default list or enroll a publisher. Verifying a list alone cannot prove
 that any browser is checking addresses.
 
 ## What gets checked
@@ -74,10 +74,10 @@ fit the supported snapshot. The digest input excludes the newline.
   the hex in other escapes. Paths longer than 8,192 serialized characters get only the
   host check and an incomplete warning on a nonmatch.
 
-## Enable only in a disposable guest
+## Enable local Firefox checks
 
-Use the rebuilt development desktop package, OpenSSL 3, a correct clock and an isolated
-Firefox test profile. Transfer only `guest.list` to the guest. As its administrator, confirm the
+Use the installed desktop package, OpenSSL 3, a correct clock and the target
+Firefox profile. Transfer only `guest.list` (your signed list) to the host. As administrator, confirm the
 publisher and license, obtain the public key through a separate trusted channel and set
 `PUBLIC_KEY` to that 64-character lowercase hex value. For the example the source is `guest`.
 

@@ -2,15 +2,15 @@
 
 HearthAV checks downloads and other files for possible threats. Scans run locally. You can review findings in Activity and choose when HearthAV can act automatically.
 
-**HearthAV 4.1 preview · dev6.4.1** is for disposable test systems. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) now plays once after a successful new installation. Setup preselects enhanced monitoring, Bash inspection and automatic actions on supported desktops.
+**HearthAV (first working release)** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
 
-**Building from source?** The dev6.4.2 desktop sources include HearthImmune and support [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md) with the dev6.4 unified core. Wall and Gate are opt-in. Build a matching installer for a test guest. The signed dev6.4.1 download above predates these integrations.
+**Building from source?** The current desktop sources (`4.1.0~rc2~dev6.4.2`) include HearthImmune, [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md) with the unified core (`0.2.0~dev6.4`), and all 46 findings remediated in the [pre-release security audit](PRE_RELEASE_AUDIT_JOURNAL.md). Build a matching release bundle with `bash build-release.sh <DIR>` — see [VERIFY.md](HearthAV/VERIFY.md#build-the-release-files).
 
-Already running the 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
+Already running an earlier 4.0 or dev6 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
 
-The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. The [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) cover earlier candidates.
+The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. See the [pre-release audit journal](PRE_RELEASE_AUDIT_JOURNAL.md), [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) for verification records.
 
-## Install the preview
+## Install HearthAV
 
 Use the verified **HearthAV-Setup.run**. You’ll need internet access during setup. Check [which systems and kernels passed earlier trials](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
 
@@ -79,9 +79,9 @@ The installed inspector can work across apps with the main window closed on X11 
 
 **First Light** is the default voice for the Ar Lorg Dóchais desktop. Open **Protection → Notification sounds** to preview 21 cues, change banks or choose **Silent**. [See the sound controls](HearthAV/HearthAV-Sounds.png).
 
-**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. This unsigned preview is for test systems. See the [encrypted Pop!_OS retest and findings](HearthAV/docs/archive/vm-tests/VM-RESCUE-RETEST.md).
+**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. Rescue images are distributed unsigned without a Secure Boot trust chain; see [HearthAV Rescue](HearthAV/RESCUE.md) and the [encrypted Pop!_OS retest and findings](HearthAV/docs/archive/vm-tests/VM-RESCUE-RETEST.md).
 
-**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the offline companion from the same build on a compatible systemd-boot test machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/docs/archive/vm-tests/VM-OFFLINE.md).
+**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the offline companion from the same build on a compatible systemd-boot machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/docs/archive/vm-tests/VM-OFFLINE.md).
 
 ## What HearthAV inspects (`HearthProbe` default engine)
 
@@ -108,7 +108,7 @@ FreshClam keeps threat lists up to date. On SteamOS, open the app while online t
 
 To update the engine and app, close HearthAV, open the latest verified installer and choose **Update or change**. Setup requests available ClamAV and FreshClam updates from your Linux software sources, rebuilds the scanner and Bash tools, updates the selected Unified core and refreshes an existing HearthAV GNOME extension for this account. It keeps saved choices and shows them for review. On SteamOS, setup rebuilds the separate scanner environment.
 
-To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV**. Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-the-preview).
+To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV** (or run `sh HearthAV-Setup.run --remove` / `sh HearthAV/uninstall.sh`). Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-hearthav).
 
 ## If you get a warning
 
@@ -118,9 +118,9 @@ Keep the file closed while you investigate. **Quarantine…** moves an eligible 
 
 Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
 
-## Signed preview downloads
+## Signed release downloads
 
-[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the dev6.4.1 key fingerprint independently. The dev6.4 key applies only to the [previous build](https://github.com/Adri6336/HearthAV/tree/238b37b0b023f930485cfb8f8272cfd159b78c38).
+[Verify the signed checksums](HearthAV/VERIFY.md) with the [checksum list](SHA256SUMS), [signature](SHA256SUMS.sig) and [public key](HearthAV-release.pem). Obtain the release key fingerprint independently before verifying.
 
 | Download | Contents |
 | --- | --- |
@@ -136,9 +136,9 @@ For AI coding agents, contributors, and security auditors, start with the [Devel
 - [Architecture Index](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) · [Trust Boundaries & Privilege Matrix](HearthAV/docs/generated/TRUST_BOUNDARIES.md) · [Kernel ABI, eBPF, IPC & FFI Ledger](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
 - [Classified Subsystem Map](HearthAV/docs/generated/SUBSYSTEM_MAP.md) · [Live CLI & Policy Surface](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) · [Historical Docs Archive (unreliable snapshots)](HearthAV/docs/archive/README.md)
 
-The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [earlier VM test results](HearthAV/docs/archive/vm-tests/VM-SETUP.md) cover the guided preview. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers `4.1.0~rc2~dev6.4.1`.
+The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [VM test results](HearthAV/docs/archive/vm-tests/VM-SETUP.md) cover guided desktop setup. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers building from source.
 
-- [Unified core 0.2.0~dev6.1 and release blockers](HearthAV/UNIFIED.md) · [Managed evaluation](HearthAV/docs/archive/legacy-core/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/docs/archive/legacy-core/CORE.md)
+- [Unified core guide](HearthAV/UNIFIED.md) · [Pre-release security audit](PRE_RELEASE_AUDIT_JOURNAL.md) · [Managed evaluation](HearthAV/docs/archive/legacy-core/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/docs/archive/legacy-core/CORE.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/docs/archive/legacy-core/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
 - [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/docs/archive/design-notes/PRESERVATION.md)
 - [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/docs/archive/audits/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)
