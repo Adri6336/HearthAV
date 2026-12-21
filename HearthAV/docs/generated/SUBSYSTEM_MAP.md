@@ -94,7 +94,7 @@ flowchart LR
 | [`notify.py`](../../notify.py) | 843 | 4 | 4 | `FFI` `subproc` | 19 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 639 | 1 | 3 | `subproc` | 1 | Unprivileged offline scan controls and report viewer. All scans run outside GTK. |
 | [`setup_core.py`](../../setup_core.py) | 443 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 1749 | 0 | 14 | `subproc` | 11 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 1759 | 0 | 14 | `subproc` | 11 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 502 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 208 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |

@@ -278,5 +278,34 @@ class OfflineAndUnlockTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
 
 
+class SourceInstallerScriptTests(unittest.TestCase):
+    def test_install_hearthav_script_syntax_help_and_check(self):
+        script = ROOT.parent / "install-hearthav.sh"
+        self.assertTrue(script.is_file())
+        self.assertTrue(os.access(script, os.X_OK))
+        syntax = subprocess.run(["/bin/bash", "-n", str(script)], capture_output=True, text=True)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        help_res = subprocess.run([str(script), "--help"], capture_output=True, text=True, timeout=15)
+        self.assertEqual(help_res.returncode, 0, help_res.stderr)
+        self.assertIn("--check", help_res.stdout)
+        self.assertIn("--gui", help_res.stdout)
+        self.assertIn("--with-rescue", help_res.stdout)
+        check_res = subprocess.run([str(script), "--check"], capture_output=True, text=True, timeout=15)
+        self.assertEqual(check_res.returncode, 0, check_res.stderr)
+        self.assertIn("Maximum protection features", check_res.stdout)
+        self.assertIn("Preview complete (--check)", check_res.stdout)
+        bad_res = subprocess.run([str(script), "--unknown-flag"], capture_output=True, text=True, timeout=15)
+        self.assertEqual(bad_res.returncode, 2)
+
+    def test_setup_desktop_yes_and_desktop_shortcut_cli_flags(self):
+        res = subprocess.run(
+            [sys.executable, "-IB", str(ROOT / "setup_desktop.py"), "--help"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("--yes", res.stdout)
+        self.assertIn("--desktop-shortcut", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

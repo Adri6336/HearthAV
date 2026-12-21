@@ -1553,6 +1553,9 @@ def main(guide, args):
                          "installer on a supported system, or choose --scanner-only.")
     steam_os = kind == "steam"
     can_pin = can_offer_icon()
+    desktop_flag = getattr(args, "desktop_shortcut", None)
+    if desktop_flag is not None:
+        options.desktop = bool(desktop_flag and can_pin)
     graphical = getattr(guide, "wizard", False) is True
     notes = portable.runtime_advice(portable.runtime_snapshot())
     if kind in ("dnf-el9", "dnf-el10"):
@@ -1667,7 +1670,10 @@ def main(guide, args):
         check_folder(desktop_path().parent)
     if options.watch:
         check_folder(unit_path().parent)
-    if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
+    auto_accept = bool(getattr(args, "yes", False) and getattr(args, "terminal", False))
+    if auto_accept and not graphical:
+        print_status(text)
+    elif not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
     if off_info and (options.offline or options.rescue):
         install(guide, kind, plans, before, options, offline_info=off_info)
@@ -1723,6 +1729,8 @@ if __name__ == "__main__":
     parser.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
     parser.add_argument("--offline", action=argparse.BooleanOptionalAction,
                         help="install or update the Offline Boot Scanner companion when supported")
+    parser.add_argument("--desktop-shortcut", action=argparse.BooleanOptionalAction,
+                        help="add or remove a ~/Desktop/HearthAV.desktop shortcut when supported")
     for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
                             ("inspector", "review copied shell commands locally"),
                             ("auto-quarantine", "quarantine twice-confirmed downloads"),
@@ -1730,6 +1738,8 @@ if __name__ == "__main__":
                             ("immune-heal", "prepare HearthImmune baseline for on-demand 'hearthav immune' verification and recovery")):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
+    parser.add_argument("-y", "--yes", action="store_true",
+                        help="accept the installation plan without prompting (only with --terminal)")
     args = parser.parse_args()
     guide = Guide(args.terminal or args.check)
     if not (args.terminal or args.check) and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):

@@ -10,7 +10,23 @@ The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) i
 
 ## Install HearthAV
 
-Use the verified **HearthAV-Setup.run**. You’ll need internet access during setup. Check [which systems and kernels passed earlier trials](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
+### Fastest way (build & install from this repo with maximum protection)
+
+Clone the repository and run the one-command installer as your regular user (without `sudo`). It installs any missing build dependencies, compiles HearthAV directly on your computer (avoiding large GitHub release downloads), and enables all maximum supported protection features automatically:
+
+```sh
+git clone https://github.com/Adri6336/HearthAV.git
+cd HearthAV
+./install-hearthav.sh
+```
+
+- Preview first without changing anything: `./install-hearthav.sh --check`
+- Review or customize options visually in the setup window: `./install-hearthav.sh --gui`
+- Also build and install the Debian Live Rescue offline image (requires Docker): `./install-hearthav.sh --with-rescue`
+
+### Or use the pre-built guided installer from GitHub Releases
+
+Download the verified **HearthAV-Setup.run** (or **HearthAV-Setup-AllInOne-with-Rescue.run**) from [GitHub Releases](https://github.com/Adri6336/HearthAV/releases). You’ll need internet access during setup. Check [which systems and kernels passed earlier trials](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
 
 1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
 2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.

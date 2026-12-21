@@ -3490,7 +3490,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1749,
+      "loc": 1759,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 3,
