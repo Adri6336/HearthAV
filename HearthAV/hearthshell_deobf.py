@@ -214,7 +214,7 @@ _UNTRUSTED_PATH_PREFIXES: tuple[str, ...] = (
 
 _BASH_FUNC_RE = re.compile(r"^BASH_FUNC_([A-Za-z0-9_.-]+)%%$")
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_ARITH_EMBED_HINT_RE = re.compile(r"(\$\(|`|\[[^\]]*\$\(|\[[^\]]*`)")
+_ARITH_EMBED_HINT_RE = re.compile(r"\$\(|`")
 
 
 # ============================================================================
@@ -247,7 +247,7 @@ def _safe_decompress_stream(data: bytes, kind: str) -> bytes:
     elif kind == "bzip2":
         dec = bz2.BZ2Decompressor()
     elif kind == "lzma":
-        dec = lzma.LZMADecompressor()
+        dec = lzma.LZMADecompressor(memlimit=32 * 1024 * 1024)
     else:
         raise ValueError(f"Unsupported decompression kind: {kind}")
 
@@ -285,13 +285,27 @@ def _safe_decompress_stream(data: bytes, kind: str) -> bytes:
                 out_chunks.append(more)
                 _check_limits(len(more))
         else:
-            out = dec.decompress(piece, max_length=remaining_cap)
+            try:
+                out = dec.decompress(piece, max_length=remaining_cap)
+            except lzma.LZMAError as exc:
+                if "memory" in str(exc).lower():
+                    raise _DecompressionBombError(
+                        f"{kind}:memlimit_exceeded_32mib", in_len, total_out
+                    ) from exc
+                raise
             if out:
                 out_chunks.append(out)
                 _check_limits(len(out))
             while not dec.eof and getattr(dec, "needs_input", True) is False:
                 rem = MAX_DECOMPRESSED_BYTES - total_out + 1
-                more = dec.decompress(b"", max_length=rem)
+                try:
+                    more = dec.decompress(b"", max_length=rem)
+                except lzma.LZMAError as exc:
+                    if "memory" in str(exc).lower():
+                        raise _DecompressionBombError(
+                            f"{kind}:memlimit_exceeded_32mib", in_len, total_out
+                        ) from exc
+                    raise
                 if not more:
                     break
                 out_chunks.append(more)
@@ -1004,12 +1018,29 @@ def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> 
 
     # Unanchored first ('/') or global ('//') leftmost-longest Bash glob replacement
     out: list[str] = []
+    out_len = 0
     pos = 0
     budget = 262_144
-    while pos <= n:
+
+    def _emit_piece(piece: str) -> bool:
+        nonlocal out_len
+        if not piece:
+            return out_len < MAX_STRING_LEN
+        rem = MAX_STRING_LEN - out_len
+        if rem <= 0:
+            return False
+        if len(piece) > rem:
+            out.append(piece[:rem])
+            out_len = MAX_STRING_LEN
+            return False
+        out.append(piece)
+        out_len += len(piece)
+        return out_len < MAX_STRING_LEN
+
+    while pos <= n and out_len < MAX_STRING_LEN:
         budget -= 1
         if budget <= 0:
-            out.append(text[pos:])
+            _emit_piece(text[pos:])
             break
         mlen = _glob_prefix_match_len(
             tokens,
@@ -1022,13 +1053,15 @@ def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> 
         )
         budget -= max(1, mlen if mlen > 0 else 1)
         if mlen >= 0:
-            out.append(replacement)
+            if not _emit_piece(replacement):
+                break
             if mode == "/":
-                out.append(text[pos + mlen :])
+                _emit_piece(text[pos + mlen :])
                 break
             if mlen == 0:
                 if pos < n:
-                    out.append(text[pos])
+                    if not _emit_piece(text[pos]):
+                        break
                     pos += 1
                 else:
                     break
@@ -1036,7 +1069,8 @@ def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> 
                 pos += mlen
         else:
             if pos < n:
-                out.append(text[pos])
+                if not _emit_piece(text[pos]):
+                    break
                 pos += 1
             else:
                 break
@@ -3885,8 +3919,23 @@ class _SymbolicEvaluator:
         if isinstance(part, hs_parser.ProcSubstPart):
             # Evaluate process substitution body to capture stdout & record any commands inside
             child_env = env.clone()
+            before_cmds = len(self.recovered_commands)
             out = self.eval_script(part.body_ast, child_env, layer_id, depth)
-            # Represent as virtual fd token while keeping stdout payload on a pseudo-path in env!
+            if part.direction == ">":
+                # Output process substitution `>(cmd)` is a write sink feeding cmd's stdin!
+                sink_bin = ""
+                for rec in self.recovered_commands[before_cmds:]:
+                    rb = str(rec.get("resolved_binary", "")).strip()
+                    if rb:
+                        sink_bin = rb
+                        break
+                vpath = (
+                    f"/dev/fd/procsub_out_{self.eval_steps}:{sink_bin}"
+                    if sink_bin
+                    else f"/dev/fd/procsub_out_{self.eval_steps}"
+                )
+                return AbsVal.concrete(vpath)
+            # Represent input `<(...)` as virtual fd token while keeping stdout payload on a pseudo-path in env!
             vpath = f"/dev/fd/procsub_{self.eval_steps}"
             if out.has_hard_taint() or not out.known:
                 env.tainted_files[vpath] = set(out.taint_sources or {"proc_subst_opaque"})
@@ -4516,6 +4565,7 @@ class _SymbolicEvaluator:
             hd_val = self._eval_heredocs(cmd.heredocs, cmd_env, layer_id, depth, cmd_name=head)
             if hd_val is not None:
                 cmd_stdin = hd_val
+                redir_summaries.append({"op": "<<", "target": hd_val.text[:8192]})
 
         # 6. Update $_ (last expanded argument of SimpleCommand — RS-04!)
         if argv:
@@ -6680,7 +6730,12 @@ class _SymbolicEvaluator:
 # ============================================================================
 
 
-def analyze_pillar_b(raw_bytes: bytes | str) -> dict[str, Any]:
+def analyze_pillar_b(
+    raw_bytes: bytes | str,
+    *,
+    serialize_ast: bool = True,
+    return_ast: bool = False,
+) -> dict[str, Any] | tuple[dict[str, Any], hs_parser.Script]:
     """Unified Pillar B entrypoint: runs Pillar A + bounded symbolic Bash deobfuscator
     & recursive multi-layer unwrapper, returning deterministic JSON-serializable output.
     """
@@ -6691,9 +6746,15 @@ def analyze_pillar_b(raw_bytes: bytes | str) -> dict[str, Any]:
     else:
         raise TypeError(f"Expected bytes or str, got {type(raw_bytes).__name__}")
 
-    pillar_a = hs_parser.analyze_pillar_a(data)
+    pillar_a, parsed_ast = hs_parser.analyze_pillar_a(
+        data, serialize_ast=serialize_ast, return_ast=True
+    )
     logical_text = pillar_a["visual_forensics"]["actual_logical_command"]
-    root_ast = hs_parser.parse_bash(logical_text)
+    raw_decoded = data[:hs_parser.MAX_INPUT_BYTES].decode("utf-8", errors="replace")
+    if logical_text == raw_decoded:
+        root_ast = parsed_ast
+    else:
+        root_ast = hs_parser.parse_bash(logical_text)
 
     evaluator = _SymbolicEvaluator(pillar_a)
     root_layer, _ = evaluator.unwrap_script_layer(
@@ -6724,7 +6785,7 @@ def analyze_pillar_b(raw_bytes: bytes | str) -> dict[str, Any]:
         k: sorted(v) for k, v in sorted(evaluator.root_env.tainted_files.items())
     }
 
-    return {
+    result = {
         "schema_version": "hearthshell.pillar_b.v1",
         "input_sha256": pillar_a["input_sha256"],
         "input_bytes_len": pillar_a["input_bytes_len"],
@@ -6757,3 +6818,6 @@ def analyze_pillar_b(raw_bytes: bytes | str) -> dict[str, Any]:
         "budget_flags": list(evaluator.budget_flags),
         "eval_steps_used": evaluator.eval_steps,
     }
+    if return_ast:
+        return result, root_ast
+    return result

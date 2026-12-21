@@ -581,7 +581,7 @@ def _find_inline_credential_paths(text: str) -> list[tuple[str, str]]:
 
 def _extract_sudoers_principal(text: str) -> str | None:
     """Extract the target username/group from a sudoers rule line like 'devuser ALL=(ALL) NOPASSWD: ALL'."""
-    m = re.search(r"(?:^|\n)\s*(%?[A-Za-z_][A-Za-z0-9._-]{0,31})\s+ALL\s*=", text)
+    m = re.search(r"(?m)^[ \t]*(%?[A-Za-z_][A-Za-z0-9._-]{0,31})[ \t]+ALL[ \t]*=", text)
     if m:
         return m.group(1)
     return None
@@ -632,11 +632,92 @@ def _is_benign_local_rm_target(target: str) -> bool:
     return True
 
 
+_CHMOD_WHO_CHARS = frozenset("ugoa")
+_CHMOD_PERM_CHARS = frozenset("rwxXst")
+_CURL_CONFIG_UPLOAD_RE = re.compile(
+    r"(?m)^[ \t]*(?:-(?:d|F|T)\b|(?:--)?(?:data(?:-[a-z]+)?|form(?:-string)?|upload-file)\b)",
+    re.IGNORECASE,
+)
+_SED_STANDALONE_E_RE = re.compile(r"(?:^|[;\s0-9$,])e(?:\s+\S|\s*$)")
+
+
+def _sed_has_exec_flag(sc: str) -> bool:
+    """Strictly O(n) check for GNU sed standalone `e` or `s<d>...<d>...<d>[gip0-9]*e`."""
+    if "e" not in sc:
+        return False
+    if _SED_STANDALONE_E_RE.search(sc):
+        return True
+    n = len(sc)
+    i = 0
+    while i < n - 3:
+        pos = sc.find("s", i)
+        if pos == -1 or pos + 3 >= n:
+            break
+        if pos > 0 and sc[pos - 1] not in "; \t\n0123456789$,":
+            i = pos + 1
+            continue
+        delim = sc[pos + 1]
+        if delim.isalnum() or delim.isspace():
+            i = pos + 1
+            continue
+        # Advance linearly across pattern and replacement to find 2nd and 3rd unescaped delimiter
+        j = pos + 2
+        seen = 0
+        while j < n and seen < 2:
+            ch = sc[j]
+            if ch == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if ch == delim:
+                seen += 1
+            j += 1
+        if seen < 2:
+            break
+        # Check trailing substitution flags for `e`
+        while j < n and sc[j] in "gipI0123456789e":
+            if sc[j] == "e":
+                nxt = j + 1
+                if nxt >= n or not (sc[nxt].isalnum() or sc[nxt] == "_"):
+                    return True
+            j += 1
+        i = j
+    return False
+
+
+def _extract_procsub_out_sink(target: str) -> str | None:
+    """Extract target binary from `/dev/fd/procsub_out_<id>:<bin>` produced for `>(cmd)`."""
+    if not isinstance(target, str) or not target.startswith("/dev/fd/procsub_out_"):
+        return None
+    if ":" not in target:
+        return None
+    sink = target.split(":", 1)[1].strip().rsplit("/", 1)[-1]
+    return sink or None
+
+
+def _make_reads_stdin(args: list[str]) -> bool:
+    """Return True if `make` reads its Makefile recipe from stdin (`-f -`, `--file=-`, etc.)."""
+    for idx, a in enumerate(args):
+        if a in ("-f-", "--file=-", "--makefile=-", "-f/dev/stdin", "--file=/dev/stdin", "--makefile=/dev/stdin"):
+            return True
+        if a.startswith(("-f/dev/fd/", "--file=/dev/fd/", "--makefile=/dev/fd/")):
+            return True
+        if a in ("-f", "--file", "--makefile") and idx + 1 < len(args):
+            nxt = args[idx + 1]
+            if nxt == "-" or nxt == "/dev/stdin" or nxt.startswith("/dev/fd/"):
+                return True
+    return False
+
+
 def _is_suid_sgid_chmod(mode: str) -> bool:
     m = mode.strip()
-    if re.search(r"[ugoa]*\+[rwxXst]*s", m):
-        return True
-    if re.fullmatch(r"[2467][0-7]{3}", m):
+    if "+" in m and "s" in m:
+        for clause in m.split(","):
+            if "+" not in clause or "s" not in clause:
+                continue
+            lhs, _, rhs = clause.partition("+")
+            if set(lhs) <= _CHMOD_WHO_CHARS and set(rhs) <= _CHMOD_PERM_CHARS:
+                return True
+    if len(m) == 4 and m[0] in "2467" and all(c in "01234567" for c in m[1:]):
         return True
     return False
 
@@ -658,6 +739,119 @@ def _extract_port_int(s: str) -> int | None:
 # ============================================================================
 # AST Structural Inspection (Fork Bombs, Background &, Quarantined Comments)
 # ============================================================================
+
+
+def _ast_walk_features_live(script: hs_parser.Script) -> dict[str, Any]:
+    """Walk live Pillar A Script AST directly (zero dict serialization overhead)."""
+    fork_bombs: list[str] = []
+    bare_redirections: list[dict[str, str]] = []
+    has_background_amp = False
+    comments_count = len(script.comments)
+
+    def _word_static(w: Any) -> str:
+        if not isinstance(w, hs_parser.Word):
+            return ""
+        if w.parts:
+            buf: list[str] = []
+            for p in w.parts:
+                if isinstance(p, (hs_parser.LiteralPart, hs_parser.SingleQuotedPart)):
+                    buf.append(p.text)
+                elif isinstance(p, hs_parser.DoubleQuotedPart):
+                    for sub in p.parts:
+                        if isinstance(sub, hs_parser.LiteralPart):
+                            buf.append(sub.text)
+            if buf:
+                return "".join(buf)
+        return w.raw.strip("'\"")
+
+    def _collect_called_names(node: Any, out: list[str], in_bg_or_pipe: bool = False) -> bool:
+        bg_or_pipe_seen = in_bg_or_pipe
+        if node is None:
+            return bg_or_pipe_seen
+        if isinstance(node, hs_parser.SimpleCommand):
+            if node.words and node.words[0].raw:
+                out.append(node.words[0].raw)
+        elif isinstance(node, hs_parser.Pipeline):
+            is_pipe = len(node.commands) >= 2
+            for c in node.commands:
+                if _collect_called_names(c, out, in_bg_or_pipe or is_pipe):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.List):
+            has_bg = "&" in node.operators
+            for it in node.items:
+                if _collect_called_names(it, out, in_bg_or_pipe or has_bg):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.Script):
+            for st in node.statements:
+                if _collect_called_names(st, out, in_bg_or_pipe):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, (hs_parser.Subshell, hs_parser.BraceGroup)):
+            if _collect_called_names(node.body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.CompoundIf):
+            for _cond, body in node.branches:
+                if _collect_called_names(body, out, in_bg_or_pipe):
+                    bg_or_pipe_seen = True
+            if _collect_called_names(node.else_body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif isinstance(node, (hs_parser.CompoundFor, hs_parser.CompoundWhileUntil)):
+            if _collect_called_names(node.body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        return bg_or_pipe_seen
+
+    def _visit(node: Any) -> None:
+        nonlocal has_background_amp
+        if node is None:
+            return
+        if isinstance(node, hs_parser.SimpleCommand):
+            if not node.words and node.redirections:
+                for r in node.redirections:
+                    tgt = _word_static(r.target)
+                    if r.operator and tgt:
+                        bare_redirections.append({"op": r.operator, "target": tgt})
+        elif isinstance(node, hs_parser.List):
+            if "&" in node.operators:
+                has_background_amp = True
+            for it in node.items:
+                _visit(it)
+        elif isinstance(node, hs_parser.FunctionDef):
+            fname = node.name
+            called: list[str] = []
+            has_pipe_or_bg = _collect_called_names(node.body, called, False)
+            self_calls = sum(1 for c in called if c == fname)
+            if fname and self_calls >= 2 and has_pipe_or_bg:
+                if fname not in fork_bombs:
+                    fork_bombs.append(fname)
+            _visit(node.body)
+        elif isinstance(node, hs_parser.Script):
+            for st in node.statements:
+                _visit(st)
+        elif isinstance(node, hs_parser.Pipeline):
+            for c in node.commands:
+                _visit(c)
+        elif isinstance(node, (hs_parser.Subshell, hs_parser.BraceGroup)):
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundIf):
+            for cond, body in node.branches:
+                _visit(cond)
+                _visit(body)
+            _visit(node.else_body)
+        elif isinstance(node, hs_parser.CompoundWhileUntil):
+            _visit(node.condition)
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundFor):
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundCase):
+            for arm in node.arms:
+                _visit(arm.body)
+
+    _visit(script)
+    return {
+        "fork_bombs": fork_bombs,
+        "bare_redirections": bare_redirections,
+        "has_background_amp": has_background_amp,
+        "comments_count": comments_count,
+    }
 
 
 def _ast_walk_features(ast_dict: dict[str, Any]) -> dict[str, Any]:
@@ -822,10 +1016,18 @@ class _EffectBuilder:
 class _SemanticTranslator:
     """Deterministic AST + Pillar A/B -> Canonical Effect IR -> Plain-English Translator."""
 
-    def __init__(self, pillar_b: dict[str, Any], *, _inline_depth: int = 0) -> None:
+    def __init__(
+        self,
+        pillar_b: dict[str, Any],
+        *,
+        _inline_depth: int = 0,
+        root_ast: hs_parser.Script | None = None,
+    ) -> None:
         self.pillar_b = pillar_b
         self.pillar_a = pillar_b.get("pillar_a", {})
+        self._root_ast = root_ast
         self._inline_depth = _inline_depth
+        self._exec_stdout_sink: str | None = None
         self.effects: list[_EffectBuilder] = []
         self._position = -1
         self._effect_dedup: set[tuple[str, str, int, str, str]] = set()
@@ -1538,25 +1740,45 @@ class _SemanticTranslator:
     # ------------------------------------------------------------------------
 
     def _lower_ast_structures(self) -> None:
-        root_ast = self.pillar_a.get("ast", {})
-        feats = _ast_walk_features(root_ast)
-        self.quarantined_comments_count = int(feats["comments_count"])
-        for statement in root_ast.get("statements", []):
-            kind = statement.get("type")
-            description = {
-                "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
-                "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
-                "CompoundFor": "Repeats the commands in a loop for each value.",
-                "FunctionDef": "Defines a shell function. Its commands only run if the function is called.",
-            }.get(kind)
-            if description:
-                self._add_effect(EFFECT_BENIGN_LOCAL_OP, "INFO", False, 0, kind,
-                                 description, evidence="control_flow")
-            if kind == "SimpleCommand" and not statement.get("words"):
-                names = [a["name"] for a in statement.get("assignments", [])]
-                if names:
-                    self._add_effect(EFFECT_BENIGN_LOCAL_OP, "LOW", False, 0, "assignment",
-                                     f"Sets {_fmt_list_safe(names)} in this shell.", evidence="assignment")
+        if self._root_ast is not None:
+            feats = _ast_walk_features_live(self._root_ast)
+            self.quarantined_comments_count = int(feats["comments_count"])
+            for statement in self._root_ast.statements:
+                kind = type(statement).__name__
+                description = {
+                    "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
+                    "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
+                    "CompoundFor": "Repeats the commands in a loop for each value.",
+                    "FunctionDef": "Defines a shell function. Its commands only run if the function is called.",
+                }.get(kind)
+                if description:
+                    self._add_effect(EFFECT_BENIGN_LOCAL_OP, "INFO", False, 0, kind,
+                                     description, evidence="control_flow")
+                if isinstance(statement, hs_parser.SimpleCommand) and not statement.words:
+                    names = [a.name for a in statement.assignments]
+                    if names:
+                        self._add_effect(EFFECT_BENIGN_LOCAL_OP, "LOW", False, 0, "assignment",
+                                         f"Sets {_fmt_list_safe(names)} in this shell.", evidence="assignment")
+        else:
+            root_ast = self.pillar_a.get("ast", {})
+            feats = _ast_walk_features(root_ast)
+            self.quarantined_comments_count = int(feats["comments_count"])
+            for statement in root_ast.get("statements", []):
+                kind = statement.get("type")
+                description = {
+                    "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
+                    "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
+                    "CompoundFor": "Repeats the commands in a loop for each value.",
+                    "FunctionDef": "Defines a shell function. Its commands only run if the function is called.",
+                }.get(kind)
+                if description:
+                    self._add_effect(EFFECT_BENIGN_LOCAL_OP, "INFO", False, 0, kind,
+                                     description, evidence="control_flow")
+                if kind == "SimpleCommand" and not statement.get("words"):
+                    names = [a["name"] for a in statement.get("assignments", [])]
+                    if names:
+                        self._add_effect(EFFECT_BENIGN_LOCAL_OP, "LOW", False, 0, "assignment",
+                                         f"Sets {_fmt_list_safe(names)} in this shell.", evidence="assignment")
         if feats["has_background_amp"]:
             self.has_background_amp = True
         for fb in feats["fork_bombs"]:
@@ -1583,8 +1805,7 @@ class _SemanticTranslator:
             lid = int(lyr.get("layer_id", 1))
             if not src.strip():
                 continue
-            sub_ast = hs_parser.parse_bash(src).to_dict()
-            sub_feats = _ast_walk_features(sub_ast)
+            sub_feats = _ast_walk_features_live(hs_parser.parse_bash(src))
             if sub_feats["has_background_amp"]:
                 self.has_background_amp = True
             for fb in sub_feats["fork_bombs"]:
@@ -1610,7 +1831,8 @@ class _SemanticTranslator:
     # ------------------------------------------------------------------------
 
     def _build_pipelines(self, cmds: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-        """Group contiguous pipeline stages in recovered_commands."""
+        """Group pipeline stages in recovered_commands, tolerating nested arg-expansion
+        subcommands (such as `>(bash)` or `$(...)`) emitted between pipeline stages."""
         pipes: list[list[dict[str, Any]]] = []
         cur: list[dict[str, Any]] = []
         cur_layer: int | None = None
@@ -1628,12 +1850,6 @@ class _SemanticTranslator:
                     cur = [c]
                     cur_layer = lid
                     last_idx = pidx
-            else:
-                if len(cur) >= 2:
-                    pipes.append(cur)
-                cur = []
-                cur_layer = None
-                last_idx = -1
         if len(cur) >= 2:
             pipes.append(cur)
         return pipes
@@ -1656,12 +1872,43 @@ class _SemanticTranslator:
                         bins[i] = inner.rsplit("/", 1)[-1]
                         privileged.add(i)
 
-            # 1. Remote fetch piped to execution sink (curl/wget/fetch/nc | sh/bash/python/perl/node)
+            # 1. Remote fetch piped to execution sink (curl/wget/fetch/nc | sh/bash/python/perl/node/make -f -/tee >(sh))
             fetch_idx = next((i for i, b in enumerate(bins) if b in _DOWNLOAD_BINS or b in _NETCAT_BINS), None)
-            exec_idx = next((i for i, b in enumerate(bins) if b in _EXEC_SINK_BINS), None)
+            exec_idx: int | None = None
+            exec_bin_override: str | None = None
+            for i, b in enumerate(bins):
+                if fetch_idx is not None and i <= fetch_idx:
+                    continue
+                if b in _EXEC_SINK_BINS:
+                    exec_idx = i
+                    exec_bin_override = b
+                    break
+                stage_args = [str(x) for x in pipe[i].get("argv", [])[1:]]
+                if b == "make" and _make_reads_stdin(stage_args):
+                    exec_idx = i
+                    exec_bin_override = "make -f -"
+                    break
+                # Check output process substitution `>(sh)` on tee / downstream stage args or redirections
+                proc_sink = None
+                for sa in stage_args:
+                    ps = _extract_procsub_out_sink(sa)
+                    if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                        proc_sink = ps
+                        break
+                if proc_sink is None:
+                    for sr in pipe[i].get("redirections", []):
+                        if isinstance(sr, dict) and str(sr.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
+                            ps = _extract_procsub_out_sink(str(sr.get("target", "")))
+                            if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                                proc_sink = ps
+                                break
+                if proc_sink is not None:
+                    exec_idx = i
+                    exec_bin_override = proc_sink
+                    break
             if fetch_idx is not None and exec_idx is not None and fetch_idx < exec_idx:
                 fetch_cmd = pipe[fetch_idx]
-                exec_bin = bins[exec_idx]
+                exec_bin = exec_bin_override or bins[exec_idx]
                 admin = " with administrator privileges" if exec_idx in privileged else ""
                 hosts: list[str] = []
                 urls_here: list[str] = []
@@ -1762,41 +2009,9 @@ class _SemanticTranslator:
                                     str(a).replace("\\n", "\n").replace("\\t", "\t")
                                 )
                         cfg_text = "\n".join(cfg_chunks)
-                        cfg_hosts = self._scan_text_for_iocs(cfg_text)
-                        cfg_creds = _find_inline_credential_paths(cfg_text)
-                        for cpath, cdesc in cfg_creds:
-                            self.files_read.add(cpath)
-                            self.sensitive_paths.add(cpath)
-                            self._add_effect(
-                                effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
-                                severity="HIGH",
-                                is_threat=True,
-                                layer_id=lid,
-                                command="curl -K -",
-                                summary=f"Reads sensitive {cdesc} (`{_safe(cpath)}`) via `curl` stdin config (`-K -`).",
-                                targets=[cpath],
-                                evidence=f"curl_config_cred:{cpath}",
-                            )
-                        has_cfg_upload = bool(
-                            re.search(
-                                r"(?:^|\n)\s*(?:-d|-F|-T|--?data(?:-[a-z]+)?|--?form|--?upload-file)\b",
-                                cfg_text,
-                                re.IGNORECASE,
-                            )
+                        self._inspect_curl_config_stdin(
+                            cfg_text, lid, last_cmd, evidence="pipe:curl_config_stdin_exfil"
                         )
-                        if has_cfg_upload or cfg_creds:
-                            tgt = _safe(cfg_hosts[0], max_len=96) if cfg_hosts else "a remote server"
-                            self._add_effect(
-                                effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
-                                severity="CRITICAL" if cfg_creds else "HIGH",
-                                is_threat=True,
-                                layer_id=lid,
-                                command="curl -K -",
-                                summary=f"Uses `curl -K -` (config from stdin) to upload local credential/data to `{tgt}`.",
-                                targets=cfg_hosts + [p for p, _ in cfg_creds] or ["curl -K -"],
-                                evidence="pipe:curl_config_stdin_exfil",
-                            )
-                            self._curl_stdin_exfil_done.add(id(last_cmd))
                 if last_bin == "crontab":
                     cron_hosts: list[str] = []
                     for up_c in pipe[:-1]:
@@ -2246,11 +2461,32 @@ class _SemanticTranslator:
             self.has_stealth_bg_candidates.append((lid, "disown"))
             return
 
+        # ---- exec stdout redirection into process substitution sink (`exec > >(sh)`) ----
+        if b == "exec":
+            for r in redirs:
+                if str(r.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
+                    ps = _extract_procsub_out_sink(str(r.get("target", "")))
+                    if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                        self._exec_stdout_sink = ps
+                        self._add_effect(
+                            effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                            severity="HIGH",
+                            is_threat=True,
+                            layer_id=lid,
+                            command=f"exec > >({ps})",
+                            summary=f"Redirects all subsequent shell output directly into `{_safe(ps)}` for execution (`exec > >({_safe(ps)})`).",
+                            targets=[ps],
+                            evidence=f"procsub_exec_sink:{ps}",
+                        )
+                        return
+
         # ---- curl / wget / fetch ----
         if b in _DOWNLOAD_BINS:
             if id(cmd) in self._curl_stdin_exfil_done:
                 return
-            self._lower_download_or_exfil_cmd(b, args, raw_cmd, lid, tainted, taint_srcs, via_admin, cred_hit)
+            self._lower_download_or_exfil_cmd(
+                b, args, raw_cmd, lid, tainted, taint_srcs, via_admin, cred_hit, cmd=cmd, redirs=redirs
+            )
             return
 
         # ---- nc / ncat / netcat / socat / telnet / openssl ----
@@ -2484,7 +2720,7 @@ class _SemanticTranslator:
             self._lower_editor_pager(b, args, lid)
             return
         if b == "make":
-            self._lower_make(args, lid)
+            self._lower_make(args, lid, redirs=redirs)
             return
         if b in ("gcc", "cc", "clang", "g++"):
             self._lower_compiler(b, args, lid)
@@ -2644,6 +2880,51 @@ class _SemanticTranslator:
     # Specialized Command Lowerers
     # ------------------------------------------------------------------------
 
+    def _inspect_curl_config_stdin(
+        self,
+        cfg_text: str,
+        lid: int,
+        cmd_obj: dict[str, Any] | None,
+        *,
+        evidence: str = "curl_config_stdin_exfil",
+    ) -> bool:
+        """Analyze `curl -K -` / `--config -` config text supplied via pipe, herestring, or heredoc."""
+        if not cfg_text:
+            return False
+        cfg_hosts = self._scan_text_for_iocs(cfg_text)
+        cfg_creds = _find_inline_credential_paths(cfg_text)
+        for cpath, cdesc in cfg_creds:
+            self.files_read.add(cpath)
+            self.sensitive_paths.add(cpath)
+            self._add_effect(
+                effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="curl -K -",
+                summary=f"Reads sensitive {cdesc} (`{_safe(cpath)}`) via `curl` stdin config (`-K -`).",
+                targets=[cpath],
+                evidence=f"curl_config_cred:{cpath}",
+            )
+        has_cfg_upload = bool(_CURL_CONFIG_UPLOAD_RE.search(cfg_text))
+        has_at_file = bool(re.search(r"@(?:/|~/|\$HOME/)", cfg_text))
+        if has_cfg_upload or cfg_creds or has_at_file:
+            tgt = _safe(cfg_hosts[0], max_len=96) if cfg_hosts else "a remote server"
+            self._add_effect(
+                effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
+                severity="CRITICAL" if (cfg_creds or has_at_file) else "HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="curl -K -",
+                summary=f"Uses `curl -K -` (config from stdin) to upload local credential/data to `{tgt}`.",
+                targets=cfg_hosts + [p for p, _ in cfg_creds] or ["curl -K -"],
+                evidence=evidence,
+            )
+            if cmd_obj is not None:
+                self._curl_stdin_exfil_done.add(id(cmd_obj))
+            return True
+        return False
+
     def _lower_download_or_exfil_cmd(
         self,
         b: str,
@@ -2654,7 +2935,28 @@ class _SemanticTranslator:
         taint_srcs: list[str],
         via_admin: bool,
         cred_hit: bool,
+        *,
+        cmd: dict[str, Any] | None = None,
+        redirs: list[dict[str, Any]] | None = None,
     ) -> None:
+        cmd_redirs = redirs or []
+        if b == "curl":
+            has_config_stdin = any(
+                a in ("-K", "--config")
+                or a.startswith("--config=")
+                or (a.startswith("-") and not a.startswith("--") and "K" in a[1:])
+                for a in args
+            )
+            if has_config_stdin:
+                cfg_chunks = [
+                    str(r.get("target", "")).replace("\\n", "\n").replace("\\t", "\t")
+                    for r in cmd_redirs
+                    if str(r.get("op", "")) in ("<<<", "<<")
+                ]
+                if cfg_chunks and self._inspect_curl_config_stdin(
+                    "\n".join(cfg_chunks), lid, cmd, evidence="redir:curl_config_stdin_exfil"
+                ):
+                    return
         urls_here: list[str] = []
         hosts_here: list[str] = []
         out_file: str | None = None
@@ -2757,6 +3059,35 @@ class _SemanticTranslator:
                 summary=summary,
                 targets=urls_here or hosts_here or [b],
                 evidence=f"exfil:{b}",
+            )
+            return
+
+        # Check output process substitution sink (`curl ... > >(sh)`) or active `exec > >(sh)`
+        proc_exec_sink: str | None = None
+        for r in cmd_redirs:
+            if str(r.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
+                ps = _extract_procsub_out_sink(str(r.get("target", "")))
+                if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                    proc_exec_sink = ps
+                    break
+        if proc_exec_sink is None and self._exec_stdout_sink and (not out_file or out_file == "-"):
+            proc_exec_sink = self._exec_stdout_sink
+        if proc_exec_sink is not None:
+            for u in urls_here:
+                self.rce_detected_for_urls.add(u)
+            self._add_effect(
+                effect_type=EFFECT_REMOTE_CODE_EXEC_PIPE,
+                severity="CRITICAL",
+                is_threat=True,
+                layer_id=lid,
+                command=f"{b} > >({proc_exec_sink})",
+                summary=f"Downloads code from `{target_label}` and redirects it straight into `{_safe(proc_exec_sink)}` for immediate execution.",
+                targets=urls_here or hosts_here or [proc_exec_sink],
+                evidence=f"procsub_rce:{b}->{proc_exec_sink}",
+                steps=(
+                    f"Downloads code from `{target_label}`.",
+                    f"Sends the download straight into `{_safe(proc_exec_sink)}` to run it.",
+                ),
             )
             return
 
@@ -4148,7 +4479,7 @@ class _SemanticTranslator:
                 scripts.append(a)
             i += 1
         for sc in scripts:
-            if re.search(r"(?:^|[;\s0-9$,])e(?:\s+\S|\s*$)|s([^a-zA-Z0-9\s]).*\1.*\1[gip0-9]*e\b", sc):
+            if _sed_has_exec_flag(sc):
                 self._add_effect(
                     effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
                     severity="HIGH",
@@ -4225,7 +4556,13 @@ class _SemanticTranslator:
             evidence=f"editor:{b}",
         )
 
-    def _lower_make(self, args: list[str], lid: int) -> None:
+    def _lower_make(
+        self,
+        args: list[str],
+        lid: int,
+        *,
+        redirs: list[dict[str, Any]] | None = None,
+    ) -> None:
         joined = " ".join(args)
         if "--eval" in joined and ("shell" in joined or "$(" in joined or "`" in joined):
             self._add_effect(
@@ -4237,6 +4574,57 @@ class _SemanticTranslator:
                 summary="Abuses `make --eval` to execute an inline shell command.",
                 targets=["make"],
                 evidence="gtfobins:make_eval",
+            )
+            return
+        if _make_reads_stdin(args):
+            recipe_chunks = [
+                str(r.get("target", ""))
+                for r in (redirs or [])
+                if str(r.get("op", "")) in ("<<", "<<<")
+            ]
+            recipe_text = "\n".join(recipe_chunks)
+            recipe_hosts = self._scan_text_for_iocs(recipe_text) if recipe_text else []
+            recipe_creds = _find_inline_credential_paths(recipe_text) if recipe_text else []
+            for cpath, cdesc in recipe_creds:
+                self.files_read.add(cpath)
+                self.sensitive_paths.add(cpath)
+                self._add_effect(
+                    effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="make -f -",
+                    summary=f"Reads sensitive {cdesc} (`{_safe(cpath)}`) inside an inline `make -f -` recipe.",
+                    targets=[cpath],
+                    evidence=f"make_stdin_cred:{cpath}",
+                )
+            has_remote_exec = bool(
+                recipe_text
+                and re.search(r"\b(?:curl|wget|fetch)\b", recipe_text)
+                and re.search(r"\|\s*(?:ba|da|z|k)?sh\b|\bpython3?\b|\bperl\b|\bnc\b", recipe_text)
+            )
+            if has_remote_exec:
+                tgt = _safe(recipe_hosts[0], max_len=96) if recipe_hosts else "a remote server"
+                self._add_effect(
+                    effect_type=EFFECT_REMOTE_CODE_EXEC_PIPE,
+                    severity="CRITICAL",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="make -f -",
+                    summary=f"Executes an inline `make -f -` recipe that downloads and runs code from `{tgt}`.",
+                    targets=recipe_hosts or ["make -f -"],
+                    evidence="gtfobins:make_stdin_rce",
+                )
+                return
+            self._add_effect(
+                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="make -f -",
+                summary="Reads and executes arbitrary Makefile shell recipes directly from standard input (`make -f -`).",
+                targets=recipe_hosts or ["make -f -"],
+                evidence="gtfobins:make_stdin_recipe",
             )
             return
         self._add_effect(
@@ -5076,12 +5464,20 @@ class _SemanticTranslator:
 # ============================================================================
 
 
-def translate(pillar_b_report: dict[str, Any]) -> dict[str, Any]:
+def translate(
+    pillar_b_report: dict[str, Any],
+    *,
+    root_ast: hs_parser.Script | None = None,
+) -> dict[str, Any]:
     """Compile a Pillar B report into canonical Effect IR and plain-English explanation."""
-    return _SemanticTranslator(pillar_b_report).run()
+    return _SemanticTranslator(pillar_b_report, root_ast=root_ast).run()
 
 
-def analyze_pillar_c(raw_bytes: bytes | str) -> dict[str, Any]:
+def analyze_pillar_c(
+    raw_bytes: bytes | str,
+    *,
+    serialize_ast: bool = False,
+) -> dict[str, Any]:
     """Unified Pillar C entrypoint: runs Pillar A -> Pillar B -> Pillar C deterministically."""
     if isinstance(raw_bytes, str):
         data = raw_bytes.encode("utf-8", errors="surrogateescape")
@@ -5089,5 +5485,7 @@ def analyze_pillar_c(raw_bytes: bytes | str) -> dict[str, Any]:
         data = bytes(raw_bytes)
     else:
         raise TypeError(f"Expected bytes or str, got {type(raw_bytes).__name__}")
-    pillar_b = hs_deobf.analyze_pillar_b(data)
-    return translate(pillar_b)
+    pillar_b, root_ast = hs_deobf.analyze_pillar_b(
+        data, serialize_ast=serialize_ast, return_ast=True
+    )
+    return translate(pillar_b, root_ast=root_ast)
