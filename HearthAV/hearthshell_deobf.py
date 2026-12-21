@@ -3923,11 +3923,36 @@ class _SymbolicEvaluator:
             out = self.eval_script(part.body_ast, child_env, layer_id, depth)
             if part.direction == ">":
                 # Output process substitution `>(cmd)` is a write sink feeding cmd's stdin!
+                # Unwrap transparent wrappers (`env`, `command`, `nice`, `nohup`, `timeout`, `stdbuf`, `sudo`, `exec`).
+                _PROCSUB_WRAPPERS = frozenset({
+                    "env", "command", "nice", "nohup", "timeout", "stdbuf", "sudo", "exec", "setsid",
+                })
                 sink_bin = ""
                 for rec in self.recovered_commands[before_cmds:]:
+                    argv_rec = [str(a) for a in rec.get("argv", [])]
                     rb = str(rec.get("resolved_binary", "")).strip()
-                    if rb:
-                        sink_bin = rb
+                    cand = rb
+                    if argv_rec:
+                        idx_w = 0
+                        while idx_w < len(argv_rec):
+                            tok = argv_rec[idx_w].strip()
+                            base_tok = tok.rsplit("/", 1)[-1]
+                            if base_tok in _PROCSUB_WRAPPERS:
+                                idx_w += 1
+                                while idx_w < len(argv_rec):
+                                    opt = argv_rec[idx_w].strip()
+                                    if opt == "--":
+                                        idx_w += 1
+                                        break
+                                    if opt.startswith("-") or (base_tok == "env" and "=" in opt):
+                                        idx_w += 1
+                                        continue
+                                    break
+                                continue
+                            cand = base_tok
+                            break
+                    if cand:
+                        sink_bin = cand
                         break
                 vpath = (
                     f"/dev/fd/procsub_out_{self.eval_steps}:{sink_bin}"
@@ -4566,6 +4591,20 @@ class _SymbolicEvaluator:
             if hd_val is not None:
                 cmd_stdin = hd_val
                 redir_summaries.append({"op": "<<", "target": hd_val.text[:8192]})
+
+        # Propagate concrete `<(...)` process-substitution payloads referenced as config/file args
+        # (e.g. `curl -K <(printf ...)` or `make -f <(printf ...)`) into `redir_summaries` for Pillar C.
+        if head in ("curl", "make", "gmake", "bmake") and len(argv) > 1:
+            for a_tok in argv[1:]:
+                cand_vp = a_tok
+                for pfx in ("--config=", "-K", "--file=", "--makefile=", "-f"):
+                    if cand_vp.startswith(pfx) and cand_vp[len(pfx):].startswith("/dev/fd/procsub_"):
+                        cand_vp = cand_vp[len(pfx):]
+                        break
+                if cand_vp.startswith("/dev/fd/procsub_") and cand_vp in env.written_files:
+                    vp_text = env.written_files[cand_vp].text
+                    if vp_text:
+                        redir_summaries.append({"op": "<<<", "target": vp_text[:8192]})
 
         # 6. Update $_ (last expanded argument of SimpleCommand — RS-04!)
         if argv:

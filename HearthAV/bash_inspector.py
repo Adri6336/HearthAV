@@ -47,7 +47,7 @@ less make man nice read sleep sort source split tail time top touch tree watch y
 """.split())
 SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
-    r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\("
+    r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
     r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s]*[*?\[][^/\s]*/?)+(?:\s|$|[<>;|&])"
     r"|[\w/.~-]+\.sh(?:\s|$)"
     r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
@@ -55,7 +55,7 @@ SHELL_START = re.compile(
 SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|])")
 COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&()]|$)")
 LEADING_REDIR = re.compile(
-    r"^(?:[0-9]{0,2}(?:<<<|<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*)\s+)+"
+    r"^(?:[0-9]{0,2}(?:<<<\s*\S+|(?:<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*))\s+)+"
 )
 _SPOOF_CHARS = frozenset(
     "\x1b\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
@@ -106,6 +106,31 @@ def _extract_first_shell_word(line):
                 out.append(_decode_ansi_c_chunk(line[i + 2:end]))
                 i = end + 1
                 continue
+        if ch == "$" and i + 1 < n and line[i + 1] == '"':
+            end = i + 2
+            while end < n:
+                if line[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if line[end] == '"':
+                    break
+                end += 1
+            if end < n and line[end] == '"':
+                quoted = True
+                seg = re.sub(r'\\(["\\$`])', r"\1", line[i + 2:end])
+                out.append(seg)
+                i = end + 1
+                continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "{":
+            end = line.find("}", i + 2)
+            if end != -1:
+                quoted = True
+                i = end + 1
+                continue
+        if ch == "$" and i + 1 < n and line[i + 1] in "@*":
+            quoted = True
+            i += 2
+            continue
         if ch in ("'", '"'):
             end = i + 1
             while end < n:
@@ -138,10 +163,12 @@ def _line_looks_like_bash(raw_line):
     if SHELL_START.match(line):
         return True
     line = line.removeprefix("$ ").lstrip()
-    # Unwrap leading subshell `(` / brace group `{` and leading redirections `< /dev/null ...`
+    # Unwrap leading subshell `(`, brace group `{`, pipeline negation `!`, and leading redirections
     for _ in range(4):
         prev = line
         if line.startswith(("(", "{")):
+            line = line[1:].lstrip()
+        elif line.startswith("!") and len(line) > 1 and line[1] in " \t":
             line = line[1:].lstrip()
         m_redir = LEADING_REDIR.match(line)
         if m_redir:
@@ -158,8 +185,8 @@ def _line_looks_like_bash(raw_line):
         args = line[match.end():].strip()
     else:
         word, args, _quoted = _extract_first_shell_word(line)
-    # Also handle backslashed/quoted verbs even when COMMAND matched a partial prefix (e.g. `c\url`)
-    if ("\\" in line[:32] or "'" in line[:32] or '"' in line[:32]):
+    # Also handle backslashed/quoted/param-prefixed verbs even when COMMAND matched a partial prefix
+    if ("\\" in line[:32] or "'" in line[:32] or '"' in line[:32] or "$" in line[:32]):
         dq_word, dq_args, was_quoted = _extract_first_shell_word(line)
         if was_quoted and dq_word:
             if SHELL_START.match(dq_word + (" " + dq_args if dq_args else "")):
@@ -190,19 +217,28 @@ def reviewable(text):
 def looks_like_bash(text):
     if not reviewable(text):
         return False
-    # Terminal escape / BiDi / Unicode Tag / nonstandard newline / lone CR / horizontal-pad
-    # pastejacking primitives must always reach the confined worker.
-    if "\r" in text.replace("\r\n", "\n"):
+    # Terminal escape / C0-C1 control / BiDi / Unicode Tag / nonstandard newline / lone CR /
+    # horizontal-pad pastejacking primitives must always reach the confined worker.
+    normalized = text.replace("\r\n", "\n")
+    if "\r" in normalized:
         return True
-    if " " * 64 in text or "\t" * 16 in text:
+    if " " * 64 in normalized or "\t" * 16 in normalized:
         return True
-    if any(c in _SPOOF_CHARS or (0xE0000 <= ord(c) <= 0xE007F) for c in text):
-        return True
-    for raw_line in text.replace("\r\n", "\n").split("\n"):
-        slices = (raw_line[:2048], raw_line[-2048:]) if len(raw_line) > 2048 else (raw_line,)
-        for seg in slices:
-            if _line_looks_like_bash(seg):
+    for c in normalized:
+        o = ord(c)
+        if ((o < 0x20 and c not in "\t\n") or o == 0x7F or (0x80 <= o <= 0x9F)
+                or c in _SPOOF_CHARS or (0xE0000 <= o <= 0xE007F)):
+            return True
+    # Collapse POSIX backslash-newline line continuations before line-by-line inspection.
+    joined = normalized.replace("\\\n", "")
+    for raw_line in joined.split("\n"):
+        if len(raw_line) > 2048:
+            if _line_looks_like_bash(raw_line[:2048]) or _line_looks_like_bash(raw_line[-2048:]):
                 return True
+            if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(raw_line)):
+                return True
+        elif _line_looks_like_bash(raw_line):
+            return True
     return False
 
 
