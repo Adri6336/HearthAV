@@ -8,12 +8,16 @@ static __always_inline int daemon_task(struct task_struct *t) {
     return cfg && matches_daemon(cfg->daemon, cfg->start, t->tgid, t->group_leader->start_boottime);
 }
 
-static __always_inline int monitored(void) {
+static __always_inline const struct settings *monitored_cfg(void) {
     __u32 uid = bpf_get_current_uid_gid();
     // Match wire::enroll. This gates desktop telemetry only, never policy
     // checks or the independent host-wide program load audit.
     if (uid < 1000 || uid >= 60000) return 0;
-    return bpf_map_lookup_elem(&enrolled_uids, &uid) != 0;
+    return bpf_map_lookup_elem(&enrolled_uids, &uid);
+}
+
+static __always_inline int monitored(void) {
+    return monitored_cfg() != 0;
 }
 
 // Low-overhead audit filter for root and system service accounts (UID < 1000).
@@ -144,9 +148,7 @@ static __always_inline int anchored(struct inode *inode, const struct anchor *ro
 // root, switch to the covering dentry in the caller's namespace. Use
 // explicit CO-RE reads for pointers derived from the enclosing mount.
 // This works even if the loader cannot search a private home directory.
-static __noinline __u32 mounted_folder(struct vfsmount *vfs) {
-    const __u32 key = bpf_get_current_uid_gid();
-    const struct settings *cfg = bpf_map_lookup_elem(&enrolled_uids, &key);
+static __noinline __u32 mounted_folder(struct vfsmount *vfs, const struct settings *cfg) {
     if (!vfs || !cfg) return OTHER;
     struct mount *m = (void *)vfs - bpf_core_field_offset(struct mount, mnt);
     struct mount *outer = BPF_CORE_READ(m, mnt_parent);
@@ -176,15 +178,14 @@ static __noinline int site_file(struct dentry *leaf) {
 
 // Ascend to a pinned inode first. An inner name cannot hide Documents,
 // and a similarly named directory in a source tree cannot create an alert.
-static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
-    const __u32 key = bpf_get_current_uid_gid();
-    const struct settings *cfg = bpf_map_lookup_elem(&enrolled_uids, &key);
+static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *mnt,
+                                          const struct settings *cfg) {
     if (!cfg) return OTHER;
     struct dentry *top = leaf, *second = leaf, *third = leaf, *fourth = leaf;
     struct dentry *root = mnt ? mnt->mnt_root : 0;
 #pragma clang loop unroll(disable)
     for (int i = 0; i < 256; i++) {
-        if (top == root) return mounted_folder(mnt);
+        if (top == root) return mounted_folder(mnt, cfg);
         struct dentry *parent = top->d_parent;
         if (parent == top) break;
         struct inode *node = parent->d_inode;
@@ -212,6 +213,10 @@ static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
         top = parent;
     }
     return OTHER;
+}
+
+static __always_inline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
+    return classify_with_cfg(leaf, mnt, monitored_cfg());
 }
 
 static __always_inline int recent(__u64 ts, __u64 then, __u64 seconds) {
@@ -424,16 +429,26 @@ int BPF_PROG(on_exit_group, struct task_struct *task) {
 SEC("fentry/security_file_open")
 int BPF_PROG(on_open, struct file *file) {
     (void)ctx;
-    if (!monitored() || (file->f_inode->i_mode & 0170000) != 0100000) return 0;
+    const struct settings *cfg = monitored_cfg();
+    struct inode *inode = file->f_inode;
+    if (!cfg || (inode->i_mode & 0170000) != 0100000) return 0;
     unsigned int mode = file->f_mode;
-    struct frame e = {};
-    current(&e, OPEN);
     int read = mode & 1;                            // FMODE_READ
     int write = (mode & 2) || (file->f_flags & O_TRUNC); // FMODE_WRITE or truncation
-    metadata(&e, file->f_inode);
-    __u32 location = classify(file->f_path.dentry, file->f_path.mnt);
-    e.category = read_class(location);
-    provenance(&e, file->f_inode, read, write);
+    if (!read && !write) return 0;
+    __u32 location = classify_with_cfg(file->f_path.dentry, file->f_path.mnt, cfg);
+    __u32 cat = read_class(location);
+    // Defer current() and frame assembly until needed; skip ordinary read-only opens
+    // whose inode has no active download-origin hint.
+    if (!write && (cat == OTHER || cat == CACHE_DATA)) {
+        struct origin_key okey = {{inode->i_ino, inode->i_sb->s_dev, inode->i_generation}, cfg->uid, 0};
+        if (!bpf_map_lookup_elem(&origins, &okey)) return 0;
+    }
+    struct frame e = {};
+    current(&e, OPEN);
+    metadata(&e, inode);
+    e.category = cat;
+    provenance(&e, inode, read, write);
     if (e.category == OTHER) return 0;
     if (read) emit(&e);
     if (write) {
@@ -560,13 +575,37 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
         } else if (bpf_probe_read_kernel(a, sizeof(a), &sk->__sk_common.skc_v6_daddr))
             return 0;
     }
-    int category = socket_class(family == 10, a, bpf_ntohs(port), sock->type == 1);
+    __u16 host_port = bpf_ntohs(port);
+    int category = socket_class(family == 10, a, host_port, sock->type == 1);
     if (!category) return 0;
+    // Emit immediately on CONNECT and on first/new-peer SENDMSG; throttle repeated
+    // SENDMSG frames on the same socket and peer to >= 1s intervals so high-rate
+    // UDP/QUIC/WebRTC loops cannot overflow rb_telemetry.
+    if (kind == SENDMSG) {
+        __u64 sk_key = (__u64)(unsigned long)sk;
+        __u64 now = bpf_ktime_get_ns();
+        struct send_rate_val *prev = bpf_map_lookup_elem(&send_rate_cache, &sk_key);
+        if (prev) {
+            __u32 diff = (prev->family ^ family) | (prev->port ^ host_port);
+#pragma unroll
+            for (int i = 0; i < 16; i++) diff |= prev->peer[i] ^ a[i];
+            if (!diff && prev->ts && now >= prev->ts && now - prev->ts < 1000000000ULL)
+                return 0;
+            prev->ts = now;
+            prev->family = family;
+            prev->port = host_port;
+            __builtin_memcpy(prev->peer, a, 16);
+        } else {
+            struct send_rate_val init = {.ts = now, .port = host_port, .family = family};
+            __builtin_memcpy(init.peer, a, 16);
+            bpf_map_update_elem(&send_rate_cache, &sk_key, &init, BPF_ANY);
+        }
+    }
     struct frame e = {};
     current(&e, kind);
     e.category = category;
     e.family = family;
-    e.port = bpf_ntohs(port);
+    e.port = host_port;
     e.protocol = sock->type == 1 ? 6 : 17;
     __builtin_memcpy(e.ip, a, sizeof(a));
     emit(&e);
@@ -598,9 +637,15 @@ int BPF_PROG(on_clone, struct kernel_clone_args *args) {
     return 0;
 }
 
-// Native x86-64 and IA32 compatibility syscall ABI normalization (H9).
-// Maps critical IA32 compat syscalls (__USER32_CS == 0x23) into the canonical
-// telemetry path rather than silently dropping 32-bit compatibility calls.
+static __always_inline int mem_event_kind(int is_mprotect, unsigned long prot, unsigned long flags) {
+    if (!(prot & PROT_EXEC)) return NUM_KINDS;
+    if (prot & PROT_WRITE) return RWX;
+    if (is_mprotect) return MPROTECT;
+    return (flags & MAP_ANONYMOUS) ? ANON_EXEC : NUM_KINDS;
+}
+
+// Native x86-64, x32, IA32 compatibility, and aarch64 syscall ABI normalization (H9).
+// Maps critical syscalls into the canonical telemetry path across architectures.
 SEC("tp_btf/sys_enter")
 int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     (void)ctx;
@@ -618,14 +663,32 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case 128:                            // __NR_ia32_init_module
         case 350:                            // __NR_ia32_finit_module
         case 357: kind = MODULE; break;      // __NR_ia32_bpf
+        case 310:                            // __NR_ia32_unshare (arg1 = ebx)
+            if (!(regs->bx & CLONE_NEWUSER)) return 0;
+            kind = USERNS;
+            break;
+        case 192:                            // __NR_ia32_mmap2 (prot = edx, flags = esi)
+            kind = mem_event_kind(0, regs->dx, regs->si);
+            if (kind == NUM_KINDS) return 0;
+            break;
+        case 125:                            // __NR_ia32_mprotect (prot = edx)
+        case 380:                            // __NR_ia32_pkey_mprotect (prot = edx)
+            kind = mem_event_kind(1, regs->dx, 0);
+            if (kind == NUM_KINDS) return 0;
+            break;
         default: return 0;
         }
     } else if (regs->cs == 0x33) {
-        switch (id) {
+        // Strip __X32_SYSCALL_BIT (0x40000000) so x32 syscalls cannot evade detection.
+        long nr = id & ~0x40000000L;
+        switch (nr) {
         case __NR_memfd_create: kind = MEMFD; break;
-        case __NR_execveat: kind = EXECVEAT; break;
-        case __NR_ptrace: kind = PTRACE; break;
+        case __NR_execveat:
+        case 545: kind = EXECVEAT; break;    // x32 execveat
+        case __NR_ptrace:
+        case 521: kind = PTRACE; break;      // x32 ptrace
         case __NR_process_vm_writev:
+        case 539:                            // x32 process_vm_writev
 #ifdef __NR_userfaultfd
         case __NR_userfaultfd:
 #endif
@@ -645,15 +708,48 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
             kind = USERNS;
             break;
         case __NR_mmap:
+            kind = mem_event_kind(0, regs->dx, regs->r10);
+            if (kind == NUM_KINDS) return 0;
+            break;
         case __NR_mprotect:
         case __NR_pkey_mprotect:
-            kind = memory_kind(id, regs->dx, regs->r10);
+            kind = mem_event_kind(1, regs->dx, 0);
             if (kind == NUM_KINDS) return 0;
             break;
         default: return 0;
         }
     } else {
         return 0;
+    }
+#elif defined(__TARGET_ARCH_arm64)
+    // Linux asm-generic/unistd.h canonical AArch64 syscall numbers.
+    switch (id) {
+    case 279: kind = MEMFD; break;           // __NR_memfd_create
+    case 281: kind = EXECVEAT; break;        // __NR_execveat
+    case 117: kind = PTRACE; break;          // __NR_ptrace
+    case 271:                                // __NR_process_vm_writev
+    case 282: kind = VM_WRITEV; break;       // __NR_userfaultfd
+    case 425: kind = IO_URING; break;        // __NR_io_uring_setup
+    case 105:                                // __NR_init_module
+    case 273: kind = MODULE; break;          // __NR_finit_module
+    case 280:                                // __NR_bpf
+        if (PT_REGS_PARM1(regs) != BPF_PROG_LOAD) return 0;
+        kind = MODULE;
+        break;
+    case 97:                                 // __NR_unshare
+        if (!(PT_REGS_PARM1(regs) & CLONE_NEWUSER)) return 0;
+        kind = USERNS;
+        break;
+    case 222:                                // __NR_mmap
+        kind = mem_event_kind(0, PT_REGS_PARM3(regs), PT_REGS_PARM4(regs));
+        if (kind == NUM_KINDS) return 0;
+        break;
+    case 226:                                // __NR_mprotect
+    case 288:                                // __NR_pkey_mprotect
+        kind = mem_event_kind(1, PT_REGS_PARM3(regs), 0);
+        if (kind == NUM_KINDS) return 0;
+        break;
+    default: return 0;
     }
 #else
     (void)regs;

@@ -92,7 +92,7 @@ _Static_assert(sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 &&
 // The bottom two bits are the rollout, upper bits a revision. Old
 // restrictions can never reactivate on a subsequent change of rollout.
 STATE(hw_config,__u32);
-MAP(hw_counters,ARRAY,__u32,struct hw_counters,1,BPF_F_RDONLY);
+MAP(hw_counters,PERCPU_ARRAY,__u32,struct hw_counters,1,BPF_F_RDONLY);
 MAP(hw_identity,SK_STORAGE,int,struct hw_identity,0,BPF_F_NO_PREALLOC);
 CONFIG(hw_rules,__u64,struct hw_rule,HW_RULES);
 TRACK(hw_flows,struct hw_peer,struct hw_flow,HW_FLOWS);
@@ -109,7 +109,7 @@ static __always_inline struct hw_counters *hw_stats(void) {
     return bpf_map_lookup_elem(&hw_counters,&key);
 }
 #define HW_COUNT(field) do { struct hw_counters *s = hw_stats(); \
-    if (s) __sync_fetch_and_add(&s->field,1); } while (0)
+    if (s) s->field++; } while (0)
 
 static __always_inline const struct hw_rule *hw_policy(const struct hw_identity *owner,
                                                        __u32 revision, __u64 cookie) {

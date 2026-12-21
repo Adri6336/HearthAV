@@ -31,6 +31,10 @@ struct dns_key { __u32 zone, family; __u8 ip[16]; };
 struct sk_policy_cache {
     __u64 epoch, cgroup, bytes_out;
     __u32 zone, reason;
+    __u64 last_send_ts;
+    __u8 last_peer[16];
+    __u16 last_port, last_family;
+    __u32 send_pad;
 };
 struct v4_key { __u32 bits; __u8 ip[4]; };
 struct v6_key { __u32 bits; __u8 ip[16]; };

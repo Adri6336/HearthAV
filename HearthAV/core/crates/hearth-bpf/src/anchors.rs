@@ -180,6 +180,7 @@ impl Anchors {
                 .custom_flags(libc::O_PATH)
                 .open("/proc/self/exe")?,
         )?;
+        let mut stack: Vec<(File, usize)> = Vec::new();
         for path in [
             "/etc/hearthd",
             "/usr/lib/hearthav-core",
@@ -192,34 +193,65 @@ impl Anchors {
                 }
                 other => other?,
             };
-            // Pin direct regular children as well as the parent. This also
+            // Pin regular children as well as the parent (and walk /etc/hearthd
+            // recursively up to 4 levels without following symlinks). This also
             // recognizes alternate hard-link names outside those directories.
             // A searchable-only directory still gets parent protection.
-            let dir = format!("/proc/self/fd/{}", root.dir.as_raw_fd());
-            match std::fs::read_dir(&dir) {
-                Ok(entries) => {
-                    for entry in entries {
-                        let entry = entry?;
-                        if entry.file_type()?.is_file() {
-                            save(
-                                OpenOptions::new()
+            let max_depth = if path == "/etc/hearthd" { 4 } else { 0 };
+            stack.push((root.dir, max_depth));
+            while let Some((dir_fd, depth)) = stack.pop() {
+                let dir = format!("/proc/self/fd/{}", dir_fd.as_raw_fd());
+                match std::fs::read_dir(&dir) {
+                    Ok(entries) => {
+                        for entry in entries {
+                            let entry = entry?;
+                            let ft = entry.file_type()?;
+                            if ft.is_file() {
+                                save(
+                                    OpenOptions::new()
+                                        .read(true)
+                                        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+                                        .open(entry.path())?,
+                                )?;
+                            } else if ft.is_dir() && depth > 0 {
+                                let sub = OpenOptions::new()
                                     .read(true)
-                                    .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
-                                    .open(entry.path())?,
-                            )?;
+                                    .custom_flags(
+                                        libc::O_PATH | libc::O_NOFOLLOW | libc::O_DIRECTORY,
+                                    )
+                                    .open(entry.path())?;
+                                stack.push((sub, depth - 1));
+                            }
                         }
                     }
+                    Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (),
+                    Err(e) => return Err(e),
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (),
-                Err(e) => return Err(e),
+                save(dir_fd)?;
             }
-            save(root.dir)?;
         }
         for path in [
             "/usr/lib/systemd/system/hearthd.service",
             "/usr/lib/systemd/system/hearth-recovery.service",
             "/usr/lib/systemd/system/hearth-online@.service",
             "/usr/lib/systemd/system/hearth-gate.service",
+            "/usr/lib/systemd/system/hearth-feedd.service",
+            "/usr/lib/systemd/system/hearth-feedd.timer",
+            "/usr/lib/systemd/system/hearth-journal@.service",
+            "/usr/lib/systemd/system/hearth-managed.service",
+            "/usr/lib/systemd/system/hearth-managed-early.service",
+            "/usr/lib/systemd/system/hearthav-guard.service",
+            "/usr/lib/systemd/system/hearthav-monitor@.service",
+            "/usr/lib/systemd/system/hearthav-protect@.service",
+            "/usr/lib/systemd/system/hearthav-lsm@.service",
+            "/usr/lib/systemd/system/hearthav-sensor@.service",
+            "/usr/lib/systemd/system/hearthav-shield@.service",
+            "/usr/lib/systemd/system/hearthav-verify@.service",
+            "/usr/lib/systemd/system/hearthav-verify@.timer",
+            "/usr/lib/systemd/system/hearthav-bash-inspector.service",
+            "/usr/lib/systemd/system/hearthav-notify.service",
+            "/usr/lib/systemd/system/hearthav-offline.service",
+            "/usr/share/polkit-1/actions/org.hearthav.control.policy",
             "/usr/lib/sysusers.d/hearthd.conf",
             "/usr/bin/hearth-ctl",
         ] {

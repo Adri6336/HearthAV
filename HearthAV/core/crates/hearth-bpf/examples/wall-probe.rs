@@ -639,12 +639,18 @@ fn xdp_checks(index: Option<i32>) -> Option<libbpf_rs::Link> {
     v6[20] = 43;
     v6[54..58].copy_from_slice(&[59, 0, 0, 1]);
     assert_eq!(run(&v6), DROP);
-    let stats = map("hw_counters")
-        .lookup(&[0; 4], MapFlags::ANY)
+    let per_cpu = map("hw_counters")
+        .lookup_percpu(&[0; 4], MapFlags::ANY)
         .unwrap()
         .unwrap();
-    assert_eq!(&stats[104..112], &3u64.to_ne_bytes());
-    assert_eq!(&stats[64..72], &5u64.to_ne_bytes());
+    let sum_slot = |off: usize| -> u64 {
+        per_cpu
+            .iter()
+            .map(|cpu| u64::from_ne_bytes(cpu[off..off + 8].try_into().unwrap()))
+            .sum()
+    };
+    assert_eq!(sum_slot(104), 3);
+    assert_eq!(sum_slot(64), 5);
     set(WallMode::Shadow);
     println!("HEARTH_WALL_XDP_PASS");
     index.map(|i| prog.attach_xdp(i).unwrap())
