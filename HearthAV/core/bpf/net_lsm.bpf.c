@@ -137,12 +137,16 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     struct sock *sk = s->sk;
     if (!sk) return 0;
     struct dns_key k = {.family=sk->__sk_common.skc_family};
-    if (k.family != 2 && k.family != 10) return 0;
     __u64 id = bpf_get_current_cgroup_id();
     __u32 *z = bpf_map_lookup_elem(&agent_cgroups,&id);
     struct proc_lineage *p = actor();
     k.zone = z ? *z : p ? p->zone : 0;
     int blocked = isolated();
+    if (k.family != 2 && k.family != 10) {
+        if (blocked) return refuse(kind, ISOLATION);
+        if (k.zone && (k.family != 1 || kind == OPEN)) return refuse(kind, ZONE_DENY);
+        return 0;
+    }
     if (kind == OPEN) {
         if (blocked || k.zone) return refuse(OPEN, blocked ? ISOLATION : ZONE_DENY);
         return 0;
@@ -172,14 +176,17 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     // conntrack can distinguish that from a new destination on sendto.
     // TCP Fast Open (MSG_FASTOPEN) initiates an outbound SOCK_STREAM flow via
     // sendmsg(msg_name != NULL) without invoking socket_connect() (H10).
-    // Non-TCP/UDP protocols (ICMP, raw, SCTP) always undergo outbound checks.
-    int outbound = kind == CONNECT ||
+    // Non-TCP/UDP protocols (ICMP, raw, SCTP) and SOCK_RAW sockets always undergo
+    // outbound checks and are never exempted by port == 0.
+    int is_raw = s->type == 3;
+    int outbound = kind == CONNECT || is_raw ||
                    (sk->sk_protocol != 6 && sk->sk_protocol != 17) ||
                    (name && len && s->type == 1) ||
                    (name && len && s->type == 2 && !sk->__sk_common.skc_num);
-    int renewal = !k.zone && sk->sk_protocol == 17 &&
+    int renewal = !k.zone && s->type == 2 && sk->sk_protocol == 17 &&
                   dhcp_pair(k.family,sk->__sk_common.skc_num,host) && sk->sk_uid.val < 1000;
-    int reason = blocked ? ISOLATION : verdict(&k,host,outbound && !renewal ? sk->sk_protocol : 0);
+    __u32 check_proto = outbound && !renewal ? (is_raw ? 255 : sk->sk_protocol) : 0;
+    int reason = blocked ? ISOLATION : verdict(&k,host,check_proto);
     // Both families use the same per-zone port. Never grant an IPv6
     // socket with an IPv4-mapped peer the native IPv6 resolver exception.
     __be32 v6[4];
@@ -219,7 +226,23 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     if (kind == SENDMSG && !reason && !outbound && !renewal && name && len &&
         s->type == 2 && sk->sk_protocol == 17 && epoch)
         remember_udp(&k,host,sk->__sk_common.skc_num,*epoch);
-    network_event(&k,host,s->type,kind,reason);
+    int emit_event = 1;
+    if (kind == SENDMSG && !reason && cache) {
+        __u64 now = bpf_ktime_get_ns();
+        __u32 diff = (cache->last_family ^ k.family) | (cache->last_port ^ host);
+#pragma unroll
+        for (int i = 0; i < 16; i++) diff |= cache->last_peer[i] ^ k.ip[i];
+        if (!diff && cache->last_send_ts && now >= cache->last_send_ts &&
+            now - cache->last_send_ts < 1000000000ULL) {
+            emit_event = 0;
+        } else {
+            cache->last_send_ts = now;
+            cache->last_family = k.family;
+            cache->last_port = host;
+            __builtin_memcpy(cache->last_peer, k.ip, 16);
+        }
+    }
+    if (emit_event) network_event(&k,host,s->type,kind,reason);
     if (!reason || reason == SHADOW) return 0;
     // Keep the errno constant on the denial branch. Clang otherwise emits
     // a negated boolean whose range Linux 6.12 loses at the LSM return.
@@ -235,7 +258,7 @@ int BPF_PROG(check_connect, struct socket *s, void *name, int len, int ret) {
     (void)ctx;
     if (ret) return ret;
     observe(OBSERVED_SOCK);
-    if (unix_zone(s)) return refuse(CONNECT,ZONE_DENY);
+    if (unix_zone(s)) return refuse(CONNECT, isolated() ? ISOLATION : ZONE_DENY);
     return check_socket(s,name,len,CONNECT,0);
 }
 
@@ -245,6 +268,7 @@ int BPF_PROG(check_send, struct socket *s, struct msghdr *msg, int size, int ret
     forget_udp();
     if (ret) return ret;
     if (unix_zone(s)) {
+        if (isolated()) return refuse(SENDMSG, ISOLATION);
         // PID 1's root launcher must return the selected UID over its
         // inherited socketpair before it can drop credentials and exec.
         // Never exempt a job UID, new connection or named destination.

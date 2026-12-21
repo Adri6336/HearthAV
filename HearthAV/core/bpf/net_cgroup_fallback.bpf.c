@@ -11,7 +11,8 @@ static __always_inline int cgroup_policy(struct bpf_sock_addr *a, __u32 family, 
     else __builtin_memcpy(k.ip,a->user_ip6,16);
     normalize(&k);
     __u16 port = bpf_ntohs(a->user_port);
-    __u32 protocol = op == OP_CONNECT ? a->protocol : 0;
+    int unbound_udp = op == OP_SEND && a->protocol == 17 && (!a->sk || !a->sk->src_port);
+    __u32 protocol = (op == OP_CONNECT || unbound_udp) ? a->protocol : 0;
     // Defer only a bound DHCP pair to the system socket owner check in nft.
     if (!k.zone && protocol == 17 && a->sk && dhcp_pair(k.family,a->sk->src_port,port))
         protocol = 0;
