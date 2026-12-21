@@ -35,3 +35,5 @@ quarantine/
 /research_immune/blue/asan_smoke
 /research_immune/red/twin_watchdog
 /research_immune/arena/fuzz_hi_core
+# Local all-in-one installer with embedded Debian Live Rescue (>100 MiB GitHub limit)
+/dist-all-in-one/
