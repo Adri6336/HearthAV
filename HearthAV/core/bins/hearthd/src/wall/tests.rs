@@ -227,17 +227,17 @@ fn windowed_drop_recovery_restores_telemetry_after_clean_window() {
     };
     let t0 = Instant::now();
     let clean = DropCounters::default();
-    assert!(wall.check_counters(Some(clean), t0));
+    assert!(wall.check_counters(Some(clean.clone()), t0));
     assert!(wall.problem().is_none());
 
     let burst = DropCounters {
         ring_drops: 3,
         ..clean
     };
-    assert!(!wall.check_counters(Some(burst), t0 + Duration::from_secs(1)));
+    assert!(!wall.check_counters(Some(burst.clone()), t0 + Duration::from_secs(1)));
     assert_eq!(wall.problem(), Some("telemetry"));
     // Still inside the recovery window with no new drops: remains faulted.
-    assert!(!wall.check_counters(Some(burst), t0 + Duration::from_secs(60)));
+    assert!(!wall.check_counters(Some(burst.clone()), t0 + Duration::from_secs(60)));
     assert_eq!(wall.problem(), Some("telemetry"));
     // After WALL_RECOVERY_WINDOW with zero new drops: recovers cleanly.
     assert!(wall.check_counters(
@@ -245,4 +245,58 @@ fn windowed_drop_recovery_restores_telemetry_after_clean_window() {
         t0 + Duration::from_secs(1) + WALL_RECOVERY_WINDOW
     ));
     assert!(wall.problem().is_none());
+}
+
+#[test]
+fn v2_042_per_uid_ring_drops_isolate_offending_uid_without_host_wide_downgrade() {
+    let mut wall = Wall {
+        requested: WallMode::Autonomous,
+        effective: WallMode::Autonomous,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Autonomous)),
+        ..Default::default()
+    };
+    let t0 = Instant::now();
+    let baseline = DropCounters {
+        uid_ring_drops: BTreeMap::from([(1000, 0), (1001, 0)]),
+        ..Default::default()
+    };
+    assert!(wall.check_counters(Some(baseline), t0));
+    assert!(wall.problem().is_none());
+
+    // UID 1001 floods rb_telemetry and suffers drops; host-wide HearthWall stays
+    // healthy and enforcing for UID 1000 while only UID 1001 is degraded.
+    let uid_flood = DropCounters {
+        ring_drops: 5,
+        uid_ring_drops: BTreeMap::from([(1000, 0), (1001, 5)]),
+        ..Default::default()
+    };
+    let t1 = t0 + Duration::from_secs(1);
+    assert!(wall.check_counters(Some(uid_flood.clone()), t1));
+    assert!(wall.problem().is_none());
+    assert_eq!(
+        wall.selected(Coverage {
+            confirmed: Some(Profile::Balanced),
+            ..Default::default()
+        }),
+        WallMode::Autonomous
+    );
+    assert!(wall.uid_degraded_at(1001, t1));
+    assert!(!wall.uid_degraded_at(1000, t1));
+    assert_eq!(wall.status_for(1000).get("healthy"), Some(&json!(true)));
+    assert_eq!(wall.status_for(1001).get("healthy"), Some(&json!(false)));
+
+    // After WALL_RECOVERY_WINDOW with no further drops, UID 1001 recovers.
+    let t2 = t1 + WALL_RECOVERY_WINDOW;
+    assert!(wall.check_counters(Some(uid_flood.clone()), t2));
+    assert!(!wall.uid_degraded_at(1001, t2));
+    assert_eq!(wall.status_for(1001).get("healthy"), Some(&json!(true)));
+
+    // A genuine host-wide wall_dropped fault still downgrades host-wide.
+    let host_loss = DropCounters {
+        wall_dropped: 1,
+        ..uid_flood
+    };
+    assert!(!wall.check_counters(Some(host_loss), t2 + Duration::from_secs(1)));
+    assert_eq!(wall.problem(), Some("telemetry"));
 }

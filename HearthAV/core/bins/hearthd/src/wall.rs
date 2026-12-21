@@ -54,11 +54,13 @@ struct Account {
 
 const WALL_RECOVERY_WINDOW: Duration = Duration::from_secs(120);
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct DropCounters {
     wall_dropped: u64,
     wall_rejected: u64,
     ring_drops: u64,
+    host_ring_drops: u64,
+    uid_ring_drops: BTreeMap<u32, u64>,
     udp_loss: bool,
 }
 
@@ -66,19 +68,44 @@ impl DropCounters {
     fn capture(plane: &Plane) -> Option<Self> {
         let stats = plane.wall_stats().ok()?;
         let delivery = plane.delivery().ok()?;
+        // Capture per-UID counters after delivery() so every increment already
+        // published to DROP_SEQUENCE is visible in its owning UID/host counter.
+        let (uid_ring_drops, host_ring_drops) = plane.uid_drops().ok()?;
         Some(Self {
             wall_dropped: stats.dropped,
             wall_rejected: stats.rejected,
             ring_drops: delivery.drops,
+            host_ring_drops,
+            uid_ring_drops,
             udp_loss: delivery.udp_loss_recorded(),
         })
     }
 
-    fn regressed_from(self, baseline: Self) -> bool {
+    fn unattributed_ring_drops(&self) -> u64 {
+        let accounted = self
+            .uid_ring_drops
+            .values()
+            .copied()
+            .fold(self.host_ring_drops, u64::saturating_add);
+        self.ring_drops.saturating_sub(accounted)
+    }
+
+    fn host_regressed_from(&self, baseline: &Self) -> bool {
         self.wall_dropped > baseline.wall_dropped
             || self.wall_rejected > baseline.wall_rejected
-            || self.ring_drops > baseline.ring_drops
+            || self.host_ring_drops > baseline.host_ring_drops
+            || self.unattributed_ring_drops() > baseline.unattributed_ring_drops()
             || (self.udp_loss && !baseline.udp_loss)
+    }
+
+    fn regressed_uids_from(&self, baseline: &Self) -> Vec<u32> {
+        self.uid_ring_drops
+            .iter()
+            .filter_map(|(&uid, &count)| {
+                let prev = baseline.uid_ring_drops.get(&uid).copied().unwrap_or(0);
+                (count > prev).then_some(uid)
+            })
+            .collect()
     }
 }
 
@@ -100,6 +127,7 @@ pub(super) struct Wall {
     refreshed: Option<Instant>,
     last_drops: Option<DropCounters>,
     last_drop_at: Option<Instant>,
+    uid_degraded_until: BTreeMap<u32, Instant>,
     since: u64,
     declined: u64,
     released: u64,
@@ -286,13 +314,37 @@ impl Wall {
         }
     }
 
+    fn degrade_uid_at(&mut self, uid: u32, at: Instant) {
+        if self.effective != WallMode::Off {
+            self.uid_degraded_until
+                .insert(uid, at + WALL_RECOVERY_WINDOW);
+        }
+    }
+
+    fn uid_degraded_at(&self, uid: u32, at: Instant) -> bool {
+        self.uid_degraded_until
+            .get(&uid)
+            .is_some_and(|&until| until > at)
+    }
+
+    fn uid_degraded(&self, uid: u32) -> bool {
+        self.uid_degraded_at(uid, Instant::now())
+    }
+
     fn check_counters(&mut self, current: Option<DropCounters>, now_at: Instant) -> bool {
+        self.uid_degraded_until.retain(|_, until| *until > now_at);
         let Some(current) = current else {
             self.lost_at(now_at);
             return false;
         };
-        let baseline = self.last_drops.unwrap_or_default();
-        if current.regressed_from(baseline) {
+        let baseline = self.last_drops.clone().unwrap_or_default();
+        // Per-UID telemetry ring-buffer drops only degrade enforcement for the
+        // offending UID so an unprivileged flooder cannot downgrade HearthWall
+        // host-wide for other enrolled users (V2-042).
+        for uid in current.regressed_uids_from(&baseline) {
+            self.degrade_uid_at(uid, now_at);
+        }
+        if current.host_regressed_from(&baseline) {
             self.last_drops = Some(current);
             self.lost_at(now_at);
             return false;
@@ -323,8 +375,8 @@ impl Wall {
         let Some(current) = DropCounters::capture(plane) else {
             return false;
         };
-        let baseline = self.last_drops.unwrap_or_default();
-        !current.regressed_from(baseline)
+        let baseline = self.last_drops.as_ref().cloned().unwrap_or_default();
+        !current.host_regressed_from(&baseline)
             && self
                 .last_drop_at
                 .is_none_or(|at| at.elapsed() >= WALL_RECOVERY_WINDOW)
@@ -358,7 +410,7 @@ impl Wall {
         let a = self.accounts.get(&uid).unwrap_or(&default);
         json!({
             "mode":name(self.effective), "configured":self.configured(),
-            "active":self.engine.is_some(), "healthy":self.problem().is_none(),
+            "active":self.engine.is_some(), "healthy":self.problem().is_none() && !self.uid_degraded(uid),
             "reviews":a.reviews, "throttled":a.throttled, "blocked":a.blocked, "isolated":a.isolated,
         })
     }
@@ -435,7 +487,7 @@ impl Wall {
             return Hints::default();
         }
         if e.kind == Kind::Loss {
-            self.lost();
+            self.degrade_uid_at(e.uid, Instant::now());
             return Hints::default();
         }
         if e.ts < self.since {
@@ -647,6 +699,7 @@ impl Host {
     fn respond(&mut self, d: &Decision) -> Result<Level> {
         if d.level <= Level::Observe
             || self.wall.problem().is_some()
+            || self.wall.uid_degraded(d.uid)
             || self.degraded
             || self.syncing
             || self.pending.is_some()
@@ -667,6 +720,9 @@ impl Host {
         // were waiting for the service queue. Downgrade until a clean window passes.
         if !self.wall.telemetry_ok(p) {
             self.sync_wall()?;
+            return Ok(Level::Observe);
+        }
+        if self.wall.uid_degraded(d.uid) {
             return Ok(Level::Observe);
         }
         if !self.wall.pins_current(p) {
@@ -690,6 +746,9 @@ impl Host {
                     // Recheck loss and age before escalating to a whole job.
                     if !self.wall.telemetry_ok(p) {
                         self.sync_wall()?;
+                        return Ok(Level::Observe);
+                    }
+                    if self.wall.uid_degraded(d.uid) {
                         return Ok(Level::Observe);
                     }
                     if !recent(d.ts, now()) {

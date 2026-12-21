@@ -587,6 +587,33 @@ impl Plane {
         ))
     }
 
+    /// Cumulative telemetry ring-buffer drop counts per enrolled UID plus host
+    /// audit drops. Read after `delivery()` so every increment reflected in
+    /// `DROP_SEQUENCE` is already visible in its owning counter.
+    pub fn uid_drops(&self) -> Result<(BTreeMap<u32, u64>, u64)> {
+        let mut per_uid = BTreeMap::new();
+        for &uid in self.users.keys() {
+            let mut value = [0; 8];
+            if !self
+                .drops
+                .lookup_into(&uid.to_ne_bytes(), &mut value, MapFlags::ANY)
+                .map_err(Error::other)?
+            {
+                return Err(bad("missing per-UID drop counter"));
+            }
+            per_uid.insert(uid, u64::from_ne_bytes(value));
+        }
+        let mut host = [0; 8];
+        if !self
+            .drops
+            .lookup_into(&HOST_AUDIT_DROPS.to_ne_bytes(), &mut host, MapFlags::ANY)
+            .map_err(Error::other)?
+        {
+            return Err(bad("missing host drop counter"));
+        }
+        Ok((per_uid, u64::from_ne_bytes(host)))
+    }
+
     pub fn missing_homes(&self) -> Vec<u32> {
         self.users
             .iter()

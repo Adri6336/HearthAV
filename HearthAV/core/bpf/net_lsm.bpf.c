@@ -229,16 +229,24 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     int emit_event = 1;
     if (kind == SENDMSG && !reason && cache) {
         __u64 now = bpf_ktime_get_ns();
-        __u32 diff = (cache->last_family ^ k.family) | (cache->last_port ^ host);
+        __u32 tgid = (__u32)(bpf_get_current_pid_tgid() >> 32);
+        __u32 cred_epoch = current_cred_epoch();
+        int cred_advanced = cache->last_cred_epoch != cred_epoch || cache->last_tgid != tgid;
+        __u32 diff = (cache->last_family ^ k.family) | (cache->last_port ^ host) |
+                     (cache->last_tgid ^ tgid) | (cache->last_cred_epoch ^ cred_epoch);
 #pragma unroll
         for (int i = 0; i < 16; i++) diff |= cache->last_peer[i] ^ k.ip[i];
         if (!diff && cache->last_send_ts && now >= cache->last_send_ts &&
             now - cache->last_send_ts < 1000000000ULL) {
             emit_event = 0;
+        } else if (!cred_advanced && !telemetry_allow(RATE_SEND, 64)) {
+            emit_event = 0;
         } else {
             cache->last_send_ts = now;
             cache->last_family = k.family;
             cache->last_port = host;
+            cache->last_tgid = tgid;
+            cache->last_cred_epoch = cred_epoch;
             __builtin_memcpy(cache->last_peer, k.ip, 16);
         }
     }
