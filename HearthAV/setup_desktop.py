@@ -59,6 +59,7 @@ def _harden_umask():
 
 
 _harden_umask()
+PYTHON = sys.executable or "/usr/bin/python3"
 DEBIAN_ARCHES = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}
 APP = Path.home() / ".local/share/hearthav-desktop"
 SHORTCUT = APP.parent / "applications/hearthav-desktop.desktop"
@@ -611,7 +612,7 @@ def apply_protection(guide, options):
         guide.step("Saving your protection choices…")
         approved = str(profile.root) if profile.pause or profile.quarantine else None
         try:
-            subprocess.run(["/usr/bin/python3", "-IBS", "-c", APPLY, str(APP)],
+            subprocess.run([PYTHON, "-IBS", "-c", APPLY, str(APP)],
                            input=json.dumps(dict(expected=profile.expected, changes=profile.changes(),
                                                  root=approved)), text=True, cwd="/", timeout=90,
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -635,7 +636,7 @@ def apply_protection(guide, options):
         options.warnings.append("Couldn’t update the Bash inspector extension. Check GNOME Extensions and Protection.")
     if enabled and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
-            subprocess.Popen(["/usr/bin/python3", "-IB", APP/"bash_inspector.py", "--after-update"],
+            subprocess.Popen([PYTHON, "-IB", APP/"bash_inspector.py", "--after-update"],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              cwd="/", start_new_session=True)
         except OSError:
@@ -725,7 +726,7 @@ def admin_core(guide, enable, wall="off", gate="off"):
     guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…")
     auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
     script = (ROOT/"setup_core.py").read_text()
-    args = auth + ["/usr/bin/python3", "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
+    args = auth + [PYTHON, "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
         result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
     if result.returncode == core.SPACE_EXIT:
@@ -984,7 +985,7 @@ def install(guide, kind, commands, before, after):
         else:
             prepare_native(guide, commands)
             build = [app/"build.sh"]
-            test = ["/usr/bin/python3", "-IB", "-c", CHECK, app]
+            test = [PYTHON, "-IB", "-c", CHECK, app]
         guide.step("Rebuilding the scanner and Bash analysis tools for this computer…")
         run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.")
         guide.step("Checking that the scanner can recognize a harmless test file…")
@@ -1066,6 +1067,11 @@ def remove(guide, before):
             if identity(APP.lstat())[:2] == files[APP][:2] and not any(APP.iterdir()):
                 write_new_entry(marker, STAMP.encode())
         raise
+    try:
+        import bash_gnome
+        bash_gnome.remove(preview=True)
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass
     try:
         import deception
         deception.cleanup(Path.home() / ".local/state/hearthav-desktop")
@@ -1287,7 +1293,8 @@ def main(guide, args):
     success, attention = completion(options)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
                      fresh_install=not installed and not attention) and guide.ui:
-        launch = (["/usr/bin/python3", "-IB", APP/"steam.py"] if steam_os else [APP/"hearthav", "gui"])
+        launch = ([PYTHON, "-IB", APP/"steam.py"] if steam_os else
+                  [PYTHON, "-IB", APP/"hearthav", "gui"] if PYTHON != "/usr/bin/python3" else [APP/"hearthav", "gui"])
         try:
             subprocess.Popen(launch, cwd="/", start_new_session=True, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
