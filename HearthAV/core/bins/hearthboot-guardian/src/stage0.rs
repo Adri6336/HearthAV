@@ -5,7 +5,8 @@
 
 use hearth_crossview::{PrioritizedFindingQueue, SeverityTier};
 use hearth_tpm_attest::{
-    evaluate_h1_json, probe_hardware_tpm, Phase0Status, ScenarioEvaluationReport,
+    evaluate_h1_json, probe_hardware_tpm, HardwareTpmAttestation, Phase0Status,
+    ScenarioEvaluationReport,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -50,6 +51,87 @@ pub fn execute_stage0(
     execute_stage0_with_device(tpm_ctx_path, None, false, queue)
 }
 
+/// Summarize a raw `/dev/tpmrm0` hardware probe honestly without claiming cryptographic
+/// attestation or allowing LUKS unlock unless an enrolled cryptographic baseline/quote
+/// and unsealed `ProofSeed` have been verified.
+pub fn summarize_hardware_probe(
+    att: HardwareTpmAttestation,
+    queue: &mut PrioritizedFindingQueue,
+) -> Stage0Summary {
+    let mut indicators = Vec::new();
+    let mut ev = Map::new();
+    ev.insert("device".to_string(), Value::String(att.device_path.clone()));
+    ev.insert(
+        "phase0_latched".to_string(),
+        Value::Bool(att.phase0_latched),
+    );
+    ev.insert(
+        "pcr_count".to_string(),
+        Value::Number(serde_json::Number::from(att.pcr_sha256_hex.len())),
+    );
+    ev.insert(
+        "hw_nonce_hex".to_string(),
+        Value::String(att.hw_nonce_hex.clone()),
+    );
+    ev.insert(
+        "baseline_verified".to_string(),
+        Value::Bool(att.baseline_verified),
+    );
+    if let Some(ref e) = att.nv_min_ver_error {
+        ev.insert("nv_min_ver_error".to_string(), Value::String(e.clone()));
+    }
+    if let Some(ref e) = att.nv_scan_epoch_error {
+        ev.insert("nv_scan_epoch_error".to_string(), Value::String(e.clone()));
+    }
+
+    if !att.baseline_verified {
+        queue.add_gap(
+            "TPM_BASELINE_NOT_ENROLLED",
+            "tpm://hardware",
+            format!(
+                "Hardware TPM 2.0 device '{}' probed without an enrolled cryptographic PCR baseline, quote, or sealed ProofSeed; attestation unverified",
+                att.device_path
+            ),
+            ev.clone(),
+            Some("stage0:tpm_baseline_not_enrolled"),
+        );
+        indicators.push("TPM_BASELINE_NOT_ENROLLED".to_string());
+    }
+
+    if att.nv_min_ver_error.is_some() || att.nv_scan_epoch_error.is_some() {
+        queue.add_gap(
+            "TPM_HW_NV_READ_ERROR",
+            "tpm://hardware",
+            format!(
+                "Hardware TPM 2.0 NV counter read failed on '{}': min_ver={:?}, scan_epoch={:?}",
+                att.device_path, att.nv_min_ver_error, att.nv_scan_epoch_error
+            ),
+            ev,
+            Some("stage0:tpm_hw_nv_read_error"),
+        );
+        indicators.push("TPM_HW_NV_READ_ERROR".to_string());
+    }
+
+    Stage0Summary {
+        status: "HW_PROBED_UNVERIFIED".to_string(),
+        scenario_id: None,
+        verdict: None,
+        profile: Some(format!("hardware:{}", att.device_path)),
+        uki_svn: None,
+        nv_min_ver: att.nv_min_ver,
+        scan_epoch: att.nv_scan_epoch,
+        epoch_hotp: None,
+        rtc_totp: None,
+        pcr11_post_latch_hex: Some(att.pcr11_after_latch_hex),
+        phase0_latched: att.phase0_latched,
+        proof_seed_zeroized: false,
+        bus_plaintext_leaks: 0,
+        luks_prompt_allowed: false,
+        disk_bytes_read_before_latch: 0,
+        indicators,
+    }
+}
+
 /// Execute Stage 0 TPM 2.0 attestation using either an offline JSON scenario (`--tpm-ctx`)
 /// or a live Linux kernel TPM 2.0 Resource Manager device (`--tpm-device /dev/tpmrm0`),
 /// strictly prior to opening or reading any byte of the target disk image.
@@ -62,28 +144,7 @@ pub fn execute_stage0_with_device(
     if tpm_ctx_path.is_none() {
         if let Some(dev_path) = tpm_device_path {
             return match probe_hardware_tpm(dev_path, tpm_latch_pcr11) {
-                Ok(att) => Stage0Summary {
-                    status: if att.phase0_latched {
-                        "HW_ATTESTED_AND_LATCHED".to_string()
-                    } else {
-                        "HW_ATTESTED_READ_ONLY".to_string()
-                    },
-                    scenario_id: None,
-                    verdict: Some("CLEAN".to_string()),
-                    profile: Some(format!("hardware:{}", att.device_path)),
-                    uki_svn: None,
-                    nv_min_ver: att.nv_min_ver,
-                    scan_epoch: att.nv_scan_epoch,
-                    epoch_hotp: None,
-                    rtc_totp: None,
-                    pcr11_post_latch_hex: Some(att.pcr11_after_latch_hex),
-                    phase0_latched: att.phase0_latched,
-                    proof_seed_zeroized: true,
-                    bus_plaintext_leaks: 0,
-                    luks_prompt_allowed: att.phase0_latched,
-                    disk_bytes_read_before_latch: 0,
-                    indicators: Vec::new(),
-                },
+                Ok(att) => summarize_hardware_probe(att, queue),
                 Err(err) => {
                     let mut ev = Map::new();
                     ev.insert("device".to_string(), Value::String(dev_path.to_string_lossy().into_owned()));
@@ -306,5 +367,72 @@ fn ingest_h1_report(
         luks_prompt_allowed,
         disk_bytes_read_before_latch: 0,
         indicators: report.indicators,
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn test_v2_050_raw_hw_probe_never_claims_clean_or_allows_luks_unlock() {
+        let mut pcrs = BTreeMap::new();
+        for idx in [0u8, 2, 7, 8, 9, 11, 14] {
+            pcrs.insert(idx, "aa".repeat(32));
+        }
+        let att = HardwareTpmAttestation {
+            device_path: "/dev/tpmrm0".to_string(),
+            pcr_sha256_hex: pcrs,
+            pcr11_before_latch_hex: "00".repeat(32),
+            pcr11_after_latch_hex: "bb".repeat(32),
+            phase0_latched: true,
+            nv_min_ver: None,
+            nv_scan_epoch: None,
+            nv_min_ver_error: Some("NV_MIN_VER read failed: TPM_RC 0x0000018b".to_string()),
+            nv_scan_epoch_error: Some("NV_SCAN_EPOCH read failed: TPM_RC 0x0000018b".to_string()),
+            hw_nonce_hex: "a5".repeat(16),
+            baseline_verified: false,
+        };
+        let mut queue = PrioritizedFindingQueue::default();
+        let summary = summarize_hardware_probe(att, &mut queue);
+
+        assert_eq!(summary.status, "HW_PROBED_UNVERIFIED");
+        assert!(summary.verdict.is_none());
+        assert!(!summary.proof_seed_zeroized);
+        assert!(!summary.luks_prompt_allowed);
+        assert!(summary.phase0_latched);
+        assert!(summary
+            .indicators
+            .contains(&"TPM_BASELINE_NOT_ENROLLED".to_string()));
+        assert!(summary
+            .indicators
+            .contains(&"TPM_HW_NV_READ_ERROR".to_string()));
+        let gaps = queue.all_gaps();
+        assert!(gaps.iter().any(|g| g.code == "TPM_BASELINE_NOT_ENROLLED"));
+        assert!(gaps.iter().any(|g| g.code == "TPM_HW_NV_READ_ERROR"));
+    }
+
+    #[test]
+    fn test_v2_050_execute_stage0_rejects_regular_file_tpm_device() {
+        let tmp = std::env::temp_dir().join(format!(
+            "hearth_stage0_fake_tpm_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&tmp);
+        std::fs::write(&tmp, b"not a tpm char dev").unwrap();
+        let mut queue = PrioritizedFindingQueue::default();
+        let summary = execute_stage0_with_device(None, Some(&tmp), true, &mut queue);
+        let _ = std::fs::remove_file(&tmp);
+
+        assert_eq!(summary.status, "ERROR_HARDWARE_TPM");
+        assert_eq!(summary.verdict.as_deref(), Some("HIGH_RISK"));
+        assert!(!summary.luks_prompt_allowed);
+        assert!(!summary.proof_seed_zeroized);
+        assert!(queue
+            .all_findings(false)
+            .iter()
+            .any(|f| f.code == "TPM_HW_ACCESS_ERROR"));
     }
 }
