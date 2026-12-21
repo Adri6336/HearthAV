@@ -2,6 +2,7 @@
 """Unprivileged session monitor. Live file events take priority over scheduled scans."""
 from collections import Counter, OrderedDict, deque
 from contextlib import contextmanager, ExitStack, suppress
+import errno
 import fcntl
 import hashlib
 import os
@@ -40,6 +41,14 @@ from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, rules,
 DEFINITION_POLL_SECONDS = 15
 LIVE_WAIT_SECONDS = .25
 LIVE_HEADROOM = 1024**3
+
+
+def _home_is_readonly(home_root: Path) -> bool:
+    """Detect ProtectHome=read-only or read-only filesystem mounts on home_root."""
+    try:
+        return bool(os.statvfs(home_root).f_flag & getattr(os, "ST_RDONLY", 1))
+    except OSError as exc:
+        return exc.errno == errno.EROFS
 
 
 def literal_downloads():
@@ -864,6 +873,8 @@ class Monitor:
         self.deception = None
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
         self.immune = None
+        self.immune_readonly_home = False
+        self._immune_readonly_reported = False
         self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
@@ -982,17 +993,36 @@ class Monitor:
 
     def _sync_immune(self):
         enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
+        log = getattr(self, "log", None)
         if not enabled:
             if self.immune is not None:
                 with suppress(Exception):
                     self.immune.close()
                 self.immune = None
+            self.immune_readonly_home = False
+            self._immune_readonly_reported = False
             return
+        home_root = HOME
+        readonly_home = _home_is_readonly(home_root)
+        self.immune_readonly_home = readonly_home
+        immune_mode = "freeze_only" if readonly_home else "graduated"
+        if readonly_home:
+            if not getattr(self, "_immune_readonly_reported", False):
+                self._immune_readonly_reported = True
+                if log is not None:
+                    log.emit(
+                        "error",
+                        "HearthImmune",
+                        "Home directory is read-only under service confinement; active immune healing is limited to process containment.",
+                        rule_id="immune.readonly_home",
+                    )
+        else:
+            self._immune_readonly_reported = False
         if self.immune is not None:
             self.immune.preferences = {
                 "watch_processes": True,
                 "immune_heal": True,
-                "immune_mode": "graduated",
+                "immune_mode": immune_mode,
             }
             return
         try:
@@ -1000,7 +1030,6 @@ class Monitor:
             if not hearth_immune.available():
                 return
             state_dir = events.STATE / "immune"
-            home_root = Path.home()
             protected = [p for p in self.bulk if p.exists()] or [home_root / "Documents"]
             eng = hearth_immune.ImmuneEngine(
                 state_dir=state_dir,
@@ -1010,14 +1039,45 @@ class Monitor:
                 preferences={
                     "watch_processes": True,
                     "immune_heal": True,
-                    "immune_mode": "graduated",
+                    "immune_mode": immune_mode,
                 },
             )
-            if (state_dir / "baseline" / "baseline_manifest.json").is_file():
-                eng.persist.load_baseline()
+            manifest_path = state_dir / "baseline" / "baseline_manifest.json"
+            if manifest_path.is_file():
+                loaded = eng.persist.load_baseline()
+                if not loaded and log is not None:
+                    log.emit(
+                        "error",
+                        "HearthImmune",
+                        "HearthImmune baseline could not be verified; persistence healing will fail closed.",
+                        rule_id="immune.baseline_error",
+                    )
+            else:
+                if getattr(eng.persist, "_sign_key", None) is None:
+                    key = hearth_immune._load_or_create_immune_key(state_dir, create=True)
+                    eng.persist.capture_baseline(label="clean", sign_key=key)
+                else:
+                    eng.persist.capture_baseline(label="clean")
             self.immune = eng
-        except (ImportError, OSError, ValueError, RuntimeError):
+        except OSError as exc:
             self.immune = None
+            if exc.errno == errno.EROFS:
+                self.immune_readonly_home = True
+                if not getattr(self, "_immune_readonly_reported", False):
+                    self._immune_readonly_reported = True
+                    if log is not None:
+                        log.emit(
+                            "error",
+                            "HearthImmune",
+                            "Home directory is read-only under service confinement; active immune healing cannot initialize state.",
+                            rule_id="immune.readonly_home",
+                        )
+            elif log is not None:
+                log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
+        except (ImportError, ValueError, RuntimeError):
+            self.immune = None
+            if log is not None:
+                log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
 
     def _dispatch_immune_major(self):
         if self.immune is None or self.deception is None:
@@ -1028,11 +1088,12 @@ class Monitor:
         if self_identity.is_hearthav_process(pid):
             return
         try:
+            import hearth_immune
             import hi_bindings
 
             # Refresh verified sibling HearthAV PIDs so E_sys never freezes sibling components.
             reflex = getattr(self.immune, "reflex", None)
-            esys = getattr(reflex, "esys", None)
+            esys = getattr(self.immune, "esys_guard", None) or getattr(reflex, "esys_guard", None)
             if esys is not None and hasattr(esys, "extra_protected_pids"):
                 esys.extra_protected_pids = frozenset(self_identity.hearthav_sibling_pids())
 
@@ -1046,11 +1107,12 @@ class Monitor:
                 canary_tripped=True,
             )
             receipt = self.immune.handle_signal(sig)
-            if getattr(receipt, "state", None) == hi_bindings.ImmuneState.ESCALATED_M5:
+            if getattr(receipt, "status", None) == hearth_immune.HealStatus.ESCALATED_M5:
                 self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).",
                               rule_id="immune.escalated_m5")
-        except (ImportError, OSError, ValueError, RuntimeError, AttributeError, TypeError):
-            pass
+        except (ImportError, OSError, ValueError, RuntimeError):
+            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
+                          rule_id="immune.error")
 
     def new_path(self, path):
         # A previous review may have an exact approval. In that case obtain
@@ -1277,22 +1339,6 @@ class Monitor:
                 continue
             if mask & (bh.CLOSE_WRITE | bh.DELETE | bh.MOVED_FROM | bh.MOVED_TO):
                 self.burst.record(path, now, mask)
-            if (self.immune is not None and not content
-                    and mask & (bh.CREATE | bh.CLOSE_WRITE | bh.MOVED_TO)
-                    and any(path.is_relative_to(root) for root in self.bulk)):
-                with suppress(OSError, ValueError, RuntimeError, TypeError):
-                    st = path.lstat()
-                    if stat.S_ISREG(st.st_mode) and st.st_size > 0:
-                        writer_pid = getattr(self.deception, "last_attributed_pid", None)
-                        if not isinstance(writer_pid, int) or writer_pid <= 1:
-                            writer_pid = os.getpid()
-                        with self_identity.suppress_self_read(st):
-                            self.immune.shadow.record_pre_write(
-                                path,
-                                writer_pid,
-                                lineage_id="live-monitor",
-                                is_new_file=bool(mask & bh.CREATE),
-                            )
             if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
                 try:
                     st = path.lstat()
@@ -1368,6 +1414,7 @@ class Monitor:
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     deception=self.trap_status(),
+                    immune=dict(active=self.immune is not None, readonly_home=self.immune_readonly_home),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
 
