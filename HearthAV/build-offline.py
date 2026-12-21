@@ -87,7 +87,7 @@ def build(dest, headers=None, core=None, iso=None):
         raise ValueError("Choose a new output file.")
     arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip()
     if arch != "amd64":
-        raise ValueError("This preview currently supports Debian-family x86-64 systems.")
+        raise ValueError("The offline companion currently supports Debian-family x86-64 systems.")
     with tempfile.TemporaryDirectory() as work:
         stage = Path(work)/"package"
         lib = stage/"usr/lib/hearthav-offline"

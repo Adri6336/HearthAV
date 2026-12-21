@@ -1,7 +1,7 @@
-HearthAV core development build
+HearthAV legacy core package
 
-For disposable test systems only. No service starts on installation. Read
-HearthAV/docs/archive/legacy-core/CORE.md in the matching source tree before enabling anything.
+No service starts on installation. Read HearthAV/docs/archive/legacy-core/CORE.md
+in the matching source tree before enabling anything.
 The desktop monitor and the ClamAV scanner are distributed separately.
 
 hearthav-sensor@UID.service observes a numeric UID (1000 through 59999).

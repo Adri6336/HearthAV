@@ -1,6 +1,6 @@
-HearthAV's novel defense core is undergoing pre-release testing.
+HearthAV's unified defense core.
 Nothing is enabled during installation.
-Use only in a disposable guest. See UNIFIED.md in the source tree.
+Review UNIFIED.md in the source tree before enabling services.
 Keep legacy sensor and protect instances stopped before enabling hearthd.
 A static service account and an explicit numeric enrollment are required.
 

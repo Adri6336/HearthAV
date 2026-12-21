@@ -196,6 +196,6 @@ class SetupLocales(unittest.TestCase):
             with self.subTest(utf8=mode), tempfile.TemporaryDirectory() as root:
                 result = self.child(Path(root), mode, "output_case()")
                 label = "Édition locale".encode() if mode else b"\\xc9dition locale"
-                self.assertIn(b"preview for " + label, result.stdout)
+                self.assertIn(b" for " + label, result.stdout)
                 self.assertIn(b"Preview only. No changes made.", result.stdout)
                 self.assertFalse(result.stderr)

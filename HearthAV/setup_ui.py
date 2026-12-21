@@ -48,7 +48,7 @@ class Wizard:
             self.window.set_icon_from_file(str(alloy.ICON))
         except GLib.Error:
             pass
-        version = style(Gtk.Label(label=f"{guard.RELEASE} PREVIEW"), "edition")
+        version = style(Gtk.Label(label=f"{guard.RELEASE}"), "edition")
         root.add(alloy.header("Setup", version))
         root.add(alloy.rail())
         stage = Gtk.Box(spacing=12)
@@ -315,7 +315,7 @@ class Wizard:
             note = ("Podman downloads the scanner. It can read and change home files for quarantine." if steam else
                     "Updates ClamAV, FreshClam and existing HearthAV GNOME extensions. "
                     "Linux may ask for your password.")
-            self.body.add(label(note + " Use this preview only on a test computer you can reset.", "hint"))
+            self.body.add(label(note, "hint"))
 
             def choose():
                 options.unified = bool(full and full.get_active())

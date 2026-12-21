@@ -105,7 +105,7 @@ Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>
 Depends: python3 (>= 3.10), {"openssl (>= 3.0), " if unified else ""}systemd (>= 249), {deps.split("=", 1)[1]}
 Description: Novel defense core for HearthAV
- This pre-release build is for testing in disposable guests.
+ Unified defense core for HearthAV.
  Optional network and file controls, advisory detection and job isolation.
  Services require separate administrator configuration.
 """)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-only
-# Build the complete x86-64 preview in a new directory. Signing is a separate step.
+# Build the complete x86-64 release in a new directory. Signing is a separate step.
 set -euo pipefail
 if [[ $EUID == 0 || $(uname -m) != x86_64 || $# -lt 1 || $# -gt 2 ]]; then
     echo 'Run as an ordinary x86-64 user: bash build-release.sh NEW_DIRECTORY [UNIFIED_CORE_STAGE]' >&2

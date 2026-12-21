@@ -1006,7 +1006,7 @@ def install(guide, kind, commands, before, after):
 def remove(guide, before):
     files = installed_files()
     if not files:
-        raise ValueError("There’s no HearthAV desktop preview to remove for this account.")
+        raise ValueError("There’s no HearthAV desktop installation to remove for this account.")
     edition = icon_is_steam() if before.desktop else None
 
     def recheck():
@@ -1272,8 +1272,8 @@ def main(guide, args):
             details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
-    text = (f"HearthAV {guard.RELEASE} preview for {name}\n\nUse this preview only on a test computer you can reset. "
-            "It adds HearthAV to your applications menu for this account.\n\n" + details)
+    text = (f"HearthAV {guard.RELEASE} for {name}\n\n"
+            "Setup adds HearthAV to your applications menu for this account.\n\n" + details)
     if advice:
         text += "\n\n" + advice
     if args.check:
@@ -1327,7 +1327,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="preview the plan without making changes")
-    mode.add_argument("--remove", action="store_true", help="remove this account’s desktop preview")
+    mode.add_argument("--remove", action="store_true", help="remove this account’s desktop installation")
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
     edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
