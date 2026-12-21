@@ -6,6 +6,8 @@
 #define ARCH AUDIT_ARCH_AARCH64
 #elif defined(__riscv) && __riscv_xlen == 64
 #define ARCH AUDIT_ARCH_RISCV64
+#elif defined(__powerpc64__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+#define ARCH AUDIT_ARCH_PPC64LE
 #else
 #error Unsupported sandbox seccomp architecture
 #endif

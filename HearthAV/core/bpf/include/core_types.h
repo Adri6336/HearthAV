@@ -39,7 +39,12 @@ struct task_struct {
     struct task_struct *real_parent, *group_leader;
     struct signal_struct *signal;
 };
-struct pt_regs { unsigned long di, si, ax, dx, r10, cs; };
+#if defined(__TARGET_ARCH_arm64)
+struct user_pt_regs { __u64 regs[31]; __u64 sp; __u64 pc; __u64 pstate; };
+struct pt_regs { struct user_pt_regs user_regs; };
+#else
+struct pt_regs { unsigned long di, si, ax, dx, r10, cs, bx, cx, bp; };
+#endif
 struct kernel_clone_args { __u64 flags; };
 struct sock_common {
     unsigned short skc_family;

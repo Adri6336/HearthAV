@@ -137,8 +137,8 @@ static __always_inline int same_attempt(struct udp_attempt *attempt) {
 // No pointers cross this boundary and neither program can authorize.
 SEC("kprobe/nft_do_chain")
 int udp_packet(struct pt_regs *ctx) {
-    struct nft_pktinfo *pkt = (void *)ctx->di;
-    void *priv = (void *)ctx->si;
+    struct nft_pktinfo *pkt = (void *)(unsigned long)PT_REGS_PARM1(ctx);
+    void *priv = (void *)(unsigned long)PT_REGS_PARM2(ctx);
 
     __u64 id = bpf_get_current_pid_tgid();
     struct udp_attempt *pending = bpf_map_lookup_elem(&udp_attempts,&id);
@@ -178,7 +178,7 @@ int udp_packet(struct pt_regs *ctx) {
 
 SEC("kretprobe/nft_do_chain")
 int udp_verdict(struct pt_regs *ctx) {
-    unsigned int result = ctx->ax;
+    unsigned int result = (unsigned int)PT_REGS_RC(ctx);
 
     __u64 id = bpf_get_current_pid_tgid();
     struct udp_attempt *pending = bpf_map_lookup_elem(&udp_attempts,&id);

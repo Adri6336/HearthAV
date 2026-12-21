@@ -635,3 +635,17 @@ fn tcp_flood_cannot_starve_udp_resolution() -> std::result::Result<(), Box<dyn s
     assert!(granted >= 4);
     Ok(())
 }
+
+#[test]
+fn resolv_conf_parser_skips_self_and_selects_non_resolved_upstream() -> std::result::Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(
+        parse_resolv_conf("# comment\nnameserver 127.0.0.54\nnameserver 0.0.0.0\nnameserver 10.0.0.53\n"),
+        Some("10.0.0.53:53".parse()?)
+    );
+    assert_eq!(
+        parse_resolv_conf("; semicolon\nnameserver 2001:db8::53\n"),
+        Some("[2001:db8::53]:53".parse()?)
+    );
+    assert_eq!(parse_resolv_conf("nameserver 127.0.0.54\n"), None);
+    Ok(())
+}

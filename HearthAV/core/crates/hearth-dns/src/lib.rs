@@ -377,12 +377,60 @@ fn approved<'a>(packet: &[u8], allow: &'a BTreeSet<Vec<u8>>) -> Result<&'a [u8]>
     allow.get(&suffix).map(Vec::as_slice).ok_or_else(bad)
 }
 
+fn parse_resolv_conf(contents: &str) -> Option<SocketAddr> {
+    let stub_self = IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 54));
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        if parts.next() != Some("nameserver") {
+            continue;
+        }
+        let Some(raw) = parts.next() else {
+            continue;
+        };
+        let Ok(ip) = raw.parse::<IpAddr>() else {
+            continue;
+        };
+        if ip.is_unspecified() || ip.is_multicast() || ip == stub_self {
+            continue;
+        }
+        return Some(SocketAddr::new(ip, 53));
+    }
+    None
+}
+
+fn upstream_nameserver() -> SocketAddr {
+    let fallback = SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 53)), 53);
+    let Ok(file) = std::fs::File::open("/etc/resolv.conf") else {
+        return fallback;
+    };
+    let mut text = String::new();
+    if file.take(65536).read_to_string(&mut text).is_err() {
+        return fallback;
+    }
+    parse_resolv_conf(&text).unwrap_or(fallback)
+}
+
 fn resolve(suffix: &[u8], clock: BootClock, worker: &Resolver) -> Result<AnswerSet> {
     let [.., 0, kind @ (1 | 28), 0, 1] = suffix else {
         return Err(bad());
     };
-    let socket = UdpSocket::bind("127.0.0.1:0")?;
-    socket.connect("127.0.0.53:53")?;
+    let upstream = upstream_nameserver();
+    let bind_addr = match upstream {
+        SocketAddr::V4(v4) if v4.ip().is_loopback() => {
+            SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0)
+        }
+        SocketAddr::V4(_) => SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0),
+        SocketAddr::V6(v6) if v6.ip().is_loopback() => {
+            SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::LOCALHOST), 0)
+        }
+        SocketAddr::V6(_) => SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0),
+    };
+    let socket = UdpSocket::bind(bind_addr)?;
+    socket.connect(upstream)?;
     socket.set_read_timeout(Some(Duration::from_millis(400)))?;
     socket.set_write_timeout(Some(Duration::from_millis(100)))?;
     let mut id = [0; 2];
