@@ -154,7 +154,7 @@ _EMBEDDED_INTERPRETERS: frozenset[str] = frozenset(
 )
 
 _REMOTE_FETCH_CMDS: frozenset[str] = frozenset(
-    {"curl", "wget", "fetch", "lwp-download", "aria2c", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "tftp"}
+    {"curl", "wget", "fetch", "lwp-download", "aria2c", "axel", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "tftp"}
 )
 
 _RUNTIME_PROBE_CMDS: frozenset[str] = frozenset(
@@ -169,6 +169,7 @@ _WRAPPER_CMDS: frozenset[str] = frozenset(
     {
         "env", "nohup", "timeout", "sudo", "su", "pkexec", "doas",
         "command", "builtin", "exec", "setsid", "nice", "ionice", "stdbuf", "time",
+        "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
     }
 )
 
@@ -429,6 +430,8 @@ class AbsEnv:
         self.positional_params: list[AbsVal] = []
         self.tainted_files: dict[str, set[str]] = {}
         self.written_files: dict[str, AbsVal] = {}
+        self.fd_written: dict[int, AbsVal] = {}
+        self.fd_tainted: dict[int, set[str]] = {}
         self.shadowed_commands: dict[str, list[dict[str, Any]]] = {}
         self.hashed_commands: dict[str, str] = {}
         self.exported_vars: set[str] = {"PATH", "SHELL", "HOME", "USER"}
@@ -452,9 +455,13 @@ class AbsEnv:
             # POSIX semantics: pipelines/subshells share the filesystem while isolating env vars
             c.tainted_files = self.tainted_files
             c.written_files = self.written_files
+            c.fd_written = self.fd_written
+            c.fd_tainted = self.fd_tainted
         else:
             c.tainted_files = {k: set(v) for k, v in self.tainted_files.items()}
             c.written_files = {k: v.copy() for k, v in self.written_files.items()}
+            c.fd_written = {k: v.copy() for k, v in self.fd_written.items()}
+            c.fd_tainted = {k: set(v) for k, v in self.fd_tainted.items()}
         c.shadowed_commands = {k: list(v) for k, v in self.shadowed_commands.items()}
         c.hashed_commands = dict(self.hashed_commands)
         c.exported_vars = set(self.exported_vars)
@@ -4781,17 +4788,64 @@ class _SymbolicEvaluator:
         for r in cmd.redirections:
             tval = self._eval_word_single(r.target, cmd_env, layer_id, depth)
             redir_summaries.append({"op": r.operator, "target": tval.text})
-            if r.operator == "<<<":
+            # Track persistent FD bindings opened via `exec N< <(...)` / `exec N<<< ...` / `exec N<&M`.
+            if head == "exec" and r.fd is not None and r.fd >= 0:
+                if r.operator in ("<", "<>"):
+                    if tval.text in env.written_files:
+                        bound = env.written_files[tval.text].copy()
+                        env.fd_written[r.fd] = bound
+                        env.written_files[f"/dev/fd/{r.fd}"] = bound
+                        env.written_files[f"/proc/self/fd/{r.fd}"] = bound
+                    elif tval.text in env.tainted_files:
+                        ts = set(env.tainted_files[tval.text])
+                        env.fd_tainted[r.fd] = ts
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(ts)
+                        env.tainted_files[f"/proc/self/fd/{r.fd}"] = set(ts)
+                    elif tval.has_hard_taint():
+                        ts = set(tval.taint_sources)
+                        env.fd_tainted[r.fd] = ts
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(ts)
+                        env.tainted_files[f"/proc/self/fd/{r.fd}"] = set(ts)
+                elif r.operator == "<<<":
+                    hs_v = tval.copy()
+                    hs_v.text = hs_v.text + "\n"
+                    if hs_v.has_hard_taint():
+                        env.fd_tainted[r.fd] = set(hs_v.taint_sources)
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(hs_v.taint_sources)
+                    else:
+                        env.fd_written[r.fd] = hs_v
+                        env.written_files[f"/dev/fd/{r.fd}"] = hs_v
+                elif r.operator == "<&" and tval.text.isdigit():
+                    src_fd = int(tval.text)
+                    if src_fd in env.fd_written:
+                        env.fd_written[r.fd] = env.fd_written[src_fd].copy()
+                        env.written_files[f"/dev/fd/{r.fd}"] = env.fd_written[src_fd].copy()
+                    elif src_fd in env.fd_tainted:
+                        env.fd_tainted[r.fd] = set(env.fd_tainted[src_fd])
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(env.fd_tainted[src_fd])
+            if r.operator == "<<<" and r.fd in (None, 0):
                 # Here-string feeds stdin with trailing newline
                 hs_val = tval.copy()
                 hs_val.text = hs_val.text + "\n"
                 cmd_stdin = hs_val
-            elif r.operator == "<":
+            elif r.operator == "<" and r.fd in (None, 0):
                 if tval.text in env.written_files:
                     cmd_stdin = env.written_files[tval.text].copy()
                 elif tval.text in env.tainted_files:
                     cmd_stdin = AbsVal(
                         text="", known=False, tainted=True, taint_sources=set(env.tainted_files[tval.text])
+                    )
+                elif tval.has_hard_taint():
+                    cmd_stdin = AbsVal(
+                        text="", known=False, tainted=True, taint_sources=set(tval.taint_sources)
+                    )
+            elif r.operator == "<&" and r.fd in (None, 0) and tval.text.isdigit():
+                src_fd = int(tval.text)
+                if src_fd in env.fd_written:
+                    cmd_stdin = env.fd_written[src_fd].copy()
+                elif src_fd in env.fd_tainted:
+                    cmd_stdin = AbsVal(
+                        text="", known=False, tainted=True, taint_sources=set(env.fd_tainted[src_fd])
                     )
             elif r.operator in (">", ">>", ">|", "&>", "&>>"):
                 stdout_redir_target = tval.text
@@ -6196,12 +6250,90 @@ class _SymbolicEvaluator:
                     i += 2
                 else:
                     i += 1
-        elif head in ("command", "builtin", "nohup", "setsid", "exec", "time"):
+        elif head in ("command", "builtin", "nohup", "setsid", "exec", "time", "busybox", "coproc"):
             while i < n and argv[i].startswith("-"):
                 if argv[i] == "--":
                     i += 1
                     break
                 i += 1
+        elif head == "taskset":
+            saw_cpu_list = False
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in ("-c", "--cpu-list", "-p", "--pid") and i + 1 < n:
+                    if a in ("-c", "--cpu-list"):
+                        saw_cpu_list = True
+                    i += 2
+                else:
+                    if a.startswith("--cpu-list=") or (a.startswith("-c") and len(a) > 2):
+                        saw_cpu_list = True
+                    i += 1
+            # Without -c/--cpu-list, first positional token is the CPU affinity bitmask
+            if not saw_cpu_list and i < n and re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]+", argv[i]):
+                i += 1
+        elif head == "chrt":
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in ("-p", "--pid") and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            # Numeric scheduling priority argument precedes the wrapped command
+            if i < n and argv[i].isdigit():
+                i += 1
+        elif head == "numactl":
+            _numa_val_flags = frozenset({
+                "-m", "--membind", "-N", "--cpunodebind", "-C", "--physcpubind",
+                "-i", "--interleave", "-p", "--preferred", "--preferred-many",
+                "--weighted-interleave", "--offset", "--length", "--file",
+                "--shm", "--shmid", "--shmkeyfile",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _numa_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "nsenter":
+            _ns_val_flags = frozenset({
+                "-t", "--target", "-S", "--setuid", "-G", "--setgid",
+                "-r", "--root", "-w", "--wd",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _ns_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "systemd-run":
+            _sr_val_flags = frozenset({
+                "-u", "--unit", "-p", "--property", "-E", "--setenv",
+                "--working-directory", "--uid", "--gid", "--slice", "--description",
+                "--on-active", "--on-boot", "--on-calendar", "--on-startup",
+                "--on-unit-active", "--on-unit-inactive", "--timer-property",
+                "-M", "--machine", "-H", "--host", "--service-type",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _sr_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
 
         if i >= n:
             return AbsVal.concrete("")
@@ -6791,8 +6923,10 @@ class _SymbolicEvaluator:
         urls = [a for a in argv[1:] if a.startswith(("http://", "https://", "ftp://", "tftp://"))]
         src_tag = f"remote_fetch:{head}" + (f":{urls[0]}" if urls else "")
 
-        # RS-06: Track downloaded files (`curl -o/-O`, `wget -O`) in env.tainted_files!
+        # RS-06: Track downloaded files (`curl`, `wget`, `aria2c`, `axel`, `fetch`, `lwp-download`) in env.tainted_files!
         out_path: str | None = None
+        out_dir: str | None = None
+        pos_args: list[str] = []
         i = 1
         while i < len(argv):
             a = argv[i]
@@ -6800,6 +6934,10 @@ class _SymbolicEvaluator:
                 if a in ("-o", "--output") and i + 1 < len(argv):
                     out_path = argv[i + 1]
                     i += 2
+                    continue
+                if a.startswith("--output="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
                     continue
                 if a.startswith("-o") and len(a) > 2:
                     out_path = a[2:]
@@ -6812,11 +6950,59 @@ class _SymbolicEvaluator:
                     out_path = argv[i + 1]
                     i += 2
                     continue
+                if a.startswith("--output-document="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
                 if a.startswith("-O") and len(a) > 2:
                     out_path = a[2:]
                     i += 1
                     continue
+            elif head == "aria2c":
+                if a in ("-o", "--out") and i + 1 < len(argv):
+                    out_path = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--out="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
+                if a.startswith("-o") and len(a) > 2:
+                    out_path = a[2:]
+                    i += 1
+                    continue
+                if a in ("-d", "--dir") and i + 1 < len(argv):
+                    out_dir = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--dir="):
+                    out_dir = a.split("=", 1)[1]
+                    i += 1
+                    continue
+            elif head in ("axel", "fetch"):
+                if a in ("-o", "--output") and i + 1 < len(argv):
+                    out_path = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--output="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
+                if a.startswith("-o") and len(a) > 2:
+                    out_path = a[2:]
+                    i += 1
+                    continue
+            elif head == "lwp-download":
+                if not a.startswith("-"):
+                    pos_args.append(a)
             i += 1
+
+        if head == "lwp-download" and len(pos_args) >= 2 and out_path is None:
+            out_path = pos_args[1]
+        if out_path is None and head in ("aria2c", "axel", "fetch", "lwp-download") and urls:
+            out_path = urls[0].rsplit("/", 1)[-1] or None
+        if out_dir and out_path and not out_path.startswith("/"):
+            out_path = f"{out_dir.rstrip('/')}/{out_path}"
 
         if out_path and out_path != "-":
             env.tainted_files.setdefault(out_path, set()).add(src_tag)

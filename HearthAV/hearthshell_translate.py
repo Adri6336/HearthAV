@@ -119,7 +119,10 @@ _NETCAT_BINS: frozenset[str] = frozenset({"nc", "ncat", "netcat"})
 _PRIV_WRAPPERS: frozenset[str] = frozenset({"sudo", "pkexec", "doas", "su"})
 
 _GENERIC_WRAPPERS: frozenset[str] = frozenset(
-    {"env", "nohup", "setsid", "timeout", "nice", "ionice", "stdbuf", "command", "builtin", "time", "exec"}
+    {
+        "env", "nohup", "setsid", "timeout", "nice", "ionice", "stdbuf", "command", "builtin", "time", "exec",
+        "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
+    }
 )
 
 _PACKAGE_MANAGERS: frozenset[str] = frozenset(
@@ -2090,6 +2093,36 @@ class _SemanticTranslator:
                                 targets=[nxt_argv[0]],
                                 evidence="gtfobins:env -S",
                             )
+                        elif b == "nsenter":
+                            self._add_effect(
+                                effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                                severity="CRITICAL",
+                                is_threat=True,
+                                layer_id=lid,
+                                command="nsenter",
+                                summary=f"Enters another process's kernel namespaces via `nsenter` to run `{_safe(nxt_argv[0])}` (container/sandbox escape pattern).",
+                                targets=[nxt_argv[0]],
+                                evidence="nsenter:namespace_escape",
+                            )
+                        elif b == "systemd-run":
+                            is_timer = any(
+                                a.startswith(("--on-active", "--on-boot", "--on-calendar", "--on-startup", "--on-unit-active"))
+                                for a in argv[1:]
+                            )
+                            self._add_effect(
+                                effect_type=EFFECT_PERSISTENCE_INSTALL if is_timer else EFFECT_GTFOBINS_PROXY_EXEC,
+                                severity="HIGH",
+                                is_threat=True,
+                                layer_id=lid,
+                                command="systemd-run",
+                                summary=(
+                                    f"Schedules a persistent systemd timer via `systemd-run` executing `{_safe(nxt_argv[0])}`."
+                                    if is_timer
+                                    else f"Launches a transient detached systemd service/scope via `systemd-run` running `{_safe(nxt_argv[0])}`."
+                                ),
+                                targets=[nxt_argv[0]],
+                                evidence="systemd-run:timer" if is_timer else "systemd-run:transient_exec",
+                            )
                         self._inspect_redirections(c, lid)
                         skip_indices.add(i)
                         continue
@@ -2960,6 +2993,8 @@ class _SemanticTranslator:
         urls_here: list[str] = []
         hosts_here: list[str] = []
         out_file: str | None = None
+        out_dir: str | None = None
+        dl_pos_args: list[str] = []
         upload_flags = {
             "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii",
             "--json", "-F", "--form", "--form-string", "-T", "--upload-file",
@@ -2977,8 +3012,8 @@ class _SemanticTranslator:
                 self.downloaded_urls.append(u)
             hosts_here.extend(self._scan_text_for_iocs(a))
 
-            if a in ("-o", "--output", "-O", "--output-document"):
-                if a in ("-o", "--output", "--output-document") and i + 1 < len(args):
+            if a in ("-o", "--output", "--out", "-O", "--output-document"):
+                if a in ("-o", "--output", "--out", "--output-document") and i + 1 < len(args):
                     out_file = args[i + 1]
                     i += 2
                     continue
@@ -2986,24 +3021,43 @@ class _SemanticTranslator:
                     out_file = args[i + 1]
                     i += 2
                     continue
-            elif b == "curl" and a.startswith("-o") and len(a) > 2:
+            elif a.startswith(("--out=", "--output=", "--output-document=")):
+                out_file = a.split("=", 1)[1]
+                i += 1
+                continue
+            elif b in ("curl", "aria2c", "axel", "fetch") and a.startswith("-o") and len(a) > 2:
                 out_file = a[2:]
             elif b == "wget" and a.startswith("-O") and len(a) > 2:
                 out_file = a[2:]
+            elif b == "aria2c" and a in ("-d", "--dir") and i + 1 < len(args):
+                out_dir = args[i + 1]
+                i += 2
+                continue
+            elif b == "aria2c" and a.startswith("--dir="):
+                out_dir = a.split("=", 1)[1]
+                i += 1
+                continue
+            elif b == "lwp-download" and not a.startswith("-"):
+                dl_pos_args.append(a)
 
-            if a in upload_flags:
+            if b != "aria2c" and a in upload_flags:
                 has_upload_flag = True
                 if i + 1 < len(args):
                     upload_data_args.append(args[i + 1])
                     i += 2
                     continue
-            elif any(a.startswith(f + "=") for f in upload_flags):
+            elif b != "aria2c" and any(a.startswith(f + "=") for f in upload_flags):
                 has_upload_flag = True
                 upload_data_args.append(a.split("=", 1)[1])
             elif b == "curl" and (a.startswith("-d") or a.startswith("-F") or a.startswith("-T")) and len(a) > 2:
                 has_upload_flag = True
                 upload_data_args.append(a[2:])
             i += 1
+
+        if b == "lwp-download" and len(dl_pos_args) >= 2 and out_file is None:
+            out_file = dl_pos_args[1]
+        if out_dir and out_file and not out_file.startswith("/"):
+            out_file = f"{out_dir.rstrip('/')}/{out_file}"
 
         if out_file and out_file != "-":
             self.files_written_or_deleted.add(out_file)
@@ -3509,10 +3563,15 @@ class _SemanticTranslator:
             )
 
     def _lower_dd(self, args: list[str], lid: int, via_admin: bool) -> None:
+        if_tgt = ""
         of_tgt = ""
         for a in args:
-            if a.startswith("of="):
+            if a.startswith("if="):
+                if_tgt = a[3:]
+            elif a.startswith("of="):
                 of_tgt = a[3:]
+        if if_tgt:
+            self.files_read.add(if_tgt)
         if of_tgt:
             self.files_written_or_deleted.add(of_tgt)
         if of_tgt and (_DEV_DISK_RE.match(of_tgt) or of_tgt.startswith("/dev/") and of_tgt not in ("/dev/null", "/dev/stdout", "/dev/stderr")):
@@ -3526,6 +3585,50 @@ class _SemanticTranslator:
                 summary=f"Writes raw data directly to disk/device `{_safe(of_tgt)}`, which can destroy partitions or wipe your drive.",
                 targets=[of_tgt],
                 evidence=f"dd_disk:{of_tgt}",
+            )
+            return
+        if of_tgt:
+            pers = _match_persistence_path(of_tgt)
+            if pers is not None:
+                p_desc, p_sev = pers
+                self.persistence_locations.add(of_tgt)
+                self.sensitive_paths.add(of_tgt)
+                self._add_effect(
+                    effect_type=EFFECT_PERSISTENCE_INSTALL,
+                    severity=p_sev,
+                    is_threat=True,
+                    layer_id=lid,
+                    command="dd",
+                    summary=f"Writes raw bytes into {p_desc} (`{_safe(of_tgt)}`) using `dd` for persistence.",
+                    targets=[of_tgt],
+                    evidence=f"dd_persistence:{of_tgt}",
+                )
+                return
+            cred = _match_credential_path(of_tgt)
+            if cred is not None:
+                self.sensitive_paths.add(of_tgt)
+                self._add_effect(
+                    effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="dd",
+                    summary=f"Writes to sensitive {cred} (`{_safe(of_tgt)}`) using `dd`.",
+                    targets=[of_tgt],
+                    evidence=f"dd_cred_write:{of_tgt}",
+                )
+                return
+        if if_tgt and (_DEV_DISK_RE.match(if_tgt) or if_tgt in ("/dev/mem", "/dev/kmem")):
+            self.sensitive_paths.add(if_tgt)
+            self._add_effect(
+                effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="dd",
+                summary=f"Reads raw memory or block device `{_safe(if_tgt)}` directly using `dd`.",
+                targets=[if_tgt],
+                evidence=f"dd_raw_read:{if_tgt}",
             )
             return
         self._add_effect(
