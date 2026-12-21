@@ -375,11 +375,26 @@ Five major defects were independently discovered and empirically reproduced by m
   7. `REVERIFY-SHELL-01`: Closed 12 second-order `bash_inspector.py:looks_like_bash()` bypasses (C0/C1 controls outside `\t\n`, `\\\n` continuations, interior of `>4096 B` lines, `!`, `<<<`, `$"..."`, `${_}`, `$@`, backticks).
   8. `REVERIFY-SHELL-02`: Closed 3 second-order HearthShell evasions (`tee >(env sh)`, `curl -K <(printf ...)`, `gmake -f -`) — all 3 now classify `CRITICAL`.
   9. `REVERIFY-RESPONSE-01` & `REVERIFY-SETUP-01`: Kept `elf:malformed_header` in `hearthprobe.scan_bytes()["limits"]` without forwarding it into `scanner.py` `PROBE_PARTIAL` (preventing malformed malicious ELFs from suppressing ClamAV-confirmed `response.py` quarantine/pause, restoring 39/39 `test_response.py` pass); tightened `setup_desktop._harden_umask()` to mask both `0000` and `0002` (`current | 0o022`).
-- **[2026-12-20] Phase 4 (Final Sign-Off & Release Build Prerequisites):**
-  - All 46 audit findings (`AUD-001`–`AUD-046`) and all 9 Red Team re-verification findings are **REMEDIATED AND VERIFIED** on branch `audit/pre-release-v1` (37 atomic commits across 5 feature branches merged with `--no-ff`).
-  - `python3 HearthAV/tools/gen_docs.py --check`: **PASS** (0 drift, 0 unclassified, 1,422 local links verified, 0 broken; all 13 Python `ctypes` FFI bridges typed, 22 C `_Static_assert` contracts indexed, 97 eBPF hooks indexed).
-  - **Pre-Tag Release Build Checklist (on release builder with Rust + Clang + libclamav-dev):**
-    1. Rebuild Rust release binaries (`HearthAV/core/target/release/*`, including `hearth-scan-worker`, `hearthd`, `hearth-ctl`, `hearth-recovery`, `hearth-feedd`, `hearthboot-guardian`) and run `(cd HearthAV/core && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps)` so the shipped `core.bin` picks up all Rust/eBPF audit fixes.
-    2. Load-test `ancestry_cross_mount` (`AUD-035`) inside a real Linux ≤ 6.17 VM (e.g., Ubuntu 24.04 6.8 / Debian 12 6.1) to confirm eBPF verifier complexity headroom.
-    3. Run `python3 HearthAV/check-source.py --core --session --system-gate` with `libclamav` headers and rebuild signed release artifacts via `build-release.sh`.
+- **[2026-12-20] Phase 4 (Final Sign-Off & Pre-Tag Release Verification — `fix/audit-release-install-lifecycle`, 3 atomic commits):**
+  - All 46 audit findings (`AUD-001`–`AUD-046`), all 9 Red Team re-verification catches, and all pre-tag release checklist gates are **REMEDIATED AND EMPIRICALLY VERIFIED** on branch `audit/pre-release-v1` (40 atomic commits across 6 feature branches merged with `--no-ff`).
+  - **Pre-Tag Release Checklist — ALL PASS:**
+    1. **Rust Workspace & Live eBPF Gates (Rust 1.95.0, Clang 14, offline locked build):**
+       - `cargo test --workspace --locked --offline`: **PASS**
+       - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: **0 warnings**
+       - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline`: **0 warnings**
+       - `cargo test -p hearth-bpf -p hearthd --features hearth-bpf/live,hearthd/live --locked --offline`: **PASS** (`36/36` `hearth-bpf` + `55/55` `hearthd`)
+       - `cargo clippy -p hearth-bpf -p hearthd --features hearth-bpf/live,hearthd/live --all-targets --locked --offline -- -D warnings`: **0 warnings**
+       - Fresh `hearth-scan-worker` live PoCs (`AUD-002` BOM+304 KB, `AUD-010` 82 KB Base64, `AUD-011` TAR PAX): all **3/3 PASS** (`review`).
+    2. **Real Linux 6.17 & 7.2 QEMU VM eBPF Verifier & Daemon Verification:**
+       - Refactored `hearth_file_truncate` (`lsm/file_truncate`) to use direct dentry/mount ancestry (replacing `bpf_d_path`, which Linux disallows in `file_truncate`) and refactored `ancestry_cross_mount` to use `bpf_loop` (dropping verified instruction count from `>1,000,001` to `23,922`).
+       - Booted full `hearthd --release --features hearthd/live` inside QEMU on **Linux 6.17.9-76061709-generic** and **Linux 7.2.15-76070215-generic**: **`HEARTH_DAEMON_PASS`** on both kernels (`SYNCHRONOUS_GRANTS_PASS`, `ISOLATED_SCOPE_FROZEN`, `DNS6_UDP_TCP_PASS`, `ROOT_AUDIT_REDACTED_PASS`).
+    3. **Full Source & System-Gate Verification:**
+       - `python3 HearthAV/tools/gen_docs.py --check`: **PASS** (0 drift, 0 unclassified, 1,422 local links verified, 0 broken).
+       - `umask 0022 && python3 HearthAV/check-source.py <headers> --core --session --system-gate`: **PASS** (1,585 Python tests, ClamAV 1.5.5 + Landlock ABI 10 self-test, LSM offline policy & loader tests, core/session/system-gate suites, sandbox checks, reproducible `.deb`).
+    4. **Release Build & End-to-End Install / Update / Uninstall Lifecycle Verification:**
+       - `bash build-release.sh /tmp/hearth_release_pretag`: **PASS** — built bit-exact `hearthav_4.1.0~rc2~dev6.4.2_amd64.deb` (`SHA-256: be3fd2d17f26efdd2cd852e4caa8d4f1373ccfd168ba58065b1f5c2166f59ca1`), unified `HearthAV-Setup.run` (`14M`, 84 files + pinned 24.3 MB `core.bin`), `HearthAV-Offline-amd64.deb`, `HearthAV-offline-tools-x86_64.iso`, and `HearthAV-linux-x86_64.tar.gz`.
+       - Verified `setup_desktop.py`, `bash_gnome.py`, and `uninstall.sh`: active Python 3.10+ propagation across EL9/multi-distro setups, clean GNOME extension removal on `--remove`, and automatic guided-desktop dispatch in `uninstall.sh`.
+       - End-to-end lifecycle test against extracted `HearthAV-Setup.run`: **Fresh Install** (compiling `hearth-engine`, `libhs_lex_core.so`, `libhs_confinement.so`, `hs_sandbox_launcher`, `libhi_core.so` + live ClamAV/Landlock self-test) -> **Re-run Setup to Update** (preserving user history/quarantine) -> **Installed `hearthav self-test` + `hearthav immune status`** -> **Re-run Setup `--remove` Uninstall** (cleaning app, shortcut, autostart, GNOME extension, decoys while preserving history/quarantine) -> **`uninstall.sh` auto-dispatch**: **ALL 5 PHASES PASS**.
+       - Signed repository-root release binaries (`HearthAV-Setup.run`, `SHA256SUMS.sig`, `*.deb`, `*.tar.gz`) were left untouched per `DEVELOPMENT.md` §3D.3 until signed per `HearthAV/VERIFY.md`.
+
 
