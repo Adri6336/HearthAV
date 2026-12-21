@@ -362,6 +362,93 @@ class Static(unittest.TestCase):
         blob = buf.getvalue()
         self.assertTrue(i.archive_stores(-1, len(blob), blob))
 
+    def test_zip_inventory_real_world_layouts_and_security_guards(self):
+        import zipfile
+
+        class NonSeekable(io.BytesIO):
+            def seekable(self):
+                return False
+
+            def seek(self, *args):
+                raise io.UnsupportedOperation
+
+        # 1. Bit-3 streaming data descriptor (standard in JAR/Java/Go/LibreOffice)
+        stream = NonSeekable()
+        with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n")
+            z.writestr("com/example/App.class", b"harmless bytes")
+        jar_blob = stream.getvalue()
+        self.assertEqual(i.archive_inventory(-1, len(jar_blob), jar_blob), (False, False))
+
+        # Corrupt descriptor still rejected
+        dd_pos = jar_blob.index(b"PK\x07\x08")
+        corrupt = bytearray(jar_blob)
+        corrupt[dd_pos + 4] ^= 1
+        self.assertIsNone(i.archive_inventory(-1, len(corrupt), bytes(corrupt)))
+
+        # 2. Multi-entry (>64) ZIP and version 45 (ZIP64) accepted
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for idx in range(100):
+                zi = zipfile.ZipInfo(f"pkg/file_{idx}.xml")
+                zi.extract_version = 45
+                z.writestr(zi, b"<doc/>")
+        many_blob = buf.getvalue()
+        self.assertEqual(i.archive_inventory(-1, len(many_blob), many_blob), (False, False))
+
+        # 3. Benign Python .pyz shebang prefix accepted; arbitrary prefix rejected
+        pyz = b"#!/usr/bin/env python3\n" + many_blob
+        self.assertEqual(i.archive_inventory(-1, len(pyz), pyz), (False, False))
+        poly = b"%PDF-1.7\n%%EOF\n" + many_blob
+        self.assertIsNone(i.archive_inventory(-1, len(poly), poly))
+
+        # 4. Path traversal still rejected
+        tbuf = io.BytesIO()
+        with zipfile.ZipFile(tbuf, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("../escape.txt", b"bad")
+        self.assertIsNone(i.archive_inventory(-1, len(tbuf.getvalue()), tbuf.getvalue()))
+
+    def test_dynamic_elf_memfd_corroboration_and_large_elf_contiguous_probe(self):
+        # Standard dynamic ELF (PT_LOAD + PT_DYNAMIC + PT_INTERP, non-WX) with memfd_create + /proc/self/fd/
+        ehdr = struct.pack(
+            "<4sBBBBB7sHHIQQQIHHHHHH",
+            ELF, 2, 1, 1, 0, 0, b"\x00" * 7,
+            3, 62, 1, 0x1000, 64, 0, 0, 64, 56, 3, 64, 0, 0,
+        )
+        ph_load = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, 512, 512, 0x1000)
+        ph_dyn = struct.pack("<IIQQQQQQ", 2, 6, 256, 256, 256, 64, 64, 8)
+        ph_interp = struct.pack("<IIQQQQQQ", 3, 4, 320, 320, 320, 28, 28, 1)
+        dyn_elf = ehdr + ph_load + ph_dyn + ph_interp + b"\x00" * 128 + b"memfd_create\x00/proc/self/fd/\x00fexecve\x00"
+        self.assertEqual(list(i.binary(dyn_elf)), [])
+        # With C2/exfil corroboration, dynamic ELF IS flagged.
+        self.assertIn("Binary contains indicators of in-memory execution",
+                      list(i.binary(dyn_elf + b"https://discord.com/api/webhooks/1/2")))
+        # Static ELF without PT_DYNAMIC/PT_INTERP IS flagged.
+        ehdr_static = struct.pack(
+            "<4sBBBBB7sHHIQQQIHHHHHH",
+            ELF, 2, 1, 1, 0, 0, b"\x00" * 7,
+            2, 62, 1, 0x401000, 64, 0, 0, 64, 56, 1, 64, 0, 0,
+        )
+        static_elf = ehdr_static + ph_load + b"memfd_create\x00/proc/self/fd/\x00"
+        self.assertIn("Binary contains indicators of in-memory execution", list(i.binary(static_elf)))
+
+        # Large ELF (>8 MiB) passes contiguous head slice (not \n-stitched windows) to HearthProbe.
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "big.elf"
+            with p.open("w+b") as f:
+                f.write(dyn_elf)
+                f.truncate(s.BINARY_BUDGET + 4096)
+            seen_probe_lens = []
+            def fake_probe(path, fd, st, head, content, *, gap=None, limits=None):
+                seen_probe_lens.append((len(content), gap))
+                return []
+            import hearthprobe
+            with patch.object(hearthprobe, "inspect_fd", side_effect=fake_probe):
+                with s.regular(p) as fd:
+                    hits = s.inspect_static(p, fd, os.fstat(fd))
+            self.assertIn(("limit", i.BINARY_GAP), hits)
+            self.assertEqual(seen_probe_lens, [(2 * 1024 * 1024, i.BINARY_GAP)])
+
     def test_extra_read_failure_keeps_prior_alerts(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "sample.txt"

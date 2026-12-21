@@ -561,7 +561,9 @@ class DecoySafety(unittest.TestCase):
         mgr = self.manager()
         self.assertEqual(mgr.summary()["zombie_credentials"], 0)
         self.assertNotIn(retired, [meta["path"] for meta in mgr.wd_map.values()])
-        cold = self.home / "document"
+        docs = self.home / "Documents"
+        docs.mkdir(exist_ok=True)
+        cold = docs / "document"
         cold.write_bytes(b"ordinary " * 200)
         old = time.time() - d.COLD_AGE_SECONDS - 3600
         os.utime(cold, (old, old))

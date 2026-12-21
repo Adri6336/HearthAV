@@ -260,3 +260,72 @@ class FolderScope(unittest.TestCase):
             self.assertEqual(render(self.report(session, False)), "Check your last scan")
             self.assertEqual(render(data), "Folder locations changed")
             self.assertIn("Critical", render(data | {"audit": {"valid": False}}))
+
+    def test_cli_scan_lease_engine_restart_sampling_exit_and_alerts_polish(self):
+        import self_identity
+        cli = runpy.run_path(str(ROOT / "hearthav"))
+        a = self.home / "a.txt"
+        b = self.home / "b.txt"
+        a.write_text("alpha")
+        b.write_text("beta")
+        lease_active_during_scan = []
+
+        def inspect_with_recovery(path, engine):
+            lease_active_during_scan.append(self_identity.has_active_scan_lease(self.state))
+            if path == a:
+                raise RuntimeError("transient worker timeout")
+            return [("limit", scanner.inspection.OVERSIZE)], "", None
+
+        with patch.object(scanner, "Engine") as factory, \
+                patch.object(scanner, "inspect_file", side_effect=inspect_with_recovery), \
+                redirect_stdout(io.StringIO()) as out:
+            factory.return_value.__enter__.return_value.info = {"db_time": time.time()}
+            counts = Counter()
+            rc = cli["scan_paths"]([a, b], Mock(), counts)
+        self.assertEqual(rc, 2)  # 1 hard error on a.txt
+        self.assertEqual(factory.call_count, 2)  # Engine restarted and scanned b.txt!
+        self.assertEqual(counts["checked"], 1)
+        self.assertEqual(counts["sampled"], 1)
+        self.assertEqual(counts["error"], 1)
+        self.assertTrue(all(lease_active_during_scan))
+        self.assertFalse(self_identity.has_active_scan_lease(self.state))
+        self.assertIn("Sampled (size/archive budget): 1", out.getvalue())
+
+        # Pure bounded-budget sampling exits 0, while locked archive exits 2
+        with patch.object(scanner, "Engine") as factory, \
+                patch.object(scanner, "inspect_file", return_value=([("limit", scanner.inspection.OVERSIZE)], "", None)), \
+                redirect_stdout(io.StringIO()):
+            factory.return_value.__enter__.return_value.info = {"db_time": time.time()}
+            self.assertEqual(cli["scan_paths"]([b], Mock(), Counter()), 0)
+        with patch.object(scanner, "Engine") as factory, \
+                patch.object(scanner, "inspect_file", return_value=([("limit", scanner.inspection.ARCHIVE_LOCKED)], "", None)), \
+                redirect_stdout(io.StringIO()):
+            factory.return_value.__enter__.return_value.info = {"db_time": time.time()}
+            self.assertEqual(cli["scan_paths"]([b], Mock(), Counter()), 2)
+
+        # hearthav alerts hides limits by default, shows #id + rule_id + hint
+        log = events.Log()
+        self.addCleanup(log.close)
+        log.emit("limit", b, scanner.inspection.OVERSIZE)
+        log.emit("review", a, "Document name with a second, executable extension", "a" * 64)
+        with patch.object(sys, "argv", ["hearthav", "alerts"]), patch.object(os, "umask"), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli["main"](), 0)
+        alerts_out = out.getvalue()
+        self.assertIn("#2", alerts_out)
+        self.assertIn("file.double_extension", alerts_out)
+        self.assertNotIn("#1", alerts_out)
+        self.assertIn("hearthav audit get", alerts_out)
+        with patch.object(sys, "argv", ["hearthav", "alerts", "--include-limits"]), patch.object(os, "umask"), \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli["main"](), 0)
+        self.assertIn("#1", out.getvalue())
+
+        # hearthav self-test prints immediate loading message and final summary
+        with patch.object(sys, "argv", ["hearthav", "self-test"]), patch.object(os, "umask"), \
+                patch.object(scanner, "test_engine") as test_fn, \
+                redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli["main"](), 0)
+        test_fn.assert_called_once()
+        self.assertIn("Loading ClamAV threat definitions", out.getvalue())
+        self.assertIn("Self-test passed", out.getvalue())

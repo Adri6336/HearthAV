@@ -2267,11 +2267,34 @@ fn is_suspicious_rpath_entry(entry: &str) -> bool {
         return true;
     }
     // Check for hidden dot-directories (e.g. "/.hidden_lib"), without false-positiving
-    // on standard parent-directory traversals like "$ORIGIN/../lib/x86_64-linux-gnu/..."
-    let has_hidden_dir = low
-        .split('/')
-        .filter(|s| !s.is_empty())
-        .any(|s| s.starts_with('.') && s != "." && s != "..");
+    // on standard parent-directory traversals (`$ORIGIN/../lib/...`) or standard
+    // user-environment directories (`/.local/`, `/.venv/`, `/.pyenv/`, `/.conda/`,
+    // `/.cargo/`, `/.rustup/`, `/.steam/`, `/.var/app/`, `/.nix-profile/`).
+    let safe_dot_dirs = [
+        ".local",
+        ".venv",
+        ".pyenv",
+        ".conda",
+        ".cargo",
+        ".rustup",
+        ".steam",
+        ".nix-profile",
+    ];
+    let segs: Vec<&str> = low.split('/').filter(|s| !s.is_empty()).collect();
+    let mut has_hidden_dir = false;
+    for (idx, &seg) in segs.iter().enumerate() {
+        if !seg.starts_with('.') || seg == "." || seg == ".." {
+            continue;
+        }
+        if safe_dot_dirs.contains(&seg) {
+            continue;
+        }
+        if seg == ".var" && segs.get(idx + 1) == Some(&"app") {
+            continue;
+        }
+        has_hidden_dir = true;
+        break;
+    }
     if has_hidden_dir
         && !low.starts_with("/usr/")
         && !low.starts_with("/lib/")
@@ -4141,17 +4164,44 @@ fn analyze_pyc(data: &[u8]) -> Stage3Result {
     .filter(|&&m| memmem::find(&low, m).is_some())
     .map(|&m| std::str::from_utf8(m).unwrap_or(""))
     .collect();
+    let has_bounded_ident = |haystack: &[u8], needle: &[u8]| -> bool {
+        if needle.is_empty() || haystack.len() < needle.len() {
+            return false;
+        }
+        let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+        let mut offset = 0usize;
+        while let Some(rel) = haystack
+            .get(offset..)
+            .and_then(|slice| memmem::find(slice, needle))
+        {
+            let start = offset + rel;
+            let end = start + needle.len();
+            let left_ok = start == 0 || haystack.get(start - 1).is_none_or(|&b| !is_ident(b));
+            let right_ok = haystack.get(end).is_none_or(|&b| !is_ident(b));
+            if left_ok && right_ok {
+                return true;
+            }
+            offset = start + 1;
+        }
+        false
+    };
     let exec_hits: Vec<&str> = [
-        b"subprocess".as_slice(),
-        b"os.system",
-        b"execve",
-        b"eval",
-        b"exec",
-        b"ctypes",
+        (b"subprocess".as_slice(), false),
+        (b"os.system".as_slice(), false),
+        (b"execve".as_slice(), false),
+        (b"eval".as_slice(), true),
+        (b"exec".as_slice(), true),
+        (b"ctypes".as_slice(), false),
     ]
     .iter()
-    .filter(|&&m| memmem::find(&low, m).is_some())
-    .map(|&m| std::str::from_utf8(m).unwrap_or(""))
+    .filter(|&&(m, bounded)| {
+        if bounded {
+            has_bounded_ident(&low, m)
+        } else {
+            memmem::find(&low, m).is_some()
+        }
+    })
+    .map(|&(m, _)| std::str::from_utf8(m).unwrap_or(""))
     .collect();
     let decode_hits: Vec<&str> = [
         b"b64decode".as_slice(),

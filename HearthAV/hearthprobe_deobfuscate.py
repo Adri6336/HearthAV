@@ -225,14 +225,37 @@ def _alpha_ratio(buf: bytes) -> float:
 
 
 def _is_likely_binary_non_script(data: bytes) -> bool:
-    """Quickly identify pure binary executables/archives/images that Stage 0/3 handle."""
-    if len(data) < 16:
+    """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle."""
+    n = len(data)
+    if n < 16:
         return False
     if data.startswith((
         b"\x7fELF", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff",
-        b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
-        b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe", b"\x1bLua",
+        b"GIF89a", b"GIF87a",
+        b"PK\x03\x04", b"PK\x05\x06",
+        b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
+        b"!<arch>\n", b"%PDF-",
+        b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe", b"\x1bLua", b"\x1bLJ",
+        b"OggS", b"fLaC", b"RIFF", b"ID3",
+        b"SQLite format 3\x00",
+        b"hsqs", b"sqsh",
+        b"OTTO", b"wOFF", b"wOF2", b"\x00\x01\x00\x00",
+        b"\x1a\x45\xdf\xa3",
     )):
+        return True
+    # MP4 / MOV / M4A / AVIF / HEIF (ISO Base Media File Format `ftyp` box)
+    if data[4:8] == b"ftyp":
+        return True
+    # Python 3 .pyc bytecode (magic 3000..3800 + \r\n)
+    if data[2:4] == b"\r\n":
+        magic_num = int.from_bytes(data[0:2], "little")
+        if 3000 <= magic_num <= 3800:
+            return True
+    # POSIX / GNU TAR (`ustar` at offset 257)
+    if n >= 263 and data[257:263] in (b"ustar\x00", b"ustar "):
+        return True
+    # Electron .asar archive (Chromium Pickle uint32(4) + JSON {"files":...})
+    if n >= 25 and data[:4] == b"\x04\x00\x00\x00" and data[16:25] == b'{"files":':
         return True
     return False
 
@@ -318,9 +341,6 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
             end = min(n, idx + GAPLESS_CONTEXT_AFTER)
             intervals.append((start, end))
             pos = end  # Jump past this 16 KiB window for O(1) skip on repeated tokens
-        if tok_hits >= MAX_ANCHOR_HITS_PER_TOKEN and pos < scan_limit:
-            if data.find(tok, pos, scan_limit) != -1:
-                truncated = True
 
     if intervals:
         intervals.sort()
@@ -339,11 +359,8 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
         part_idx = 0
         for s, e in merged:
             if total >= MAX_GAPLESS_MERGED_BYTES:
-                truncated = True
                 break
             take = min(e - s, MAX_GAPLESS_MERGED_BYTES - total)
-            if take < (e - s):
-                truncated = True
             piece = data[s : s + take]
             total += take
             if chunk_bytes + len(piece) > GAPLESS_HEAD_TAIL_BYTES and chunks:
@@ -676,7 +693,7 @@ def _normalize_and_fold(
         )
         has_ascii_adjacent_zw = False
         if not has_bidi_override:
-            zw_set = {"\u200b", "\u200c", "\u200d", "\u2060"}
+            zw_set = {"\u200b", "\u200c", "\u2060"}
             tlen = len(text)
             for idx, ch in enumerate(text):
                 if ch in zw_set:
@@ -1553,15 +1570,14 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             stats["windowed"] = True
         return {"views": views, "reentry_views": reentry_views, "obfuscation_signals": signals, "stats": stats, "limits": limits}
 
-    # Step 1: Gapless anchor windowing from 64 KiB upward; keep verbatim raw up to 256 KiB
+    # Step 1: Gapless anchor windowing from 64 KiB upward; keep verbatim raw up to 256 KiB.
+    # Align with Rust stage1.rs: only emit stage1:truncated when input truly exceeds MAX_GAPLESS_SCAN_BYTES,
+    # and run normalization/decoding over the bounded <=64 KiB windows rather than the full 256 KiB raw slice.
     seed_slices: list[tuple[str, bytes]] = []
     if len(data) > LARGE_FILE_THRESHOLD:
         stats["windowed"] = True
         if len(data) <= MAX_VERBATIM_RAW_BYTES:
-            if _add_view("raw", data):
-                seed_slices.append(("raw", data))
-        else:
-            _add_limit("stage1:truncated")
+            _add_view("raw", data)
         win_views, anchor_hits, win_truncated = _build_gapless_windows(data)
         stats["anchors_hit"] = anchor_hits
         if win_truncated:
@@ -1594,8 +1610,10 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             _add_limit(nl)
         for c, sev, det in norm_sigs:
             _add_signal(c, sev, det)
-        if norm_bytes and _add_view(f"norm:{tag}", norm_bytes, count_budget=True):
-            worklist.append((0, f"norm:{tag}", norm_bytes))
+        if norm_bytes:
+            norm_bounded = norm_bytes[:MAX_NORM_INPUT_BYTES]
+            if _add_view(f"norm:{tag}", norm_bounded, count_budget=False):
+                worklist.append((0, f"norm:{tag}", norm_bounded))
         for ftag, fbytes in extra_folded:
             if _add_view(ftag, fbytes, count_budget=True):
                 stats["layers_decoded"] += 1

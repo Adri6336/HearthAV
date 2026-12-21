@@ -23,6 +23,7 @@ STATE = Path.home()/".local/state/hearthav"
 GUARD = Path("/run/hearthav-guard/health.json")
 CURSOR = STATE/"relay.json"
 INTERVAL = 900
+ADVISORY_COOLDOWN = 180
 FALLBACK = 10
 MIN_INTERVAL = 0.5
 LOADING = "Loading signatures"
@@ -41,6 +42,9 @@ NOTICES = {
     "Review activity": (False, "Open Activity to check the latest warning."),
     "Activity needs review": (False, ACTIVITY),
     "Startup settings changed": (False, ACTIVITY),
+    "Browser extension updated": (False, ACTIVITY),
+    "Firewall status changed": (False, ACTIVITY),
+    "System activity logged": (False, ACTIVITY),
     "A check couldn’t finish": (False, ACTIVITY),
     "New security activity": (False, ACTIVITY),
     "Possible threat": (True, "Keep the file closed. Open Activity to review the warning."),
@@ -106,7 +110,7 @@ def send(critical, title, message, *, retained=False):
     if cue:
         with suppress(OSError, RuntimeError):
             voices.play(cue)
-    if (MANAGED or PREVIEW) and title in NOTICES and review_notice(title, retained):
+    if (MANAGED or PREVIEW) and title in NOTICES and (review_notice_active(title) or review_notice(title, retained)):
         return True
     options = ["-u", "critical", "-t", "0", "-i", "dialog-error"] if critical else ["-i", "security-high"]
     try:
@@ -213,6 +217,17 @@ def alarms(cursor, health, status, now):
 review_jobs = {}
 
 
+def review_notice_active(title):
+    """Return True if an interactive notification for this fixed title is still visible."""
+    previous = review_jobs.get(title)
+    if previous is None:
+        return False
+    if previous.poll() is None:
+        return True
+    review_jobs.pop(title, None)
+    return False
+
+
 def review_notice(title="Review activity", retained=False):
     """Bound listeners by fixed notice class. A pending advisory cannot block a critical action."""
     if title not in NOTICES:
@@ -255,13 +270,15 @@ def review_action(title="Review activity", retained=False):
     selected = None
     ident = None
 
+    allowed_actions = ("review", "guide") if critical else ("review",)
+
     def signal(proxy, sender, event, args):
         nonlocal selected
         if not sender or sender != proxy.get_name_owner() or ident is None:
             return
         if event == "ActionInvoked" and args.get_type_string() == "(us)":
             target, action = args.unpack()
-            if target == ident and action in ("review", "guide"):
+            if target == ident and action in allowed_actions:
                 selected = action
                 loop.quit()
         elif event == "NotificationClosed" and args.get_type_string() == "(uu)" and args.unpack()[0] == ident:
@@ -271,8 +288,10 @@ def review_action(title="Review activity", retained=False):
     hints = {"urgency": GLib.Variant("y", 2)} if critical else {}
     icon = "dialog-error" if critical else "security-high"
     message = notice_body(title) + (" " + RETAINED if retained else "")
+    actions = (["review", "View activity", "guide", "Open recovery guide"]
+               if critical else ["review", "View activity"])
     request = GLib.Variant("(susssasa{sv}i)", ("HearthAV", 0, icon, "HearthAV — " + title,
-        message, ["review", "View activity", "guide", "Open recovery guide"], hints, 0 if critical else 30000))
+        message, actions, hints, 0 if critical else 30000))
     reply = proxy.call_sync("Notify", request, Gio.DBusCallFlags.NONE, 1200, None)
     if reply.get_type_string() != "(u)" or not reply.unpack()[0]:
         return False
@@ -350,6 +369,10 @@ def finding_categories(db, after, verified):
         approvals = {r[1] for r in db.execute("PRAGMA table_info(approvals)")}
         if {"key", "event_id"} <= approvals:
             approved = " AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)"
+    if verified:
+        dismissed = {r[1] for r in db.execute("PRAGMA table_info(dismissed_events)")}
+        if "event_id" in dismissed:
+            approved += " AND NOT EXISTS (SELECT 1 FROM dismissed_events WHERE event_id=e.id)"
     # Upgraded records retain a NULL rule. Only exact known messages stand in
     # for a missing ID. An explicit ID always wins, including unfamiliar IDs.
     rule = "e.rule_id" if "rule_id" in cols else "NULL"
@@ -395,7 +418,8 @@ def history_snapshot():
     for suffix in ("-wal", "-shm", "-journal"):
         with suppress(FileNotFoundError):
             private_file(dbpath.with_name(dbpath.name + suffix))
-    with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
+    with closing(sqlite3.connect(dbpath.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
+        db.execute("PRAGMA busy_timeout=5000")
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
@@ -415,13 +439,24 @@ def findings(cursor, *, verified=True):
         if last == after and previous == after:
             return
         categories = finding_categories(db, after, verified)
+    if not categories:
+        cursor.update(event_id=last, event_history=identity)
+        return
     critical = "match" in categories or "major" in categories
+    now = int(time.time())
+    if not critical and not migrating:
+        last_advisory = number(cursor, "advisory_at")
+        if last_advisory and 0 <= now - last_advisory < ADVISORY_COOLDOWN:
+            cursor.update(event_id=last, event_history=identity)
+            return
     # An old numeric cursor cannot identify its database. Coalesce retained
     # unresolved records into one labeled notice at the highest severity.
     title = "Major intrusion alert" if "major" in categories else "Possible threat" if critical else "New security activity"
-    delivered = not categories or fixed_notice(title, bool(migrating))
-    if delivered:
-        cursor.update(event_id=last, event_history=identity)
+    if fixed_notice(title, bool(migrating)):
+        updates = dict(event_id=last, event_history=identity)
+        if not critical:
+            updates["advisory_at"] = now
+        cursor.update(updates)
 
 
 job = None

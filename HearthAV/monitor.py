@@ -30,6 +30,7 @@ import notify
 import preferences
 import response
 import events
+import self_identity
 from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
                      RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
@@ -337,6 +338,7 @@ class FastWorker:
             self.client.close()
             self.client = None
         if self.proc:
+            self_identity.unregister_child(self.proc.pid)
             self.proc.kill()
             self.proc.wait()
             self.proc = None
@@ -345,7 +347,8 @@ class FastWorker:
         if time.monotonic() < self.retry:
             return None
         try:
-            if self.proc is None:
+            cold_start = self.proc is None
+            if cold_start:
                 info = self.PROGRAM.lstat()
                 if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
                     raise ValueError("Unsafe scan worker")
@@ -353,7 +356,11 @@ class FastWorker:
                 with child:
                     self.proc = subprocess.Popen([self.PROGRAM], stdin=child, stdout=subprocess.DEVNULL,
                                                  stderr=subprocess.DEVNULL, env={"RAYON_NUM_THREADS": "1"})
-                self.client.settimeout(2)
+                self_identity.register_child(self.proc.pid)
+                # First request compiles YARA-X WASM + hearth-probe DFAs.
+                self.client.settimeout(8.0)
+            else:
+                self.client.settimeout(4.0)
             self.client.sendmsg([b"scan"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("i", fd))])
             verdict = self.client.recv(32)
             if verdict == b"incomplete":
@@ -399,7 +406,7 @@ class EarlyReview(threading.Thread):
             self.cv.notify_all()
 
     def inspect(self, path):
-        with regular(path) as fd:
+        with self_identity.suppress_self_read(path), regular(path) as fd:
             info = os.fstat(fd)
             data = os.pread(fd, SAMPLE, 0)
             if len(data) != min(SAMPLE, info.st_size):
@@ -606,19 +613,21 @@ class Scans(threading.Thread):
             self.counts[category] += 1
 
     def check(self, path, engine):
+        self.last_progress = time.monotonic()
         with self.lock:
             revision = self.cache_revision
             deep = self.settings["deep_review"]
         try:
-            if isinstance(engine, OnDemand):
-                outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
-                                                  deep=deep, triage=engine.inspect)
-                with self.lock:
-                    self.info = dict(engine.info)
-            elif self.profile is None:
-                outcomes, sha, tag = inspect_file(path, engine)
-            else:
-                outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=deep)
+            with self_identity.suppress_self_read(path):
+                if isinstance(engine, OnDemand):
+                    outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
+                                                      deep=deep, triage=engine.inspect)
+                    with self.lock:
+                        self.info = dict(engine.info)
+                elif self.profile is None:
+                    outcomes, sha, tag = inspect_file(path, engine)
+                else:
+                    outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=deep)
         except ScanInterrupted as exc:
             for level, reason in exc.findings:
                 if self.emit(level, path, reason, "") is not False:
@@ -668,6 +677,7 @@ class Scans(threading.Thread):
                     self.wake()
 
     def check_startup(self):
+        self.last_progress = time.monotonic()
         if self.tasks.stop:
             raise StartupCancelled
 
@@ -982,7 +992,7 @@ class Monitor:
             self.immune.preferences = {
                 "watch_processes": True,
                 "immune_heal": True,
-                "immune_mode": "full",
+                "immune_mode": "graduated",
             }
             return
         try:
@@ -1000,7 +1010,7 @@ class Monitor:
                 preferences={
                     "watch_processes": True,
                     "immune_heal": True,
-                    "immune_mode": "full",
+                    "immune_mode": "graduated",
                 },
             )
             if (state_dir / "baseline" / "baseline_manifest.json").is_file():
@@ -1015,22 +1025,31 @@ class Monitor:
         pid = getattr(self.deception, "last_attributed_pid", None)
         if not isinstance(pid, int) or pid <= 1 or pid == os.getpid():
             return
+        if self_identity.is_hearthav_process(pid):
+            return
         try:
-            import hearth_immune
             import hi_bindings
 
-            sig = hi_bindings.ImmuneSignal(
+            # Refresh verified sibling HearthAV PIDs so E_sys never freezes sibling components.
+            reflex = getattr(self.immune, "reflex", None)
+            esys = getattr(reflex, "esys", None)
+            if esys is not None and hasattr(esys, "extra_protected_pids"):
+                esys.extra_protected_pids = frozenset(self_identity.hearthav_sibling_pids())
+
+            sig = hi_bindings.ThreatSignal(
                 incident_id=f"live-{int(time.time())}-{pid}",
-                pid=pid,
+                lineage_id=f"live-pid-{pid}",
+                pids=(pid,),
                 score=0.95,
                 corroborated=True,
+                detector_sources=("deception.major",),
                 canary_tripped=True,
-                lineage_id=f"live-pid-{pid}",
             )
             receipt = self.immune.handle_signal(sig)
-            if receipt.escalated_m5:
-                self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).")
-        except (OSError, ValueError, RuntimeError):
+            if getattr(receipt, "state", None) == hi_bindings.ImmuneState.ESCALATED_M5:
+                self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).",
+                              rule_id="immune.escalated_m5")
+        except (ImportError, OSError, ValueError, RuntimeError, AttributeError, TypeError):
             pass
 
     def new_path(self, path):
@@ -1218,8 +1237,6 @@ class Monitor:
     def sweep(self, roots, bulk, live=False):
         for root in roots:
             for path, info in walk(root, self.problem, self.watch_directory, optional=True):
-                if self.deception is not None:
-                    self.deception.observe_candidate(path, info)
                 identity = None if live else stamp(info)
                 if live or not self.worker.cached(path, identity):
                     self.tasks.submit(path, live, info.st_size, sweep_tag=identity)
@@ -1263,14 +1280,19 @@ class Monitor:
             if (self.immune is not None and not content
                     and mask & (bh.CREATE | bh.CLOSE_WRITE | bh.MOVED_TO)
                     and any(path.is_relative_to(root) for root in self.bulk)):
-                with suppress(OSError, ValueError, RuntimeError):
+                with suppress(OSError, ValueError, RuntimeError, TypeError):
                     st = path.lstat()
                     if stat.S_ISREG(st.st_mode) and st.st_size > 0:
-                        self.immune.shadow.record_pre_write(
-                            path,
-                            lineage_id="live-monitor",
-                            is_new_file=bool(mask & bh.CREATE),
-                        )
+                        writer_pid = getattr(self.deception, "last_attributed_pid", None)
+                        if not isinstance(writer_pid, int) or writer_pid <= 1:
+                            writer_pid = os.getpid()
+                        with self_identity.suppress_self_read(st):
+                            self.immune.shadow.record_pre_write(
+                                path,
+                                writer_pid,
+                                lineage_id="live-monitor",
+                                is_new_file=bool(mask & bh.CREATE),
+                            )
             if content and mask & (bh.CLOSE_WRITE | bh.MOVED_TO | bh.ATTRIB | bh.CREATE):
                 try:
                     st = path.lstat()
@@ -1438,7 +1460,8 @@ class Monitor:
                 # New installations start scanning before setup finishes.
                 # Re-read the verified choices and revisit earlier matches
                 # once the installer releases this copy of the app.
-                arm = self.verifier and self.worker.responder is None and not response.setup_pending()
+                installing = DESKTOP_INSTALL and response.setup_pending()
+                arm = self.verifier and self.worker.responder is None and not installing
                 if arm:
                     self.settings_verify_at = 0
                 configured = self.refresh_preferences(now)
@@ -1453,10 +1476,11 @@ class Monitor:
                     print(("<5>" if self.integrity["valid"] else "<2>") +
                           json.dumps(dict(event="activity_checkpoint", **self.integrity)), flush=True)
                     previous_head = self.integrity
-                if now >= startup_at:
+                if now >= startup_at and not installing:
                     self.startup.check()
                     startup_at = now + (30 if self.power["economy"] else 15)
-                self.sample_processes(now)
+                if not installing:
+                    self.sample_processes(now)
                 _, info, current_generation = self.worker.summary()
                 if now >= freshness_at and info.get("db_time"):
                     if not current_definitions(info["db_time"]):
@@ -1504,7 +1528,7 @@ class Monitor:
                 request = self.worker.request_id
                 periodic = now >= publish_at
                 boot = os.environ.get("HEARTHAV_BOOT") == "1"
-                if periodic and (boot or (DESKTOP_INSTALL and
+                if periodic and not installing and (boot or (DESKTOP_INSTALL and
                         (self.unified.generation or Path("/etc/hearthd/desktop.json").is_file()))):
                     self.unified.poll(self.emit, expected=DESKTOP_INSTALL or bool(self.managed_identity))
                     self.quick.fast_enabled = not info.get("on_demand") and self.unified.status.get("mode") in ("lsm", "cgroup")

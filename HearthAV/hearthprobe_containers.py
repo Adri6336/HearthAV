@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import bz2
 import hashlib
+import io
 import lzma
 import re
 import struct
@@ -30,8 +31,8 @@ MAX_TOTAL_EXTRACTED = 4 * 1024 * 1024      # 4 MiB global extracted budget
 MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per member / stream
 MAX_COMPRESSION_RATIO = 100.0              # Abort immediately when ratio > 100:1
 RATIO_MIN_OUTPUT_BYTES = 64 * 1024         # Enforce ratio check once output >= 64 KiB
-MAX_MEMBERS_INSPECTED = 128                # Max archive members decompressed
-MAX_CD_ENTRIES_SCANNED = 512               # Max ZIP/TAR directory headers scanned for cred bundles
+MAX_MEMBERS_INSPECTED = 512                # Max archive members decompressed
+MAX_CD_ENTRIES_SCANNED = 4096              # Max ZIP/TAR directory headers scanned for cred bundles
 MAX_CARVED_OBJECTS = 24                    # Max non-zero offset carved objects per root
 MAX_CARVE_SCAN_BYTES = 8 * 1024 * 1024     # Max bytes scanned for multi-offset carving
 MAX_CARVED_LFH_ENTRIES = 64                # Max local-file-header entries carved directly
@@ -2025,7 +2026,16 @@ def _inspect_pdf_flate_streams(data: bytes, vprefix: str, state: _ScanState) -> 
             continue
 
         inflated += 1
-        out, _ = safe_decompress_stream(raw_stream, "zlib", MAX_MEMBER_BYTES, state)
+        # Isolate decompression error sink for speculative PDF /FlateDecode streams
+        # (e.g. encrypted, predictor-encoded, or multi-filter PDFs) so decode errors
+        # do not pollute state.limits while keeping total extraction budgets bounded.
+        probe_state = _ScanState(
+            total_extracted=state.total_extracted,
+            members_inspected=state.members_inspected,
+            carved_objects=state.carved_objects,
+        )
+        out, _ = safe_decompress_stream(raw_stream, "zlib", MAX_MEMBER_BYTES, probe_state)
+        state.total_extracted = max(state.total_extracted, probe_state.total_extracted)
         if out and len(out) >= 16:
             tag = (
                 f"{vprefix}!pdf_embedded_flate@{body_start}"
@@ -2290,7 +2300,13 @@ def _check_outer_masquerades_and_polyglots(
                         m_pos = data.find(magic, elf_end, min(scan_lim, elf_end + 65536))
                         if m_pos != -1 and validator(data, m_pos):
                             sub = data[m_pos : min(len(data), m_pos + MAX_MEMBER_BYTES)]
-                            out, _ = safe_decompress_stream(sub, codec, MAX_MEMBER_BYTES, state)
+                            probe_state = _ScanState(
+                                total_extracted=state.total_extracted,
+                                members_inspected=state.members_inspected,
+                                carved_objects=state.carved_objects,
+                            )
+                            out, _ = safe_decompress_stream(sub, codec, MAX_MEMBER_BYTES, probe_state)
+                            state.total_extracted = max(state.total_extracted, probe_state.total_extracted)
                             if out and len(out) >= 16:
                                 carved_offsets.add(m_pos)
                                 state.add_signal(
@@ -2486,6 +2502,25 @@ def _carve_non_zero_magics(
     if depth + 1 >= MAX_RECURSION_DEPTH:
         return
 
+    def _merge_speculative(probe_state: _ScanState) -> None:
+        state.total_extracted = max(state.total_extracted, probe_state.total_extracted)
+        state.members_inspected = max(state.members_inspected, probe_state.members_inspected)
+        state.carved_objects = max(state.carved_objects, probe_state.carved_objects)
+        for code, sev, detail in probe_state.signals:
+            state.add_signal(code, sev, detail)
+        for vname, vbytes in probe_state.extracted_views:
+            digest = hashlib.blake2b(vbytes, digest_size=12).digest()
+            if digest not in state._seen_hashes:
+                state._seen_hashes.add(digest)
+                state.extracted_views.append((vname, vbytes))
+        for k, d in probe_state._nested_depth.items():
+            prev = state._nested_depth.get(k)
+            if prev is None or d < prev:
+                state._nested_depth[k] = d
+        for lim in probe_state.limits:
+            if lim.startswith(("archive:ratio_exceeded", "archive:path_traversal_rejected")):
+                state.add_limit(lim)
+
     pos = carve_start
     pk_attempts = 0
     while pos < scan_len and state.carved_objects < MAX_CARVED_OBJECTS and pk_attempts < 8:
@@ -2501,13 +2536,21 @@ def _carve_non_zero_magics(
         already_carved.add(idx)
         state.carved_objects += 1
         eocd = _find_zip_eocd(data, start_hint=idx, allow_full_scan=True)
+        probe_state = _ScanState(
+            total_extracted=state.total_extracted,
+            members_inspected=state.members_inspected,
+            carved_objects=state.carved_objects,
+            _seen_hashes=set(state._seen_hashes),
+            _nested_depth=dict(state._nested_depth),
+        )
         parsed = False
         if eocd is not None:
             parsed = inspect_zip_bytes(
-                data, f"{vprefix}!carved_zip@{idx}", depth + 1, state, outer_polyglot_flagged=True, eocd=eocd
+                data, f"{vprefix}!carved_zip@{idx}", depth + 1, probe_state, outer_polyglot_flagged=True, eocd=eocd
             )
         if not parsed:
-            _carve_zip_lfh_entries(data, idx, f"{vprefix}!carved_zip@{idx}", depth + 1, state)
+            _carve_zip_lfh_entries(data, idx, f"{vprefix}!carved_zip@{idx}", depth + 1, probe_state)
+        _merge_speculative(probe_state)
         break
 
     pos = max(257, carve_start + 257)
@@ -2527,7 +2570,7 @@ def _carve_non_zero_magics(
             inspect_tar_bytes(data[tar_off:], f"{vprefix}!carved_tar@{tar_off}", depth + 1, state)
             break
 
-    # 6. Embedded GZIP / BZ2 / XZ streams at non-zero offsets (validated + probe-budgeted)
+    # 6. Embedded GZIP / BZ2 / XZ streams at non-zero offsets (validated + probe-budgeted + isolated error sink)
     for magic, codec, validator in (
         (b"\x1f\x8b\x08", "gzip", _is_valid_gzip_at),
         (b"BZh", "bz2", _is_valid_bz2_at),
@@ -2549,7 +2592,13 @@ def _carve_non_zero_magics(
             if not validator(data, idx):
                 continue
             sub = data[idx : min(len(data), idx + MAX_MEMBER_BYTES)]
-            out, _aborted = safe_decompress_stream(sub, codec, MAX_MEMBER_BYTES, state)
+            probe_state = _ScanState(
+                total_extracted=state.total_extracted,
+                members_inspected=state.members_inspected,
+                carved_objects=state.carved_objects,
+            )
+            out, _aborted = safe_decompress_stream(sub, codec, MAX_MEMBER_BYTES, probe_state)
+            state.total_extracted = max(state.total_extracted, probe_state.total_extracted)
             if out and len(out) >= 16:
                 already_carved.add(idx)
                 state.carved_objects += 1
@@ -2626,31 +2675,61 @@ def _inspect_recursive(
             return
 
     # 2–4b. Standalone Zstandard (`\x28\xb5\x2f\xfd`): decode via Python 3.14+ stdlib
-    # `compression.zstd` if available, else fail closed with explicit coverage gap.
+    # `compression.zstd` or optional `zstandard` package when installed.
+    # For inner `.deb` AR members (`!ar:`), ClamAV natively inspects Zstd layers so
+    # missing Python <3.14 zstd bindings do not flood coverage failures on standard .deb packages.
     if not zip_handled and data.startswith(b"\x28\xb5\x2f\xfd"):
+        _stdlib_zstd = None
+        _zstd_pkg = None
         try:
             from compression import zstd as _stdlib_zstd  # type: ignore[import-not-found]
         except Exception:
-            state.add_limit("archive:unsupported_codec:zstd")
-            return
+            try:
+                import zstandard as _zstd_pkg  # type: ignore[import-not-found]
+            except Exception:
+                if "!ar:" not in vprefix:
+                    state.add_limit("archive:unsupported_codec:zstd")
+                return
         cap = min(MAX_MEMBER_BYTES, state.remaining_bytes)
         if cap <= 0:
             state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
             return
         try:
-            decomp = _stdlib_zstd.ZstdDecompressor()
             out_chunks: list[bytes] = []
             produced = 0
-            pos_z = 0
-            while pos_z < len(data) and not decomp.eof:
-                part = decomp.decompress(data[pos_z : pos_z + STREAM_IN_CHUNK], max_length=min(STREAM_OUT_CHUNK, cap - produced))
-                pos_z += STREAM_IN_CHUNK
-                if part:
-                    out_chunks.append(part)
-                    produced += len(part)
-                if produced >= cap and not decomp.eof:
-                    state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
-                    break
+            if _stdlib_zstd is not None:
+                decomp = _stdlib_zstd.ZstdDecompressor()
+                pos_z = 0
+                while pos_z < len(data) and not decomp.eof:
+                    part = decomp.decompress(
+                        data[pos_z : pos_z + STREAM_IN_CHUNK],
+                        max_length=min(STREAM_OUT_CHUNK, cap - produced),
+                    )
+                    pos_z += STREAM_IN_CHUNK
+                    if part:
+                        out_chunks.append(part)
+                        produced += len(part)
+                        state.total_extracted += len(part)
+                    if produced >= cap and not decomp.eof:
+                        state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                        break
+            else:
+                dctx = _zstd_pkg.ZstdDecompressor()
+                with dctx.stream_reader(io.BytesIO(data), closefd=False) as reader:
+                    while produced < cap:
+                        part = reader.read(min(STREAM_OUT_CHUNK, cap - produced + 1))
+                        if not part:
+                            break
+                        if produced + len(part) > cap:
+                            take = cap - produced
+                            out_chunks.append(part[:take])
+                            produced += take
+                            state.total_extracted += take
+                            state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                            break
+                        out_chunks.append(part)
+                        produced += len(part)
+                        state.total_extracted += len(part)
             out = b"".join(out_chunks)
         except Exception:
             state.add_limit("archive:decode_failed:zstd")

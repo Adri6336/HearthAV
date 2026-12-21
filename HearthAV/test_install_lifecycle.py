@@ -316,3 +316,97 @@ class SystemLifecycle(unittest.TestCase):
         self.assertEqual(edited.read_bytes(), b"updated document")
         self.assertEqual(saved.read_bytes(), b"private history")
         self.os_run.assert_not_called()
+
+    def test_quiesce_stops_active_guard_and_monitor_before_dpkg_and_restores_on_failure(self):
+        states = {installer.GUARD: "active", self.monitor: "active"}
+        with patch.object(installer, "run", side_effect=lambda *a, **kw: states.get(a[-1], "inactive")):
+            stopped = installer.quiesce_services(self.monitor, "4.1.0~rc2~dev6.4")
+        self.assertEqual(stopped, [installer.GUARD, self.monitor])
+        self.admin.assert_called_once_with("systemctl", "stop", installer.GUARD, self.monitor)
+
+        # Fresh install (installed=None) performs no stop calls.
+        self.admin.reset_mock()
+        self.assertEqual(installer.quiesce_services(self.monitor, None), [])
+        self.admin.assert_not_called()
+
+        # On staged_install failure during upgrade, stopped services are restarted.
+        self.admin.reset_mock()
+        installer.version_of.return_value = "4.1.0~rc2~dev6.4"
+        installer.staged_install.side_effect = subprocess.CalledProcessError(1, ["dpkg"])
+        with patch.object(installer, "quiesce_services", return_value=[installer.GUARD, self.monitor]), \
+                self.assertRaises(subprocess.CalledProcessError):
+            self.install()
+        self.admin.assert_called_with("systemctl", "start", installer.GUARD, self.monitor)
+
+
+class HardeningLifecycle(unittest.TestCase):
+    def test_debian13_freshclam_once_timer_allowed_without_competing_daemon(self):
+        import freshclam_status as updates
+        timer_only = {
+            updates.UPDATER: updates.Unit(False, False, available=True),
+            updates.TIMER: updates.Unit(True, True, available=True),
+            updates.ONCE: updates.Unit(False, False, available=True),
+        }
+        with patch.object(installer, "read_units", return_value=timer_only):
+            self.assertEqual(installer.check_update_schedule(), "timer")
+        with patch.object(installer, "read_units", return_value=timer_only), \
+                patch.object(installer, "check_units") as check_units, \
+                patch.object(installer, "admin") as admin_mock, \
+                patch.object(installer, "receipt") as receipt_mock, \
+                patch.object(installer, "run", return_value="active"), \
+                patch.object(guard, "definitions", return_value=[]):
+            installer.prepare_definitions()
+        check_units.assert_called_once_with(None, updater=updates.TIMER)
+        admin_mock.assert_called_once_with("systemctl", "enable", "--now", updates.TIMER)
+        receipt_mock.assert_called_once_with("definitions_present")
+
+    def test_guard_dynamic_python_tag_authorized_rebuild_and_unprivileged_restricted_paths(self):
+        # 1. Dynamic CPython bytecode tag matches active interpreter (not hardcoded cpython-310).
+        expected_tag = sys.implementation.cache_tag or f"cpython-{sys.version_info.major}{sys.version_info.minor}"
+        self.assertEqual(guard._PY_TAG, expected_tag)
+        self.assertEqual(guard._PY_VERSION, f"{sys.version_info.major}.{sys.version_info.minor}")
+
+        # 2. Authorized same-version rebuild transition clears manifest_drift while rejecting bad records.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trans = root / guard.PKG_TRANSITION
+            trans.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+            trans.parent.chmod(0o755)
+            before, after = "a" * 64, "b" * 64
+            now = int(installer.time.clock_gettime(installer.time.CLOCK_BOOTTIME))
+            trans.write_text(f"{before} {after} {now} {now + 120}\n")
+            trans.chmod(0o644)
+            self.assertTrue(guard.approved_package_transition(before, after, root, os.getuid()))
+            self.assertFalse(guard.approved_package_transition(after, before, root, os.getuid()))
+            # Expired window rejected
+            trans.write_text(f"{before} {after} 1 2\n")
+            self.assertFalse(guard.approved_package_transition(before, after, root, os.getuid()))
+            # Valid transition lets advance() enroll new manifest without manifest_drift
+            trans.write_text(f"{before} {after} {now} {now + 120}\n")
+            prev = {"version": guard.RELEASE, "manifest": before, "problems": [], "failures": [],
+                    "snapshot": {"entries": {}, "gaps": []}}
+            with patch.object(guard, "verify", return_value={"ok": True, "manifest": after, "failures": []}), \
+                    patch.object(guard, "verify_core", return_value={"manifest": None, "failures": []}), \
+                    patch.object(guard, "report"):
+                insp = guard.inspect_packages(prev, root, os.getuid())
+                self.assertTrue(insp["manifest_approved"])
+                state, public = guard.advance(prev, insp, [], {"entries": {}, "gaps": []}, 100)
+            self.assertTrue(public["healthy"])
+            self.assertNotIn("manifest_drift", public["problems"])
+            self.assertEqual(state["manifest"], after)
+
+        # 3. Unprivileged PermissionError on root-only 0600/0700 watch/boot files is tracked as restricted.
+        if os.geteuid() != 0:
+            import stat as _stat
+            fake_root_dir = Mock(st_mode=_stat.S_IFDIR | 0o750, st_uid=0, st_gid=0)
+            fake_root_file = Mock(st_mode=_stat.S_IFREG | 0o440, st_uid=0, st_gid=0, st_nlink=1)
+            fake_boot_file = Mock(st_mode=_stat.S_IFREG | 0o600, st_uid=0, st_gid=0, st_nlink=1)
+            fake_user_file = Mock(st_mode=_stat.S_IFREG | 0o600, st_uid=os.getuid(), st_gid=os.getgid(), st_nlink=1)
+            self.assertTrue(guard._is_expected_restricted_watch("etc/sudoers.d", fake_root_dir))
+            self.assertTrue(guard._is_expected_restricted_watch("etc/sudoers", fake_root_file))
+            self.assertTrue(guard._is_expected_restricted_watch("etc/polkit-1/rules.d", fake_root_dir))
+            self.assertFalse(guard._is_expected_restricted_watch("etc/cron.d", fake_root_dir))
+            self.assertFalse(guard._is_expected_restricted_watch("etc/sudoers", fake_user_file))
+            self.assertTrue(guard._is_expected_restricted_system_file("boot/vmlinuz-6.12", fake_boot_file, 0))
+            self.assertFalse(guard._is_expected_restricted_system_file("boot/vmlinuz-6.12", fake_user_file, 0))
+            self.assertFalse(guard._is_expected_restricted_system_file("usr/bin/sudo", fake_boot_file, 0))

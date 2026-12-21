@@ -151,7 +151,7 @@ class UnifiedAlerts(unittest.TestCase):
             stream.poll(emit, expected=True)
             self.assertEqual(stream.status, {"mode": "unavailable"})
             read.side_effect = ConnectionRefusedError
-            clock.return_value += 9_999_999_999
+            clock.return_value += 29_999_999_999
             stream.poll(emit, expected=True)
             emit.assert_not_called()
             clock.return_value += 1

@@ -200,9 +200,13 @@ fn weak_signals_and_unrelated_tasks_do_not_raise_a_major_alarm() {
     let mut mem = frame(200, Kind::Exec, Class::MemfdExec);
     mem[48] = 7;
     assert_eq!(p.feed(&mem).unwrap().len(), 1);
+    // Standalone SensitivePersistence write by an unrelated PID emits an advisory
+    // only, never a major alarm.
     let mut change = frame(201, Kind::Write, Class::SensitivePersistence);
     change[48] = 8;
-    assert_eq!(p.feed(&change).unwrap().len(), 1);
+    let isolated = p.feed(&change).unwrap();
+    assert_eq!(isolated.len(), 1);
+    assert!(!isolated[0].major);
     let mut signal = frame(202, Kind::VmWritev, Class::Other);
     signal[48] = 7;
     assert_eq!(p.feed(&signal).unwrap().len(), 1);
@@ -439,8 +443,8 @@ fn single_tactic_corroborated_apt_chains_escalate_to_major() {
         let mut p = Pipeline::default();
         p.feed(&frame(SECOND, Kind::Exec, Class::Download)).unwrap();
         let mut major = false;
-        for i in 1u64..=5 {
-            let mut w = frame(SECOND + i * 100_000_000, Kind::Write, Class::Document);
+        for i in 1u64..=20 {
+            let mut w = frame(SECOND + i * 50_000_000, Kind::Write, Class::Document);
             w[32..40].copy_from_slice(&i.to_le_bytes());
             let cards = p.feed(&w).unwrap();
             if cards.iter().any(|c| c.major) {
@@ -475,12 +479,12 @@ fn slow_burn_ransomware_caught_over_120s_window() {
     let mut p = Pipeline::default();
     let mut detected = false;
     let mut major = false;
-    // 25 distinct documents spaced 3 seconds apart (75s total) evades 5-in-2s.
-    for i in 1u64..=25 {
-        let mut w = frame(i * 3 * SECOND, Kind::Write, Class::Document);
+    // 80 distinct documents spaced 1 second apart (79s total) evades 20-in-2s.
+    for i in 1u64..=80 {
+        let mut w = frame(i * SECOND, Kind::Write, Class::Document);
         w[32..40].copy_from_slice(&i.to_le_bytes());
         let cards = p.feed(&w).unwrap();
-        if i < 25 {
+        if i < 80 {
             assert!(cards.is_empty(), "unexpected early alert at doc {i}");
         } else {
             detected = cards.iter().any(|c| c.rule == "sensor.document_burst");
@@ -560,4 +564,32 @@ fn ai_speed_multi_phase_chain_triggers_escalation() {
         .unwrap();
     assert!(cards.iter().any(|c| c.rule == "sensor.credential_egress"));
     assert!(cards.iter().any(|c| c.major && c.rule == "fusion.major"));
+}
+
+#[test]
+fn benign_memfd_fork_and_readonly_download_scan_do_not_false_trigger() {
+    // 1. Wayland/GTK/Electron app creates a memfd for SHM, runs JIT RWX, and
+    //    forks a helper that execs a normal binary -> zero Rule::Memory alerts.
+    {
+        let mut p = Pipeline::default();
+        assert!(p.feed(&frame(SECOND, Kind::Memfd, Class::Other)).unwrap().is_empty());
+        assert!(p.feed(&frame(2 * SECOND, Kind::Rwx, Class::Other)).unwrap().is_empty());
+        assert!(p.feed(&frame(3 * SECOND, Kind::AnonExec, Class::Other)).unwrap().is_empty());
+        let mut fork = frame(4 * SECOND, Kind::Fork, Class::Other);
+        fork[48] = 6;
+        fork[52] = 5;
+        fork[16] = 2;
+        assert!(p.feed(&fork).unwrap().is_empty());
+        let mut child_exec = frame(5 * SECOND, Kind::Exec, Class::Other);
+        child_exec[48] = 6;
+        assert!(p.feed(&child_exec).unwrap().is_empty());
+    }
+    // 2. Long-lived interpreter scanning ~/Downloads with read-only Open does
+    //    not become permanently download-tainted for subsequent JIT/RWX.
+    {
+        let mut p = Pipeline::default();
+        assert!(p.feed(&frame(SECOND, Kind::Exec, Class::Interpreter)).unwrap().is_empty());
+        assert!(p.feed(&frame(2 * SECOND, Kind::Open, Class::Download)).unwrap().is_empty());
+        assert!(p.feed(&frame(3 * SECOND, Kind::Rwx, Class::Other)).unwrap().is_empty());
+    }
 }

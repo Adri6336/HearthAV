@@ -119,13 +119,52 @@ class Investigation(unittest.TestCase):
 
     def test_process_and_subject_links(self):
         for t, reason, pid in ((1, inspection.ORIGIN_TCP, 22), (6, inspection.CREDENTIAL_TCP, 22),
-                               (7, inspection.CREDENTIAL_CLIENT, 22), (8, inspection.CREDENTIAL_TCP, 70)):
+                               (7, inspection.CREDENTIAL_CLIENT, 22), (8, inspection.LAUNCH_TCP, 70)):
             self.emit(t, "review", self.path, reason + f" (PID {pid})")
         view = self.call("investigate", id=1, seconds=1)
         self.assertEqual([r["link"] for r in view["timeline"]],
                          ["focus", "same_subject_and_pid_within_5s", "same_subject_only", "same_subject_only"])
         self.assertEqual(view["timeline"][0]["rule_id"], "process.remote_origin")
         self.assertNotIn('"pid"', json.dumps(view))
+
+    def test_desktop_install_coverage_not_applicable_is_healthy_and_real_errors_surface(self):
+        from unittest.mock import Mock
+        try:
+            import desktop
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        now = int(time.time())
+        events.save("status.json", {
+            "updated": now, "pid": os.getpid(), "phase": "Monitoring", "engine": "1.5.5",
+            "database": 1, "signatures": 10, "db_time": now, "pending": 0, "coverage_errors": 0,
+            "protections": {"watch_processes": True, "browser_watch": False},
+            "mappings": {"tcp_checks": 0, "tcp_partial": 0, "fd_partial": 0},
+        })
+        status = review.coverage()
+        self.assertEqual(status["guard"], "not_applicable")
+        self.assertEqual(status["inventory"], "not_applicable")
+        view = self.call("triage")
+        window = Mock(closed=False, review_id=None, job=None, review_rows=[])
+        desktop.Window.display_review(window, view, status, "report")
+        self.assertIn("Local history consistent", window.review_status.set_text.call_args.args[0])
+        self.assertNotIn("Check coverage", window.review_status.set_text.call_args.args[0])
+        # Real no_history error surfaces clear guidance instead of "expired"
+        desktop.Window.display_review(window, None, None, None, "no_history", "No history")
+        self.assertIn("run a scan first", window.review_scope.set_text.call_args.args[0])
+
+    def test_rule_specific_guidance_and_immune_advice(self):
+        try:
+            import desktop
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        title, guide = desktop.finding("error", "immune.escalated_m5")
+        self.assertIn("Offline", title)
+        self.assertIn("M5", guide)
+        title2, guide2 = desktop.finding("review", "file.double_extension")
+        self.assertEqual(title2, "Double extension")
+        self.assertIn("extension", guide2.lower())
+        inv_advice = review.advice({"rule_id": "immune.escalated_m5", "level": "error", "kind": "immune", "coverage_gap": True})
+        self.assertIn("offline", inv_advice.lower())
 
     def test_pause_outcomes(self):
         self.fixtures()

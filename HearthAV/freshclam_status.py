@@ -23,6 +23,7 @@ class Unit:
     enabled: bool
     active: bool
     available: bool = True
+    activating: bool = False
 
 
 def _query_units(unit_names, *, oneshot_names=()):
@@ -54,11 +55,13 @@ def _query_units(unit_names, *, oneshot_names=()):
             continue
         if load != "loaded" or file not in VALID_FILE_STATES:
             raise ValueError(PROBLEM)
-        # A running Type=oneshot update is still 'activating' until it exits.
-        running = active in ("active", "reloading") or (name in oneshot_names and active == "activating")
+        # A running Type=oneshot update or a starting/updating FreshClam daemon
+        # reports 'activating' transiently until startup/update completes.
+        is_activating = active == "activating" and name in (*oneshot_names, UPDATER, SUSE_UPDATER)
+        running = active in ("active", "reloading") or is_activating
         if not running and active not in ("inactive", "failed"):
             raise ValueError(PROBLEM)
-        states[name] = Unit(file in ENABLED_FILE_STATES, running)
+        states[name] = Unit(file in ENABLED_FILE_STATES, running, activating=is_activating)
     if states.keys() != set(unit_names):
         raise ValueError(PROBLEM)
     return states, loads

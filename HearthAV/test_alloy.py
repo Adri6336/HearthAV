@@ -267,111 +267,143 @@ class Reports(unittest.TestCase):
 
 
 class Startup(unittest.TestCase):
-    source = ("title Pop!_OS\nlinux /EFI/Pop_OS-abc/vmlinuz.efi\ninitrd /EFI/Pop_OS-abc/initrd.img\n"
-              "options root=UUID=abcd-1234 ro quiet loglevel=0 splash nvidia_drm.modeset=1\n")
+    def test_barebones_prepare_rejected_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "Barebones"):
+            host.authorized("prepare", "-", 1000)
+        with self.assertRaisesRegex(ValueError, "Barebones"):
+            host.prepare(1000, rescue=False)
 
-    def test_one_shot_configuration(self):
-        linux, data = host.boot_entry(self.source, "a"*32)
-        self.assertEqual(linux, "/EFI/Pop_OS-abc/vmlinuz.efi")
-        self.assertIn(b"root=UUID=abcd-1234", data)
-        self.assertIn(b"nvidia_drm.modeset=1", data)
-        self.assertNotIn(b"splash", data)
-        self.assertIn(b" quiet ", data)
-        self.assertIn(b"hearthav.scan="+b"a"*32, data)
-        self.assertNotIn(b"initrd.img", data)
-        for invalid in (self.source+"options extra\n", self.source+"initrd /another\n",
-                        self.source.replace("/EFI/", "/../"), self.source.replace("linux ", "efi "),
-                        self.source.replace("splash", "init=/bin/sh"), self.source.replace("ro ", "root=UUID=aaaa "),
-                        self.source.replace("ro ", "hearthav.scan=abc "), self.source.replace("UUID=", "")):
-            with self.assertRaises(ValueError):
-                host.boot_entry(invalid, "a"*32)
-
-    def test_auth_and_receipt_gate_reboot(self):
-        data = dict(uid=1000, request="a"*32, boot="normal", image="image", created=time.time(),
-                    config=hashlib.sha256(b"config").hexdigest())
-        with patch.object(host, "pending", return_value=data), patch.object(host, "BOOT_ID") as boot, \
-                patch.object(host, "preflight", return_value=b"config"), patch.object(subprocess, "run") as cmd, \
-                patch.object(host, "digest") as digest:
-            boot.read_text.return_value = "normal"
-            for uid, request in [(1001, "a"*32), (1000, "b"*32)]:
+    def test_auth_and_receipt_gate_rescue_reboot(self):
+        req = "a" * 32
+        data = dict(uid=1000, request=req, boot="normal", image="image", created=time.time(),
+                    config=hashlib.sha256(b"config").hexdigest(), rescue=True,
+                    key="k" * 64, kernel="n" * 64, cert="c" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            esp = Path(tmp)
+            with patch.object(host, "pending", return_value=data), patch.object(host, "BOOT_ID") as boot, \
+                    patch.object(host, "preflight_rescue", return_value=esp), \
+                    patch.object(host, "rescue_entry", return_value=b"config"), \
+                    patch.object(subprocess, "run") as cmd, patch.object(host, "digest") as digest:
+                boot.read_text.return_value = "normal"
+                for uid, request in [(1001, req), (1000, "b" * 32)]:
+                    with self.assertRaises(ValueError):
+                        host.authorized("restart", request, uid)
+                digest.return_value = "modified"
                 with self.assertRaises(ValueError):
-                    host.authorized("restart", request, uid)
-            digest.return_value = "modified"
-            with self.assertRaises(ValueError):
-                host.authorized("restart", "a"*32, 1000)
-            for stamp in [time.time()-86401, time.time()+60]:
-                data["created"] = stamp
-                with self.assertRaisesRegex(ValueError, "expired"):
-                    host.authorized("restart", "a"*32, 1000)
-            data["created"] = time.time()
-            cmd.assert_not_called()
-            digest.side_effect = [data["config"], data["image"]]
-            host.authorized("restart", "a"*32, 1000)
-            self.assertEqual(cmd.call_args.args[0], ["/usr/bin/systemctl", "reboot",
-                                                    "--boot-loader-entry=hearthav-offline.conf"])
+                    host.authorized("restart", req, 1000)
+                for stamp in [time.time() - 86401, time.time() + 60]:
+                    data["created"] = stamp
+                    with self.assertRaisesRegex(ValueError, "expired"):
+                        host.authorized("restart", req, 1000)
+                data["created"] = time.time()
+                # Legacy non-rescue receipts must also fail closed on restart.
+                legacy = dict(data, rescue=False)
+                with patch.object(host, "pending", return_value=legacy), \
+                        self.assertRaisesRegex(ValueError, "Barebones"):
+                    host.authorized("restart", req, 1000)
+                cmd.assert_not_called()
+                digest.side_effect = [data["key"], data["kernel"], data["cert"], data["config"], data["image"]]
+                host.authorized("restart", req, 1000)
+                self.assertEqual(cmd.call_args.args[0], ["/usr/bin/systemctl", "reboot",
+                                                        "--boot-loader-entry=hearthav-offline.conf"])
 
-    def test_preflight_respects_boot_selection_and_running_kernel(self):
+    def test_preflight_rescue_checks_only_rescue_requirements_and_handles_missing_secure_boot(self):
         with tempfile.TemporaryDirectory() as path:
-            esp = Path(path)
-            entry = esp/"loader/entries/Pop_OS-current.conf"
-            entry.parent.mkdir(parents=True)
-            entry.write_text(self.source)
-            prefs = esp/"loader/loader.conf"
-            prefs.write_text("default Pop_OS-current\n")
+            base = Path(path)
+            esp = base / "esp"
+            efi = base / "efivars"
+            rescue_dir = base / "rescue"
+            for folder in (esp / "loader/entries", esp / "EFI", efi, rescue_dir):
+                folder.mkdir(parents=True)
+            (rescue_dir / "vmlinuz").write_bytes(b"k" * 1024)
+            (rescue_dir / "initrd.img").write_bytes(b"i" * 2048)
+
             def variable(key):
-                if key == "LoaderEntryDefault":
-                    raise FileNotFoundError()
-                return {"LoaderInfo": "systemd-boot 249", "LoaderEntrySelected": entry.name}[key]
-            with patch.multiple(host, ESP=esp, EFI=esp, CONF=entry.parent/host.ENTRY), \
-                    patch.object(host, "check_esp"), patch.object(host, "directory"), \
+                if key == "LoaderEntrySelected":
+                    return "Pop_OS-current.conf"
+                return {"LoaderInfo": "systemd-boot 255"}[key]
+
+            with patch.multiple(host, ESP=esp, EFI=efi, RESCUE=rescue_dir), \
+                    patch.object(host, "check_esp", return_value=esp), \
+                    patch.object(host, "directory"), \
                     patch.object(host, "efivar", side_effect=variable), \
-                    patch.object(host, "digest", return_value="kernel") as digest, \
-                    patch.object(subprocess, "check_output", return_value="ext4") as fs, \
-                    patch.object(Path, "is_file", return_value=True):
-                read = Path.read_text
-                def fixture(p):
-                    return "MemTotal: 9000000 kB" if str(p) == "/proc/meminfo" else read(p)
-                with patch.object(Path, "read_text", fixture):
-                    self.assertIn(b"hearthav.scan=", host.preflight("a"*32))
-                once = esp/"LoaderEntryOneShot-test"
+                    patch.object(host.shutil, "disk_usage", return_value=Mock(free=20 * 1024**2)):
+                # Missing SecureBoot-* efivar must NOT crash; 20 MiB free > image + 16 MiB margin passes!
+                self.assertEqual(host.preflight_rescue(), esp)
+                # Secure Boot enabled must fail closed.
+                sb = efi / host.SECURE_BOOT_VAR
+                sb.write_bytes(b"\x06\x00\x00\x00\x01")
+                with self.assertRaisesRegex(ValueError, "Secure Boot"):
+                    host.preflight_rescue()
+                sb.write_bytes(b"\x06\x00\x00\x00\x00")
+                self.assertEqual(host.preflight_rescue(), esp)
+                # Existing LoaderEntryOneShot-* blocks staging.
+                once = efi / "LoaderEntryOneShot-test"
                 once.touch()
                 with self.assertRaisesRegex(ValueError, "already scheduled"):
-                    host.preflight("a"*32)
+                    host.preflight_rescue()
                 once.unlink()
-                prefs.write_text("default *\n")
-                with self.assertRaisesRegex(ValueError, "explicit"):
-                    host.preflight("a"*32)
-                prefs.write_text("default Pop_OS-current.conf\n")
-                fs.return_value = "btrfs"
-                with self.assertRaisesRegex(ValueError, "ext4"):
-                    host.preflight("a"*32)
-                digest.side_effect = ["new", "old"]
-                with self.assertRaisesRegex(ValueError, "kernel differs"):
-                    host.preflight("a"*32)
-                self.assertEqual(entry.read_text(), self.source)
-                self.assertFalse(host.CONF.exists())
+                # Insufficient ESP space (< image sizes + 16 MiB) fails clearly.
+                with patch.object(host.shutil, "disk_usage", return_value=Mock(free=10 * 1024**2)), \
+                        self.assertRaisesRegex(ValueError, "Not enough EFI space"):
+                    host.preflight_rescue()
+                # Missing Rescue image fails with actionable message.
+                (rescue_dir / "initrd.img").unlink()
+                with self.assertRaisesRegex(ValueError, "Rescue image is missing"):
+                    host.preflight_rescue()
 
-    def test_prepare_rollback_and_no_overwrite(self):
+    def test_check_esp_raises_retryable_oserror_when_unmounted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            esp = Path(tmp) / "unmounted-esp"
+            esp.mkdir()
+            with patch.object(host, "ESP", esp), patch.object(host.os.path, "ismount", return_value=False):
+                with self.assertRaises(host.EspNotMountedError) as ctx:
+                    host.check_esp()
+                self.assertIsInstance(ctx.exception, OSError)
+
+    def test_prepare_rescue_rollback_and_no_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
-            image = base/"new"
-            image.write_bytes(b"virtual")
-            conf = base/"entry"
-            target = base/"image"
-            with patch.multiple(host, STATE=base, PENDING=base/"pending", IMAGE=target, CONF=conf), \
-                    patch.object(host, "directory"), patch.object(host, "preflight", return_value=b"config"), \
-                    patch.object(host, "build_image", return_value=image), \
+            esp = base / "esp"
+            rescue_dir = base / "rescue"
+            for folder in (esp / "loader/entries", esp / "EFI", rescue_dir):
+                folder.mkdir(parents=True)
+            (rescue_dir / "vmlinuz").write_bytes(b"kernel-bytes")
+            (rescue_dir / "initrd.img").write_bytes(b"initrd-bytes")
+            key_target = base / "rescue.key"
+
+            def fake_payload(work, _request, esp=None):
+                (work / "key").write_bytes(b"privkey")
+                (work / "cert").write_bytes(b"pubcert")
+                return dict(
+                    rescue=True,
+                    kernel=hashlib.sha256(b"kernel-bytes").hexdigest(),
+                    cert=hashlib.sha256(b"pubcert").hexdigest(),
+                    key=hashlib.sha256(b"privkey").hexdigest(),
+                )
+
+            conf = esp / "loader/entries" / host.ENTRY
+            image = esp / "EFI/hearthav-offline.img"
+            kernel = esp / "EFI/hearthav-rescue.efi"
+            with patch.multiple(host, STATE=base, PENDING=base / "pending", ESP=esp,
+                                RESCUE=rescue_dir, KEY=key_target), \
+                    patch.object(host, "directory"), \
+                    patch.object(host, "preflight_rescue", return_value=esp), \
+                    patch.object(host, "rescue_payload", side_effect=fake_payload), \
+                    patch.object(host, "rescue_entry", return_value=b"config"), \
                     patch.object(host, "digest", side_effect=lambda f: hashlib.sha256(f.read_bytes()).hexdigest()), \
                     patch.object(host.shutil, "disk_usage", return_value=Mock(free=10**9)), \
                     patch.object(host, "store", side_effect=OSError("disk full")):
                 with self.assertRaises(OSError):
                     host.prepare(1000)
-                self.assertFalse(target.exists())
+                self.assertFalse(image.exists())
                 self.assertFalse(conf.exists())
-                target.write_bytes(b"unrelated")
+                self.assertFalse(kernel.exists())
+                self.assertFalse(key_target.exists())
+                image.write_bytes(b"unrelated")
                 with self.assertRaises(ValueError):
                     host.prepare(1000)
-                self.assertEqual(target.read_bytes(), b"unrelated")
+                self.assertEqual(image.read_bytes(), b"unrelated")
 
     def test_import_on_next_boot_only_and_cleanup_after_save(self):
         receipt = dict(boot="initial", request="a"*32, uid=1000)

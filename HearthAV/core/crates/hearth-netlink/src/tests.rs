@@ -1664,16 +1664,21 @@ fn netfilter_watcher_handles_enobufs_without_crashing() -> TestResult {
     let mut changes = runtime::Changes::default();
     let enobufs = std::io::Error::from_raw_os_error(libc::ENOBUFS);
     assert!(changes.on_receive_error(&enobufs)?);
-    assert!(changes.take_changed());
+    // ENOBUFS sets overflow (triggering live state re-query) rather than
+    // immediately declaring tamper.
     assert!(!changes.take_changed());
+    assert!(changes.take_overflow());
+    assert!(!changes.take_overflow());
 
     let eintr = std::io::Error::from_raw_os_error(libc::EINTR);
     assert!(changes.on_receive_error(&eintr)?);
     assert!(!changes.take_changed());
+    assert!(!changes.take_overflow());
 
     let eagain = std::io::Error::from_raw_os_error(libc::EAGAIN);
     assert!(!changes.on_receive_error(&eagain)?);
     assert!(!changes.take_changed());
+    assert!(!changes.take_overflow());
 
     let ebadf = std::io::Error::from_raw_os_error(libc::EBADF);
     assert!(changes.on_receive_error(&ebadf).is_err());

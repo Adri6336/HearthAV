@@ -215,7 +215,8 @@
         "guard",
         "investigation",
         "ledger",
-        "preferences"
+        "preferences",
+        "self_identity"
       ],
       "rust_crates": [],
       "rust_bins": [],

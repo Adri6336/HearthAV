@@ -147,8 +147,8 @@ impl Pipeline {
         }
     }
     /// A live provider reported incomplete evidence. Discard every pending
-    /// observation and stop adapting for the remainder of this generation.
-    /// Committed baselines and deterministic detections remain available.
+    /// observation and stop adapting while degraded. Committed baselines and
+    /// deterministic detections remain available.
     pub fn suspend_learning(&mut self) {
         if !self.learning_suspended {
             for learner in self.learners.values_mut() {
@@ -156,6 +156,11 @@ impl Pipeline {
             }
             self.learning_suspended = true;
         }
+    }
+    /// Resume adaptive learning once the daemon recovers from a transient
+    /// degradation window with zero new drops or faults.
+    pub fn resume_learning(&mut self) {
+        self.learning_suspended = false;
     }
     /// Optional system inventory. No file access in the default replay path.
     pub fn load_packages(&mut self, path: &std::path::Path) -> std::io::Result<()> {
@@ -365,9 +370,12 @@ impl Pipeline {
         let matches = self.external.evaluate(&e, &mut proc.external, &l);
         let memory = e.class == Class::MemfdExec || e.taint_flags & MEMFD != 0;
         let excluded_origin = e.taint_flags & (AGENT | DOWNLOAD | WATCH | QUARANTINED) != 0;
+        // Do not permanently exclude a lineage solely because of ephemeral_exec
+        // burst context; keep exclusion on concrete risk/taint origins.
         if rule.is_some()
             || unusual
-            || proc.ephemeral
+            || known
+            || e.class == Class::Download
             || e.zone_id != 0
             || memory
             || excluded_origin

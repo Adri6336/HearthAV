@@ -48,10 +48,30 @@ if ! PY=$(find_python); then
     exit 1
 fi
 exec "$PY" -IB -c '
-import os, pathlib, subprocess, sys, tempfile, zipfile
+import os, pathlib, stat, subprocess, sys, tempfile, zipfile
 bundle = str(pathlib.Path(sys.argv[1]).resolve())
 env = dict(os.environ, HEARTHAV_BUNDLE_DIR=str(pathlib.Path(bundle).parent), HEARTHAV_BUNDLE_ARCHIVE=bundle)
-with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
+base = None
+candidates = []
+runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+if runtime_dir and runtime_dir.startswith("/"):
+    candidates.append(pathlib.Path(runtime_dir))
+cache_home = os.environ.get("XDG_CACHE_HOME")
+cache_base = pathlib.Path(cache_home) if (cache_home and cache_home.startswith("/")) else (pathlib.Path.home() / ".cache")
+candidates.append(cache_base / "hearthav-installer")
+for cand in candidates:
+    try:
+        cand.mkdir(mode=0o700, parents=True, exist_ok=True)
+        st = cand.lstat()
+        if (stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+                and not (st.st_mode & 0o022) and os.access(cand, os.W_OK | os.X_OK)):
+            base = str(cand)
+            break
+    except OSError:
+        continue
+prefix = "hearthav-setup-" if base != str(candidates[-1]) else "setup-"
+with tempfile.TemporaryDirectory(prefix=prefix, dir=base) as work:
+    os.chmod(work, 0o700)
     with zipfile.ZipFile(bundle) as archive:
         for info in archive.infolist():
             if info.filename == "rescue.deb":

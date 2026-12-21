@@ -80,6 +80,18 @@ def advice(item):
     guidance = audit.kernel_guidance(item["rule_id"])
     if guidance:
         return guidance
+    if item["rule_id"] == "immune.escalated_m5":
+        return ("HearthImmune escalated this incident to offline recovery (M5). Disconnect from the network, "
+                "leave flagged files closed, and run an Offline scan from trusted recovery media.")
+    if item["rule_id"] == "immune.healed":
+        return ("HearthImmune contained and healed a verified threat. Inspect the timeline and use "
+                "'hearthav immune status' or 'hearthav immune undo' if you need to review or reverse the action.")
+    if item["rule_id"] == "immune.rollback":
+        return ("HearthImmune rolled back a previous containment or healing action. "
+                "Check Activity and 'hearthav immune status' to verify current system state.")
+    if item["rule_id"] == "immune.persist_drift":
+        return ("HearthImmune detected unexpected persistence configuration drift. "
+                "Compare startup entries against your baseline with 'hearthav immune verify'.")
     if item["kind"] == "bulk_activity" or item["rule_id"] in (
             "script.recursive_encryption", "embedded.recursive_encryption"):
         return ("Confirm whether a sync or bulk edit was expected. If documents keep changing "
@@ -166,6 +178,7 @@ def triage(records, valid, limit):
         urgent = item["kind"] in ("bulk_activity", "kernel_policy") or item["rule_id"] in (
             "deception.major", "deception.canary_mutation", "deception.active_trap",
             "deception.credential_read", "deception.cold_sweep", "deception.meta_recon",
+            "immune.escalated_m5", "immune.persist_drift",
             "fusion.major", "fw.tamper", "agent.denied", "fw.feed",
             "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
@@ -309,7 +322,9 @@ def _incident(value):
 def coverage():
     """Capture only a small typed subset of monitor and guard health outside the transaction."""
     monitor = audit.heartbeat()
-    result = {"heartbeat": monitor["heartbeat"], "guard": "unavailable", "inventory": "unavailable",
+    installed = Path(__file__).resolve().parent == Path("/usr/lib/hearthav")
+    system_default = "unavailable" if installed else "not_applicable"
+    result = {"heartbeat": monitor["heartbeat"], "guard": system_default, "inventory": system_default,
               "scanner": monitor.get("scanner", "unavailable"), "definitions": "unknown"}
     if result["heartbeat"] != "unavailable":
         for key in ("updated_at", "recorded_major_alert", "recorded_major_count", "recorded_matches",

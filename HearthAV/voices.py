@@ -22,7 +22,10 @@ ORBIT = HERE / "system/orbit.wav"
 ORBIT_BYTES = 514252
 ORBIT_SHA256 = "5c1f6ddd73c7e558901bf59f3754d41afd1f370274ef922efc3e4899be02d8d7"
 CHOICE = Path.home()/".config/hearthav/sound"
+LEVEL_CHOICE = Path.home()/".config/hearthav/sound-level"
 BANKS = {"light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome", "off": "Silent"}
+LEVELS = {"all": "All alerts & status", "critical": "Critical alerts only", "silent": "Silent"}
+CRITICAL_CUES = frozenset({"match", "intrusion", "protection-lost", "install-ready"})
 CUES = {
     "activate": "Protection activated", "deactivate": "Protection deactivated",
     "resumed": "Protection restored", "first-run": "First launch", "setup-ready": "Setup complete",
@@ -82,6 +85,53 @@ def choose(name):
                 _playing[1].terminate()
 
 
+def selected_level():
+    """Return the calm sound-level preference: 'all', 'critical', or 'silent'."""
+    try:
+        fd = os.open(LEVEL_CHOICE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as src:
+            st = os.fstat(fd)
+            if st.st_uid == os.getuid() and stat.S_ISREG(st.st_mode) and st.st_size <= 16:
+                level = src.read(17).decode("ascii").strip()
+                if level in LEVELS:
+                    return level
+    except FileNotFoundError:
+        return "all"
+    except (OSError, ValueError):
+        pass
+    return "silent"
+
+
+def choose_level(level):
+    if level not in LEVELS:
+        raise ValueError("Unknown sound level")
+    directory = LEVEL_CHOICE.parent
+    directory.mkdir(parents=True, mode=0o700, exist_ok=True)
+    st = directory.lstat()
+    if st.st_uid != os.getuid() or not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o022:
+        raise ValueError("Check permissions on the HearthAV sound folder.")
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        f = Path(tmp)/"level"
+        f.write_text(level, encoding="ascii")
+        f.chmod(0o600)
+        f.replace(LEVEL_CHOICE)
+    if level == "silent":
+        with _lock:
+            if _playing:
+                _playing[1].terminate()
+
+
+def cue_allowed(cue, *, preview=False):
+    if preview:
+        return True
+    level = selected_level()
+    if level == "silent":
+        return False
+    if level == "critical":
+        return cue in CRITICAL_CUES
+    return True
+
+
 def audio(bank, cue):
     if bank not in ("alloy", "light") or cue not in CUES:
         raise ValueError("Unknown sound")
@@ -138,7 +188,7 @@ def _emit(cue, preview, callback):
     ok = False
     try:
         bank = selected()
-        if bank == "off":
+        if bank == "off" or not cue_allowed(cue, preview=bool(preview)):
             return
         install = cue == "install-ready"
         if install:

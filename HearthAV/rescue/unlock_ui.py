@@ -1,9 +1,12 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Isolated HearthAV Rescue LUKS unlock dialog. Runs on a private X11 server separate from the UI."""
+from contextlib import suppress
 import os
 from pathlib import Path
 import re
+import secrets
+import stat
 import subprocess
 import sys
 import threading
@@ -59,6 +62,40 @@ def _wipe(buf):
         buf[i] = 0
 
 
+def write_status_file(status_path, code):
+    """Atomically write the unlock exit code (0=unlocked, 1=cancelled, 2=wrong passphrase) as 0600."""
+    target = Path(status_path)
+    parent = target.parent
+    pst = parent.lstat()
+    if not stat.S_ISDIR(pst.st_mode) or pst.st_uid != os.geteuid() or (pst.st_mode & 0o022):
+        raise OSError("Unsafe unlock status directory")
+    if os.path.islink(target):
+        raise OSError("Refusing symlink unlock status file")
+    tmp = parent / f".{target.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+    payload = f"{int(code)}\n".encode("ascii")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        view = memoryview(payload)
+        sent = 0
+        while sent < len(view):
+            n = os.write(fd, view[sent:])
+            if n <= 0:
+                raise OSError("Short status write")
+            sent += n
+        os.fsync(fd)
+        os.close(fd)
+        fd = -1
+        os.replace(tmp, target)
+    except BaseException:
+        if fd >= 0:
+            with suppress(OSError):
+                os.close(fd)
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
+
+
 def unlock_attempt(cryptsetup_bin, device, mapper_name, passphrase_bytes):
     """Run read-only cryptsetup open reading raw key bytes over an anonymous pipe."""
     buf = bytearray(passphrase_bytes)
@@ -90,13 +127,14 @@ class UnlockDialog:
         self.busy = False
         self.code = 1
 
+        screen = Gdk.Screen.get_default()
+        if screen is None:
+            raise RuntimeError("No X11 display available for unlock dialog")
         provider = Gtk.CssProvider()
         provider.load_from_data(alloy.STYLE + EXTRA)
-        screen = Gdk.Screen.get_default()
-        if screen is not None:
-            Gtk.StyleContext.add_provider_for_screen(
-                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
 
         self.win = Gtk.Window(title="HearthAV Rescue — Disk Unlock")
         self.win.set_name("hearth")
@@ -196,7 +234,8 @@ class UnlockDialog:
         footer.pack_start(Gtk.Label(label="HearthAV Rescue  ·  Isolated unlock prompt  ·  No network access", xalign=0), True, True, 0)
         root.pack_start(footer, False, False, 0)
 
-        keymap = Gdk.Keymap.get_for_display(self.win.get_display())
+        display = self.win.get_display()
+        keymap = Gdk.Keymap.get_for_display(display) if display is not None else None
         if keymap is not None:
             keymap.connect("state-changed", self.update_caps)
         self.win.fullscreen()
@@ -205,7 +244,8 @@ class UnlockDialog:
         self.entry.grab_focus()
 
     def update_caps(self, *_):
-        keymap = Gdk.Keymap.get_for_display(self.win.get_display())
+        display = self.win.get_display()
+        keymap = Gdk.Keymap.get_for_display(display) if display is not None else None
         if keymap is not None:
             self.caps_warn.set_visible(bool(keymap.get_caps_lock_state()))
 
@@ -243,10 +283,16 @@ class UnlockDialog:
         alloy.activity(self.progress, True)
 
         def work():
-            rc = unlock_attempt(self.cryptsetup_bin, self.device, self.mapper_name, passphrase)
+            try:
+                rc = unlock_attempt(self.cryptsetup_bin, self.device, self.mapper_name, passphrase)
+            except (OSError, subprocess.SubprocessError):
+                rc = 2
             GLib.idle_add(self.done, rc)
 
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.done(2)
 
     def done(self, rc):
         self.busy = False
@@ -258,7 +304,7 @@ class UnlockDialog:
             return False
         self.tries_left -= 1
         if self.tries_left <= 0:
-            self.code = rc or 2
+            self.code = 2
             Gtk.main_quit()
             return False
         noun = "attempt" if self.tries_left == 1 else "attempts"
@@ -272,15 +318,45 @@ class UnlockDialog:
         return False
 
 
+def _parse_args(argv):
+    status_file = None
+    positional = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--status-file":
+            if i + 1 >= len(argv) or status_file is not None:
+                return None
+            status_file = Path(argv[i + 1])
+            i += 2
+        elif argv[i].startswith("--status-file="):
+            if status_file is not None:
+                return None
+            status_file = Path(argv[i].split("=", 1)[1])
+            i += 1
+        else:
+            positional.append(argv[i])
+            i += 1
+    if len(positional) not in (3, 4):
+        return None
+    cryptsetup_bin, device, mapper_name = positional[:3]
+    display_name = positional[3] if len(positional) == 4 else device
+    return cryptsetup_bin, device, mapper_name, display_name, status_file
+
+
 def main(argv):
-    if len(argv) not in (3, 4):
+    parsed = _parse_args(argv)
+    if parsed is None:
         return 2
-    cryptsetup_bin, device, mapper_name = argv[:3]
-    display_name = argv[3] if len(argv) == 4 else device
+    cryptsetup_bin, device, mapper_name, display_name, status_file = parsed
     if not DEVICE_RE.fullmatch(device) or not MAPPER_RE.fullmatch(mapper_name):
         return 2
     dialog = UnlockDialog(cryptsetup_bin, device, mapper_name, display_name)
-    Gtk.main()
+    try:
+        Gtk.main()
+    finally:
+        if status_file is not None:
+            with suppress(OSError):
+                write_status_file(status_file, dialog.code)
     return dialog.code
 
 

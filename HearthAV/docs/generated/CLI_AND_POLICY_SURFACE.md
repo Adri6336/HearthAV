@@ -10,7 +10,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 
 | Subcommand | Help / Purpose |
 | :--- | :--- |
-| `hearthav alerts` | show local history including scan limits |
+| `hearthav alerts` | show local alert history (limits hidden by default) |
 | `hearthav audit` | query JSON history or manage safe decisions |
 | `hearthav decoy` | inspect or manage local intrusion traps |
 | `hearthav gui` | open the desktop app |

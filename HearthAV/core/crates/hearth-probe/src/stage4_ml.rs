@@ -118,6 +118,20 @@ fn passes_fast_gate(path: &Path, text: &str) -> bool {
         ) {
             return false;
         }
+    } else {
+        let head: String = text
+            .trim_start()
+            .chars()
+            .take(64)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if head.starts_with("<!doctype html")
+            || head.starts_with("<html")
+            || head.starts_with("<?xml")
+            || head.starts_with("<svg")
+        {
+            return false;
+        }
     }
     // Must contain at least one bitwise shift or XOR operator to qualify for unknown bitshift/cipher scoring
     let has_bitop = text.contains(">>") || text.contains("<<") || text.contains('^');

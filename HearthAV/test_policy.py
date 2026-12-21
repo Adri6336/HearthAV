@@ -284,13 +284,15 @@ class Policy(unittest.TestCase):
         def add(db, action, *args, **kwargs):
             record(db, action, *args, **kwargs)
             if action == "preferences_saved":
+                # preferences.json must NOT be renamed into place before SQLite commits.
+                self.assertFalse(self.file.exists())
                 trace.append("commit")
 
         with patch.object(os, "fsync", side_effect=sync), patch.object(ledger, "add", side_effect=add):
             p.save({"learn": False}, self.log)
             events.save("status.json", {"pid": 1})
             events.save("responder.json", {"ready": False})
-        self.assertEqual(trace, ["file", "directory", "commit"])
+        self.assertEqual(trace, ["file", "commit", "directory"])
         self.assertFalse(p.read(self.log)["learn"])
 
     def test_failed_settings_sync_cannot_authorize_an_action(self):
@@ -301,14 +303,14 @@ class Policy(unittest.TestCase):
         self.assertEqual(set(self.state.iterdir()), existing)
         self.assertEqual(self.log.integrity(), before)
         self.assertEqual(p.read(self.log), p.DEFAULTS)
+        # If directory fsync fails AFTER SQLite committed and renamed preferences.json,
+        # the file and committed binding remain consistent (never newer file ahead of SQLite).
         with patch.object(os, "fsync", side_effect=[None, OSError("directory sync")]), \
              self.assertRaisesRegex(OSError, "directory sync"):
             p.save({"pause_process": True}, self.log)
         self.assertTrue(json.loads(self.file.read_bytes())["pause_process"])
-        self.assertEqual(self.log.integrity(), before)
-        with self.assertRaises(ValueError):
-            p.read(self.log)
-        self.assertEqual(self.monitor().settings, p.DEFAULTS)
+        self.assertTrue(p.read(self.log)["pause_process"])
+        self.assertTrue(self.monitor().settings["pause_process"])
 
     def test_history_change_during_settings_read_rejects_legacy_migration(self):
         self.legacy_save({"auto_quarantine": True})
@@ -344,9 +346,9 @@ class Policy(unittest.TestCase):
         self.state.chmod(0o700)
         self.assertEqual(self.log.integrity(), previous)
         self.assertIsNone(self.db.execute("SELECT * FROM preference_binding").fetchone())
-        self.assertTrue(json.loads(self.file.read_bytes())["auto_quarantine"])
-        with self.assertRaises(ValueError):
-            p.read(self.log)
+        # Commit rolled back before atomic rename, so preferences.json was never published.
+        self.assertFalse(self.file.exists())
+        self.assertEqual(p.read(self.log), p.DEFAULTS)
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
     def test_unpublished_state_cleanup_preserves_competing_file(self):
@@ -378,27 +380,31 @@ class Policy(unittest.TestCase):
 
         with patch.object(ledger, "add", side_effect=fail), self.assertRaises(sqlite3.OperationalError):
             p.save({"pause_process": True}, self.log)
-        self.assertTrue(json.loads(self.file.read_bytes())["pause_process"])
+        # Torn SQLite commit cleans up the staged temp file and never replaces preferences.json.
+        self.assertFalse(self.file.exists())
         self.assertTrue(self.log.integrity()["valid"])
-        with self.assertRaises(ValueError):
-            p.read(self.log)
+        self.assertEqual(p.read(self.log), p.DEFAULTS)
         self.assertEqual(self.monitor().settings, p.DEFAULTS)
 
     def test_concurrent_save_and_read_wait_for_commit(self):
         reader, writer = self.open_log(), self.open_log()
-        published, release, started = threading.Event(), threading.Event(), threading.Event()
+        staged_ev, release, started = threading.Event(), threading.Event(), threading.Event()
         reader.db.set_trace_callback(lambda sql: started.set() if sql == "BEGIN IMMEDIATE" else None)
-        original = events.save
+        original = p._stage_preferences
 
-        def pause(name, values, **kwargs):
-            original(name, values, **kwargs)
-            published.set()
-            self.assertTrue(release.wait(5))
+        def pause(values, ev_mod):
+            res = original(values, ev_mod)
+            if not staged_ev.is_set():
+                # preferences.json is NOT visible on disk yet while inside the uncommitted txn.
+                self.assertFalse(self.file.exists())
+                staged_ev.set()
+                self.assertTrue(release.wait(5))
+            return res
 
-        with patch.object(events, "save", side_effect=pause), ThreadPoolExecutor(3) as pool:
+        with patch.object(p, "_stage_preferences", side_effect=pause), ThreadPoolExecutor(3) as pool:
             first = pool.submit(p.save, {"learn": False}, self.log)
             try:
-                self.assertTrue(published.wait(3))
+                self.assertTrue(staged_ev.wait(3))
                 snapshot = pool.submit(p.read, reader)
                 self.assertTrue(started.wait(3))
                 self.assertFalse(snapshot.done())
@@ -409,6 +415,23 @@ class Policy(unittest.TestCase):
             self.assertFalse(snapshot.result()["learn"])
             self.assertEqual(second.result(), p.DEFAULTS | dict(learn=False, energy="performance"))
         self.assertEqual(p.read(self.log), second.result())
+
+    def test_save_commits_sqlite_before_atomic_rename(self):
+        """A separate reader connection already sees the committed binding when os.replace runs."""
+        observer = self.open_log()
+        real_replace = os.replace
+        observed = []
+
+        def check_on_replace(src, dst):
+            if Path(dst) == self.file:
+                row = observer.db.execute("SELECT digest FROM preference_binding WHERE id=1").fetchone()
+                observed.append(row[0] if row else None)
+            return real_replace(src, dst)
+
+        with patch.object(os, "replace", side_effect=check_on_replace):
+            saved = p.save({"sensitivity": "cautious"}, self.log)
+        self.assertEqual(observed, [ledger.digest(saved)])
+        self.assertEqual(p.read(observer), saved)
 
     def test_corrupt_binding_and_unavailable_checkpoint(self):
         p.save({"energy": "economy"}, self.log)

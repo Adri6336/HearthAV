@@ -28,6 +28,8 @@ import struct
 import tempfile
 import time
 
+import self_identity
+
 # ---------------------------------------------------------------------------
 # Fixed alert vocabulary (registered in alert_rules.py; excluded from MCP
 # mark-safe so an AI/MCP agent cannot suppress its own trap alerts).
@@ -153,14 +155,24 @@ BENIGN_READER_NAMES = frozenset({
     "baloo_file", "baloo_file_extr", "tumblerd", "hearth-scan-wor", "hearth-engine",
     "hearth-ctl", "hearthd", "hearthav",
     "timeshift", "timeshift-gtk", "timeshift-launc",
-    "gnome-keyring-d", "gcr-ssh-agent", "ssh-agent", "gpg-agent",
+    "rsync", "borg", "restic", "deja-dup", "duplicity", "rclone", "syncthing",
+    "gnome-keyring-d", "gcr-ssh-agent", "ssh-agent", "gpg-agent", "seahorse", "keepassxc",
     "gvfsd", "gvfsd-metadata", "gvfsd-trash", "xdg-desktop-por",
-    "gnome-shell", "nautilus", "cosmic-files",
+    "gnome-shell", "nautilus", "cosmic-files", "dolphin", "thunar", "nemo",
 })
 INTERACTIVE_GUI_NAMES = frozenset({
     "evince", "okular", "libreoffice", "soffice.bin", "nautilus", "dolphin",
     "thunar", "nemo", "eog", "loupe", "gwenview", "gimp", "code", "gedit",
     "gnome-text-edit", "kate", "mousepad", "xdg-open", "firefox", "chromium",
+    "chrome", "brave", "vivaldi-bin", "cosmic-files", "cosmic-edit", "zathura",
+    "xreader", "atril", "shotwell", "darktable", "geeqie", "vlc", "mpv",
+    "obsidian", "zed", "zed-editor", "cursor", "sublime_text", "blender",
+    "inkscape", "krita",
+})
+# Legitimate system monitors excluded from /proc scraping false alarms (still checked on AV targets)
+_SYSTEM_MONITOR_NAMES = frozenset({
+    "htop", "btop", "top", "ps", "pgrep", "pkill", "lsof", "gnome-system-mo",
+    "systemd-cgtop", "ksysguard", "plasma-systemmo", "missioncenter", "resources",
 })
 RECON_BINARIES = frozenset({
     "bpftool", "filefrag", "lsattr", "debugfs", "linpeas", "linpeas.sh", "pspy", "pspy64",
@@ -335,6 +347,7 @@ class EvidenceEngine:
         self.sensitivity = sensitivity if sensitivity in THRESHOLDS else "balanced"
         self.events = deque(maxlen=256)
         self.martingale_log = 0.0
+        self.last_martingale_at: float | None = None
         self.last_major_at = -1e9
         self.last_major_pillars = frozenset()
         self.major_count = 0
@@ -519,11 +532,18 @@ class EvidenceEngine:
         cadence_bonus, _ = react_cadence_llr(non_interactive_ts)
         sprt_llr += cadence_bonus
 
-        # Clipped running score. It changes on distinct observations, persists
-        # during idle time and starts at zero when the monitor restarts.
+        # Clipped running score with idle exponential decay so isolated benign
+        # events separated by days cannot accumulate monotonically forever.
+        if self.last_martingale_at is not None and now > self.last_martingale_at:
+            idle_dt = now - self.last_martingale_at
+            if idle_dt > FAST_WINDOW_SECONDS:
+                self.martingale_log *= math.exp(-(idle_dt - FAST_WINDOW_SECONDS) / DECAY_TAU_SECONDS)
+                if self.martingale_log < 1e-6:
+                    self.martingale_log = 0.0
         if not duplicate_burst:
             step = math.log(VOVK_EPSILON) + (VOVK_EPSILON - 1.0) * math.log(max(1e-15, effective_p))
             self.martingale_log = max(0.0, min(50.0, self.martingale_log + step))
+            self.last_martingale_at = now
 
         # Fisher formula applied to per-category minima as a combination score.
         active_pillars = sorted(pillar_min_p.keys())
@@ -761,6 +781,56 @@ def _ensure_host_key(state_dir: Path) -> bytes:
     return key
 
 
+INODE_INDEX_FILE = "decoy-inodes.json"
+INODE_INDEX_KEY_FILE = "decoy-inodes.key"
+
+
+def _ensure_inode_index_key(state_dir: Path) -> bytes:
+    """Return an unwatched 32-byte HMAC key for the pathless decoy inode index."""
+    path = state_dir / INODE_INDEX_KEY_FILE
+    try:
+        raw = _safe_read_private(path, 128)
+        if len(raw) == 32:
+            return raw
+    except (FileNotFoundError, OSError, ValueError):
+        pass
+    state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key = secrets.token_bytes(32)
+    _safe_write_private(path, key, 0o600)
+    return key
+
+
+def _save_inode_index(state_dir: Path, payload: dict) -> None:
+    """Publish an unwatched, pathless HMAC-signed (dev, ino, ctime_ns) index for scanners.
+
+    Cross-process scans (hearthav scan ~) consult this index instead of opening the
+    inotify-watched deception.json / deception.key tripwire files, preventing false
+    deception.meta_recon alarms while exposing zero decoy paths.
+    """
+    entries = []
+    for group in ("decoys", "zombies"):
+        for item in payload.get(group, ()):
+            if not isinstance(item, dict):
+                continue
+            dev, ino = item.get("dev"), item.get("ino")
+            ctime_ns = item.get("ctime_ns")
+            if type(dev) is int and type(ino) is int:
+                entries.append([dev, ino, ctime_ns if type(ctime_ns) is int else None])
+            if len(entries) >= 64:
+                break
+        if len(entries) >= 64:
+            break
+    key = _ensure_inode_index_key(state_dir)
+    body = json.dumps({"entries": entries}, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+    mac = hmac.new(key, body, hashlib.sha256).hexdigest()
+    envelope = json.dumps({"v": 1, "mac": mac, "data": {"entries": entries}}, ensure_ascii=True, sort_keys=True).encode("ascii")
+    path = state_dir / INODE_INDEX_FILE
+    with suppress(FileNotFoundError):
+        if _safe_read_private(path) == envelope:
+            return
+    _safe_write_private(path, envelope, 0o600)
+
+
 def _save_manifest(state_dir: Path, key: bytes, payload: dict) -> None:
     body = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
     mac = hmac.new(key, body, hashlib.sha256).hexdigest()
@@ -768,10 +838,14 @@ def _save_manifest(state_dir: Path, key: bytes, payload: dict) -> None:
     if len(envelope) > MAX_STATE_BYTES:
         raise ValueError("The intrusion trap inventory is too large.")
     path = state_dir / STATE_FILE
+    unchanged = False
     with suppress(FileNotFoundError):
         if _safe_read_private(path) == envelope:
-            return
-    _safe_write_private(path, envelope, 0o600)
+            unchanged = True
+    if not unchanged:
+        _safe_write_private(path, envelope, 0o600)
+    with suppress(OSError, ValueError):
+        _save_inode_index(state_dir, payload)
 
 
 def _load_manifest(state_dir: Path, key: bytes) -> dict | None:
@@ -1188,41 +1262,45 @@ _TRUSTED_EXE_PREFIXES = (
     "/usr/sbin/",
     "/usr/libexec/",
     "/usr/lib/",
+    "/usr/share/",
     "/bin/",
     "/sbin/",
     "/lib/",
+    "/opt/",
+    "/snap/",
+    "/var/lib/flatpak/",
+    "/app/",
 )
+# Legitimate distro wrapper/launcher comm -> real root-owned binary basename mappings.
+_KNOWN_WRAPPER_EXES: dict[str, tuple[str, ...]] = {
+    "libreoffice": ("soffice.bin", "oosplash", "sh", "dash", "bash"),
+    "firefox": ("firefox-bin", "firefox", "firefox-esr"),
+    "chromium": ("chrome", "chromium", "chromium-browser"),
+    "chromium-browse": ("chrome", "chromium", "chromium-browser"),
+    "xdg-open": ("dash", "sh", "bash"),
+    "timeshift-launc": ("bash", "sh", "dash"),
+    "gnome-keyring-d": ("gnome-keyring-daemon",),
+    "cosmic-files": ("cosmic-files",),
+    "code": ("code",),
+    "deja-dup": ("deja-dup", "duplicity", "python3"),
+    "duplicity": ("python3",),
+}
 _HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor", "hearth-ctl", "hearthd", "hearthav"})
 _HEARTH_EXE_DIR = Path(__file__).resolve().parent
 
 
 def _is_hearthav_process(proc_dir: Path) -> bool:
-    """Return True if proc_dir is a HearthAV component (desktop GUI/CLI/installer or unified core)."""
-    try:
-        exe = os.readlink(proc_dir / "exe")
-    except OSError:
-        return False
-    if exe in ("/usr/bin/hearth-ctl", "/usr/lib/hearthav-core/hearthd",
-               "/usr/lib/hearthav-core/hearth-scan-worker", "/usr/lib/hearthav-core/hearth-recovery"):
-        return True
-    try:
-        if Path(exe).resolve().parent == _HEARTH_EXE_DIR:
-            return True
-    except OSError:
-        pass
-    try:
-        cmdline = (proc_dir / "cmdline").read_bytes().split(b"\x00")
-        hearth_dir_bytes = os.fsencode(_HEARTH_EXE_DIR)
-        for arg in cmdline[1:4]:
-            if arg.startswith(hearth_dir_bytes + b"/") or arg.endswith((b"/hearthav", b"/setup_desktop.py", b"/install-hearthav.sh")):
-                return True
-    except OSError:
-        pass
-    return False
+    """Anchored check: return True only for a verified HearthAV component (never unanchored suffixes)."""
+    return self_identity.is_hearthav_process(proc_dir)
 
 
 def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = None) -> tuple[bool, str]:
     """Verify /proc/<pid>/exe matches a claimed benign reader or GUI viewer comm."""
+    if self_identity.is_hearthav_process(proc_dir):
+        if exe is None:
+            with suppress(OSError):
+                exe = os.readlink(proc_dir / "exe")
+        return True, (Path(exe).name if exe else comm)
     if exe is None:
         try:
             exe = os.readlink(proc_dir / "exe")
@@ -1232,15 +1310,22 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
         return False, ""
     exe_path = Path(exe)
     exe_base = exe_path.name
-    if exe_base[:15] != comm[:15]:
-        return False, exe_base
     try:
         st = os.stat(exe_path)
     except OSError:
         return False, exe_base
-    if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o022):
+    if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o002):
         return False, exe_base
-    if exe.startswith(_TRUSTED_EXE_PREFIXES) and st.st_uid == 0:
+    name_matches = exe_base[:15] == comm[:15]
+    if not name_matches:
+        allowed_targets = _KNOWN_WRAPPER_EXES.get(comm, ())
+        name_matches = any(
+            exe_base == target or (target == "python3" and exe_base.startswith("python3."))
+            for target in allowed_targets
+        )
+    if not name_matches:
+        return False, exe_base
+    if exe.startswith(_TRUSTED_EXE_PREFIXES) and st.st_uid == 0 and not (st.st_mode & 0o022):
         return True, exe_base
     if comm in _HEARTH_READER_NAMES and st.st_uid in (0, os.getuid()):
         try:
@@ -1296,8 +1381,6 @@ def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tu
                 if not entry.name.isdecimal():
                     continue
                 pid = int(entry.name)
-                if pid == my_pid:
-                    continue
                 try:
                     if entry.stat().st_uid != uid:
                         continue
@@ -1307,18 +1390,40 @@ def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tu
                             try:
                                 if os.readlink(fd_ent.path) == target_str:
                                     proc_dir = Path(entry.path)
+                                    if pid == my_pid or self_identity.is_hearthav_process(proc_dir):
+                                        return pid, "hearthav", False
                                     comm = (proc_dir / "comm").read_text(errors="ignore").strip()
                                     exe = ""
                                     try:
                                         exe = os.readlink(proc_dir / "exe")
                                     except OSError:
                                         pass
-                                    tainted = exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:")) or "/Downloads/" in exe
+                                    tainted = (
+                                        exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:"))
+                                        or "/Downloads/" in exe
+                                        or exe.endswith(" (deleted)")
+                                    )
                                     if comm in BENIGN_READER_NAMES or comm in INTERACTIVE_GUI_NAMES:
                                         verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm, exe)
                                         if not verified:
-                                            tainted = True
-                                            comm = f"spoofed:{exe_base or 'unknown'}"
+                                            # Only flag as spoofed/tainted when the exe is NOT a
+                                            # root-owned immutable system binary under trusted prefixes.
+                                            trusted_sys = False
+                                            if exe and exe.startswith(_TRUSTED_EXE_PREFIXES):
+                                                with suppress(OSError):
+                                                    est = os.stat(exe)
+                                                    trusted_sys = (
+                                                        stat.S_ISREG(est.st_mode)
+                                                        and est.st_uid == 0
+                                                        and not (est.st_mode & 0o022)
+                                                    )
+                                            if not trusted_sys:
+                                                tainted = True
+                                                comm = f"spoofed:{exe_base or 'unknown'}"
+                                            else:
+                                                # Legitimate distro wrapper/launcher: do not grant
+                                                # benign exemption blindly, but do NOT poison as tainted.
+                                                comm = exe_base or comm
                                     return pid, comm, tainted
                             except OSError:
                                 continue
@@ -1447,6 +1552,8 @@ class DeceptionManager:
         try:
             if active_sockets:
                 self._start_active_listeners()
+            with suppress(OSError, ValueError):
+                _save_inode_index(self.state_dir, self.manifest)
             self._arm_manifest_watches()
             self._arm_meta_watches()
             if len(self.wd_map) < len(self.manifest["decoys"]) + len(self.manifest["zombies"]) + 2:
@@ -1486,6 +1593,8 @@ class DeceptionManager:
                 "path": p,
                 "pillar": pillar,
                 "role": item.get("role", "decoy"),
+                "dev": item.get("dev"),
+                "ino": item.get("ino"),
                 "target_id": hashlib.sha256(os.fsencode(p)).hexdigest()[:16],
                 "dir_id": hashlib.sha256(os.fsencode(p.parent)).hexdigest()[:16],
             })
@@ -1494,10 +1603,16 @@ class DeceptionManager:
         for fname in (STATE_FILE, KEY_FILE):
             p = self.state_dir / fname
             if p.exists():
+                dev = ino = None
+                with suppress(OSError):
+                    st = p.lstat()
+                    dev, ino = st.st_dev, st.st_ino
                 self._add_watch(p, META_WATCH_MASK, {
                     "path": p,
                     "pillar": PILLAR_META_RECON,
                     "role": "meta_state",
+                    "dev": dev,
+                    "ino": ino,
                     "target_id": f"meta:{fname}",
                     "dir_id": "meta:state",
                 })
@@ -1609,10 +1724,21 @@ class DeceptionManager:
         return fds
 
     def observe_candidate(self, path: Path, info: os.stat_result) -> None:
-        """Passively catalog organic cold user files during monitor.py's existing walk."""
+        """Passively catalog organic cold user files strictly inside Documents or Pictures."""
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
             return
         if not (1024 <= info.st_size <= 64 * 1024 * 1024):
+            return
+        # Never arm cold traps inside active scan roots (Downloads, Desktop, .local/bin)
+        # or hidden dot-directories / git repositories.
+        allowed_roots = (self.home / "Documents", self.home / "Pictures")
+        if not any(path.is_relative_to(r) for r in allowed_roots):
+            return
+        try:
+            rel_parts = path.relative_to(self.home).parts
+        except ValueError:
+            return
+        if any(part.startswith(".") for part in rel_parts):
             return
         key_str = str(path)
         if key_str in self.disarmed_cold:
@@ -1697,6 +1823,8 @@ class DeceptionManager:
                 "path": p,
                 "pillar": PILLAR_COLD_REAL,
                 "role": "cold_real",
+                "dev": dev,
+                "ino": ino,
                 "target_id": hashlib.sha256(os.fsencode(p)).hexdigest()[:16],
                 "dir_id": hashlib.sha256(os.fsencode(p.parent)).hexdigest()[:16],
             }
@@ -1737,6 +1865,17 @@ class DeceptionManager:
         if not is_mutation and not is_read and not (mask & IN_ATTRIB):
             return
 
+        # In-process self-read suppression (defeats async inotify /proc/fd close races).
+        if not is_mutation:
+            dev, ino, ctime_ns = meta.get("dev"), meta.get("ino"), meta.get("ctime_ns")
+            if dev is None or ino is None or ctime_ns is None:
+                with suppress(OSError):
+                    st = path.lstat()
+                    dev, ino, ctime_ns = st.st_dev, st.st_ino, st.st_ctime_ns
+            if (dev is not None and ino is not None
+                    and self_identity.is_recent_self_read(dev, ino, ctime_ns)):
+                return
+
         attribution_timed_out = False
         try:
             pid, comm, tainted = _attribute_open_path(path, deadline)
@@ -1744,7 +1883,17 @@ class DeceptionManager:
             self.attribution_timeouts += 1
             attribution_timed_out = True
             pid, comm, tainted = None, "", False
-        if pid == os.getpid():
+        if pid is not None and (pid == os.getpid() or self_identity.is_hearthav_process(pid)) and not is_mutation:
+            return
+        # Cross-process verified HearthAV scan lease (hearthav scan ~ / preserve)
+        # suppresses read-only cold-file races without ever allowing mutations or meta-recon.
+        if (
+            not is_mutation
+            and not tainted
+            and not comm
+            and pillar == PILLAR_COLD_REAL
+            and self_identity.has_active_scan_lease(getattr(self, "state_dir", None), allow_grace=True)
+        ):
             return
         if (
             pillar != PILLAR_META_RECON
@@ -2024,7 +2173,7 @@ class DeceptionManager:
             except OSError:
                 continue
 
-            if hit_av_target or len(proc_scrapes) >= 8:
+            if hit_av_target or (len(proc_scrapes) >= 8 and comm not in _SYSTEM_MONITOR_NAMES):
                 key = (pid, "meta_fd")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now

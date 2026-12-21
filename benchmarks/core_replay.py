@@ -135,8 +135,8 @@ def trace(group, index, data, expected):
         emit(4, "tool", "memfd")
         emit(4, "tool", "exec", "memfd", 6, signal="memory_execution")
         emit(4, "tool", "exit")
-        for f, op in enumerate(("write", "unlink", "truncate", "rename", "unlink"), 7):
-            emit(5, "tool", op, "document", f, signal="document_burst" if f == 11 else None)
+        for f, op in enumerate(("write", "unlink", "truncate", "rename") * 5, 7):
+            emit(5, "tool", op, "document", f, signal="document_burst" if f == 26 else None)
         emit(5, "tool", "exit")
         emit(6, "worker", "exec", "user_exec", 12)
         emit(6, "helper", "open", "credential", 13)

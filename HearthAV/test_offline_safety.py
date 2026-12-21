@@ -275,7 +275,7 @@ class WorkerReplies(unittest.TestCase):
         def ready(channels, *_args):
             return [item for item in order if item in channels], [], []
 
-        with patch.object(premount.select, "select", side_effect=ready), self.assertRaises(ValueError):
+        with patch.object(premount.select, "select", side_effect=ready):
             walk.run(self.fd)
         self.assertFalse(walk.active)
         for fd in pinned:
@@ -286,6 +286,7 @@ class WorkerReplies(unittest.TestCase):
         self.assertEqual(walk.d["first_matches"][0]["path"], "root/first")
         self.assertEqual(walk.d["first_gaps"][0]["path"], "root/second")
         self.assertNotIn(self.failed, walk.idle)
+        self.assertIn(self.good, walk.idle)
 
     def test_good_reply_after_closed_worker_remains_visible(self):
         self.check_failed_pair(True)
@@ -296,6 +297,48 @@ class WorkerReplies(unittest.TestCase):
     def test_elapsed_deadline_on_one_channel_does_not_erase_another_reply(self):
         self.check_failed_pair(True, timeout=True)
         self.failed.recv.assert_not_called()
+
+    def test_dead_or_retired_worker_not_requeued_and_remaining_files_complete(self):
+        # Create 3 files: first triggers self-retiring worker, remaining 2 must still finish!
+        (self.root / "third").write_bytes(b"inert")
+        retiring = Mock()
+        retiring.gettimeout.return_value = 5
+        retiring.recv.return_value = recovery.encode(
+            ["b" * 64, [["review", "Earlier"], ["error", "Signature worker interrupted. Scan incomplete."]]]
+        )
+        replacement = Mock()
+        replacement.gettimeout.return_value = 5
+        replacement.recv.return_value = recovery.encode(["c" * 64, []])
+
+        fleet = Mock()
+        fleet.spawn.return_value = replacement
+        channels = premount.WorkerChannels([retiring, self.good], fleet=fleet)
+        walk = premount.OfflineWalk(channels, Mock(), {})
+
+        def ready(active_channels, *_args):
+            return list(active_channels), [], []
+
+        with patch.object(premount.select, "select", side_effect=ready):
+            walk.run(self.fd)
+        self.assertFalse(walk.active)
+        self.assertNotIn(retiring, walk.idle)
+        self.assertIn(self.good, walk.idle)
+        self.assertIn(replacement, walk.idle)
+        fleet.retire.assert_called_once_with(retiring, force_kill=False)
+        fleet.spawn.assert_called_once()
+        # All 3 files scanned to completion; 1 error gap recorded for the interrupted file.
+        self.assertEqual(walk.d["regular"], 3)
+        self.assertEqual(walk.d["submitted"], 3)
+        self.assertEqual(walk.d["gaps"], 1)
+
+    def test_single_worker_failure_with_no_replacement_still_raises(self):
+        walk = premount.OfflineWalk([self.failed], Mock(), {})
+        with patch.object(premount.select, "select", side_effect=lambda ch, *_: (list(ch), [], [])), \
+                self.assertRaisesRegex(ValueError, "Offline worker failed"):
+            walk.run(self.fd)
+        self.assertFalse(walk.active)
+        self.assertNotIn(self.failed, walk.idle)
+        self.assertEqual(walk.d["gaps"], 1)
 
     def test_unavailable_selector_releases_all_files_without_retrying_forever(self):
         walk, pinned = self.active_pair()
@@ -666,3 +709,152 @@ class DesktopExport(unittest.TestCase):
         self.assertEqual(read.call_count, 3)
         self.assertEqual(self.target.read_bytes(), self.page.raw)
         self.ui.voices.play.assert_called_once_with("report-saved")
+
+    def test_offline_ui_rejects_barebones_prepare_and_guards_threads(self):
+        with self.assertRaises(ValueError):
+            self.ui.command("prepare", "-")
+        cmd = self.ui.command("rescue", "-")
+        self.assertEqual(cmd[-2:], ["rescue", "-"])
+        self.assertEqual(self.ui.command("restart", "a" * 32)[-2:], ["restart", "a" * 32])
+        self.assertEqual(self.ui.command("cancel", "a" * 32)[-2:], ["cancel", "a" * 32])
+
+        # Refresh rolls back reading flag on Thread.start failure and on exception inside read().
+        page = self.ui.Offline.__new__(self.ui.Offline)
+        page.window = Mock(offline_busy=False, closed=False, managed=False)
+        page.reading = False
+        page.home_only = False
+        page.root = Path("/nonexistent-hearthav-state")
+        page.cancel = Mock()
+        page.primary = Mock()
+        page.reload = Mock()
+        page.stop_run = Mock()
+        page.status = Mock()
+        page.message = Mock()
+        page.spinner = Mock()
+        page.progress = Mock()
+        page.volume = Mock()
+        page.request = ""
+        page.rescue_ready = False
+        page.rescue_available = False
+        page._proc_lock = self.ui.threading.Lock()
+        page._active_proc = None
+        page._active_cancel = None
+
+        with patch.object(self.ui.threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            page.refresh()
+        self.assertFalse(page.reading)
+
+        # Exception inside refresh worker still schedules display() and resets reading.
+        scheduled = []
+        with patch.object(self.ui, "rescue_image_installed", side_effect=RuntimeError("boom")), \
+                patch.object(self.ui.GLib, "idle_add", side_effect=lambda fn, *a: scheduled.append((fn, a))):
+            def run_inline(target, **_kw):
+                t = Mock()
+                t.start.side_effect = target
+                return t
+            with patch.object(self.ui.threading, "Thread", side_effect=run_inline):
+                page.refresh()
+        self.assertTrue(any(fn == page.display and "boom" in args[0] for fn, args in scheduled))
+
+        # Thread.start failure in run() rolls back window.offline_busy.
+        page.finished = Mock(side_effect=lambda *_: setattr(page.window, "offline_busy", False))
+        with patch.object(self.ui.threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            page.run("rescue")
+        self.assertFalse(page.window.offline_busy)
+        page.finished.assert_called_once()
+        self.assertIs(page.finished.call_args.args[1], False)
+
+        # run() captures sanitized stderr from failing helper process (not DEVNULL).
+        captured = []
+        page.window.offline_busy = False
+        page.finished = Mock(side_effect=lambda *a: (setattr(page.window, "offline_busy", False), captured.append(a)))
+        fail_cmd = [sys.executable, "-c", "import sys; sys.stderr.write('pkexec denied access\\n'); sys.exit(126)"]
+        with patch.object(self.ui, "command", return_value=fail_cmd), \
+                patch.object(self.ui.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)):
+            def run_inline(target, **_kw):
+                t = Mock()
+                t.start.side_effect = target
+                return t
+            with patch.object(self.ui.threading, "Thread", side_effect=run_inline):
+                page.run("rescue")
+        self.assertFalse(page.window.offline_busy)
+        self.assertEqual(len(captured), 1)
+        self.assertFalse(captured[0][1])
+        self.assertIn("pkexec denied access", captured[0][2])
+
+    def test_offline_ui_rescue_only_states_and_cancel_button(self):
+        self.assertFalse(hasattr(self.ui.Offline, "mode_console"))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            efivars = base / "efivars"
+            efivars.mkdir()
+            helper = base / "host.py"
+            helper.write_text("# stub\n")
+            auth = base / "pkexec"
+            auth.write_text("# stub\n")
+            rescue_dir = base / "rescue"
+            rescue_dir.mkdir()
+            initrd = rescue_dir / "initrd.img"
+            vmlinuz = rescue_dir / "vmlinuz"
+            sb = efivars / "SecureBoot"
+            loader = efivars / "LoaderInfo"
+
+            with patch.multiple(self.ui, EFIVARS=efivars, HELPER=helper, AUTH=auth,
+                                RESCUE=initrd, RESCUE_KERNEL=vmlinuz,
+                                SECURE_BOOT=sb, LOADER_INFO=loader), \
+                    patch.object(self.ui.subprocess, "check_output", side_effect=OSError("no bootctl")):
+                # 1. Unsupported bootloader (GRUB2 / missing LoaderInfo)
+                msg = self.ui.platform_issue(False)
+                self.assertIn("GRUB2", msg)
+                self.assertIn("HearthAV-Rescue-amd64.iso", msg)
+                # 2. systemd-boot active, Rescue image missing
+                loader.write_bytes(b"\x00\x00\x00\x00" + "systemd-boot 255\x00".encode("utf-16-le"))
+                msg = self.ui.platform_issue(False)
+                self.assertIn("--install-rescue", msg)
+                # 3. Rescue image present, Secure Boot ON
+                initrd.write_bytes(b"initrd")
+                vmlinuz.write_bytes(b"vmlinuz")
+                sb.write_bytes(b"\x06\x00\x00\x00\x01")
+                msg = self.ui.platform_issue(False)
+                self.assertIn("Secure Boot", msg)
+                # 4. Secure Boot OFF -> READY!
+                sb.write_bytes(b"\x06\x00\x00\x00\x00")
+                self.assertEqual(self.ui.platform_issue(False), "")
+                # 5. Missing Secure Boot var -> treated as OFF -> READY!
+                sb.unlink()
+                self.assertEqual(self.ui.platform_issue(False), "")
+
+        # Verify abort_run() cancels an active run cleanly without freezing offline_busy.
+        page = self.ui.Offline.__new__(self.ui.Offline)
+        page.window = Mock(offline_busy=False, closed=False, managed=False)
+        page.request = ""
+        page.primary = Mock()
+        page.cancel = Mock()
+        page.reload = Mock()
+        page.stop_run = Mock()
+        page.spinner = Mock()
+        page.progress = Mock()
+        page.status = Mock()
+        page.message = Mock()
+        page._proc_lock = self.ui.threading.Lock()
+        page._active_proc = None
+        page._active_cancel = None
+        done_events = []
+        done_flag = self.ui.threading.Event()
+        page.finished = Mock(side_effect=lambda *a: (setattr(page.window, "offline_busy", False),
+                                                     done_events.append(a), done_flag.set()))
+        slow_cmd = [sys.executable, "-c", "import time; time.sleep(30)"]
+        with patch.object(self.ui, "command", return_value=slow_cmd), \
+                patch.object(self.ui.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)):
+            page.run("rescue")
+            # Wait briefly until subprocess starts, then click Cancel
+            for _ in range(50):
+                with page._proc_lock:
+                    if page._active_proc is not None:
+                        break
+                self.ui.time.sleep(0.02)
+            page.abort_run()
+            self.assertTrue(done_flag.wait(timeout=5), "abort_run did not terminate active helper promptly")
+        self.assertFalse(page.window.offline_busy)
+        self.assertFalse(done_events[0][1])
+        self.assertIn("cancelled", done_events[0][2].lower())

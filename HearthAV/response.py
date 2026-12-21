@@ -70,6 +70,8 @@ def setup_pending():
             fcntl.flock(marker, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError:
         return True
+    except FileNotFoundError:
+        return False
     return False
 
 
@@ -763,9 +765,9 @@ def _memory_headroom(*, manual):
                       if row.startswith("0::")), None)
         root = Path("/sys/fs/cgroup")
         if group is None or not (root / "cgroup.controllers").is_file():
-            # OpenRC can run without a mounted controller. A known physical
-            # shortage still matters when the user requests another scanner.
-            return free if manual else None
+            # Cgroup v1 / OpenRC / containers without v2 controllers still report
+            # physical MemAvailable; fall back to physical free RAM instead of 0.
+            return free
         relative = Path(group).relative_to("/")
         if ".." in relative.parts or len(relative.parts) > 64:
             return None
@@ -789,8 +791,13 @@ def _memory_headroom(*, manual):
                         free = min(free, remaining)
             elif level != root:
                 # A service below a slice without delegated accounting may
-                # only have limits at its ancestors. Reject unreadable limits.
-                if "memory" in (level.parent / "cgroup.subtree_control").read_text().split():
+                # only have limits at its ancestors; keep walking up if subtree_control
+                # is unreadable or does not delegate memory to this child.
+                try:
+                    sub = (level.parent / "cgroup.subtree_control").read_text().split()
+                except OSError:
+                    sub = ()
+                if "memory" in sub and (level / "memory.current").is_file():
                     return None
             if level == root:
                 return max(0, free)

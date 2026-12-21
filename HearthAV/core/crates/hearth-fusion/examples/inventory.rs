@@ -14,10 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .ok_or("specify dpkg, rpm or pacman")?;
     let (tool, args): (&str, &[&str]) = match manager.as_str() {
-        "dpkg" => (
-            "/usr/bin/dpkg-query",
-            &["--search", "/usr/bin/*", "/usr/sbin/*"],
-        ),
+        "dpkg" => ("/usr/bin/dpkg-query", &["--search", "/*"]),
         "rpm" => ("/usr/bin/rpm", &["-qal"]),
         "pacman" => ("/usr/bin/pacman", &["-Qql"]),
         _ => return Err("unsupported inventory".into()),

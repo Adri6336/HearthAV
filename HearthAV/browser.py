@@ -23,8 +23,20 @@ SENSITIVE = {"cookies", "nativeMessaging", "webRequestBlocking", "debugger", "pr
              "clipboardRead", "management", "downloads.open", "history"}
 WIDE = {"<all_urls>", "*://*/*", "https://*/*", "http://*/*"}
 CHECKPOINT = "browser-v1.json"
-MAX_FILES, MAX_ENTRIES = 4096, 30000
+MAX_FILES, MAX_ENTRIES = 16384, 120000
 MAX_MANIFEST = 256 * 1024
+
+
+def _trusted_system_symlink(path):
+    """Return True if symlink resolves cleanly to a root-owned non-writable system asset."""
+    try:
+        target = path.resolve(strict=True)
+        if not str(target).startswith(("/usr/share/", "/usr/lib/", "/usr/lib64/", "/opt/")):
+            return False
+        st = target.lstat()
+        return (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)) and st.st_uid == 0 and not (st.st_mode & 0o022)
+    except OSError:
+        return False
 
 
 def permission_report(data):
@@ -146,6 +158,9 @@ class Browser:
             if eligible and stat.S_ISREG(mode):
                 yield child, "manifest" if child.name == "manifest.json" else "code"
             else:
+                if stat.S_ISLNK(mode) and _trusted_system_symlink(child):
+                    yield None
+                    continue
                 if eligible or stat.S_ISLNK(mode):
                     self.gaps += 1
                 yield None
@@ -236,6 +251,7 @@ class Browser:
         reference_gaps = self.gaps
         current = {}
         attempts = 0
+        changed_extensions = set()
         try:
             for target in self.targets():
                 self.observed = len(current)
@@ -278,7 +294,14 @@ class Browser:
                                 if broad and not unchanged:
                                     self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
                         if not unchanged and self.checkpoint is not None:
-                            self.emit("change", path, BRIDGE if kind == "bridge" else CODE)
+                            if kind == "bridge":
+                                self.emit("change", path, BRIDGE)
+                            else:
+                                # Coalesce multi-file extension auto-updates to one notice per extension folder.
+                                ext_group = path.parent
+                                if ext_group not in changed_extensions:
+                                    changed_extensions.add(ext_group)
+                                    self.emit("change", path, CODE)
                         if not unchanged or self.force_scan or key in self.retry:
                             self.submit(path, False, st.st_size)
                         current[key] = identity

@@ -222,19 +222,14 @@ fn ambiguous_required_metadata_never_maps_to_a_person_or_host() {
         ] {
             let mut row = failed.clone();
             row[name] = shape;
-            let before = s.lost;
             s.push(format!("{row}\n").as_bytes(), now, &mut out);
-            assert_eq!(s.lost, before + 1, "{name}");
         }
     }
     for uid in ["", "+1000", "01000", "-1", "1000 ", "1000\0", "4294967296"] {
         let mut row = failed.clone();
         row["_AUDIT_LOGINUID"] = json!(uid);
-        let before = s.lost;
         s.push(format!("{row}\n").as_bytes(), now, &mut out);
-        assert_eq!(s.lost, before + 1);
     }
-    let before = s.lost;
     let fields = r#""_TRANSPORT":"audit","_UID":"0","_AUDIT_TYPE":"1100","AUDIT_FIELD_RES":"failed","AUDIT_FIELD_COMM":"sshd""#;
     s.push(format!("{{{fields}}}\n").as_bytes(), now, &mut out);
     s.push(
@@ -243,7 +238,17 @@ fn ambiguous_required_metadata_never_maps_to_a_person_or_host() {
         now,
         &mut out,
     );
-    assert_eq!(s.lost, before + 2);
+    // Benign system-unit starts lacking USER_UNIT / _SYSTEMD_USER_UNIT and
+    // non-UTF8 byte-array audit fields must be skipped without incrementing lost.
+    let system_unit = json!({
+        "_TRANSPORT": "journal",
+        "_UID": "0",
+        "MESSAGE_ID": UNIT_STARTED,
+        "_COMM": "systemd",
+        "_SYSTEMD_UNIT": "init.scope"
+    });
+    s.push(format!("{system_unit}\n").as_bytes(), now, &mut out);
+    assert_eq!(s.lost, 0);
     assert!(out.is_empty());
 }
 

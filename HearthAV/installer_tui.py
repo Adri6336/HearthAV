@@ -817,8 +817,12 @@ def _enforce_option_deps(options):
         for k in ("enhanced", "quarantine", "pause", "immune"):
             if k in by_id:
                 by_id[k]["enabled"] = False
-    if not on("offline") and "rescue" in by_id:
+    if "offline" in by_id and not on("offline") and "rescue" in by_id:
         by_id["rescue"]["enabled"] = False
+    for opt in options:
+        if opt.get("mandatory") and opt.get("available", True):
+            if not ("offline" in by_id and not on("offline") and opt["id"] == "rescue"):
+                opt["enabled"] = True
 
 
 def render_menu(state, *, color=True, width=104, unicode_blocks=True, notice=""):
@@ -832,8 +836,8 @@ def render_menu(state, *, color=True, width=104, unicode_blocks=True, notice="")
     h_ch = "─" if unicode_blocks else "-"
     tl, tr, bl, br, vl = ("┌", "┐", "└", "┘", "│") if unicode_blocks else ("+", "+", "+", "+", "|")
     installed = bool(state.get("installed"))
-    hdr_text = (" Update Options (Maximum Protection Pre-Selected) " if installed else
-                " Install Options (Maximum Protection Pre-Selected) ")
+    hdr_text = (" Update Options (Recommended Protection Pre-Selected) " if installed else
+                " Install Options (Recommended Protection Pre-Selected) ")
     top_fill = max(1, box_w - 2 - len(hdr_text) - 1)
     lines.append(
         "  "
@@ -980,7 +984,7 @@ def cmd_menu(args):
             sys.stdout.write("\x1b[2J\x1b[H")
         _draw_screen(lines, in_place=bool(sys.stdout.isatty()))
         notice = ""
-        prompt = "\n  " + _paint("Choose [Enter=Install, 1-12=Toggle, U=Uninstall, P=Purge, Q=Quit]: ", INK["prompt"], color)
+        prompt = "\n  " + _paint(f"Choose [Enter=Install, 1-{len(options)}=Toggle, U=Uninstall, P=Purge, Q=Quit]: ", INK["prompt"], color)
         reply = _read_tty_line(prompt)
         if reply is None:
             result = {"action": "quit"}
@@ -1027,6 +1031,10 @@ def cmd_menu(args):
                     opt = options[idx]
                     if not opt.get("available", True):
                         notice = f"Option {idx + 1} ({opt['label']}) is not available on this system."
+                        continue
+                    if opt.get("mandatory"):
+                        opt["enabled"] = True
+                        notice = f"Option {idx + 1} ({opt['label']}) is mandatory on supported systems."
                         continue
                     new_val = not bool(opt.get("enabled"))
                     opt["enabled"] = new_val

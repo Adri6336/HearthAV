@@ -19,7 +19,7 @@ COPY_WINDOW = 10 * SECOND
 CREDENTIAL_WINDOW = 30 * SECOND
 MEMORY_WINDOW = 10 * SECOND
 DOCUMENT_WINDOW = 2 * SECOND
-DOCUMENT_COUNT = 5
+DOCUMENT_COUNT = 20
 COOLDOWN = 60 * SECOND
 
 _BASE = {"v", "kind", "ts", "uid"}
@@ -48,7 +48,7 @@ SUMMARIES = {
                          "store and then to reach a non-loopback address within 30 seconds.",
     "credential_local_dns": "A process tree with additional risk signals tried to open a credential "
                             "store and then to reach loopback port 53 within 30 seconds. Forwarding is unknown.",
-    "document_burst": "A process or related tools requested changes to five distinct files "
+    "document_burst": "A process or related tools requested changes to twenty distinct files "
                       "in Documents within two seconds. Check for unexpected bulk changes.",
     "persistence_write": "A process attempted to change a sensitive or otherwise unusual startup "
                          "or persistence target. Check whether this change was expected.",
@@ -141,6 +141,7 @@ class _Process:
     download: int = 0
     copy_input: int = 0
     runtime_risk: int = 0
+    memfd_exec: int = 0
     signals: dict = field(default_factory=dict)
 
     def runtime(self, ts, kind, category):
@@ -150,17 +151,18 @@ class _Process:
 
         download = 0 < self.download <= ts
         origin = 0 < self.sequence.origin <= ts
+        memfd_exec = _recent(ts, self.memfd_exec, MEMORY_WINDOW)
         if kind == "memfd" or kind in _INTERFERENCE or kind in _KERNEL:
             self.signals[kind] = max(ts, self.signals.get(kind, 0))
         if kind in ("exec", "execveat"):
-            # A plain exec may use a descriptor path. Only a classified image
-            # identifies the actual backing. A preceding request is a hint.
-            if category == "memfd" or recent("memfd"):
+            # Require a kernel-classified memfd image; Wayland/PipeWire/GTK/Electron
+            # routinely create SHM memfds before unrelated helper execs.
+            if category == "memfd":
+                self.memfd_exec = max(ts, self.memfd_exec)
                 return "memory_execution"
         if kind in ("mprotect", "anon_exec", "rwx"):
-            # JITs routinely request executable pages. A package name alone
-            # does not make those requests suspicious.
-            if download or recent("memfd") or recent("process_vm_writev"):
+            # JITs routinely request executable pages alongside Wayland SHM memfds.
+            if download or memfd_exec or recent("process_vm_writev"):
                 return "memory_execution"
         if kind in _INTERFERENCE:
             if origin or any(recent(other) for other in _INTERFERENCE if other != kind):
@@ -210,7 +212,10 @@ class Correlator:
                 if event["kind"] == "fork":
                     proc.interpreter = parent.interpreter or proc.interpreter
                     proc.copy_input = parent.copy_input
+                    proc.memfd_exec = parent.memfd_exec
                     proc.signals = parent.signals.copy()
+                    # Do not inherit plain SHM memfd creation across fork.
+                    proc.signals.pop("memfd", None)
             if len(self._processes) >= PROCESS_LIMIT:
                 self._processes.popitem(last=False)
             self._processes[key] = proc
@@ -237,7 +242,7 @@ class Correlator:
             # across exec so a helper can inherit it without extending it.
             if (event["class"] == "user_exec" or _BUILD.fullmatch(name)) and not proc.sequence.origin:
                 proc.sequence.origin = ts
-        if source and (kind == "exec" or (kind == "open" and 0 < proc.interpreter <= ts)):
+        if source and kind in ("exec", "execveat"):
             proc.download = ts
             if not proc.sequence.origin:
                 proc.sequence.origin = ts
@@ -296,6 +301,7 @@ class Correlator:
             # Sensitive mutations (including authorized_keys) stand alone.
             # Keep requiring another cue for ordinary startup and .pth writes.
             if (category == "sensitive_persistence" or 0 < proc.download <= ts
+                    or (0 < proc.interpreter <= ts and _recent(ts, proc.copy_input, COPY_WINDOW))
                     or _recent(ts, proc.runtime_risk, MEMORY_WINDOW) or seq.exposed(ts)):
                 rule = "persistence_write"
         elif kind in _RUNTIME:

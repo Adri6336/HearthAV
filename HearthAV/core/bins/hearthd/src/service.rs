@@ -212,14 +212,14 @@ impl BehaviorTracker {
     const RAPID_EXEC_WINDOW_NS: u64 = 5_000_000_000;
     const FORK_TO_EXEC_NS: u64 = 50_000_000;
     const NET_BURST_WINDOW_NS: u64 = 5_000_000_000;
-    const SHORT_CHILDREN_THRESHOLD: usize = 3;
-    const RAPID_UID_EXEC_THRESHOLD: usize = 8;
-    const PROC_NET_BURST_THRESHOLD: usize = 12;
-    const UID_NET_BURST_THRESHOLD: usize = 24;
+    const SHORT_CHILDREN_THRESHOLD: usize = 15;
+    const RAPID_UID_EXEC_THRESHOLD: usize = 24;
+    const PROC_NET_BURST_THRESHOLD: usize = 60;
+    const UID_NET_BURST_THRESHOLD: usize = 120;
     const MAX_ACTIVE_EXECS: usize = 2048;
     const MAX_TRACKED_PROCS: usize = 512;
     const MAX_TRACKED_UIDS: usize = 64;
-    const MAX_QUEUE_LEN: usize = 64;
+    const MAX_QUEUE_LEN: usize = 256;
 
     fn prune_window(queue: &mut VecDeque<u64>, now: u64, window: u64) {
         while queue
@@ -447,7 +447,7 @@ impl Desktop {
         if matches!(rule, "fw.shadow" | "fusion.suspicion") {
             return;
         }
-        if self.rows.len() >= 32 {
+        if self.rows.len() >= 256 {
             if let Some((serial, rule, ..)) = self.rows.pop_front() {
                 self.reports.evict(serial, &rule);
             }
@@ -458,12 +458,15 @@ impl Desktop {
             .push_back((self.serial, rule.to_owned(), pid, now()));
     }
 }
+const DEGRADED_RECOVERY: Duration = Duration::from_secs(120);
+
 struct Host {
     wall: wall::Wall,
     gate: gate::Gate,
     delivery: delivery::Queue,
     managed: Option<String>,
     degraded: bool,
+    degraded_at: Option<Instant>,
     ledger_degraded: bool,
     plane: Option<Plane>,
     file_policies: BTreeSet<u32>,
@@ -482,11 +485,36 @@ struct Host {
     coverage: &'static str,
 }
 impl Host {
-    // Latch loss for this generation and notify the permission listener
-    // before another batch, maintenance action or potentially blocking poll.
-    fn mark_degraded(&mut self) {
+    // Enter degraded mode and record the fault timestamp so health can recover
+    // after DEGRADED_RECOVERY elapses with zero new drops or faults.
+    pub(super) fn mark_degraded(&mut self) {
         self.degraded = true;
+        self.degraded_at = Some(Instant::now());
         self.signal_gate_health();
+    }
+    fn maybe_recover_degraded(&mut self, pipeline: &mut Pipeline) -> Result<()> {
+        if !self.degraded {
+            return Ok(());
+        }
+        if self
+            .degraded_at
+            .is_none_or(|at| at.elapsed() < DEGRADED_RECOVERY)
+        {
+            return Ok(());
+        }
+        if self.ledger_degraded {
+            if self.ledger.verify().is_err() {
+                self.degraded_at = Some(Instant::now());
+                return Ok(());
+            }
+            self.ledger_degraded = false;
+        }
+        self.degraded = false;
+        self.degraded_at = None;
+        pipeline.resume_learning();
+        self.signal_gate_health();
+        self.sync_wall()?;
+        Ok(())
     }
     fn degrade_ledger(&mut self) {
         self.mark_degraded();
@@ -1161,6 +1189,7 @@ pub(super) fn run() -> Result<()> {
         delivery: delivery::Queue::default(),
         managed,
         degraded: false,
+        degraded_at: None,
         ledger_degraded: false,
         file_policies,
         apps,
@@ -1308,6 +1337,7 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
+            host.maybe_recover_degraded(&mut pipeline)?;
             host.checkpoint_wall()?;
             // Use the existing checkpoint instead of polling between events.
             // The counters are cumulative, so report at most once per generation.
@@ -1761,18 +1791,11 @@ fn ledger_limiter_bounds_burst_and_reports_suppressed_count() {
 fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
     let mut tracker = BehaviorTracker::default();
     let sec = 1_000_000_000u64;
-    for i in 0..3u32 {
-        let exec = make_test_frame(
-            (i as u64 + 1) * sec,
-            100 + i as u64,
-            10,
-            200 + i,
-            50,
-            (1, 0),
-            1000,
-        );
+    for i in 0..BehaviorTracker::SHORT_CHILDREN_THRESHOLD as u32 {
+        let base = (i as u64 + 1) * 200_000_000;
+        let exec = make_test_frame(base, 100 + i as u64, 10, 200 + i, 50, (1, 0), 1000);
         let exit = make_test_frame(
-            (i as u64 + 1) * sec + 100_000_000,
+            base + 50_000_000,
             100 + i as u64,
             10,
             200 + i,
@@ -1783,12 +1806,12 @@ fn behavior_tracker_flags_ephemeral_exec_and_network_burst() {
         assert_eq!(tracker.observe(&exec), (false, false));
         assert_eq!(tracker.observe(&exit), (false, false));
     }
-    let fourth = make_test_frame(4 * sec, 104, 10, 204, 50, (1, 0), 1000);
-    assert_eq!(tracker.observe(&fourth), (true, false));
+    let next = make_test_frame(4 * sec, 199, 10, 299, 50, (1, 0), 1000);
+    assert_eq!(tracker.observe(&next), (true, false));
 
     let mut burst = false;
-    for i in 0..12u64 {
-        let conn = make_test_frame(10 * sec + i * 100_000_000, 999, 10, 300, 50, (5, 5), 1000);
+    for i in 0..BehaviorTracker::PROC_NET_BURST_THRESHOLD as u64 {
+        let conn = make_test_frame(10 * sec + i * 50_000_000, 999, 10, 300, 50, (5, 5), 1000);
         let (_, net) = tracker.observe(&conn);
         burst = net;
     }

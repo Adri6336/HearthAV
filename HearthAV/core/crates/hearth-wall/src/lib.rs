@@ -170,10 +170,19 @@ impl Engine {
 
     /// Downgrade immediately, invalidate old evidence and discard pending
     /// actions. Repeated losses do not force repeated large allocations.
-    /// Only a new generation or explicit mode transition can re-arm action.
+    /// Recovery requires either a clean telemetry window (`telemetry_recovered`)
+    /// or an explicit mode transition (`set_mode`).
     pub fn telemetry_lost(&mut self) {
         if !self.loss {
             self.reset(Mode::Shadow, true);
+        }
+    }
+
+    /// Clear the telemetry-loss latch after a clean window so a subsequent
+    /// `set_mode` restores the configured enforcement policy cleanly.
+    pub fn telemetry_recovered(&mut self, mode: Mode) {
+        if self.loss {
+            self.reset(mode, false);
         }
     }
 

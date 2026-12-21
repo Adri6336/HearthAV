@@ -309,8 +309,8 @@ def inventory(monitor, installed):
         require(not os.path.lexists("/run/hearthav-guard"), "Existing guard runtime directory.")
 
 
-def check_units(monitor, verified_files=None):
-    units = [(UPDATER, UPDATER)]
+def check_units(monitor, verified_files=None, *, updater=UPDATER):
+    units = [(updater, updater)]
     optional = {}
     if monitor:
         units.extend(((GUARD, GUARD), (monitor, "hearthav-monitor@.service")))
@@ -346,28 +346,38 @@ def check_units(monitor, verified_files=None):
 
 
 def check_update_schedule():
-    # Unlike the guided scanner, the boot monitor explicitly Wants the daemon.
-    # Preserve any administrator-configured timer and request review instead.
+    # Accept either the FreshClam daemon alone OR Debian 13's timer-only schedule
+    # (clamav-freshclam-once.timer) when the daemon is disabled/inactive.
+    # Reject competing daemon + timer/oneshot schedules that fight over the log lock.
     units = read_units()
-    require(units[UPDATER].available and all(not units[name].enabled and not units[name].active
-                                              for name in (TIMER, ONCE)),
-            "This installation requires the FreshClam daemon alone. Review other update jobs before continuing.")
+    daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
+    if daemon.available and not (timer.enabled or timer.active) and not (once.enabled or once.active):
+        return "daemon"
+    if (timer.available and timer.enabled and not daemon.enabled and not daemon.active
+            and not once.enabled):
+        return "timer"
+    raise ValueError("This installation requires a single non-competing FreshClam updater "
+                     "(daemon or clamav-freshclam-once.timer). Review other FreshClam update jobs before continuing.")
 
 
 def prepare_definitions():
-    """Use the distribution daemon once. Never start a competing downloader."""
-    check_units(None)
-    check_update_schedule()
-    admin("systemctl", "enable", "--now", UPDATER)
+    """Use the distribution updater once. Never start a competing downloader."""
+    mode = check_update_schedule()
+    updater = TIMER if mode == "timer" else UPDATER
+    if updater == UPDATER:
+        check_units(None)
+    else:
+        check_units(None, updater=updater)
+    admin("systemctl", "enable", "--now", updater)
     for attempt in range(121):
         problems = guard.definitions()
         if not problems:
-            check_update_schedule()
-            require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
+            require(check_update_schedule() == mode, "FreshClam schedule changed during setup.")
+            require(run(SYSTEMCTL, "is-active", updater) == "active", "FreshClam is inactive.")
             receipt("definitions_present")
             return
         if attempt % 6 == 0:
-            require(run(SYSTEMCTL, "is-active", UPDATER, check=False) == "active",
+            require(run(SYSTEMCTL, "is-active", updater, check=False) == "active",
                     "FreshClam stopped. Check its journal before retrying.")
             print("Waiting for FreshClam", attempt*5, "seconds elapsed.", ", ".join(problems), flush=True)
         if attempt < 120:
@@ -409,11 +419,54 @@ def restart_monitor(monitor, home):
         admin("systemctl", "restart", GUARD, monitor)
 
 
-def activate(monitor, layout):
+def quiesce_services(monitor, installed):
+    """Stop active guard and monitor before dpkg unpacks to prevent mid-install alarms."""
+    if installed is None:
+        return []
+    stopped = []
+    for unit in (GUARD, monitor):
+        state = run(SYSTEMCTL, "is-active", unit, check=False)
+        if state in ("active", "activating", "reloading"):
+            stopped.append(unit)
+    if stopped:
+        admin("systemctl", "stop", *stopped)
+    return stopped
+
+
+def read_prior_manifest(installed):
+    """Read the installed package manifest digest before an authorized same-version rebuild."""
+    if installed != guard.RELEASE:
+        return None
+    manifest_path = Path("/" + guard.MANIFEST)
+    try:
+        return guard.sha(guard.read_file(manifest_path, 65536, 0, 0o644))
+    except (OSError, ValueError):
+        return None
+
+
+def authorize_rebuild_transition(before, after):
+    """Publish a root-owned, time-bounded transition record for same-version rebuilds."""
+    if not before or not after or before == after:
+        return
+    transition = "/" + guard.PKG_TRANSITION
+    now = int(time.clock_gettime(time.CLOCK_BOOTTIME))
+    record = f"{before} {after} {now} {now + 120}\n".encode("ascii")
+    if os.path.lexists(transition):
+        admin("unlink", "--", transition)
+    old_umask = os.umask(0o022)
+    try:
+        admin("tee", transition, data=record, discard=True)
+    finally:
+        os.umask(old_umask)
+
+
+def activate(monitor, layout, prior_manifest=None):
     files = package.files()[0]
     expected = guard.sha(files[guard.MANIFEST])
     check = guard.verify()
     require(check["ok"] and check["manifest"] == expected, "Installed file verification failed.")
+    if prior_manifest and prior_manifest != expected:
+        authorize_rebuild_transition(prior_manifest, expected)
     # Ubuntu 22.04's system bus can reject a transient UID during authentication.
     # Process only our verified root-owned sysusers file, never a caller-supplied path.
     admin("systemd-sysusers", "/"+guard.SYSUSERS)
@@ -421,8 +474,20 @@ def activate(monitor, layout):
     guard_identity(allow_missing=False, identity="hearthav-shield", description="HearthAV execution policy")
     receipt("guard_identity_checked")
     admin("systemctl", "daemon-reload")
-    check_units(monitor, files)
-    require(run(SYSTEMCTL, "is-active", UPDATER) == "active", "FreshClam is inactive.")
+    updater = UPDATER
+    try:
+        if run(SYSTEMCTL, "is-active", UPDATER) != "active":
+            updater = TIMER if check_update_schedule() == "timer" else UPDATER
+    except (OSError, subprocess.SubprocessError, ValueError):
+        try:
+            updater = TIMER if check_update_schedule() == "timer" else UPDATER
+        except (OSError, subprocess.SubprocessError, ValueError):
+            updater = UPDATER
+    if updater == UPDATER:
+        check_units(monitor, files)
+    else:
+        check_units(monitor, files, updater=updater)
+    require(run(SYSTEMCTL, "is-active", updater) == "active", "FreshClam is inactive.")
     admin("systemctl", "enable", GUARD, monitor)
     migrate(layout)
     restart_monitor(monitor, layout.home)
@@ -432,7 +497,7 @@ def activate(monitor, layout):
             and not user_unit.get("DropInPaths"),
             "Unexpected user relay configuration. Review systemctl --user cat "+RELAY)
     session("restart", RELAY)
-    for name in (GUARD, monitor, UPDATER):
+    for name in (GUARD, monitor, updater):
         require(run(SYSTEMCTL, "is-enabled", name) == "enabled" and
                 run(SYSTEMCTL, "is-active", name) == "active", "Service not active and enabled.")
     require(session("is-active", RELAY) == "active", "The desktop alert relay did not start.")
@@ -508,9 +573,22 @@ def main():
         # this boundary, before staging anything or passing data to sudo -n.
         subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)
         require(legacy_layout(home) == layout, "The previous installation changed. Review it before installing.")
-        staged_install(blob)
+        prior_manifest = read_prior_manifest(installed)
+        stopped = quiesce_services(monitor, installed)
+        try:
+            staged_install(blob)
+        except BaseException:
+            if stopped:
+                try:
+                    admin("systemctl", "start", *stopped)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            raise
         receipt("package_installed", package_sha256=guard.sha(blob))
-        activate(monitor, layout)
+        if prior_manifest is not None:
+            activate(monitor, layout, prior_manifest=prior_manifest)
+        else:
+            activate(monitor, layout)
     finally:
         subprocess.run(["/usr/bin/sudo", "-k"], cwd="/", env=ENV, check=False)
     print("Checking startup and signature loading. This may take a few minutes.", flush=True)

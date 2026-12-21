@@ -152,28 +152,36 @@ static void scan_filter(void) {
 }
 
 // Use the stable UAPI layout even when building against older headers.
-// Unknown rights stay zero. The minimum supported version remains ABI 3.
+// Unknown rights stay zero. Support Landlock ABI 1+ (including Linux 5.15/6.1 LTS)
+// by masking handled_access_fs and allowed_access to the flags supported by the
+// running kernel ABI.
 static int restrict_files(const char *dir) {
     int abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 3) fail("Landlock ABI 3 or later required");
-    struct { uint64_t fs, net, scoped; } rules = {
-        .fs = (1ULL << 15) - 1, // through TRUNCATE (ABI 3)
+    if (abi < 1) fail("Landlock ABI 1 or later required");
+    struct ll_ruleset { uint64_t fs, net, scoped; } rules = {
+        .fs = (1ULL << 13) - 1, // ABI 1 baseline (EXECUTE through MAKE_SYM)
         .net = abi >= 4 ? 3 : 0, // TCP bind and connect
         .scoped = abi >= 6 ? 3 : 0 // abstract UNIX sockets and signals
     };
-    if (abi >= 5) rules.fs |= 1ULL << 15; // IOCTL_DEV
-    if (abi >= 9) rules.fs |= 1ULL << 16; // RESOLVE_UNIX
-    if (abi >= 10) rules.net |= 3ULL << 2; // UDP bind and connect/send
-    int set = syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
+    if (abi >= 2) rules.fs |= 1ULL << 13; // REFER (ABI 2)
+    if (abi >= 3) rules.fs |= 1ULL << 14; // TRUNCATE (ABI 3)
+    if (abi >= 5) rules.fs |= 1ULL << 15; // IOCTL_DEV (ABI 5)
+    if (abi >= 9) rules.fs |= 1ULL << 16; // RESOLVE_UNIX (ABI 9)
+    if (abi >= 10) rules.net |= 3ULL << 2; // UDP bind and connect/send (ABI 10)
+    size_t rules_size = abi < 4 ? sizeof(rules.fs)
+                      : abi < 6 ? offsetof(struct ll_ruleset, scoped)
+                      : sizeof(rules);
+    int set = syscall(SYS_landlock_create_ruleset, &rules, rules_size, 0);
     if (set == -1) fail("cannot create Landlock ruleset");
     int tmp = open(dir, O_PATH | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (tmp == -1) fail("cannot open work directory");
+    uint64_t allowed = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
+        LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_DIR |
+        LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
+        LANDLOCK_ACCESS_FS_WRITE_FILE | (1ULL << 14);
     struct landlock_path_beneath_attr allow = {
         .parent_fd = tmp,
-        .allowed_access = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR |
-            LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_DIR |
-            LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
-            LANDLOCK_ACCESS_FS_WRITE_FILE | (1ULL << 14)
+        .allowed_access = allowed & rules.fs
     };
     if (syscall(SYS_landlock_add_rule, set, LANDLOCK_RULE_PATH_BENEATH, &allow, 0) ||
         syscall(SYS_landlock_restrict_self, set, 0)) fail("cannot apply Landlock rules");
@@ -230,7 +238,7 @@ struct review {
 #if defined(HEARTH_OFFLINE)
 enum { LAYER_LIMIT = 8192, PREFIX = 65536, TOTAL = 64 * 1024 * 1024 };
 #else
-enum { LAYER_LIMIT = 64, PREFIX = 65536, TOTAL = 1024 * 1024 };
+enum { LAYER_LIMIT = 256, PREFIX = 65536, TOTAL = 4 * 1024 * 1024 };
 #endif
 static cl_error_t inspect_layer(cl_scan_layer_t *layer, void *context) {
     struct review *r = context;

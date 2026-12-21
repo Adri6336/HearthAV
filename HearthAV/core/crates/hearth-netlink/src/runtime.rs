@@ -110,12 +110,12 @@ pub(super) fn app_sets() -> Result<u32, String> {
     Ok(mask)
 }
 
-fn verify_base_chain(attrs: &[u8], hook: u32) -> Result<(), String> {
-    // NFTA_CHAIN_HOOK nested hook number/priority, POLICY (NF_DROP), TYPE.
+fn verify_base_chain(attrs: &[u8], hook: u32, priority: i32, policy: u32) -> Result<(), String> {
+    // NFTA_CHAIN_HOOK nested hook number/priority, POLICY (0=NF_DROP, 1=NF_ACCEPT), TYPE.
     let spec = attr(attrs, 4)?.ok_or("Missing firewall base-chain hook")?;
     if attr(spec, 1)? != Some(&hook.to_be_bytes())
-        || attr(spec, 2)? != Some(&10u32.to_be_bytes())
-        || attr(attrs, 5)? != Some(&0u32.to_be_bytes())
+        || attr(spec, 2)? != Some(&priority.to_be_bytes())
+        || attr(attrs, 5)? != Some(&policy.to_be_bytes())
         || attr(attrs, 7)? != Some(b"filter\0")
     {
         return Err("Firewall base-chain hook or default policy changed".into());
@@ -123,7 +123,7 @@ fn verify_base_chain(attrs: &[u8], hook: u32) -> Result<(), String> {
     Ok(())
 }
 
-fn layout(verify: bool) -> Result<Option<Layout>, String> {
+fn layout(verify: Option<hearth_policy::Profile>) -> Result<Option<Layout>, String> {
     let mut names = Vec::new();
     request(
         libc::NETLINK_NETFILTER,
@@ -139,11 +139,16 @@ fn layout(verify: bool) -> Result<Option<Layout>, String> {
                 let name = attr(attrs, 3)?
                     .and_then(|s| s.strip_suffix(&[0]))
                     .ok_or("Missing chain name")?;
-                if verify {
+                if let Some(profile) = verify {
+                    let shadow = profile.log_only();
+                    let strict_egress = profile.restricts_output() && !shadow;
+                    let input_policy = u32::from(shadow);
+                    let egress_policy = u32::from(!strict_egress);
                     match name {
-                        b"host_input" => verify_base_chain(attrs, 1)?,
-                        b"host_forward" => verify_base_chain(attrs, 2)?,
-                        b"host_output" => verify_base_chain(attrs, 3)?,
+                        b"early_threat_drop" => verify_base_chain(attrs, 1, -20, 1)?,
+                        b"host_input" => verify_base_chain(attrs, 1, 10, input_policy)?,
+                        b"host_forward" => verify_base_chain(attrs, 2, 10, egress_policy)?,
+                        b"host_output" => verify_base_chain(attrs, 3, 10, egress_policy)?,
                         _ => (),
                     }
                 }
@@ -155,9 +160,85 @@ fn layout(verify: bool) -> Result<Option<Layout>, String> {
     Ok(Layout::recognized(&names))
 }
 
+const CORE_SETS: [&[u8]; 24] = [
+    b"protected4\0",
+    b"protected6\0",
+    b"inbound4\0",
+    b"inbound6\0",
+    b"c2_4\0",
+    b"c2_6\0",
+    b"rate_exempt4\0",
+    b"rate_exempt6\0",
+    b"seen4\0",
+    b"seen6\0",
+    b"burst4\0",
+    b"burst6\0",
+    b"ssh4\0",
+    b"ssh6\0",
+    b"ban4\0",
+    b"ban6\0",
+    b"repeat4\0",
+    b"repeat6\0",
+    b"serial4\0",
+    b"serial6\0",
+    b"history4\0",
+    b"history6\0",
+    b"prior4\0",
+    b"prior6\0",
+];
+
+fn verify_sets(profile: hearth_policy::Profile) -> Result<bool, String> {
+    let mut seen_core = 0u32;
+    let mut unexpected = false;
+    request(
+        libc::NETLINK_NETFILTER,
+        SUBSYS + 10,
+        &[INET, 0, 0, 0],
+        Some(SUBSYS + 9),
+        |body| {
+            let attrs = body.get(4..).ok_or("Missing set header")?;
+            if body.first() == Some(&INET) && attr(attrs, 1)? == Some(b"avfw\0") {
+                let name = attr(attrs, 2)?.ok_or("Missing set name")?;
+                if let Some(pos) = CORE_SETS.iter().position(|&expected| expected == name) {
+                    seen_core |= 1u32 << pos;
+                } else if profile == hearth_policy::Profile::Strict
+                    && super::apps::set_bit(name) != 0
+                {
+                    // Dynamic per-UID app set is allowed in Strict profile.
+                } else {
+                    unexpected = true;
+                }
+            }
+            Ok(())
+        },
+    )?;
+    let all_core = (1u32 << CORE_SETS.len()) - 1;
+    Ok(!unexpected && seen_core == all_core)
+}
+
+pub(super) fn verify_expected_state(
+    profile: hearth_policy::Profile,
+    expected_handle: Option<u64>,
+) -> Result<bool, String> {
+    let Some(handle) = existing()? else {
+        return Ok(false);
+    };
+    if expected_handle.is_some_and(|want| want != handle) {
+        return Ok(false);
+    }
+    let chains_ok = match layout(Some(profile)) {
+        Ok(Some(l)) => l.matches(profile),
+        _ => false,
+    };
+    if !chains_ok || !verify_sets(profile)? {
+        return Ok(false);
+    }
+    Ok(existing()? == Some(handle))
+}
+
 pub(super) fn verify_managed(profile: hearth_policy::Profile) -> Result<(), String> {
     let handle = existing()?.ok_or("Missing HearthAV firewall table")?;
-    if !layout(true)?.is_some_and(|l| l.matches(profile)) || existing()? != Some(handle) {
+    if !layout(Some(profile))?.is_some_and(|l| l.matches(profile)) || existing()? != Some(handle) {
         return Err("Active firewall layout does not match confirmed profile".into());
     }
     Ok(())
@@ -167,7 +248,7 @@ pub(super) fn install(revision: Option<&Revision>) -> Result<(), String> {
     if let Some(next) = revision {
         super::check_capacity(&next.effective)?;
         if let Some(handle) = existing()? {
-            if let Some(old) = layout(false)? {
+            if let Some(old) = layout(None)? {
                 let previous = app_sets()?;
                 if existing()? != Some(handle) {
                     return Err("Firewall changed during preparation".into());
@@ -221,6 +302,7 @@ fn replace(program: Option<String>) -> Result<(), String> {
 pub(crate) struct Changes {
     pending: Option<Instant>,
     changed: bool,
+    overflow: bool,
 }
 impl Changes {
     fn event(&mut self, kind: u16, body: &[u8]) -> Result<(), String> {
@@ -248,11 +330,11 @@ impl Changes {
     pub(crate) fn on_receive_error(&mut self, err: &io::Error) -> Result<bool, String> {
         match err.raw_os_error() {
             // Netlink multicast buffer overflow: the kernel dropped one or more
-            // notifications. Treat this as a non-fatal missed-event signal so
-            // the controller verifies/rebuilds instead of crashing hearthd.
+            // notifications. Mark overflow so Watcher re-queries live inet avfw
+            // chains and sets before declaring fw.tamper.
             Some(libc::ENOBUFS) => {
                 self.pending = None;
-                self.changed = true;
+                self.overflow = true;
                 Ok(true)
             }
             Some(libc::EINTR) => Ok(true),
@@ -263,6 +345,10 @@ impl Changes {
 
     pub(crate) fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
+    }
+
+    pub(crate) fn take_overflow(&mut self) -> bool {
+        std::mem::take(&mut self.overflow)
     }
 }
 
@@ -334,7 +420,10 @@ impl Watcher {
             buffer: vec![0; 65536],
         })
     }
-    pub fn changed(&mut self) -> Result<bool, String> {
+    pub fn changed(
+        &mut self,
+        expected: Option<(hearth_policy::Profile, Option<u64>)>,
+    ) -> Result<bool, String> {
         // A busy machine must still check its rollback deadline every loop.
         for _ in 0..512 {
             match receive_event(self.socket.as_fd(), &mut self.buffer) {
@@ -354,7 +443,19 @@ impl Watcher {
             self.changes.pending = None;
             self.changes.changed = true;
         }
-        Ok(self.changes.take_changed())
+        let direct = self.changes.take_changed();
+        let overflow = self.changes.take_overflow();
+        if direct {
+            return Ok(true);
+        }
+        if overflow {
+            let Some((profile, handle)) = expected else {
+                return Ok(false);
+            };
+            // Re-query inet avfw chains and sets before declaring fw.tamper.
+            return Ok(!verify_expected_state(profile, handle).unwrap_or(false));
+        }
+        Ok(false)
     }
 }
 

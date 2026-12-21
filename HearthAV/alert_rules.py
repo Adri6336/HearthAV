@@ -61,6 +61,10 @@ SIGNALS = {
     "A process requested descriptor execution after a memory file request, "
     "or writable executable memory after a download signal.": "sensor.memory_execution",
     "Kernel events were lost. Behavior correlation restarted.": "coverage.telemetry_loss",
+    "HearthImmune escalated incident to offline recovery (M5).": "immune.escalated_m5",
+    "HearthImmune contained and healed a verified threat.": "immune.healed",
+    "HearthImmune rolled back a containment or healing action.": "immune.rollback",
+    "HearthImmune detected unexpected persistence configuration drift.": "immune.persist_drift",
 }
 SIGNALS.update({earlier: inspection.SIGNALS[current]
                 for current, earlier in inspection.EARLIER_PROBE_LABELS.items()})
@@ -103,7 +107,8 @@ def classify(level, reason, *, details=False, rule_id=None):
     if rule in DESCRIPTIONS:
         if SIGNALS.get(reason) != rule or rule == "fusion.yara" or rule.startswith("probe."):
             reason = DESCRIPTIONS[rule]
-        kind = ("coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
+        kind = ("immune" if rule.startswith("immune.") else
+                "coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
                 "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.",
                                                      "wall.", "gate.")) else

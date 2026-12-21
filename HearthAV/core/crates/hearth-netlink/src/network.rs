@@ -68,41 +68,58 @@ fn servers(text: &str) -> Result<Vec<IpAddr>, String> {
     Ok(result)
 }
 
+fn is_system_resolver_dir(dir: &Path) -> bool {
+    dir == Path::new("/run/systemd/resolve")
+        || dir == Path::new("/run/NetworkManager")
+        || dir == Path::new("/run/resolvconf")
+        || dir.starts_with("/run/resolvconf/")
+}
+
+fn resolver_file_trusted(path: &Path, target: &Path, uid: u32, mode: u32) -> bool {
+    if mode & 0o022 != 0 || uid >= 1000 {
+        return false;
+    }
+    if uid == 0 {
+        return true;
+    }
+    path == Path::new("/etc/resolv.conf")
+        || target == Path::new("/etc/resolv.conf")
+        || target.starts_with("/run/systemd/resolve/")
+        || target.starts_with("/run/NetworkManager/")
+        || target.starts_with("/run/resolvconf/")
+}
+
 fn trusted_regular_file(path: &Path) -> Result<Option<String>, String> {
-    // /etc/resolv.conf is frequently a root-owned symlink into /run.
-    // Accept the system resolver's own runtime directory and reject
-    // user-controlled files, devices, pipes and writable parent paths.
+    // /etc/resolv.conf is frequently a symlink into /run. Accept root-owned
+    // or system-UID (< 1000) resolver files under trusted resolver runtime
+    // directories or /etc/resolv.conf, rejecting group/world-writable files,
+    // user-owned files, devices, pipes and writable parent paths.
     let link = match fs::symlink_metadata(path) {
         Ok(m) => m,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(INVALID.into()),
     };
-    if link.file_type().is_symlink() && link.uid() != 0 {
+    if link.file_type().is_symlink() && link.uid() >= 1000 {
         return Err(INVALID.into());
     }
     let target = fs::canonicalize(path).map_err(|_| INVALID)?;
-    let mut service = 0;
     for full in [path, &target] {
         for dir in full.parent().ok_or(INVALID)?.ancestors() {
             let md = fs::symlink_metadata(dir).map_err(|_| INVALID)?;
-            let resolved = dir == Path::new("/run/systemd/resolve") && md.uid() < 1000;
-            if !md.is_dir() || md.mode() & 0o022 != 0 || (md.uid() != 0 && !resolved) {
+            let system_dir = is_system_resolver_dir(dir) && md.uid() < 1000;
+            if !md.is_dir() || md.mode() & 0o022 != 0 || (md.uid() != 0 && !system_dir) {
                 return Err(INVALID.into());
-            }
-            if resolved && target.parent() == Some(dir) {
-                service = md.uid();
             }
         }
     }
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY | libc::O_NONBLOCK)
-        .open(target)
+        .open(&target)
         .map_err(|_| INVALID)?;
     let md = file.metadata().map_err(|_| INVALID)?;
     if !md.is_file()
-        || md.mode() & 0o022 != 0
-        || (md.uid() != 0 && md.uid() != service)
+        || !resolver_file_trusted(path, &target, md.uid(), md.mode())
         || md.size() > 65536
     {
         return Err(INVALID.into());
@@ -426,5 +443,20 @@ mod tests {
         );
         assert!(network.check(&Policy::parse(&denied)?).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn resolver_trust_allows_system_uid_and_rejects_writable_or_user_owned() {
+        let nm = Path::new("/run/NetworkManager/no-stub-resolv.conf");
+        let etc = Path::new("/etc/resolv.conf");
+        let tmp = Path::new("/tmp/resolv.conf");
+        assert!(resolver_file_trusted(nm, nm, 0, 0o644));
+        assert!(resolver_file_trusted(nm, nm, 998, 0o644));
+        assert!(resolver_file_trusted(etc, etc, 998, 0o644));
+        assert!(resolver_file_trusted(etc, nm, 998, 0o644));
+        assert!(!resolver_file_trusted(nm, nm, 1000, 0o644));
+        assert!(!resolver_file_trusted(nm, nm, 0, 0o664));
+        assert!(!resolver_file_trusted(nm, nm, 0, 0o646));
+        assert!(!resolver_file_trusted(tmp, tmp, 998, 0o644));
     }
 }

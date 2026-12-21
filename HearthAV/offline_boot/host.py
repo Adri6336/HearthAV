@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Administrator side of the optional systemd-boot companion. No desktop imports."""
+"""Administrator side of the Debian Live Rescue systemd-boot companion. No desktop imports."""
+from datetime import datetime, timezone
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
-import platform
 import pwd
 import re
 import secrets
@@ -15,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
 
 HERE = Path(__file__).resolve().parent
 if __name__ == "__main__":
@@ -26,22 +26,30 @@ if __name__ == "__main__":
 import offline_report as reports
 
 STATE = reports.STATE
-PENDING = STATE/"pending.json"
+PENDING = STATE / "pending.json"
 RUNTIME = Path("/run/hearthav-offline")
-ESP = Path("/boot/efi")
+DEFAULT_ESP = Path("/boot/efi")
+ESP = DEFAULT_ESP
+ESP_CANDIDATES = (Path("/boot/efi"), Path("/efi"), Path("/boot"))
 ENTRY = "hearthav-offline.conf"
-CONF = ESP/"loader/entries"/ENTRY
-IMAGE = ESP/"EFI/hearthav-offline.img"
+CONF = ESP / "loader/entries" / ENTRY
+IMAGE = ESP / "EFI/hearthav-offline.img"
 RESCUE = Path("/usr/lib/hearthav-rescue-image")
-KERNEL = ESP/"EFI/hearthav-rescue.efi"
-KEY = STATE/"rescue.key"
+KERNEL = ESP / "EFI/hearthav-rescue.efi"
+KEY = STATE / "rescue.key"
 MAX_SEALED = reports.MAX_REPORT + 8192
+RESCUE_ESP_MARGIN = 16 * 1024**2
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 EFI = Path("/sys/firmware/efi/efivars")
+SECURE_BOOT_VAR = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
 MAX_IMAGE = 768 * 1024**2
 ID = re.compile(r"[0-9a-f]{32}")
 USER = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
+
+
+class EspNotMountedError(OSError):
+    """Raised when the EFI System Partition is not mounted yet so collection retries cleanly."""
 
 
 def require(ok, reason):
@@ -98,79 +106,128 @@ def store(path, data, uid=0):
 
 
 def efivar(name):
-    path = EFI/(name + "-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
+    path = EFI / (name + "-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
     return path.read_bytes()[4:].decode("utf-16-le").rstrip("\0")
 
 
-def boot_entry(original, request):
-    """Accept one distribution kernel, one stock initramfs and one root argument."""
-    require(ID.fullmatch(request), "Invalid request identifier.")
-    values = {}
-    for row in original.splitlines():
-        if not row.strip() or row.lstrip().startswith("#"):
-            continue
-        fields = row.split(None, 1)
-        require(len(fields) == 2 and fields[0] in
-                ("title", "linux", "initrd", "options", "version", "machine-id", "sort-key", "architecture")
-                and fields[0] not in values, "Unsupported or ambiguous boot entry.")
-        values[fields[0]] = fields[1]
-    for kind in ("linux", "initrd"):
-        path = values.get(kind, "")
-        require(re.fullmatch(r"/[a-zA-Z0-9_./+-]+", path) and ".." not in path.split("/") and
-                str(Path(path)) == path and not path.startswith("//"), "Expected a standard Linux boot entry.")
-    args = values.get("options", "").split()
-    roots = [a for a in args if a.startswith("root=")]
-    require(len(roots) == 1 and re.fullmatch(r"root=(?:UUID|PARTUUID)=[0-9a-fA-F-]+", roots[0]),
-            "A single UUID or PARTUUID root is required.")
-    forbidden = ("init=", "rdinit=", "initrd=", "hearthav.", "systemd.unit=", "break", "boot=",
-                 "resume=", "resume_offset=", "rootflags=", "console=", "debug")
-    require(len(original) < 8192 and all(re.fullmatch(r"[a-zA-Z0-9_.,:/+=@-]+", a) and
-            not a.startswith(forbidden) for a in args), "Custom boot options require independent recovery media.")
-    # Keep the distro's quiet startup so kernel messages do not run into
-    # the native disk-unlock prompt. The scan draws directly on /dev/console.
-    keep = [a for a in args if a not in ("splash", "rw", "ro") and not a.startswith("loglevel=")]
-    options = " ".join([*keep, "ro", "noresume", "plymouth.enable=0", "hearthav.scan=" + request])
-    body = ("title HearthAV offline scan (one restart)\nlinux " + values["linux"] +
-            "\ninitrd /EFI/hearthav-offline.img\noptions " + options + "\n")
-    return values["linux"], body.encode("ascii")
-
-
-def check_esp():
-    require(os.path.ismount(ESP) and not os.statvfs(ESP).f_flag & os.ST_RDONLY,
-            "The EFI partition must be mounted read-write at /boot/efi.")
-    for folder in (CONF.parent, IMAGE.parent):
-        directory(folder)
-        require(folder.stat().st_dev == ESP.stat().st_dev, "Unexpected nested EFI mount.")
-
-
-def preflight(request):
-    check_esp()
-    require(efivar("LoaderInfo").startswith("systemd-boot "), "Start Linux with systemd-boot.")
-    require(not list(EFI.glob("LoaderEntryOneShot-*")), "Another one-time boot is already scheduled.")
-    current = efivar("LoaderEntrySelected")
-    require(re.fullmatch(r"[A-Za-z0-9_+.-]+\.conf", current) and current.lower() != ENTRY,
-            "Start from a standard Linux boot entry first.")
-    # Never become the implicit default when adding an entry to an unconfigured loader.
-    defaults = re.findall(r"(?mi)^\s*default[ \t]+(\S+)", (ESP/"loader/loader.conf").read_text())
+def secure_boot_enabled():
+    """Return True only when UEFI Secure Boot is explicitly enabled; False if disabled or absent."""
     try:
-        default = efivar("LoaderEntryDefault")
-    except FileNotFoundError:
-        default = defaults[-1] if defaults else ""
-    require(default.lower() in (current.lower(), current[:-5].lower()),
-            "The current Linux entry must be the explicit boot default.")
-    original = (CONF.parent/current).read_text()
-    kernel, config = boot_entry(original, request)
-    linux = ESP/kernel.lstrip("/")
-    directory(linux.parent)
-    require(digest(linux) == digest(Path("/boot")/("vmlinuz-" + platform.release())),
-            "The boot kernel differs from the running version. Restart normally after updates first.")
-    rootfs = subprocess.check_output(["/usr/bin/findmnt", "-nro", "FSTYPE", "/"], env=ENV,
-                                     timeout=10, text=True).strip()
-    require(rootfs == "ext4", "Only a local ext4 system volume is supported.")
-    require(int(Path("/proc/meminfo").read_text().split()[1]) >= 5 * 1024**2,
-            "At least 5 GiB of usable RAM is required to stage this scan.")
-    require(Path("/usr/sbin/mkinitramfs").is_file(), "Install initramfs-tools.")
-    return config
+        data = (EFI / SECURE_BOOT_VAR).read_bytes()
+        return len(data) >= 5 and data[4:] != b"\x00"
+    except OSError:
+        return False
+
+
+def _unescape_mount_path(raw):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), raw)
+
+
+def _esp_fstype(path):
+    try:
+        target = str(path)
+        fstype = ""
+        for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            before, sep, after = line.partition(" - ")
+            if not sep:
+                continue
+            fields = before.split()
+            if len(fields) >= 5 and _unescape_mount_path(fields[4]) == target:
+                after_fields = after.split()
+                if after_fields:
+                    fstype = after_fields[0]
+        return fstype
+    except OSError:
+        return ""
+
+
+def discover_esp():
+    """Locate the mounted root-owned FAT EFI System Partition dynamically."""
+    if ESP != DEFAULT_ESP:
+        return ESP
+    candidates = []
+    try:
+        out = subprocess.check_output(
+            ["/usr/bin/bootctl", "--print-esp-path"],
+            env=ENV, timeout=5, stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+        if out and out.startswith("/") and ".." not in Path(out).parts:
+            candidates.append(Path(out))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for fallback in ESP_CANDIDATES:
+        if fallback not in candidates:
+            candidates.append(fallback)
+    for candidate in candidates:
+        try:
+            if not os.path.ismount(candidate):
+                continue
+            directory(candidate)
+            if _esp_fstype(candidate) in ("vfat", "msdos"):
+                return candidate
+        except (OSError, ValueError):
+            continue
+    return candidates[0] if candidates else ESP
+
+
+def _esp_paths(esp):
+    default_conf = DEFAULT_ESP / "loader/entries" / ENTRY
+    default_image = DEFAULT_ESP / "EFI/hearthav-offline.img"
+    default_kernel = DEFAULT_ESP / "EFI/hearthav-rescue.efi"
+    conf = CONF if CONF != default_conf else esp / "loader/entries" / ENTRY
+    image = IMAGE if IMAGE != default_image else esp / "EFI/hearthav-offline.img"
+    kernel = KERNEL if KERNEL != default_kernel else esp / "EFI/hearthav-rescue.efi"
+    return conf, image, kernel
+
+
+def check_esp(esp=None):
+    base = discover_esp() if esp is None else esp
+    if not os.path.ismount(base):
+        raise EspNotMountedError(f"The EFI partition is not mounted at {base}.")
+    if os.statvfs(base).f_flag & os.ST_RDONLY:
+        raise EspNotMountedError(f"The EFI partition is mounted read-only at {base}.")
+    if ESP == DEFAULT_ESP:
+        require(_esp_fstype(base) in ("vfat", "msdos"),
+                f"The EFI partition at {base} must be a FAT (vfat/msdos) mount.")
+    conf, image, _ = _esp_paths(base)
+    for folder in (conf.parent, image.parent):
+        directory(folder)
+        require(folder.stat().st_dev == base.stat().st_dev, "Unexpected nested EFI mount.")
+    return base
+
+
+def preflight_rescue(esp=None):
+    """Validate only what Debian Live Rescue staging requires on UEFI systemd-boot."""
+    base = check_esp(esp)
+    try:
+        loader = efivar("LoaderInfo")
+    except OSError:
+        loader = ""
+    require(loader.startswith("systemd-boot "),
+            "Debian Live one-time staging requires UEFI with systemd-boot. "
+            "On GRUB2 or unsupported boot loaders, boot HearthAV-Rescue-amd64.iso from USB.")
+    require(not list(EFI.glob("LoaderEntryOneShot-*")),
+            "Another one-time boot is already scheduled.")
+    try:
+        current = efivar("LoaderEntrySelected")
+    except OSError:
+        current = ""
+    require(current.lower() != ENTRY,
+            "Restart normally before preparing another offline scan.")
+    require(not secure_boot_enabled(),
+            "Debian Live Rescue requires UEFI Secure Boot to be disabled in firmware settings "
+            "(or boot HearthAV-Rescue-amd64.iso from USB).")
+    directory(RESCUE)
+    vmlinuz = RESCUE / "vmlinuz"
+    initrd = RESCUE / "initrd.img"
+    require(vmlinuz.is_file() and initrd.is_file(),
+            "Debian Live Rescue image is missing. Re-run ./install-hearthav.sh --install-rescue.")
+    needed = vmlinuz.stat().st_size + initrd.stat().st_size + RESCUE_ESP_MARGIN
+    free = shutil.disk_usage(base).free
+    require(needed < free,
+            f"Not enough EFI space on {base} for Debian Live Rescue "
+            f"(need {needed // (1024**2)} MiB including 16 MiB margin, {free // (1024**2)} MiB free).")
+    return base
 
 
 def installed_sources(index, account):
@@ -182,42 +239,6 @@ def installed_sources(index, account):
         rows.update({desktop + name: [account.pw_uid, account.pw_gid, *entry]
                      for name, entry in index["desktop"].items()})
     return rows
-
-
-def build_image(work, request, uid):
-    # Use a private initramfs-tools configuration. Never install hooks on regular boots.
-    conf = work/"config"
-    shutil.copytree("/etc/initramfs-tools", conf, symlinks=True)
-    scripts = [("hook", conf/"hooks/hearthav"), ("premount", conf/"scripts/local-premount/hearthav")]
-    if (HERE/"unlock-banner").is_file():
-        scripts.append(("unlock-banner", conf/"scripts/init-premount/hearthav"))
-    for name, dest in scripts:
-        dest.parent.mkdir(exist_ok=True, parents=True)
-        directory(dest.parent)
-        with dest.open("xb") as f:
-            f.write((HERE/name).read_bytes())
-        dest.chmod(0o755)
-    with (conf/"hearthav-request").open("x") as marker:
-        marker.write(request)
-    with (conf/"hearthav-sources").open("x") as output:
-        index = json.loads((HERE/"sources.json").read_bytes())
-        json.dump(installed_sources(index, pwd.getpwuid(uid)), output)
-    image = work/"scan.img"
-    note("Progress: 35% · Building the temporary startup image with local definitions…")
-    subprocess.run(["/usr/sbin/mkinitramfs", "-d", str(conf), "-c", "gzip", "-o", str(image),
-                    platform.release()], check=True, timeout=900, env={**ENV, "TMPDIR": str(work)},
-                   stdout=subprocess.DEVNULL)
-    note("Progress: 75% · Checking the scanner, definitions and startup hook…")
-    names = set(subprocess.check_output(["/usr/bin/lsinitramfs", str(image)], env=ENV,
-                                        text=True, timeout=120).splitlines())
-    require({"scripts/local-premount/hearthav", "usr/lib/hearthav-premount/premount.py",
-             "usr/lib/hearthav-premount/hearth-engine", "usr/lib/hearthav-premount/request",
-             "usr/lib/hearthav-premount/reference.json",
-             "usr/lib/hearthav-premount/sources.json",
-             "usr/bin/python3", "usr/bin/unshare"}.issubset(names) and
-            all(any("var/lib/clamav/"+name+ext in names for ext in (".cld", ".cvd"))
-                for name in ("daily", "main", "bytecode")), "The offline image did not pass inspection.")
-    return image
 
 
 def publish(path, src):
@@ -244,22 +265,44 @@ def pending():
     return data
 
 
-def slot(request):
+def slot(request, esp=None):
     require(ID.fullmatch(request), "Invalid return request.")
-    return ESP/"EFI"/("hearthav-" + request + ".cms")
+    base = discover_esp() if esp is None else esp
+    return base / "EFI" / ("hearthav-" + request + ".cms")
 
 
-def rescue_entry(request, cert, uid=None):
+def read_esp_slot(path, limit=MAX_SEALED, owner=0):
+    """Read the AES-256-GCM CMS return file from a root-owned FAT32 ESP (0600, 0644, or 0755)."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as src:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != owner
+                or st.st_mode & 0o022 or st.st_size > limit):
+            raise ValueError("Unsafe or oversized Rescue return file.")
+        data = src.read(limit + 1)
+        try:
+            named = os.lstat(path)
+        except FileNotFoundError as exc:
+            raise reports.ReportChanged("Rescue return file disappeared during reading.") from exc
+        if (len(data) != st.st_size or not os.path.samestat(st, named)
+                or named.st_size != st.st_size or named.st_ctime_ns != st.st_ctime_ns
+                or named.st_mtime_ns != st.st_mtime_ns or named.st_uid != owner
+                or named.st_mode != st.st_mode or named.st_nlink != 1):
+            raise reports.ReportChanged("Rescue return file changed during reading.")
+        return data
+
+
+def rescue_entry(request, cert, uid=None, esp=None):
     require(ID.fullmatch(request) and re.fullmatch("[0-9a-f]{64}", cert), "Invalid Rescue request.")
-    secure = EFI/"SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
-    require(secure.read_bytes()[4:] == b"\x00", "This Rescue build does not support Secure Boot.")
-    device = subprocess.check_output(["/usr/bin/findmnt", "-nro", "SOURCE", "--mountpoint", str(ESP)],
+    require(not secure_boot_enabled(), "This Rescue build does not support Secure Boot.")
+    base = ESP if esp is None else esp
+    device = subprocess.check_output(["/usr/bin/findmnt", "-nro", "SOURCE", "--mountpoint", str(base)],
                                      env=ENV, timeout=10, text=True).strip()
     require(re.fullmatch("/dev/[a-zA-Z0-9]+", device), "A direct EFI partition is required.")
     part = subprocess.check_output(["/usr/sbin/blkid", "-s", "PARTUUID", "-o", "value", device],
                                    env=ENV, timeout=10, text=True).strip().lower()
     require(re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", part), "A GPT EFI partition is required.")
-    options = (HERE/"rescue-options").read_text().strip()
+    options = (HERE / "rescue-options").read_text().strip()
     if uid is not None:
         user = pwd.getpwuid(uid)
         pin = reports.account_pin(request, user.pw_dir, user.pw_uid, user.pw_gid)
@@ -270,60 +313,69 @@ def rescue_entry(request, cert, uid=None):
             f" hearthav.rescue={request} hearthav.esp={part} hearthav.cert={cert}\n").encode("ascii")
 
 
-def rescue_payload(work, request):
+def rescue_payload(work, request, esp=None):
     directory(RESCUE)
-    require(not any(os.path.lexists(p) for p in (KERNEL, KEY, slot(request))),
+    base = discover_esp() if esp is None else esp
+    _, _, kernel_path = _esp_paths(base)
+    require(not any(os.path.lexists(p) for p in (kernel_path, KEY, slot(request, base))),
             "Reserved Rescue files already exist.")
     note("Progress: 40% · Verifying Debian Live and preparing a private report return…")
-    digest(RESCUE/"initrd.img")
-    kernel = digest(RESCUE/"vmlinuz")
+    digest(RESCUE / "initrd.img")
+    kernel = digest(RESCUE / "vmlinuz")
     subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes",
-                    "-days", "3", "-subj", "/CN=HearthAV Rescue", "-keyout", work/"key",
-                    "-out", work/"cert"], env=ENV, stderr=subprocess.DEVNULL, check=True, timeout=45)
-    return dict(rescue=True, kernel=kernel, cert=digest(work/"cert"), key=digest(work/"key"))
+                    "-days", "3", "-subj", "/CN=HearthAV Rescue", "-keyout", work / "key",
+                    "-out", work / "cert"], env=ENV, stderr=subprocess.DEVNULL, check=True, timeout=45)
+    return dict(rescue=True, kernel=kernel, cert=digest(work / "cert"), key=digest(work / "key"))
 
 
-def prepare(uid, rescue=False):
-    import io
+def prepare(uid, rescue=True):
+    require(rescue is True,
+            "Barebones early-boot console scan is disabled. Use Debian Live Rescue ('rescue').")
     require(not os.path.lexists(PENDING), "A preparation already exists. Refresh or discard it first.")
     request = secrets.token_hex(16)
-    note("Progress: 15% · Checking systemd-boot, system volume and running kernel…")
-    config = preflight(request)
-    require(not any(os.path.lexists(p) for p in (IMAGE, CONF)), "Reserved EFI files already exist.")
-    user = STATE/str(uid)
+    note("Progress: 15% · Checking UEFI, systemd-boot, and Debian Live Rescue files…")
+    esp = preflight_rescue()
+    conf_path, image_path, kernel_path = _esp_paths(esp)
+    slot_path = slot(request, esp)
+    require(not any(os.path.lexists(p) for p in (image_path, conf_path, kernel_path, KEY, slot_path)),
+            "Reserved EFI files already exist.")
+    user = STATE / str(uid)
     directory(user, create=True)
     with tempfile.TemporaryDirectory(dir=STATE) as folder:
         work = Path(folder)
-        extra = rescue_payload(work, request) if rescue else {}
-        image = RESCUE/"initrd.img" if rescue else build_image(work, request, uid)
-        reserve = (RESCUE/"vmlinuz").stat().st_size + MAX_SEALED if rescue else 0
-        require(image.stat().st_size + reserve + 64*1024**2 < shutil.disk_usage(ESP).free,
-                "Not enough EFI space for this image and 64 MiB of free space.")
-        require(preflight(request) == config, "Startup entry changed. Try again.")
-        if rescue:
-            config = rescue_entry(request, extra["cert"], uid)
-        data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(), image=digest(image),
-                    boot=BOOT_ID.read_text().strip(), created=int(time.time()), **extra)
-        note("Progress: 90% · Saving a separate boot entry. The normal entry stays in place…")
+        extra = rescue_payload(work, request, esp=esp)
+        image = RESCUE / "initrd.img"
+        needed = (RESCUE / "vmlinuz").stat().st_size + image.stat().st_size + RESCUE_ESP_MARGIN
+        free = shutil.disk_usage(esp).free
+        require(needed < free,
+                f"Not enough EFI space on {esp} for Debian Live Rescue "
+                f"(need {needed // (1024**2)} MiB including 16 MiB margin, {free // (1024**2)} MiB free).")
+        require(preflight_rescue(esp) == esp, "Startup environment changed. Try again.")
+        config = rescue_entry(request, extra["cert"], uid, esp=esp)
+        data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(),
+                    image=digest(image), boot=BOOT_ID.read_text().strip(),
+                    created=int(time.time()), **extra)
+        note("Progress: 75% · Staging Debian Live Rescue and temporary boot entry…")
         created = []
         try:
-            if rescue:
-                for source, target, field in ((work/"key", KEY, "key"), (work/"cert", slot(request), "cert"),
-                                              (RESCUE/"vmlinuz", KERNEL, "kernel")):
-                    with source.open("rb") as src:
-                        publish(target, src)
-                    created.append(target)
-                    require(digest(target) == data[field], "Rescue copy verification failed.")
+            for source, target, field in ((work / "key", KEY, "key"),
+                                          (work / "cert", slot_path, "cert"),
+                                          (RESCUE / "vmlinuz", kernel_path, "kernel")):
+                with source.open("rb") as src:
+                    publish(target, src)
+                created.append(target)
+                require(digest(target) == data[field], "Rescue copy verification failed.")
+            note("Progress: 90% · Saving a separate boot entry. The normal entry stays in place…")
             with image.open("rb") as src:
-                publish(IMAGE, src)
-            created.append(IMAGE)
-            require(digest(IMAGE) == data["image"], "Failed to verify the copied image.")
-            publish(CONF, io.BytesIO(config))
-            created.append(CONF)
-            require(digest(CONF) == data["config"], "Failed to verify the boot entry.")
+                publish(image_path, src)
+            created.append(image_path)
+            require(digest(image_path) == data["image"], "Failed to verify the copied image.")
+            publish(conf_path, io.BytesIO(config))
+            created.append(conf_path)
+            require(digest(conf_path) == data["config"], "Failed to verify the boot entry.")
             store(PENDING, json.dumps(data).encode())
             created.append(PENDING)
-            store(user/"ready.json", json.dumps({"request": request, "rescue": rescue}).encode(), uid)
+            store(user / "ready.json", json.dumps({"request": request, "rescue": True}).encode(), uid)
         except BaseException:
             for item in reversed(created):
                 item.unlink(missing_ok=True)
@@ -332,27 +384,30 @@ def prepare(uid, rescue=False):
 
 
 def cleanup(data):
-    user = STATE/str(data["uid"])
+    user = STATE / str(data["uid"])
     directory(user)
-    check_esp()
-    files = [(CONF, "config"), (IMAGE, "image")]
+    esp = discover_esp()
+    check_esp(esp)
+    conf_path, image_path, kernel_path = _esp_paths(esp)
+    files = [(conf_path, "config"), (image_path, "image")]
     if data.get("rescue"):
-        files.extend([(KERNEL, "kernel"), (KEY, "key"),
-                      (slot(data["request"]), "sealed" if "sealed" in data else "cert")])
+        files.extend([(kernel_path, "kernel"), (KEY, "key"),
+                      (slot(data["request"], esp), "sealed" if "sealed" in data else "cert")])
     for path, key in files:
         if os.path.lexists(path):
             require(digest(path) == data[key], "Temporary startup files changed. Administrator review required.")
     for path, _ in files:
         path.unlink(missing_ok=True)
-    (user/"ready.json").unlink(missing_ok=True)
+    (user / "ready.json").unlink(missing_ok=True)
     PENDING.unlink()
 
 
 def rescue_result(data):
-    check_esp()
-    target = slot(data["request"])
+    esp = discover_esp()
+    check_esp(esp)
+    target = slot(data["request"], esp)
     require(digest(KEY) == data["key"], "The private return key changed.")
-    raw = reports.read(target, MAX_SEALED, 0)
+    raw = read_esp_slot(target, MAX_SEALED, 0)
     data["sealed"] = hashlib.sha256(raw).hexdigest()
     if data["sealed"] == data["cert"]:
         raise FileNotFoundError()
@@ -382,24 +437,24 @@ def collect(data):
     """Called only by systemd on the returned OS. Never write results into the scan mount."""
     if data["boot"] == BOOT_ID.read_text().strip():
         return
-    user = STATE/str(data["uid"])
+    user = STATE / str(data["uid"])
     directory(user)
     # If the ESP was unavailable, retry cleanup without replacing a saved scan
     # with a skipped result on the next boot. Only root writes this receipt.
     if data.get("collected") is True:
         cleanup(data)
         return
-    latest = user/"latest.json"
+    latest = user / "latest.json"
     try:
         if data.get("rescue"):
             raw = rescue_result(data)
         else:
             directory(RUNTIME)
-            raw = reports.read(RUNTIME/"result.json", reports.MAX_REPORT, 0)
+            raw = reports.read(RUNTIME / "result.json", reports.MAX_REPORT, 0)
             reports.decode(raw, data["request"])
     except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as exc:
-        # A failed read is not a missing or invalid return. Leave the previous
-        # report and pending receipt untouched so collection can be retried.
+        # A failed read or unmounted ESP is not a missing or invalid return.
+        # Leave the previous report and pending receipt untouched so collection can be retried.
         if (isinstance(exc, reports.ReportChanged)
                 or isinstance(exc, OSError) and not isinstance(exc, FileNotFoundError)):
             raise
@@ -419,8 +474,10 @@ def collect(data):
 
 
 def authorized(action, request, uid):
-    if action in ("prepare", "rescue") and request == "-":
-        prepare(uid, rescue=action == "rescue")
+    if action == "prepare":
+        raise ValueError("Barebones early-boot console scan is disabled. Use Debian Live Rescue ('rescue').")
+    if action == "rescue" and request == "-":
+        prepare(uid, rescue=True)
         return
     data = pending()
     require(request == data["request"] and uid == data["uid"], "This request belongs to another session.")
@@ -428,16 +485,18 @@ def authorized(action, request, uid):
         cleanup(data)
         return
     require(action == "restart" and data["boot"] == BOOT_ID.read_text().strip() and
-            0 <= time.time()-data["created"] <= 24*3600,
+            0 <= time.time() - data["created"] <= 24 * 3600,
             "Preparation expired. Discard it and prepare a fresh scan.")
-    config = preflight(request)
-    if data.get("rescue"):
-        require(digest(KEY) == data["key"] and digest(KERNEL) == data["kernel"] and
-                digest(slot(request)) == data["cert"], "Rescue files changed. Discard and prepare again.")
-        config = rescue_entry(request, data["cert"], uid)
-    require(digest(CONF) == data["config"] == hashlib.sha256(config).hexdigest()
-            and digest(IMAGE) == data["image"], "Startup files have changed. Discard and prepare again.")
-    note("Requesting the one-time startup scan…")
+    require(data.get("rescue") is True,
+            "Barebones early-boot console scan is disabled. Discard this preparation and prepare Debian Live Rescue.")
+    esp = preflight_rescue()
+    conf_path, image_path, kernel_path = _esp_paths(esp)
+    require(digest(KEY) == data["key"] and digest(kernel_path) == data["kernel"] and
+            digest(slot(request, esp)) == data["cert"], "Rescue files changed. Discard and prepare again.")
+    config = rescue_entry(request, data["cert"], uid, esp=esp)
+    require(digest(conf_path) == data["config"] == hashlib.sha256(config).hexdigest()
+            and digest(image_path) == data["image"], "Startup files have changed. Discard and prepare again.")
+    note("Requesting the one-time Debian Live Rescue startup…")
     subprocess.run(["/usr/bin/systemctl", "reboot", "--boot-loader-entry=" + ENTRY],
                    env=ENV, timeout=45, check=True)
 
@@ -449,7 +508,7 @@ def main(args):
     os.chdir("/")
     os.umask(0o077)
     directory(STATE, create=True)
-    with (STATE/"lock").open("a") as lock:
+    with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args == ["collect"] and not caller:
             if PENDING.exists():

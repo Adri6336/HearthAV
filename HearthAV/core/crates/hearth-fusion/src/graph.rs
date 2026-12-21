@@ -18,8 +18,8 @@ const EVICT_SCAN_WINDOW: usize = 64;
 const PROCESS_IDLE: u64 = 300 * SECOND;
 const ORIGIN_WINDOW: u64 = 900 * SECOND;
 const CRED_ARTIFACT_TTL: u64 = 900 * SECOND;
-const DOCUMENT_COUNT: usize = 5;
-const SLOW_DOCUMENT_COUNT: usize = 25;
+const DOCUMENT_COUNT: usize = 20;
+const SLOW_DOCUMENT_COUNT: usize = 80;
 const SLOW_DOCUMENT_WINDOW: u64 = 120 * SECOND;
 pub const CREDENTIAL_WINDOW: u64 = 30 * SECOND;
 pub const INTERPRETER_CREDENTIAL_WINDOW: u64 = 180 * SECOND;
@@ -343,6 +343,7 @@ pub struct Activity {
     pub download: u64,
     pub input: u64,
     pub runtime_risk: u64,
+    pub memfd_exec: u64,
     pub signals: [u64; Kind::COUNT],
 }
 
@@ -468,7 +469,13 @@ impl Graph {
                 child.activity.tiered_cred = parent.activity.tiered_cred;
                 child.activity.input = parent.activity.input;
                 child.activity.runtime_risk = parent.activity.runtime_risk;
+                child.activity.memfd_exec = parent.activity.memfd_exec;
                 child.activity.signals = parent.activity.signals;
+                // Do not inherit Memfd signal across Fork: Wayland/GTK/PipeWire/Electron
+                // processes routinely create memfds for SHM/keymaps and then fork helpers.
+                if let Some(slot) = child.activity.signals.get_mut(Kind::Memfd as usize) {
+                    *slot = 0;
+                }
                 child.actor_role = parent.actor_role;
                 child.identified = parent.identified;
                 child.ephemeral = parent.ephemeral;

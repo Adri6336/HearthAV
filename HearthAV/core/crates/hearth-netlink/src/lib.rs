@@ -394,6 +394,7 @@ pub struct Firewall {
     confirmed: Option<Revision>,
     state: State,
     reverted: Option<&'static str>,
+    table_handle: Option<u64>,
 }
 
 impl Firewall {
@@ -437,6 +438,7 @@ impl Firewall {
         let watcher = runtime::Watcher::open()?;
         let network = network::Watch::open();
         let confirmed = store.restore(managed)?;
+        let table_handle = runtime::existing().ok().flatten();
         // DNS can have changed since confirmation. Keep the user's last
         // rules enforced and surface the conflict even across a restart.
         let review = confirmed
@@ -450,6 +452,7 @@ impl Firewall {
             confirmed,
             state: State::Stable,
             reverted: None,
+            table_handle,
         })
     }
     fn revision(&self) -> Option<&Revision> {
@@ -510,6 +513,7 @@ impl Firewall {
             self.store.clear()?;
             return Err(err);
         }
+        self.table_handle = runtime::existing().ok().flatten();
         self.state = State::Pending(candidate, deadline);
         Ok(())
     }
@@ -578,6 +582,7 @@ impl Firewall {
         } else {
             runtime::restore(self.confirmed.as_ref())?;
         }
+        self.table_handle = runtime::existing().ok().flatten();
         self.store.clear()?;
         self.state = State::Stable;
         Ok(())
@@ -607,6 +612,7 @@ impl Firewall {
                 self.store.refresh(&next.source)?;
             }
             runtime::install(Some(&next))?;
+            self.table_handle = runtime::existing().ok().flatten();
             if let State::Shadow(current, _) = &mut self.state {
                 *current = next;
             } else {
@@ -614,11 +620,13 @@ impl Firewall {
             }
             return Ok(Some("fw.feed_expired"));
         }
-        if self.watcher.changed()? && self.current().is_some() {
+        let expected = self.current().map(|p| (p.profile(), self.table_handle));
+        if self.watcher.changed(expected)? && self.current().is_some() {
             if self.pending() {
                 self.revert(true)?;
             } else {
                 runtime::rebuild(self.revision())?;
+                self.table_handle = runtime::existing().ok().flatten();
             }
             return Ok(Some("fw.tamper"));
         }
@@ -657,6 +665,7 @@ impl Firewall {
             let review =
                 applied.is_err() || revision.inputs.network.check(&revision.effective).is_err();
             if applied == Ok(true) {
+                self.table_handle = runtime::existing().ok().flatten();
                 // Sync BPF and app permissions first. Surface a DNS conflict
                 // on the next poll if both events happened together.
                 self.review = review;

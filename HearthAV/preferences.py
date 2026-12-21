@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Local typed preferences. No paths, shell commands, callbacks or rule code."""
-from contextlib import closing
+from contextlib import closing, suppress
 import json
 import os
 from pathlib import Path
+import tempfile
 import time
 import weakref
 import guard
@@ -230,7 +231,16 @@ def snapshot(log, *, periodic=False):
         if check["valid"]:
             try:
                 root = scanner.response_root()
-                values = _current(db, root)
+                before_stamp = _pref_stamp()
+                try:
+                    values = _current(db, root)
+                except ValueError:
+                    # A concurrent save commits SQLite before renaming preferences.json;
+                    # retry once only if the file actually rotated during our read.
+                    if _pref_stamp() != before_stamp:
+                        values = _current(db, root)
+                    else:
+                        raise
             except (OSError, ValueError, RecursionError):
                 _SNAPSHOT_CACHE.pop(log, None)
             else:
@@ -275,41 +285,99 @@ def read(log=None):
     return values
 
 
+def _stage_preferences(updated, events):
+    """Write and fsync preferences to a private temporary file before committing SQLite."""
+    with tempfile.NamedTemporaryFile(mode="w", dir=STATE, delete=False) as tmp:
+        tmp_path = tmp.name
+        try:
+            original = os.fstat(tmp.fileno())
+            if not events._private_file(original):
+                raise RuntimeError("unsafe state file")
+            json.dump(updated, tmp, ensure_ascii=True)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            return tmp_path, original
+        except BaseException:
+            with suppress(OSError):
+                if os.path.samestat(os.fstat(tmp.fileno()), os.lstat(tmp_path)):
+                    os.unlink(tmp_path)
+            raise
+
+
+def _discard_staged(tmp_path, original):
+    with suppress(OSError):
+        if os.path.samestat(original, os.lstat(tmp_path)):
+            os.unlink(tmp_path)
+
+
+def _publish_staged(tmp_path, original, events):
+    """Atomically rename the staged file into place and fsync STATE after SQLite commits."""
+    try:
+        candidate = os.lstat(tmp_path)
+        if not events._private_file(candidate) or not os.path.samestat(original, candidate):
+            raise RuntimeError("state file changed before publication")
+        os.replace(tmp_path, STATE / NAME)
+    except BaseException:
+        _discard_staged(tmp_path, original)
+        raise
+    folder = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(folder)
+        published = os.stat(NAME, dir_fd=folder, follow_symlinks=False)
+        if not events._private_file(published) or not os.path.samestat(original, published):
+            raise RuntimeError("state file changed during publication")
+    finally:
+        os.close(folder)
+
+
 def save(changes, log, *, reset=False, expected=None, approved_root=None, initialize=False):
     import events
 
-    with log.lock, log.db as db:
-        if not log.begin_verified()["valid"]:
-            raise ValueError("Activity verification failed. Check the log before changing settings.")
-        root = scanner.response_root()
-        if reset:
-            if changes:
-                raise ValueError("Reset cannot be combined with settings changes")
-            current = {}
-        else:
-            try:
-                current = _current(db, root)
-            except (ValueError, OSError, RecursionError):
-                raise ValueError(MISMATCH) from None
-        if expected is not None and current != expected:
-            raise ValueError("Settings changed elsewhere. Reopen HearthAV before saving.")
-        if approved_root is not None and root != approved_root:
-            raise ValueError("Downloads folder changed. Review the folder before saving.")
-        updated = validate(current | changes)
-        # A user can explicitly decline every recommended option. Persist
-        # that choice even when it equals the unconfigured fallback.
-        initial = initialize and not os.path.lexists(STATE / NAME)
-        if updated != current or initial:
-            binding = _digest(updated, root)
-            actions = {k: v for k, v in updated.items() if initial or current.get(k) != v}
-            ledger.add(db, "preferences_requested", "user", changes=actions)
-            events.save(NAME, updated, durable=True)
-            # File replacement and SQLite commit cannot form one atomic operation.
-            # A failed commit leaves a mismatch. Only an explicit reset can rebind it.
-            ledger.add(db, "preferences_saved", "user", preferences=binding,
-                       changes=actions, reset=reset)
-            log.require_current_history()
-        return updated
+    with log.lock:
+        staged = None
+        try:
+            with log.db as db:
+                if not log.begin_verified()["valid"]:
+                    raise ValueError("Activity verification failed. Check the log before changing settings.")
+                root = scanner.response_root()
+                if reset:
+                    if changes:
+                        raise ValueError("Reset cannot be combined with settings changes")
+                    current = {}
+                else:
+                    try:
+                        current = _current(db, root)
+                    except (ValueError, OSError, RecursionError):
+                        raise ValueError(MISMATCH) from None
+                if expected is not None and current != expected:
+                    raise ValueError("Settings changed elsewhere. Reopen HearthAV before saving.")
+                if approved_root is not None and root != approved_root:
+                    raise ValueError("Downloads folder changed. Review the folder before saving.")
+                updated = validate(current | changes)
+                # A user can explicitly decline every recommended option. Persist
+                # that choice even when it equals the unconfigured fallback.
+                initial = initialize and not os.path.lexists(STATE / NAME)
+                if updated != current or initial:
+                    binding = _digest(updated, root)
+                    actions = {k: v for k, v in updated.items() if initial or current.get(k) != v}
+                    ledger.add(db, "preferences_requested", "user", changes=actions)
+                    # Stage and fsync the new file before committing SQLite so disk/write
+                    # errors abort cleanly without mutating the ledger or preferences.json.
+                    staged = _stage_preferences(updated, events)
+                    ledger.add(db, "preferences_saved", "user", preferences=binding,
+                               changes=actions, reset=reset)
+                    log.require_current_history()
+            # SQLite has now committed the ledger binding. Atomically rename preferences.json
+            # into place so monitor.py never observes a newer file ahead of SQLite.
+            if staged is not None:
+                tmp_path, original = staged
+                staged = None
+                _publish_staged(tmp_path, original, events)
+            return updated
+        except BaseException:
+            if staged is not None:
+                _discard_staged(*staged)
+            raise
 
 
 def _power_value(path):

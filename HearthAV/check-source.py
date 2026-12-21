@@ -23,7 +23,7 @@ def main():
         parser.error("Run as an ordinary user.")
     headers = [str(args.headers.resolve(strict=True))] if args.headers else []
     with tempfile.TemporaryDirectory(prefix="hearthav-check-") as folder:
-        work = Path(folder)/"src"
+        work = Path(folder)/"HearthAV"
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
@@ -39,6 +39,11 @@ def main():
         (work/"vm").mkdir()
         for helper in ("desktop_lifecycle.py", "race.py"):
             shutil.copy(ROOT/"vm"/helper, work/"vm")
+        # The installer, rescue, and UX lifecycle suites inspect top-level wrapper scripts.
+        for top_script in ("install-hearthav.sh", "build-release.sh"):
+            src_script = ROOT.parent / top_script
+            if src_script.is_file():
+                shutil.copy2(src_script, work.parent / top_script)
         # The cross-view interoperability suite imports the reference reader.
         reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
         (work.parent/reader.parent).mkdir(parents=True)

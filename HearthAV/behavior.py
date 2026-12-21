@@ -16,6 +16,7 @@ import time
 from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, walk
 from events import save, load
 from decisions import fingerprint
+import self_identity
 
 
 DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".raw",
@@ -169,6 +170,13 @@ class Startup:
         problems = []
 
         def problem(path, reason):
+            # Unprivileged monitors cannot read root-only 0600/0700 system files
+            # under /etc (e.g. /etc/cron.d or systemd units). Do not flood users
+            # with "Startup check incomplete" errors for expected root ACLs.
+            if os.geteuid() != 0 and str(path).startswith("/etc/"):
+                text = str(reason).lower()
+                if "permission denied" in text or "operation not permitted" in text:
+                    return
             problems.append(path)
             self.emit("error", path, "Startup check incomplete. " + str(reason))
 
@@ -189,11 +197,14 @@ class Startup:
                         snapshot[key] = ["large", *tag]
                         self.submit(path, True)
                     else:
-                        with regular(path) as fd:
+                        with self_identity.suppress_self_read(st), regular(path) as fd:
                             snapshot[key] = ["file", digest(fd, st.st_size), st.st_mode]
                         self.submit(path, True)
                     checked[key] = tag
                 except (OSError, ValueError) as exc:
+                    if (isinstance(exc, PermissionError) and os.geteuid() != 0
+                            and str(path).startswith("/etc/")):
+                        continue
                     problem(path, str(exc))
         if self.previous is not None:
             for key in snapshot.keys() | self.previous.keys():
@@ -211,6 +222,13 @@ class Startup:
 
 
 TEMP_DIRS = ("/tmp/", "/var/tmp/", "/dev/shm/")
+# Well-known read-only FUSE/toolchain temp prefixes that are routine on Linux desktops.
+_BENIGN_TEMP_PREFIXES = ("/tmp/.mount_", "/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of-")
+_BENIGN_TEMP_MAP_PREFIXES = ("/tmp/.mount_", "/tmp/jna-")
+
+
+def _suspicious_temp(path):
+    return path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_PREFIXES)
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "perl", "ruby",
           "nodejs", "php", "pwsh", "lua", "deno", "bun", "tclsh"}
 TRANSFERS = {"curl", "wget"}
@@ -221,7 +239,7 @@ UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file"
 def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None):
     reasons = []
     path = exe.removesuffix(" (deleted)")
-    if path.startswith(TEMP_DIRS):
+    if _suspicious_temp(path):
         reasons.append("Program running from a temporary directory")
     if path.startswith("/memfd:"):
         reasons.append("Program running from an anonymous memory file")
@@ -266,7 +284,7 @@ def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None):
             script = os.path.normpath(script)
             if any(Path(script).is_relative_to(root) for root in downloads):
                 reasons.append(inspection.DOWNLOAD_SCRIPT)
-            elif script.startswith(TEMP_DIRS):
+            elif _suspicious_temp(script):
                 reasons.append("Interpreter started with a script in a temporary directory")
             break
     return reasons
@@ -332,7 +350,7 @@ def mapping_rules(data, exe):
         path = os.fsdecode(name)
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
-        if path.startswith(TEMP_DIRS):
+        if path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_MAP_PREFIXES):
             reasons.add(TEMP_MAPPING)
         elif path.startswith(str(HOME)+"/") and path.endswith(" (deleted)"):
             reasons.add(DELETED_MAPPING)
@@ -606,7 +624,7 @@ class Processes:
             if not remaining or time.monotonic() >= deadline:
                 partial = True
                 break
-            if number == os.getpid():
+            if number == os.getpid() or self_identity.is_hearthav_process(number):
                 continue
             try:
                 observation = self.rapid_launch(str(number))
@@ -824,7 +842,8 @@ class Processes:
             if not item.name.isdecimal():
                 continue
             try:
-                if item.stat().st_uid != uid or int(item.name) == pid:
+                proc_pid = int(item.name)
+                if item.stat().st_uid != uid or proc_pid == pid or self_identity.is_hearthav_process(proc_pid):
                     continue
                 identity = process_identity(item.path, item.name)
                 current.add(identity)

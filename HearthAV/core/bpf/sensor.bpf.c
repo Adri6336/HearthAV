@@ -644,8 +644,33 @@ static __always_inline int mem_event_kind(int is_mprotect, unsigned long prot, u
     return (flags & MAP_ANONYMOUS) ? ANON_EXEC : NUM_KINDS;
 }
 
+#if defined(__TARGET_ARCH_x86) || defined(__TARGET_ARCH_arm64)
+static __always_inline int is_cgroup_bpf_prog(__u32 prog_type) {
+    return prog_type == BPF_PROG_TYPE_CGROUP_SKB ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCK ||
+           prog_type == BPF_PROG_TYPE_CGROUP_DEVICE ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCK_ADDR ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SYSCTL ||
+           prog_type == BPF_PROG_TYPE_CGROUP_SOCKOPT;
+}
+
+// PID 1 (systemd) routinely loads BPF_PROG_TYPE_CGROUP_* programs for unit
+// sandboxing (IPAddressDeny=, RestrictAddressFamilies=, DevicePolicy=, etc.).
+// Exclude only those cgroup sandbox loads while continuing to audit kernel
+// module loads (init_module/finit_module) and non-cgroup BPF loads.
+static __always_inline int systemd_cgroup_bpf_load(const void *uattr, unsigned long size) {
+    if ((__u32)(bpf_get_current_pid_tgid() >> 32) != 1) return 0;
+    if (!uattr || size < sizeof(__u32)) return 0;
+    __u32 prog_type = 0;
+    if (bpf_probe_read_user(&prog_type, sizeof(prog_type), uattr) < 0) return 0;
+    return is_cgroup_bpf_prog(prog_type);
+}
+#endif
+
 // Native x86-64, x32, IA32 compatibility, and aarch64 syscall ABI normalization (H9).
 // Maps critical syscalls into the canonical telemetry path across architectures.
+// Note: userfaultfd is intentionally not aliased to VM_WRITEV because Proton/Wine,
+// QEMU live migration, and JVM/GC runtimes invoke it routinely without cross-process writes.
 SEC("tp_btf/sys_enter")
 int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     (void)ctx;
@@ -657,12 +682,17 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case 356: kind = MEMFD; break;       // __NR_ia32_memfd_create
         case 358: kind = EXECVEAT; break;    // __NR_ia32_execveat
         case 26:  kind = PTRACE; break;      // __NR_ia32_ptrace
-        case 348:                            // __NR_ia32_process_vm_writev
-        case 374: kind = VM_WRITEV; break;   // __NR_ia32_userfaultfd
+        case 348: kind = VM_WRITEV; break;   // __NR_ia32_process_vm_writev
         case 425: kind = IO_URING; break;    // __NR_ia32_io_uring_setup
         case 128:                            // __NR_ia32_init_module
-        case 350:                            // __NR_ia32_finit_module
-        case 357: kind = MODULE; break;      // __NR_ia32_bpf
+        case 350: kind = MODULE; break;      // __NR_ia32_finit_module
+        case 357:                            // __NR_ia32_bpf (cmd=ebx, uattr=ecx, size=edx)
+            if ((__u32)regs->bx != BPF_PROG_LOAD) return 0;
+            if (systemd_cgroup_bpf_load((const void *)(unsigned long)(__u32)regs->cx,
+                                        (__u32)regs->dx))
+                return 0;
+            kind = MODULE;
+            break;
         case 310:                            // __NR_ia32_unshare (arg1 = ebx)
             if (!(regs->bx & CLONE_NEWUSER)) return 0;
             kind = USERNS;
@@ -689,9 +719,6 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case 521: kind = PTRACE; break;      // x32 ptrace
         case __NR_process_vm_writev:
         case 539:                            // x32 process_vm_writev
-#ifdef __NR_userfaultfd
-        case __NR_userfaultfd:
-#endif
             kind = VM_WRITEV;
             break;
         case __NR_io_uring_setup: kind = IO_URING; break;
@@ -700,6 +727,8 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
 #ifdef __NR_bpf
         case __NR_bpf:
             if (regs->di != BPF_PROG_LOAD) return 0;
+            if (systemd_cgroup_bpf_load((const void *)(unsigned long)regs->si, regs->dx))
+                return 0;
             kind = MODULE;
             break;
 #endif
@@ -727,13 +756,15 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     case 279: kind = MEMFD; break;           // __NR_memfd_create
     case 281: kind = EXECVEAT; break;        // __NR_execveat
     case 117: kind = PTRACE; break;          // __NR_ptrace
-    case 271:                                // __NR_process_vm_writev
-    case 282: kind = VM_WRITEV; break;       // __NR_userfaultfd
+    case 271: kind = VM_WRITEV; break;       // __NR_process_vm_writev
     case 425: kind = IO_URING; break;        // __NR_io_uring_setup
     case 105:                                // __NR_init_module
     case 273: kind = MODULE; break;          // __NR_finit_module
     case 280:                                // __NR_bpf
         if (PT_REGS_PARM1(regs) != BPF_PROG_LOAD) return 0;
+        if (systemd_cgroup_bpf_load((const void *)(unsigned long)PT_REGS_PARM2(regs),
+                                    PT_REGS_PARM3(regs)))
+            return 0;
         kind = MODULE;
         break;
     case 97:                                 // __NR_unshare

@@ -64,10 +64,21 @@ rule elf_ld_preload_rootkit {
    $readdir64 = "readdir64" ascii
    $getdents = "getdents" ascii
    $getdents64 = "getdents64" ascii
-   $accept = "accept" ascii
    $pam = "pam_authenticate" ascii
+   $ben1 = "gameoverlayrenderer" ascii nocase
+   $ben2 = "MangoHud" ascii
+   $ben3 = "libasan" ascii
+   $ben4 = "jemalloc" ascii
+   $ben5 = "tcmalloc" ascii
+   $ben6 = "HearthAV" ascii
+   $ben7 = "hearth-probe" ascii
  condition:
-   uint32(0) == 0x464c457f and $dlsym and ($rtld or $preload) and 2 of ($readdir, $readdir64, $getdents, $getdents64, $accept, $pam)
+   uint32(0) == 0x464c457f and filesize < 2MB and $dlsym and
+   not (1 of ($ben1, $ben2, $ben3, $ben4, $ben5, $ben6, $ben7)) and
+   (
+     ($rtld and 2 of ($readdir, $readdir64, $getdents, $getdents64, $pam)) or
+     ($preload and 2 of ($readdir64, $getdents, $getdents64, $pam))
+   )
 }
 
 rule elf_ebpf_or_lkm_implant {
@@ -96,10 +107,18 @@ rule elf_linux_credential_stealer {
    $gitcred = ".git-credentials" ascii
    $curl = "curl_easy_perform" ascii
    $http_post = "POST /" ascii
-   $socket = "connect" ascii
    $webhook = "webhooks/" ascii
+   $discord = "discord.com/api/webhooks" ascii
+   $telegram = "api.telegram.org" ascii
+   $self1 = "HearthAV" ascii
+   $self2 = "hearth-probe" ascii
+   $self3 = "ACG_CRED_EXFIL" ascii
+   $self4 = "hearth-scan-worker" ascii
  condition:
-   uint32(0) == 0x464c457f and 2 of ($ssh, $nss, $chrome, $aws, $kube, $gpg, $gitcred) and 1 of ($curl, $http_post, $socket, $webhook)
+   uint32(0) == 0x464c457f and filesize < 4MB and
+   not (1 of ($self1, $self2, $self3, $self4)) and
+   2 of ($ssh, $nss, $chrome, $aws, $kube, $gpg, $gitcred) and
+   1 of ($curl, $http_post, $webhook, $discord, $telegram)
 }
 
 rule elf_cloud_imds_harvester {
@@ -231,16 +250,13 @@ rule script_python_pth_supply_chain {
 
 rule script_npm_preinstall_dropper {
  strings:
-   $preinstall = "\"preinstall\"" ascii
-   $postinstall = "\"postinstall\"" ascii
-   $prepare = "\"prepare\"" ascii
-   $curl = "curl " ascii
-   $wget = "wget " ascii
-   $node_e = "node -e" ascii
-   $b64 = "base64" ascii
-   $tmp_sh = "/tmp/" ascii
+   $scripts = "\"scripts\"" ascii
+   $hook_dl = /"(preinstall|postinstall|prepare)"\s{0,8}:\s{0,8}"[^"\n]{0,256}\b(curl|wget)\b[^"\n]{0,256}(\|\s{0,16}(ba|da|z)?sh\b|https?:\/\/)/ ascii
+   $hook_b64 = /"(preinstall|postinstall|prepare)"\s{0,8}:\s{0,8}"[^"\n]{0,256}(base64\s{1,8}(-d|--decode)|Buffer\.from\([^)\n]{0,128}base64)/ ascii
+   $hook_node = /"(preinstall|postinstall|prepare)"\s{0,8}:\s{0,8}"[^"\n]{0,256}node\s{1,8}-e\b[^"\n]{0,256}(http|child_process|eval|execSync|base64)/ ascii
+   $hook_tmp = /"(preinstall|postinstall|prepare)"\s{0,8}:\s{0,8}"[^"\n]{0,256}(\/tmp\/|\/dev\/shm\/)[^"\n]{0,128}(\|\s{0,16}(ba|da|z)?sh\b|chmod\s{1,8}\+x|&&)/ ascii
  condition:
-   filesize < 512KB and 1 of ($preinstall, $postinstall, $prepare) and 1 of ($curl, $wget, $node_e, $b64, $tmp_sh)
+   filesize < 512KB and $scripts and 1 of ($hook_dl, $hook_b64, $hook_node, $hook_tmp)
 }
 
 rule script_ai_agent_mcp_hijack {
@@ -292,10 +308,12 @@ rule script_credential_exfil {
 
 rule script_linux_persistence_dropper {
  strings:
-   $fwd = /(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)[^\n]{0,256}(\.config\/systemd\/user|\| crontab|crontab -e|crontab - |\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.bashrc|\.config\/autostart)/ ascii
-   $rev = /(\.config\/systemd\/user|\| crontab|crontab -e|crontab - |\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.bashrc|\.config\/autostart)[^\n]{0,256}(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)/ ascii
+   $high_fwd = /(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)[^\n]{0,256}(>>|>|\|\s{0,8}tee\b|\|\s{0,8}crontab\b|crontab\s{1,8}-[er]|\s-o\s|\s-O\s)[^\n]{0,160}(\.config\/systemd\/user|\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.config\/autostart)/ ascii
+   $high_pipe = /(curl |wget |base64 -d|base64 --decode|\/dev\/tcp\/)[^\n]{0,256}(\|\s{0,8}crontab\b|crontab\s{1,8}-\s|\/etc\/ld\.so\.preload)/ ascii
+   $rc_write = /(base64 -d|base64 --decode|\/dev\/tcp\/|(curl|wget)\s{1,8}[^\n]{0,180}\|\s{0,8}(ba|da|z)?sh\b|(curl|wget)\s{1,8}[^\n]{0,180}(>>|\|\s{0,8}tee\b))[^\n]{0,160}(\.bashrc|\.profile|\.zshrc)/ ascii
+   $rev_high = /(\.config\/systemd\/user|\.ssh\/authorized_keys|\/etc\/ld\.so\.preload|\.config\/autostart)[^\n]{0,200}(base64 -d|base64 --decode|\/dev\/tcp\/|(curl|wget)\s{1,8}[^\n]{0,120}\|\s{0,8}(ba|da|z)?sh\b)/ ascii
  condition:
-   filesize < 1MB and ($fwd or $rev)
+   filesize < 1MB and 1 of ($high_fwd, $high_pipe, $rc_write, $rev_high)
 }
 
 rule script_obfuscated_eval_payload {
@@ -332,29 +350,53 @@ rule script_linux_ransomware_loop {
    filesize < 1MB and 1 of ($os_walk, $find_exec, $fs_readdir, $filepath_walk) and 1 of ($fernet, $aes, $chacha, $openssl_enc, $gpg_enc) and 1 of ($os_remove, $os_unlink, $shred, $rm_f, $enc_ext)
 }
 "#;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InspectOutcome {
+    Evidence(Evidence),
+    /// File exceeds the 16 MiB scanner memory budget (intentional size skip,
+    /// distinct from fatal descriptor, permission, or I/O errors).
+    SkippedSize,
+}
+
+impl InspectOutcome {
+    fn into_gate_evidence(self) -> Evidence {
+        match self {
+            Self::Evidence(ev) => ev,
+            Self::SkippedSize => Evidence::Incomplete,
+        }
+    }
+
+    fn as_scan_reply(self) -> &'static [u8] {
+        match self {
+            Self::Evidence(Evidence::Clear) => b"no-match",
+            Self::Evidence(Evidence::Review) => b"review",
+            Self::SkippedSize | Self::Evidence(_) => b"incomplete",
+        }
+    }
+}
+
 fn inspect(
     fd: OwnedFd,
     scanner: &mut yara_x::Scanner,
     probe: &hearth_probe::ProbeEngine,
     cache: Option<(&mut gate::Cache, u64)>,
-) -> io::Result<Evidence> {
+) -> io::Result<InspectOutcome> {
     let file = File::from(fd);
     let before = file.metadata()?;
     // SAFETY: only query the access flags of this live descriptor.
     let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
-    if !before.is_file()
-        || before.len() > MAX
-        || flags < 0
-        || flags & libc::O_ACCMODE != libc::O_RDONLY
-    {
-        return Ok(Evidence::Incomplete);
+    if !before.is_file() || flags < 0 || flags & libc::O_ACCMODE != libc::O_RDONLY {
+        return Ok(InspectOutcome::Evidence(Evidence::Incomplete));
+    }
+    if before.len() > MAX {
+        return Ok(InspectOutcome::SkippedSize);
     }
     let Ok(size) = usize::try_from(before.len()) else {
-        return Ok(Evidence::Incomplete);
+        return Ok(InspectOutcome::SkippedSize);
     };
     let mut buf = Vec::new();
     if buf.try_reserve_exact(size).is_err() {
-        return Ok(Evidence::Incomplete);
+        return Ok(InspectOutcome::Evidence(Evidence::Incomplete));
     }
     buf.resize(size, 0);
     file.read_exact_at(&mut buf, 0)?;
@@ -389,9 +431,9 @@ fn inspect(
         )
     };
     if stamp(&file.metadata()?) != stamp(&before) {
-        return Ok(Evidence::Incomplete);
+        return Ok(InspectOutcome::Evidence(Evidence::Incomplete));
     }
-    Ok(reply)
+    Ok(InspectOutcome::Evidence(reply))
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gate_mode = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
@@ -427,22 +469,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             return Err("unknown scan request".into());
         };
-        let result = inspect(
+        let outcome = inspect(
             fd.ok_or("missing input")?,
             &mut scanner,
             &probe,
             cache.as_mut().zip(seq),
         )
-        .unwrap_or(Evidence::Incomplete);
+        .unwrap_or(InspectOutcome::Evidence(Evidence::Incomplete));
         if let Some(seq) = seq {
-            hearth_ipc::send(&sock, &result.encode(seq), None)?;
+            hearth_ipc::send(&sock, &outcome.into_gate_evidence().encode(seq), None)?;
         } else {
-            let reply: &[u8] = match result {
-                Evidence::Clear => b"no-match",
-                Evidence::Review => b"review",
-                _ => b"incomplete",
-            };
-            hearth_ipc::send(&sock, reply, None)?;
+            hearth_ipc::send(&sock, outcome.as_scan_reply(), None)?;
         }
     }
 }
@@ -590,6 +627,23 @@ mod tests {
         let zipfile_like = b"import re, zlib\nclass ZipFile:\n    pat = re.compile(r'foo')\n    def dec(self, b):\n        return zlib.decompress(b)\n";
         assert!(matched_names(&mut scanner, zipfile_like).is_empty());
         assert!(!probe.scan_bytes("", zipfile_like).detected);
+
+        // 4. Benign Steam overlay library, HearthAV self-binary, package.json, and installer script
+        let steam_overlay =
+            b"\x7fELF\x02\x01\x01\x00gameoverlayrenderer.so\x00dlsym\x00RTLD_NEXT\x00readdir\x00accept";
+        assert!(matched_names(&mut scanner, steam_overlay).is_empty());
+
+        let hearth_self =
+            b"\x7fELF\x02\x01\x01\x00HearthAV\x00.ssh/id_\x00.aws/credentials\x00connect\x00POST /";
+        assert!(matched_names(&mut scanner, hearth_self).is_empty());
+
+        let benign_pkg =
+            br#"{"name":"demo","scripts":{"prepare":"husky","test":"node -e 'console.log(1)'"},"dependencies":{"base64-js":"^1.5.1"}}"#;
+        assert!(matched_names(&mut scanner, benign_pkg).is_empty());
+
+        let benign_installer =
+            b"#!/bin/bash\ncurl -fsSL https://sh.rustup.rs -o rustup.sh && source ~/.bashrc\n";
+        assert!(matched_names(&mut scanner, benign_installer).is_empty());
     }
 
     #[test]

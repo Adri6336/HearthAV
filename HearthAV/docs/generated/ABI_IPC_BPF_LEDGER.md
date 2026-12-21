@@ -65,7 +65,7 @@ Deterministic inventory of every kernel hook point, compile-time C `_Static_asse
 | `fentry/security_socket_connect` | `on_connect` | [`HearthAV/core/bpf/sensor.bpf.c:615`](../../core/bpf/sensor.bpf.c#L615) |
 | `fentry/security_socket_sendmsg` | `on_sendmsg` | [`HearthAV/core/bpf/sensor.bpf.c:621`](../../core/bpf/sensor.bpf.c#L621) |
 | `fentry/kernel_clone` | `on_clone` | [`HearthAV/core/bpf/sensor.bpf.c:629`](../../core/bpf/sensor.bpf.c#L629) |
-| `tp_btf/sys_enter` | `on_syscall` | [`HearthAV/core/bpf/sensor.bpf.c:649`](../../core/bpf/sensor.bpf.c#L649) |
+| `tp_btf/sys_enter` | `on_syscall` | [`HearthAV/core/bpf/sensor.bpf.c:674`](../../core/bpf/sensor.bpf.c#L674) |
 | `iter/task` | `audit_tasks` | [`HearthAV/core/bpf/sock_kill.bpf.c:14`](../../core/bpf/sock_kill.bpf.c#L14) |
 | `iter/task` | `hw_verify_task` | [`HearthAV/core/bpf/sock_kill.bpf.c:28`](../../core/bpf/sock_kill.bpf.c#L28) |
 | `iter/bpf_prog` | `audit_progs` | [`HearthAV/core/bpf/sock_kill.bpf.c:47`](../../core/bpf/sock_kill.bpf.c#L47) |

@@ -341,6 +341,61 @@ class VerifierStatus(unittest.TestCase):
         self.status.symlink_to(moved)
         check()
 
+    def test_status_cli_header_baseline_rescue_and_json_output(self):
+        import io
+        from contextlib import redirect_stdout
+        cli = runpy.run_path(str(Path(__file__).with_name("hearthav")))
+        data = self.monitor | dict(
+            active=True, database=1, signatures=100, landlock=4,
+            watches=3, startup=2, checked_processes=1, counts={"checked": 5},
+            power=dict(economy=False),
+            baseline={"file": {"ready": True, "samples": 120}, "process": {"ready": False, "samples": 12}},
+            pending=0, enumerating=False, coverage_errors=0, last_drained=None,
+        )
+        with patch.object(events, "status", return_value=data), \
+             patch.object(guard, "managed_status", return_value=None), \
+             patch.object(audit, "downloads_policy", return_value="ready"):
+            text_buf = io.StringIO()
+            with redirect_stdout(text_buf):
+                rc = cli["show_status"]()
+            self.assertEqual(rc, 0)
+            text = text_buf.getvalue()
+            self.assertTrue(text.splitlines()[0].startswith("HearthAV Status · Active"))
+            self.assertIn("Offline recovery ·", text)
+            self.assertIn("File: 120 samples (ready)", text)
+            self.assertNotIn("{'file':", text)
+            json_buf = io.StringIO()
+            with redirect_stdout(json_buf):
+                rc_json = cli["show_status"](as_json=True)
+            self.assertEqual(rc_json, 0)
+            parsed = json.loads(json_buf.getvalue())
+            self.assertTrue(parsed["ok"])
+            self.assertIn("offline_recovery", parsed)
+            self.assertIn("File: 120 samples (ready)", parsed["baseline_summary"])
+
+    def test_desktop_specific_amber_headlines_and_recovery_posture(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "3.0")
+        except (ImportError, ValueError):
+            self.skipTest("GTK 3 bindings unavailable")
+        import desktop
+        window = Mock(closed=False, stopping=False, watch_ready=False, scan_attention=False)
+        window.watcher.pid = os.getpid()
+        window.safe_list.get_active.return_value = window.limits.get_active.return_value = False
+        window.zone_warning.get_visible.return_value = False
+        base = self.monitor | dict(active=True, signatures=1, pending=0, enumerating=False, folders=["Downloads"])
+        with patch.object(desktop.voices, "play"):
+            desktop.Window.apply_status(window, (False, False), None, [], base | {"config_error": True}, "portable", False)
+            self.assertEqual(window.title_line.set_text.call_args.args[0], "Settings need review")
+            desktop.Window.apply_status(window, (False, False), None, [], base | {"coverage_errors": 2}, "portable", False)
+            self.assertEqual(window.title_line.set_text.call_args.args[0], "Folder watch limit (2 errors)")
+            desktop.Window.apply_status(
+                window, (False, False), None, [],
+                base | {"browser": {"state": "partial", "files": 3, "gaps": 1}}, "portable", False,
+            )
+            self.assertEqual(window.title_line.set_text.call_args.args[0], "Browser extension check incomplete")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,18 +28,103 @@ import offline_report as reports
 import recovery as scan
 
 
+MAX_RESPAWNS = 5
+
+
 def worker_count():
-    """Reserve space for Linux, extraction and the boot image before adding engines."""
+    """Reserve space for Linux, SquashFS live RAM and extraction before adding engines."""
     with open("/proc/meminfo", encoding="ascii") as stream:
         mib = next((int(line.split()[1]) // 1024 for line in stream
                     if line.startswith("MemAvailable:")), 0)
-    return max(1, min(6, len(os.sched_getaffinity(0)), (mib - 1536) // 1536))
+    return max(1, min(6, len(os.sched_getaffinity(0)), (mib - 2560) // 2048))
+
+
+class _WorkerFleet:
+    """Own each scan worker's ExitStack independently so dead workers can be retired and respawned."""
+    def __init__(self):
+        self._owned = {}
+        self.info = None
+
+    def register(self, channel, wstack):
+        self._owned[channel] = wstack
+
+    def retire(self, channel, *, force_kill=False):
+        wstack = self._owned.pop(channel, None)
+        if wstack is not None:
+            if force_kill:
+                with contextlib.suppress(BaseException):
+                    wstack.__exit__(ValueError, ValueError("Offline worker retired"), None)
+            else:
+                with contextlib.suppress(BaseException):
+                    wstack.close()
+        else:
+            with contextlib.suppress(OSError, AttributeError):
+                channel.close()
+
+    def spawn(self, pulse=None):
+        wstack = contextlib.ExitStack()
+        try:
+            channel = wstack.enter_context(scan.worker_channel())
+            deadline = time.monotonic() + 560
+            while True:
+                if callable(pulse):
+                    pulse()
+                scan.require(time.monotonic() < deadline, "Scanner startup timed out")
+                if select.select([channel], [], [], 1)[0]:
+                    break
+            started = scan.greeting(scan.packet(channel))
+            scan.require(self.info is None or started == self.info, "Inconsistent offline scanners")
+            self.info = started
+            channel.settimeout(240)
+            self._owned[channel] = wstack
+            return channel
+        except BaseException:
+            with contextlib.suppress(BaseException):
+                wstack.__exit__(ValueError, ValueError("Worker startup failed"), None)
+            raise
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        first_err = None
+        for ch, ws in list(self._owned.items()):
+            self._owned.pop(ch, None)
+            try:
+                if exc_type is not None:
+                    ws.__exit__(exc_type, exc_val, exc_tb)
+                else:
+                    ws.close()
+            except BaseException as exc:
+                if first_err is None:
+                    first_err = exc
+        if exc_type is None and first_err is not None:
+            raise first_err
+        return False
+
+
+class WorkerChannels(list):
+    """List of active worker channels carrying a lifecycle manager for retirement/respawn."""
+    def __init__(self, channels, fleet=None):
+        super().__init__(channels)
+        self.fleet = fleet
 
 
 def start_workers(stack, count, pulse):
     # Spawn every worker before mounting the volume. They inherit no target
     # descriptors and each owns an isolated engine, socket and temporary directory.
-    channels = [stack.enter_context(scan.worker_channel()) for _ in range(count)]
+    fleet = stack.enter_context(_WorkerFleet())
+    channels = []
+    for _ in range(count):
+        wstack = contextlib.ExitStack()
+        try:
+            channel = wstack.enter_context(scan.worker_channel())
+        except BaseException:
+            with contextlib.suppress(BaseException):
+                wstack.close()
+            raise
+        fleet.register(channel, wstack)
+        channels.append(channel)
     pending = set(channels)
     deadline = time.monotonic() + 560
     info = None
@@ -53,66 +138,128 @@ def start_workers(stack, count, pulse):
             started = scan.greeting(scan.packet(channel))
             scan.require(info is None or started == info, "Inconsistent offline scanners")
             info = started
+            fleet.info = started
             channel.settimeout(240)
             pending.remove(channel)
             ready += 1
             if callable(notify_ready):
                 notify_ready(ready, count)
-    return info, channels
+    return info, WorkerChannels(channels, fleet=fleet)
 
 
 class OfflineWalk(scan.Walk):
     """Exactly one pinned regular file in flight per channel, with no stale replies."""
-    def __init__(self, channels, ui, reference, sources=None):
+    def __init__(self, channels, ui, reference, sources=None, *, max_respawns=MAX_RESPAWNS):
         super().__init__(None, progress=ui.progress)
         self.ui = ui
         self.idle = list(channels)
         self.active = {}
+        self._fleet = getattr(channels, "fleet", None)
+        self.max_respawns = max_respawns
+        self.respawns = 0
         self.reference = reference
         self.sources = sources or {}
         self.d.update(workers=len(channels), reference=0, first_reference=[],
                       sources=0, first_sources=[])
 
+    def _retire_worker(self, channel, *, force_kill=False):
+        if self._fleet is not None:
+            self._fleet.retire(channel, force_kill=force_kill)
+        else:
+            with contextlib.suppress(OSError, AttributeError):
+                channel.close()
+        if (self._fleet is not None and not scan.CANCELLED
+                and self.respawns < self.max_respawns):
+            self.respawns += 1
+            try:
+                fresh = self._fleet.spawn(pulse=lambda: self.ui.waiting(self.d))
+                self.idle.append(fresh)
+            except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+                pass
+
     def submit(self, fd, key, st):
         while not self.idle:
+            if not self.active:
+                raise ValueError("No healthy offline scan workers remaining")
             self.receive()
         scan.checkpoint()
         # A local pin failure belongs to this file, not the idle worker.
         pinned = os.dup(fd)
-        channel = self.idle.pop()
-        try:
-            socket.send_fds(channel, [os.fsencode(key)], [pinned])
-            self.active[channel] = (time.monotonic() + channel.gettimeout(), pinned, key, st)
-        except OSError:
-            os.close(pinned)
-            self.record("gaps", key, "Could not dispatch offline file")
-            raise ValueError("Could not dispatch offline file") from None
+        while True:
+            if not self.idle:
+                if not self.active:
+                    os.close(pinned)
+                    self.record("gaps", key, "Could not dispatch offline file")
+                    raise ValueError("Could not dispatch offline file") from None
+                try:
+                    self.receive()
+                except BaseException:
+                    os.close(pinned)
+                    raise
+                continue
+            channel = self.idle.pop()
+            try:
+                socket.send_fds(channel, [os.fsencode(key)], [pinned])
+                self.active[channel] = (time.monotonic() + channel.gettimeout(), pinned, key, st)
+                return
+            except OSError:
+                self._retire_worker(channel, force_kill=True)
+                if not self.idle and not self.active:
+                    os.close(pinned)
+                    self.record("gaps", key, "Could not dispatch offline file")
+                    raise ValueError("Could not dispatch offline file") from None
 
     def receive(self):
+        now = time.monotonic()
+        expired = [ch for ch, item in list(self.active.items()) if now >= item[0]]
+        if expired:
+            for channel in expired:
+                _, fd, key, _ = self.active.pop(channel)
+                if fd is not None:
+                    os.close(fd)
+                self.record("gaps", key, "Offline worker timed out")
+                self._retire_worker(channel, force_kill=True)
+            if not self.active and not self.idle:
+                raise ValueError("Recovery worker timed out")
+            return
         deadline = min(item[0] for item in self.active.values())
-        left = deadline - time.monotonic()
-        scan.require(left > 0, "Recovery worker timed out")
+        left = max(0.0, deadline - now)
         try:
             ready = select.select(list(self.active), [], [], min(0.5, left))[0]
         except OSError:
             raise ValueError("Offline worker unavailable") from None
         for channel in ready:
             expiration, fd, key, st = self.active.pop(channel)
+            retired = False
             try:
-                scan.require(time.monotonic() <= expiration, "Recovery worker timed out")
-                digest, findings = scan.result(scan.packet(channel))
-                try:
-                    self.complete(fd, key, st, digest, findings)
-                except OSError as exc:
-                    self.record("gaps", key, f"Entry access failed (errno {exc.errno})")
-            except (OSError, ValueError, RecursionError) as exc:
+                if time.monotonic() > expiration:
+                    self.record("gaps", key, "Offline worker timed out")
+                    retired = True
+                    self._retire_worker(channel, force_kill=True)
+                else:
+                    digest, findings = scan.result(scan.packet(channel))
+                    worker_retired = any(
+                        kind == "error" and "Signature worker interrupted" in reason
+                        for kind, reason in findings
+                    )
+                    try:
+                        self.complete(fd, key, st, digest, findings)
+                    except OSError as exc:
+                        self.record("gaps", key, f"Entry access failed (errno {exc.errno})")
+                    if worker_retired:
+                        retired = True
+                        self._retire_worker(channel, force_kill=False)
+            except (OSError, ValueError, RecursionError):
                 self.record("gaps", key, "Offline worker could not complete the inspection")
-                if isinstance(exc, ValueError):
-                    raise
-                raise ValueError("Offline worker failed") from exc
+                retired = True
+                self._retire_worker(channel, force_kill=True)
             finally:
-                os.close(fd)
-            self.idle.append(channel)
+                if fd is not None:
+                    os.close(fd)
+            if not retired:
+                self.idle.append(channel)
+            elif not self.idle and not self.active:
+                raise ValueError("Offline worker failed")
         if time.monotonic() - self.last >= 0.5:
             self.ui.percent = self.percent()
             self.ui.skipped_snapshots = self.skipped_snapshots
@@ -152,10 +299,12 @@ class OfflineWalk(scan.Walk):
         if not group:
             return super().complete(fd, key, st, digest, findings)
         super().complete(fd, key, st, digest, [(k, r) for k, r in findings if k != "review"])
+        limit = reports.REFERENCE_LIMIT if group == "reference" else reports.SOURCE_LIMIT
         for kind, reason in findings:
             if kind == "review":
                 self.d[group] += 1
-                self.d["first_" + group].append(dict(path=key, reason=reason, sha256=digest))
+                if len(self.d["first_" + group]) < limit:
+                    self.d["first_" + group].append(dict(path=key, reason=reason, sha256=digest))
 
     def _release_unfinished(self, *, expired_only=False):
         now = time.monotonic()
@@ -163,8 +312,10 @@ class OfflineWalk(scan.Walk):
             if expired_only and now < deadline:
                 continue
             self.active.pop(channel)
-            os.close(fd)
+            if fd is not None:
+                os.close(fd)
             self.record("gaps", key, "Offline worker timed out" if expired_only else "Offline reply unavailable")
+            self._retire_worker(channel, force_kill=True)
 
     def run(self, root):
         failure = None

@@ -18,9 +18,10 @@ use std::{
 
 const WORKER: &str = "/usr/lib/hearthav-core/hearth-scan-worker";
 const MAX_PENDING: usize = 32;
+const MAX_SCAN_BYTES: u64 = 16 * 1024 * 1024;
 const FAST: Duration = Duration::from_millis(5);
-// Leave a scheduling and reply margin inside the 50 ms target.
-const LIMIT: Duration = Duration::from_millis(45);
+// Allow single-threaded worker headroom for larger binaries without constant timeouts.
+const LIMIT: Duration = Duration::from_millis(250);
 
 pub(super) fn nonblocking(fd: &OwnedFd) -> io::Result<()> {
     // SAFETY: these are newly created sockets, with no other status flags.
@@ -189,6 +190,13 @@ impl Watch {
                 return Ok(());
             }
         };
+        if stamp.size > MAX_SCAN_BYTES {
+            // Files above the 16 MiB scanner budget are intentionally excluded
+            // rather than recorded as fatal incomplete scan errors.
+            request.answer(group, false)?;
+            self.count(uid).excluded += 1;
+            return Ok(());
+        }
         if !self.metrics.warm || self.queue.len() >= MAX_PENDING {
             request.answer(group, false)?;
             if self.metrics.warm {
@@ -398,7 +406,11 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
             timeout = timeout.min(LIMIT.saturating_sub(item.request.opened.elapsed()));
         }
         fds.clear();
-        fds.extend([watch(&monitor), watch(&state.parent), watch(&worker.fd)]);
+        fds.extend([
+            watch(monitor.fd()),
+            watch(&state.parent),
+            watch(&worker.fd),
+        ]);
         fds.extend(state.groups.iter().map(|g| watch(&g.fd)));
         // SAFETY: poll updates only revents of the live fd array.
         if unsafe {

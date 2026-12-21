@@ -185,13 +185,83 @@ class Audit(unittest.TestCase):
         self.assertEqual(self.call("get_event", id=2)["related"]["basis"], "same_subject_only")
         self.log.emit("review", "/tmp/one", "Program running from a temporary directory (PID 11)")
         self.log.emit("review", "/tmp/one", "Program running from an anonymous memory file (PID 11)")
-        self.log.emit("review", "/tmp/one", "Program running from a temporary directory (PID 12)")
+        self.log.emit("review", "/tmp/one", "Program running directly from Downloads (PID 12)")
         self.log.emit("review", "/tmp/one", "Earlier process (PID 11)")
         with self.log.db:
             self.log.db.execute("UPDATE events SET at=at-100 WHERE id=9")
         detail = self.call("get_event", id=6)
         self.assertEqual(detail["event"]["pid"], 11)
         self.assertEqual([x["id"] for x in detail["related"]["events"]], [7])
+
+    def test_immune_rules_classified_without_unmapped_fallback(self):
+        import alert_rules
+        cases = (
+            ("error", "HearthImmune escalated incident to offline recovery (M5).", "immune.escalated_m5"),
+            ("change", "HearthImmune contained and healed a verified threat.", "immune.healed"),
+            ("change", "HearthImmune rolled back a containment or healing action.", "immune.rollback"),
+            ("review", "HearthImmune detected unexpected persistence configuration drift.", "immune.persist_drift"),
+        )
+        for level, text, expected_rule in cases:
+            with self.subTest(rule=expected_rule):
+                kind, rule, desc, _ = alert_rules.classify(level, text)
+                self.assertEqual((kind, rule, desc), ("immune", expected_rule, text))
+                kind2, rule2, desc2, _ = alert_rules.classify(level, "custom wording", rule_id=expected_rule)
+                self.assertEqual((kind2, rule2, desc2), ("immune", expected_rule, text))
+
+    def test_expanded_repeatable_decision_fingerprints(self):
+        import decisions
+        perm_a = "a" * 64
+        perm_b = "b" * 64
+        exe_sha = "c" * 64
+        # browser.permissions binds to (extension_id, permissions_digest) across version paths
+        k1 = decisions.key(
+            "review", b"/home/u/.config/chrome/Default/Extensions/ext123/1.0/manifest.json",
+            "Browser extension combines broad site access with sensitive capabilities", "",
+            context={"extension_id": "ext123", "permissions_digest": perm_a},
+            rule_id="browser.permissions",
+        )
+        k2 = decisions.key(
+            "review", b"/home/u/.config/chrome/Default/Extensions/ext123/1.1/manifest.json",
+            "Browser extension combines broad site access with sensitive capabilities", "",
+            context={"extension_id": "ext123", "permissions_digest": perm_a},
+            rule_id="browser.permissions",
+        )
+        k_changed = decisions.key(
+            "review", b"/home/u/.config/chrome/Default/Extensions/ext123/1.1/manifest.json",
+            "Browser extension combines broad site access with sensitive capabilities", "",
+            context={"extension_id": "ext123", "permissions_digest": perm_b},
+            rule_id="browser.permissions",
+        )
+        self.assertIsNotNone(k1)
+        self.assertTrue(k1.startswith("browser:"))
+        self.assertEqual(k1, k2)
+        self.assertNotEqual(k1, k_changed)
+        # Malformed or unhashed browser context fails closed
+        self.assertIsNone(decisions.key(
+            "review", b"/x", "Browser extension combines broad site access with sensitive capabilities", "",
+            context={"extension_id": "bad id/..", "permissions_digest": perm_a},
+            rule_id="browser.permissions",
+        ))
+        # Process key bound to verified exe_sha256 + rule_id works across PIDs
+        p1 = decisions.key(
+            "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 101)", "",
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process"},
+            rule_id="adaptive.process",
+        )
+        p2 = decisions.key(
+            "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 202)", "",
+            context={"exe_sha256": exe_sha, "rule_id": "adaptive.process"},
+            rule_id="adaptive.process",
+        )
+        self.assertIsNotNone(p1)
+        self.assertTrue(p1.startswith("process:"))
+        self.assertEqual(p1, p2)
+        # Mismatched rule_id fails closed
+        self.assertIsNone(decisions.key(
+            "review", b"/usr/bin/tool", "Unusual process activity for this device (PID 202)", "",
+            context={"exe_sha256": exe_sha, "rule_id": "sensor.document_burst"},
+            rule_id="adaptive.process",
+        ))
 
     def test_kernel_signals_reach_mcp_with_fixed_codes(self):
         expected = []

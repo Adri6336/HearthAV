@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import stat
 import subprocess
@@ -23,6 +24,7 @@ BIN = Path("/usr/lib/hearthav-core")
 CONFIG = Path("/etc/hearthd")
 STATE = Path("/var/lib/hearthd")
 RECEIPT = CONFIG/"desktop.json"
+PACKAGE_INDEX = CONFIG/"package.index"
 SERVICE = "hearthd.service"
 GATE = "hearth-gate.service"
 WALL_MODES = ("off", "shadow", "autonomous")
@@ -34,6 +36,14 @@ FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", SYSTEM/GAT
 SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall", CONFIG/"wall", CONFIG/"gate")
 PINS = ()  # filled by build-setup.py
 SPACE_EXIT = os.EX_CANTCREAT
+MAX_INDEX_ENTRIES = 16384
+MAX_INDEX_BYTES = 4 * 1024 * 1024
+_SAFE_INDEX_PATH = re.compile(r"^/[A-Za-z0-9_+./-]+$")
+_SKIP_INDEX_DIRS = frozenset({
+    "modules", "firmware", "locale", "locales", "doc", "man", "info",
+    "icons", "themes", "fonts", "zoneinfo", "terminfo", "__pycache__",
+    "i18n", "help", "mime", "pixmaps", "sounds", "backgrounds",
+})
 
 
 def digest(data):
@@ -86,12 +96,161 @@ def owned(uid):
     return bool(layout(uid))
 
 
+def _detect_package_manager():
+    for manager, binary in (("dpkg", "/usr/bin/dpkg-query"),
+                            ("rpm", "/usr/bin/rpm"),
+                            ("pacman", "/usr/bin/pacman")):
+        if Path(binary).is_file():
+            return manager
+    return "dpkg"
+
+
+def _is_elf_file(path, owner_uid=0):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != owner_uid or (st.st_mode & 0o022):
+            return False
+        return os.read(fd, 4) == b"\x7fELF"
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def _format_index_row(path_str, st, owner_uid=0):
+    if (not stat.S_ISREG(st.st_mode) or st.st_uid != owner_uid
+            or (st.st_mode & 0o022) or not (st.st_mode & 0o111)
+            or (st.st_dev >> 32) != 0):
+        return None
+    if not _SAFE_INDEX_PATH.fullmatch(path_str) or "/../" in path_str or path_str.endswith("/.."):
+        return None
+    leaf = path_str.rsplit("/", 1)[-1]
+    if not leaf or leaf.startswith(".") or len(leaf) > 255:
+        return None
+    major = (st.st_dev >> 8) & 4095
+    minor = (st.st_dev & 255) | ((st.st_dev >> 12) & 0xfff00)
+    kdev = (major << 20) | minor
+    row = f"{kdev} {st.st_ino} {st.st_ctime_ns} {st.st_size} {path_str}"
+    if len(row) > 384:
+        return None
+    return row
+
+
+def build_package_index(roots=None, owner_uid=0):
+    """Build /etc/hearthd/package.index for HearthWall / hearth-fusion role resolution.
+
+    Indexes root-owned non-writable executables in /usr/bin and /usr/sbin first,
+    then root-owned ELF executables under /usr/libexec, /usr/lib, /usr/share, /opt.
+    """
+    manager = _detect_package_manager()
+    header = f"ownership-v1 {manager}\n"
+    rows = []
+    seen = set()
+    total_bytes = len(header)
+
+    def add_entry(path_str, st, *, require_elf=False):
+        nonlocal total_bytes
+        if len(rows) >= MAX_INDEX_ENTRIES or path_str in seen:
+            return False
+        if require_elf and not _is_elf_file(path_str, owner_uid=owner_uid):
+            return True
+        row = _format_index_row(path_str, st, owner_uid=owner_uid)
+        if not row:
+            return True
+        if total_bytes + len(row) + 1 > MAX_INDEX_BYTES:
+            return False
+        seen.add(path_str)
+        rows.append(row)
+        total_bytes += len(row) + 1
+        return len(rows) < MAX_INDEX_ENTRIES
+
+    def dir_trusted(folder):
+        try:
+            st = os.lstat(folder)
+            return stat.S_ISDIR(st.st_mode) and st.st_uid == owner_uid and not (st.st_mode & 0o022)
+        except OSError:
+            return False
+
+    flat_roots = ("/usr/bin", "/usr/sbin") if roots is None else roots[0]
+    deep_roots = ("/usr/libexec", "/usr/lib", "/usr/share", "/opt") if roots is None else roots[1]
+
+    for base in flat_roots:
+        if not dir_trusted(base):
+            continue
+        try:
+            with os.scandir(base) as it:
+                for entry in sorted(it, key=lambda e: e.name):
+                    if entry.name.startswith("."):
+                        continue
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if not add_entry(f"{base}/{entry.name}", st, require_elf=False):
+                        break
+        except OSError:
+            continue
+
+    def walk_elf_tree(root_dir, max_depth=4):
+        if not dir_trusted(root_dir):
+            return
+        stack = [(root_dir, 0)]
+        while stack and len(rows) < MAX_INDEX_ENTRIES:
+            current, depth = stack.pop()
+            try:
+                with os.scandir(current) as it:
+                    entries = sorted(it, key=lambda e: e.name)
+            except OSError:
+                continue
+            subdirs = []
+            for entry in entries:
+                name = entry.name
+                if name.startswith("."):
+                    continue
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                full = f"{current}/{name}"
+                if stat.S_ISDIR(st.st_mode):
+                    if depth < max_depth and st.st_uid == owner_uid and not (st.st_mode & 0o022) and name not in _SKIP_INDEX_DIRS:
+                        subdirs.append((full, depth + 1))
+                elif stat.S_ISREG(st.st_mode) and (st.st_mode & 0o111) and st.st_uid == owner_uid and not (st.st_mode & 0o022):
+                    if name.endswith(".so") or ".so." in name:
+                        continue
+                    if not add_entry(full, st, require_elf=True):
+                        return
+            for sub in reversed(subdirs):
+                stack.append(sub)
+
+    for base in deep_roots:
+        if len(rows) >= MAX_INDEX_ENTRIES:
+            break
+        walk_elf_tree(base)
+
+    if not rows:
+        return None
+    return (header + "\n".join(rows) + "\n").encode("ascii")
+
+
+def package_index_path():
+    return CONFIG / "package.index"
+
+
 def inventory(uid):
     previous = {}
     installed = layout(uid)
+    pkg_index = package_index_path()
     for folder in (BIN, CONFIG):
         if os.path.lexists(folder):
-            if not installed or set(folder.iterdir()) != {p for p in (*installed, RECEIPT) if p.parent == folder}:
+            allowed = {p for p in (*installed, RECEIPT) if p.parent == folder}
+            if installed and folder == CONFIG and os.path.lexists(pkg_index):
+                allowed.add(pkg_index)
+            if not installed or set(folder.iterdir()) != allowed:
                 raise ValueError("Unexpected core directory")
     for path in (*FILES, *SETTINGS, RECEIPT):
         for parent in path.parents:
@@ -109,6 +268,12 @@ def inventory(uid):
                 or info.st_mode & 0o022 or info.st_size > 48*1024*1024):
             raise ValueError("Unsafe core file")
         previous[path] = path.read_bytes()
+    if installed and os.path.lexists(pkg_index):
+        info = pkg_index.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_nlink != 1
+                or info.st_mode & 0o022 or info.st_size > MAX_INDEX_BYTES):
+            raise ValueError("Unsafe core file")
+        previous[pkg_index] = pkg_index.read_bytes()
     if installed and receipt(previous, uid, installed) != previous[RECEIPT]:
         raise ValueError("Core files have been changed by another administrator")
     return previous
@@ -236,7 +401,7 @@ def publish_ready(files, *, enabled=True, active=True):
                 command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
     else:
-        for path in (*FILES, *SETTINGS, RECEIPT):
+        for path in (*FILES, *SETTINGS, RECEIPT, package_index_path()):
             path.unlink(missing_ok=True)
         for folder in (BIN, CONFIG):
             if folder.exists():
@@ -308,8 +473,8 @@ def defense_modes(uid):
     raise ValueError("This core has custom protection settings. Ask its administrator.")
 
 
-def change(action, uid, wall="off", gate="off"):
-    if action not in ("install", "remove") or not desktop_account(uid):
+def change(action, uid, wall="off", gate="off", *, start=True):
+    if action not in ("install", "remove", "start") or not desktop_account(uid):
         raise ValueError("Unsupported desktop account")
     for unit in (SERVICE, "hearth-recovery.service", GATE):
         for base in (Path("/etc/systemd/system"), Path("/run/systemd/system")):
@@ -328,6 +493,21 @@ def change(action, uid, wall="off", gate="off"):
                 or account.pw_uid in identities):
             raise ValueError("Existing account is not the HearthAV service")
         identities.add(account.pw_uid)
+    if action == "start":
+        if not previous:
+            raise ValueError("Unified core is not installed")
+        pkg_path = package_index_path()
+        pkg_index = build_package_index()
+        if pkg_index is not None:
+            with ExitStack() as cleanup:
+                staged_idx = stage({pkg_path: pkg_index}, cleanup)
+                os.replace(staged_idx[pkg_path], pkg_path)
+                staged_idx[pkg_path] = None
+            restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
+            if restorecon:
+                command(restorecon, pkg_path, check=False)
+        activate(True, True)
+        return
     if not previous:
         if (action == "remove" or os.path.lexists(STATE) or os.path.lexists("/run/hearthd")
                 or firewall_handle() or os.path.lexists("/usr/lib/hearthav")):
@@ -351,7 +531,11 @@ def change(action, uid, wall="off", gate="off"):
         if previous.get(CONFIG/"firewall") == b"enabled\n" and restricted and firewall_handle(previous):
             raise ValueError("Review existing HearthAV firewall rules before changing policy")
         files[RECEIPT] = receipt(files, uid)
-        if files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
+        pkg_path = package_index_path()
+        pkg_index = build_package_index()
+        if pkg_index is not None:
+            files[pkg_path] = pkg_index
+        if start and files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
             activate(True, True)
             return
     if not files:
@@ -368,7 +552,11 @@ def change(action, uid, wall="off", gate="off"):
                     created.append(folder)
             replacement = stage(files, cleanup)
             rollback = stage(previous, cleanup)
-            switch(replacement, rollback, publish_ready)
+
+            def apply_staged(target_files, *, enabled=True, active=None):
+                publish_ready(target_files, enabled=enabled, active=(start if active is None else active))
+
+            switch(replacement, rollback, apply_staged)
     except BaseException:
         for folder in reversed(created):
             # Never traverse the folder or remove an independent entry.
@@ -436,7 +624,9 @@ if __name__ == "__main__":
     try:
         lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        change(sys.argv[1], uid, *sys.argv[3:])
+        cli_args = [a for a in sys.argv[3:] if a != "--no-start"]
+        start_now = "--no-start" not in sys.argv[3:]
+        change(sys.argv[1], uid, *cli_args, start=start_now)
     except OSError as exc:
         if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
             raise

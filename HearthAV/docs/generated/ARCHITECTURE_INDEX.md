@@ -23,12 +23,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **76** (72,621 LOC) / **94** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (103,281 LOC across 166 `.rs` files) |
+| Root Python Modules (non-test / test) | **77** (76,136 LOC) / **95** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (104,233 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **97** `SEC(...)` hooks / **22** ABI static asserts |
 | Python `ctypes` FFI Bridges | **13** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **76/76** (100%) / **25.3%** / **48.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **77/77** (100%) / **26.9%** / **48.2%** |
 
 ## 3. Subsystem Context Graph
 
@@ -68,14 +68,14 @@ flowchart LR
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
-    monitoring_response -->|23 py imports| audit_policy_integrity
+    monitoring_response -->|27 py imports| audit_policy_integrity
     monitoring_response -->|1 py imports| build_release_qa
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
     monitoring_response -->|12 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
-    scanning_engines -->|1 py imports| audit_policy_integrity
+    scanning_engines -->|2 py imports| audit_policy_integrity
     scanning_engines -->|2 py imports| monitoring_response
     unified_core_bpf -->|1 py imports| audit_policy_integrity
     unified_core_bpf -->|1 py imports| build_release_qa

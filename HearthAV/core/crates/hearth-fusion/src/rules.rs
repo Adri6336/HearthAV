@@ -275,10 +275,10 @@ pub fn provenance(e: &Event, p: &mut Process, l: &mut Lineage, known: bool) -> b
         l.origin = now;
     }
     let tainted = known || e.class == Class::Download;
+    // Do not permanently taint a long-lived interpreter (e.g. a scanner reading
+    // ~/Downloads) on a read-only Open; require execution or kernel DOWNLOAD taint.
     if e.taint_flags & DOWNLOAD != 0
-        || (tainted
-            && (e.kind == Kind::Exec
-                || (e.kind == Kind::Open && recent(now, a.interpreter, u64::MAX))))
+        || (tainted && matches!(e.kind, Kind::Exec | Kind::Execveat))
     {
         a.download = now;
         if l.origin == 0 {
@@ -316,9 +316,13 @@ fn runtime(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
     };
     let origin = recent(now, l.origin, u64::MAX);
     let download = recent(now, a.download, u64::MAX);
+    let memfd_exec = e.taint_flags & MEMFD != 0 || recent(now, a.memfd_exec, MEMORY_WINDOW);
     let rule = match e.kind {
-        Exec | Execveat if e.class == Class::MemfdExec || seen(Memfd) => Rule::Memory,
-        AnonExec | Mprotect | Rwx if download || seen(Memfd) || seen(VmWritev) => Rule::Memory,
+        Exec | Execveat if e.class == Class::MemfdExec => {
+            a.memfd_exec = a.memfd_exec.max(now);
+            Rule::Memory
+        }
+        AnonExec | Mprotect | Rwx if download || memfd_exec || seen(VmWritev) => Rule::Memory,
         Ptrace | VmWritev
             if origin || [Ptrace, VmWritev].iter().any(|&k| k != e.kind && seen(k)) =>
         {
@@ -377,6 +381,7 @@ pub fn correlate(e: &Event, p: &mut Process, l: &mut Lineage) -> Option<Rule> {
         (Write | Unlink | Rename | Truncate, Persistence | SensitivePersistence)
             if e.class == SensitivePersistence
                 || recent(now, a.download, u64::MAX)
+                || (recent(now, a.interpreter, u64::MAX) && recent(now, a.input, COPY_WINDOW))
                 || recent(now, a.runtime_risk, MEMORY_WINDOW)
                 || l.exposed(now) =>
         {

@@ -156,20 +156,30 @@ impl Stream {
     }
 
     fn classify(&mut self, row: Entry, now: Instant, out: &mut Vec<Notice>) -> Result<(), ()> {
-        match row.transport.text()? {
-            "audit" if row.uid.uid()? == 0 => {
-                let id = match row.audit_type.text()? {
-                    "1100" if row.result.text()? == "failed" => "journal.auth_failed",
-                    "1105" if row.result.text()? == "success" => match row.actor.text()? {
-                        "sshd" | "sshd-session" => "journal.ssh_session",
-                        "sudo" | "pkexec" => "journal.privileged_session",
-                        _ => return Ok(()),
-                    },
+        let Ok(transport) = row.transport.text() else {
+            return Ok(());
+        };
+        match transport {
+            "audit" if row.uid.uid().ok() == Some(0) => {
+                let Ok(audit_type) = row.audit_type.text() else {
+                    return Ok(());
+                };
+                let id = match audit_type {
+                    "1100" if row.result.text().ok() == Some("failed") => "journal.auth_failed",
+                    "1105" if row.result.text().ok() == Some("success") => {
+                        match row.actor.text().ok() {
+                            Some("sshd" | "sshd-session") => "journal.ssh_session",
+                            Some("sudo" | "pkexec") => "journal.privileged_session",
+                            _ => return Ok(()),
+                        }
+                    }
                     _ => return Ok(()),
                 };
-                let uid = row.login.uid()?;
+                let Ok(uid) = row.login.uid() else {
+                    return Ok(());
+                };
                 if uid == u32::MAX && id == "journal.auth_failed" {
-                    if matches!(row.actor.text()?, "sshd" | "sshd-session") {
+                    if matches!(row.actor.text().ok(), Some("sshd" | "sshd-session")) {
                         self.emit((0, SSH_UNATTRIBUTED), now, out);
                     }
                 } else {
@@ -177,17 +187,20 @@ impl Stream {
                 }
             }
             "journal"
-                if row.message_id.text()? == UNIT_STARTED
-                    && row.comm.text()? == "systemd"
-                    && row.scope.text()? == "init.scope"
-                    && row.unit.text()?.ends_with(".timer") =>
+                if row.message_id.text().ok() == Some(UNIT_STARTED)
+                    && row.comm.text().ok() == Some("systemd")
+                    && row.scope.text().ok() == Some("init.scope")
+                    && row.unit.text().ok().is_some_and(|u| u.ends_with(".timer")) =>
             {
-                let uid = row.uid.uid()?;
-                if row.manager.text()? == format!("user@{uid}.service") {
+                let Ok(uid) = row.uid.uid() else {
+                    return Ok(());
+                };
+                let expected = format!("user@{uid}.service");
+                if row.manager.text().ok() == Some(expected.as_str()) {
                     self.emit((uid, "journal.timer_started"), now, out);
                 }
             }
-            "kernel" if matches!(row.priority.text()?, "0" | "1" | "2") => {
+            "kernel" if matches!(row.priority.text().ok(), Some("0" | "1" | "2")) => {
                 for uid in self.enrolled.clone() {
                     self.emit((uid, "journal.kernel_critical"), now, out);
                 }

@@ -62,8 +62,8 @@ pub const MAX_TOTAL_EXTRACTED: usize = 4 * 1024 * 1024;
 pub const MAX_MEMBER_BYTES: usize = 512 * 1024;
 pub const MAX_COMPRESSION_RATIO: f64 = 100.0;
 pub const RATIO_MIN_OUTPUT_BYTES: usize = 64 * 1024;
-pub const MAX_MEMBERS_INSPECTED: usize = 128;
-pub const MAX_CD_ENTRIES_SCANNED: usize = 512;
+pub const MAX_MEMBERS_INSPECTED: usize = 512;
+pub const MAX_CD_ENTRIES_SCANNED: usize = 4096;
 pub const MAX_CARVED_OBJECTS: usize = 24;
 pub const MAX_CARVE_SCAN_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_FAILED_GZIP_PROBES: usize = 4;
@@ -104,6 +104,7 @@ struct ScanState {
     members_inspected: usize,
     carved_objects: usize,
     failed_gzip_probes: usize,
+    suppress_limits: bool,
     seen_signals: HashSet<(String, String)>,
     seen_limits: HashSet<String>,
     // Retained view index and shallowest depth used for nested inspection.
@@ -120,6 +121,7 @@ impl ScanState {
             members_inspected: 0,
             carved_objects: 0,
             failed_gzip_probes: 0,
+            suppress_limits: false,
             seen_signals: HashSet::new(),
             seen_limits: HashSet::new(),
             seen_hashes: HashMap::new(),
@@ -138,6 +140,11 @@ impl ScanState {
     }
 
     fn add_limit(&mut self, limit: String) {
+        // Speculative non-zero-offset carving must not pollute real coverage
+        // gaps on coincidental magic bytes; still retain genuine ratio bombs.
+        if self.suppress_limits && !limit.starts_with("archive:ratio_exceeded:") {
+            return;
+        }
         if self.seen_limits.insert(limit.clone()) {
             self.limits.push(limit);
         }
@@ -3086,6 +3093,8 @@ fn carve_non_zero_magics(
     };
     let ac = &finders().ac;
     let mut skip_until = 1usize;
+    let prev_suppress = state.suppress_limits;
+    state.suppress_limits = true;
 
     for mat in ac.find_iter(slice) {
         if state.carved_objects >= MAX_CARVED_OBJECTS {
@@ -3258,6 +3267,7 @@ fn carve_non_zero_magics(
             _ => {}
         }
     }
+    state.suppress_limits = prev_suppress;
 }
 
 fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state: &mut ScanState) {

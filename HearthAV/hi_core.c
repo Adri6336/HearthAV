@@ -1648,7 +1648,7 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
     if (str_starts_with(base, "gdm") ||
         str_starts_with(base, "sddm") ||
         str_starts_with(base, "systemd-") ||
-        str_starts_with(base, "hearth")) {
+        is_allowed_hearth_exe_base(base)) {
         return true;
     }
 

@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Unit and adversarial tests for HearthAV self-identity, trap immunity, and runtime fixes."""
+import json
+import os
+from pathlib import Path
+import stat
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import adaptive
+import behavior as bh
+import browser
+import deception
+import monitor
+import preservation
+import response
+import self_identity
+
+
+class SelfIdentitySecurityTests(unittest.TestCase):
+    def test_rejects_spoofed_tmp_script_with_hearthav_basename(self):
+        """Regression for AUD-003/T3-05: /tmp/evil/setup_desktop.py must NEVER pass."""
+        with tempfile.TemporaryDirectory(prefix="hearthav-spoof-") as tmp:
+            fake_proc = Path(tmp) / "99999"
+            fake_proc.mkdir()
+            fake_script = Path("/tmp") / f"hearthav-spoof-test-{os.getpid()}.py"
+            fake_script.write_text("# spoof\n", encoding="utf-8")
+            self.addCleanup(lambda: fake_script.unlink(missing_ok=True))
+            # Create a spoof named setup_desktop.py inside /tmp
+            spoof_dir = Path(tmp) / "evil"
+            spoof_dir.mkdir()
+            spoof = spoof_dir / "setup_desktop.py"
+            spoof.write_text("# spoof\n", encoding="utf-8")
+            (fake_proc / "cmdline").write_bytes(b"/usr/bin/python3\x00-IB\x00" + os.fsencode(spoof) + b"\x00")
+            with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"):
+                self.assertFalse(self_identity.is_hearthav_process(fake_proc))
+                self.assertFalse(deception._is_hearthav_process(fake_proc))
+
+    def test_accepts_anchored_hearthav_entrypoint_with_multiple_flags(self):
+        """Real python3 -I -B -S <HERE>/hearthav scan (script at argv[4]) must pass."""
+        with tempfile.TemporaryDirectory(prefix="hearthav-real-") as tmp:
+            fake_proc = Path(tmp) / "99998"
+            fake_proc.mkdir()
+            hearthav_path = self_identity.HERE / "hearthav"
+            (fake_proc / "cmdline").write_bytes(
+                b"/usr/bin/python3\x00-I\x00-B\x00-S\x00" + os.fsencode(hearthav_path) + b"\x00scan\x00"
+            )
+            # check-source.py runs from a /tmp staging copy; production strictly rejects /tmp dirs.
+            here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
+            real_verified_dir = self_identity._is_verified_hearth_dir
+            def verified_dir_for_here(directory, uid):
+                if here_in_tmp and Path(directory).resolve() == self_identity.HERE.resolve():
+                    return True
+                return real_verified_dir(directory, uid)
+            with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
+                self.assertTrue(self_identity.is_hearthav_process(fake_proc))
+                self.assertTrue(deception._is_hearthav_process(fake_proc))
+
+    def test_rejects_python_dash_c_flag(self):
+        with tempfile.TemporaryDirectory(prefix="hearthav-dashc-") as tmp:
+            fake_proc = Path(tmp) / "99997"
+            fake_proc.mkdir()
+            (fake_proc / "cmdline").write_bytes(
+                b"/usr/bin/python3\x00-IB\x00-c\x00" + os.fsencode(self_identity.HERE / "hearthav") + b"\x00"
+            )
+            with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"):
+                self.assertFalse(self_identity.is_hearthav_process(fake_proc))
+
+    def test_managed_decoy_records_verifies_hmac_and_detects_tamper(self):
+        with tempfile.TemporaryDirectory(prefix="hearthav-decoy-id-") as tmp:
+            home = Path(tmp) / "home"
+            state = Path(tmp) / "state"
+            (home / "Documents").mkdir(parents=True, mode=0o700)
+            state.mkdir(mode=0o700)
+            manifest = deception.provision(home, state)
+            records = self_identity.managed_decoy_records((state,))
+            self.assertEqual(len(records), len(manifest["decoys"]))
+            for item in manifest["decoys"]:
+                st = Path(item["path"]).lstat()
+                self.assertTrue(self_identity.is_managed_decoy_stat(st, records))
+            # If a decoy is modified (new content/ctime/inode), is_managed_decoy_stat fails closed!
+            doc = Path(next(d["path"] for d in manifest["decoys"] if d["role"] == "doc_ransom"))
+            replacement = doc.with_name(doc.name + ".new")
+            replacement.write_bytes(b"attacker payload")
+            os.replace(replacement, doc)
+            self.assertFalse(self_identity.is_managed_decoy_stat(doc.lstat(), records))
+            # If decoy-inodes.json is tampered with, HMAC verification fails closed -> empty dict!
+            raw = json.loads((state / "decoy-inodes.json").read_text(encoding="ascii"))
+            raw["mac"] = "0" * 64
+            (state / "decoy-inodes.json").write_text(json.dumps(raw), encoding="ascii")
+            self.assertEqual(self_identity.managed_decoy_records((state,)), {})
+
+    def test_in_process_suppress_self_read_blocks_cold_trap_false_alarm(self):
+        with tempfile.TemporaryDirectory(prefix="hearthav-selfread-") as tmp:
+            home = Path(tmp) / "home"
+            state = Path(tmp) / "state"
+            docs = home / "Documents"
+            docs.mkdir(parents=True, mode=0o700)
+            state.mkdir(mode=0o700)
+            old_doc = docs / "archive.txt"
+            old_doc.write_bytes(b"old content\n" * 200)
+            old_ts = time.time() - 60 * 86400
+            os.utime(old_doc, (old_ts, old_ts))
+            emitted = []
+            mgr = deception.DeceptionManager(
+                lambda *a, **kw: emitted.append((a, kw)),
+                home=home, state_dir=state, active_sockets=False,
+            )
+            self.addCleanup(mgr.close)
+            self.assertEqual(mgr.refresh_cold_pool(time.monotonic(), force=True), 1)
+            with self_identity.suppress_self_read(old_doc):
+                _ = old_doc.read_bytes()
+            mgr.poll(time.monotonic())
+            self.assertEqual(emitted, [])
+
+    def test_observe_candidate_rejects_active_scan_roots(self):
+        with tempfile.TemporaryDirectory(prefix="hearthav-cand-") as tmp:
+            home = Path(tmp) / "home"
+            state = Path(tmp) / "state"
+            (home / "Downloads").mkdir(parents=True, mode=0o700)
+            (home / "Documents").mkdir(parents=True, mode=0o700)
+            state.mkdir(mode=0o700)
+            dl_file = home / "Downloads" / "old.pdf"
+            doc_file = home / "Documents" / "old.pdf"
+            for f in (dl_file, doc_file):
+                f.write_bytes(b"x" * 2048)
+                old_ts = time.time() - 60 * 86400
+                os.utime(f, (old_ts, old_ts))
+            mgr = deception.DeceptionManager(lambda *a, **kw: None, home=home, state_dir=state, active_sockets=False)
+            self.addCleanup(mgr.close)
+            mgr.observe_candidate(dl_file, dl_file.lstat())
+            mgr.observe_candidate(doc_file, doc_file.lstat())
+            self.assertNotIn(str(dl_file), mgr.cold_candidates)
+            self.assertIn(str(doc_file), mgr.cold_candidates)
+
+    def test_hearthav_comm_not_poisoned_as_spoofed_python3(self):
+        """Regression for T3-02: hearthav (python3 shebang) must verify cleanly, never spoofed:*."""
+        with tempfile.TemporaryDirectory(prefix="hearthav-verify-") as tmp:
+            fake_proc = Path(tmp) / "99996"
+            fake_proc.mkdir()
+            (fake_proc / "cmdline").write_bytes(
+                b"/usr/bin/python3\x00-I\x00" + os.fsencode(self_identity.HERE / "hearthav") + b"\x00scan\x00"
+            )
+            here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
+            real_verified_dir = self_identity._is_verified_hearth_dir
+            def verified_dir_for_here(directory, uid):
+                if here_in_tmp and Path(directory).resolve() == self_identity.HERE.resolve():
+                    return True
+                return real_verified_dir(directory, uid)
+            with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
+                    patch.object(self_identity, "_is_verified_hearth_dir", side_effect=verified_dir_for_here):
+                ok, base = deception._verify_proc_exe_matches_comm(fake_proc, "hearthav", "/usr/bin/python3")
+            self.assertTrue(ok)
+            self.assertEqual(base, "python3")
+
+    def test_monitor_shadow_record_and_immune_major_do_not_crash(self):
+        """Regression for T3-03 (TypeError) and T3-04 (AttributeError) in monitor.py."""
+        with tempfile.TemporaryDirectory(prefix="hearthav-moncrash-") as tmp:
+            docs = Path(tmp) / "Documents"
+            docs.mkdir()
+            note = docs / "note.txt"
+            note.write_text("hello world", encoding="utf-8")
+            fake_shadow = Mock()
+            fake_immune = SimpleNamespace(
+                shadow=fake_shadow,
+                reflex=SimpleNamespace(esys=SimpleNamespace(extra_protected_pids=frozenset())),
+                handle_signal=Mock(return_value=SimpleNamespace(state=None)),
+            )
+            mon = monitor.Monitor.__new__(monitor.Monitor)
+            mon.watches = Mock(read=Mock(return_value=[(note, bh.CLOSE_WRITE)]))
+            mon.root_paths = set()
+            mon.roots = []
+            mon.bulk = [docs]
+            mon.burst = Mock()
+            mon.immune = fake_immune
+            mon.deception = SimpleNamespace(last_attributed_pid=424242)
+            mon.tasks = Mock()
+            mon.quick = Mock()
+            mon.sweeps = []
+            mon.reset_at = None
+            mon.log = Mock()
+            mon.problem = Mock()
+            # Must pass positional pid to record_pre_write without raising TypeError
+            mon.handle()
+            fake_shadow.record_pre_write.assert_called_once()
+            args = fake_shadow.record_pre_write.call_args.args
+            self.assertEqual(args[0], note)
+            self.assertIsInstance(args[1], int)
+            # _dispatch_immune_major must construct hi_bindings.ThreatSignal without AttributeError
+            with patch.object(self_identity, "is_hearthav_process", return_value=False), \
+                    patch.object(self_identity, "hearthav_sibling_pids", return_value=()):
+                mon._dispatch_immune_major()
+            fake_immune.handle_signal.assert_called_once()
+            sig = fake_immune.handle_signal.call_args.args[0]
+            self.assertEqual(sig.pids, (424242,))
+            self.assertTrue(sig.canary_tripped)
+
+    def test_behavior_appimage_temp_and_etc_permission_denied(self):
+        """Benign AppImage /tmp/.mount_ and unprivileged /etc EACCES must not FP."""
+        self.assertEqual(bh.process_rules("/tmp/.mount_Obsidi1234/obsidian", [b"obsidian"], []), [])
+        self.assertEqual(bh.process_rules("/tmp/go-build123/b001/exe/main", [b"main"], []), [])
+        self.assertIn("Program running from a temporary directory",
+                      bh.process_rules("/tmp/dropper", [b"/tmp/dropper"], []))
+        emitted = []
+        with patch.object(bh, "load", return_value=None), patch.object(bh, "save"):
+            startup = bh.Startup(lambda *a, **kw: emitted.append(a), lambda *a: None, roots=[Path("/etc/cron.d")])
+            with patch.object(bh, "walk", side_effect=lambda root, err, **kw: (err(root / "secret", "Permission denied"), iter(()))[1]):
+                startup.check()
+        self.assertEqual([e for e in emitted if e[0] == "error"], [])
+
+    def test_adaptive_restore_accepts_integer_json_zero_and_one(self):
+        model = adaptive.Model()
+        model.samples = 1
+        snap = adaptive._GuardState().snapshot(model)
+        snap["loss_window"] = [0]
+        snap["anchor_mean"] = 0
+        snap["peak_drift_l2"] = 0
+        restored = adaptive._GuardState.restore(model, snap)
+        self.assertEqual(list(restored.loss_window), [0.0])
+
+    def test_response_headroom_falls_back_to_memavailable_without_cgroup_v2(self):
+        fake_meminfo = "MemTotal:        8000000 kB\nMemAvailable:    4000000 kB\n"
+        real_read = Path.read_text
+        real_is_file = Path.is_file
+
+        def fake_read(self, *a, **kw):
+            if str(self) == "/proc/meminfo":
+                return fake_meminfo
+            if str(self) == "/proc/self/cgroup":
+                return "1:memory:/\n"
+            return real_read(self, *a, **kw)
+
+        def fake_isfile(self):
+            if str(self) == "/sys/fs/cgroup/cgroup.controllers":
+                return False
+            return real_is_file(self)
+
+        with patch.object(Path, "read_text", fake_read), patch.object(Path, "is_file", fake_isfile):
+            self.assertEqual(response.headroom(), 4000000 * 1024)
+
+
+if __name__ == "__main__":
+    unittest.main()

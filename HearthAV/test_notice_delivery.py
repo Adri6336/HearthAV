@@ -209,8 +209,168 @@ class DirectDelivery(unittest.TestCase):
             join(2)
         self.assertFalse(self.log.delivering)
 
-    def test_window_leaves_an_active_reader_or_writer_its_connection(self):
-        self.logger()
+    def test_window_always_closes_log_even_when_busy_or_loading(self):
+        import sqlite3
         for flags in (dict(busy=True), dict(loading=True), dict(busy=True, loading=True)):
-            self.shutdown(**flags)
-            self.assertTrue(self.log.integrity()["valid"])
+            with self.subTest(**flags):
+                log = events.Log(desktop=True)
+                self.log = log
+                self.shutdown(**flags)
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    log.db.execute("SELECT 1")
+
+    def test_sqlite_busy_timeout_pid_and_change_dedup_and_quiet_notices(self):
+        self.logger()
+        timeout_ms = self.log.db.execute("PRAGMA busy_timeout").fetchone()[0]
+        self.assertEqual(timeout_ms, 15000)
+        # PID-stripped 24h dedup coalesces repeating process/kernel alerts with new PIDs
+        self.log.emit("review", "/usr/bin/app", "Program running from a temporary directory (PID 101)")
+        self.log.emit("review", "/usr/bin/app", "Program running from a temporary directory (PID 202)")
+        self.assertEqual(len(self.log.recent()), 1)
+        # Routine change events deduplicate within 1h and do not spam popups
+        self.send.reset_mock()
+        self.voice.reset_mock()
+        self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
+                      rule_id="journal.timer_started")
+        self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
+                      rule_id="journal.timer_started")
+        self.log.emit("change", "Firewall", "Your network changed. HearthAV updated its firewall checks.",
+                      rule_id="fw.network_refresh")
+        self.log.emit("change", "/home/u/ext", "Browser extension code added or changed",
+                      rule_id="browser.extension_change")
+        self.log.emit("change", "System activity", "An administrator session started. Check whether you expected it.",
+                      rule_id="journal.privileged_session")
+        self.log.emit("change", "HearthAV", "HearthAV archived old activity history and started learning again. Protection is still running.",
+                      rule_id="coverage.learning_expired")
+        self.send.assert_not_called()
+        self.voice.assert_not_called()
+        # 1 process + 5 distinct change events (the duplicate timer_started coalesced!)
+        self.assertEqual(len(self.log.recent()), 6)
+        # Accurate titles never mislabel browser/firewall/journal as Startup settings changed
+        self.assertEqual(events.notice_title("change", "browser.extension_change"), "Browser extension updated")
+        self.assertEqual(events.notice_title("change", "fw.network_refresh"), "Firewall status changed")
+        self.assertEqual(events.notice_title("change", "journal.timer_started"), "System activity logged")
+        self.assertEqual(events.notice_title("change", "journal.privileged_session"), "System activity logged")
+        self.assertEqual(events.notice_title("change", "coverage.learning_expired"), "System activity logged")
+        self.assertEqual(events.notice_title("change", "startup.changed"), "Startup settings changed")
+        # After 1 hour, routine change records again
+        self.now.time.return_value += 3601
+        self.log.emit("change", "System activity", "A scheduled task started. Check whether you recognize it.",
+                      rule_id="journal.timer_started")
+        self.assertEqual(len(self.log.recent()), 7)
+
+    def test_active_review_notice_does_not_fall_through_to_notify_send(self):
+        import notify
+        self.logger()
+        active_proc = Mock()
+        active_proc.poll.return_value = None
+        with patch.object(notify, "PREVIEW", True), \
+                patch.object(notify, "review_jobs", {"Possible threat": active_proc}), \
+                patch.object(notify.subprocess, "run") as notify_fallback:
+            self.assertTrue(notify.send(True, "Possible threat", "body"))
+            notify_fallback.assert_not_called()
+            self.assertTrue(self.emit())
+            self.send.assert_not_called()
+
+    def test_notify_findings_cooldown_and_recovery_guide_critical_only(self):
+        import notify
+        self.logger()
+        self.log.desktop = False
+        self.log.emit("review", self.home / "a", "Synthetic 1")
+        cursor = {}
+        with patch.object(notify, "STATE", events.STATE), \
+                patch.object(notify, "send", return_value=True) as send:
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 1)
+            # Second non-critical review within 180s is throttled
+            self.log.emit("review", self.home / "b", "Synthetic 2")
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 1)
+            # Critical match delivers immediately despite cooldown!
+            self.log.emit("match", self.home / "c", "ClamAV · Test", "1" * 64)
+            notify.findings(cursor)
+            self.assertEqual(send.call_count, 2)
+            self.assertTrue(send.call_args.args[0])
+        # Verify non-critical review_action omits "Open recovery guide"
+        import inspect
+        src = inspect.getsource(notify.review_action)
+        self.assertIn('if critical else ["review", "View activity"]', src)
+
+    def test_quarantine_and_dismiss_clear_alarm_and_keep_quarantined_visible(self):
+        self.logger()
+        self.log.desktop = False
+        sha = "a" * 64
+        self.log.emit("match", self.home / "evil.bin", "ClamAV · Test.Malware", sha)
+        self.assertEqual(self.log.attention_counts(), {"match": 1})
+        self.assertEqual(self.log.open_match_rule(0), "clamav.match")
+        # Quarantine via activity record immediately clears red alarm while keeping item visible
+        self.log.record("quarantined", "gui", event_id=1)
+        self.assertEqual(self.log.attention_counts(), {})
+        self.assertIsNone(self.log.open_match_rule(0))
+        self.assertEqual(self.log.recent(attention_only=True), [])
+        all_rows = self.log.recent(with_ids=True)
+        self.assertEqual(len(all_rows), 1)
+        self.assertTrue(all_rows[0][6]["quarantined"])
+        # Dismissing another alert clears it cleanly without breaking ledger integrity
+        self.log.emit("review", self.home / "adv.txt", "Synthetic advisory", "b" * 64)
+        self.assertEqual(self.log.attention_counts(), {"review": 1})
+        self.log.dismiss(2, actor="gui")
+        self.assertEqual(self.log.attention_counts(), {})
+        self.assertEqual(self.log.recent(attention_only=True), [])
+        self.assertEqual(len(self.log.recent()), 1)  # Quarantined item remains; dismissed hidden
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_dismiss_major_alert_handles_none_records_and_clears_all_open_traps(self):
+        self.logger()
+        self.log.desktop = False
+        for i in range(3):
+            self.log.emit("match", f"trap-{i}", "Major intrusion", rule_id="deception.major")
+        self.assertEqual(len(self.log.open_events_for_rule("deception.major")), 3)
+        window = Mock(records=None, log=self.log, _last_status_data={"pid": 1234, "deception": {"major_count": 3}})
+        window.confirm.return_value = True
+        captured = {}
+        window.background.side_effect = lambda fn: captured.setdefault("msg", fn())
+        desktop.Window.dismiss_major_alert(window)
+        self.assertIn("3", captured["msg"])
+        self.assertEqual(self.log.open_events_for_rule("deception.major"), [])
+        self.assertEqual(self.log.attention_counts(), {})
+        self.assertIsNone(self.log.open_match_rule(0))
+
+    def test_voices_calm_sound_level_preference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lvl_path = Path(tmp) / "sound-level"
+            with patch.object(voices, "LEVEL_CHOICE", lvl_path):
+                self.assertEqual(voices.selected_level(), "all")
+                self.assertTrue(voices.cue_allowed("advisory"))
+                voices.choose_level("critical")
+                self.assertEqual(voices.selected_level(), "critical")
+                self.assertTrue(voices.cue_allowed("match"))
+                self.assertTrue(voices.cue_allowed("intrusion"))
+                self.assertFalse(voices.cue_allowed("advisory"))
+                self.assertFalse(voices.cue_allowed("review"))
+                self.assertTrue(voices.cue_allowed("advisory", preview=True))
+                voices.choose_level("silent")
+                self.assertFalse(voices.cue_allowed("match"))
+                self.assertTrue(voices.cue_allowed("match", preview=True))
+
+    def test_window_read_try_finally_and_calm_sampling_done(self):
+        # Broken stdout stream still calls done() via try/finally
+        bad_stream = Mock()
+        bad_stream.__enter__ = Mock(return_value=bad_stream)
+        bad_stream.__exit__ = Mock(return_value=False)
+        bad_stream.__iter__ = Mock(side_effect=OSError("broken pipe"))
+        job = Mock(stdout=bad_stream)
+        job.wait.return_value = 2
+        window = Mock(closed=False, busy=False, actions=[], testing=False, home_scan=False)
+        with patch.object(desktop.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)):
+            desktop.Window.read(window, job)
+        window.done.assert_called_once()
+        # Exit 0 with bounded-budget sampling renders calm "No threats found" badge
+        with patch.object(voices, "play"), patch.object(desktop.alloy, "activity"), \
+                patch.object(desktop, "status_tag") as tag:
+            desktop.Window.done(
+                window, 0,
+                "Checked 12 files · Threats: 0 · Needs review: 0 · Sampled (size/archive budget): 2 · Errors: 0",
+            )
+        tag.assert_called_once_with(window.scan_badge, "No threats found", "safe")
+        self.assertIn("sampled", window.result.set_text.call_args.args[0].lower())

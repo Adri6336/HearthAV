@@ -719,8 +719,9 @@ class Install(unittest.TestCase):
                             setup.main(self.guide, self.args)
                         self.assertTrue(setup.existing())
                         self.assertEqual(unit.read_bytes(), original.encode())
-                        self.assertEqual(started, [setup.WATCH, original] if stage == "core" and not remove
-                                         else [original])
+                        # Under two-phase commit -> activate, admin_core runs before watch(True),
+                        # so a core failure never starts the new unit and restores only the prior unit.
+                        self.assertEqual(started, [original])
 
     def test_exact_legacy_unit_only_and_bounded_group_cleanup(self):
         path = setup.unit_path()
@@ -778,7 +779,8 @@ class Install(unittest.TestCase):
                 raise ValueError("activation failure")
             raise ValueError("shutdown failure")
 
-        with patch.object(setup, "run"), patch.object(setup, "watch", side_effect=toggle), \
+        with patch.object(setup, "run"), patch.object(setup, "admin_core"), \
+                patch.object(setup, "watch", side_effect=toggle), \
                 self.assertRaisesRegex(ValueError, "shutdown failure"):
             setup.main(self.guide, self.args)
         self.assertEqual((self.app/"desktop.py").read_text(), "old version")
@@ -1182,6 +1184,320 @@ scanner.test_engine = Mock()
                                         check=True, capture_output=True)
                 self.assertIn(b"--check", result.stdout)
                 self.assertIn(b"--remove", result.stdout)
+                self.assertIn(b"--rescue", result.stdout)
+
+    def test_one_file_extracts_into_private_runtime_dir_not_tmp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runtime_dir = base / "runtime"
+            runtime_dir.mkdir(mode=0o700)
+            bundle = base / "HearthAV-Setup.run"
+            subprocess.run([sys.executable, "-IB", ROOT/"build-setup.py", bundle], check=True, cwd="/")
+            # Inspect the ENTRY shim and verify it prioritizes XDG_RUNTIME_DIR / ~/.cache over /tmp.
+            header = bundle.read_bytes().split(b"PK\x03\x04", 1)[0].decode("utf-8")
+            self.assertIn("XDG_RUNTIME_DIR", header)
+            self.assertIn("hearthav-installer", header)
+            self.assertIn("os.chmod(work, 0o700)", header)
+            res = subprocess.run(
+                ["/bin/sh", str(bundle), "--version"],
+                env={"HOME": str(base), "XDG_RUNTIME_DIR": str(runtime_dir)},
+                cwd="/", check=True, capture_output=True,
+            )
+            self.assertIn(b"HearthAV ", res.stdout)
+            # Temp extraction dir must be cleaned up after exit.
+            self.assertEqual(list(runtime_dir.iterdir()), [])
+
+
+class LifecycleHardening(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name) / "user"
+        self.home.mkdir(mode=0o700)
+        self.app = self.home / ".local/share/hearthav-desktop"
+        self.entry = self.app.parent / "applications/hearthav-desktop.desktop"
+        self.guide = Mock(ui=None)
+        for ctx in (
+            patch.dict(os.environ, HOME=str(self.home), DISPLAY="", WAYLAND_DISPLAY=""),
+            patch.multiple(setup, APP=self.app, SHORTCUT=self.entry),
+            patch.object(setup, "read_units", return_value=services(setup.UPDATER)),
+            patch.object(setup.guard, "definitions", return_value=[]),
+        ):
+            ctx.start()
+            self.addCleanup(ctx.stop)
+
+    def test_two_phase_commit_activate_ordering_and_early_quiesce(self):
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        unit.write_text(setup.WATCH)
+        trace = []
+        before = setup.Options(unified=True, watch=True)
+        after = setup.Options(unified=True, watch=True, wall="shadow", gate="enforce")
+        after.offline = True
+        after.rescue = True
+        fake_offline_info = {"rescue_deb": Path("/fake/HearthAV-Rescue-amd64.deb")}
+
+        def fake_suspend():
+            trace.append("suspend_watch")
+            unit.unlink()
+            return setup.WATCH
+
+        def fake_prepare(guide, commands):
+            trace.append("prepare_native")
+
+        def fake_run(cmd, *args, **kwargs):
+            s = " ".join(str(x) for x in cmd)
+            if "build.sh" in s:
+                trace.append("build.sh")
+            elif "test_engine" in s:
+                trace.append("test_engine")
+
+        def fake_admin_core(guide, enable, *args):
+            if enable == "start":
+                trace.append("admin_core:start")
+            elif enable is True:
+                trace.append(f"admin_core:install:start={args[2] if len(args) > 2 else True}")
+            else:
+                trace.append("admin_core:remove")
+
+        def fake_offline(guide, work, options, info):
+            trace.append("install_offline_companions")
+
+        def fake_apply(guide, options, *, launch_inspector=True):
+            trace.append(f"apply_protection:launch={launch_inspector}")
+            return True
+
+        def fake_watch(enable, **kwargs):
+            trace.append(f"watch:{enable}")
+
+        def fake_launch(options):
+            trace.append("launch_bash_inspector")
+
+        with patch.object(setup, "suspend_watch", side_effect=fake_suspend), \
+                patch.object(setup, "prepare_native", side_effect=fake_prepare), \
+                patch.object(setup, "run", side_effect=fake_run), \
+                patch.object(setup, "admin_core", side_effect=fake_admin_core), \
+                patch.object(setup, "install_offline_companions", side_effect=fake_offline), \
+                patch.object(setup, "apply_protection", side_effect=fake_apply), \
+                patch.object(setup, "watch", side_effect=fake_watch), \
+                patch.object(setup, "launch_bash_inspector", side_effect=fake_launch), \
+                patch.object(setup, "_wait_core_runtime", side_effect=lambda *a: trace.append("wait_core_runtime")), \
+                patch.object(setup, "check_monitor_idle"):
+            setup.install(self.guide, "apt", [], before, after, offline_info=fake_offline_info)
+
+        self.assertEqual(trace, [
+            "suspend_watch",
+            "prepare_native",
+            "build.sh",
+            "test_engine",
+            "admin_core:install:start=False",
+            "install_offline_companions",
+            "apply_protection:launch=False",
+            "admin_core:start",
+            "wait_core_runtime",
+            "watch:True",
+            "launch_bash_inspector",
+        ])
+        # Safe ~/.local/bin/hearthav symlink was created and points to APP/hearthav.
+        link = setup.launcher_path()
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(os.readlink(link), str(self.app / "hearthav"))
+
+    def test_pycache_ignored_during_upgrade_and_cleaned_on_remove(self):
+        self.app.mkdir(parents=True)
+        (self.app / "system").mkdir()
+        (self.app / setup.MARKER).write_text(setup.STAMP)
+        (self.app / "hearthav").write_text("#!/bin/sh\n")
+        cache = self.app / "__pycache__"
+        cache.mkdir()
+        (cache / "scanner.cpython-312.pyc").write_bytes(b"pyc")
+        # Safe user-owned __pycache__/*.pyc must not brick installed_files().
+        inv = setup.installed_files()
+        self.assertIn(self.app / "hearthav", inv)
+        self.assertNotIn(cache, inv)
+        # Hostile non-.pyc file inside __pycache__ MUST still be rejected!
+        bad = cache / "evil.py"
+        bad.write_text("bad")
+        with self.assertRaises(ValueError):
+            setup.installed_files()
+        bad.unlink()
+        # Removal cleans __pycache__ cleanly without failing rmdir.
+        self.guide.message.return_value = True
+        with patch.object(setup, "check_monitor_idle"):
+            setup.remove(self.guide, setup.Options())
+        self.assertFalse(self.app.exists())
+
+    def test_run_streaming_timeout_fires_on_silent_hang(self):
+        logs = []
+        guide = Mock(stream_output=True, log=logs.append, cancelled=None)
+        started = time.monotonic()
+        with self.assertRaisesRegex(ValueError, "timed out"):
+            setup.run([sys.executable, "-c", "import time; time.sleep(10)"],
+                      "Command timed out", timeout=0.3, guide=guide)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_run_streaming_honors_cancel_event(self):
+        import threading as _threading
+        cancel_ev = _threading.Event()
+        guide = Mock(stream_output=True, log=lambda *_: None, cancelled=cancel_ev)
+        timer = _threading.Timer(0.2, cancel_ev.set)
+        timer.start()
+        self.addCleanup(timer.cancel)
+        started = time.monotonic()
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            setup.run([sys.executable, "-c", "import time; time.sleep(10)"],
+                      "Command failed", timeout=10, guide=guide)
+        self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_freshclam_once_active_waits_instead_of_aborting(self):
+        busy = {
+            updates.UPDATER: updates.Unit(True, True),
+            updates.TIMER: updates.Unit(False, False),
+            updates.ONCE: updates.Unit(False, True),
+        }
+        ready = {
+            updates.UPDATER: updates.Unit(True, True),
+            updates.TIMER: updates.Unit(False, False),
+            updates.ONCE: updates.Unit(False, False),
+        }
+        calls = iter([busy, busy, ready])
+        with patch.object(setup, "read_units", side_effect=lambda: next(calls)), \
+                patch.object(setup.time, "sleep") as pause:
+            self.assertEqual(setup._wait_update_plan(self.guide, max_wait=30), [])
+        self.assertEqual(pause.call_count, 2)
+
+    def test_offline_rescue_mandatory_disallows_barebones_and_uses_tmp_reinstall(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            aio = work / "dist-all-in-one"
+            aio.mkdir()
+            rescue = aio / "HearthAV-Rescue-amd64.deb"
+            rescue.write_bytes(b"!<arch>\nfake-rescue\n")
+            rescue.chmod(0o644)
+            offline = work / "HearthAV-Offline-amd64.deb"
+            offline.write_bytes(b"!<arch>\nfake-offline\n")
+            offline.chmod(0o644)
+
+            # Barebones (offline=True, rescue=False) must fail loudly.
+            bare = setup.Options()
+            bare.offline = True
+            bare.rescue = False
+            with self.assertRaisesRegex(ValueError, "Barebones"):
+                setup.install_offline_companions(self.guide, work, bare, {"offline_deb": offline})
+
+            # dist-all-in-one search finds HearthAV-Rescue-amd64.deb.
+            def fake_dpkg(cmd, **kw):
+                return "hearthav-rescue\tamd64\n" if "Rescue" in cmd[-1] else "hearthav-offline\tamd64\n"
+
+            with patch.object(setup, "offline_capable", return_value=True), \
+                    patch.dict(os.environ, {"HEARTHAV_BUNDLE_DIR": str(work)}), \
+                    patch.object(setup, "executable", return_value=True), \
+                    patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
+                info = setup.offline_sources("apt")
+            self.assertIsNotNone(info)
+            self.assertEqual(info["rescue_deb"], rescue)
+
+            # Verify staging dir is explicitly under /tmp/hearthav-apt-debs-* (mode 0755) and passes --reinstall.
+            opts = setup.Options()
+            opts.offline = opts.rescue = True
+            recorded_cmds = []
+
+            def fake_run(cmd, *args, **kwargs):
+                recorded_cmds.append(cmd)
+                deb_args = [a for a in cmd if str(a).endswith(".deb")]
+                self.assertEqual(len(deb_args), 2)
+                parent = Path(deb_args[0]).parent
+                self.assertEqual(parent.parent, Path("/tmp"))
+                self.assertTrue(parent.name.startswith("hearthav-apt-debs-"))
+                self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
+
+            with patch.object(setup, "run", side_effect=fake_run), \
+                    patch.object(setup, "executable", return_value=True), \
+                    patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
+                setup.install_offline_companions(self.guide, work, opts, info)
+            self.assertEqual(len(recorded_cmds), 1)
+            self.assertIn("--reinstall", recorded_cmds[0])
+
+    def test_setup_core_package_index_format_and_no_start_then_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_bin = root / "bin"
+            fake_lib = root / "lib" / "app"
+            fake_bin.mkdir(mode=0o755)
+            fake_lib.mkdir(parents=True, mode=0o755)
+            (root / "lib").chmod(0o755)
+            tool = fake_bin / "sample-tool"
+            tool.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            tool.chmod(0o755)
+            deep_elf = fake_lib / "helper"
+            deep_elf.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            deep_elf.chmod(0o755)
+            shared_obj = fake_lib / "libfoo.so.1"
+            shared_obj.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            shared_obj.chmod(0o755)
+            non_elf = fake_lib / "script"
+            non_elf.write_bytes(b"#!/bin/sh\necho hi\n")
+            non_elf.chmod(0o755)
+
+            # Default owner_uid=0 rejects non-root files when running unprivileged.
+            if os.geteuid() != 0:
+                self.assertIsNone(core.build_package_index(roots=([str(fake_bin)], [str(root / "lib")])))
+
+            data = core.build_package_index(
+                roots=([str(fake_bin)], [str(root / "lib")]),
+                owner_uid=os.getuid(),
+            )
+            self.assertIsNotNone(data)
+            lines = data.decode("ascii").splitlines()
+            self.assertIn(lines[0], ("ownership-v1 dpkg", "ownership-v1 rpm", "ownership-v1 pacman"))
+            self.assertLessEqual(len(lines) - 1, core.MAX_INDEX_ENTRIES)
+            self.assertLessEqual(len(data), core.MAX_INDEX_BYTES)
+            indexed_paths = []
+            for line in lines[1:]:
+                self.assertLessEqual(len(line), 384)
+                parts = line.split(" ")
+                self.assertEqual(len(parts), 5)
+                self.assertTrue(parts[4].startswith("/"))
+                indexed_paths.append(parts[4])
+            self.assertIn(str(tool), indexed_paths)
+            self.assertIn(str(deep_elf), indexed_paths)
+            self.assertNotIn(str(shared_obj), indexed_paths)
+            self.assertNotIn(str(non_elf), indexed_paths)
+
+            # Verify setup_core.change("start", uid) refreshes package.index and calls activate(True, True).
+            cfg = root / "etc_hearthd"
+            cfg.mkdir(mode=0o755)
+            with patch.object(core, "CONFIG", cfg), \
+                    patch.object(core, "desktop_account", return_value=True), \
+                    patch.object(core, "inventory", return_value={cfg / "desktop.json": b"{}"}), \
+                    patch.object(core, "build_package_index", return_value=data), \
+                    patch.object(core.shutil, "which", return_value=None), \
+                    patch.object(core, "activate") as act:
+                core.change("start", 1000)
+            act.assert_called_once_with(True, True)
+            self.assertEqual((cfg / "package.index").read_bytes(), data)
+
+    def test_install_hearthav_script_calm_defaults_and_hardening_guards(self):
+        script = (ROOT.parent / "install-hearthav.sh").read_text(encoding="utf-8")
+        # Calm defaults (balanced sensitivity, opt-in immune healing)
+        self.assertIn("OPT_ENHANCED=0", script)
+        self.assertIn("OPT_IMMUNE=0", script)
+        # Mandatory unified Rescue + --reinstall + no barebones
+        self.assertIn("OPT_OFFLINE=$OPT_RESCUE", script)
+        self.assertIn("--reinstall", script)
+        self.assertIn("--offline --rescue", script)
+        # Quiesce before Step 1
+        self.assertIn("quiesce_existing_services", script)
+        # Uninstall fixes H-1 & H-9
+        self.assertIn("setup_core.py\" remove", script)
+        self.assertIn("bash-inspector@hearthav.local", script)
+        self.assertIn("$HOME/.config/hearthav", script)
+        self.assertIn("/boot/grub/grub.cfg", script)
+        # Post-reboot script SHA-256 verification
+        self.assertIn("EXPECTED_SHA=", script)
+        # Private workdir (not /tmp for shims)
+        self.assertIn("make_private_workdir", script)
 
 
 if __name__ == "__main__":

@@ -317,19 +317,23 @@ def display_report(result):
             shortened = True
         if step:
             visible.append(step)
+    effects = result.get("effects")
+    no_effects = isinstance(effects, list) and not effects
+    effects_malformed = not isinstance(effects, list)
+
     limits = []
-    if not visible or shortened:
+    if (not visible and not no_effects) or shortened:
         limits.append("Some steps couldn’t be shown in full. Review the original command.")
 
     bridge = result.get("probe_bridge")
     if not isinstance(bridge, dict):
         bridge = {}
     views = bridge.get("views", [])
-    malformed = not isinstance(views, list) or not all(isinstance(v, dict) for v in views)
+    malformed = effects_malformed or not isinstance(views, list) or not all(isinstance(v, dict) for v in views)
     if malformed:
         views = []
     verdict = bridge.get("rust_worker_verdict")
-    if (malformed or not result.get("effects") or result.get("truncated_over_256kib", True)
+    if (malformed or result.get("truncated_over_256kib", True)
             or result.get("limited") or bridge.get("budget_capped", True)
             or verdict not in ("no-match", "disabled", "review") or bridge.get("rust_worker_incomplete_count")
             or (verdict == "review" and tier not in ("T3", "T4"))
@@ -337,6 +341,10 @@ def display_report(result):
         limits.append("HearthAV couldn’t complete all checks. Treat this review as incomplete.")
     if verdict == "disabled" and any(v.get("kind") in ("extracted_artifact", "deobf_layer") for v in views):
         limits.append("The optional scanner didn’t check the embedded content.")
+    if no_effects and not limits and tier in ("T0", "T1"):
+        if (not visible
+                or visible == ["HearthAV couldn’t identify the effects of this command."]):
+            visible = ["No executable shell commands found. Appears to be plain text or comments."]
     if limits and tier in ("T0", "T1", "T2"):
         tier = "unknown"
     return tier, limits + visible

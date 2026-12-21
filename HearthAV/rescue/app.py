@@ -70,8 +70,10 @@ class Rescue:
         self.win.connect("key-press-event", self.shortcut)
         provider = Gtk.CssProvider()
         provider.load_from_data(alloy.STYLE + EXTRA)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
-                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(screen, provider,
+                                                     Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         layout = box(vertical=True, gap=0)
         self.win.add(layout)
         session = box(vertical=True, gap=3)
@@ -82,7 +84,9 @@ class Rescue:
         label(session, "DEBIAN LIVE    /    AMD64", "edition").set_xalign(1)
         layout.add(alloy.header("Rescue", session))
         layout.add(alloy.rail())
-        width = self.win.get_display().get_monitor(0).get_geometry().width
+        display = self.win.get_display()
+        monitor = display.get_monitor(0) if display is not None else None
+        width = monitor.get_geometry().width if monitor is not None else 1280
         compact = width < 975
         mid = box(layout, gap=10 if compact else 18, pad=12 if compact else 18, grow=True)
         if width > 1150:
@@ -177,10 +181,12 @@ class Rescue:
         self.lvm.add(advanced)
         line = box(advanced)
         label(line, "Logical volume", grow=True)
-        self.lv = Gtk.Entry(text="data/root", max_length=127)
+        self.lv = Gtk.Entry(text="", max_length=127)
+        self.lv.set_placeholder_text("Auto-detect (data/root, ubuntu-vg/ubuntu-lv, *-vg/root)")
         self.lv.get_accessible().set_name("Logical volume if using LVM")
         line.add(self.lv)
-        label(advanced, "For linear LVM, enter group/volume. Pop!_OS normally uses data/root. "
+        label(advanced, "Leave blank to auto-detect the Linux root logical volume (Pop!_OS data/root, "
+                        "Ubuntu ubuntu-vg/ubuntu-lv, Debian *-vg/root), or enter group/volume explicitly. "
                         "Plain ext4 volumes ignore this field.", "muted")
         actions = box(body)
         self.start = button(actions, "Start read-only scan", self.begin, True)
@@ -382,11 +388,12 @@ class Rescue:
     def begin(self):
         if self.doc and not self.confirm("Replace the current report?", "Only the latest scan is kept.", "Replace"):
             return
-        lv = self.lv.get_text().strip() if self.lv.get_sensitive() else "data/root"
-        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}", lv):
+        raw_lv = self.lv.get_text().strip() if self.lv.get_sensitive() else ""
+        lv = raw_lv or "auto"
+        if lv != "auto" and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}/[a-zA-Z0-9_][a-zA-Z0-9_+.-]{0,62}", lv):
             self.lvm.set_expanded(True)
             self.lv.grab_focus()
-            self.footer.set_text("Enter the logical volume as group/volume.")
+            self.footer.set_text("Enter the logical volume as group/volume, or leave blank to auto-detect.")
             return
         self.doc = None
         self.busy = True
@@ -489,10 +496,16 @@ class Rescue:
             self.footer.set_text("Encrypted report saved   /   Ready to restart")
             voices.play("report-saved")
         elif event == "error":
+            msg = reports.text(data.get("message", "An error occurred."), 360)
             self.busy = self.saving = False
             alloy.activity(self.bar, False)
-            self.footer.set_text(data["message"])
-            self.saved_text.set_text(data["message"])
+            self.bar.set_fraction(0.0)
+            self.bar.set_text("Stopped")
+            self.stage.set_text("Scan could not finish")
+            alloy.tone(self.stage, "caution")
+            self.note.set_text(msg)
+            self.footer.set_text(msg)
+            self.saved_text.set_text(msg)
             self.controls()
 
     def update_counts(self, counts, elapsed=None):

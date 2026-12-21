@@ -249,26 +249,29 @@ class Correlation(unittest.TestCase):
     def test_documents_distinct_and_recent(self):
         repeated = [event("write", i, "document") for i in range(100, 140)]
         self.assertFalse(replay(*repeated))
-        writes = [event("write", 200 + i, "document", ino=i) for i in range(1, 5)]
-        self.assertFalse(replay(*writes, event("open", 205, "document", ino=5)))
-        self.assertFalse(replay(*writes, event("write", 205, "document", ino=0)))
-        self.assertFalse(replay(*writes, event("write", 205 + c.DOCUMENT_WINDOW, "document", ino=5)))
+        writes = [event("write", 200 + i, "document", ino=i) for i in range(1, c.DOCUMENT_COUNT)]
+        self.assertFalse(replay(*writes, event("open", 200 + c.DOCUMENT_COUNT, "document", ino=c.DOCUMENT_COUNT)))
+        self.assertFalse(replay(*writes, event("write", 200 + c.DOCUMENT_COUNT, "document", ino=0)))
+        self.assertFalse(replay(*writes, event("write", 200 + c.DOCUMENT_COUNT + c.DOCUMENT_WINDOW,
+                                               "document", ino=c.DOCUMENT_COUNT)))
         last = event("write", 201 + c.DOCUMENT_WINDOW, "document", dev=2, ino=1)
         self.assertEqual(replay(*writes, last)[0]["rule"], "document_burst")
         split = [event("write", 200 + i, "document", ino=i, pid=20+i, parent=(20, 20))
-                 for i in range(1, 6)]
+                 for i in range(1, c.DOCUMENT_COUNT + 1)]
         self.assertFalse(replay(event("exec", 100, comm="sh"), *split))
         self.assertEqual(replay(PACKAGE, *split)[0]["rule"], "document_burst")
 
     def test_mutations_count_unique_files_even_across_operations(self):
         for operation in ("unlink", "truncate", "rename"):
-            changes = [event(operation, 100+i, "document", ino=i) for i in range(1, 6)]
+            changes = [event(operation, 100+i, "document", ino=i) for i in range(1, c.DOCUMENT_COUNT + 1)]
             self.assertEqual(replay(*changes)[0]["rule"], "document_burst")
             self.assertFalse(replay(*(dict(record, **{"class": "other"}) for record in changes)))
-        mixed = [event(kind, 100+i, "document", ino=i)
-                 for i, kind in enumerate(("write", "rename", "unlink", "truncate"), 1)]
-        self.assertFalse(replay(*mixed, event("truncate", 105, "document", ino=2)))
-        self.assertEqual(replay(*mixed, event("unlink", 105, "document", ino=5))[0]["rule"], "document_burst")
+        ops = ("write", "rename", "unlink", "truncate")
+        mixed = [event(ops[i % len(ops)], 100+i, "document", ino=i)
+                 for i in range(1, c.DOCUMENT_COUNT)]
+        self.assertFalse(replay(*mixed, event("truncate", 100 + c.DOCUMENT_COUNT, "document", ino=2)))
+        self.assertEqual(replay(*mixed, event("unlink", 100 + c.DOCUMENT_COUNT, "document", ino=c.DOCUMENT_COUNT))[0]["rule"],
+                         "document_burst")
         self.assertEqual(replay(event("exec", 100, "download"),
                                 event("rename", 101, "persistence"))[0]["rule"], "persistence_write")
 
@@ -278,21 +281,19 @@ class Correlation(unittest.TestCase):
         self.assertEqual(replay(PACKAGE, SECRET, startup)[0]["rule"], "persistence_write")
         alerts = replay(event("exec", 100, "download"), event("rwx", 101), startup)
         self.assertEqual([a["rule"] for a in alerts], ["memory_execution", "persistence_write"])
+        # Benign SHM memfd + fork + normal execveat/rwx must not false-trigger
         self.assertFalse(replay(event("memfd", 100), event("execveat", 101+c.MEMORY_WINDOW)))
         self.assertFalse(replay(event("memfd", 100), event("execveat", 101, pid=21)))
-        alerts = replay(event("memfd", 100), event("fork", 101, pid=21, parent=(20, 20)),
-                        event("execveat", 102, pid=21))
-        self.assertEqual(alerts[0]["rule"], "memory_execution")
+        self.assertFalse(replay(event("memfd", 100), event("fork", 101, pid=21, parent=(20, 20)),
+                                event("execveat", 102, pid=21)))
         for kind in ("ptrace", "process_vm_writev", "userns", "module", "io_uring", "anon_exec", "mprotect"):
             self.assertFalse(replay(event(kind, 100), event(kind, 101)))
 
     def test_execution_and_memory_signals(self):
+        # Plain SHM memfd alone does not fire on unrelated exec/JIT (Wayland/PipeWire/Electron)
         for kind in ("exec", "execveat", "rwx", "anon_exec", "mprotect"):
             with self.subTest(kind=kind):
-                sequence = replay(event("memfd", 100), event(kind, 101))
-                self.assertEqual(sequence[0]["rule"], "memory_execution")
-                self.assertFalse(replay(event("memfd", 100), event(kind, 101, start=21)))
-                self.assertFalse(replay(event("memfd", 100), event(kind, 101+c.MEMORY_WINDOW)))
+                self.assertFalse(replay(event("memfd", 100), event(kind, 101)))
         self.assertEqual(replay(event("exec", 100, "memfd"))[0]["rule"], "memory_execution")
         for kind in ("rwx", "anon_exec", "mprotect"):
             self.assertFalse(replay(PACKAGE, event(kind, 101)))

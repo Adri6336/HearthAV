@@ -3,7 +3,7 @@
 //! of local directories. No directory permission mark is recursive.
 use super::*;
 use std::{
-    ffi::CString,
+    ffi::{CStr, CString},
     fs::File,
     mem::size_of,
     os::{fd::FromRawFd, unix::fs::OpenOptionsExt},
@@ -15,6 +15,53 @@ pub(super) struct Group {
     pub fd: OwnedFd,
 }
 
+struct WatchTarget {
+    dir: File,
+    uid: u32,
+}
+
+pub(super) struct Monitor {
+    fd: OwnedFd,
+    targets: BTreeMap<i32, WatchTarget>,
+}
+
+impl Monitor {
+    pub(super) fn fd(&self) -> &OwnedFd {
+        &self.fd
+    }
+
+    fn watch(&mut self, dir: &File, uid: u32) -> Result<()> {
+        let path = CString::new(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
+        let mask = libc::IN_MOVE_SELF
+            | libc::IN_DELETE_SELF
+            | libc::IN_UNMOUNT
+            | libc::IN_ONLYDIR
+            | libc::IN_ATTRIB;
+        // SAFETY: the procfs link aliases this live, pinned directory.
+        let wd = unsafe { libc::inotify_add_watch(self.fd.as_raw_fd(), path.as_ptr(), mask) };
+        if wd < 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        check_dir_metadata(dir, uid)?;
+        match self.targets.get(&wd) {
+            Some(existing) if existing.uid != uid => {
+                return Err("conflicting gate directory owner".into());
+            }
+            Some(_) => {}
+            None => {
+                self.targets.insert(
+                    wd,
+                    WatchTarget {
+                        dir: dir.try_clone()?,
+                        uid,
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
 fn owned(raw: i32) -> io::Result<OwnedFd> {
     if raw < 0 {
         return Err(io::Error::last_os_error());
@@ -23,19 +70,77 @@ fn owned(raw: i32) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(raw) })
 }
 
-fn validate(dir: &File, uid: u32, monitor: &OwnedFd) -> Result<()> {
-    let path = CString::new(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
-    let mask = libc::IN_MOVE_SELF
-        | libc::IN_DELETE_SELF
-        | libc::IN_UNMOUNT
-        | libc::IN_ONLYDIR
-        | libc::IN_ATTRIB;
-    // SAFETY: the procfs link aliases this live, pinned directory.
-    if unsafe { libc::inotify_add_watch(monitor.as_raw_fd(), path.as_ptr(), mask) } < 0 {
-        return Err(io::Error::last_os_error().into());
+/// Allow group-writable (0775) desktop home directories only when the group is
+/// the account's own User Private Group (st_gid == pw_gid, matching name, and
+/// no other members). World-writable (0o002) is always rejected.
+fn is_user_private_group(uid: u32, gid: u32) -> bool {
+    if uid < 1000 {
+        return false;
     }
+    // SAFETY: stack-allocated structs and buffers remain valid for the duration
+    // of getpwuid_r and getgrgid_r and for reading returned NUL-terminated names.
+    unsafe {
+        let mut pwd = std::mem::MaybeUninit::<libc::passwd>::zeroed();
+        let mut pw_buf = [0u8; 4096];
+        let mut pw_res: *mut libc::passwd = std::ptr::null_mut();
+        if libc::getpwuid_r(
+            uid,
+            pwd.as_mut_ptr(),
+            pw_buf.as_mut_ptr().cast::<libc::c_char>(),
+            pw_buf.len(),
+            &mut pw_res,
+        ) != 0
+            || pw_res.is_null()
+        {
+            return false;
+        }
+        let pwd = pwd.assume_init();
+        if pwd.pw_gid != gid || pwd.pw_name.is_null() {
+            return false;
+        }
+        let user_name = CStr::from_ptr(pwd.pw_name.cast_const());
+
+        let mut grp = std::mem::MaybeUninit::<libc::group>::zeroed();
+        let mut gr_buf = [0u8; 4096];
+        let mut gr_res: *mut libc::group = std::ptr::null_mut();
+        if libc::getgrgid_r(
+            gid,
+            grp.as_mut_ptr(),
+            gr_buf.as_mut_ptr().cast::<libc::c_char>(),
+            gr_buf.len(),
+            &mut gr_res,
+        ) != 0
+            || gr_res.is_null()
+        {
+            return false;
+        }
+        let grp = grp.assume_init();
+        if grp.gr_name.is_null() || CStr::from_ptr(grp.gr_name.cast_const()) != user_name {
+            return false;
+        }
+        if !grp.gr_mem.is_null() {
+            let mut cur = grp.gr_mem;
+            for _ in 0..64 {
+                let member = *cur;
+                if member.is_null() {
+                    return true;
+                }
+                if CStr::from_ptr(member.cast_const()) != user_name {
+                    return false;
+                }
+                cur = cur.add(1);
+            }
+            return false;
+        }
+        true
+    }
+}
+
+fn check_dir_metadata(dir: &File, uid: u32) -> Result<()> {
     let m = dir.metadata()?;
-    if !m.is_dir() || m.uid() != uid || m.mode() & 0o022 != 0 {
+    let mode_ok = m.mode() & 0o002 == 0
+        && (m.mode() & 0o020 == 0 || is_user_private_group(uid, m.gid()));
+    if !m.is_dir() || m.uid() != uid || !mode_ok {
         return Err("unsafe gate scope owner or mode".into());
     }
     let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
@@ -51,48 +156,70 @@ fn validate(dir: &File, uid: u32, monitor: &OwnedFd) -> Result<()> {
             | libc::BTRFS_SUPER_MAGIC
             | libc::TMPFS_MAGIC
             | 0x858458f6 /* ramfs */
+            | 0x2fc12fc1 /* ZFS */
+            | 0xf2f52010 /* F2FS */
+            | 0xca451a4e /* bcachefs */
     ) {
         return Err("gate requires a supported local filesystem".into());
     }
     Ok(())
 }
 
-fn pin(path: &str, uid: u32, monitor: &OwnedFd) -> Result<File> {
-    let mut directory = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open("/home")?;
-    validate(&directory, 0, monitor)?;
-    for (depth, name) in path
-        .strip_prefix("/home/")
-        .ok_or("not in home")?
-        .split('/')
-        .enumerate()
-    {
-        let name = CString::new(name)?;
-        // SAFETY: open_how consists entirely of integer fields.
-        let mut how: libc::open_how = unsafe { std::mem::zeroed() };
-        how.flags =
-            (libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK) as _;
-        how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_SYMLINKS;
+fn open_child_dir(parent: &File, name: &str, no_xdev: bool) -> Result<File> {
+    let name = CString::new(name)?;
+    // SAFETY: open_how consists entirely of integer fields.
+    let mut how: libc::open_how = unsafe { std::mem::zeroed() };
+    how.flags =
+        (libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK) as _;
+    how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_SYMLINKS;
+    if no_xdev {
+        how.resolve |= libc::RESOLVE_NO_XDEV;
+    }
+    // SAFETY: openat2 receives one pinned parent, one CString and the
+    // exact initialized size of open_how. Success transfers ownership.
+    let raw = unsafe {
+        libc::syscall(
+            libc::SYS_openat2,
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            &how,
+            size_of::<libc::open_how>(),
+        )
+    };
+    Ok(File::from(
+        owned(raw as i32).map_err(|e| format!("open gate directory: {e}"))?,
+    ))
+}
+
+fn pin(path: &str, uid: u32, monitor: &mut Monitor) -> Result<File> {
+    let (mut directory, rest) = if let Some(rest) = path.strip_prefix("/home/") {
+        let home = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(
+                libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+            )
+            .open("/home")?;
+        monitor.watch(&home, 0)?;
+        (home, rest)
+    } else if let Some(rest) = path.strip_prefix("/var/home/") {
+        let var = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(
+                libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+            )
+            .open("/var")?;
+        monitor.watch(&var, 0)?;
+        let home = open_child_dir(&var, "home", false)?;
+        monitor.watch(&home, 0)?;
+        (home, rest)
+    } else {
+        return Err("not in home".into());
+    };
+    for (depth, name) in rest.split('/').enumerate() {
         // A separately mounted home is fine, but never follow nested mounts
         // into FUSE, remote storage, or a view of unrelated system trees.
-        if depth > 0 {
-            how.resolve |= libc::RESOLVE_NO_XDEV;
-        }
-        // SAFETY: openat2 receives one pinned parent, one CString and the
-        // exact initialized size of open_how. Success transfers ownership.
-        let raw = unsafe {
-            libc::syscall(
-                libc::SYS_openat2,
-                directory.as_raw_fd(),
-                name.as_ptr(),
-                &how,
-                size_of::<libc::open_how>(),
-            )
-        };
-        directory = File::from(owned(raw as i32).map_err(|e| format!("open gate directory: {e}"))?);
-        validate(&directory, uid, monitor)?;
+        directory = open_child_dir(&directory, name, depth > 0)?;
+        monitor.watch(&directory, uid)?;
     }
     let pinned = directory.metadata()?;
     let named = fs::symlink_metadata(path)?;
@@ -104,15 +231,18 @@ fn pin(path: &str, uid: u32, monitor: &OwnedFd) -> Result<File> {
 
 /// Fail open on any enrollment error. Closing a fanotify group releases
 /// all permission requests, including those still queued by the kernel.
-pub(super) fn prepare(config: &Config) -> Result<(OwnedFd, Vec<Group>)> {
+pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>)> {
     // SAFETY: only constant inotify flags and no pointers.
-    let monitor = owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?;
+    let mut monitor = Monitor {
+        fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
+        targets: BTreeMap::new(),
+    };
     let mut pins = Vec::new();
     for (&uid, account) in &config.accounts {
         let mut directories = Vec::new();
         for path in &account.paths {
             directories.push(
-                pin(path, uid, &monitor)
+                pin(path, uid, &mut monitor)
                     .map_err(|e| format!("pin gate directory for {uid}: {e}"))?,
             );
         }
@@ -163,11 +293,13 @@ pub(super) fn prepare(config: &Config) -> Result<(OwnedFd, Vec<Group>)> {
 }
 
 /// Renaming an ancestor does not remove a fanotify mark. Tear down and
-/// re-enroll on a self change, ignored watch, unmount or queue overflow.
-pub(super) fn stable(monitor: &OwnedFd) -> Result<()> {
+/// re-enroll on a move, delete, ignored watch, unmount or queue overflow.
+/// On IN_ATTRIB of a watched directory itself, revalidate metadata via the
+/// pinned descriptor instead of killing hearth-gate.service on benign updates.
+pub(super) fn stable(monitor: &Monitor) -> Result<()> {
     let mut buf = [0u8; 4096];
     // SAFETY: the kernel writes at most this initialized buffer.
-    let n = unsafe { libc::read(monitor.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+    let n = unsafe { libc::read(monitor.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
     if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::WouldBlock {
         return Ok(());
     }
@@ -183,10 +315,17 @@ pub(super) fn stable(monitor: &OwnedFd) -> Result<()> {
                 .cast::<libc::inotify_event>()
                 .read_unaligned()
         };
-        if event.len == 0 || event.mask & !(libc::IN_ATTRIB | libc::IN_ISDIR) != 0 {
+        if event.mask & !(libc::IN_ATTRIB | libc::IN_ISDIR) != 0 {
             return Err("gate directory moved, changed, or no longer watched".into());
         }
-        // Ignore chmod of an individual child (not the watched directory).
+        if event.len == 0 {
+            let target = monitor
+                .targets
+                .get(&event.wd)
+                .ok_or("unknown gate watch descriptor")?;
+            check_dir_metadata(&target.dir, target.uid)?;
+        }
+        // Ignore chmod/attrib of an individual child (not the watched directory).
         records = rest.get(event.len as usize..).ok_or("inotify body")?;
     }
     Ok(())
@@ -200,7 +339,7 @@ pub(super) struct Stamp {
     gid: u32,
     mode: u32,
     links: u64,
-    size: u64,
+    pub size: u64,
     ctime: (i64, i64),
     mtime: (i64, i64),
 }

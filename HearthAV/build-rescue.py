@@ -11,39 +11,56 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-LIVE = ROOT/"rescue"
+LIVE = ROOT / "rescue"
 BASE = "hearthav-debian-live:local"
+CLAMAV_CERT = Path("/etc/clamav/certs/clamav.crt")
+
+
+def _staging_parent():
+    """Place build staging under XDG_CACHE_HOME/$HOME/.cache so Snap Docker can bind-mount it."""
+    cache_home = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(cache_home) if cache_home and Path(cache_home).is_absolute() else Path.home() / ".cache"
+    parent = base / "hearthav-rescue-build"
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        return parent
+    except OSError:
+        return None
 
 
 def stage(target, definitions, core=None):
-    spec = spec_from_file_location("companion", ROOT/"build-offline.py")
+    spec = spec_from_file_location("companion", ROOT / "build-offline.py")
     companion = module_from_spec(spec)
     spec.loader.exec_module(companion)
-    app = target/"app"
-    for folder in (app, target/"assets", target/"db"):
+    app = target / "app"
+    for folder in (app, target / "assets", target / "db"):
         folder.mkdir()
     for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py"):
-        shutil.copyfile(ROOT/name, app/name)
+        shutil.copyfile(ROOT / name, app / name)
     for name in ("premount.py", "reference.json"):
-        shutil.copyfile(ROOT/"offline_boot"/name, app/name)
+        shutil.copyfile(ROOT / "offline_boot" / name, app / name)
     for name in ("app.py", "controller.py", "unlock_ui.py"):
-        shutil.copyfile(LIVE/name, app/name)
-    (app/"sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
+        shutil.copyfile(LIVE / name, app / name)
+    (app / "sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):
-        shutil.copyfile(ROOT/"system"/name, target/"assets"/name)
+        shutil.copyfile(ROOT / "system" / name, target / "assets" / name)
     for name in ("build.sh", "engine.c"):
-        shutil.copyfile(ROOT/name, target/name)
+        shutil.copyfile(ROOT / name, target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
-        shutil.copyfile(LIVE/name, target/name)
-    shutil.copyfile(ROOT/"offline_boot/rescue-options", target/"cmdline")
+        shutil.copyfile(LIVE / name, target / name)
+    shutil.copyfile(ROOT / "offline_boot/rescue-options", target / "cmdline")
     for stem in ("main", "daily", "bytecode"):
-        files = [definitions/(stem+ext) for ext in (".cld", ".cvd")]
+        files = [definitions / (stem + ext) for ext in (".cld", ".cvd")]
         matches = [p for p in files if p.is_file() and not p.is_symlink() and p.stat().st_size > 0]
         if not matches:
             raise ValueError(f"Choose a trusted FreshClam directory with a {stem} database.")
         # If both .cld and .cvd exist during a FreshClam update cycle, pick the newest (ClamAV prefers .cld).
         chosen = max(matches, key=lambda p: (p.stat().st_mtime_ns, p.suffix == ".cld"))
-        shutil.copyfile(chosen, target/"db"/chosen.name)
+        shutil.copyfile(chosen, target / "db" / chosen.name)
+    if CLAMAV_CERT.is_file() and not CLAMAV_CERT.is_symlink() and CLAMAV_CERT.stat().st_size > 0:
+        certs = target / "certs"
+        certs.mkdir(exist_ok=True)
+        shutil.copyfile(CLAMAV_CERT, certs / "clamav.crt")
 
 
 def build(dest, definitions, refresh=False, core=None):
@@ -52,13 +69,18 @@ def build(dest, definitions, refresh=False, core=None):
     dest.mkdir(parents=True, exist_ok=True)
     if any(dest.iterdir()):
         raise ValueError("Choose a new output directory.")
-    with tempfile.TemporaryDirectory() as tmp:
-        distro, kit = Path(tmp)/"distro", Path(tmp)/"kit"
-        distro.mkdir()
-        kit.mkdir()
+    staging_parent = _staging_parent()
+    with tempfile.TemporaryDirectory(prefix="stage-", dir=staging_parent) as tmp:
+        tmp_path = Path(tmp)
+        os.chmod(tmp_path, 0o755)
+        distro, kit = tmp_path / "distro", tmp_path / "kit"
+        distro.mkdir(mode=0o755)
+        kit.mkdir(mode=0o755)
+        os.chmod(distro, 0o755)
+        os.chmod(kit, 0o755)
         stage(kit, definitions, core)
         for name in ("Dockerfile", "medium", "base.sh"):
-            shutil.copyfile(LIVE/name, distro/name)
+            shutil.copyfile(LIVE / name, distro / name)
         subprocess.run(["docker", "build", *(["--pull", "--no-cache"] if refresh else []),
                         "-t", BASE, str(distro)], check=True)
         subprocess.run(["docker", "run", "--rm", "--network=none",

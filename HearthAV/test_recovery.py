@@ -197,6 +197,102 @@ class OfflineVolume(unittest.TestCase):
             self.assertTrue(all("--readonly" in c.args and "global_filter" in " ".join(c.args)
                                 for c in run.call_args_list))
 
+    def test_lvm_auto_discovers_popos_ubuntu_and_debian_layouts(self):
+        # Pop!_OS: data/swap + data/root -> selects data/root
+        pop_lvs = (
+            "data|swap|linear|0.00|8192.00|8192.00|" + self.pv + "(0)\n"
+            "data|root|linear|0.00|16384.00|16384.00|" + self.pv + "(1)\n"
+        )
+        self.assertEqual(r.discover_linear_lvs(self.pv_row, pop_lvs, self.aliases),
+                         [("data/root", 2048 + 8192, 16384)])
+        # Ubuntu: ubuntu-vg/ubuntu-lv
+        ubu_pv = self.pv + "|ubuntu-vg|1|2048.00|8192.00"
+        ubu_lvs = "ubuntu-vg|ubuntu-lv|linear|0.00|32768.00|32768.00|" + self.pv + "(0)\n"
+        self.assertEqual(r.discover_linear_lvs(ubu_pv, ubu_lvs, self.aliases),
+                         [("ubuntu-vg/ubuntu-lv", 2048, 32768)])
+        # Debian: debian-vg/swap_1 + debian-vg/root + debian-vg/home -> prioritizes root before home, skips swap
+        deb_pv = self.pv + "|debian-vg|1|2048.00|8192.00"
+        deb_lvs = (
+            "debian-vg|swap_1|linear|0.00|8192.00|8192.00|" + self.pv + "(0)\n"
+            "debian-vg|home|linear|0.00|65536.00|65536.00|" + self.pv + "(1)\n"
+            "debian-vg|root|linear|0.00|16384.00|16384.00|" + self.pv + "(9)\n"
+        )
+        cands = r.discover_linear_lvs(deb_pv, deb_lvs, self.aliases)
+        self.assertEqual([name for name, _, _ in cands], ["debian-vg/root", "debian-vg/home"])
+        with patch.object(r, "run", side_effect=[ubu_pv, ubu_lvs]), \
+                patch.object(r.os.path, "realpath", return_value=self.aliases[1]), \
+                patch.object(r, "new_mapping", return_value=("/dev/mapper/x", 9)) as mapping, \
+                contextlib.ExitStack() as stack:
+            r.lvm_auto(stack, self.pv, 5)
+            mapping.assert_called_once_with(stack, 5, offset=2048, length=32768)
+
+    def test_rescue_unlock_status_file_and_xorg_failure_vt2_fallback(self):
+        from rescue import unlock_ui
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            os.chmod(work, 0o700)
+            status = work / "status"
+            unlock_ui.write_status_file(status, 2)
+            self.assertEqual(status.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(r._read_unlock_status(status), 2)
+            # Symlink status file is refused
+            link = work / "link"
+            link.symlink_to(status)
+            with self.assertRaises(OSError):
+                unlock_ui.write_status_file(link, 0)
+            self.assertIsNone(r._read_unlock_status(link))
+            # Parse CLI args with --status-file
+            parsed = unlock_ui._parse_args(["--status-file", str(status), "/usr/sbin/cryptsetup",
+                                            self.pv, "hearthav-" + "b" * 24, "/dev/nvme0n1p3"])
+            self.assertEqual(parsed, ("/usr/sbin/cryptsetup", self.pv, "hearthav-" + "b" * 24,
+                                      "/dev/nvme0n1p3", status))
+
+        # Rescue interactive run: 0 succeeds, 1 reports cancelled, 2 reports wrong passphrase, None falls back to VT2!
+        rescue_dir = Path("/usr/lib/hearthav-rescue")
+        with patch.object(r, "HERE", rescue_dir), \
+                patch.object(r, "tool", side_effect=lambda name: "/usr/bin/" + name):
+            with patch.object(r, "_rescue_unlock_graphical", return_value=0) as gfx, \
+                    patch.object(subprocess, "run", return_value=Obj(returncode=0)) as sub:
+                r.run("cryptsetup", "open", self.pv, "hearthav-" + "b" * 24,
+                      interactive=True, display_name="/dev/nvme0n1p3")
+                gfx.assert_called_once_with("/usr/bin/cryptsetup", ("open", self.pv, "hearthav-" + "b" * 24),
+                                            display_name="/dev/nvme0n1p3")
+                sub.assert_called_once_with(["/usr/bin/chvt", "1"], env=r.ENV, check=True, timeout=10)
+            with patch.object(r, "_rescue_unlock_graphical", return_value=1), \
+                    patch.object(subprocess, "run", return_value=Obj(returncode=0)):
+                with self.assertRaisesRegex(ValueError, "cancelled"):
+                    r.run("cryptsetup", "open", self.pv, "hearthav-" + "b" * 24, interactive=True)
+            with patch.object(r, "_rescue_unlock_graphical", return_value=2), \
+                    patch.object(subprocess, "run", return_value=Obj(returncode=0)):
+                with self.assertRaisesRegex(ValueError, "3 attempts"):
+                    r.run("cryptsetup", "open", self.pv, "hearthav-" + "b" * 24, interactive=True)
+            with patch.object(r, "_rescue_unlock_graphical", return_value=None), \
+                    patch("builtins.open", side_effect=OSError("no tty2")), \
+                    patch.object(subprocess, "run", return_value=Obj(returncode=0)) as sub:
+                r.run("cryptsetup", "open", self.pv, "hearthav-" + "b" * 24, interactive=True)
+                self.assertEqual(sub.call_args_list[0].args[0][:5],
+                                 ["/usr/bin/openvt", "-c", "2", "-s", "-w"])
+                self.assertEqual(sub.call_args_list[1].args[0], ["/usr/bin/chvt", "1"])
+
+        # _rescue_unlock_graphical returns None when xinit returns 0 WITHOUT writing the status file (Xorg failed!).
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_dir = Path(tmp)
+            (fake_dir / "unlock_ui.py").write_text("# stub\n")
+            with patch.object(r, "HERE", fake_dir), \
+                    patch.object(r.tempfile, "TemporaryDirectory", return_value=tempfile.TemporaryDirectory(dir=tmp)), \
+                    patch.object(Path, "is_file", return_value=True), \
+                    patch.object(r, "tool", return_value="/usr/bin/chvt"), \
+                    patch.object(subprocess, "run", return_value=Obj(returncode=0)) as sub:
+                rc = r._rescue_unlock_graphical("/usr/sbin/cryptsetup",
+                                                ("open", self.pv, "hearthav-" + "b" * 24),
+                                                display_name="/dev/nvme0n1p3")
+                self.assertIsNone(rc)
+                xinit_call = sub.call_args_list[-1].args[0]
+                self.assertIn("--status-file", xinit_call)
+                self.assertIn("/dev/nvme0n1p3", xinit_call)
+                chvt_call = sub.call_args_list[-2].args[0]
+                self.assertEqual(chvt_call, ["/usr/bin/chvt", "2"])
+
     def test_pinned_regular_files_only_and_metadata(self):
         def fake(fd, name):
             self.assertEqual(os.pread(fd, 20, 0), b"fixture")

@@ -2200,6 +2200,18 @@ def _recover_xor_rodata(
 # ---------------------------------------------------------------------------
 # ELF & eBPF Structural Analyzer
 # ---------------------------------------------------------------------------
+_BENIGN_RPATH_DOT_SEGS: frozenset[str] = frozenset({
+    ".local",
+    ".venv",
+    ".pyenv",
+    ".conda",
+    ".cargo",
+    ".rustup",
+    ".steam",
+    ".nix-profile",
+})
+
+
 def _is_suspicious_rpath_entry(entry: str) -> bool:
     p = entry.strip()
     if not p:
@@ -2210,9 +2222,17 @@ def _is_suspicious_rpath_entry(entry: str) -> bool:
     if low.startswith(("/tmp", "/var/tmp", "/dev/shm", "/run/shm", "./", "../")):
         return True
     # Check for hidden dot-directories (e.g. "/.hidden_lib"), without false-positiving
-    # on standard parent-directory traversals like "$ORIGIN/../lib/x86_64-linux-gnu/..."
+    # on standard parent-directory traversals or standard user-env dot-dirs.
     segs = [s for s in low.split("/") if s]
-    has_hidden_dir = any(s.startswith(".") and s not in (".", "..") for s in segs)
+    has_hidden_dir = False
+    for idx, seg in enumerate(segs):
+        if seg.startswith(".") and seg not in (".", ".."):
+            if seg in _BENIGN_RPATH_DOT_SEGS:
+                continue
+            if seg == ".var" and idx + 1 < len(segs) and segs[idx + 1] == "app":
+                continue
+            has_hidden_dir = True
+            break
     if has_hidden_dir and not low.startswith(("/usr/", "/lib/", "/lib64/")):
         return True
     return False
@@ -3801,6 +3821,23 @@ def _is_pyc(path: Path, data: bytes) -> bool:
     return path.suffix.lower() == ".pyc"
 
 
+_PYC_EXEC_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
+    ("subprocess", re.compile(rb"(?<![a-z0-9_])subprocess(?![a-z0-9_])")),
+    ("os.system", re.compile(rb"(?<![a-z0-9_])os\.system(?![a-z0-9_])")),
+    ("execve", re.compile(rb"(?<![a-z0-9_])execve(?:at)?(?![a-z0-9_])")),
+    ("eval", re.compile(rb"(?<![a-z0-9_])eval(?![a-z0-9_])")),
+    ("exec", re.compile(rb"(?<![a-z0-9_])exec(?![a-z0-9_])")),
+    ("ctypes", re.compile(rb"(?<![a-z0-9_])ctypes(?![a-z0-9_])")),
+)
+_PYC_DECODE_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
+    ("b64decode", re.compile(rb"(?<![a-z0-9_])b64decode(?![a-z0-9_])")),
+    ("b85decode", re.compile(rb"(?<![a-z0-9_])b85decode(?![a-z0-9_])")),
+    ("b32decode", re.compile(rb"(?<![a-z0-9_])b32decode(?![a-z0-9_])")),
+    ("zlib", re.compile(rb"(?<![a-z0-9_])zlib(?![a-z0-9_])")),
+    ("fromhex", re.compile(rb"(?<![a-z0-9_])fromhex(?![a-z0-9_])")),
+)
+
+
 def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
@@ -3843,16 +3880,8 @@ def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
         )
         if m in low
     ]
-    exec_hits = [
-        m.decode()
-        for m in (b"subprocess", b"os.system", b"execve", b"eval", b"exec", b"ctypes")
-        if m in low
-    ]
-    decode_hits = [
-        m.decode()
-        for m in (b"b64decode", b"b85decode", b"b32decode", b"zlib", b"fromhex")
-        if m in low
-    ]
+    exec_hits = [name for name, rx in _PYC_EXEC_PATTERNS if rx.search(low)]
+    decode_hits = [name for name, rx in _PYC_DECODE_PATTERNS if rx.search(low)]
 
     if cred_hits and egress_hits:
         signals.append(

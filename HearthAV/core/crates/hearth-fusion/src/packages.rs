@@ -37,24 +37,108 @@ fn identity(m: &Metadata) -> Option<Image> {
     })
 }
 
-fn executable(path: &str) -> Option<Image> {
-    let leaf = path
-        .strip_prefix("/usr/bin/")
-        .or_else(|| path.strip_prefix("/usr/sbin/"))?;
-    if leaf.len() > 255
-        || leaf.is_empty()
-        || leaf.starts_with('.')
-        || !leaf
+fn valid_segment(seg: &str) -> bool {
+    !seg.is_empty()
+        && !seg.starts_with('.')
+        && seg.len() <= 255
+        && seg
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"+._-".contains(&b))
-    {
+}
+
+fn is_shared_library(leaf: &str) -> bool {
+    leaf.ends_with(".so") || leaf.contains(".so.")
+}
+
+fn check_dir_chain(prefix: &str, rel: &str) -> Option<()> {
+    let mut cur = PathBuf::from(prefix);
+    let root_meta = fs::symlink_metadata(&cur).ok()?;
+    if !root_meta.is_dir() || !trusted(&root_meta) {
         return None;
     }
+    let mut parts = rel.split('/').peekable();
+    while let Some(seg) = parts.next() {
+        if parts.peek().is_none() {
+            break;
+        }
+        cur.push(seg);
+        let dir_meta = fs::symlink_metadata(&cur).ok()?;
+        if !dir_meta.is_dir() || !trusted(&dir_meta) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+fn is_elf_file(path: &str, expected: Image) -> bool {
+    let Ok(mut file) = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    else {
+        return false;
+    };
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    if !trusted(&meta)
+        || !meta.is_file()
+        || meta.mode() & 0o111 == 0
+        || identity(&meta) != Some(expected)
+    {
+        return false;
+    }
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).is_ok() && magic == *b"\x7fELF"
+}
+
+fn executable(path: &str) -> Option<Image> {
+    if path.len() > 300 {
+        return None;
+    }
+    if let Some(leaf) = path
+        .strip_prefix("/usr/bin/")
+        .or_else(|| path.strip_prefix("/usr/sbin/"))
+    {
+        if !valid_segment(leaf) {
+            return None;
+        }
+        let m = fs::symlink_metadata(path).ok()?;
+        if !trusted(&m) || !m.is_file() || m.mode() & 0o111 == 0 {
+            return None;
+        }
+        return identity(&m);
+    }
+    let (prefix, rel) = [
+        ("/usr/lib/", "/usr/lib"),
+        ("/usr/libexec/", "/usr/libexec"),
+        ("/usr/share/", "/usr/share"),
+        ("/opt/", "/opt"),
+    ]
+    .into_iter()
+    .find_map(|(p, dir)| path.strip_prefix(p).map(|rel| (dir, rel)))?;
+    let mut leaf = None;
+    let mut depth = 0usize;
+    for seg in rel.split('/') {
+        depth += 1;
+        if depth > 8 || !valid_segment(seg) {
+            return None;
+        }
+        leaf = Some(seg);
+    }
+    if is_shared_library(leaf?) {
+        return None;
+    }
+    check_dir_chain(prefix, rel)?;
     let m = fs::symlink_metadata(path).ok()?;
     if !trusted(&m) || !m.is_file() || m.mode() & 0o111 == 0 {
         return None;
     }
-    identity(&m)
+    let img = identity(&m)?;
+    if !is_elf_file(path, img) {
+        return None;
+    }
+    Some(img)
 }
 
 fn row(image: Image, path: &str) -> String {
@@ -82,8 +166,8 @@ pub(crate) struct PackageIndex {
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid package index")
 }
-pub const MAX_INDEX_BYTES: u64 = 4 * 1024 * 1024;
-pub const MAX_ENTRIES: usize = 16384;
+pub const MAX_INDEX_BYTES: u64 = 8 * 1024 * 1024;
+pub const MAX_ENTRIES: usize = 32768;
 fn stamp(path: &Path) -> io::Result<Image> {
     let parent = fs::symlink_metadata(path.parent().ok_or_else(invalid)?)?;
     let m = fs::symlink_metadata(path)?;
@@ -137,7 +221,7 @@ impl PackageIndex {
             return Err(invalid());
         }
         for (n, line) in lines.enumerate() {
-            if n >= MAX_ENTRIES || line.len() > 384 {
+            if n >= MAX_ENTRIES || line.len() > 512 {
                 return Err(invalid());
             }
             let name = line.rsplit_once(' ').ok_or_else(invalid)?.1;
@@ -249,6 +333,11 @@ mod tests {
             "/tmp/app",
             "/usr/bin/.hidden",
             "/usr/bin/a/b",
+            "/usr/lib/../etc/shadow",
+            "/opt/.hidden/browser",
+            "/usr/lib/foo/libbar.so",
+            "/usr/lib/foo/libbar.so.1",
+            "/usr/share/app/",
         ] {
             assert!(inventory_row(name).is_none())
         }

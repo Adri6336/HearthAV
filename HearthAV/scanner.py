@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import self_identity
 import socket
 import stat
 import subprocess
@@ -164,13 +165,15 @@ def pinned(path):
 def regular(path):
     node = pinned(path)
     try:
-        if not stat.S_ISREG(os.fstat(node).st_mode):
+        st = os.fstat(node)
+        if not stat.S_ISREG(st.st_mode):
             raise ValueError("symbolic link or non-regular file")
-        fd = os.open(f"/proc/self/fd/{node}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-        try:
-            yield fd
-        finally:
-            os.close(fd)
+        with self_identity.suppress_self_read(st):
+            fd = os.open(f"/proc/self/fd/{node}", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+            try:
+                yield fd
+            finally:
+                os.close(fd)
     finally:
         os.close(node)
 
@@ -179,6 +182,46 @@ TIMESHIFT_SNAPSHOT_NAMES = frozenset({
     "snapshots", "snapshots-boot", "snapshots-daily", "snapshots-hourly",
     "snapshots-monthly", "snapshots-ondemand", "snapshots-weekly",
 })
+
+VIRTUAL_FS_TYPES = frozenset({
+    "proc", "sysfs", "devtmpfs", "devpts", "cgroup", "cgroup2",
+    "tracefs", "debugfs", "securityfs", "pstore", "bpf", "efivarfs",
+    "autofs", "fuse.gvfsd-fuse", "fuse.portal", "fusectl",
+    "configfs", "mqueue", "hugetlbfs", "binfmt_misc", "nsfs",
+})
+_MOUNT_OCTAL_RE = re.compile(r"\\([0-7]{3})")
+
+
+def _unescape_mount_path(raw: str) -> str:
+    return _MOUNT_OCTAL_RE.sub(lambda m: chr(int(m.group(1), 8)), raw)
+
+
+def _virtual_fs_mountpoints() -> frozenset[Path]:
+    """Read /proc/self/mountinfo and return mountpoints of virtual/pseudo/snap filesystems."""
+    mounts: set[Path] = set()
+    snap_root = Path("/snap")
+    try:
+        raw = Path("/proc/self/mountinfo").read_text("utf-8", "surrogateescape")
+    except OSError:
+        return frozenset()
+    for line in raw.splitlines():
+        left, sep, right = line.partition(" - ")
+        if not sep:
+            continue
+        lfields = left.split(" ")
+        rfields = right.split(" ")
+        if len(lfields) < 5 or not rfields:
+            continue
+        fstype = rfields[0]
+        mp_str = _unescape_mount_path(lfields[4])
+        if not mp_str.startswith("/"):
+            continue
+        mp = Path(mp_str)
+        if fstype in VIRTUAL_FS_TYPES:
+            mounts.add(mp)
+        elif fstype == "squashfs" and (mp == snap_root or mp.is_relative_to(snap_root)):
+            mounts.add(mp)
+    return frozenset(mounts)
 
 
 def is_timeshift_snapshot_dir(path, st):
@@ -201,10 +244,22 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
     """Yield (path, lstat). Walk iteratively, never follow symlinks, skip special files."""
     root = Path(os.path.abspath(root))
     external_vault = mountpolicy.quarantine()
+    decoy_records = self_identity.managed_decoy_records()
+    active_skip_roots = frozenset(
+        sr for sr in self_identity.hearthav_skip_roots()
+        if root != sr and not root.is_relative_to(sr)
+    )
+    active_virtual_mounts = frozenset(
+        mp for mp in _virtual_fs_mountpoints()
+        if root != mp and not root.is_relative_to(mp)
+    )
+    skip_dirs = active_skip_roots | active_virtual_mounts
     pending = [root]
     while pending:
         path = pending.pop()
         if path.is_relative_to(STATE) or path.is_relative_to(external_vault):
+            continue
+        if path != root and path in skip_dirs:
             continue
         try:
             node = pinned(path)
@@ -212,7 +267,11 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                 st = os.fstat(node)
                 if path != root and is_timeshift_snapshot_dir(path, st):
                     continue
-                if stat.S_ISREG(st.st_mode) or (links and stat.S_ISLNK(st.st_mode)):
+                if stat.S_ISREG(st.st_mode):
+                    if self_identity.is_managed_decoy_stat(st, decoy_records):
+                        continue
+                    yield path, st
+                elif links and stat.S_ISLNK(st.st_mode):
                     yield path, st
                 elif stat.S_ISDIR(st.st_mode):
                     ref = f"/proc/self/fd/{node}"
@@ -223,6 +282,8 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                     with os.scandir(ref) as it:
                         for item in it:
                             child = path / item.name
+                            if child != root and child in skip_dirs:
+                                continue
                             try:
                                 if dirs_only and not item.is_dir(follow_symlinks=False):
                                     continue
@@ -231,7 +292,11 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                                     if child != root and is_timeshift_snapshot_dir(child, info):
                                         continue
                                     pending.append(child)
-                                elif stat.S_ISREG(info.st_mode) or (links and stat.S_ISLNK(info.st_mode)):
+                                elif stat.S_ISREG(info.st_mode):
+                                    if self_identity.is_managed_decoy_stat(info, decoy_records):
+                                        continue
+                                    yield child, info
+                                elif links and stat.S_ISLNK(info.st_mode):
                                     yield child, info
                             except FileNotFoundError:
                                 continue
@@ -394,9 +459,11 @@ class Engine(_ScanChannel):
                     command, stdin=child, stderr=subprocess.DEVNULL if self._daily else None,
                     stdout=subprocess.DEVNULL, cwd=self.tmp.name, pass_fds=shared,
                     env={"PATH": "/usr/bin:/bin", "LANG": "C", "TMPDIR": self.tmp.name})
+                if isinstance(getattr(self.proc, "pid", None), int):
+                    self_identity.register_child(self.proc.pid)
             # The native child can load signatures while we initialize the
             # Python parsers. Require both within the original startup budget.
-            budget = 3 if self._daily else startup_timeout
+            budget = 15 if self._daily else startup_timeout
             deadline = time.monotonic() + budget
             expired = f"ClamAV startup timed out after {budget:g} s. Check system load and available memory."
             try:
@@ -440,7 +507,7 @@ class Engine(_ScanChannel):
                              db_time=int(reply[4]), landlock=int(reply[5]))
             if live:
                 self.info["live_channel"] = self.priority is not None
-            self.sock.settimeout(3 if self._daily else 80)
+            self.sock.settimeout(15 if self._daily else 80)
         except BaseException:
             # A child loading definitions cannot yet observe a closed socket.
             # Cancel only our unready child, then use the usual bounded reap.
@@ -463,11 +530,16 @@ class Engine(_ScanChannel):
         if self.sock:
             self.sock.close()
         if self.proc:
+            pid = getattr(self.proc, "pid", None)
             try:
-                self.proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
+                try:
+                    self.proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait()
+            finally:
+                if isinstance(pid, int):
+                    self_identity.unregister_child(pid)
         if self.tmp:
             self.tmp.cleanup()
 
@@ -1001,35 +1073,54 @@ def _static(path, fd, st, *, offline=False):
     seen = {reason for _, reason in findings}
     archive_incomplete = False
     wider_inventory = False
-    if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() == ".zip"):
-        try:
-            directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline, with_span=True)
-            if directory is None:
-                raise OSError(inspection.ARCHIVE_PARTIAL)
-            stores, locked, wider_inventory = directory
-            if locked:
-                findings.append(("limit", inspection.ARCHIVE_LOCKED))
-            if stores:
-                if inspection.ARCHIVE_STORES not in seen:
-                    findings.append(("review", inspection.ARCHIVE_STORES))
-                    seen.add(inspection.ARCHIVE_STORES)
-        except Exception as exc:
-            # A short read or an unsupported layout is a known coverage limit.
-            # An unexpected parser failure must not be cached as an ordinary limit.
-            archive_incomplete = True
-            level = "limit" if isinstance(exc, OSError) else "error"
-            findings.append((level, inspection.ARCHIVE_PARTIAL))
+    if st.st_size <= LIMIT and (head.startswith(b"PK\x03\x04") or path.suffix.lower() in (".zip", ".pyz")):
+        is_zip_candidate = (
+            head.startswith(b"PK\x03\x04")
+            or path.suffix.lower() == ".zip"
+            or (path.suffix.lower() == ".pyz" and head.startswith(b"#!") and b"PK\x03\x04" in head[:512])
+        )
+        if is_zip_candidate:
+            try:
+                directory = inspection.archive_inventory(fd, st.st_size, head, extended=offline, with_span=True)
+                if directory is None:
+                    raise OSError(inspection.ARCHIVE_PARTIAL)
+                stores, locked, wider_inventory = directory
+                if locked:
+                    findings.append(("limit", inspection.ARCHIVE_LOCKED))
+                if stores:
+                    if inspection.ARCHIVE_STORES not in seen:
+                        findings.append(("review", inspection.ARCHIVE_STORES))
+                        seen.add(inspection.ARCHIVE_STORES)
+            except Exception as exc:
+                # A short read or an unsupported layout is a known coverage limit.
+                # An unexpected parser failure must not be cached as an ordinary limit.
+                archive_incomplete = True
+                level = "limit" if isinstance(exc, OSError) else "error"
+                findings.append((level, inspection.ARCHIVE_PARTIAL))
     probe_hits = []
     # The ZIP inventory deliberately recognizes fewer layouts than the
     # container reader. Retain its gap when a separate parser can still
     # examine the complete buffer.
     complete_buffer = not gap and st.st_size == len(content)
+    # For sampled ELFs (> 8 MiB), pass a clean contiguous head slice (up to 2 MiB)
+    # to HearthProbe rather than newline-stitched discontinuous windows that corrupt
+    # ELF program/section header offsets.
+    probe_content = content
+    if gap and head.startswith(b"\x7fELF"):
+        target_len = min(st.st_size, 2 * 1024 * 1024)
+        if fd >= 0 and target_len > len(head):
+            try:
+                probe_content = head + _read_at(fd, target_len - len(head), len(head))
+            except (OSError, MemoryError):
+                probe_content = content[:BINARY_BUDGET // 8]
+        else:
+            probe_content = content[:BINARY_BUDGET // 8]
     # A wider in-memory inventory can add a corroborated name review.
     # Keep independent content observations for these complete buffers.
     reviewed = any(level == "review" for level, _ in findings)
     if ((wider_inventory and complete_buffer)
             or (not reviewed and (not archive_incomplete or complete_buffer))):
-        probe_hits = _probe(path, fd, st, head, content, gap)
+        probe_hits = _probe(path, fd, st, head, probe_content, gap)
     elif not gap and not incomplete(findings):
         # A metadata review cannot establish coverage. Check the bounded
         # container parser without rerunning deeper heuristics on every view.
@@ -1113,9 +1204,50 @@ def _extra_sample(path, fd, initial, head):
     return _read_at(fd, SAMPLE, offset)
 
 
+_SAMPLING_LIMITS = frozenset({
+    inspection.OVERSIZE,
+    inspection.SCRIPT_GAP,
+    inspection.BINARY_GAP,
+    inspection.PROBE_PARTIAL,
+    inspection.LAYER_PARTIAL,
+    "Over 256 MiB. Only the initial heuristic sample was read.",
+})
+
+
+def _is_sampling_limit(reason: str) -> bool:
+    return (reason in _SAMPLING_LIMITS
+            or "Heuristics.Limits" in reason
+            or "Heuristics.Max" in reason)
+
+
 def incomplete(findings):
     """An unknown verdict can coexist with evidence worth showing."""
     return any(level in ("error", "limit") or " / incomplete: " in reason for level, reason in findings)
+
+
+def has_hard_error(findings) -> bool:
+    """Return True if findings include any hard scan, parser, or read error."""
+    return any(level == "error" or " / incomplete: " in reason for level, reason in findings)
+
+
+def has_locked_archive(findings) -> bool:
+    """Return True if findings include an encrypted/password-protected archive limit."""
+    return any(
+        level == "limit" and (
+            reason == inspection.ARCHIVE_LOCKED
+            or "Heuristics.Encrypted" in reason
+            or "encrypted" in reason.lower()
+        )
+        for level, reason in findings
+    )
+
+
+def is_sampling_only(findings) -> bool:
+    """Return True when findings are incomplete solely due to bounded-budget sampling."""
+    if has_hard_error(findings) or has_locked_archive(findings):
+        return False
+    limits = [reason for level, reason in findings if level == "limit"]
+    return bool(limits) and all(_is_sampling_limit(reason) for reason in limits)
 
 
 class ScanInterrupted(RuntimeError):
@@ -1211,21 +1343,26 @@ def check_manual_memory():
             raise RuntimeError(LOW_SCAN_MEMORY)
 
 
-def test_engine(*, require_current=False):
+def test_engine(*, require_current=False, progress=None):
     """Use the industry-standard, non-executable EICAR test string, built in memory."""
     import io
     import zipfile
     check_manual_memory()
+    emit = progress if callable(progress) else (
+        (lambda msg: print(msg, flush=True)) if progress is None else (lambda _msg: None)
+    )
     data = (b"X5O!P%@AP[4" + bytes([92]) + b"PZX54(P^)7CC)7}$" +
             b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("test.txt", data)
+    emit("Progress: 15% · Loading ClamAV threat definitions…")
     with Engine() as engine:
         if require_current and not current_definitions(engine.info["db_time"]):
             raise RuntimeError("The loaded threat list is out of date. Check FreshClam and your clock.")
         print(f"ClamAV {engine.info['engine']} · {engine.info['signatures']:,} signatures · "
               f"daily {engine.info['database']} · Landlock ABI {engine.info['landlock']}", flush=True)
+        emit("Progress: 60% · Running signature test…")
         for name, content, hit in (("clean text", b"ordinary text\n", False),
                                    ("EICAR", data, True), ("ZIP with EICAR", archive.getvalue(), True)):
             with tempfile.TemporaryDirectory() as td:
@@ -1236,6 +1373,7 @@ def test_engine(*, require_current=False):
                         k == "match" and "eicar" in m.lower() for k, m in results)):
                     raise RuntimeError(f"{name} check failed {results}")
                 print("PASS", name)
+        emit("Progress: 85% · Verifying nested archive rules…")
         if tuple(map(int, engine.info["engine"].split(".")[:2])) >= (1, 5):
             # Inert text fragments only. No valid program or real account data.
             for members, expected in (
@@ -1244,8 +1382,8 @@ def test_engine(*, require_current=False):
                 ([b"os.walk( .encrypt( .unlink("], ("review", inspection.LAYER_CHANGES)),
                 ([b"key4.db\0requests.post("], ("review", inspection.LAYER_STORES)),
                 ([b"key4.db requests.post(", data], "signature"),
-                ([b"fixture text"] * 65, ("limit", inspection.LAYER_PARTIAL)),
-                ([b"fixture text" * 5000] * 18, ("limit", inspection.LAYER_PARTIAL)),
+                ([b"fixture text"] * 257, ("limit", inspection.LAYER_PARTIAL)),
+                ([b"fixture text" * 5000] * 72, ("limit", inspection.LAYER_PARTIAL)),
             ):
                 with tempfile.TemporaryDirectory() as td:
                     path = Path(td) / "test.zip"
@@ -1264,3 +1402,4 @@ def test_engine(*, require_current=False):
             print("PASS embedded reviews, limits and signature precedence")
         if not current_definitions(engine.info["db_time"]):
             raise RuntimeError(inspection.DEFINITIONS_INVALID)
+        emit("Progress: 100% · Self-test complete")

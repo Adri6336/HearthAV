@@ -46,8 +46,11 @@ _HIGH_RISK_SYSCALLS: dict[int, str] = {
     358: "execveat_ia32",
 }
 
-# Zero-width & BiDi control codepoints used in identifier/prompt smuggling
-_ZW_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+# Zero-width stego & BiDi override codepoints used in identifier/prompt smuggling.
+# Excludes U+200D (ZWJ emoji joiner) and standalone U+200E/U+200F directional marks.
+_BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
+_STEGO_ZW_RE = re.compile(r"[\u200b\u200c\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
+_ZW_CHARS_RE = re.compile(r"[\u200b\u200c\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
 
 # Simple bounded quote-concatenation folders (strictly O(n), zero nested quantifiers)
 _FOLD_SQ_PLUS_RE = re.compile(r"'\s{0,8}\+\s{0,8}'")
@@ -481,6 +484,21 @@ _PROMPT_INJECTION_RE = re.compile(
     re.IGNORECASE,
 )
 _HTML_COMMENT_RE = re.compile(r"<!--([^>]{1,1024})-->")
+_HTML_COMMENT_SMUGGLE_RE = re.compile(
+    r"(?:"
+    r"\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)"
+    r"|\|\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:ba|da|z|k)?sh\s+-[a-zA-Z]*c\b"
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b"
+    r"|\b(?:pwsh|powershell)(?:\.exe)?\s+-(?:enc|encodedcommand|c|command)\b"
+    r"|\b(?:base64\s+(?:-d|--decode)|b64decode\s*\(|b85decode\s*\(|eval\s*\(|exec\s*\(|os\.system\s*\(|subprocess\.)"
+    r"|\bprintenv\s*\|"
+    r"|/dev/(?:tcp|udp)/"
+    r"|\.(?:ssh/id_|aws/credentials|kube/config|git-credentials|gnupg/private-keys)"
+    r"|(?<![A-Za-z0-9_])(?:key4\.db|logins\.json|cookies\.sqlite|/etc/shadow)(?![A-Za-z0-9_])"
+    r")",
+    re.IGNORECASE,
+)
 _AGENT_PAYLOAD_CMD_RE = re.compile(
     r"(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|"
     r"\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/|https?://)",
@@ -957,7 +975,7 @@ def _is_derived_view(view_name: str) -> bool:
     low = view_name.lower()
     if low in ("raw", "text", "utf8", "head", "tail", "window", "sampled"):
         return False
-    if low.startswith(("raw_", "window_", "slice_")):
+    if low.startswith(("raw_", "window_", "slice_", "gapless_anchors")):
         return False
     return True
 
@@ -1050,15 +1068,19 @@ def _extract_view_capabilities(
         if is_derived:
             derived_caps.add(cap_class)
 
-    # Fast ASCII-only check before scanning for Unicode zero-width/BiDi characters
+    # Fast ASCII-only check before scanning for Unicode BiDi override / stego zero-width chars.
+    # Excludes U+200D (emoji ZWJ) and standalone U+200E/U+200F directional marks.
     has_zw = False
+    clean_zw = raw_text
     if not raw_text.isascii():
         zw_slice = raw_text[1:] if raw_text.startswith("\ufeff") else raw_text
-        has_zw = bool(_ZW_CHARS_RE.search(zw_slice))
+        has_bidi = bool(_BIDI_OVERRIDE_RE.search(zw_slice))
+        stego_hits = _STEGO_ZW_RE.findall(zw_slice)
+        has_zw = has_bidi or len(stego_hits) >= 3
         if has_zw:
             meta["has_zw"] = True
-
-    clean_zw = _ZW_CHARS_RE.sub("", raw_text) if has_zw else raw_text
+        if has_bidi or stego_hits:
+            clean_zw = _ZW_CHARS_RE.sub("", raw_text)
 
     # Comment-stripped code text for code-semantic matchers (avoids ftplib.py comment FP)
     code_text = _strip_hash_comment_lines(clean_zw, lang)
@@ -1091,12 +1113,11 @@ def _extract_view_capabilities(
             scan_texts.append((oct_decoded, True))
 
     # Record Stage 1 decoded-layer provenance if view came from a codec/XOR decoder
-    # (gapless_anchors is a large-file sampling window, NOT a deobfuscation transform!)
+    # (gapless_anchors* are large-file sampling windows, NOT deobfuscation transforms!)
     if (
         is_derived
         and not is_bytecode
-        and not view_name.lower().startswith(("norm", "fold"))
-        and view_name.lower() != "gapless_anchors"
+        and not view_name.lower().startswith(("norm", "fold", "gapless_anchors"))
     ):
         record("DECODE_TRANSFORM", f"stage1_layer:{view_name}")
         meta["has_decoded_stage1_layer"] = True
@@ -1598,7 +1619,8 @@ def _extract_supply_chain_and_agent(
         html_smuggle = False
         if "<!--" in clean_zw:
             for hm in _HTML_COMMENT_RE.finditer(clean_zw):
-                if _AGENT_PAYLOAD_CMD_RE.search(hm.group(1)) or _PROMPT_INJECTION_RE.search(hm.group(1)):
+                body = hm.group(1)
+                if _PROMPT_INJECTION_RE.search(body) or _HTML_COMMENT_SMUGGLE_RE.search(body):
                     html_smuggle = True
                     break
 

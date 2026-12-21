@@ -236,13 +236,22 @@ impl Identity {
                     Class::Interpreter => INTERPRETER,
                     _ => e.taint_flags & INTERPRETER,
                 };
+                if class == Class::MemfdExec {
+                    p.injection = e.ts;
+                }
             }
             (Kind::Open, Class::Credential) => p.credential = e.ts,
             (
                 Kind::Write | Kind::Rename | Kind::Truncate,
                 Class::Persistence | Class::SensitivePersistence,
             ) => p.persisted = e.ts,
-            (Kind::Ptrace | Kind::VmWritev | Kind::Rwx | Kind::AnonExec, _) => p.injection = e.ts,
+            // JIT runtimes (browsers, Electron/VS Code, Node, JVM, Mesa, Python ctypes)
+            // invoke mmap(ANON|EXEC) and mprotect(RWX) continuously; do not strip their
+            // verified Role on ordinary JIT activity. Reserve `injection` for genuine
+            // cross-process tampering or memory-backed execution.
+            (Kind::Ptrace | Kind::VmWritev, _) | (Kind::Execveat, Class::MemfdExec) => {
+                p.injection = e.ts;
+            }
             (Kind::Connect | Kind::Sendmsg, _) => {
                 return Some(p.actor(task, e.cgroup, e.zone_id, e.taint_flags, e.ts))
             }

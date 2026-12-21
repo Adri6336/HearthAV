@@ -470,6 +470,8 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
         setup_src = (ROOT / "setup_desktop.py").read_text(encoding="utf-8")
         for text in (desktop_src, setup_ui_src, setup_src):
             self.assertIn("hearthav immune", text)
+        self.assertIn("graduated containment", desktop_src)
+        for text in (setup_ui_src, setup_src):
             self.assertIn("not active in the", text)
 
 

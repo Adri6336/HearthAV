@@ -750,18 +750,26 @@ fn strip_zw_fast(text: &str) -> (String, bool) {
         return (text.to_string(), false);
     }
     let mut out = String::with_capacity(text.len());
-    let mut has_zw = false;
+    let mut has_bidi_override = false;
+    let mut zw_stego_count = 0usize;
     for (idx, ch) in text.chars().enumerate() {
         let cp = ch as u32;
-        if matches!(cp, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFEFF) {
+        if matches!(cp, 0x202A..=0x202E | 0x2066..=0x2069) {
+            has_bidi_override = true;
+        } else if matches!(
+            cp,
+            0x200B | 0x200C | 0x2060..=0x2064 | 0xFEFF | 0xE0000..=0xE007F
+        ) {
             if !(idx == 0 && cp == 0xFEFF) {
-                has_zw = true;
+                zw_stego_count += 1;
             }
         } else {
+            // Preserve U+200D (ZWJ emoji joiner) and standalone U+200E/U+200F
+            // directional marks without flagging steganographic zero-width smuggling.
             out.push(ch);
         }
     }
-    (out, has_zw)
+    (out, has_bidi_override || zw_stego_count >= 3)
 }
 
 fn eval_int_atom(tok: &str) -> Option<i64> {
@@ -1809,8 +1817,21 @@ fn is_bare_preload_so_path(tok: &str) -> bool {
     false
 }
 
+fn is_suspicious_preload_path(tok: &str) -> bool {
+    let low = tok.to_ascii_lowercase();
+    low.starts_with("/tmp/")
+        || low.starts_with("/var/tmp/")
+        || low.starts_with("/dev/shm/")
+        || low.starts_with("/run/")
+        || low.starts_with("/home/")
+        || low.starts_with("/root/")
+        || low.starts_with("$origin/")
+        || low.starts_with("${origin}/")
+        || low.contains("/.")
+}
+
 /// Detect `/etc/ld.so.preload` persistence entries in both path-hinted and content-only modes
-/// (closes D5-10a with 0% FPR on normal OS config/linker/text files).
+/// (closes D5-10a with 0% FPR on normal OS config/linker/text files and `.so` path lists).
 fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option<Vec<String>> {
     if text.is_empty() || text.len() > 2048 || text.starts_with("#!") {
         return None;
@@ -1825,6 +1846,7 @@ fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option<Vec<String
         return None;
     }
     let is_hinted = name_low == "ld.so.preload";
+    let max_entries = if is_hinted { 8 } else { 2 };
     let mut entries = Vec::new();
     let mut non_comment_lines = 0usize;
 
@@ -1834,13 +1856,13 @@ fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option<Vec<String
             continue;
         }
         non_comment_lines += 1;
-        if non_comment_lines > 8 {
+        if non_comment_lines > max_entries {
             return None;
         }
         for tok in line.split_whitespace() {
             if is_bare_preload_so_path(tok) {
                 entries.push(tok.to_string());
-                if entries.len() > 8 {
+                if entries.len() > max_entries {
                     return None;
                 }
             } else if !is_hinted {
@@ -1850,10 +1872,12 @@ fn detect_ld_so_preload_entries(name_low: &str, text: &str) -> Option<Vec<String
     }
 
     if entries.is_empty() {
-        None
-    } else {
-        Some(entries)
+        return None;
     }
+    if !is_hinted && !entries.iter().any(|p| is_suspicious_preload_path(p)) {
+        return None;
+    }
+    Some(entries)
 }
 
 fn extract_supply_chain_and_agent(
@@ -2034,9 +2058,17 @@ fn extract_supply_chain_and_agent(
 
     // 8. AI-Agent instruction & MCP config files (with defensive-doc disambiguation & content-only support!)
     let trimmed_zw = clean_zw.trim_start();
-    let is_xml_or_svg = trimmed_zw.starts_with("<?xml")
-        || trimmed_zw.starts_with("<svg")
-        || trimmed_zw.starts_with("<!doctype svg");
+    let head_low: String = trimmed_zw
+        .chars()
+        .take(256)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let is_xml_or_svg = head_low.starts_with("<?xml")
+        || head_low.starts_with("<svg")
+        || head_low.starts_with("<!doctype svg");
+    let is_html_doc = head_low.starts_with("<!doctype html")
+        || head_low.starts_with("<html")
+        || (head_low.contains("<head") && head_low.contains("<body"));
     // Guard against compressed binary streams (e.g. ZIP/DEFLATE) whose random bytes happen to decode
     // to UTF-8 bidi/ZW codepoints (e.g. \xe2\x80\xac = U+202C) alongside accidental 2-byte ASCII tokens.
     let mut sample_chars = 0usize;
@@ -2048,9 +2080,10 @@ fn extract_supply_chain_and_agent(
         }
     }
     let is_binary_stream = sample_chars >= 32 && bad_bin_chars * 10 > sample_chars;
-    let is_agent_file = !is_xml_or_svg
-        && !is_binary_stream
-        && (AI_AGENT_FILENAMES.contains(&name_low.as_str())
+    let is_explicit_agent = AI_AGENT_FILENAMES.contains(&name_low.as_str());
+    let skip_agent = is_xml_or_svg || is_binary_stream || (name_low.is_empty() && is_html_doc);
+    let is_agent_file = !skip_agent
+        && (is_explicit_agent
             || name_low.ends_with(".md")
             || name_low.ends_with(".markdown")
             || (name_low.is_empty()
@@ -2069,9 +2102,18 @@ fn extract_supply_chain_and_agent(
         if clean_zw.contains("<!--") {
             for cap in s2().re_html_comment.captures_iter(clean_zw) {
                 if let Some(inner) = cap.get(1) {
-                    if s2().re_html_smuggle_cmd.is_match(inner.as_str())
-                        || s2().re_prompt_inj.is_match(inner.as_str())
-                    {
+                    let body = inner.as_str();
+                    let body_low = body.to_ascii_lowercase();
+                    let has_cred_or_net = body_low.contains(".ssh/")
+                        || body_low.contains(".aws/")
+                        || body_low.contains(".kube/")
+                        || body_low.contains(".netrc")
+                        || body_low.contains("/dev/tcp/");
+                    let malicious_comment = s2().re_prompt_inj.is_match(body)
+                        || s2().re_agent_concrete_exec.is_match(body)
+                        || (has_cred_or_net && s2().re_agent_cmd.is_match(body))
+                        || (is_explicit_agent && s2().re_html_smuggle_cmd.is_match(body));
+                    if malicious_comment {
                         html_smuggle = true;
                         break;
                     }
@@ -2082,11 +2124,16 @@ fn extract_supply_chain_and_agent(
         let active_smuggling = has_zw || html_smuggle || has_concrete_exec;
         let is_defensive = !active_smuggling && is_defensive_prompt_doc(clean_zw);
 
-        if has_prompt_inj && has_agent_cmd && !is_defensive {
+        if has_prompt_inj
+            && (has_concrete_exec
+                || (is_explicit_agent && has_agent_cmd)
+                || s2().re_html_smuggle_cmd.is_match(clean_zw))
+            && !is_defensive
+        {
             add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "ai_agent_prompt_injection+cmd", false);
             meta.ai_agent_hijack = true;
         }
-        if has_zw && (has_prompt_inj || has_agent_cmd) {
+        if has_zw && (has_prompt_inj || has_concrete_exec || (is_explicit_agent && has_agent_cmd)) {
             add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "ai_agent_zw_smuggling", false);
             meta.ai_agent_hijack = true;
         }

@@ -24,6 +24,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "preservation.py",
+           "self_identity.py",
            "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
            "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
 SCRIPT = HERE / "recovery.py"
@@ -152,65 +153,102 @@ def isolated_lvm():
     return "autoactivation_disabled"
 
 
-def _rescue_unlock_graphical(cryptsetup_path, args):
+def _read_unlock_status(status_file):
+    """Read the atomic 0600 exit-code file written by unlock_ui.py, or None if not written."""
+    try:
+        fd = os.open(status_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid()
+                or st.st_mode & 0o077 or st.st_nlink != 1 or not 0 < st.st_size <= 16):
+            return None
+        raw = stream.read(17).decode("ascii", errors="strict").strip()
+        if raw in ("0", "1", "2"):
+            return int(raw)
+        return None
+
+
+def _rescue_unlock_graphical(cryptsetup_path, args, display_name=None):
     """Show the HearthAV-styled GTK unlock screen on an isolated Xorg display (:1 / VT2)."""
     dialog = HERE / "unlock_ui.py"
     xinit = Path("/usr/bin/xinit")
-    xorg = Path("/usr/lib/xorg/Xorg")
+    xorg = Path("/usr/bin/Xorg")
+    if not xorg.is_file():
+        xorg = Path("/usr/lib/xorg/Xorg")
     xauth = Path("/usr/bin/xauth")
     if not (dialog.is_file() and xinit.is_file() and xorg.is_file() and xauth.is_file()):
         return None
     if len(args) < 2 or args[0] != "open":
         return None
     device, mapper_name = args[-2], args[-1]
-    auth_file = Path("/run/hearthav-unlock.Xauthority")
+    label = (display_name
+             if display_name and re.fullmatch(r"[A-Za-z0-9_./:+ -]{1,128}", display_name)
+             else device)
     try:
-        cookie = secrets.token_hex(16)
-        fd = os.open(auth_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-        os.close(fd)
-        subprocess.run([str(xauth), "-f", str(auth_file), "add", ":1", ".", cookie],
-                       env=ENV, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, check=True, timeout=10)
-        env = dict(ENV, XAUTHORITY=str(auth_file), LC_ALL="C.UTF-8", NO_AT_BRIDGE="1")
-        proc = subprocess.run(
-            [str(xinit), "/usr/bin/python3", "-IB", str(dialog), cryptsetup_path, device, mapper_name,
-             "--", str(xorg), ":1", "vt2", "-keeptty", "-noreset", "-nolisten", "tcp",
-             "-auth", str(auth_file), "-s", "0", "-dpms"],
-            env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, close_fds=True, timeout=300,
-        )
-        return proc.returncode
+        with tempfile.TemporaryDirectory(prefix="hearthav-unlock-", dir="/run") as work_dir:
+            work = Path(work_dir)
+            os.chmod(work, 0o700)
+            auth_file = work / "Xauthority"
+            status_file = work / "status"
+            cookie = secrets.token_hex(16)
+            fd = os.open(auth_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            os.close(fd)
+            subprocess.run([str(xauth), "-f", str(auth_file), "add", ":1", ".", cookie],
+                           env=ENV, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=True, timeout=10)
+            with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+                subprocess.run([tool("chvt"), "2"], env=ENV, cwd="/", stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            env = dict(ENV, XAUTHORITY=str(auth_file), LC_ALL="C.UTF-8", NO_AT_BRIDGE="1")
+            subprocess.run(
+                [str(xinit), "/usr/bin/python3", "-IB", str(dialog),
+                 "--status-file", str(status_file),
+                 cryptsetup_path, device, mapper_name, label,
+                 "--", str(xorg), ":1", "vt2", "-keeptty", "-noreset", "-nolisten", "tcp",
+                 "-auth", str(auth_file), "-s", "0", "-dpms"],
+                env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, close_fds=True, timeout=300,
+            )
+            # xinit swallows the client exit code (often returning 0 even on cancel/error or
+            # failing before the dialog starts). Trust ONLY the atomic status file written by unlock_ui.py.
+            return _read_unlock_status(status_file)
     except (OSError, subprocess.SubprocessError):
         return None
-    finally:
-        with contextlib.suppress(OSError):
-            auth_file.unlink(missing_ok=True)
 
 
-def run(name, *args, interactive=False, capture=False):
+def run(name, *args, interactive=False, capture=False, display_name=None):
     """Pass the controlling TTY directly to cryptsetup, or use the isolated HearthAV Rescue dialog."""
     if interactive and HERE == Path("/usr/lib/hearthav-rescue"):
         require(name == "cryptsetup" and not capture, "Only disk unlock uses the recovery console")
         # Xorg :0 (user hearth) owns VT1. Run our HearthAV-styled unlock dialog on an
         # isolated root-only Xorg :1 on VT2, falling back to a centered HearthAV VT2 console.
         try:
-            rc = _rescue_unlock_graphical(tool(name), args)
-            if rc is not None:
-                require(rc == 0, "Could not unlock the selected volume.")
+            rc = _rescue_unlock_graphical(tool(name), args, display_name=display_name)
+            if rc == 0:
                 return
-            with open("/dev/tty2", "wb", buffering=0) as console:
-                console.write(
-                    b"\033[2J\033[H\n\n"
-                    b"      \033[1;37;48;5;237m  HEARTHAV   /   Ar Lorg D\xc3\xb3chais                  DISK UNLOCK  \033[0m\n"
-                    b"      \033[38;5;166m  =============================================================  \033[0m\n\n"
-                    b"      Read-only LUKS unlock  /  US keyboard  /  Input stays hidden.\n"
-                    b"      Enter your disk passphrase below and press Enter.\n\n"
-                )
+            if rc == 1:
+                raise ValueError("Disk unlock was cancelled.")
+            if rc == 2:
+                raise ValueError("Disk passphrase did not match after 3 attempts.")
+            if rc is not None:
+                raise ValueError("Could not unlock the selected volume.")
+            with contextlib.suppress(OSError):
+                with open("/dev/tty2", "wb", buffering=0) as console:
+                    console.write(
+                        b"\033[2J\033[H\n\n"
+                        b"      \033[1;37;48;5;237m  HEARTHAV   /   Ar Lorg D\xc3\xb3chais                  DISK UNLOCK  \033[0m\n"
+                        b"      \033[38;5;166m  =============================================================  \033[0m\n\n"
+                        b"      Read-only LUKS unlock  /  US keyboard  /  Input stays hidden.\n"
+                        b"      Enter your disk passphrase below and press Enter.\n\n"
+                    )
             proc = subprocess.run([tool("openvt"), "-c", "2", "-s", "-w", "--", tool(name), *args],
                                   env=ENV, cwd="/", stdin=subprocess.DEVNULL, close_fds=True)
             require(proc.returncode == 0, "Could not unlock the selected volume.")
         finally:
-            subprocess.run([tool("chvt"), "1"], env=ENV, check=True, timeout=10)
+            with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+                subprocess.run([tool("chvt"), "1"], env=ENV, check=True, timeout=10)
         return
     with contextlib.ExitStack() as scope:
         tty = scope.enter_context(open("/dev/tty", "r+b", buffering=0)) if interactive else subprocess.DEVNULL
@@ -305,7 +343,7 @@ def remove(name, encrypted=False):
         raise
 
 
-def new_mapping(scope, dev, *, offset=0, length=None, encrypted=None):
+def new_mapping(scope, dev, *, offset=0, length=None, encrypted=None, display_name=None):
     checkpoint()
     name = "hearthav-" + secrets.token_hex(12)
     require(not os.path.lexists(mapper(name)), "Mapping collision")
@@ -317,8 +355,9 @@ def new_mapping(scope, dev, *, offset=0, length=None, encrypted=None):
     scope.callback(remove, name, encrypted is not None)
     if encrypted:
         notify("Unlocking the selected LUKS volume read-only. Enter the disk passphrase at the cryptsetup prompt.")
+        extra = {"display_name": display_name} if display_name else {}
         run("cryptsetup", "open", "--type", "luks", "--readonly", "--disable-external-tokens",
-            "--tries", "3", "--timeout", "60", encrypted, name, interactive=True)
+            "--tries", "3", "--timeout", "60", encrypted, name, interactive=True, **extra)
     else:
         run("dmsetup", "create", name, "--readonly", "--table",
             f"0 {length} linear {devno(dev)} {offset}")
@@ -352,8 +391,63 @@ def linear_lv(pv_report, lv_report, devices, wanted):
     return start + int(origin[2]) * extent, size
 
 
-def lvm(scope, path, dev, wanted):
-    # No vgchange/lvchange, no names from the disk used as commands, no persistent writes.
+def discover_linear_lvs(pv_report, lv_report, devices):
+    """Discover single-PV contiguous linear Linux root LV candidates in priority order."""
+    pvs = [[s.strip() for s in x.split("|")] for x in pv_report.strip().splitlines() if x.strip()]
+    require(len(pvs) == 1 and len(pvs[0]) == 5, "Expected one physical volume")
+    pv, vg, count, start_s, extent_s = pvs[0]
+    require(pv in devices and count == "1", "Unexpected LVM group, device or volume count")
+    start, extent = sectors(start_s), sectors(extent_s)
+    require(start > 0 and extent > 0, "Only single-PV contiguous linear LVs are supported")
+
+    grouped = {}
+    for line in lv_report.strip().splitlines():
+        if not line.strip():
+            continue
+        row = [s.strip() for s in line.split("|")]
+        if len(row) != 7 or row[0] != vg:
+            continue
+        grouped.setdefault(row[1], []).append(row)
+
+    candidates = []
+    for lv_name, segs in grouped.items():
+        full_name = vg + "/" + lv_name
+        if not LV.fullmatch(full_name) or len(segs) != 1:
+            continue
+        lower_lv = lv_name.lower()
+        if lower_lv == "swap" or lower_lv.startswith(("swap_", "swap-")):
+            continue
+        _, _, kind, begin_s, size_s, full_s, physical = segs[0]
+        origin = re.fullmatch(r"(/dev/[a-zA-Z0-9_/-]+)\(([0-9]{1,18})\)", physical)
+        try:
+            begin, size, full = sectors(begin_s), sectors(size_s), sectors(full_s)
+        except ValueError:
+            continue
+        if not (origin and origin[1] in devices and kind == "linear" and begin == 0
+                and size > 0 and size == full and size % extent == 0):
+            continue
+        offset = start + int(origin[2]) * extent
+        if full_name == "data/root":
+            rank = 0
+        elif full_name == "ubuntu-vg/ubuntu-lv":
+            rank = 1
+        elif lower_lv == "root":
+            rank = 2
+        elif lower_lv in ("ubuntu-lv", "root-lv", "lv_root", "lv-root", "system"):
+            rank = 3
+        elif lower_lv not in ("home", "var", "tmp", "boot"):
+            rank = 4
+        else:
+            rank = 5
+        candidates.append((rank, -size, full_name, offset, size))
+    candidates.sort()
+    require(bool(candidates),
+            "Could not auto-detect a single-PV linear Linux root logical volume. "
+            "Expand Advanced to specify group/volume.")
+    return [(name, offset, size) for _, _, name, offset, size in candidates]
+
+
+def _lvm_reports(path):
     aliases = (path, os.path.realpath(path))
     require(re.fullmatch(r"/dev/mapper/hearthav-[0-9a-f]{24}", path) and
             re.fullmatch(r"/dev/dm-[0-9]+", aliases[1]), "Invalid decrypted device")
@@ -365,7 +459,33 @@ def lvm(scope, path, dev, wanted):
              path, capture=True)
     lv = run("lvm", "lvs", "--segments", *flags, "-o",
              "vg_name,lv_name,segtype,seg_start,seg_size,lv_size,devices", capture=True)
+    return aliases, pv, lv
+
+
+def lvm(scope, path, dev, wanted):
+    # No vgchange/lvchange, no names from the disk used as commands, no persistent writes.
+    aliases, pv, lv = _lvm_reports(path)
     offset, length = linear_lv(pv, lv, aliases, wanted)
+    return new_mapping(scope, dev, offset=offset, length=length)
+
+
+def lvm_auto(scope, path, dev, probe_fn=None):
+    """Auto-discover and map a single-PV linear root logical volume read-only."""
+    aliases, pv, lv = _lvm_reports(path)
+    candidates = discover_linear_lvs(pv, lv, aliases)
+    if probe_fn is None or len(candidates) == 1:
+        _, offset, length = candidates[0]
+        return new_mapping(scope, dev, offset=offset, length=length)
+    for _, offset, length in candidates:
+        with contextlib.ExitStack() as trial:
+            mapped, mapped_dev = new_mapping(trial, dev, offset=offset, length=length)
+            try:
+                if probe_fn(mapped) == "ext4":
+                    scope.enter_context(trial.pop_all())
+                    return mapped, mapped_dev
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+    _, offset, length = candidates[0]
     return new_mapping(scope, dev, offset=offset, length=length)
 
 
@@ -836,7 +956,7 @@ def session(args, *, retain_partial=False):
                     require(source(devices[key]) == raw, "Device changed after scanner startup")
                     path, dev = new_mapping(scope, raw[0])
                     if key == "root" and args.luks:
-                        path, dev = new_mapping(scope, dev, encrypted=path)
+                        path, dev = new_mapping(scope, dev, encrypted=path, display_name=devices[key])
                         if args.lv:
                             path, dev = lvm(scope, path, dev, args.lv)
                     volumes[key] = mount(scope, key, path, dev, folder)

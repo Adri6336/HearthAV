@@ -384,22 +384,31 @@ def unified_snapshot(uid, cursor=(0, 0)):
 
 
 def _read_unified(path, owner, cursor=None):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-        client.settimeout(.2)
-        client.connect(str(path))
-        creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-        if struct.unpack("3i", creds)[1] != owner:
-            raise ValueError("Unexpected peer")
-        limit = 4096
-        if cursor is not None:
-            # Only the monitor advances this cursor, after processing a batch.
-            if client.send(struct.pack("<QQ", *cursor)) != 16:
-                raise OSError("Incomplete protection request")
-            limit = 32768
-        raw = client.recv(limit+1)
-        if len(raw) > limit:
-            raise ValueError("Oversized packet")
-        return raw
+    last_exc = None
+    for attempt in range(2):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+                client.settimeout(1.5)
+                client.connect(str(path))
+                creds = client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                if struct.unpack("3i", creds)[1] != owner:
+                    raise ValueError("Unexpected peer")
+                limit = 4096
+                if cursor is not None:
+                    # Only the monitor advances this cursor, after processing a batch.
+                    if client.send(struct.pack("<QQ", *cursor)) != 16:
+                        raise OSError("Incomplete protection request")
+                    limit = 65536
+                raw = client.recv(limit+1)
+                if len(raw) > limit:
+                    raise ValueError("Oversized packet")
+                return raw
+        except TimeoutError as exc:
+            last_exc = exc
+            if attempt == 0:
+                continue
+            raise
+    raise last_exc
 
 
 FACTORS = {"target": "what the program accessed", "transition": "the order of actions",
@@ -484,7 +493,7 @@ def validate_unified(packet, now):
                 raise ValueError("Invalid activity factor")
     if (type(epoch) is not int or not 0 < epoch <= now or mode not in MODES or profile not in PROFILES
             or type(pending) is not bool or type(partial) is not bool or type(control) is not bool
-            or type(alerts) is not list or len(alerts) > 32):
+            or type(alerts) is not list or len(alerts) > 256):
         raise ValueError("Invalid protection status")
     last = stamp = 0
     for row in alerts:
@@ -564,7 +573,7 @@ class Unified:
                 now = time.monotonic_ns()
                 if self.waiting_since is None:
                     self.waiting_since = now
-                if 0 <= now - self.waiting_since < 10_000_000_000:
+                if 0 <= now - self.waiting_since < 30_000_000_000:
                     return
             if self.generation:
                 emit("error", "HearthAV", UNIFIED["coverage.unified"], rule_id="coverage.unified")

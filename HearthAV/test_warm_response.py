@@ -599,7 +599,7 @@ class Memory(unittest.TestCase):
                 with self.subTest(cgroup=cgroup):
                     files["/proc/self/cgroup"] = cgroup
                     self.assertEqual(r.manual_headroom(), 512 << 20)
-                    self.assertEqual(r.headroom(), 0)
+                    self.assertEqual(r.headroom(), 512 << 20)
             files["/proc/meminfo"] = "MemAvailable: unknown kB"
             self.assertIsNone(r.manual_headroom())
             self.assertEqual(r.headroom(), 0)

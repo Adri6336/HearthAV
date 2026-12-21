@@ -37,9 +37,10 @@ if TYPE_CHECKING:
     except ImportError:
         from hearth_immune_persist import PersistenceHealer
 
-_DEFAULT_BPF_ALLOWLIST: frozenset[str] = frozenset(
-    {"systemd", "hearthd", "hearth_lsm", "hearth_probe", "cgroup_skb", "sd_devices"}
-)
+_DEFAULT_BPF_ALLOWLIST: frozenset[str] = frozenset({
+    "systemd", "hearthd", "hearth_lsm", "hearth_probe", "cgroup_skb", "sd_devices",
+    "cilium", "docker", "podman", "tailscale", "wireguard", "bpffs", "tc", "xdp",
+})
 
 _CLEAN_PKG_STATUSES: frozenset[str] = frozenset(
     {"ok", "clean", "verified", "unchanged", ""}

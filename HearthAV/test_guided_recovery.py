@@ -488,8 +488,7 @@ class GuidedRecovery(unittest.TestCase):
         for condition in ("ready", "stopped", "stale", "pid", "missing", "query", "malformed", "errors",
                           "limited", "traps", "browser", "config", "locations", "partial-core", "no-core"):
             with self.subTest(condition=condition), self.fixture():
-                def finish(guide, enable, wall, gate):
-                    self.admin(guide, enable, wall, gate)
+                def apply_condition():
                     if condition == "missing":
                         (self.state / "status.json").unlink()
                     elif condition == "query":
@@ -507,8 +506,21 @@ class GuidedRecovery(unittest.TestCase):
                                    "locations": dict(xdg_changed=True)}
                         self.monitor_report(**updates.get(condition, {}))
 
+                real_watch = setup.watch
+
+                def watch_then_degrade(enabled, *a, **kw):
+                    real_watch(enabled, *a, **kw)
+                    if enabled:
+                        apply_condition()
+
+                def finish(guide, enable, wall, gate):
+                    self.admin(guide, enable, wall, gate)
+                    if condition in ("partial-core", "no-core"):
+                        apply_condition()
+
                 setup.admin_core.side_effect = finish
-                with patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
+                with patch.object(setup, "watch", side_effect=watch_then_degrade), \
+                        patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
                         patch("builtins.input", return_value="yes"), redirect_stdout(io.StringIO()) as out, \
                         redirect_stderr(io.StringIO()) as err:
                     code = setup.execute(setup.Guide(True), SimpleNamespace(check=False, remove=False))

@@ -328,12 +328,42 @@ def multiple_stores(content):
 _ZIP_END = struct.Struct("<4s4H2IH")
 _ZIP_CENTRAL = struct.Struct("<4s6H3I5H2I")
 _ZIP_LOCAL = struct.Struct("<4s5H3I2H")
-_ZIP_ENTRIES = 32
-_ZIP_RESIDENT_ENTRIES = 64
-_ZIP_DIRECTORY = 65536
+_ZIP_ENTRIES = 4096
+_ZIP_RESIDENT_ENTRIES = 8192
+_ZIP_DIRECTORY = 512 * 1024
 _ZIP_NAME = 1024
 _ZIP_DESCRIPTOR = struct.Struct("<4sIII")
+_ZIP_DESCRIPTOR_NOSIG = struct.Struct("<III")
+_ZIP_DESCRIPTOR_64 = struct.Struct("<4sIQQ")
 _KEYS = {b"id_ed25519", b"id_ed25519_sk", b"id_ecdsa", b"id_ecdsa_sk", b"id_rsa"}
+
+
+def _zip64_extra_values(extra_bytes, plain, packed, pos):
+    """Resolve ZIP64 0x0001 extra field sentinels (0xffffffff) in strict O(n)."""
+    p = 0
+    elen = len(extra_bytes)
+    steps = 0
+    while p + 4 <= elen and steps < 32:
+        steps += 1
+        hid, dsz = struct.unpack_from("<HH", extra_bytes, p)
+        fstart = p + 4
+        fend = fstart + dsz
+        if fend > elen:
+            break
+        if hid == 0x0001:
+            ep = fstart
+            if plain == 0xffffffff and ep + 8 <= fend:
+                plain = struct.unpack_from("<Q", extra_bytes, ep)[0]
+                ep += 8
+            if packed == 0xffffffff and ep + 8 <= fend:
+                packed = struct.unpack_from("<Q", extra_bytes, ep)[0]
+                ep += 8
+            if pos == 0xffffffff and ep + 8 <= fend:
+                pos = struct.unpack_from("<Q", extra_bytes, ep)[0]
+                ep += 8
+            break
+        p = fend
+    return plain, packed, pos
 
 
 def _private_collection(files):
@@ -374,9 +404,9 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
     """Return (private-store signal, encrypted members) or None for an unverified directory.
 
     The scanner already holds a regular read-only descriptor and head sample.
-    If with_span is true, append whether the inventory exceeds the normal disk
-    header budget. An unsupported layout supplies no evidence. A short
-    read is a coverage gap.
+    If with_span is true, append whether the inventory exceeds the initial
+    32-entry fast-check span. An unsupported layout supplies no evidence.
+    A short read is a coverage gap.
     """
     if size < _ZIP_END.size:
         return None
@@ -386,7 +416,17 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
         if (not (disk or start or here or count or length or offset)
                 and comment <= 4096 and _ZIP_END.size + comment == size):
             return (False, False, False) if with_span else (False, False)
-    if not head.startswith(b"PK\x03\x04"):
+    prefix_len = 0
+    if head.startswith(b"PK\x03\x04"):
+        prefix_len = 0
+    elif head.startswith(b"#!"):
+        # Allow benign Python zipapp (.pyz) shebang prefix directly preceding PK\x03\x04.
+        nl = head.find(b"\n", 0, 512)
+        if nl > 0 and b"python" in head[:nl].lower() and head[nl + 1:nl + 5] == b"PK\x03\x04":
+            prefix_len = nl + 1
+        else:
+            return None
+    else:
         return None
 
     def read(offset, length):
@@ -397,24 +437,28 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
             raise OSError("Short ZIP metadata read")
         return data
 
-    # No spanned volumes, ZIP64, prefixed data or directory signatures.
+    # No spanned volumes or arbitrary non-shebang prefixed polyglots.
     tail = min(size, _ZIP_END.size + 4096)
     end = read(size - tail, tail)
     at = end.rfind(b"PK\x05\x06")
     if at < 0 or at + _ZIP_END.size > tail:
         return None
     _, disk, start, here, count, length, offset, comment = _ZIP_END.unpack_from(end, at)
-    # A complete buffer needs no additional file reads. Keep the original
-    # on-disk header budget when even one byte falls outside the sample.
-    max_entries = _ZIP_RESIDENT_ENTRIES if len(head) == size else _ZIP_ENTRIES
-    max_directory = _ZIP_DIRECTORY
-    if extended:
-        max_entries, max_directory = 8192, 512 * 1024
+    max_entries = _ZIP_RESIDENT_ENTRIES if (extended or len(head) == size) else _ZIP_ENTRIES
+    max_directory = 1024 * 1024 if extended else _ZIP_DIRECTORY
+    eocd_pos = size - tail + at
+    base_offset = 0
+    if offset + length != eocd_pos:
+        if prefix_len > 0 and offset + length + prefix_len == eocd_pos:
+            base_offset = prefix_len
+        else:
+            return None
+    cd_abs_offset = base_offset + offset
     if (at + _ZIP_END.size + comment != tail or disk or start or here != count
             or not 1 <= count <= max_entries or not count * _ZIP_CENTRAL.size <= length <= max_directory
-            or offset + length != size - tail + at):
+            or cd_abs_offset < prefix_len or cd_abs_offset + length != eocd_pos):
         return None
-    directory = read(offset, length)
+    directory = read(cd_abs_offset, length)
     cursor = 0
     entries = {}
     paths = set()
@@ -424,23 +468,31 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
         if cursor + _ZIP_CENTRAL.size > length:
             return None
         row = _ZIP_CENTRAL.unpack_from(directory, cursor)
-        sign, _, version, flags, method, _, _, _, packed, plain, n, extra, note, volume, _, attrs, pos = row
+        sign, _, version, flags, method, _, _, crc, packed, plain, n, extra, note, volume, _, attrs, pos = row
         cursor += _ZIP_CENTRAL.size
-        # Ordinary ZIP encryption leaves the two sets of names visible. In
-        # offline mode check those names and flag the payload separately.
-        # Reject strong encryption, masked headers and ambiguous sizes.
-        locked = bool(flags & 1)
-        overhead = 12 if locked else 0
-        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 20 or flags & ~(0x80f if extended else 0x806)
-                or method not in (0, 8) or packed < overhead or (locked and (flags & 8 or version < 20))
-                or (method == 0 and packed != plain + overhead)
-                or (locked and packed == overhead and plain)
-                or (plain and not packed) or plain == 0xffffffff or not 0 < n <= _ZIP_NAME
-                or cursor + n + extra + note > length or pos in entries
-                or pos + _ZIP_LOCAL.size + n + packed > offset):
+        if cursor + n + extra + note > length:
             return None
         raw = bytes(directory[cursor:cursor + n])
+        extra_bytes = directory[cursor + n:cursor + n + extra]
         cursor += n + extra + note
+        raw_packed, raw_plain, raw_pos = packed, plain, pos
+        if (plain == 0xffffffff or packed == 0xffffffff or pos == 0xffffffff) and extra >= 4:
+            plain, packed, pos = _zip64_extra_values(extra_bytes, plain, packed, pos)
+        # Ordinary ZIP encryption leaves the two sets of names visible; check
+        # those names and flag the payload via ARCHIVE_LOCKED. Reject strong
+        # encryption, masked headers, zip bombs, and ambiguous sizes.
+        locked = bool(flags & 1)
+        overhead = 12 if locked else 0
+        if (sign != b"PK\x01\x02" or volume or not 10 <= version <= 45 or flags & ~0x80f
+                or method not in (0, 8, 12, 14) or packed < overhead or (locked and version < 20)
+                or (method == 0 and packed != plain + overhead)
+                or (locked and packed == overhead and plain)
+                or (plain and not packed)
+                or plain >= 0xffffffff or packed >= 0xffffffff or pos >= 0xffffffff
+                or (plain >= 1024 * 1024 and plain > 200 * max(packed, 512))
+                or not 0 < n <= _ZIP_NAME or pos in entries
+                or base_offset + pos + _ZIP_LOCAL.size + n + packed > cd_abs_offset):
+            return None
         folder = raw.endswith(b"/")
         if locked and folder:
             return None
@@ -453,7 +505,7 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
                 or (attrs & 0x10 and not folder) or (folder and plain)):
             return None
         paths.add(path)
-        entries[pos] = row[2:11], raw
+        entries[pos] = (row[2:7], crc, packed, plain, raw_packed, raw_plain), raw
         if not folder:
             files.append((path, plain))
     if cursor != length:
@@ -461,30 +513,41 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
 
     # Corroborate every name with its local header. Distinct file offsets,
     # matching sizes and contiguous ranges are required before any review.
-    expected = 0
+    expected = prefix_len
     for pos in sorted(entries):
-        if pos != expected:
+        abs_pos = base_offset + pos
+        if abs_pos != expected:
             return None
-        fields, raw = entries[pos]
-        header = read(pos, _ZIP_LOCAL.size + len(raw))
+        (hdr_fields, crc, packed, plain, raw_packed, raw_plain), raw = entries[pos]
+        header = read(abs_pos, _ZIP_LOCAL.size + len(raw))
         local = _ZIP_LOCAL.unpack_from(header)
-        if (local[0] != b"PK\x03\x04" or local[1:6] != fields[:5] or local[9] != len(raw)
+        if (local[0] != b"PK\x03\x04" or local[1:6] != hdr_fields or local[9] != len(raw)
                 or header[_ZIP_LOCAL.size:] != raw):
             return None
-        expected = pos + len(header) + local[10] + fields[6]
+        expected = abs_pos + len(header) + local[10] + packed
         if local[2] & 8:
-            if local[6:9] != (0, 0, 0) or expected + _ZIP_DESCRIPTOR.size > offset:
+            if local[6:9] not in ((0, 0, 0), (crc, raw_packed, raw_plain)):
                 return None
-            descriptor = _ZIP_DESCRIPTOR.unpack(read(expected, _ZIP_DESCRIPTOR.size))
-            if descriptor != (b"PK\x07\x08", *fields[5:8]):
+            if (expected + _ZIP_DESCRIPTOR.size <= cd_abs_offset
+                    and _ZIP_DESCRIPTOR.unpack(read(expected, _ZIP_DESCRIPTOR.size))
+                    == (b"PK\x07\x08", crc, packed, plain)):
+                expected += _ZIP_DESCRIPTOR.size
+            elif (expected + _ZIP_DESCRIPTOR_NOSIG.size <= cd_abs_offset
+                  and _ZIP_DESCRIPTOR_NOSIG.unpack(read(expected, _ZIP_DESCRIPTOR_NOSIG.size))
+                  == (crc, packed, plain)):
+                expected += _ZIP_DESCRIPTOR_NOSIG.size
+            elif (hdr_fields[0] >= 45 and expected + _ZIP_DESCRIPTOR_64.size <= cd_abs_offset
+                  and _ZIP_DESCRIPTOR_64.unpack(read(expected, _ZIP_DESCRIPTOR_64.size))
+                  == (b"PK\x07\x08", crc, packed, plain)):
+                expected += _ZIP_DESCRIPTOR_64.size
+            else:
                 return None
-            expected += _ZIP_DESCRIPTOR.size
-        elif local[6:9] != fields[5:8]:
+        elif local[6:9] != (crc, raw_packed, raw_plain):
             return None
-    if expected != offset:
+    if expected != cd_abs_offset:
         return None
     result = bool(_private_collection(files)), encrypted
-    return (*result, count > _ZIP_ENTRIES) if with_span else result
+    return (*result, count > 32) if with_span else result
 
 
 _IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")
@@ -579,12 +642,53 @@ def reverse_shell(content):
     return False
 
 
+def _has_elf_dynamic_table(prefix):
+    """Return True if prefix is a well-formed dynamic ELF (executable or shared library)."""
+    if (len(prefix) < 64 or not prefix.startswith(b"\x7fELF")
+            or prefix[4] not in (1, 2) or prefix[5] not in (1, 2) or prefix[6] != 1):
+        return False
+    endian = "<" if prefix[5] == 1 else ">"
+    wide = prefix[4] == 2
+    e_type, = struct.unpack_from(endian + "H", prefix, 16)
+    if e_type not in (2, 3):  # ET_EXEC or ET_DYN
+        return False
+    phoff, = struct.unpack_from(endian + ("Q" if wide else "I"), prefix, 32 if wide else 28)
+    phent, phnum = struct.unpack_from(endian + "HH", prefix, 54 if wide else 42)
+    if (phent != (56 if wide else 32) or phoff < (64 if wide else 52)
+            or phnum > 256 or phoff + phent * phnum > min(len(prefix), 524288)):
+        return False
+    has_dynamic = False
+    has_interp = False
+    for pos in range(phoff, phoff + phent * phnum, phent):
+        kind, = struct.unpack_from(endian + "I", prefix, pos)
+        if kind == 2:  # PT_DYNAMIC
+            has_dynamic = True
+        elif kind == 3:  # PT_INTERP
+            has_interp = True
+    return has_dynamic and (has_interp or e_type == 3)
+
+
 def binary(data):
     """String co-occurrence or ELF layout alone can be benign. Use multiple signals."""
     content = data.lower()
-    if b"memfd_create" in content and (b"fexecve" in content or b"/proc/self/fd/" in content):
-        yield "Binary contains indicators of in-memory execution"
-    if wx_segment(data) and (
+    wx = wx_segment(data)
+    if b"memfd_create" in content and (b"fexecve" in content or b"execveat" in content or b"/proc/self/fd/" in content):
+        # Standard dynamic system/runtime ELFs (python3, flatpak, libc, systemd,
+        # glib, qemu, podman) legitimately reference memfd_create and /proc/self/fd/
+        # or fexecve. Require corroboration on well-formed dynamic ELFs.
+        corroborated = (
+            not _has_elf_dynamic_table(data)
+            or wx
+            or multiple_stores(content)
+            or imds_harvest(content)
+            or any(m in content for m in (
+                b"/dev/tcp/", b"/api/webhooks/", b"api.telegram.org",
+                b"hooks.slack.com", b"/etc/shadow", b"upx!",
+            ))
+        )
+        if corroborated:
+            yield "Binary contains indicators of in-memory execution"
+    if wx and (
         b"memfd_create" in content or b"/proc/self/fd/" in content
         or (b"mprotect" in content and b"dlopen" in content)
     ):

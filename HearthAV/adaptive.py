@@ -293,9 +293,9 @@ class _GuardState:
         guard = cls()
         losses = state["loss_window"]
         if (type(losses) is not list or len(losses) > min(model.samples, ROBUST_WINDOW)
-                or any(type(x) is not float or not 0 <= x <= 1 for x in losses)):
+                or any(type(x) not in (int, float) or not 0 <= x <= 1 for x in losses)):
             raise ValueError("Invalid calibration window")
-        guard.loss_window.extend(losses)
+        guard.loss_window.extend(float(x) for x in losses)
         if state["anchor_frozen"] is not model.ready():
             raise ValueError("Inconsistent calibration state")
         guard.anchor_frozen = model.ready()
@@ -307,7 +307,13 @@ class _GuardState:
                                   ("peak_drift_l2", 0, MAX_ANCHOR_DRIFT_L2)):
             value = state[key]
             default = getattr(guard, key)
-            if (type(value) is not type(default) or not lower <= value <= upper
+            if isinstance(default, float):
+                if type(value) not in (int, float):
+                    raise ValueError("Invalid calibration statistics")
+                value = float(value)
+            elif type(value) is not type(default):
+                raise ValueError("Invalid calibration statistics")
+            if (not lower <= value <= upper
                     or (not guard.anchor_frozen and key != "quarantined_updates" and value != default)):
                 raise ValueError("Invalid calibration statistics")
             setattr(guard, key, value)

@@ -16,6 +16,7 @@ const SOCKET: &str = "gate";
 const SERVICE: &str = "hearth-gate";
 const PERIOD: Duration = Duration::from_secs(1);
 const STALE: Duration = Duration::from_secs(5);
+const GATE_RECOVERY_WINDOW: Duration = Duration::from_secs(120);
 
 /// An absent or exactly zero-length root-owned file disables the gate.
 /// Preserve all other bytes, including any trailing whitespace in paths.
@@ -57,7 +58,10 @@ impl Config {
                 "enforce" => Mode::Enforce,
                 _ => return Err("expected shadow or enforce".into()),
             };
-            let parts = dir.strip_prefix("/home/").ok_or("expected in-home scope")?;
+            let parts = dir
+                .strip_prefix("/home/")
+                .or_else(|| dir.strip_prefix("/var/home/"))
+                .ok_or("expected in-home scope")?;
             if !(2..=13).contains(&parts.split('/').count())
                 || parts
                     .split('/')
@@ -224,6 +228,8 @@ pub(super) struct Gate {
     expected_uid: u32,
     peer: Option<Link>,
     stats: Snapshot,
+    last_fault_counters: BTreeMap<u32, (u64, u64)>,
+    unhealthy_until: BTreeMap<u32, Instant>,
     warned: BTreeSet<u32>,
     started: Option<Instant>,
     audit: Audit,
@@ -275,9 +281,21 @@ impl Gate {
                 .is_some_and(|p| p.authenticated && p.seen.elapsed() < STALE)
     }
 
+    fn counters_healthy(&self, uid: u32) -> bool {
+        let Some(m) = self.stats.counters.get(&uid) else {
+            return false;
+        };
+        if !self.last_fault_counters.contains_key(&uid) {
+            return m.healthy();
+        }
+        self.unhealthy_until
+            .get(&uid)
+            .is_none_or(|&until| Instant::now() >= until)
+    }
+
     fn healthy(&self, uid: u32) -> bool {
         self.active()
-            && self.stats.counters.get(&uid).is_some_and(|m| m.healthy())
+            && self.counters_healthy(uid)
             && self.config.accounts.get(&uid).is_some_and(|a| {
                 a.mode == Mode::Shadow
                     || (self.stats.telemetry
@@ -366,6 +384,8 @@ impl Gate {
     fn disconnect(&mut self) {
         self.peer = None;
         self.stats.warm = false;
+        self.last_fault_counters.clear();
+        self.unhealthy_until.clear();
     }
 
     fn signal(&mut self, healthy: bool) {
@@ -441,8 +461,22 @@ impl Gate {
                     {
                         return Err("invalid gate status".into());
                     }
+                    let now_at = Instant::now();
+                    for (&uid, m) in &stats.counters {
+                        let cur = (m.incomplete, m.overflows);
+                        let prev = self
+                            .last_fault_counters
+                            .get(&uid)
+                            .copied()
+                            .unwrap_or((0, 0));
+                        if cur.0 > prev.0 || cur.1 > prev.1 {
+                            self.unhealthy_until
+                                .insert(uid, now_at + GATE_RECOVERY_WINDOW);
+                        }
+                        self.last_fault_counters.insert(uid, cur);
+                    }
                     self.stats = stats;
-                    peer.seen = Instant::now();
+                    peer.seen = now_at;
                 }
                 Message::Finding {
                     event,
@@ -575,7 +609,7 @@ mod tests {
 
     #[test]
     fn scopes_are_explicit_canonical_and_bounded() -> Result<()> {
-        let valid = "1000 shadow /home/alex/Téléchargements\n1000 shadow /home/alex/Incoming files\n1200 enforce /home/sam/.local/bin";
+        let valid = "1000 shadow /home/alex/Téléchargements\n1000 shadow /var/home/alex/Incoming files\n1200 enforce /home/sam/.local/bin";
         let cfg = Config::parse(valid, &[1000, 1200])?;
         assert_eq!(cfg.accounts.len(), 2);
         assert_eq!(cfg.accounts.get(&1000).ok_or("uid")?.paths.len(), 2);
@@ -586,6 +620,7 @@ mod tests {
             "1200 enforce /home/sam/Files",
             "1000 allow /home/alex/Files",
             "1000 enforce /home/alex",
+            "1000 enforce /var/home/alex",
             "1000 enforce /usr/bin",
             "1000 enforce /home/alex/../sam/Files",
             "1000 enforce /home/./Files",
@@ -854,6 +889,53 @@ mod tests {
             assert!(gate.receive(true, &mut results).is_err());
         }
         assert!(results.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn gate_health_recovers_after_clean_window_following_transient_timeout() -> Result<()> {
+        let (fd, other) = ipc::gate::channel()?;
+        let mut gate = Gate {
+            configured: true,
+            config: Config::parse("1000 shadow /home/alex/Downloads", &[1000])?,
+            peer: Some(Link {
+                fd,
+                authenticated: true,
+                sent: Some((Instant::now(), true)),
+                seen: Instant::now(),
+            }),
+            ..Default::default()
+        };
+        let snapshot = Snapshot {
+            warm: true,
+            telemetry: true,
+            counters: BTreeMap::from([(
+                1000,
+                Counters {
+                    incomplete: 1,
+                    timeouts: 1,
+                    ..Default::default()
+                },
+            )]),
+            recent: Vec::new(),
+        };
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(snapshot.clone()))?,
+            None,
+        )?;
+        gate.receive(true, &mut Vec::new())?;
+        assert!(!gate.healthy(1000));
+        // Once the clean recovery window expires with no new incomplete/overflows,
+        // health recovers cleanly without restarting hearth-gate.
+        gate.unhealthy_until.insert(1000, Instant::now());
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(snapshot))?,
+            None,
+        )?;
+        gate.receive(true, &mut Vec::new())?;
+        assert!(gate.healthy(1000));
         Ok(())
     }
 }

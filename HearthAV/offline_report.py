@@ -96,14 +96,14 @@ def decode(raw, expected=None):
     check(scanner["landlock"] >= 3)
     groups = GROUPS
     if "reference" in doc or "first_reference" in doc:
-        check(type(doc.get("reference")) is int and 0 <= doc["reference"] <= REFERENCE_LIMIT)
+        check(type(doc.get("reference")) is int and 0 <= doc["reference"] < 2**63)
         groups += ("reference",)
     if "sources" in doc or "first_sources" in doc:
-        check(type(doc.get("sources")) is int and 0 <= doc["sources"] <= SOURCE_LIMIT)
+        check(type(doc.get("sources")) is int and 0 <= doc["sources"] < 2**63)
         groups += ("sources",)
     for group in groups:
         items = doc.get("first_" + group)
-        limit = REFERENCE_LIMIT if group == "reference" else 256
+        limit = REFERENCE_LIMIT if group == "reference" else SOURCE_LIMIT if group == "sources" else 256
         check(isinstance(items, list) and len(items) == min(doc[group], limit))
         for item in items:
             check(isinstance(item, dict))

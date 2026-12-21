@@ -24,7 +24,7 @@ import test_archive_stores as archives
 
 class Workers(unittest.TestCase):
     def test_resources_bound_concurrency(self):
-        for mib, cores, expected in ((1024, 8, 1), (5000, 12, 2), (12000, 2, 2), (64000, 16, 6)):
+        for mib, cores, expected in ((1024, 8, 1), (5000, 12, 1), (8192, 8, 2), (12000, 2, 2), (64000, 16, 6)):
             with patch("builtins.open", return_value=io.StringIO(f"MemAvailable: {mib*1024} kB\n")), \
                     patch.object(os, "sched_getaffinity", return_value=range(cores)):
                 self.assertEqual(premount.worker_count(), expected)
@@ -77,10 +77,23 @@ class Workers(unittest.TestCase):
                 recovery.checkpoint()
 
     def test_worker_deadline_enforced(self):
-        walk = premount.OfflineWalk([Mock()], Mock(), {})
-        walk.active[object()] = (0, None, "test", None)
+        # With no remaining healthy workers, timeout fails cleanly.
+        walk = premount.OfflineWalk([], Mock(), {})
+        expired = Mock()
+        walk.active[expired] = (0, None, "test", None)
         with self.assertRaisesRegex(ValueError, "timed out"):
             walk.receive()
+        self.assertEqual(walk.d["gaps"], 1)
+        self.assertNotIn(expired, walk.idle)
+        # With another healthy worker still idle, timeout retires only the dead worker and records a gap.
+        healthy = Mock()
+        walk2 = premount.OfflineWalk([healthy], Mock(), {})
+        expired2 = Mock()
+        walk2.active[expired2] = (0, None, "test2", None)
+        walk2.receive()
+        self.assertEqual(walk2.d["gaps"], 1)
+        self.assertEqual(walk2.idle, [healthy])
+        self.assertFalse(walk2.active)
 
 
 class Reference(unittest.TestCase):
@@ -112,6 +125,42 @@ class Reference(unittest.TestCase):
         for invalid in (dict(sources=1), dict(first_sources=[]), dict(sources=True, first_sources=[])):
             with self.assertRaises(ValueError):
                 offline_report.decode(test_alloy.result(**invalid))
+
+    def test_sources_and_reference_counts_above_limits_cap_examples_and_decode_cleanly(self):
+        digest = "d" * 64
+        ref_index = {f"root/usr/share/f{i}": [digest, 0o644, ["ref-rule"]] for i in range(offline_report.REFERENCE_LIMIT + 15)}
+        src_index = {f"root/home/qa/.local/share/hearthav-desktop/s{i}.py": [1000, 1000, digest, ["src-rule"]]
+                     for i in range(offline_report.SOURCE_LIMIT + 10)}
+        walk = premount.OfflineWalk([Mock()], Mock(), ref_index, src_index)
+        ref_st = SimpleNamespace(st_uid=0, st_gid=0, st_mode=0o100644, st_nlink=1,
+                                 st_mtime_ns=2, st_ctime_ns=3, st_size=5)
+        src_st = SimpleNamespace(st_uid=1000, st_gid=1000, st_mode=0o100644, st_nlink=1,
+                                 st_mtime_ns=2, st_ctime_ns=3, st_size=5)
+        with patch.object(os, "listxattr", return_value=[]):
+            with patch.object(os, "fstat", return_value=ref_st):
+                for key in ref_index:
+                    walk.complete(5, key, ref_st, digest, [("review", "ref-rule")])
+            with patch.object(os, "fstat", return_value=src_st):
+                for key in src_index:
+                    walk.complete(5, key, src_st, digest, [("review", "src-rule")])
+        self.assertEqual(walk.d["reference"], offline_report.REFERENCE_LIMIT + 15)
+        self.assertEqual(len(walk.d["first_reference"]), offline_report.REFERENCE_LIMIT)
+        self.assertEqual(walk.d["sources"], offline_report.SOURCE_LIMIT + 10)
+        self.assertEqual(len(walk.d["first_sources"]), offline_report.SOURCE_LIMIT)
+        total = walk.d["submitted"]
+        payload = test_alloy.result(
+            regular=total,
+            submitted=total,
+            reference=walk.d["reference"],
+            first_reference=walk.d["first_reference"],
+            sources=walk.d["sources"],
+            first_sources=walk.d["first_sources"],
+        )
+        decoded = offline_report.decode(payload)
+        self.assertEqual(decoded["reference"], offline_report.REFERENCE_LIMIT + 15)
+        self.assertEqual(len(decoded["first_reference"]), offline_report.REFERENCE_LIMIT)
+        self.assertEqual(decoded["sources"], offline_report.SOURCE_LIMIT + 10)
+        self.assertEqual(len(decoded["first_sources"]), offline_report.SOURCE_LIMIT)
 
     def run_case(self, extra=(), *, key="root/usr/test", digest="a"*64, attrs=(), **changes):
         index = {"root/usr/test": ["a"*64, 0o755, ["sample"]]}
@@ -200,7 +249,7 @@ class ExtraInspection(unittest.TestCase):
                 blob[pos+flag] |= 1
                 start = pos+4
         data = bytes(blob)
-        self.assertIsNone(inspection.archive_inventory(-1, len(data), data))
+        self.assertEqual(inspection.archive_inventory(-1, len(data), data), (True, True))
         self.assertEqual(inspection.archive_inventory(-1, len(data), data, extended=True), (True, True))
         st = SimpleNamespace(st_mode=0o100644, st_size=len(data))
         with patch.object(scanner, "_read_at", return_value=data):
@@ -237,8 +286,7 @@ class ExtraInspection(unittest.TestCase):
                                                       require_complete=True, extended=extended))
         large = archives.archive(archives.POSITIVE + [f"item{i}" for i in range(80)])
         for blob in (data, large):
-            with self.assertRaises(OSError):
-                inspection.archive_stores(-1, len(blob), blob, require_complete=True)
+            self.assertTrue(inspection.archive_stores(-1, len(blob), blob, require_complete=True))
             self.assertTrue(inspection.archive_stores(-1, len(blob), blob, require_complete=True, extended=True))
         for pos in (14, data.index(b"PK\x07\x08"), data.index(b"PK\x07\x08")+5, data.index(b"PK\x07\x08")+9):
             broken = bytearray(data)

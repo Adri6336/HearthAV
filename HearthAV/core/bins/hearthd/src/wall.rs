@@ -52,6 +52,36 @@ struct Account {
     last_notice: u64,
 }
 
+const WALL_RECOVERY_WINDOW: Duration = Duration::from_secs(120);
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct DropCounters {
+    wall_dropped: u64,
+    wall_rejected: u64,
+    ring_drops: u64,
+    udp_loss: bool,
+}
+
+impl DropCounters {
+    fn capture(plane: &Plane) -> Option<Self> {
+        let stats = plane.wall_stats().ok()?;
+        let delivery = plane.delivery().ok()?;
+        Some(Self {
+            wall_dropped: stats.dropped,
+            wall_rejected: stats.rejected,
+            ring_drops: delivery.drops,
+            udp_loss: delivery.udp_loss_recorded(),
+        })
+    }
+
+    fn regressed_from(self, baseline: Self) -> bool {
+        self.wall_dropped > baseline.wall_dropped
+            || self.wall_rejected > baseline.wall_rejected
+            || self.ring_drops > baseline.ring_drops
+            || (self.udp_loss && !baseline.udp_loss)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Wall {
     requested: WallMode,
@@ -68,6 +98,8 @@ pub(super) struct Wall {
     pins: Vec<neighbors::Pin>,
     missing_interface: bool,
     refreshed: Option<Instant>,
+    last_drops: Option<DropCounters>,
+    last_drop_at: Option<Instant>,
     since: u64,
     declined: u64,
     released: u64,
@@ -83,17 +115,11 @@ fn settings() -> Result<(WallMode, String)> {
     Ok((mode, raw))
 }
 
+#[cfg(test)]
 fn complete_samples(stats: WallStats) -> bool {
     // Malformed network input is peer-controlled. Only a failed capture or
     // an invalid private record breaks the trusted telemetry channel.
     stats.dropped == 0 && stats.rejected == 0
-}
-
-fn telemetry_intact(plane: &Plane) -> bool {
-    plane.wall_stats().is_ok_and(complete_samples)
-        && plane
-            .delivery()
-            .is_ok_and(|d| d.drops == 0 && !d.udp_loss_recorded())
 }
 
 fn recent(ts: u64, current: u64) -> bool {
@@ -242,13 +268,66 @@ impl Wall {
     }
 
     fn lost(&mut self) {
-        if self.effective != WallMode::Off && self.fault.is_none() {
-            self.fault = Some("telemetry");
-            self.correlation = Correlation::default();
-            if let Some(engine) = &mut self.engine {
-                engine.telemetry_lost();
+        self.lost_at(Instant::now());
+    }
+
+    fn lost_at(&mut self, at: Instant) {
+        if self.effective != WallMode::Off {
+            if self.fault.is_none() {
+                self.fault = Some("telemetry");
+                self.correlation = Correlation::default();
+                if let Some(engine) = &mut self.engine {
+                    engine.telemetry_lost();
+                }
+            }
+            if self.fault == Some("telemetry") {
+                self.last_drop_at = Some(at);
             }
         }
+    }
+
+    fn check_counters(&mut self, current: Option<DropCounters>, now_at: Instant) -> bool {
+        let Some(current) = current else {
+            self.lost_at(now_at);
+            return false;
+        };
+        let baseline = self.last_drops.unwrap_or_default();
+        if current.regressed_from(baseline) {
+            self.last_drops = Some(current);
+            self.lost_at(now_at);
+            return false;
+        }
+        self.last_drops = Some(current);
+        if self.fault == Some("telemetry") {
+            let clean = self
+                .last_drop_at
+                .is_some_and(|at| now_at.saturating_duration_since(at) >= WALL_RECOVERY_WINDOW);
+            if !clean {
+                return false;
+            }
+            self.fault = None;
+            self.warned = false;
+            self.last_drop_at = None;
+            if let Some(engine) = &mut self.engine {
+                engine.telemetry_recovered(Mode::Shadow);
+            }
+        }
+        true
+    }
+
+    fn telemetry_ok(&mut self, plane: &Plane) -> bool {
+        self.check_counters(DropCounters::capture(plane), Instant::now())
+    }
+
+    fn telemetry_intact_ro(&self, plane: &Plane) -> bool {
+        let Some(current) = DropCounters::capture(plane) else {
+            return false;
+        };
+        let baseline = self.last_drops.unwrap_or_default();
+        !current.regressed_from(baseline)
+            && self
+                .last_drop_at
+                .is_none_or(|at| at.elapsed() >= WALL_RECOVERY_WINDOW)
     }
 
     fn configured(&self) -> bool {
@@ -265,7 +344,7 @@ impl Wall {
     pub(super) fn ready(&self, trial: bool, plane: Option<&Plane>) -> bool {
         self.problem().is_none()
             && (self.requested == WallMode::Off
-                || plane.is_some_and(|p| telemetry_intact(p) && self.pins_current(p)))
+                || plane.is_some_and(|p| self.telemetry_intact_ro(p) && self.pins_current(p)))
             && settings().is_ok_and(|(mode, text)| {
                 mode == self.requested
                     && digest(&text) == self.roster_digest
@@ -504,7 +583,9 @@ impl Host {
             }
             self.wall.correlation.checkpoint(ts);
             self.wall.responses.expire(zones::boot_time()?);
-            if !self.plane.as_ref().is_some_and(telemetry_intact) {
+            if let Some(plane) = self.plane.as_ref() {
+                self.wall.telemetry_ok(plane);
+            } else {
                 self.wall.lost();
             }
             self.sync_wall()?;
@@ -583,9 +664,8 @@ impl Host {
         };
         let p = self.plane.as_mut().ok_or("missing kernel provider")?;
         // A loss can occur after the regular checkpoint, including while we
-        // were waiting for the service queue. Fence the entire generation.
-        if !telemetry_intact(p) {
-            self.wall.lost();
+        // were waiting for the service queue. Downgrade until a clean window passes.
+        if !self.wall.telemetry_ok(p) {
             self.sync_wall()?;
             return Ok(Level::Observe);
         }
@@ -608,8 +688,7 @@ impl Host {
                 if z.verify_wall(p, d).is_ok() {
                     // The first task check can load an optional kernel iterator.
                     // Recheck loss and age before escalating to a whole job.
-                    if !telemetry_intact(p) {
-                        self.wall.lost();
+                    if !self.wall.telemetry_ok(p) {
                         self.sync_wall()?;
                         return Ok(Level::Observe);
                     }

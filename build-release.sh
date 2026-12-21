@@ -14,8 +14,12 @@ repo_root=$(cd "$(dirname -- "$0")" && pwd)
 rescue_deb=""
 if [[ -n $rescue_arg && $rescue_arg != --with-rescue ]]; then
     rescue_deb=$(realpath -e -- "$rescue_arg")
-elif [[ -z $rescue_arg && -f "$repo_root/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/HearthAV-Rescue-amd64.deb" ]]; then
-    rescue_deb="$repo_root/HearthAV-Rescue-amd64.deb"
+elif [[ -z $rescue_arg ]]; then
+    if [[ -f "$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb" ]]; then
+        rescue_deb="$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb"
+    elif [[ -f "$repo_root/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/HearthAV-Rescue-amd64.deb" ]]; then
+        rescue_deb="$repo_root/HearthAV-Rescue-amd64.deb"
+    fi
 fi
 cd "$repo_root"
 mkdir -m 700 -- "$out"
@@ -49,15 +53,15 @@ sh HearthAV/build-offline-reader.sh
 /usr/bin/python3 -IB HearthAV/package.py
 /usr/bin/python3 -IB HearthAV/build-offline.py --core "$core" \
     --tools-iso HearthAV-offline-tools-x86_64.iso HearthAV-Offline-amd64.deb
-if [[ $rescue_arg == --with-rescue ]]; then
+if [[ -z $rescue_deb ]]; then
     /usr/bin/python3 -IB HearthAV/build-rescue.py --core "$core" "$out/rescue-out"
     cp "$out/rescue-out/HearthAV-Rescue-amd64.deb" "$out/HearthAV-Rescue-amd64.deb"
     rescue_deb="$out/HearthAV-Rescue-amd64.deb"
+else
+    cp -- "$rescue_deb" "$out/HearthAV-Rescue-amd64.deb"
+    rescue_deb="$out/HearthAV-Rescue-amd64.deb"
 fi
-setup_args=(--core "$core" --offline HearthAV-Offline-amd64.deb)
-if [[ -n $rescue_deb ]]; then
-    setup_args+=(--rescue "$rescue_deb")
-fi
+setup_args=(--core "$core" --offline HearthAV-Offline-amd64.deb --rescue "$rescue_deb")
 /usr/bin/python3 -IB HearthAV/build-setup.py "${setup_args[@]}" HearthAV-Setup.run
 
 # Keep the installer beside the source directory so install.sh finds the full bundle.
@@ -69,5 +73,5 @@ if [[ $(sh HearthAV/install.sh --version) != "HearthAV $version" ||
 fi
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1700000000 --mode=go-w \
     -czf HearthAV-linux-x86_64.tar.gz README.md HearthAV HearthAV-Setup.run \
-    HearthAV-Offline-amd64.deb "${test_modules[@]}"
+    HearthAV-Offline-amd64.deb HearthAV-Rescue-amd64.deb "${test_modules[@]}"
 echo "Built HearthAV $version in $out. Review the files before signing as described in HearthAV/VERIFY.md."

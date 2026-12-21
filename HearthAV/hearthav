@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 import argparse
 from collections import Counter
-from contextlib import closing, suppress
+from contextlib import ExitStack, closing, suppress
+import inspect
 import io
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -17,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
 import guard
 import scanner as s
+import self_identity
 
 
 def managed_entry():
@@ -41,87 +44,140 @@ def managed_entry():
     os.execve(launcher, [launcher, *route], env)
 
 
-def show_status():
+def _rescue_readiness():
+    """Inspect Debian Live Rescue & Early-Boot Scan readiness without importing GTK."""
+    rescue_img = Path("/usr/lib/hearthav-rescue-image/initrd.img")
+    helper = Path("/usr/lib/hearthav-offline/host.py")
+    sb_var = Path("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+    ready_file = Path("/var/lib/hearthav-offline") / str(os.getuid()) / "ready.json"
+    rescue_installed = rescue_img.is_file()
+    offline_installed = helper.is_file()
+    prepared = False
+    with suppress(OSError):
+        prepared = ready_file.is_file()
+    secure_boot = False
+    with suppress(OSError):
+        raw = sb_var.read_bytes()
+        secure_boot = len(raw) >= 5 and raw[4:] != b"\x00"
+    if prepared:
+        state, summary = "prepared", "Prepared and ready to restart into offline scan"
+    elif rescue_installed and offline_installed and not secure_boot:
+        state, summary = "rescue_ready", "Debian Live Rescue ready"
+    elif rescue_installed and secure_boot:
+        state, summary = "early_boot_sb", "Debian Live Rescue installed (Secure Boot on); Early-Boot Scan ready"
+    elif offline_installed:
+        state, summary = "early_boot_only", "Early-Boot Scan ready (Debian Live Rescue not installed)"
+    else:
+        state, summary = "not_installed", "Not installed (optional)"
+    return {
+        "state": state,
+        "summary": summary,
+        "rescue_installed": rescue_installed,
+        "offline_installed": offline_installed,
+        "secure_boot": secure_boot,
+        "prepared": prepared,
+    }
+
+
+def _format_baseline(baseline):
+    if not isinstance(baseline, dict) or not baseline:
+        return "Learning (no samples yet)"
+    parts = []
+    for kind, item in sorted(baseline.items()):
+        samples = item.get("samples", 0) if isinstance(item, dict) else 0
+        ready = item.get("ready") if isinstance(item, dict) else False
+        state = "ready" if ready else "learning"
+        parts.append(f"{kind.capitalize()}: {samples:,} samples ({state})")
+    return " · ".join(parts)
+
+
+def show_status(*, as_json=False):
     import audit
     import web_reputation
     d = events.display_status()
     boot_ready = True
-    print(web_reputation.summary())
+    lines = []
+    emit = lines.append
+    web_summary = web_reputation.summary()
+    emit(web_summary)
     managed = guard.managed_status(d)
     if managed:
-        print("Managed checks ·", managed)
+        emit(f"Managed checks · {managed}")
         if managed != "ready":
-            print("Some protection is unavailable. Keep unfamiliar files closed and ask the administrator to check recovery.")
+            emit("Some protection is unavailable. Keep unfamiliar files closed and ask the administrator to check recovery.")
             boot_ready = False
     if d.get("learning_paused"):
-        print("Learning paused · Activity reports are incomplete.")
+        emit("Learning paused · Activity reports are incomplete.")
     if d["active"] and d.get("xdg_changed"):
-        print("Folder locations changed · The monitor still uses its earlier folder list.")
-        print("Scan new folders manually. Review the change before restarting the monitor or ask your administrator.")
+        emit("Folder locations changed · The monitor still uses its earlier folder list.")
+        emit("Scan new folders manually. Review the change before restarting the monitor or ask your administrator.")
         boot_ready = False
     if d.get("counts", {}).get("unknown"):
-        print("Incomplete file inspections ·", d["counts"]["unknown"], "· Review Activity before opening these files.")
+        emit(f"Incomplete file inspections · {d['counts']['unknown']} · Review Activity before opening these files.")
     policy = audit.downloads_policy()
     if policy in ("ready", "unavailable"):
-        print("Downloads noexec mount in this session ·", policy)
+        emit(f"Downloads noexec mount in this session · {policy}")
         if policy == "unavailable":
             boot_ready = False
+    boot_guard_state = None
     if s.HERE == Path("/usr/lib/hearthav"):
         health = guard.health()
         state = guard.readiness(health)
+        boot_guard_state = state
         boot_ready = boot_ready and state == "ready"
-        print("Boot guard ·", {"ready": "healthy", "pending": "checking startup services",
-                               "alert": "ALERT, inspect the system journal"}[state])
-        print("Automatic quarantine verifier ·", audit.verifier_status(d, health))
+        emit("Boot guard · " + {"ready": "healthy", "pending": "checking startup services",
+                                "alert": "ALERT, inspect the system journal"}[state])
+        emit("Automatic quarantine verifier · " + audit.verifier_status(d, health))
         if guard.SYSTEM:
             direct = health.get("execution_gate", {})
             state = direct.get("state", "unconfirmed")
-            print("System Downloads execution gate ·", state, "·", direct.get("denied", 0), "denials ·",
-                  direct.get("unknown", 0), "unknown paths ·", direct.get("overflow", 0), "overflows")
+            emit(f"System Downloads execution gate · {state} · {direct.get('denied', 0)} denials · "
+                 f"{direct.get('unknown', 0)} unknown paths · {direct.get('overflow', 0)} overflows")
             if state in ("unconfirmed", "degraded"):
                 boot_ready = False
             if guard.SYSTEM_PYTHON:
-                print("System CPython site policy · installed · per-process coverage varies")
+                emit("System CPython site policy · installed · per-process coverage varies")
         if guard.LSM:
             kernel = health.get("downloads_gate", {}).get("state", "unconfirmed")
             if kernel == "active" and (d.get("lsm_scope") is not True or d.get("xdg_changed")):
                 kernel = "folder outside policy"
-            print("Downloads execution and script policy ·", kernel)
+            emit(f"Downloads execution and script policy · {kernel}")
             if kernel not in ("active", "off"):
                 boot_ready = False
         gate = health.get("interpreter_gate", {})
         if gate:
-            print("Interpreter gate ·", gate["state"], "·", gate.get("denied", 0), "denials ·",
-                  gate.get("unknown", 0), "unknown openers ·", gate.get("overflow", 0), "overflows")
+            emit(f"Interpreter gate · {gate['state']} · {gate.get('denied', 0)} denials · "
+                 f"{gate.get('unknown', 0)} unknown openers · {gate.get('overflow', 0)} overflows")
             if gate["state"] in ("unconfirmed", "degraded"):
                 boot_ready = False
         shield = guard.shield_status()
-        print("Fanotify barrier ·", shield["state"], "·", shield["directories"], "directories ·",
-              shield["blocked"], "denials ·", shield["system_changes"], "protected changes")
-        if shield["state"] in ("stale","degraded"):
+        emit(f"Fanotify barrier · {shield['state']} · {shield['directories']} directories · "
+             f"{shield['blocked']} denials · {shield['system_changes']} protected changes")
+        if shield["state"] in ("stale", "degraded"):
             boot_ready = False
         platform = health.get("platform", {})
         if platform:
-            print("System checks ·", platform["tracked_files"], "tracked files ·",
-                  platform["incomplete_files"], "incomplete ·", len(platform["gaps"]), "visibility gaps")
+            emit(f"System checks · {platform['tracked_files']} tracked files · "
+                 f"{platform['incomplete_files']} incomplete · {len(platform['gaps'])} visibility gaps")
             if platform["indicators"]:
-                print("Review indicators ·", ", ".join(platform["indicators"]))
+                emit("Review indicators · " + ", ".join(platform["indicators"]))
             last = platform.get("last_critical")
             if last:
-                print("Last critical system change ·", events.format_time(last["time"]), ", ".join(last["reasons"]))
-    print("HearthAV ·", d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing")
+                emit(f"Last critical system change · {events.format_time(last['time'])} "
+                     + ", ".join(last["reasons"]))
+    emit("HearthAV · " + (d.get("phase") if d["active"] else "Monitor inactive or heartbeat missing"))
     decoy = d.get("deception", {})
     if d["active"] and decoy.get("major_alert") is True:
-        print("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
-              "run a full scan, and run an offline scan from trusted recovery media.")
+        emit("CRITICAL  Intrusion trap threshold reached. Disconnect from the network, "
+             "run a full scan, and run an offline scan from trusted recovery media.")
         boot_ready = False
     if d.get("audit", {}).get("valid") is False:
-        print("CRITICAL  Activity journal verification failed.")
+        emit("CRITICAL  Activity journal verification failed.")
         boot_ready = False
     if d.get("report_incomplete") and d.get("counts", {}).get("match"):
-        print("Signature matches reported · Check Activity before opening these files.")
+        emit("Signature matches reported · Check Activity before opening these files.")
     if d["active"] and d.get("on_demand"):
-        print("Limited background scanning · Run a manual scan for full signature checks.")
+        emit("Limited background scanning · Run a manual scan for full signature checks.")
         boot_ready = False
     network = d.get("unified")
     if d["active"] and isinstance(network, dict) and network:
@@ -129,69 +185,104 @@ def show_status():
         mode = network.get("mode")
         profile = network.get("profile")
         if mode in core_alerts.MODES and profile in core_alerts.PROFILES:
-            print("Unified monitoring mode ·", mode)
-            print(core_alerts.coverage_summary(d))
+            emit(f"Unified monitoring mode · {mode}")
+            emit(core_alerts.coverage_summary(d))
             if network.get("pending"):
-                print("Temporary network settings are awaiting confirmation.")
+                emit("Temporary network settings are awaiting confirmation.")
             if network.get("partial") or mode == "safe":
-                print("Kernel coverage is incomplete.")
+                emit("Kernel coverage is incomplete.")
                 boot_ready = False
             if any(core_alerts.defense_gap(network, key) for key in ("wall", "gate")):
-                print("Check the configured network or launch protection in Advanced.")
+                emit("Check the configured network or launch protection in Advanced.")
                 boot_ready = False
         else:
-            print("Unified protection status unavailable.")
+            emit("Unified protection status unavailable.")
             boot_ready = False
     for field, label in (("kernel_alerts", "Kernel behavior alerts"), ("kernel_denials", "Kernel denial counters")):
         if d["active"] and d.get(field) in ("connected", "unavailable"):
-            print(label, "·", d[field])
+            emit(f"{label} · {d[field]}")
         if d["active"] and d.get(field) == "unavailable":
             boot_ready = False
+    rescue = _rescue_readiness()
+    emit(f"Offline recovery · {rescue['summary']}")
+    exit_code = None
     if d.get("phase") != "Monitoring":
-        return 2
-    if d.get("engine"):
-        print(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
-              f" from {events.format_time(d['db_time'])} · Landlock ABI {d['landlock']}")
-    web = d.get("browser", {})
-    if web:
-        print("Browser extensions ·", s.safe(web.get("state")), "·", int(web.get("files", 0)),
-              "files ·", int(web.get("gaps", 0)), "gaps")
-        if web.get("state") == "partial" or web.get("gaps"):
-            boot_ready = False
-    print("File check targets", ", ".join(s.safe(p) for p in d.get("folders", [])) or "No folders reported")
-    print("Bulk-change targets", ", ".join(s.safe(p) for p in d.get("bulk", [])) or "No folders reported")
-    print(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
-          f" · {d['checked_processes']} visible processes")
-    counts = d["counts"]
-    print(f"{counts.get('checked',0):,} checks · {d['pending']:,} queued or scanning"
-          f" · {counts.get('match',0)} signature hits · {counts.get('review',0)} heuristic flags"
-          f" · {counts.get('limit',0)} limits · {counts.get('error',0)} scan errors"
-          f" · {d['coverage_errors']} watch errors")
-    if counts.get("unchecked") or counts.get("interrupted"):
-        print(f"{counts.get('unchecked', 0):,} unchecked · {counts.get('interrupted', 0):,} interrupted")
-    if d.get("protections"):
-        print("Power mode", "economy" if d["power"]["economy"] else "normal")
-        print("Baseline", {k: v["samples"] for k, v in d.get("baseline", {}).items()})
-        if d.get("config_error") or d.get("profile_error"):
-            print("Review preferences or baseline integrity.")
-            return 2
-    if d.get("last_drained"):
-        print("Last scheduled walk with an empty queue", events.format_time(d["last_drained"]))
-    if d["active"]:
-        if decoy.get("active") is True:
-            print(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
-                  f"{decoy.get('armed_cold_files', 0)} dormant files · "
-                  f"{decoy.get('zombie_credentials', 0)} retired keys · "
-                  f"{decoy.get('active_listeners', 0)} local listeners")
-        if guard.intrusion_trap_gap(d):
-            print("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
-            boot_ready = False
-    if not boot_ready:
-        return 2
-    if d.get("engine") and not s.current_definitions(d.get("db_time")):
-        print("WARNING ", s.inspection.DEFINITIONS_INVALID)
-        return 2
-    return 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
+        exit_code = 2
+    else:
+        if d.get("engine"):
+            emit(f"ClamAV {d['engine']} · {d['signatures']:,} signatures · database {d['database']}"
+                 f" from {events.format_time(d['db_time'])} · Landlock ABI {d['landlock']}")
+        web = d.get("browser", {})
+        if web:
+            emit(f"Browser extensions · {s.safe(web.get('state'))} · {int(web.get('files', 0))} files · "
+                 f"{int(web.get('gaps', 0))} gaps")
+            if web.get("state") == "partial" or web.get("gaps"):
+                boot_ready = False
+        emit("File check targets " + (", ".join(s.safe(p) for p in d.get("folders", [])) or "No folders reported"))
+        emit("Bulk-change targets " + (", ".join(s.safe(p) for p in d.get("bulk", [])) or "No folders reported"))
+        emit(f"{d['watches']:,} directory watches · {d['startup']} startup entries"
+             f" · {d['checked_processes']} visible processes")
+        counts = d["counts"]
+        emit(f"{counts.get('checked',0):,} checks · {d['pending']:,} queued or scanning"
+             f" · {counts.get('match',0)} signature hits · {counts.get('review',0)} heuristic flags"
+             f" · {counts.get('limit',0)} limits · {counts.get('error',0)} scan errors"
+             f" · {d['coverage_errors']} watch errors")
+        if counts.get("unchecked") or counts.get("interrupted"):
+            emit(f"{counts.get('unchecked', 0):,} unchecked · {counts.get('interrupted', 0):,} interrupted")
+        if d.get("protections"):
+            emit("Power mode " + ("economy" if d["power"]["economy"] else "normal"))
+            emit("Baseline · " + _format_baseline(d.get("baseline", {})))
+            if d.get("config_error") or d.get("profile_error"):
+                emit("Review preferences or baseline integrity.")
+                exit_code = 2
+        if d.get("last_drained"):
+            emit("Last scheduled walk with an empty queue " + events.format_time(d["last_drained"]))
+        if d["active"]:
+            if decoy.get("active") is True:
+                emit(f"Intrusion traps · {decoy.get('managed_decoys', 0)} decoys · "
+                     f"{decoy.get('armed_cold_files', 0)} dormant files · "
+                     f"{decoy.get('zombie_credentials', 0)} retired keys · "
+                     f"{decoy.get('active_listeners', 0)} local listeners")
+            if guard.intrusion_trap_gap(d):
+                emit("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
+                boot_ready = False
+        if exit_code is None:
+            if not boot_ready:
+                exit_code = 2
+            elif d.get("engine") and not s.current_definitions(d.get("db_time")):
+                emit("WARNING  " + s.inspection.DEFINITIONS_INVALID)
+                exit_code = 2
+            else:
+                exit_code = 0 if d["active"] and d.get("engine") and not d["coverage_errors"] else 2
+    if exit_code == 0:
+        header = "HearthAV Status · Active (Monitoring)"
+    elif not d.get("active"):
+        header = "HearthAV Status · Inactive (Monitor not running)"
+    elif decoy.get("major_alert") is True or d.get("audit", {}).get("valid") is False:
+        header = "HearthAV Status · Critical attention required"
+    else:
+        header = f"HearthAV Status · Attention needed ({d.get('phase') or 'check coverage'})"
+    if as_json:
+        payload = {
+            "summary": header,
+            "ok": exit_code == 0,
+            "exit_code": exit_code,
+            "active": bool(d.get("active")),
+            "phase": d.get("phase"),
+            "managed": managed,
+            "downloads_policy": policy,
+            "boot_guard": boot_guard_state,
+            "offline_recovery": rescue,
+            "web_reputation": web_summary,
+            "baseline_summary": _format_baseline(d.get("baseline", {})),
+            "status": d,
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True, default=str))
+        return exit_code
+    print(header)
+    for line in lines:
+        print(line)
+    return exit_code
 
 
 class ScanHistoryError(RuntimeError):
@@ -241,7 +332,62 @@ def _estimate_files(paths, *, quick=False, limit=250000, budget_s=2.5):
     return total
 
 
+MAX_ENGINE_RESTARTS = 5
+_BUDGET_LIMITS = frozenset({
+    s.inspection.OVERSIZE,
+    "Over 256 MiB. Only the initial heuristic sample was read.",
+})
+
+
+def _is_locked_archive(level, reason):
+    return level == "limit" and (
+        reason == s.inspection.ARCHIVE_LOCKED or "Heuristics.Encrypted" in reason
+    )
+
+
+def _is_budget_sample(level, reason):
+    if level != "limit" or _is_locked_archive(level, reason):
+        return False
+    return (
+        reason in _BUDGET_LIMITS
+        or "Heuristics.Limits" in reason
+        or "Heuristics.Max" in reason
+    )
+
+
+def _is_per_file_timeout(exc):
+    if isinstance(exc, TimeoutError):
+        return True
+    msg = str(exc).lower()
+    return "timed out" in msg or "timeout" in msg
+
+
 def scan_paths(paths, log, counts, *, summary=True, quick=False):
+    tty = hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+    progress_shown = False
+
+    def clear_progress():
+        nonlocal progress_shown
+        if tty and progress_shown:
+            print("\r\x1b[K", end="", flush=True)
+            progress_shown = False
+
+    def show_progress(pct, detail):
+        nonlocal progress_shown
+        if tty:
+            if pct is not None:
+                width = 20
+                filled = max(0, min(width, round(width * pct / 100)))
+                bar = "█" * filled + "░" * (width - filled)
+                print(f"\r[{bar}] {pct:3d}%  {detail}\x1b[K", end="", flush=True)
+            else:
+                print(f"\rScanning…  {detail}\x1b[K", end="", flush=True)
+            progress_shown = True
+        else:
+            if pct is not None:
+                print(f"Progress: {pct}% · {detail}", flush=True)
+            else:
+                print(f"Progress: … · {detail}", flush=True)
 
     def report(path, findings, sha=""):
         failure = None
@@ -255,6 +401,14 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
                 if failure is None:
                     failure = exc
             counts[level] += 1
+            if level == "limit":
+                if _is_locked_archive(level, reason):
+                    counts["locked"] += 1
+                elif _is_budget_sample(level, reason):
+                    counts["sampled"] += 1
+                else:
+                    counts["hard_limit"] += 1
+            clear_progress()
             print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
             if sha:
                 print("  SHA-256", sha, flush=True)
@@ -271,65 +425,126 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
         from deception import HOME_SCAN_NOTICE
         print(HOME_SCAN_NOTICE, flush=True)
     s.check_manual_memory()
-    print("Progress: 5% · Loading the list of known threats…", flush=True)
-    with s.Engine() as engine:
-        if not s.current_definitions(engine.info["db_time"]):
-            notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
-        print("Progress: 10% · Counting files to scan…", flush=True)
-        total = _estimate_files(paths, quick=quick)
-        last_report = 0.0
-        processed = 0
-        for root in paths:
-            for path, st in s.walk(Path(root).expanduser(), notice, optional=quick):
-                try:
-                    results, sha, _ = s.inspect_file(path, engine)
-                except RuntimeError as exc:
-                    # Preserve prior findings and the gap without authorizing
-                    # action on a file that never returned a stable result.
-                    counts["interrupted"] += 1
-                    prior = exc.findings if isinstance(exc, s.ScanInterrupted) else ()
-                    reason = ("ClamAV could not finish scanning. Manual scan interrupted. "
-                              "Rescan this file and any remaining selections.")
+    with self_identity.scan_lease(events.STATE):
+        show_progress(5, "Loading the list of known threats…")
+        restarts = 0
+        engine_stack = ExitStack()
+        try:
+            engine = engine_stack.enter_context(s.Engine())
+            if not s.current_definitions(engine.info["db_time"]):
+                notice("FreshClam", s.inspection.DEFINITIONS_INVALID)
+            show_progress(10, "Counting files to scan…")
+            total = _estimate_files(paths, quick=quick)
+            last_report = 0.0
+            processed = 0
+            for root in paths:
+                for path, st in s.walk(Path(root).expanduser(), notice, optional=quick):
                     try:
-                        report(path, (*prior, ("error", reason)))
-                    except ScanHistoryError as failure:
-                        with suppress(OSError):
-                            print(failure, file=sys.stderr)
-                    raise
-                except (OSError, ValueError) as exc:
-                    counts["unchecked"] += 1
-                    processed += 1
-                    notice(path, str(exc))
-                else:
-                    counts["checked"] += 1
-                    processed += 1
-                    if s.incomplete(results):
-                        counts["partial"] += 1
-                    report(path, results, sha)
-                    now = time.monotonic()
-                    if processed == 1 or processed % 25 == 0 or now - last_report >= 0.25:
-                        last_report = now
-                        if total and total > 0:
-                            pct = min(99, max(10, 10 + int(89 * min(processed, total) / total)))
-                            print(f"Progress: {pct}% · {processed:,} of {total:,} files…", flush=True)
+                        results, sha, _ = s.inspect_file(path, engine)
+                    except RuntimeError as exc:
+                        # Distinguish transient per-file timeouts (restart Engine and continue)
+                        # from dead/crashed scan workers (preserve prior evidence and stop honestly).
+                        prior = exc.findings if isinstance(exc, s.ScanInterrupted) else ()
+                        recoverable_timeout = (
+                            not isinstance(exc, s.ScanInterrupted)
+                            and _is_per_file_timeout(exc)
+                            and restarts < MAX_ENGINE_RESTARTS
+                        )
+                        if recoverable_timeout:
+                            restarts += 1
+                            processed += 1
+                            reason = (
+                                f"ClamAV timed out on this file. Restarted worker and continued scan. "
+                                f"({s.safe(exc)[:140]})"
+                            )
+                            try:
+                                report(path, (*prior, ("error", reason)))
+                            except ScanHistoryError as failure:
+                                with suppress(OSError):
+                                    print(failure, file=sys.stderr)
+                                raise exc from None
+                            with suppress(Exception):
+                                engine_stack.close()
+                            engine_stack = ExitStack()
+                            try:
+                                engine = engine_stack.enter_context(s.Engine())
+                            except Exception:
+                                with suppress(Exception):
+                                    engine_stack.close()
+                                raise
                         else:
-                            print(f"Progress: … · {processed:,} files checked…", flush=True)
+                            counts["interrupted"] += 1
+                            reason = (
+                                "ClamAV could not finish scanning. Manual scan interrupted. "
+                                "Rescan this file and any remaining selections."
+                            )
+                            try:
+                                report(path, (*prior, ("error", reason)))
+                            except ScanHistoryError as failure:
+                                with suppress(OSError):
+                                    print(failure, file=sys.stderr)
+                                raise exc from None
+                            raise
+                    except (OSError, ValueError) as exc:
+                        counts["unchecked"] += 1
+                        processed += 1
+                        notice(path, str(exc))
+                    else:
+                        counts["checked"] += 1
+                        processed += 1
+                        if any(
+                            level == "error"
+                            or " / incomplete: " in reason
+                            or (level == "limit" and not _is_budget_sample(level, reason))
+                            for level, reason in results
+                        ):
+                            counts["partial"] += 1
+                        report(path, results, sha)
+                        now = time.monotonic()
+                        if processed == 1 or processed % 25 == 0 or now - last_report >= 0.25:
+                            last_report = now
+                            if total and total > 0:
+                                pct = min(99, max(10, 10 + int(89 * min(processed, total) / total)))
+                                show_progress(pct, f"{processed:,} of {total:,} files…")
+                            else:
+                                show_progress(None, f"{processed:,} files checked…")
+        finally:
+            with suppress(Exception):
+                engine_stack.close()
+            clear_progress()
     if summary:
         _scan_summary(counts)
-    if not counts["checked"] or counts["partial"] or counts["limit"] or counts["error"]:
+    hard_gap = bool(
+        not counts["checked"]
+        or counts["error"]
+        or counts["locked"]
+        or counts["hard_limit"]
+        or counts["partial"]
+        or counts["unchecked"]
+    )
+    if hard_gap:
         return 2
     return int(bool(counts["match"] or counts["review"]))
 
 
 def _scan_summary(counts):
     unit = "file" if counts["checked"] == 1 else "files"
-    detail = ""
+    parts = [
+        f"Checked {counts['checked']:,} {unit}",
+        f"{counts['match']} signature hits",
+        f"{counts['review']} heuristic flags",
+        f"{counts['limit']} limits",
+        f"{counts['error']} errors",
+    ]
+    if counts["sampled"]:
+        parts.append(f"Sampled (size/archive budget): {counts['sampled']}")
+    if counts["locked"]:
+        parts.append(f"Locked archives: {counts['locked']}")
     if counts["partial"]:
-        detail += f" · {counts['partial']:,} partially checked"
+        parts.append(f"{counts['partial']} partially checked")
     if counts["unchecked"]:
-        detail += f" · {counts['unchecked']:,} not checked"
-    print(f"Checked {counts['checked']:,} {unit} · {counts['match']} signature hits · "
-          f"{counts['review']} heuristic flags · {counts['limit']} limits · {counts['error']} errors{detail}")
+        parts.append(f"{counts['unchecked']} not checked")
+    print(" · ".join(parts))
     if not counts["checked"] and not counts["error"] and not counts["limit"]:
         print("No regular files inspected.")
 
@@ -369,6 +584,8 @@ def main():
         sub = commands.add_parser(cmd, help=helptext)
         if cmd == "gui":
             sub.add_argument("--activity", action="store_true", help="open the local activity history")
+        elif cmd == "status":
+            sub.add_argument("--json", action="store_true", help="output machine-readable status as JSON")
     config = commands.add_parser("settings", help="show settings or set name=value pairs")
     config.add_argument("changes", nargs="*")
     commands.add_parser("intake", help="hold a managed download, check it or preview escaped text")
@@ -388,9 +605,11 @@ def main():
                     "It skips folders mapped to your whole home or the filesystem root.",
     )
     check.add_argument("paths", nargs="*", help="choose a file or folder to scan directly")
-    hist = commands.add_parser("alerts", help="show local history including scan limits")
+    hist = commands.add_parser("alerts", help="show local alert history (limits hidden by default)")
     hist.add_argument("-n", type=int, default=30)
-    hist.add_argument("--hide-limits", action="store_true")
+    hist.add_argument("--include-limits", action="store_true",
+                      help="include partial-scan size/archive budget entries")
+    hist.add_argument("--hide-limits", action="store_true", help=argparse.SUPPRESS)
     isolate = commands.add_parser("quarantine", help="move one hash-verified file into private storage")
     isolate.add_argument("path")
     isolate.add_argument("--sha256", required=True)
@@ -406,11 +625,36 @@ def main():
         import preferences
         return preferences.cli(args.changes)
     if args.command == "status":
-        return show_status()
+        return show_status(as_json=args.json)
     if args.command == "scan":
         return scan(args.paths)
     if args.command == "self-test":
-        s.test_engine()
+        tty = hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+        if tty:
+            print("Loading ClamAV threat definitions…", flush=True)
+        else:
+            print("Progress: 10% · Loading ClamAV threat definitions…", flush=True)
+        params = inspect.signature(s.test_engine).parameters
+        if "progress" in params:
+            def _progress(*pargs):
+                if len(pargs) == 1:
+                    line = str(pargs[0])
+                    if tty and line.startswith("Progress: "):
+                        print(line[len("Progress: "):], flush=True)
+                    else:
+                        print(line, flush=True)
+                elif len(pargs) >= 2:
+                    pct, msg = pargs[0], pargs[1]
+                    if tty:
+                        print(f"[{pct:3d}%] {msg}", flush=True)
+                    else:
+                        print(f"Progress: {pct}% · {msg}", flush=True)
+            s.test_engine(progress=_progress)
+        else:
+            s.test_engine()
+        if not tty:
+            print("Progress: 100% · Self-test complete", flush=True)
+        print("Self-test passed: ClamAV threat definitions and inspection checks verified.", flush=True)
     elif args.command == "monitor":
         import monitor
         monitor.serve()
@@ -425,19 +669,40 @@ def main():
         desktop.run(activity=args.activity)
     elif args.command == "alerts":
         log = events.Log()
-        rows = log.recent(max(1, min(5000, args.n)), not args.hide_limits)
-        for at, level, path, reason, sha in rows:
-            print(f"{events.format_time(at)} [{level.upper()}] {path}\n  {reason}")
-            if sha:
-                print("  SHA-256", sha)
-        if not rows:
-            print("No events in this view.")
-        log.close()
+        try:
+            include_limits = bool(args.include_limits) and not args.hide_limits
+            rows = log.recent(max(1, min(5000, args.n)), include_limits, with_ids=True)
+            for at, level, path, reason, sha, ident, decision in rows:
+                rule = decision.get("rule_id") or "other." + level
+                q_tag = " [QUARANTINED]" if decision.get("quarantined") else ""
+                print(f"#{ident} {events.format_time(at)} [{level.upper()}]{q_tag} ({rule}) {path}\n  {reason}")
+                if sha:
+                    print("  SHA-256", sha)
+            if not rows:
+                print("No alerts in this view." + ("" if include_limits else " Use --include-limits to show partial scans."))
+            else:
+                print("\nHint: inspect with 'hearthav audit get <id>' or mark safe with "
+                      "'hearthav audit mark-safe <id> --review-token <token>'.")
+        finally:
+            log.close()
     else:
         import vault
         events.prepare()
         if args.command == "quarantine":
-            print("Quarantine ID", vault.isolate(args.path, args.sha256, actor="cli"))
+            event_id = None
+            resolved_path = Path(os.path.abspath(args.path))
+            with closing(events.Log()) as log:
+                with log.lock:
+                    row = log.db.execute(
+                        "SELECT id FROM events WHERE level IN ('match','review') AND path=? AND sha=? ORDER BY id DESC LIMIT 1",
+                        (os.fsencode(str(resolved_path)), args.sha256.lower()),
+                    ).fetchone()
+                    if row is not None:
+                        event_id = row[0]
+            qid = vault.isolate(args.path, args.sha256, actor="cli", event_id=event_id)
+            with closing(events.Log()) as log:
+                log.mark_quarantined_matches(resolved_path, args.sha256.lower(), event_id=event_id, actor="cli")
+            print("Quarantine ID", qid)
         elif args.command == "restore":
             print("Restored", s.safe(vault.restore(args.id, actor="cli")))
         else:

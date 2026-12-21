@@ -41,7 +41,7 @@ from hearthprobe_ml import score_unknown_script_obfuscation
 # Hard Engine Resource Budgets (Per File Scan)
 # ---------------------------------------------------------------------------
 MAX_READ_BYTES = 32 * 1024 * 1024          # 32 MiB safe read cap
-MAX_EXTRACTED_VIEWS_ANALYZED = 64          # Max Stage 0 extracted views analyzed
+MAX_EXTRACTED_VIEWS_ANALYZED = 512         # Max Stage 0 extracted views analyzed
 MAX_STAGE1_BUDGET_BYTES = 2 * 1024 * 1024  # 2 MiB total Stage 1 budget across extracted views
 MAX_STAGE3_VIEWS = 16                      # Max binary/bytecode views passed to Stage 3
 MAX_RECOVERED_VIEWS_PER_BIN = 8            # Max Stage 3 recovered views fed to Stage 1+2

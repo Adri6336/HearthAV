@@ -215,3 +215,34 @@ fn no_ambiguous_serial_or_rollout() {
         assert_eq!(parse_mode(name(mode)).ok(), Some(mode));
     }
 }
+
+#[test]
+fn windowed_drop_recovery_restores_telemetry_after_clean_window() {
+    let mut wall = Wall {
+        requested: WallMode::Autonomous,
+        effective: WallMode::Autonomous,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Autonomous)),
+        ..Default::default()
+    };
+    let t0 = Instant::now();
+    let clean = DropCounters::default();
+    assert!(wall.check_counters(Some(clean), t0));
+    assert!(wall.problem().is_none());
+
+    let burst = DropCounters {
+        ring_drops: 3,
+        ..clean
+    };
+    assert!(!wall.check_counters(Some(burst), t0 + Duration::from_secs(1)));
+    assert_eq!(wall.problem(), Some("telemetry"));
+    // Still inside the recovery window with no new drops: remains faulted.
+    assert!(!wall.check_counters(Some(burst), t0 + Duration::from_secs(60)));
+    assert_eq!(wall.problem(), Some("telemetry"));
+    // After WALL_RECOVERY_WINDOW with zero new drops: recovers cleanly.
+    assert!(wall.check_counters(
+        Some(burst),
+        t0 + Duration::from_secs(1) + WALL_RECOVERY_WINDOW
+    ));
+    assert!(wall.problem().is_none());
+}

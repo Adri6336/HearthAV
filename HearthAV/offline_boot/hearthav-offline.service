@@ -1,7 +1,7 @@
 [Unit]
 Description=Save the HearthAV offline report and remove temporary startup files
 After=local-fs.target
-RequiresMountsFor=/var/lib
+RequiresMountsFor=/var/lib /boot/efi
 ConditionPathExists=/var/lib/hearthav-offline/pending.json
 Before=display-manager.service
 

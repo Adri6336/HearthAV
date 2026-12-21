@@ -376,7 +376,7 @@
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 649,
+        "line": 674,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -1113,7 +1113,7 @@
     "hearthav_cli": [
       {
         "command": "alerts",
-        "help": "show local history including scan limits"
+        "help": "show local alert history (limits hidden by default)"
       },
       {
         "command": "audit",
@@ -1251,20 +1251,20 @@
     "abi_static_asserts": 22,
     "bpf_hooks": 97,
     "python_docstrings": {
-      "mod_doc": 76,
-      "mod_total": 76,
-      "pub_cls_doc": 49,
-      "pub_cls_total": 146,
-      "pub_fn_doc": 354,
-      "pub_fn_total": 1400
+      "mod_doc": 77,
+      "mod_total": 77,
+      "pub_cls_doc": 50,
+      "pub_cls_total": 147,
+      "pub_fn_doc": 389,
+      "pub_fn_total": 1446
     },
-    "python_modules": 76,
-    "python_tests": 94,
+    "python_modules": 77,
+    "python_tests": 95,
     "rust_docstrings": {
-      "pub_doc": 651,
-      "pub_total": 1348,
+      "pub_doc": 653,
+      "pub_total": 1355,
       "rs_files": 166,
-      "rs_loc": 103281,
+      "rs_loc": 104233,
       "rs_mod_doc": 144
     },
     "rust_members": 24,
@@ -1282,7 +1282,7 @@
         "events",
         "scanner"
       ],
-      "loc": 703,
+      "loc": 709,
       "name": "adaptive",
       "path": "HearthAV/adaptive.py",
       "public_classes": 2,
@@ -1294,7 +1294,8 @@
         "test_adaptive.py",
         "test_adaptive_immunity.py",
         "test_adaptive_restart.py",
-        "test_behavior_contract.py"
+        "test_behavior_contract.py",
+        "test_self_identity.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -1312,7 +1313,7 @@
         "decisions",
         "inspection"
       ],
-      "loc": 137,
+      "loc": 142,
       "name": "alert_rules",
       "path": "HearthAV/alert_rules.py",
       "public_classes": 0,
@@ -1321,6 +1322,7 @@
       "so_targets": [],
       "summary": "Fixed alert vocabulary shared by event writers and redacted history readers.",
       "tests": [
+        "test_audit.py",
         "test_deception.py",
         "test_deception_calibration.py",
         "test_decoy_safety.py",
@@ -1509,7 +1511,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 934,
+      "loc": 942,
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 1,
@@ -1522,6 +1524,7 @@
         "test_bash_inspector.py",
         "test_bash_wayland.py",
         "test_hearth_immune.py",
+        "test_scanner_contract.py",
         "test_setup_desktop.py",
         "test_setup_locales.py",
         "test_setup_protection.py"
@@ -1562,9 +1565,10 @@
         "decisions",
         "events",
         "inspection",
-        "scanner"
+        "scanner",
+        "self_identity"
       ],
-      "loc": 902,
+      "loc": 921,
       "name": "behavior",
       "path": "HearthAV/behavior.py",
       "public_classes": 5,
@@ -1581,6 +1585,7 @@
         "test_filename_portability.py",
         "test_inspection.py",
         "test_resilience.py",
+        "test_self_identity.py",
         "tests.py"
       ],
       "uses_ctypes": true,
@@ -1596,7 +1601,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 323,
+      "loc": 346,
       "name": "browser",
       "path": "HearthAV/browser.py",
       "public_classes": 1,
@@ -1606,7 +1611,8 @@
       "summary": "Observe browser code and bridge manifests, without opening user browsing stores.",
       "tests": [
         "test_browser_coverage.py",
-        "test_observers.py"
+        "test_observers.py",
+        "test_self_identity.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -1636,14 +1642,14 @@
         "recovery",
         "scanner"
       ],
-      "loc": 163,
+      "loc": 149,
       "name": "build-offline",
       "path": "HearthAV/build-offline.py",
       "public_classes": 0,
       "public_functions": 3,
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Build an optional root-owned Debian companion. Never install or edit the active boot loader.",
+      "summary": "Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader.",
       "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -1652,7 +1658,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 76,
+      "loc": 98,
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
       "public_classes": 0,
@@ -1673,7 +1679,7 @@
         "portable",
         "setup_core"
       ],
-      "loc": 182,
+      "loc": 202,
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -1689,7 +1695,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 94,
+      "loc": 99,
       "name": "check-source",
       "path": "HearthAV/check-source.py",
       "public_classes": 0,
@@ -1740,7 +1746,7 @@
       "imports": [
         "correlation"
       ],
-      "loc": 625,
+      "loc": 634,
       "name": "core_alerts",
       "path": "HearthAV/core_alerts.py",
       "public_classes": 3,
@@ -1768,7 +1774,7 @@
         "core_alerts"
       ],
       "imports": [],
-      "loc": 311,
+      "loc": 317,
       "name": "correlation",
       "path": "HearthAV/correlation.py",
       "public_classes": 1,
@@ -1815,9 +1821,10 @@
       "imports": [
         "events",
         "guard",
-        "scanner"
+        "scanner",
+        "self_identity"
       ],
-      "loc": 2192,
+      "loc": 2341,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -1825,6 +1832,7 @@
       "runtime_paths": [
         "/run/hearthd",
         "/run/timeshift",
+        "/var/lib/flatpak/",
         "/var/lib/hearthd"
       ],
       "so_targets": [],
@@ -1841,6 +1849,7 @@
         "test_popos_ux_fixes.py",
         "test_relay_lifecycle.py",
         "test_scan_audit.py",
+        "test_self_identity.py",
         "test_setup_locales.py",
         "test_vm_desktop_lifecycle.py"
       ],
@@ -1861,15 +1870,16 @@
         "inspection",
         "ledger"
       ],
-      "loc": 190,
+      "loc": 310,
       "name": "decisions",
       "path": "HearthAV/decisions.py",
       "public_classes": 0,
-      "public_functions": 8,
+      "public_functions": 9,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "One local, reversible decision per exact finding. No caller-supplied exclusion patterns.",
       "tests": [
+        "test_audit.py",
         "test_deception.py",
         "test_decisions.py",
         "test_filename_portability.py",
@@ -1899,16 +1909,19 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 3416,
+      "loc": 3948,
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
-      "public_functions": 134,
-      "runtime_paths": [],
+      "public_functions": 136,
+      "runtime_paths": [
+        "/var/lib/hearthav-offline"
+      ],
       "so_targets": [],
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
       "tests": [
         "test_bash_wayland.py",
+        "test_investigation.py",
         "test_lifecycle_review.py",
         "test_localization.py",
         "test_notice_delivery.py",
@@ -1946,11 +1959,11 @@
         "scanner",
         "voices"
       ],
-      "loc": 558,
+      "loc": 801,
       "name": "events",
       "path": "HearthAV/events.py",
       "public_classes": 1,
-      "public_functions": 26,
+      "public_functions": 31,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Local user-only event history. Keep content and command lines out of the log.",
@@ -2005,7 +2018,7 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 95,
+      "loc": 98,
       "name": "freshclam_status",
       "path": "HearthAV/freshclam_status.py",
       "public_classes": 1,
@@ -2018,7 +2031,9 @@
       "tests": [
         "test_audit_distro_safety.py",
         "test_guided_recovery.py",
+        "test_install_lifecycle.py",
         "test_resilience.py",
+        "test_scanner_contract.py",
         "test_setup_desktop.py"
       ],
       "uses_ctypes": false,
@@ -2077,11 +2092,11 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1798,
+      "loc": 1896,
       "name": "guard",
       "path": "HearthAV/guard.py",
       "public_classes": 0,
-      "public_functions": 58,
+      "public_functions": 59,
       "runtime_paths": [
         "/run/hearth-managed/ready",
         "/run/hearthav-guard/health.json",
@@ -2272,7 +2287,7 @@
         "hearth_immune_reflex",
         "hi_bindings"
       ],
-      "loc": 723,
+      "loc": 724,
       "name": "hearth_immune_verify",
       "path": "HearthAV/hearth_immune_verify.py",
       "public_classes": 1,
@@ -2324,6 +2339,7 @@
       "tests": [
         "test_audit_static_shell.py",
         "test_hearthprobe.py",
+        "test_inspection.py",
         "test_offline_parallel.py",
         "test_scan_audit.py",
         "test_scanner_contract.py"
@@ -2337,7 +2353,7 @@
         "hearthprobe"
       ],
       "imports": [],
-      "loc": 1975,
+      "loc": 1997,
       "name": "hearthprobe_acg",
       "path": "HearthAV/hearthprobe_acg.py",
       "public_classes": 0,
@@ -2360,7 +2376,7 @@
       "imports": [
         "hearthprobe_containers"
       ],
-      "loc": 4346,
+      "loc": 4375,
       "name": "hearthprobe_binary",
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
@@ -2373,7 +2389,8 @@
       "so_targets": [],
       "summary": "Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer.",
       "tests": [
-        "test_audit_static_shell.py"
+        "test_audit_static_shell.py",
+        "test_hearthprobe.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -2386,7 +2403,7 @@
         "hearthprobe_deobfuscate"
       ],
       "imports": [],
-      "loc": 2777,
+      "loc": 2856,
       "name": "hearthprobe_containers",
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
@@ -2396,6 +2413,7 @@
       "summary": "HearthProbe-Py v3 \u2014 Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection",
       "tests": [
         "test_audit_static_shell.py",
+        "test_hearthprobe.py",
         "test_scan_audit.py",
         "test_scanner_contract.py"
       ],
@@ -2410,7 +2428,7 @@
       "imports": [
         "hearthprobe_containers"
       ],
-      "loc": 1866,
+      "loc": 1884,
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/hearthprobe_deobfuscate.py",
       "public_classes": 0,
@@ -2420,6 +2438,7 @@
       "summary": "HearthProbe-Py v2 \u2014 Stage 1: Gapless Windowing, Multi-Codec Deobfuscation,",
       "tests": [
         "test_audit_static_shell.py",
+        "test_hearthprobe.py",
         "test_scan_audit.py"
       ],
       "uses_ctypes": false,
@@ -2658,7 +2677,7 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 600,
+      "loc": 704,
       "name": "inspection",
       "path": "HearthAV/inspection.py",
       "public_classes": 0,
@@ -2697,11 +2716,11 @@
         "portable",
         "voices"
       ],
-      "loc": 537,
+      "loc": 615,
       "name": "installer",
       "path": "HearthAV/installer.py",
       "public_classes": 1,
-      "public_functions": 27,
+      "public_functions": 30,
       "runtime_paths": [
         "/run/hearthav-guard",
         "/run/hearthav-install.XXXXXXXXXX",
@@ -2728,7 +2747,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1126,
+      "loc": 1134,
       "name": "installer_tui",
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
@@ -2780,7 +2799,7 @@
         "guard",
         "ledger"
       ],
-      "loc": 539,
+      "loc": 554,
       "name": "investigation",
       "path": "HearthAV/investigation.py",
       "public_classes": 0,
@@ -2880,9 +2899,10 @@
         "notify",
         "preferences",
         "response",
-        "scanner"
+        "scanner",
+        "self_identity"
       ],
-      "loc": 1623,
+      "loc": 1647,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 9,
@@ -2915,6 +2935,7 @@
         "test_response.py",
         "test_scan_audit.py",
         "test_scanner_contract.py",
+        "test_self_identity.py",
         "test_unified.py",
         "test_watchdog.py",
         "tests.py"
@@ -2962,11 +2983,11 @@
         "guard",
         "voices"
       ],
-      "loc": 843,
+      "loc": 878,
       "name": "notify",
       "path": "HearthAV/notify.py",
       "public_classes": 1,
-      "public_functions": 31,
+      "public_functions": 32,
       "runtime_paths": [
         "/run/hearthav-guard/health.json"
       ],
@@ -2982,6 +3003,7 @@
         "test_hardening.py",
         "test_intake.py",
         "test_lifecycle_review.py",
+        "test_notice_delivery.py",
         "test_platform.py",
         "test_policy.py",
         "test_relay_lifecycle.py",
@@ -3085,14 +3107,14 @@
         "offline_report",
         "voices"
       ],
-      "loc": 639,
+      "loc": 792,
       "name": "offline_ui",
       "path": "HearthAV/offline_ui.py",
       "public_classes": 1,
-      "public_functions": 23,
+      "public_functions": 24,
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Unprivileged offline scan controls and report viewer. All scans run outside GTK.",
+      "summary": "Unprivileged offline Rescue controls and report viewer. All scans run outside GTK.",
       "tests": [
         "test_popos_ux_fixes.py"
       ],
@@ -3177,7 +3199,7 @@
         "ledger",
         "scanner"
       ],
-      "loc": 400,
+      "loc": 468,
       "name": "preferences",
       "path": "HearthAV/preferences.py",
       "public_classes": 0,
@@ -3219,9 +3241,10 @@
         "vault"
       ],
       "imports": [
-        "scanner"
+        "scanner",
+        "self_identity"
       ],
-      "loc": 387,
+      "loc": 394,
       "name": "preservation",
       "path": "HearthAV/preservation.py",
       "public_classes": 1,
@@ -3232,7 +3255,8 @@
       "tests": [
         "test_downloads_mount.py",
         "test_mountpolicy.py",
-        "test_preservation.py"
+        "test_preservation.py",
+        "test_self_identity.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -3245,14 +3269,12 @@
       "imports": [
         "scanner"
       ],
-      "loc": 947,
+      "loc": 1067,
       "name": "recovery",
       "path": "HearthAV/recovery.py",
       "public_classes": 1,
-      "public_functions": 49,
-      "runtime_paths": [
-        "/run/hearthav-unlock.Xauthority"
-      ],
+      "public_functions": 51,
+      "runtime_paths": [],
       "so_targets": [
         "root/etc/ld.so"
       ],
@@ -3305,7 +3327,7 @@
         "scanner",
         "vault"
       ],
-      "loc": 893,
+      "loc": 900,
       "name": "response",
       "path": "HearthAV/response.py",
       "public_classes": 4,
@@ -3320,6 +3342,7 @@
         "test_mountpolicy.py",
         "test_policy.py",
         "test_response.py",
+        "test_self_identity.py",
         "test_storage_reliability.py",
         "test_warm_response.py"
       ],
@@ -3374,13 +3397,14 @@
         "hearthprobe",
         "inspection",
         "mountpolicy",
-        "response"
+        "response",
+        "self_identity"
       ],
-      "loc": 1266,
+      "loc": 1405,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 5,
-      "public_functions": 35,
+      "public_functions": 38,
       "runtime_paths": [
         "/var/lib/clamav",
         "/var/lib/clamav/daily.cld"
@@ -3461,6 +3485,34 @@
       "uses_ctypes": true,
       "uses_subprocess": false
     },
+    "self_identity": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "behavior",
+        "deception",
+        "monitor",
+        "preservation",
+        "scanner"
+      ],
+      "imports": [],
+      "loc": 756,
+      "name": "self_identity",
+      "path": "HearthAV/self_identity.py",
+      "public_classes": 0,
+      "public_functions": 14,
+      "runtime_paths": [
+        "/var/lib/clamav"
+      ],
+      "so_targets": [],
+      "summary": "Anchored self-identity, decoy inode verification, and scan-lease helpers.",
+      "tests": [
+        "test_localization.py",
+        "test_scanner_contract.py",
+        "test_self_identity.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "setup_core": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -3468,11 +3520,11 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 443,
+      "loc": 633,
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
-      "public_functions": 21,
+      "public_functions": 27,
       "runtime_paths": [
         "/run/hearthav-desktop.lock",
         "/run/hearthd",
@@ -3509,12 +3561,13 @@
         "steam",
         "voices"
       ],
-      "loc": 1765,
+      "loc": 2105,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
-      "public_classes": 3,
-      "public_functions": 61,
+      "public_classes": 4,
+      "public_functions": 65,
       "runtime_paths": [
+        "/run/hearthd",
         "/run/ostree-booted",
         "/run/systemd/system",
         "/var/lib/clamav"
@@ -3547,7 +3600,7 @@
         "guard",
         "voices"
       ],
-      "loc": 502,
+      "loc": 520,
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
@@ -3636,11 +3689,11 @@
         "setup_ui"
       ],
       "imports": [],
-      "loc": 208,
+      "loc": 258,
       "name": "voices",
       "path": "HearthAV/voices.py",
       "public_classes": 1,
-      "public_functions": 7,
+      "public_functions": 10,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop and setup audio. No audio dependencies in the scanner.",
@@ -3863,7 +3916,7 @@
         "hearth-abi"
       ],
       "kind": "crate",
-      "loc": 7405,
+      "loc": 7561,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -3916,7 +3969,7 @@
         "hearth-policy"
       ],
       "kind": "crate",
-      "loc": 5598,
+      "loc": 5745,
       "name": "hearth-netlink",
       "path": "HearthAV/core/crates/hearth-netlink",
       "summary": "Linux firewall controller. Only an explicitly enabled daemon opens this."
@@ -3945,7 +3998,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 19050,
+      "loc": 19189,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"
@@ -3992,7 +4045,7 @@
         "hearth-probe"
       ],
       "kind": "bin",
-      "loc": 972,
+      "loc": 1026,
       "name": "hearth-scan-worker",
       "path": "HearthAV/core/bins/hearth-scan-worker",
       "summary": "A single private SOCK_SEQPACKET channel on stdin. No path arguments."
@@ -4030,7 +4083,7 @@
         "hearth-netlink"
       ],
       "kind": "crate",
-      "loc": 5002,
+      "loc": 5089,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -4068,7 +4121,7 @@
         "hearth-wall"
       ],
       "kind": "bin",
-      "loc": 7836,
+      "loc": 8205,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "(no module //! doc)"
@@ -4233,7 +4286,8 @@
         "guard",
         "investigation",
         "ledger",
-        "preferences"
+        "preferences",
+        "self_identity"
       ],
       "rust_bins": [],
       "rust_crates": [],

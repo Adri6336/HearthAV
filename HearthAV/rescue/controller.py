@@ -128,6 +128,7 @@ class Session:
         self.doc = None
         self.saved = False
         self.inputs = {}
+        self.scanner_meta = None
 
     def send(self, event, **data):
         # The UI pipe is unbuffered. A short write can split even one report.
@@ -175,22 +176,32 @@ class Session:
             mapped, dev = scan.new_mapping(scope, identity[0])
             if kind == "crypto_LUKS":
                 self.send("unlock")
-                mapped, dev = scan.new_mapping(scope, dev, encrypted=mapped)
+                mapped, dev = scan.new_mapping(scope, dev, encrypted=mapped, display_name=path)
                 kind = probe(mapped)
             if kind == "LVM2_member":
-                mapped, dev = scan.lvm(scope, mapped, dev, lv)
+                if lv == "auto":
+                    mapped, dev = scan.lvm_auto(scope, mapped, dev, probe_fn=probe)
+                else:
+                    mapped, dev = scan.lvm(scope, mapped, dev, lv)
             scan.require(probe(mapped) == "ext4", "Select an ext4 volume or a linear LVM volume containing ext4.")
             count = premount.worker_count()
             self.send("starting", workers=count, ready=0, percent=0)
             with ExitStack() as workers:
                 self.info, channels = premount.start_workers(workers, count, self.progress)
+                scanner_meta = dict(self.info)
+                try:
+                    ver = tuple(int(p) for p in self.info["engine"].split(".")[:2])
+                except ValueError:
+                    ver = (0, 0)
+                scanner_meta["nested_review_callback"] = ver >= (1, 5)
+                if ver < (1, 5):
+                    scanner_meta["engine_note"] = "ClamAV LTS engine (without 1.5 nested-layer review callback)."
+                self.scanner_meta = scanner_meta
                 reference = json.loads((HERE/"reference.json").read_bytes())
                 installed = json.loads((HERE/"sources.json").read_bytes())
                 self.stats = RescueWalk(channels, self, reference, installed)
                 self.stats.track_definitions(self.info, workers)
-                if tuple(map(int, self.info["engine"].split(".")[:2])) < (1, 5):
-                    self.stats.record("gaps", "engine", "ClamAV LTS lacks the 1.5 nested-layer review callback.")
-                self.send("scanning", scanner=self.info)
+                self.send("scanning", scanner=scanner_meta)
                 folder = scan.scan_folder(scope, "/run")
                 fd = scan.mount(scope, "root", mapped, dev, folder)
                 self.stats.set_volume_budget(fd)
@@ -199,13 +210,15 @@ class Session:
                 if not self.stats.d["submitted"]:
                     self.stats.record("gaps", "root", "No non-empty regular files inspected")
         scan.checkpoint()
-        return dict(status="complete", scanner=self.info, incomplete=bool(self.stats.d["gaps"]),
+        return dict(status="complete", scanner=self.scanner_meta, incomplete=bool(self.stats.d["gaps"]),
                     message="", **self.stats.d)
 
     def scan(self, path, lv):
-        scan.require(path in self.inputs and scan.LV.fullmatch(lv) and not self.saved, "Invalid selection.")
+        scan.require(path in self.inputs and (lv == "auto" or scan.LV.fullmatch(lv)) and not self.saved,
+                     "Invalid selection.")
         scan.CANCELLED = False
         self.stats = None
+        self.scanner_meta = None
         self.next_update = 0
         self.start = time.monotonic()
         started = scan.timestamp()
@@ -216,7 +229,8 @@ class Session:
             message = "Stopped by request." if stopped else "Scan incomplete. " + reports.text(str(exc), 360)
             result = dict(status="cancelled" if stopped else "failed", message=message)
             if self.stats is not None:
-                result.update(partial=True, incomplete=True, scanner=self.info, **self.stats.d)
+                result.update(partial=True, incomplete=True,
+                              scanner=self.scanner_meta or self.info, **self.stats.d)
         doc = dict(format=reports.FORMAT, origin="rescue", device=path,
                    request=self.destination[0] if self.destination else secrets.token_hex(16),
                    scope="One selected ext4 volume. Paths and indicators are untrusted.",

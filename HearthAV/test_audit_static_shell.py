@@ -297,10 +297,15 @@ class AuditStaticShellTests(unittest.TestCase):
         res = hearthprobe.scan_bytes("padded_loader.py", script)
         self.assertTrue(res["detected"], res)
 
-        # >256 KiB benign script must honestly record stage1:truncated
+        # 300 KiB benign script scans gaplessly within MAX_GAPLESS_SCAN_BYTES (32 MiB)
         big_benign = ("# harmless documentation comment line\n" * 9500).encode("ascii")
         self.assertGreater(len(big_benign), 300 * 1024)
-        res_big = hearthprobe.scan_bytes("big_benign.py", big_benign)
+        res_clean = hearthprobe.scan_bytes("big_benign.py", big_benign)
+        self.assertNotIn("stage1:truncated", res_clean["limits"])
+        # Exceeding MAX_GAPLESS_SCAN_BYTES must still honestly record stage1:truncated
+        import hearthprobe_deobfuscate
+        with patch.object(hearthprobe_deobfuscate, "MAX_GAPLESS_SCAN_BYTES", 256 * 1024):
+            res_big = hearthprobe.scan_bytes("big_benign.py", big_benign)
         self.assertIn("stage1:truncated", res_big["limits"])
 
     # ------------------------------------------------------------------

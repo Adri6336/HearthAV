@@ -103,7 +103,7 @@ fn learning(state: &Path, trust: &str) -> Result<Store> {
 }
 fn report(host: &mut Host, uid: u32, rule: &str) {
     if matches!(rule, "coverage.learning" | "coverage.learning_integrity") {
-        host.degraded = true;
+        host.mark_degraded();
     }
     if let Some(client) = host.clients.get_mut(&uid) {
         // Deliver first. A ledger failure degrades coverage independently
@@ -182,7 +182,7 @@ impl Analysis {
                 self.audit_loss
                     .collect(plane.take_audit_losses(), self.poll, false)
             {
-                host.degraded = true;
+                host.mark_degraded();
                 host.record_ledger("coverage.audit_loss", json!({"dropped": dropped}));
                 for client in host.clients.values_mut() {
                     client.push("coverage.audit_loss", 0);
@@ -193,7 +193,9 @@ impl Analysis {
         if let Some(j) = self.journal.as_mut() {
             let events = j.poll();
             let lost = j.take_lost();
-            host.degraded |= lost != 0;
+            if lost != 0 {
+                host.mark_degraded();
+            }
             if let Some((dropped, notify)) =
                 self.journal_loss.collect(lost, self.poll, events.is_err())
             {
@@ -326,6 +328,7 @@ mod tests {
             delivery: delivery::Queue::default(),
             managed: None,
             degraded: false,
+            degraded_at: None,
             ledger_degraded: false,
             file_policies: BTreeSet::new(),
             apps: Applications::default(),

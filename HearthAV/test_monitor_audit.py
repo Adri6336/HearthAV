@@ -19,7 +19,7 @@ import scanner
 class SessionStop(unittest.TestCase):
     def test_worker_start_timeout_identifies_the_phase_and_reaps_the_child(self):
         db = [(base + ".cvd", scanner.stamp(Path(__file__).stat())) for base in ("main", "daily", "bytecode")]
-        for daily, seconds in ((False, 120), (True, 3), (False, 540)):
+        for daily, seconds in ((False, 120), (True, 15), (False, 540)):
             with self.subTest(daily=daily, seconds=seconds):
                 child = Mock()
                 child.poll.return_value = None

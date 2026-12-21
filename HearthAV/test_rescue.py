@@ -157,7 +157,10 @@ class Handoff(unittest.TestCase):
         # Stand in for a FAT mount without any privileges. Exercise the actual
         # sealing, request validation and desktop decryption code.
         real_read = reports.read
+        real_esp_read = host.read_esp_slot
         stack.enter_context(patch.object(reports, "read", lambda p, size, uid: real_read(p, size, os.getuid())))
+        stack.enter_context(patch.object(
+            host, "read_esp_slot", lambda p, limit=host.MAX_SEALED, owner=0: real_esp_read(p, limit, os.getuid())))
         stack.enter_context(patch.object(live, "partitions", return_value=["/dev/vda1"]))
         stack.enter_context(patch.object(live, "probe", side_effect=lambda _, field="": PART if field else "vfat"))
         stack.enter_context(patch.object(live.scan, "source", return_value=(self.esp.stat().st_dev,)))
@@ -178,6 +181,37 @@ class Handoff(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "slot changed"):
             live.deliver(self.destination, raw)
 
+    def test_umask_0022_esp_cms_report_succeeds_while_writable_and_symlinks_fail_closed(self):
+        raw = json.dumps(DATA).encode()
+        live.deliver(self.destination, raw)
+        for allowed_mode in (0o644, 0o755, 0o600):
+            with self.subTest(mode=oct(allowed_mode)):
+                self.slot.chmod(allowed_mode)
+                self.assertEqual(host.rescue_result(self.data), raw)
+        for unsafe_mode in (0o666, 0o664, 0o620, 0o777):
+            with self.subTest(unsafe_mode=oct(unsafe_mode)):
+                self.slot.chmod(unsafe_mode)
+                with self.assertRaises(ValueError):
+                    host.rescue_result(self.data)
+        self.slot.chmod(0o644)
+        real_copy = self.root / "real.cms"
+        real_copy.write_bytes(self.slot.read_bytes())
+        self.slot.unlink()
+        self.slot.symlink_to(real_copy)
+        with self.assertRaises(OSError):
+            host.rescue_result(self.data)
+
+    def test_unmounted_esp_in_collect_retries_without_destroying_latest_report(self):
+        receipt = dict(self.data, boot="initial", uid=1000)
+        with patch.object(host, "directory"), patch.object(host, "BOOT_ID") as boot, \
+                patch.object(host, "store") as store, patch.object(host, "cleanup") as cleanup, \
+                patch.object(host, "check_esp", side_effect=host.EspNotMountedError("not mounted")):
+            boot.read_text.return_value = "next"
+            with self.assertRaises(host.EspNotMountedError):
+                host.collect(receipt)
+            store.assert_not_called()
+            cleanup.assert_not_called()
+
     def test_reject_changed_slot_before_remount(self):
         self.slot.write_bytes(b"foreign")
         with self.assertRaisesRegex(ValueError, "slot changed"):
@@ -193,6 +227,128 @@ class Handoff(unittest.TestCase):
         self.slot.write_bytes(b"incomplete")
         with self.assertRaises(subprocess.CalledProcessError):
             host.rescue_result(self.data)
+
+
+class RescueRuntimeAndBuild(unittest.TestCase):
+    def test_clamav_1_4_lts_does_not_poison_rescue_scan_as_incomplete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            root = home / "root"
+            root.mkdir()
+            (root / "hello.txt").write_bytes(b"inert")
+            (home / "reference.json").write_text("{}")
+            (home / "sources.json").write_text('{"desktop":{},"runtime":{}}')
+            info_14 = dict(engine="1.4.2", signatures=100, database=5, landlock=3, db_time=2_000_000_000)
+            session = live.Session(Mock(), None)
+            session.inputs = {"/dev/vda2": ((1, 2, 3), "ext4", 10)}
+            session.send = Mock()
+            session.next_update = session.start = 0
+
+            def open_root(scope, *_):
+                fd = os.open(root, live.scan.DIR)
+                scope.callback(os.close, fd)
+                return fd
+
+            def complete(walk, fd, key, st):
+                walk.complete(fd, key, st, "", [])
+
+            with patch.object(live, "HERE", home), patch.object(live, "probe", return_value="ext4"), \
+                    patch.object(live.scan, "CANCELLED", False), \
+                    patch.object(live.scan.time, "time", return_value=2_000_000_000), \
+                    patch.object(live.scan, "source", return_value=(1, 2, 3)), \
+                    patch.object(live.scan, "isolated_lvm", return_value="autoactivation_disabled"), \
+                    patch.object(live.scan, "new_mapping", return_value=("mapped", 2)), \
+                    patch.object(live.scan, "scan_folder", return_value=home), \
+                    patch.object(live.scan, "mount", side_effect=open_root), \
+                    patch.object(premount, "worker_count", return_value=1), \
+                    patch.object(premount, "start_workers", return_value=(info_14, [Mock()])), \
+                    patch.object(premount.OfflineWalk, "submit", new=complete):
+                result = session.inspect("/dev/vda2", "auto")
+            self.assertEqual(result["status"], "complete")
+            self.assertEqual(result["gaps"], 0)
+            self.assertFalse(result["incomplete"])
+            self.assertIs(result["scanner"]["nested_review_callback"], False)
+            self.assertIn("LTS", result["scanner"]["engine_note"])
+
+    def test_controller_accepts_auto_lv_and_passes_display_name(self):
+        session = live.Session(SimpleNamespace(stdin=io.BytesIO()), (REQUEST, PART, CERT))
+        session.inputs = {"/dev/nvme0n1p3": ((1, 2, 3), "crypto_LUKS", 100)}
+        with patch.object(session, "inspect", side_effect=ValueError("Cancelled")) as inspect_mock:
+            session.scan("/dev/nvme0n1p3", "auto")
+        inspect_mock.assert_called_once_with("/dev/nvme0n1p3", "auto")
+
+    def test_rescue_app_zero_monitor_and_error_event_handling(self):
+        import importlib.util
+        app_path = Path(__file__).resolve().parent / "rescue" / "app.py"
+        spec = importlib.util.spec_from_file_location("rescue_app_fixture", app_path)
+        mod = importlib.util.module_from_spec(spec)
+        repo = Mock()
+        repo.Gtk.Orientation.VERTICAL = 1
+        repo.Gtk.Orientation.HORIZONTAL = 0
+        with patch.dict(sys.modules, {"gi": Mock(repository=repo), "gi.repository": repo,
+                                      "alloy": Mock(), "voices": Mock()}):
+            spec.loader.exec_module(mod)
+        # Verify zero-monitor guard in source and error event behavior on Rescue instance.
+        src = app_path.read_text(encoding="utf-8")
+        self.assertIn("monitor.get_geometry().width if monitor is not None else 1280", src)
+        app = mod.Rescue.__new__(mod.Rescue)
+        app.busy = True
+        app.saving = True
+        app.bar = Mock()
+        app.stage = Mock()
+        app.note = Mock()
+        app.footer = Mock()
+        app.saved_text = Mock()
+        app.controls = Mock()
+        app.event({"event": "error", "message": "Disk unlock was cancelled."})
+        self.assertFalse(app.busy)
+        self.assertFalse(app.saving)
+        app.bar.set_fraction.assert_called_once_with(0.0)
+        app.bar.set_text.assert_called_once_with("Stopped")
+        app.stage.set_text.assert_called_once_with("Scan could not finish")
+        app.note.set_text.assert_called_once_with("Disk unlock was cancelled.")
+        app.footer.set_text.assert_called_once_with("Disk unlock was cancelled.")
+        app.controls.assert_called_once()
+
+    def test_build_rescue_staging_uses_cache_dir_and_copies_cert_when_present(self):
+        import importlib.util
+        root = Path(__file__).resolve().parent
+        spec = importlib.util.spec_from_file_location("build_rescue_test", root / "build-rescue.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "cache"
+            with patch.dict(os.environ, {"XDG_CACHE_HOME": str(cache)}):
+                parent = mod._staging_parent()
+            self.assertEqual(parent, cache / "hearthav-rescue-build")
+            self.assertTrue(parent.is_dir())
+            defs = Path(tmp) / "defs"
+            defs.mkdir()
+            for stem in ("main", "daily", "bytecode"):
+                (defs / f"{stem}.cvd").write_bytes(b"db")
+            cert = Path(tmp) / "clamav.crt"
+            cert.write_bytes(b"CERT")
+            kit = Path(tmp) / "kit"
+            kit.mkdir()
+            with patch.object(mod, "CLAMAV_CERT", cert):
+                mod.stage(kit, defs)
+            self.assertEqual((kit / "certs" / "clamav.crt").read_bytes(), b"CERT")
+
+    def test_build_offline_and_build_release_require_rescue_not_barebones(self):
+        root = Path(__file__).resolve().parent
+        offline_src = (root / "build-offline.py").read_text(encoding="utf-8")
+        depends_lines = [line for line in offline_src.splitlines() if line.startswith("Depends:")]
+        self.assertEqual(len(depends_lines), 1)
+        self.assertNotIn("initramfs-tools", depends_lines[0])
+        self.assertNotIn("dmsetup", depends_lines[0])
+        self.assertNotIn("libclamav", depends_lines[0])
+        self.assertNotIn("clamav-freshclam", depends_lines[0])
+        self.assertIn("openssl", depends_lines[0])
+        self.assertIn("pkexec", depends_lines[0])
+        release_src = (root.parent / "build-release.sh").read_text(encoding="utf-8")
+        self.assertIn("dist-all-in-one/HearthAV-Rescue-amd64.deb", release_src)
+        self.assertIn("--rescue \"$rescue_deb\"", release_src)
+        self.assertIn("HearthAV-Rescue-amd64.deb \"${test_modules[@]}\"", release_src)
 
 
 if __name__ == "__main__":

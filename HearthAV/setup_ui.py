@@ -74,9 +74,11 @@ class Wizard:
         self.buttons = style(Gtk.Box(spacing=10), "buttons")
         root.add(self.buttons)
         self.waiting = threading.Event()
+        self.cancelled = threading.Event()
         self.answer = None
         self.pending = False
         self.progress = None
+        self.cancel_btn = None
         self.log_lines = []
         self.log_view = None
         self.log_buffer = None
@@ -85,6 +87,7 @@ class Wizard:
 
     def page(self, title, section):
         self.progress = None
+        self.cancel_btn = None
         self.log_view = None
         self.log_buffer = None
         for box in (self.banner, self.body, self.buttons):
@@ -96,7 +99,7 @@ class Wizard:
     def show_page(self):
         self.scroll.get_vadjustment().set_value(0)
         self.window.show_all()
-        self.buttons.set_visible(self.progress is None)
+        self.buttons.set_visible(bool(self.buttons.get_children()))
         self.fit_page()
 
     def fit_page(self):
@@ -156,6 +159,16 @@ class Wizard:
             print(clean, flush=True)
             GLib.idle_add(self._append_log_ui, clean)
 
+    def _cancel_progress(self, *_):
+        if not self.cancelled.is_set():
+            self.cancelled.set()
+            if self.cancel_btn is not None:
+                self.cancel_btn.set_sensitive(False)
+                self.cancel_btn.set_label("Cancelling…")
+            if getattr(self, "detail", None) is not None:
+                self.detail.set_text("Cancelling setup safely…")
+            self._append_log_ui("Cancellation requested by user; stopping current step…")
+
     def busy(self, text, percent=None):
         if not self.progress:
             self.page("Setting up HearthAV", "PROGRESS")
@@ -175,6 +188,11 @@ class Wizard:
             pane, self.log_view, self.log_buffer = self._make_log_pane(height=230)
             self.body.pack_start(pane, True, True, 0)
             self.body.add(label("Keep this window open. Live output streams below as each step runs.", "sub", 58))
+            self.cancel_btn = Gtk.Button(label="Cancel")
+            self.cancel_btn.connect("clicked", self._cancel_progress)
+            self.cancel_btn.set_sensitive(not self.cancelled.is_set())
+            self.buttons.set_sensitive(True)
+            self.buttons.pack_end(self.cancel_btn, False, False, 0)
             self.show_page()
         self.detail.set_text(text)
         if percent is None:
@@ -196,6 +214,8 @@ class Wizard:
     def close(self, *_):
         if self.pending:
             self.reply(None)
+        elif self.progress is not None:
+            self._cancel_progress()
         return True
 
     def reply(self, value):
@@ -382,32 +402,21 @@ class Wizard:
                             previous[inspector] = inspector.get_active()
                             inspector.set_active(False)
                     full.connect("toggled", change_edition)
-            offline_check = None
             rescue_check = None
             if offline_info and not steam:
-                has_off = bool(offline_info.get("offline_deb") or offline_info.get("can_build_offline"))
-                if has_off:
-                    lbl = ("Update Offline Boot Scanner (pre-OS scan)"
-                           if offline_info.get("offline_installed")
-                           else "Install Offline Boot Scanner (pre-OS scan)")
-                    offline_check = Gtk.CheckButton(label=lbl)
-                    offline_check.set_active(bool(options.offline))
-                    self.body.add(offline_check)
-                    self.body.add(label(
-                        "Included with this installer — scans your system drive before Linux starts "
-                        "without needing to install a separate .deb.", "sub"))
                 if offline_info.get("rescue_deb") or offline_info.get("rescue_embedded"):
-                    rlbl = ("Update HearthAV Rescue (Debian Live graphical image)"
+                    rlbl = ("Update Debian Live Offline Recovery (HearthAV Rescue)"
                             if offline_info.get("rescue_installed")
-                            else "Install HearthAV Rescue (Debian Live graphical image)")
+                            else "Install Debian Live Offline Recovery (HearthAV Rescue)")
                     rescue_check = Gtk.CheckButton(label=rlbl)
-                    rescue_check.set_active(bool(options.rescue))
+                    rescue_check.set_active(bool(options.rescue or options.offline))
                     self.body.add(rescue_check)
                     self.body.add(label(
-                        "Included inside this single installer package — provides the graphical Debian Live "
-                        "Rescue desktop with HearthAV-styled disk unlock."
+                        "Included inside this installer — installs the graphical Debian Live Rescue "
+                        "image and pre-OS boot integration with HearthAV-styled disk unlock."
                         if offline_info.get("rescue_embedded") else
-                        "Installs the graphical Debian Live Rescue image with HearthAV-styled disk unlock.", "sub"))
+                        "Installs the graphical Debian Live Rescue image and pre-OS boot integration "
+                        "with HearthAV-styled disk unlock.", "sub"))
             pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:
@@ -426,12 +435,13 @@ class Wizard:
                 options.gate = gate.get_active_id() if options.unified else "off"
                 options.watch = watch.get_active() and not steam
                 options.desktop = pin.get_active()
-                if offline_check is not None:
-                    options.offline = offline_check.get_active()
                 if rescue_check is not None:
-                    options.rescue = rescue_check.get_active()
-                    if options.rescue and offline_check is not None and not offline_info.get("offline_installed"):
-                        options.offline = True
+                    enabled_rescue = rescue_check.get_active()
+                    options.rescue = enabled_rescue
+                    options.offline = enabled_rescue
+                else:
+                    options.rescue = False
+                    options.offline = False
                 if profile:
                     profile.inspector = profile.can_inspect and inspector.get_active()
                     profile.enhanced = options.watch and enhanced.get_active()
@@ -492,6 +502,14 @@ def launch(execute, args):
     def work():
         try:
             wizard.code = execute(wizard, args)
+        except Exception as exc:
+            wizard.code = 1
+            wizard.log(f"Unexpected setup failure ({type(exc).__name__}): {exc}")
+            wizard.message(
+                f"Setup stopped unexpectedly ({type(exc).__name__}): {exc}\n"
+                "Expand the installation log below for details.",
+                error=True,
+            )
         finally:
             GLib.idle_add(Gtk.main_quit)
 

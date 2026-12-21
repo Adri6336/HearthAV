@@ -98,19 +98,45 @@ pub(super) enum Role {
     Backup,
 }
 
+fn valid_segment(seg: &str) -> bool {
+    !seg.is_empty()
+        && !seg.starts_with('.')
+        && seg.len() <= 255
+        && seg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+._-".contains(&b))
+}
+
+fn verified_leaf(path: &str) -> Option<&str> {
+    if path.len() > 300 {
+        return None;
+    }
+    if let Some(name) = path
+        .strip_prefix("/usr/bin/")
+        .or_else(|| path.strip_prefix("/usr/sbin/"))
+    {
+        return valid_segment(name).then_some(name);
+    }
+    let rel = path
+        .strip_prefix("/usr/lib/")
+        .or_else(|| path.strip_prefix("/usr/libexec/"))
+        .or_else(|| path.strip_prefix("/usr/share/"))
+        .or_else(|| path.strip_prefix("/opt/"))?;
+    let mut leaf = None;
+    let mut depth = 0usize;
+    for seg in rel.split('/') {
+        depth += 1;
+        if depth > 8 || !valid_segment(seg) {
+            return None;
+        }
+        leaf = Some(seg);
+    }
+    leaf
+}
+
 impl Role {
     pub fn verified(path: &str) -> Self {
-        let Some(name) = path
-            .strip_prefix("/usr/bin/")
-            .or_else(|| path.strip_prefix("/usr/sbin/"))
-            .filter(|s| {
-                !s.is_empty()
-                    && !s.starts_with('.')
-                    && s.len() <= 255
-                    && s.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"+._-".contains(&b))
-            })
-        else {
+        let Some(name) = verified_leaf(path) else {
             return Self::Unknown;
         };
         match name {
@@ -121,9 +147,10 @@ impl Role {
             "apt" | "apt-get" | "apt-helper" | "dnf" | "yum" | "pacman" | "fwupdmgr"
             | "unattended-upgrade" | "zypper" => Self::Updater,
             "firefox" | "firefox-esr" | "firefox-bin" | "chromium" | "chromium-browser"
-            | "google-chrome" | "chrome" | "brave" | "epiphany" | "librewolf" => Self::Browser,
-            "git" | "cargo" | "npm" | "node" | "podman" | "docker" | "kubectl" | "helm"
-            | "python" | "python3" | "curl" | "wget" => Self::Developer,
+            | "google-chrome" | "chrome" | "brave" | "brave-browser" | "vivaldi-bin"
+            | "opera" | "zen-bin" | "epiphany" | "librewolf" => Self::Browser,
+            "git" | "cargo" | "npm" | "node" | "code" | "podman" | "docker" | "kubectl"
+            | "helm" | "python" | "python3" | "curl" | "wget" => Self::Developer,
             "ssh" | "scp" | "sftp" | "mosh-client" => Self::Ssh,
             "systemd-resolved" | "unbound" | "stubby" | "dnscrypt-proxy" => Self::Dns,
             "openvpn" | "strongswan" | "tailscale" | "tailscaled" | "wg" | "NetworkManager"
@@ -199,12 +226,23 @@ mod tests {
             "/usr/bin/.ssh",
             "/usr/bin/ssh\0",
             "/usr/bin/ssh/",
+            "/usr/bin/a/b",
+            "/usr/lib/../tmp/firefox",
+            "/opt/google/.hidden/chrome",
+            "/usr/lib/firefox/",
         ] {
             assert_eq!(Role::verified(name), Role::Unknown);
         }
         assert!(Role::verified("/usr/bin/ssh").protected());
         assert_eq!(Role::verified("/usr/sbin/unbound"), Role::Dns);
         assert_eq!(Role::verified("/usr/bin/cat"), Role::Offline);
+        assert_eq!(Role::verified("/usr/lib/firefox/firefox"), Role::Browser);
+        assert_eq!(Role::verified("/opt/google/chrome/chrome"), Role::Browser);
+        assert_eq!(Role::verified("/usr/share/code/code"), Role::Developer);
+        assert_eq!(
+            Role::verified("/usr/libexec/polkit-agent-helper-1"),
+            Role::Package
+        );
         assert!(admin(2379) && control(6443));
         assert!(admin(22) && !control(22));
     }

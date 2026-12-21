@@ -463,3 +463,34 @@ fn sensitive_addresses_only_elevate_matching_tcp_services() {
         assert_eq!(d.target.is_some(), expected == Level::Sever);
     }
 }
+
+#[test]
+fn jit_memory_activity_does_not_strip_verified_browser_role() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let exec = event(Kind::Exec, Class::Other);
+    wall.exec_provenance(&exec, "/usr/lib/firefox/firefox");
+    wall.event(&exec);
+    let mut jit_rwx = event(Kind::Rwx, Class::Other);
+    jit_rwx.ts += SECOND;
+    wall.event(&jit_rwx);
+    let mut jit_anon = event(Kind::AnonExec, Class::Other);
+    jit_anon.ts += 2 * SECOND;
+    wall.event(&jit_anon);
+    let mut s = sample();
+    s.ts = 3 * SECOND;
+    s.remote = Ipv4Addr::new(192, 0, 2, 10).into();
+    // Port 8080 is allowed for Role::Browser, whereas Role::Unknown + risky()
+    // would raise wall.unexpected_service + wall.memory_activity.
+    s.port = 8080;
+    wall.sample(&s);
+    assert!(wall.pop().is_none());
+    // Genuine cross-process injection still triggers wall review.
+    let mut inj = event(Kind::VmWritev, Class::Other);
+    inj.ts = 4 * SECOND;
+    wall.event(&inj);
+    let mut conn = event(Kind::Connect, Class::Tcp);
+    conn.ts = 5 * SECOND;
+    wall.event(&conn);
+    let d = wall.pop().unwrap();
+    assert!(d.factors.contains(&"wall.memory_activity"));
+}

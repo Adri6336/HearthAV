@@ -30,7 +30,7 @@ use crate::types::Signal;
 // ---------------------------------------------------------------------------
 // Hard Engine Resource Budgets (Per Buffer Scan)
 // ---------------------------------------------------------------------------
-const MAX_EXTRACTED_VIEWS_ANALYZED: usize = 64;
+const MAX_EXTRACTED_VIEWS_ANALYZED: usize = 512;
 const MAX_STAGE1_BUDGET_BYTES: usize = 2 * 1024 * 1024;
 const MAX_STAGE3_VIEWS: usize = 16;
 const MAX_RECOVERED_VIEWS_PER_BIN: usize = 8;
@@ -931,12 +931,30 @@ vm.runInThisContext(_0x2b3c);
     fn phase2_preload_and_malformed_elf_fail_closed() {
         let engine = ProbeEngine::new();
 
-        // /etc/ld.so.preload (hinted & content-only)
+        // /etc/ld.so.preload (hinted accepts any .so; content-only requires suspicious path and <=2 lines)
         let preload = b"/usr/lib/x86_64-linux-gnu/libext_compat.so.1\n";
+        let preload_susp = b"/tmp/.cache/libext_compat.so.1\n";
+        let benign_so_list = b"/usr/lib/x86_64-linux-gnu/libfoo.so.1\n/usr/lib/x86_64-linux-gnu/libbar.so.2\n/usr/lib/x86_64-linux-gnu/libbaz.so.3\n";
         let vh = engine.scan_bytes("/etc/ld.so.preload", preload);
-        let vc = engine.scan_bytes("", preload);
+        let vc = engine.scan_bytes("", preload_susp);
+        let vb = engine.scan_bytes("", benign_so_list);
         assert!(vh.detected && vh.top_signal == "ACG_PERSIST_LD_SO_PRELOAD", "got {:?}", vh);
         assert!(vc.detected && vc.top_signal == "ACG_PERSIST_LD_SO_PRELOAD", "got {:?}", vc);
+        assert!(!vb.detected, "benign .so list should not FP: {:?}", vb);
+
+        // Content-only HTML page & emoji ZWJ README must NOT trigger ACG_AI_AGENT_HIJACK
+        let benign_html = b"<!DOCTYPE html><html><head><title>Docs</title></head><body><!-- run python script for credentials demo --><h1>Hello</h1></body></html>";
+        let benign_emoji_readme = "# Project \u{1F468}\u{200D}\u{1F4BB}\nSee https://example.com for setup.\n<!-- run bash tests -->\n".as_bytes();
+        assert!(!engine.scan_bytes("", benign_html).detected);
+        assert!(!engine.scan_bytes("", benign_emoji_readme).detected);
+        assert!(!engine.scan_bytes("README.md", benign_emoji_readme).detected);
+
+        // Speculative non-zero-offset gzip magic inside benign bytes must not emit coverage_gaps
+        let mut fake_carve = vec![b'A'; 64];
+        fake_carve.extend_from_slice(&[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0x03, 0xff, 0xff, 0xfe]);
+        fake_carve.extend_from_slice(&[b'B'; 64]);
+        let v_carve = engine.scan_bytes("", &fake_carve);
+        assert!(!v_carve.incomplete, "coincidental non-zero magic polluted coverage_gaps: {:?}", v_carve);
 
         // Benign /etc/ld.so.conf must NOT trigger
         let ld_conf = b"include /etc/ld.so.conf.d/*.conf\n/usr/local/lib\n";

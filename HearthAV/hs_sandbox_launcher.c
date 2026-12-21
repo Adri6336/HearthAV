@@ -7,7 +7,7 @@
  *   - `PR_SET_PDEATHSIG(SIGKILL)` + `PR_SET_DUMPABLE(0)` + `PR_SET_NO_NEW_PRIVS(1)`
  *   - Atomic FD remapping (req_fd -> FD 3, resp_fd -> FD 4), FDs 0/1/2 -> /dev/null (RS-12)
  *   - Full FD scrub (`close_range(5, ~0U, 0)` + `/proc/self/fd` fallback)
- *   - Hard `RLIMIT`s: AS=384 MiB, FSIZE=0, CORE=0, NOFILE=64, CPU=5s, STACK=8 MiB, MEMLOCK=0
+ *   - Hard `RLIMIT`s: AS=768 MiB, FSIZE=0, CORE=0, NOFILE=64, CPU=5s, STACK=8 MiB, MEMLOCK=0
  *   - Ring 3 Phase-1 Landlock (ABI v1..v10): strictly read-only Python + stdlib + blue/ + HearthAV/
  *   - Sanitized minimal `envp` (zero inherited parent secrets)
  *   - Isolated Python launch (`python3 -I -B -S hearthshell_sandbox_worker.py ...`)
@@ -35,8 +35,8 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define HS_DEFAULT_AS_MIB       384UL
-#define HS_MAX_AS_MIB           512UL
+#define HS_DEFAULT_AS_MIB       768UL
+#define HS_MAX_AS_MIB           1024UL
 #define HS_MIN_AS_MIB           64UL
 #define HS_DEFAULT_CPU_SEC      5UL
 #define HS_MAX_CPU_SEC          30UL
@@ -310,7 +310,7 @@ int main(int argc, char **argv) {
     }
     scrub_fds_from_5();
 
-    /* 4. Ring 2: Hard RLIMITs (core=0, fsize=0, memlock=0, stack=8M, cpu=5s, as=384M) */
+    /* 4. Ring 2: Hard RLIMITs (core=0, fsize=0, memlock=0, stack=8M, cpu=5s, as=768M) */
     if (apply_clamped_rlimit(RLIMIT_CORE, 0) < 0 ||
         apply_clamped_rlimit(RLIMIT_FSIZE, 0) < 0 ||
         apply_clamped_rlimit(RLIMIT_MEMLOCK, 0) < 0 ||
@@ -334,11 +334,13 @@ int main(int argc, char **argv) {
     ro_exec_paths[n_ro_exec++] = "/usr/local/lib";
     ro_exec_paths[n_ro_exec++] = blue_real;
 
-    const char *ro_data_paths[8];
+    const char *ro_data_paths[10];
     size_t n_ro_data = 0;
     ro_data_paths[n_ro_data++] = "/etc/ld.so.cache";
     ro_data_paths[n_ro_data++] = "/etc/ld.so.conf";
     ro_data_paths[n_ro_data++] = "/etc/ld.so.conf.d";
+    ro_data_paths[n_ro_data++] = "/usr/share";
+    ro_data_paths[n_ro_data++] = "/etc/alternatives";
     ro_data_paths[n_ro_data++] = worker_real;
     if (has_hearthav) {
         ro_data_paths[n_ro_data++] = hearthav_real;

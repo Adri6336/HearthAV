@@ -11,6 +11,8 @@ import re
 import secrets
 import stat
 
+import self_identity
+
 MAX_ENTRIES = 50000
 MAX_DEPTH = 40
 MAX_PATH = 2048
@@ -169,10 +171,11 @@ def encode(item):
 
 
 class Inventory:
-    def __init__(self):
+    def __init__(self, *, skip_decoys=False):
         self.entries = self.files = self.total = self.gaps = self.metadata = 0
         self.notes = []
         self.rows = {}
+        self.decoy_records = self_identity.managed_decoy_records() if skip_decoys else {}
 
     def gap(self, path, reason):
         self.gaps += 1
@@ -199,6 +202,10 @@ class Inventory:
                     continue
                 try:
                     is_dir = entry.is_dir(follow_symlinks=False)
+                    if not is_dir and self.decoy_records:
+                        lst = entry.stat(follow_symlinks=False)
+                        if self_identity.is_managed_decoy_stat(lst, self.decoy_records):
+                            continue
                     with readable(root, entry.name, is_dir) as (src, st):
                         if output is None:
                             private(st, 0o700 if is_dir else 0o600)
@@ -311,11 +318,11 @@ def create(destination):
     source = documents_target(home)
     require(not destination.is_relative_to(source), "Keep the destination outside Documents")
     name = "HearthAV-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + secrets.token_hex(8)
-    with directory(home) as base, directory(source) as docs, directory(destination, destination=True) as out:
+    with self_identity.scan_lease(), directory(home) as base, directory(source) as docs, directory(destination, destination=True) as out:
         separate(out, base, docs)
         original = os.fstat(docs)
         with fresh_dir(out, name) as snap:
-            inv = Inventory()
+            inv = Inventory(skip_decoys=True)
             with fresh_dir(snap, "Documents") as target:
                 inv.walk(docs, target)
             with directory(source) as current:

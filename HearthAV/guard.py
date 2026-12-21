@@ -27,6 +27,7 @@ CORE_LIB = "usr/lib/hearthav-core"
 CORE_DOC = "usr/share/doc/hearthav-core"
 CORE_MANIFEST = CORE_DOC+"/SHA256SUMS"
 CORE_TRANSITION = "run/hearthav-core-transition"
+PKG_TRANSITION = "run/hearthav-pkg-transition"
 CORE_COMMANDS = {CORE_LIB+"/hearth-sensor", CORE_LIB+"/hearth-gate", "usr/bin/hearth-sandbox"}
 CORE_FILES = CORE_COMMANDS | {CORE_LIB+"/core.py", CORE_LIB+"/correlation.py",
                               CORE_DOC+"/README", CORE_DOC+"/copyright"} | {
@@ -47,6 +48,7 @@ CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
+    "self_identity.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake.py", "web_reputation.py",
@@ -128,18 +130,20 @@ if SYSTEM:
 if SYSTEM_PYTHON:
     SOURCES[LIB+"/"+SITE_SO] = SITE_SO
     SOURCES[SITE_FILE] = "python-policy/hearthav-policy.pth"
+_PY_TAG = sys.implementation.cache_tag or f"cpython-{sys.version_info.major}{sys.version_info.minor}"
+_PY_VERSION = f"{sys.version_info.major}.{sys.version_info.minor}"
 if SESSION:
     SOURCES.update({LIB+"/"+SESSION_PROFILE: SESSION_PROFILE,
                     SESSION_COMMAND: "apparmor/hearthav-session", SESSION_PYTHON: "hearth-python3"})
     EXEC.update({SESSION_COMMAND, SESSION_PYTHON})
-    LINKS[SESSION_PYTHON+".10"] = "python3"
+    LINKS[f"{SESSION_DIR}/bin/python{_PY_VERSION}"] = "python3"
 if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
                    "ledger", "preservation", "vault", "notify", "preferences",
                    *SHELL_MODULES, *IMMUNE_MODULES):
-        BYTECODE[f"{LIB}/__pycache__/{module}.cpython-310.pyc"] = f"{LIB}/{module}.py"
+        BYTECODE[f"{LIB}/__pycache__/{module}.{_PY_TAG}.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})
 if LSM:
     SOURCES[LIB+"/"+LSM_FLAG] = LSM_FLAG
@@ -473,6 +477,29 @@ def approved_transition(before, after, root, owner, require_signed=False):
         return False
 
 
+def approved_package_transition(before, after, root=Path("/"), owner=0):
+    """Allow an administrator-authorized same-version rebuild transition.
+
+    Requires a root-owned mode 0644 regular file matching the exact before/after
+    manifest SHA-256 digests within a bounded 120-second boot-monotonic window.
+    """
+    try:
+        if (not re.fullmatch(r"[0-9a-f]{64}", before or "")
+                or not re.fullmatch(r"[0-9a-f]{64}", after or "")
+                or before == after):
+            return False
+        trusted_parent(root, PKG_TRANSITION, owner)
+        record = read_file(root / PKG_TRANSITION, 256, owner, 0o644)
+        pair = f"{before} {after}".encode("ascii")
+        match = re.fullmatch(re.escape(pair) + rb" ([0-9]{1,18}) ([0-9]{1,18})\n", record)
+        if not match:
+            return False
+        begin, end = map(int, match.groups())
+        return begin <= time.clock_gettime(time.CLOCK_BOOTTIME) < end <= begin + 120
+    except (OSError, ValueError):
+        return False
+
+
 def inspect_packages(previous, root=Path("/"), owner=0):
     # Keep the desktop pre-start check independent. A broken optional
     # package should raise a guard alarm while its monitor can still run.
@@ -492,6 +519,13 @@ def inspect_packages(previous, root=Path("/"), owner=0):
     if core["failures"]:
         inspection["ok"] = False
         inspection["failures"].extend(core["failures"])
+    manifest_approved = False
+    if (inspection["ok"] and not previous.get("corrupt")
+            and previous.get("version") == RELEASE and previous.get("manifest")
+            and inspection["manifest"] != previous["manifest"]
+            and approved_package_transition(previous["manifest"], inspection["manifest"], root, owner)):
+        manifest_approved = True
+        report(5, "package_manifest_enrolled", before=previous["manifest"], after=inspection["manifest"])
     # A partial installation must never become a trusted first observation.
     if inspection["ok"] and not previous.get("corrupt") and observed != pinned:
         if pinned is None or approved_transition(pinned, observed, root, owner, unified):
@@ -499,7 +533,8 @@ def inspect_packages(previous, root=Path("/"), owner=0):
             pinned = observed
             unified = core.get("unified", False)
     inspection.update(core_manifest=pinned, core_unified=unified, core_observed=observed,
-                      core_drift=pinned is not None and observed != pinned)
+                      core_drift=pinned is not None and observed != pinned,
+                      manifest_approved=manifest_approved)
     return inspection
 
 
@@ -518,7 +553,36 @@ def _survey_directory(root, relative):
         os.close(fd)
 
 
-def _survey(root, name, gaps):
+RESTRICTED_WATCH = frozenset({
+    "etc/sudoers",
+    "etc/sudoers.d",
+    "etc/polkit-1/rules.d",
+})
+
+
+def _restricted_service_uids():
+    uids = {0}
+    try:
+        uids.add(pwd.getpwnam("polkitd").pw_uid)
+    except KeyError:
+        pass
+    return uids
+
+
+def _is_expected_restricted_watch(name, st):
+    """Distinguish expected root-only/polkitd 0600/0700 files when unprivileged."""
+    if os.geteuid() == 0 or st is None or stat.S_ISLNK(st.st_mode):
+        return False
+    if name not in RESTRICTED_WATCH and not any(name.startswith(prefix + "/") for prefix in RESTRICTED_WATCH):
+        return False
+    if st.st_mode & 0o006:
+        return False
+    if name == "etc/polkit-1/rules.d" or name.startswith("etc/polkit-1/rules.d/"):
+        return st.st_uid in _restricted_service_uids()
+    return st.st_uid == 0
+
+
+def _survey(root, name, gaps, restricted):
     """Yield one entry per turn. Keep at most one open iterator per watched root."""
     folders = deque()
 
@@ -526,7 +590,7 @@ def _survey(root, name, gaps):
         try:
             st = path.lstat()
             if stat.S_ISDIR(st.st_mode):
-                folders.append(relative)
+                folders.append((relative, st))
             return st
         except FileNotFoundError:
             return None
@@ -545,25 +609,30 @@ def _survey(root, name, gaps):
         gaps.append(name)
         return
     while folders:
-        folder = folders.popleft()
+        folder, folder_st = folders.popleft()
         try:
             with _survey_directory(root, Path(folder)) as parent, os.scandir(parent) as it:
                 for entry in it:
                     child = folder+"/"+entry.name
                     path = parent / entry.name
                     yield child, path, visit(child, path)
+        except PermissionError:
+            if _is_expected_restricted_watch(folder, folder_st):
+                restricted.append(folder)
+            else:
+                gaps.append(folder)
         except OSError:
             gaps.append(folder)
 
 
 def snapshot(root=Path("/")):
     """Inspect all top-level targets first, then share both budgets across trees."""
-    entries, gaps = {}, []
+    entries, gaps, restricted = {}, [], []
     budget = 32*1024**2
     with ExitStack() as stack:
         queue = deque()
         for name in WATCH:
-            survey = _survey(root, name, gaps)
+            survey = _survey(root, name, gaps, restricted)
             stack.callback(survey.close)
             queue.append(survey)
         examined = 0
@@ -590,11 +659,19 @@ def snapshot(root=Path("/")):
                 elif not stat.S_ISDIR(st.st_mode):
                     meta += ["metadata", st.st_size, st.st_mtime_ns]
                     gaps.append(name)
+            except PermissionError:
+                if stat.S_ISREG(st.st_mode) and _is_expected_restricted_watch(name, st):
+                    restricted.append(name)
+                    meta += ["restricted", st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+                else:
+                    gaps.append(name)
+                    meta += [st.st_size, st.st_mtime_ns]
             except (ValueError, OSError):
                 gaps.append(name)
                 meta += [st.st_size, st.st_mtime_ns]
             entries[name] = sha(canonical(meta).encode())
-    return {"entries": entries, "gaps": sorted(set(gaps)), "roots": list(WATCH)}
+    return {"entries": entries, "gaps": sorted(set(gaps)),
+            "restricted": sorted(set(restricted)), "roots": list(WATCH)}
 
 
 def definitions(directory=Path("/var/lib/clamav")):
@@ -1212,7 +1289,8 @@ def advance(previous, inspection, services, current, now):
     if not inspection["ok"]:
         problems.append("package_integrity")
     if (previous.get("version") == RELEASE and previous.get("manifest")
-            and inspection["manifest"] != previous["manifest"]):
+            and inspection["manifest"] != previous["manifest"]
+            and not inspection.get("manifest_approved")):
         problems.append("manifest_drift")
     if inspection.get("core_drift"):
         problems.append("core_manifest_drift")
@@ -1242,7 +1320,8 @@ def advance(previous, inspection, services, current, now):
                  last_change=now if changes else previous.get("last_change"))
     if previous.get("corrupt"):
         state["corrupt"] = True
-    if previous.get("version") == RELEASE and previous.get("manifest"):
+    if (previous.get("version") == RELEASE and previous.get("manifest")
+            and not inspection.get("manifest_approved")):
         state["manifest"] = previous["manifest"]
     public = {k:v for k,v in state.items() if k not in ("snapshot","corrupt")}
     public.update(checked_at=now, startup_entries=len(current["entries"]),
@@ -1433,8 +1512,17 @@ def _is_merged_usr_lib(root, name, owner):
         return False
 
 
+def _is_expected_restricted_system_file(name, st, owner):
+    """Allow unprivileged guard to track root-only 0600 boot images via metadata."""
+    return (os.geteuid() != 0 and owner == 0 and st.st_uid == 0
+            and stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+            and not (st.st_mode & 0o006)
+            and name.startswith("boot/"))
+
+
 def system_files(root, cache, owner=0):
     records, gaps, fresh = {}, [], {}
+    restricted_boot = False
     # Inspect both the interpreter used by the units and its selector.
     interpreter = f"usr/bin/python{sys.version_info.major}.{sys.version_info.minor}"
     names = [*CORE, interpreter]
@@ -1504,12 +1592,20 @@ def system_files(root, cache, owner=0):
                     finally:
                         os.close(fd)
                 fresh[name] = (tag, content)
+        except PermissionError:
+            if _is_expected_restricted_system_file(name, st, owner):
+                content = ["restricted", st.st_mtime_ns, st.st_ctime_ns]
+                restricted_boot = True
+            else:
+                gaps.append(name)
+                content = ["metadata_only", st.st_mtime_ns, st.st_ctime_ns]
         except (OSError, ValueError):
             gaps.append(name)
             content = ["metadata_only", st.st_mtime_ns, st.st_ctime_ns]
         records[name] = sha(canonical(identity+[content]).encode())
-    # Count files actually hashed, not the interpreter, symlinks or unreadable entries.
-    if not any(name.startswith("boot/") for name in fresh):
+    # Count files actually hashed or tracked as root-only restricted boot images,
+    # not the interpreter, symlinks or unexpected unreadable entries.
+    if not any(name.startswith("boot/") for name in fresh) and not restricted_boot:
         gaps.append("boot_inventory")
     cache.clear()
     cache.update(fresh)
@@ -1666,7 +1762,9 @@ def watch():
         services = units(observations, inputs=inputs, lsm=lsm, execution=execution) + definitions() if count >= 2 else []
         services = during_shutdown(services, previous.get("problems", []))
         trusted = (inspection["ok"] and not inspection["core_drift"] and not previous.get("corrupt")
-                   and (previous.get("version") != RELEASE or previous.get("manifest") == inspection["manifest"]))
+                   and (previous.get("version") != RELEASE
+                        or previous.get("manifest") == inspection["manifest"]
+                        or inspection.get("manifest_approved")))
         managed = os.path.lexists(MANAGED)
         if managed and count >= 2:
             try:
