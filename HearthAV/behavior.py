@@ -23,6 +23,7 @@ DOCUMENTS = DOC | {".odt", ".ods", ".pptx", ".rtf", ".zip", ".svg", ".psd", ".ra
                    ".py", ".js", ".ts", ".rs", ".go", ".c", ".cpp", ".java"}
 ROUTINE = {".tmp", ".temp", ".bak", ".backup", ".old", ".part", ".partial", ".swp",
            ".crdownload", ".gpg", ".age", ".sig", ".asc", ".gz", ".xz", ".zst", ".bz2"}
+CRYPTO_ROUTINE = {".gpg", ".age"}
 
 
 class Changes:
@@ -34,6 +35,7 @@ class Changes:
         self.last = -100
         self.fast = OrderedDict()
         self.added_suffixes = Counter()
+        self.crypto_suffixes = Counter()
         self.removed_suffixes = Counter()
         self.last_fast = {}
         self.slow_window = 120
@@ -83,6 +85,11 @@ class Changes:
                     and path.with_suffix("").suffix.lower() in DOCUMENTS):
                 self.remember(path, now, suffix, self.added_suffixes)
                 if self.added_suffixes[suffix] >= 4:
+                    self.warn(inspection.EXTENSION_RUSH, path, now)
+            elif (mask & (MOVED_TO | CLOSE_WRITE) and suffix in CRYPTO_ROUTINE
+                    and path.with_suffix("").suffix.lower() in DOCUMENTS):
+                self.remember(path, now, suffix, self.crypto_suffixes)
+                if self.crypto_suffixes[suffix] >= 8:
                     self.warn(inspection.EXTENSION_RUSH, path, now)
             elif mask & (MOVED_FROM | DELETE) and suffix in DOCUMENTS:
                 self.remember(path, now, suffix, self.removed_suffixes)
@@ -850,7 +857,9 @@ MASK = ATTRIB | CLOSE_WRITE | MOVED_FROM | MOVED_TO | CREATE | DELETE | DELETE_S
 HEADER = struct.Struct("iIII")
 libc = ctypes.CDLL(None, use_errno=True)
 libc.inotify_init1.argtypes = (ctypes.c_int,)
+libc.inotify_init1.restype = ctypes.c_int
 libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+libc.inotify_add_watch.restype = ctypes.c_int
 
 
 class Watches:

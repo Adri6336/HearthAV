@@ -106,8 +106,11 @@ META_WATCH_MASK = READ_MASK | MUTATION_MASK | IN_ATTRIB | IN_DONT_FOLLOW
 _INOTIFY_HDR = struct.Struct("iIII")
 _libc = ctypes.CDLL(None, use_errno=True)
 _libc.inotify_init1.argtypes = (ctypes.c_int,)
+_libc.inotify_init1.restype = ctypes.c_int
 _libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+_libc.inotify_add_watch.restype = ctypes.c_int
 _libc.inotify_rm_watch.argtypes = (ctypes.c_int, ctypes.c_int)
+_libc.inotify_rm_watch.restype = ctypes.c_int
 
 # Timing, capacity and scoring constants
 STATE_FILE = "deception.json"
@@ -1107,8 +1110,40 @@ def _retire_credential(target: Path, st: os.stat_result, state_dir: Path) -> dic
 # ---------------------------------------------------------------------------
 # Caller Attribution, Seat-Activity Check & Active Canary Listeners
 # ---------------------------------------------------------------------------
-def _seat_recently_active(window_seconds: float = 45.0) -> bool:
-    """Use same-account terminal timestamps as a hint. This cannot establish human input."""
+def _gui_session_active() -> bool:
+    """Return True when a same-account Wayland or X11 graphical session is active."""
+    wayland = os.environ.get("WAYLAND_DISPLAY", "").strip()
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if wayland and runtime_dir:
+        sock = Path(runtime_dir) / wayland
+        try:
+            st = sock.lstat()
+            if st.st_uid == os.getuid() and stat.S_ISSOCK(st.st_mode):
+                return True
+        except OSError:
+            pass
+    display = os.environ.get("DISPLAY", "").strip()
+    if display.startswith(":"):
+        num = display[1:].split(".", 1)[0]
+        if num.isdecimal():
+            try:
+                if stat.S_ISSOCK(Path(f"/tmp/.X11-unix/X{num}").lstat().st_mode):
+                    return True
+            except OSError:
+                pass
+    if os.environ.get("XDG_SESSION_TYPE", "").strip().lower() in ("wayland", "x11"):
+        try:
+            ufile = Path(f"/run/systemd/users/{os.getuid()}")
+            if ufile.is_file() and "STATE=active" in ufile.read_text(encoding="ascii", errors="ignore"):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def _seat_recently_active(window_seconds: float = 45.0, *, gui_app: bool = False) -> bool:
+    """Use same-account terminal timestamps or active GUI session as a hint.
+    This cannot establish human input."""
     now = time.time()
     # Check active pseudo-terminals owned by current UID
     try:
@@ -1127,6 +1162,8 @@ def _seat_recently_active(window_seconds: float = 45.0) -> bool:
                         continue
     except OSError:
         pass
+    if gui_app and _gui_session_active():
+        return True
     return False
 
 
@@ -1600,7 +1637,11 @@ class DeceptionManager:
             return
 
         seat_active = _seat_recently_active()
-        interactive_human = seat_active and (not tainted) and (not comm or comm in INTERACTIVE_GUI_NAMES)
+        gui_interactive = bool(comm) and (comm in INTERACTIVE_GUI_NAMES) and _gui_session_active()
+        interactive_human = (not tainted) and (
+            (seat_active and (not comm or comm in INTERACTIVE_GUI_NAMES))
+            or gui_interactive
+        )
 
         # Pillar 1: Cold real-asset interactive human auto-disarm on single benign GUI read
         if pillar == PILLAR_COLD_REAL and not is_mutation:
@@ -1625,8 +1666,24 @@ class DeceptionManager:
             self._emit_signal("deception.cold_sweep", COLD_SWEEP, "Dormant file trap", decision, pid)
             return
 
-        # Mutation on cold real file or ransomware canary
-        if is_mutation and pillar in (PILLAR_CANARY_MUTATION, PILLAR_COLD_REAL):
+        # Mutation on a real user dormant file: NEVER tier_zero on a single file edit/rename!
+        # Route through PILLAR_COLD_REAL so multi-file or multi-pillar corroboration is required.
+        if is_mutation and pillar == PILLAR_COLD_REAL:
+            decision = self.engine.record(
+                PILLAR_COLD_REAL,
+                now,
+                target_id=meta["target_id"],
+                dir_id=meta["dir_id"],
+                interactive_human=interactive_human,
+                tainted=tainted,
+                total_cold=max(len(self.cold_candidates), len(self.armed_cold) * 10, 200),
+                armed_cold=max(1, len(self.armed_cold)),
+            )
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Dormant file trap", decision, pid)
+            return
+
+        # Mutation on synthetic managed ransomware canary -> tier_zero immediate major alert
+        if is_mutation and pillar == PILLAR_CANARY_MUTATION:
             decision = self.engine.record(
                 PILLAR_CANARY_MUTATION,
                 now,
@@ -1635,13 +1692,17 @@ class DeceptionManager:
                 interactive_human=False,
                 tainted=tainted,
             )
-            subject = "Dormant file trap" if pillar == PILLAR_COLD_REAL else "Decoy file trap"
-            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, subject, decision, pid)
+            self._emit_signal("deception.canary_mutation", CANARY_MUTATION, "Decoy file trap", decision, pid)
             return
 
         # Pillar 2: Credential decoy / zombie key read or tamper
         if pillar == PILLAR_CREDENTIAL:
-            eff_pillar = PILLAR_CANARY_MUTATION if is_mutation else PILLAR_CREDENTIAL
+            is_managed_decoy = meta.get("role") in ("ssh_cred", "config_cred")
+            eff_pillar = (
+                PILLAR_CANARY_MUTATION
+                if (is_mutation and is_managed_decoy)
+                else PILLAR_CREDENTIAL
+            )
             decision = self.engine.record(
                 eff_pillar,
                 now,

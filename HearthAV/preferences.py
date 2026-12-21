@@ -4,6 +4,9 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import time
+import weakref
+import guard
 import ledger
 import scanner
 from scanner import STATE, regular, stamp
@@ -154,21 +157,109 @@ def verified_response(db, options, path):
     return current == options and (current["auto_quarantine"] or current["pause_process"])
 
 
-def snapshot(log):
-    """One audit pass per monitor tick. Serialize file reads against settings saves."""
+PERIODIC_FULL_VERIFY_SECONDS = 60.0
+_SNAPSHOT_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _pref_stamp():
+    try:
+        return stamp((STATE / NAME).lstat())
+    except OSError:
+        return None
+
+
+def snapshot(log, *, periodic=False):
+    """One audit pass per monitor tick. Serialize file reads against settings saves.
+
+    When periodic=True and neither the database (PRAGMA data_version + head) nor
+    preferences.json/response_root changed within PERIODIC_FULL_VERIFY_SECONDS,
+    verify the guard checkpoint and history file under BEGIN DEFERRED without
+    acquiring a writer lock or re-hashing the full chain.
+    """
     with log.lock, log.db as db:
+        if periodic:
+            cached = _SNAPSHOT_CACHE.get(log)
+            if cached is not None:
+                c_ver, c_seq, c_head, c_stamp, c_root, c_at, c_check, c_values = cached
+                now = time.monotonic()
+                if (now - c_at) < PERIODIC_FULL_VERIFY_SECONDS:
+                    db.execute("BEGIN DEFERRED")
+                    try:
+                        ver = db.execute("PRAGMA data_version").fetchone()[0]
+                        meta = db.execute(
+                            "SELECT sequence, head FROM activity_meta WHERE id=1"
+                        ).fetchone()
+                        cur_stamp = _pref_stamp()
+                        cur_root = scanner.response_root()
+                        if (
+                            ver == c_ver
+                            and meta is not None
+                            and meta[0] == c_seq
+                            and meta[1] == c_head
+                            and cur_stamp == c_stamp
+                            and cur_root == c_root
+                        ):
+                            if not log.history_current():
+                                db.rollback()
+                                _SNAPSHOT_CACHE.pop(log, None)
+                                return {"valid": False, "issue": "history_replaced"}, None
+                            try:
+                                pin = guard.local_anchor()
+                            except ValueError:
+                                db.rollback()
+                                _SNAPSHOT_CACHE.pop(log, None)
+                                return {"valid": False, "issue": "checkpoint_unavailable"}, None
+                            issue = ledger.checkpoint_issue(db, pin)
+                            if issue:
+                                db.rollback()
+                                _SNAPSHOT_CACHE.pop(log, None)
+                                return {"valid": False, "issue": issue}, None
+                            check_copy = dict(
+                                c_check,
+                                verified_sequence=pin["sequence"] if pin else 0,
+                                verified_head=pin["head"] if pin else ledger.ZERO,
+                            )
+                            db.commit()
+                            return check_copy, c_values.copy()
+                    except (OSError, ValueError, RecursionError):
+                        _SNAPSHOT_CACHE.pop(log, None)
+                    if db.in_transaction:
+                        db.commit()
+
         check = log.begin_verified()
         if check["valid"]:
             try:
-                values = _current(db, scanner.response_root())
+                root = scanner.response_root()
+                values = _current(db, root)
             except (OSError, ValueError, RecursionError):
-                pass
+                _SNAPSHOT_CACHE.pop(log, None)
             else:
                 if not log.history_current():
                     # The read can also migrate a previously verified legacy setting.
                     db.rollback()
+                    _SNAPSHOT_CACHE.pop(log, None)
                     return {"valid": False, "issue": "history_replaced"}, None
+                try:
+                    ver = db.execute("PRAGMA data_version").fetchone()[0]
+                    meta = db.execute(
+                        "SELECT sequence, head FROM activity_meta WHERE id=1"
+                    ).fetchone()
+                    if meta is not None:
+                        _SNAPSHOT_CACHE[log] = (
+                            ver,
+                            meta[0],
+                            meta[1],
+                            _pref_stamp(),
+                            root,
+                            time.monotonic(),
+                            dict(check),
+                            values.copy(),
+                        )
+                except (OSError, ValueError):
+                    _SNAPSHOT_CACHE.pop(log, None)
                 return check, values
+        else:
+            _SNAPSHOT_CACHE.pop(log, None)
         return check, None
 
 

@@ -188,6 +188,7 @@ class _ThrottleState:
         cgroup_path: Path | None = None,
         prev_cpu_max: str | None = None,
         prev_nice: dict[int, int] | None = None,
+        starttimes: dict[int, int] | None = None,
         stop_event: threading.Event | None = None,
         thread: threading.Thread | None = None,
     ) -> None:
@@ -196,6 +197,7 @@ class _ThrottleState:
         self.cgroup_path = cgroup_path
         self.prev_cpu_max = prev_cpu_max
         self.prev_nice = prev_nice or {}
+        self.starttimes = starttimes or {}
         self.stop_event = stop_event
         self.thread = thread
 
@@ -298,9 +300,18 @@ class HomeostaticReflex:
             except HIError:
                 pass  # Cleanly fall back to pidfd + priority damping
 
-        # Fallback: renice(+19) + bounded duty-cycle damping thread
-        prev_nice: dict[int, int] = {}
+        # Fallback: renice(+19) + bounded duty-cycle damping thread bound to starttime ticks
+        starttimes: dict[int, int] = {}
+        live_targets: list[int] = []
         for pid in actionable:
+            info = _read_proc_stat_fields(self.proc_root, pid)
+            if info is None or info[0] in ("Z", "X", "x"):
+                continue
+            starttimes[pid] = info[3]
+            live_targets.append(pid)
+
+        prev_nice: dict[int, int] = {}
+        for pid in live_targets:
             try:
                 prev_nice[pid] = os.getpriority(os.PRIO_PROCESS, pid)
                 os.setpriority(os.PRIO_PROCESS, pid, 19)
@@ -308,26 +319,29 @@ class HomeostaticReflex:
                 pass
 
         stop_evt = threading.Event()
-        target_snapshot = list(actionable)
+        active_targets: dict[int, int] = dict(starttimes)
 
         def _damper_loop() -> None:
-            # 20ms SIGSTOP / 5ms SIGCONT gentle homeostatic pulse while active
-            while not stop_evt.is_set():
-                for p in target_snapshot:
+            # 20ms SIGSTOP / 5ms SIGCONT gentle homeostatic pulse while active;
+            # retire dead or PID-reused entries and exit once all targets have exited.
+            while not stop_evt.is_set() and active_targets:
+                for p, expected_st in list(active_targets.items()):
                     if stop_evt.is_set():
                         break
                     try:
-                        self._core.pidfd_signal(p, signal.SIGSTOP, 0, self.proc_root)
-                    except HIError:
-                        pass
-                if stop_evt.wait(0.020):
+                        self._core.pidfd_signal(p, signal.SIGSTOP, expected_st, self.proc_root)
+                    except HIError as exc:
+                        if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
+                            active_targets.pop(p, None)
+                if not active_targets or stop_evt.wait(0.020):
                     break
-                for p in target_snapshot:
+                for p, expected_st in list(active_targets.items()):
                     try:
-                        self._core.pidfd_signal(p, signal.SIGCONT, 0, self.proc_root)
-                    except HIError:
-                        pass
-                if stop_evt.wait(0.005):
+                        self._core.pidfd_signal(p, signal.SIGCONT, expected_st, self.proc_root)
+                    except HIError as exc:
+                        if exc.code in (HIErr.NOENT, HIErr.TOCTOU, HIErr.ESYS_PROTECTED):
+                            active_targets.pop(p, None)
+                if not active_targets or stop_evt.wait(0.005):
                     break
 
         t = threading.Thread(target=_damper_loop, name=f"hi-m1-{incident_id}", daemon=True)
@@ -337,19 +351,21 @@ class HomeostaticReflex:
                 old.stop_event.set()
             self._throttled[incident_id] = _ThrottleState(
                 backend="pidfd_fallback",
-                pids=target_snapshot,
+                pids=live_targets,
                 prev_nice=prev_nice,
+                starttimes=starttimes,
                 stop_event=stop_evt,
                 thread=t,
             )
-        t.start()
+        if active_targets:
+            t.start()
 
         return ContainmentRecord(
             incident_id=incident_id,
             response_level=ResponseLevel.M1,
             backend="pidfd_fallback",
             latency_ms=(time.perf_counter() - t0) * 1000.0,
-            affected_pids=tuple(actionable),
+            affected_pids=tuple(live_targets),
             skipped_esys_pids=tuple(skipped),
             cgroup_path=str(cgroup_path) if cgroup_path else None,
         )
@@ -379,15 +395,18 @@ class HomeostaticReflex:
         if state.thread is not None and state.thread.is_alive():
             state.thread.join(timeout=0.2)
         for pid in state.pids:
+            expected_st = state.starttimes.get(pid, 0)
             try:
-                self._core.pidfd_signal(pid, signal.SIGCONT, 0, self.proc_root)
+                self._core.pidfd_signal(pid, signal.SIGCONT, expected_st, self.proc_root)
             except HIError:
-                pass
+                continue
             if pid in state.prev_nice:
-                try:
-                    os.setpriority(os.PRIO_PROCESS, pid, state.prev_nice[pid])
-                except OSError:
-                    pass
+                info = _read_proc_stat_fields(self.proc_root, pid)
+                if info is not None and (expected_st == 0 or info[3] == expected_st):
+                    try:
+                        os.setpriority(os.PRIO_PROCESS, pid, state.prev_nice[pid])
+                    except OSError:
+                        pass
         return True
 
     def snapshot_evidence(

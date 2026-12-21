@@ -205,25 +205,33 @@ class ScoringStatus(unittest.TestCase):
         self.assertNotIn("score_calibrated", previous)
 
     def test_observed_doc_activity_has_correct_labels_and_unchanged_severity(self):
+        # Single real dormant document open + write stays advisory (AUD-015: no single-file MAJOR_ALERT)
         item = dict(path=Path("synthetic-document"), role="cold_real", pillar=d.PILLAR_COLD_REAL,
                     dir_id="group", target_id="document")
-        self.manager.wd_map = {1: item}
+        decoy = dict(path=Path("synthetic-decoy"), role="doc_ransom", pillar=d.PILLAR_CANARY_MUTATION,
+                     dir_id="group", target_id="decoy")
+        self.manager.wd_map = {1: item, 2: decoy}
         self.manager.armed_cold = {"file": item}
         with patch.object(d, "_attribute_open_path", return_value=(None, "", False)), \
              patch.object(d, "_seat_recently_active", return_value=False):
             self.manager._handle_inotify_event(1, d.IN_OPEN, 10.0)
             self.manager._handle_inotify_event(1, d.IN_CLOSE_WRITE, 20.0)
+            self.manager._handle_inotify_event(2, d.IN_CLOSE_WRITE, 30.0)
         events = self.manager.emit.call_args_list
         self.assertEqual([(call.args[0], call.kwargs["rule_id"]) for call in events], [
-            ("review", "deception.cold_sweep"), ("review", "deception.canary_mutation"),
-            ("match", "deception.major")])
+            ("review", "deception.cold_sweep"),
+            ("review", "deception.canary_mutation"),
+            ("review", "deception.canary_mutation"),
+            ("match", "deception.major"),
+        ])
         self.assertNotIn("multiple", events[0].args[2].lower())
         self.assertNotIn("decoy", " ".join(events[1].args[1:]).lower())
-        self.assertNotIn("confidence", events[2].args[2].lower())
+        self.assertNotIn("confidence", events[3].args[2].lower())
         for call in events:
             self.assertNotIn("synthetic-document", str(call))
+            self.assertNotIn("synthetic-decoy", str(call))
         for phrase in ("disconnect", "full scan", "offline scan"):
-            self.assertIn(phrase, events[2].args[2].lower())
+            self.assertIn(phrase, events[3].args[2].lower())
 
     def test_previous_descriptions_still_map_to_the_same_ids(self):
         import alert_rules

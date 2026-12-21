@@ -108,15 +108,7 @@ SUPPORTED_ARCHES: tuple[str, ...] = ("x86_64", "aarch64", "ppc64le", "riscv64")
 _ACTION_RE = re.compile(r"^[a-z_]{1,40}$")
 _GENESIS_HASH = "0" * 64
 _MAX_BODY_BYTES = 8192
-_ALLOWED_PREF_KEYS = frozenset(
-    {
-        "watch_processes",
-        "pause_process",
-        "immune_heal",
-        "immune_mode",
-        "immune_shadow_mb",
-    }
-)
+_IMMUNE_EXTRA_PREF_KEYS = frozenset({"immune_mode", "immune_shadow_mb"})
 _VALID_IMMUNE_MODES = frozenset({"observe", "freeze_only", "graduated"})
 _VALID_SHADOW_MBS = frozenset({64, 128, 256, 512, 1024, 2048, 4096})
 
@@ -128,40 +120,115 @@ class AuditLedger:
         self.db_path = Path(db_path)
         ensure_private_dir(self.db_path.parent)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=FULL")
-        self._conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS ledger_entries (
-                seq INTEGER PRIMARY KEY AUTOINCREMENT,
-                at INTEGER NOT NULL,
-                action TEXT NOT NULL,
-                actor TEXT NOT NULL,
-                body TEXT NOT NULL,
-                previous TEXT NOT NULL,
-                hash TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS vault_proofs (
-                proof_id TEXT PRIMARY KEY,
-                incident_id TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                operation TEXT NOT NULL,
-                target_path TEXT NOT NULL,
-                pre_heal_sha256 TEXT,
-                restored_sha256 TEXT,
-                undo_vault_path TEXT,
-                mode INTEGER NOT NULL,
-                binding_sha256 TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_proofs_incident ON vault_proofs(incident_id);
-            """
-        )
-        self._conn.commit()
+        old_umask = os.umask(0o077)
         try:
-            os.chmod(self.db_path, 0o600)
-        except OSError:
-            pass
+            self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=FULL")
+            had_meta_table = (
+                self._conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ledger_meta'"
+                ).fetchone()
+                is not None
+            )
+            self._conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS ledger_entries (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    at INTEGER NOT NULL,
+                    action TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    previous TEXT NOT NULL,
+                    hash TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS ledger_meta (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    seq INTEGER NOT NULL,
+                    head TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS circuit_breaker_state (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    is_open INTEGER NOT NULL,
+                    m3_events TEXT NOT NULL,
+                    fp_events TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS vault_proofs (
+                    proof_id TEXT PRIMARY KEY,
+                    incident_id TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    operation TEXT NOT NULL,
+                    target_path TEXT NOT NULL,
+                    pre_heal_sha256 TEXT,
+                    restored_sha256 TEXT,
+                    undo_vault_path TEXT,
+                    mode INTEGER NOT NULL,
+                    binding_sha256 TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_proofs_incident ON vault_proofs(incident_id);
+                """
+            )
+            if not had_meta_table:
+                last = self._conn.execute(
+                    "SELECT seq, hash FROM ledger_entries ORDER BY seq DESC LIMIT 1"
+                ).fetchone()
+                init_seq = int(last[0]) if last else 0
+                init_head = str(last[1]) if last else _GENESIS_HASH
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO ledger_meta(id, seq, head) VALUES (1, ?, ?)",
+                    (init_seq, init_head),
+                )
+            self._conn.commit()
+        finally:
+            os.umask(old_umask)
+        self._restrict_db_permissions()
+
+    def _restrict_db_permissions(self) -> None:
+        for suffix in ("", "-wal", "-shm"):
+            p = Path(f"{self.db_path}{suffix}")
+            try:
+                if p.exists() and not p.is_symlink():
+                    os.chmod(p, 0o600)
+            except OSError:
+                pass
+
+    def load_breaker_state(self) -> tuple[bool, list[tuple[float, str]], list[tuple[float, str]]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT is_open, m3_events, fp_events FROM circuit_breaker_state WHERE id = 1"
+            ).fetchone()
+        if not row:
+            return False, [], []
+        try:
+            m3_raw = json.loads(row[1])
+            fp_raw = json.loads(row[2])
+            m3 = [(float(ts), str(k)) for ts, k in m3_raw] if isinstance(m3_raw, list) else []
+            fp = [(float(ts), str(k)) for ts, k in fp_raw] if isinstance(fp_raw, list) else []
+            return bool(row[0]), m3, fp
+        except (ValueError, TypeError, json.JSONDecodeError):
+            # Fail closed: treat corrupted breaker state as OPEN
+            return True, [], []
+
+    def save_breaker_state(
+        self,
+        is_open: bool,
+        m3_events: list[tuple[float, str]],
+        fp_events: list[tuple[float, str]],
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO circuit_breaker_state(id, is_open, m3_events, fp_events)
+                VALUES (1, ?, ?, ?)
+                """,
+                (
+                    1 if is_open else 0,
+                    canonical_json([[float(ts), str(k)] for ts, k in m3_events]),
+                    canonical_json([[float(ts), str(k)] for ts, k in fp_events]),
+                ),
+            )
+            self._conn.commit()
+            self._restrict_db_permissions()
 
     @staticmethod
     def _entry_hash(
@@ -194,7 +261,12 @@ class AuditLedger:
                 """,
                 (next_seq, at, action, actor_clean, body, previous, digest),
             )
+            self._conn.execute(
+                "UPDATE ledger_meta SET seq = ?, head = ? WHERE id = 1",
+                (next_seq, digest),
+            )
             self._conn.commit()
+            self._restrict_db_permissions()
             return digest
 
     def record_proof(self, proof: RestoreProof, actor: str = "immune") -> None:
@@ -291,6 +363,9 @@ class AuditLedger:
             rows = self._conn.execute(
                 "SELECT seq, at, action, actor, body, previous, hash FROM ledger_entries ORDER BY seq ASC"
             ).fetchall()
+            meta_row = self._conn.execute(
+                "SELECT seq, head FROM ledger_meta WHERE id = 1"
+            ).fetchone()
             proof_rows = self._conn.execute(
                 """
                 SELECT proof_id, incident_id, created_at, operation, target_path,
@@ -299,9 +374,19 @@ class AuditLedger:
                 """
             ).fetchall()
 
+        if meta_row is None:
+            return {
+                "ok": False,
+                "count": len(rows),
+                "head_hash": _GENESIS_HASH,
+                "error": "ledger_meta_missing",
+            }
+        meta_seq, meta_head = int(meta_row[0]), str(meta_row[1])
+
         expected_prev = _GENESIS_HASH
         expected_seq = 1
         head = _GENESIS_HASH
+        last_seq = 0
         for seq, at, action, actor, body, previous, stored_hash in rows:
             if seq != expected_seq:
                 return {
@@ -327,7 +412,16 @@ class AuditLedger:
                 }
             expected_prev = stored_hash
             head = stored_hash
+            last_seq = int(seq)
             expected_seq += 1
+
+        if last_seq != meta_seq or head != meta_head:
+            return {
+                "ok": False,
+                "count": len(rows),
+                "head_hash": head,
+                "error": f"ledger_truncated_or_head_mismatch(expected_seq={meta_seq},got={last_seq})",
+            }
 
         for row in proof_rows:
             p = RestoreProof(
@@ -365,15 +459,27 @@ class AutonomyCircuitBreaker:
         window_seconds: int = 600,
         max_fp_strikes: int = 2,
         max_unrelated_m3: int = 3,
+        ledger: AuditLedger | None = None,
     ) -> None:
         self.window_seconds = max(1, int(window_seconds))
         self.max_fp_strikes = max(1, int(max_fp_strikes))
         self.max_unrelated_m3 = max(1, int(max_unrelated_m3))
+        self._ledger = ledger
         self._lock = threading.RLock()
         self._open = False
         # (timestamp, family_key)
         self._m3_events: list[tuple[float, str]] = []
         self._fp_events: list[tuple[float, str]] = []
+        if self._ledger is not None:
+            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
+            self._open = persisted_open
+            self._m3_events = m3_ev
+            self._fp_events = fp_ev
+            self._prune(time.time())
+
+    def _persist(self) -> None:
+        if self._ledger is not None:
+            self._ledger.save_breaker_state(self._open, self._m3_events, self._fp_events)
 
     def _prune(self, now: float) -> None:
         cutoff = now - float(self.window_seconds)
@@ -405,6 +511,7 @@ class AutonomyCircuitBreaker:
             distinct_families = {k for _ts, k in self._m3_events}
             if len(distinct_families) >= self.max_unrelated_m3:
                 self._open = True
+            self._persist()
             return self._open
 
     def record_false_positive_undo(self, lineage_id: str) -> bool:
@@ -416,6 +523,7 @@ class AutonomyCircuitBreaker:
             distinct_fp = {k for _ts, k in self._fp_events}
             if len(distinct_fp) >= self.max_fp_strikes:
                 self._open = True
+            self._persist()
             return self._open
 
     def reset(self, actor: str = "user") -> None:
@@ -424,6 +532,7 @@ class AutonomyCircuitBreaker:
             self._open = False
             self._m3_events.clear()
             self._fp_events.clear()
+            self._persist()
 
 
 class ImmuneEngine:
@@ -463,7 +572,7 @@ class ImmuneEngine:
         self.baseline_dir = ensure_private_dir(self.state_dir / "baseline")
 
         self.ledger = AuditLedger(self.state_dir / "ledger.db")
-        self.circuit_breaker = AutonomyCircuitBreaker()
+        self.circuit_breaker = AutonomyCircuitBreaker(ledger=self.ledger)
         self.esys_guard = EsysGuard(proc_root=self.proc_root, core=self.core)
         self.reflex = HomeostaticReflex(
             vault_dir=self.vault_dir,
@@ -518,23 +627,38 @@ class ImmuneEngine:
     # ------------------------------------------------------------------
     def authorize_preferences(self, prefs: dict[str, Any] | None) -> bool:
         """Fail-closed validation aligned with HearthAV/preferences.py."""
-        if not isinstance(prefs, dict) or not prefs:
+        if type(prefs) is not dict or not prefs:
             return False
+        try:
+            from . import preferences as _prefs_mod
+        except ImportError:
+            import preferences as _prefs_mod
+
+        allowed_keys = set(_prefs_mod.DEFAULTS.keys()) | _IMMUNE_EXTRA_PREF_KEYS
         # Strictly reject unexpected keys (no paths, commands, callbacks, or rule code)
-        if not set(prefs.keys()).issubset(_ALLOWED_PREF_KEYS):
+        if not set(prefs.keys()).issubset(allowed_keys):
             return False
+
+        base_prefs = {
+            k: v for k, v in prefs.items() if k not in _IMMUNE_EXTRA_PREF_KEYS
+        }
+        try:
+            _prefs_mod.validate(base_prefs)
+        except ValueError:
+            return False
+
         if prefs.get("watch_processes") is not True:
             return False
         if prefs.get("immune_heal") is not True:
             return False
         mode = prefs.get("immune_mode", "graduated")
-        if not isinstance(mode, str) or mode not in _VALID_IMMUNE_MODES:
+        if type(mode) is not str or mode not in _VALID_IMMUNE_MODES:
             return False
         if mode == "observe":
             return False
         if "immune_shadow_mb" in prefs:
             smb = prefs["immune_shadow_mb"]
-            if not isinstance(smb, int) or isinstance(smb, bool) or smb not in _VALID_SHADOW_MBS:
+            if type(smb) is not int or smb not in _VALID_SHADOW_MBS:
                 return False
         return True
 
