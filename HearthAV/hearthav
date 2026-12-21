@@ -391,7 +391,13 @@ def main():
         import monitor
         monitor.serve()
     elif args.command == "gui":
-        import desktop
+        try:
+            import desktop
+        except (ImportError, ValueError):
+            print("HearthAV · The desktop interface requires GTK 3 and PyGObject (python3-gi). "
+                  "Install GTK 3 bindings or use CLI commands such as 'hearthav status' and 'hearthav scan'.",
+                  file=sys.stderr)
+            return 2
         desktop.run(activity=args.activity)
     elif args.command == "alerts":
         log = events.Log()

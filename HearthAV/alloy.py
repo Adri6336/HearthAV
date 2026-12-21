@@ -374,10 +374,21 @@ def activity(widget, active):
     refresh(widget)
 
 
+def _svg_image(pixbuf, fallback_icon=None):
+    if pixbuf is not None:
+        return Gtk.Image.new_from_pixbuf(pixbuf)
+    if fallback_icon:
+        return Gtk.Image.new_from_icon_name(fallback_icon, Gtk.IconSize.DIALOG)
+    return Gtk.Image()
+
+
 def header(title, extra=None):
     chrome = style(Gtk.Box(spacing=11), "chrome")
-    mark = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICON), 41, 48, True)
-    chrome.add(Gtk.Image.new_from_pixbuf(mark))
+    try:
+        mark = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICON), 41, 48, True)
+    except (GLib.Error, OSError):
+        mark = None
+    chrome.add(_svg_image(mark, "security-high"))
     brand = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
     brand.add(style(Gtk.Label(label="HEARTHAV", xalign=0), "brand"))
     brand.add(style(Gtk.Label(label=EDITION, xalign=0), "signature"))
@@ -392,18 +403,27 @@ def svg_pixbuf(body, width, height, view=None):
     """Use the same SVG loader as the app icon, including on GTK builds without pycairo."""
     view = view or f"{width} {height}"
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view}">{body}</svg>'
-    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.set_size(width, height)
-    loader.write(svg.encode())
-    loader.close()
-    return loader.get_pixbuf()
+    loader = None
+    try:
+        loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+        loader.set_size(width, height)
+        loader.write(svg.encode())
+        loader.close()
+        return loader.get_pixbuf()
+    except GLib.Error:
+        if loader is not None:
+            try:
+                loader.close()
+            except GLib.Error:
+                pass
+        return None
 
 
 def dots(width):
     pattern = """<defs><pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse">
     <circle cx="2" cy="2" r="1" fill="#a7a0a7"/></pattern></defs>
     <rect width="100%" height="100%" fill="url(#dots)"/>"""
-    return Gtk.Image.new_from_pixbuf(svg_pixbuf(pattern, width, 8))
+    return _svg_image(svg_pixbuf(pattern, width, 8))
 
 
 def caption(title):
@@ -422,14 +442,17 @@ def rail():
         path = "".join(f"M{7*i+5} 0h4l-5 8H{7*i}Z" for i in range(count))
         marks = svg_pixbuf(f'<path d="{path}" fill="{color}"/>', count*7+2, 8)
         strip.pack_start(Gtk.Box(), True, True, 0)
-        strip.add(Gtk.Image.new_from_pixbuf(marks))
+        strip.add(_svg_image(marks))
     return strip
 
 
 def shield(size):
     """The application's shield, framed by the three orbits of the kit display."""
-    src = ICON.read_text()
-    inner = src[src.index(">")+1:src.index("</svg>")]
+    try:
+        src = ICON.read_text()
+        inner = src[src.index(">")+1:src.index("</svg>")]
+    except (OSError, ValueError):
+        return _svg_image(None, "security-high")
     body = f"""<defs><path id="star" d="M0-13Q1 0 9 0Q1 0 0 13Q-1 0-9 0Q-1 0 0-13Z"
         fill="#fff9d9"/></defs>
     <g transform="rotate(-26,90,76)" fill="none">
@@ -443,7 +466,7 @@ def shield(size):
         <use xlink:href="#star" transform="translate(157 65) scale(.65)"/>
         <use xlink:href="#star" transform="translate(30 123) scale(.45)"/>
     </g>"""
-    return Gtk.Image.new_from_pixbuf(svg_pixbuf(body, size, round(size*152/180), "180 152"))
+    return _svg_image(svg_pixbuf(body, size, round(size*152/180), "180 152"), "security-high")
 
 
 class Scope:
@@ -512,8 +535,9 @@ class Scope:
             self.peak.set_text(f"PEAK {peak:.1f} dBFS")
             self.status.set_text("■  PLAYING" if self.handle else "■  READY")
             path = "".join(f"M{2*i} {60-h}h1.55v{2*h}h-1.55Z" for i, h in enumerate(bars))
-            self.signal = tuple(svg_pixbuf(f'<path d="{path}" fill="{color}"/>', 480, 120)
-                                for color in ("#ffacaa" if bank == "light" else "#ff9154", "#fff6d9"))
+            pixbufs = tuple(svg_pixbuf(f'<path d="{path}" fill="{color}"/>', 480, 120)
+                            for color in ("#ffacaa" if bank == "light" else "#ff9154", "#fff6d9"))
+            self.signal = pixbufs if all(p is not None for p in pixbufs) else None
             self.resize(self.plot, self.plot.get_allocation())
 
         def read():
