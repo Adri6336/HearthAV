@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """File access, native scanner lifecycle, and local review rules."""
 import contextlib
+import errno
 import gzip
 import hashlib
+import threading
 import zlib
 import inspection
 import mountpolicy
@@ -190,20 +192,31 @@ VIRTUAL_FS_TYPES = frozenset({
     "configfs", "mqueue", "hugetlbfs", "binfmt_misc", "nsfs",
 })
 _MOUNT_OCTAL_RE = re.compile(r"\\([0-7]{3})")
+_MOUNTINFO_CACHE_LOCK = threading.Lock()
+_MOUNTINFO_CACHE_TTL = 2.0
+_MOUNTINFO_CACHE: tuple[float, frozenset[Path], frozenset[Path]] | None = None
+_WALK_MAX_OPEN_DEPTH = 64
 
 
 def _unescape_mount_path(raw: str) -> str:
     return _MOUNT_OCTAL_RE.sub(lambda m: chr(int(m.group(1), 8)), raw)
 
 
-def _virtual_fs_mountpoints() -> frozenset[Path]:
-    """Read /proc/self/mountinfo and return mountpoints of virtual/pseudo/snap filesystems."""
-    mounts: set[Path] = set()
+def _mountinfo_snapshot() -> tuple[frozenset[Path], frozenset[Path]]:
+    """Return cached (virtual_fs_mounts, all_mounts) parsed from /proc/self/mountinfo (2s TTL)."""
+    global _MOUNTINFO_CACHE
+    now = time.monotonic()
+    with _MOUNTINFO_CACHE_LOCK:
+        cached = _MOUNTINFO_CACHE
+        if cached is not None and cached[0] > now:
+            return cached[1], cached[2]
+    virtual_mounts: set[Path] = set()
+    all_mounts: set[Path] = set()
     snap_root = Path("/snap")
     try:
         raw = Path("/proc/self/mountinfo").read_text("utf-8", "surrogateescape")
     except OSError:
-        return frozenset()
+        return frozenset(), frozenset()
     for line in raw.splitlines():
         left, sep, right = line.partition(" - ")
         if not sep:
@@ -217,108 +230,254 @@ def _virtual_fs_mountpoints() -> frozenset[Path]:
         if not mp_str.startswith("/"):
             continue
         mp = Path(mp_str)
+        all_mounts.add(mp)
         if fstype in VIRTUAL_FS_TYPES:
-            mounts.add(mp)
+            virtual_mounts.add(mp)
         elif fstype == "squashfs" and (mp == snap_root or mp.is_relative_to(snap_root)):
-            mounts.add(mp)
-    return frozenset(mounts)
+            virtual_mounts.add(mp)
+    v_frozen = frozenset(virtual_mounts)
+    a_frozen = frozenset(all_mounts)
+    with _MOUNTINFO_CACHE_LOCK:
+        _MOUNTINFO_CACHE = (now + _MOUNTINFO_CACHE_TTL, v_frozen, a_frozen)
+    return v_frozen, a_frozen
 
 
-def is_timeshift_snapshot_dir(path, st):
-    """Identify canonical root-owned Timeshift snapshot trees to avoid duplicate OS backup scans."""
+def _virtual_fs_mountpoints() -> frozenset[Path]:
+    """Read /proc/self/mountinfo and return mountpoints of virtual/pseudo/snap filesystems."""
+    return _mountinfo_snapshot()[0]
+
+
+def _has_active_mount_at_or_under(path: Path, mountpoints: frozenset[Path] | None = None) -> bool:
+    """Return True iff path itself or a child beneath it is an active mountpoint in mountinfo."""
+    mounts = _mountinfo_snapshot()[1] if mountpoints is None else mountpoints
+    for mp in mounts:
+        if mp == path or mp.is_relative_to(path):
+            return True
+    return False
+
+
+def is_timeshift_snapshot_dir(path, st, *, require_mount=False, mountpoints=None):
+    """Identify canonical root-owned Timeshift snapshot trees to avoid duplicate OS backup scans.
+
+    Supports /, /mnt, /media, and multi-distro udisks2 /run/media/<user>/<drive> layouts.
+    When require_mount=True (used by walk()), verifies /run/timeshift actually hosts an
+    active mountpoint before skipping so an unmounted spoof dir is never blindly excluded.
+    """
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
         return False
     parts = path.parts
     if len(parts) >= 3 and parts[0] == "/":
         if parts[1] == "run" and parts[2] == "timeshift" and len(parts) == 3:
+            if require_mount:
+                return _has_active_mount_at_or_under(path, mountpoints)
             return True
         if parts[1] in ("timeshift", "timeshift-btrfs") and parts[2] in TIMESHIFT_SNAPSHOT_NAMES and len(parts) == 3:
             return True
         if (parts[1] in ("mnt", "media") and len(parts) >= 5
                 and parts[-2] in ("timeshift", "timeshift-btrfs") and parts[-1] in TIMESHIFT_SNAPSHOT_NAMES):
             return True
+        if (parts[1] == "run" and parts[2] == "media" and len(parts) >= 6
+                and parts[-2] in ("timeshift", "timeshift-btrfs") and parts[-1] in TIMESHIFT_SNAPSHOT_NAMES):
+            return True
     return False
 
 
-def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=False):
-    """Yield (path, lstat). Walk iteratively, never follow symlinks, skip special files."""
+def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=False, on_limit=None):
+    """Yield (path, lstat). Step from open parent dir_fd (O(N)), never follow symlinks."""
     root = Path(os.path.abspath(root))
     external_vault = mountpolicy.quarantine()
+    state_quarantine = STATE / "quarantine"
+    if root.is_relative_to(state_quarantine) or root.is_relative_to(external_vault):
+        return
     decoy_records = self_identity.managed_decoy_records()
     active_skip_roots = frozenset(
         sr for sr in self_identity.hearthav_skip_roots()
         if root != sr and not root.is_relative_to(sr)
     )
+    virtual_mounts = _virtual_fs_mountpoints()
+    all_mounts = _mountinfo_snapshot()[1]
     active_virtual_mounts = frozenset(
-        mp for mp in _virtual_fs_mountpoints()
+        mp for mp in virtual_mounts
         if root != mp and not root.is_relative_to(mp)
     )
     skip_dirs = active_skip_roots | active_virtual_mounts
-    state_quarantine = STATE / "quarantine"
     active_state_dirs = self_identity.state_directories()
     if STATE not in active_state_dirs:
         active_state_dirs = (*active_state_dirs, STATE)
-    pending = [root]
-    while pending:
-        path = pending.pop()
-        if path.is_relative_to(state_quarantine) or path.is_relative_to(external_vault):
-            continue
-        if path != root and path in skip_dirs:
-            continue
+
+    def _note_timeshift_skip(skipped_path: Path):
+        if on_limit is not None:
+            on_limit(skipped_path, inspection.TIMESHIFT_SKIPPED)
+        elif not dirs_only:
+            error(skipped_path, inspection.TIMESHIFT_SKIPPED)
+
+    open_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+    reopen_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NONBLOCK
+    stack: list[tuple[Path, int, object, int]] = []
+    deferred: list[Path] = []
+
+    def _open_pinned_dir(target: Path, depth: int):
+        node = pinned(target)
         try:
-            node = pinned(path)
-            try:
-                st = os.fstat(node)
-                if path != root and is_timeshift_snapshot_dir(path, st):
-                    continue
-                if stat.S_ISREG(st.st_mode):
-                    if path != root and (
-                        self_identity.is_hearthav_state_artifact(path, active_state_dirs)
-                        or self_identity.is_managed_decoy_stat(st, decoy_records, path=path)
-                    ):
-                        continue
-                    yield path, st
-                elif links and stat.S_ISLNK(st.st_mode):
-                    yield path, st
-                elif stat.S_ISDIR(st.st_mode):
-                    ref = f"/proc/self/fd/{node}"
-                    if watch:
-                        watch(path, ref)
-                        if dirs_only:
-                            yield path, st
-                    with os.scandir(ref) as it:
-                        for item in it:
-                            child = path / item.name
-                            if child != root and child in skip_dirs:
-                                continue
-                            try:
-                                if dirs_only and not item.is_dir(follow_symlinks=False):
-                                    continue
-                                info = item.stat(follow_symlinks=False)
-                                if stat.S_ISDIR(info.st_mode):
-                                    if child != root and is_timeshift_snapshot_dir(child, info):
-                                        continue
-                                    pending.append(child)
-                                elif stat.S_ISREG(info.st_mode):
-                                    if (self_identity.is_hearthav_state_artifact(child, active_state_dirs)
-                                            or self_identity.is_managed_decoy_stat(info, decoy_records, path=child)):
-                                        continue
-                                    yield child, info
-                                elif links and stat.S_ISLNK(info.st_mode):
-                                    yield child, info
-                            except FileNotFoundError:
-                                continue
-                            except OSError as exc:
-                                error(child, exc.strerror)
-                elif path == root:
-                    error(path, "skipped symbolic link or special file")
-            finally:
-                os.close(node)
+            st = os.fstat(node)
+            if target != root and is_timeshift_snapshot_dir(
+                target, st, require_mount=True, mountpoints=all_mounts
+            ):
+                _note_timeshift_skip(target)
+                return None
+            if stat.S_ISDIR(st.st_mode):
+                dfd = os.open(f"/proc/self/fd/{node}", reopen_flags)
+                try:
+                    return (target, dfd, st, depth)
+                except BaseException:
+                    os.close(dfd)
+                    raise
+            return (target, -1, st, depth)
+        finally:
+            os.close(node)
+
+    try:
+        try:
+            opened = _open_pinned_dir(root, 0)
         except FileNotFoundError:
-            if path == root and not optional:
-                error(path, "path does not exist")
+            if not optional:
+                error(root, "path does not exist")
+            return
         except OSError as exc:
-            error(path, exc.strerror)
+            error(root, exc.strerror)
+            return
+        if opened is None:
+            return
+        rpath, rfd, rst, rdepth = opened
+        if rfd < 0:
+            if stat.S_ISREG(rst.st_mode):
+                yield rpath, rst
+            elif links and stat.S_ISLNK(rst.st_mode):
+                yield rpath, rst
+            else:
+                error(rpath, "skipped symbolic link or special file")
+            return
+
+        if watch:
+            watch(rpath, f"/proc/self/fd/{rfd}")
+            if dirs_only:
+                yield rpath, rst
+        try:
+            rit = os.scandir(rfd)
+        except OSError as exc:
+            os.close(rfd)
+            error(rpath, exc.strerror)
+            return
+        stack.append((rpath, rfd, rit, rdepth))
+
+        while stack or deferred:
+            if not stack:
+                next_path = deferred.pop()
+                if next_path.is_relative_to(state_quarantine) or next_path.is_relative_to(external_vault):
+                    continue
+                if next_path != root and next_path in skip_dirs:
+                    continue
+                try:
+                    opened = _open_pinned_dir(next_path, 0)
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:
+                    error(next_path, exc.strerror)
+                    continue
+                if opened is None:
+                    continue
+                dpath, dfd, dst, ddepth = opened
+                if dfd < 0:
+                    continue
+                if watch:
+                    watch(dpath, f"/proc/self/fd/{dfd}")
+                    if dirs_only:
+                        yield dpath, dst
+                try:
+                    dit = os.scandir(dfd)
+                except OSError as exc:
+                    os.close(dfd)
+                    error(dpath, exc.strerror)
+                    continue
+                stack.append((dpath, dfd, dit, ddepth))
+                continue
+
+            cur_path, cur_fd, it, depth = stack[-1]
+            try:
+                item = next(it, None)
+            except OSError as exc:
+                it.close()
+                os.close(cur_fd)
+                stack.pop()
+                error(cur_path, exc.strerror)
+                continue
+            if item is None:
+                it.close()
+                os.close(cur_fd)
+                stack.pop()
+                continue
+
+            child = cur_path / item.name
+            if child.is_relative_to(state_quarantine) or child.is_relative_to(external_vault):
+                continue
+            if child != root and child in skip_dirs:
+                continue
+            try:
+                if dirs_only and not item.is_dir(follow_symlinks=False):
+                    continue
+                info = item.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    if child != root and is_timeshift_snapshot_dir(
+                        child, info, require_mount=True, mountpoints=all_mounts
+                    ):
+                        _note_timeshift_skip(child)
+                        continue
+                    if depth >= _WALK_MAX_OPEN_DEPTH:
+                        deferred.append(child)
+                        continue
+                    try:
+                        child_fd = os.open(item.name, open_flags, dir_fd=cur_fd)
+                    except OSError as exc:
+                        if exc.errno in (errno.EMFILE, errno.ENFILE):
+                            deferred.append(child)
+                            continue
+                        if exc.errno in (errno.ENOENT, errno.ELOOP, errno.ENOTDIR):
+                            continue
+                        error(child, exc.strerror)
+                        continue
+                    try:
+                        child_st = os.fstat(child_fd)
+                        if watch:
+                            watch(child, f"/proc/self/fd/{child_fd}")
+                            if dirs_only:
+                                yield child, child_st
+                        child_it = os.scandir(child_fd)
+                    except OSError as exc:
+                        os.close(child_fd)
+                        error(child, exc.strerror)
+                        continue
+                    except BaseException:
+                        os.close(child_fd)
+                        raise
+                    stack.append((child, child_fd, child_it, depth + 1))
+                elif stat.S_ISREG(info.st_mode):
+                    if (self_identity.is_hearthav_state_artifact(child, active_state_dirs)
+                            or self_identity.is_managed_decoy_stat(info, decoy_records, path=child)):
+                        continue
+                    yield child, info
+                elif links and stat.S_ISLNK(info.st_mode):
+                    yield child, info
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                error(child, exc.strerror)
+    finally:
+        while stack:
+            _, fd_open, it_open, _ = stack.pop()
+            try:
+                it_open.close()
+            finally:
+                os.close(fd_open)
 
 
 def stamp(st):
@@ -1299,9 +1458,11 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         if any(k == "review" and " / incomplete: " in reason for k, reason in findings):
             findings.append(("error", inspection.ENGINE_PARTIAL))
         first = stamp(initial)
+        identity_verified = False
         if observer is not None and data is not None and 0 < initial.st_size <= LIMIT:
             if problem := _identity_error(path, fd, first):
                 return findings + [("error", problem)], "", None
+            identity_verified = True
             try:
                 extra = observer(path, data, initial, not findings)
             except Exception:
@@ -1311,6 +1472,7 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
             if extra:
                 findings.append(("review", extra))
                 if deep:
+                    identity_verified = False
                     try:
                         extra_data = _extra_sample(path, fd, initial, data)
                     except (OSError, MemoryError):
@@ -1322,14 +1484,16 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
         sha = ""
         failed = False
         if initial.st_size <= LIMIT and any(f[0] in ("review", "match") for f in findings):
+            identity_verified = False
             try:
                 sha = digest(fd, initial.st_size)
             except (OSError, MemoryError):
                 # Retain any alerts already observed, without binding an action
                 # to unverified bytes. Ordinary I/O failures are reported below.
                 failed = True
-        if problem := _identity_error(path, fd, first):
-            return findings + [("error", problem)], "", None
+        if not identity_verified:
+            if problem := _identity_error(path, fd, first):
+                return findings + [("error", problem)], "", None
         if failed:
             findings.append(("error", "File digest unavailable. Rescan required."))
             return findings, "", None

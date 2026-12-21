@@ -175,11 +175,19 @@ _LOCAL_ACTIVE_LEASES: dict[Path, int] = {}
 # resolved_state_dir -> monotonic timestamp when a verified active lease was last observed
 _LAST_VERIFIED_LEASE_END: dict[Path, float] = {}
 
+_DECOY_CACHE_LOCK = threading.Lock()
+_DECOY_CACHE_TTL = 2.0
+# stamp_key -> (monotonic_expiry, frozenset/dict copy)
+_DECOY_RECORDS_CACHE: tuple[tuple, float, dict[tuple[int, int], int | None]] | None = None
+
 
 def _clear_caches() -> None:
     """Clear bounded in-memory verification caches (used in deterministic tests)."""
+    global _DECOY_RECORDS_CACHE
     with _PROC_CACHE_LOCK:
         _PROC_VERIFY_CACHE.clear()
+    with _DECOY_CACHE_LOCK:
+        _DECOY_RECORDS_CACHE = None
     _system_root_uids.cache_clear()
 
 
@@ -892,16 +900,40 @@ def is_hearthav_state_artifact(path: Path, state_dirs: tuple[Path, ...] | None =
     return False
 
 
+def _decoy_state_stamp(dirs: tuple[Path, ...]) -> tuple:
+    """Build a fast lstat stamp tuple covering decoy index/manifest files for instant cache invalidation."""
+    parts = []
+    for sdir in dirs:
+        for fname in ("decoy-inodes.key", "decoy-inodes.json", "monitor.lock", "deception.key", "deception.json"):
+            p = sdir / fname
+            try:
+                st = p.lstat()
+                parts.append((str(p), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode))
+            except OSError:
+                parts.append((str(p), None))
+    return tuple(parts)
+
+
 def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tuple[int, int], int | None]:
     """Return {(dev, ino): ctime_ns_or_None} for all HMAC-verified managed decoys & zombies.
 
     Prefers the unwatched, pathless decoy-inodes.json index so cross-process scans never
     open the inotify-watched deception.json / deception.key tripwires.
+    Uses a short 2s TTL cache keyed by lstat stamps so unchanged state avoids redundant
+    HMAC/JSON reads while any file modification invalidates the cache immediately.
     Fail-closed: any missing key, bad permissions, symlink, or invalid HMAC
     yields an empty dict for that state dir so tampered files are ALWAYS scanned.
     """
-    records: dict[tuple[int, int], int | None] = {}
+    global _DECOY_RECORDS_CACHE
     dirs = state_dirs if state_dirs is not None else state_directories()
+    stamp_key = _decoy_state_stamp(dirs)
+    now = _monotonic()
+    with _DECOY_CACHE_LOCK:
+        cached = _DECOY_RECORDS_CACHE
+        if cached is not None and cached[0] == stamp_key and cached[1] > now:
+            return dict(cached[2])
+
+    records: dict[tuple[int, int], int | None] = {}
     for sdir in dirs:
         idx_key_path = sdir / "decoy-inodes.key"
         idx_path = sdir / "decoy-inodes.json"
@@ -968,6 +1000,8 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
                         records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
         except (OSError, ValueError, UnicodeDecodeError, RecursionError):
             continue
+    with _DECOY_CACHE_LOCK:
+        _DECOY_RECORDS_CACHE = (stamp_key, now + _DECOY_CACHE_TTL, dict(records))
     return records
 
 
