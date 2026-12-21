@@ -271,8 +271,10 @@ cidr = "203.0.113.7""#;
     let p = Policy::parse(source)?;
     let blocked = p.bpf_outbound()?;
     assert!(!blocked.is_empty(), "CIDR-less outbound allow must not empty bpf_outbound");
-    assert!(blocked.iter().any(|c| c.contains("203.0.113.5".parse()?)));
-    assert!(!blocked.iter().any(|c| c.contains("203.0.113.7".parse()?)));
+    let c2_ip: std::net::IpAddr = "203.0.113.5".parse()?;
+    let allowed_ip: std::net::IpAddr = "203.0.113.7".parse()?;
+    assert!(blocked.iter().any(|c| c.contains(c2_ip)));
+    assert!(!blocked.iter().any(|c| c.contains(allowed_ip)));
 
     let c2_flow = Flow {
         direction: Direction::Out,
