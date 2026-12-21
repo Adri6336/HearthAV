@@ -291,6 +291,7 @@ class SourceInstallerScriptTests(unittest.TestCase):
         self.assertIn("--gui", help_res.stdout)
         self.assertIn("--uninstall", help_res.stdout)
         self.assertIn("--purge", help_res.stdout)
+        self.assertIn("--install-rescue", help_res.stdout)
         self.assertIn("--no-rescue", help_res.stdout)
         self.assertIn("--no-bpf-lsm", help_res.stdout)
         self.assertIn("--rebuild", help_res.stdout)
@@ -362,6 +363,29 @@ class SourceInstallerScriptTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("--yes", res.stdout)
         self.assertIn("--desktop-shortcut", res.stdout)
+
+
+    def test_build_rescue_stage_handles_both_cvd_and_cld(self):
+        import time
+        from importlib.util import module_from_spec, spec_from_file_location
+        spec = spec_from_file_location("build_rescue_mod", ROOT / "build-rescue.py")
+        mod = module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            defs = Path(tmp) / "clamav"
+            defs.mkdir()
+            (defs / "main.cvd").write_bytes(b"main-cvd")
+            (defs / "daily.cvd").write_bytes(b"old-daily-cvd")
+            time.sleep(0.01)
+            (defs / "daily.cld").write_bytes(b"new-daily-cld")
+            (defs / "bytecode.cvd").write_bytes(b"bytecode-cvd")
+            out = Path(tmp) / "kit"
+            out.mkdir()
+            mod.stage(out, defs)
+            self.assertTrue((out / "db" / "main.cvd").is_file())
+            self.assertTrue((out / "db" / "daily.cld").is_file())
+            self.assertFalse((out / "db" / "daily.cvd").exists())
+            self.assertTrue((out / "db" / "bytecode.cvd").is_file())
 
 
 if __name__ == "__main__":

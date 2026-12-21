@@ -1652,7 +1652,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 74,
+      "loc": 76,
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
       "public_classes": 0,
@@ -3509,7 +3509,7 @@
         "steam",
         "voices"
       ],
-      "loc": 1759,
+      "loc": 1765,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 3,

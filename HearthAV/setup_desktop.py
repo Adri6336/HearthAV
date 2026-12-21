@@ -966,73 +966,79 @@ def install_offline_companions(guide, work, options, info):
     """Install the offline boot scanner (and Rescue image if present) in one apt transaction."""
     if not info or not (options.offline or options.rescue):
         return
-    debs = []
-    staged_offline = None
-    used_prebuilt_offline = False
-    if options.offline:
-        deb = info.get("offline_deb")
-        if deb is None and info.get("can_build_offline"):
-            guide.step("Building the Offline Boot Scanner companion package…", 92)
-            try:
-                deb = _build_local_offline_deb(guide, work)
-            except ValueError:
-                options.warnings.append("Couldn’t build the Offline Boot Scanner package. "
-                                        "You can install HearthAV-Offline-amd64.deb separately later.")
-                return
-        if deb is not None:
-            staged_offline = work / "HearthAV-Offline-amd64.deb"
-            if deb != staged_offline:
-                shutil.copyfile(deb, staged_offline)
-                staged_offline.chmod(0o644)
-                used_prebuilt_offline = True
-            debs.append(str(staged_offline))
-    rescue_staged = None
-    if options.rescue:
-        if info.get("rescue_embedded"):
-            guide.step("Unpacking bundled HearthAV Rescue (Debian Live) image…", 93)
-            try:
-                rescue_staged = _extract_embedded_rescue(guide, work / "HearthAV-Rescue-amd64.deb")
-            except (OSError, ValueError, zipfile.BadZipFile) as exc:
-                _guide_log(guide, f"Rescue extraction failed: {exc}")
-                options.warnings.append("Couldn’t unpack the bundled HearthAV Rescue image.")
-        elif info.get("rescue_deb") is not None:
-            rescue_staged = info["rescue_deb"]
-        if rescue_staged is not None:
-            debs.append(str(rescue_staged))
-    if not debs:
-        return
-    guide.step("Installing Offline Boot Scanner companion…", 94)
-    # apt-get needs world-readable access to local .deb files via the _apt user.
-    with suppress(OSError):
-        work.chmod(0o755)
-    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
-    try:
-        run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *debs],
-            "Couldn’t install the Offline Boot Scanner companion.", guide=guide)
-    except ValueError:
-        # If a prebuilt offline.deb had a distro libclamav ABI mismatch, rebuild natively and retry once.
-        if used_prebuilt_offline and info.get("can_build_offline"):
-            _guide_log(guide, "Prebuilt offline package did not match this distro's libclamav; rebuilding natively…")
-            try:
-                rebuilt = _build_local_offline_deb(guide, work)
-                if rebuilt is not None:
-                    retry_debs = [str(rebuilt), *([str(rescue_staged)] if rescue_staged else [])]
-                    run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *retry_debs],
-                        "Couldn’t install the rebuilt Offline Boot Scanner companion.", guide=guide)
-                    if rescue_staged is not None:
-                        options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
-                    else:
-                        options.notes.append("Offline Boot Scanner companion built and installed.")
+    # Stage .deb files inside /tmp (mode 0755) so apt's unprivileged _apt user can read them
+    # even when $HOME or ~/.local/share is 0700.
+    with tempfile.TemporaryDirectory(prefix="hearthav-debs-") as deb_dir_str:
+        deb_dir = Path(deb_dir_str)
+        with suppress(OSError):
+            deb_dir.chmod(0o755)
+        debs = []
+        staged_offline = None
+        used_prebuilt_offline = False
+        if options.offline:
+            deb = info.get("offline_deb")
+            if deb is None and info.get("can_build_offline"):
+                guide.step("Building the Offline Boot Scanner companion package…", 92)
+                try:
+                    deb = _build_local_offline_deb(guide, deb_dir)
+                except ValueError:
+                    options.warnings.append("Couldn’t build the Offline Boot Scanner package. "
+                                            "You can install HearthAV-Offline-amd64.deb separately later.")
                     return
-            except ValueError:
-                pass
-        options.warnings.append("Couldn’t finish installing the Offline Boot Scanner companion. "
-                                "Desktop protection is still installed.")
-    else:
-        if rescue_staged is not None:
-            options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
-        elif options.offline:
-            options.notes.append("Offline Boot Scanner companion installed.")
+            if deb is not None:
+                staged_offline = deb_dir / "HearthAV-Offline-amd64.deb"
+                if deb != staged_offline:
+                    shutil.copyfile(deb, staged_offline)
+                    staged_offline.chmod(0o644)
+                    used_prebuilt_offline = True
+                debs.append(str(staged_offline))
+        rescue_staged = None
+        if options.rescue:
+            if info.get("rescue_embedded"):
+                guide.step("Unpacking bundled HearthAV Rescue (Debian Live) image…", 93)
+                try:
+                    rescue_staged = _extract_embedded_rescue(guide, deb_dir / "HearthAV-Rescue-amd64.deb")
+                except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                    _guide_log(guide, f"Rescue extraction failed: {exc}")
+                    options.warnings.append("Couldn’t unpack the bundled HearthAV Rescue image.")
+            elif info.get("rescue_deb") is not None:
+                rescue_dst = deb_dir / "HearthAV-Rescue-amd64.deb"
+                shutil.copyfile(info["rescue_deb"], rescue_dst)
+                rescue_dst.chmod(0o644)
+                rescue_staged = rescue_dst
+            if rescue_staged is not None:
+                debs.append(str(rescue_staged))
+        if not debs:
+            return
+        guide.step("Installing Offline Boot Scanner companion…", 94)
+        auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+        try:
+            run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *debs],
+                "Couldn’t install the Offline Boot Scanner companion.", guide=guide)
+        except ValueError:
+            # If a prebuilt offline.deb had a distro libclamav ABI mismatch, rebuild natively and retry once.
+            if used_prebuilt_offline and info.get("can_build_offline"):
+                _guide_log(guide, "Prebuilt offline package did not match this distro's libclamav; rebuilding natively…")
+                try:
+                    rebuilt = _build_local_offline_deb(guide, deb_dir)
+                    if rebuilt is not None:
+                        retry_debs = [str(rebuilt), *([str(rescue_staged)] if rescue_staged else [])]
+                        run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *retry_debs],
+                            "Couldn’t install the rebuilt Offline Boot Scanner companion.", guide=guide)
+                        if rescue_staged is not None:
+                            options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
+                        else:
+                            options.notes.append("Offline Boot Scanner companion built and installed.")
+                        return
+                except ValueError:
+                    pass
+            options.warnings.append("Couldn’t finish installing the Offline Boot Scanner companion. "
+                                    "Desktop protection is still installed.")
+        else:
+            if rescue_staged is not None:
+                options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
+            elif options.offline:
+                options.notes.append("Offline Boot Scanner companion installed.")
 
 
 def wall_options():

@@ -37,11 +37,13 @@ def stage(target, definitions, core=None):
         shutil.copyfile(LIVE/name, target/name)
     shutil.copyfile(ROOT/"offline_boot/rescue-options", target/"cmdline")
     for stem in ("main", "daily", "bytecode"):
-        files = [definitions/(stem+ext) for ext in (".cvd", ".cld")]
-        matches = [p for p in files if p.is_file() and not p.is_symlink()]
-        if len(matches) != 1:
-            raise ValueError(f"Choose a trusted FreshClam directory with one {stem} database.")
-        shutil.copyfile(matches[0], target/"db"/matches[0].name)
+        files = [definitions/(stem+ext) for ext in (".cld", ".cvd")]
+        matches = [p for p in files if p.is_file() and not p.is_symlink() and p.stat().st_size > 0]
+        if not matches:
+            raise ValueError(f"Choose a trusted FreshClam directory with a {stem} database.")
+        # If both .cld and .cvd exist during a FreshClam update cycle, pick the newest (ClamAV prefers .cld).
+        chosen = max(matches, key=lambda p: (p.stat().st_mtime_ns, p.suffix == ".cld"))
+        shutil.copyfile(chosen, target/"db"/chosen.name)
 
 
 def build(dest, definitions, refresh=False, core=None):

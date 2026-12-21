@@ -57,6 +57,8 @@ Uninstall and Full Uninstall (Purge All Records).
 
 Actions:
   (default)          Open interactive options menu (press Enter to install Max Protection).
+  --install-rescue   Build and install the Debian Live Rescue graphical offline
+                     scanner image (and Offline Boot Scanner if missing) now.
   --uninstall        Uninstall HearthAV app, services, core, and companions
                      (keeps your scan history & quarantine safe).
   --purge,           Full Uninstall: remove HearthAV AND permanently purge all
@@ -98,6 +100,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -y|--yes)                 AUTO_YES=1 ;;
         --check)                  CHECK_ONLY=1 ;;
+        --install-rescue)         ACTION="install-rescue" ;;
         --uninstall|--remove)     ACTION="uninstall" ;;
         --purge|--full-uninstall) ACTION="purge" ;;
         --gui)                    USE_GUI=1 ;;
@@ -618,6 +621,14 @@ elif mode == "purge":
         {"title": "Purge ALL records, state & boot option", "detail": "history, quarantine, cache, /etc/hearthd", "status": "pending"},
     ]
     headline = "Full Uninstall — purging HearthAV and all saved records…"
+elif mode == "install-rescue":
+    steps = [
+        {"title": "Docker & ClamAV threat databases",      "detail": "docker.io & FreshClam (3/3)", "status": "pending"},
+        {"title": "Ensure Offline Boot Scanner companion", "detail": "hearthav-offline prerequisite", "status": "pending"},
+        {"title": "Build Debian Live Rescue image",        "detail": "isolated Docker build (~5 min)", "status": "pending"},
+        {"title": "Install & verify Debian Live Rescue",   "detail": "/usr/lib/hearthav-rescue-image/initrd.img", "status": "pending"},
+    ]
+    headline = "Building and installing HearthAV Debian Live Rescue…"
 else:
     steps = [
         {"title": "System packages & kernel security", "detail": pkg_spec, "status": "pending"},
@@ -1028,11 +1039,191 @@ print(json.dumps({
     exit 0
 }
 
-# ── Direct Uninstall / Purge CLI routing ─────────────────────────────────────
+# ── Helper: wait for Docker readiness and build Debian Live Rescue reliably ──
+RESCUE_BUILD_NOTE=""
+
+prepare_docker_path() {
+    # Wait up to 20s for dockerd socket to become ready after installing/starting docker.io.
+    local i
+    for i in $(seq 1 20); do
+        if docker info >/dev/null 2>&1; then
+            printf '%s' "$PATH"
+            return 0
+        fi
+        if sudo -n docker info >/dev/null 2>&1; then
+            mkdir -p "$WORK_DIR/bin"
+            cat > "$WORK_DIR/bin/docker" <<'SHIM'
+#!/bin/sh
+exec /usr/bin/sudo -n /usr/bin/docker "$@"
+SHIM
+            chmod 0755 "$WORK_DIR/bin/docker"
+            printf '%s' "$WORK_DIR/bin:$PATH"
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+wait_clamav_dbs_cmd='
+    db_dir=/var/lib/clamav
+    start=$(date +%s)
+    ran_manual=0
+    while true; do
+        ready=0
+        for s in main daily bytecode; do
+            for e in .cld .cvd; do
+                if [ -f "$db_dir/${s}${e}" ] && [ -s "$db_dir/${s}${e}" ] && [ ! -L "$db_dir/${s}${e}" ]; then
+                    ready=$((ready + 1)); break
+                fi
+            done
+        done
+        echo "ClamAV databases ready: $ready/3"
+        [ "$ready" -eq 3 ] && exit 0
+        elapsed=$(( $(date +%s) - start ))
+        if [ "$elapsed" -ge 20 ] && [ "$ran_manual" -eq 0 ]; then
+            ran_manual=1
+            if ! systemctl is-active --quiet clamav-freshclam.service 2>/dev/null; then
+                echo "Running freshclam to fetch threat databases..."
+                sudo -n freshclam || true
+            fi
+        fi
+        [ "$elapsed" -ge 300 ] && exit 1
+        sleep 5
+    done
+'
+
+install_rescue_deb_direct() {
+    local deb_src=$1
+    local off_src=${2:-}
+    [[ -f $deb_src ]] || return 1
+    local stage_dir="$WORK_DIR/apt-debs"
+    mkdir -p "$stage_dir"
+    chmod 0755 "$WORK_DIR" "$stage_dir"
+    local debs=()
+    if [[ -n $off_src && -f $off_src ]]; then
+        cp -f "$off_src" "$stage_dir/HearthAV-Offline-amd64.deb"
+        chmod 0644 "$stage_dir/HearthAV-Offline-amd64.deb"
+        debs+=("$stage_dir/HearthAV-Offline-amd64.deb")
+    fi
+    cp -f "$deb_src" "$stage_dir/HearthAV-Rescue-amd64.deb"
+    chmod 0644 "$stage_dir/HearthAV-Rescue-amd64.deb"
+    debs+=("$stage_dir/HearthAV-Rescue-amd64.deb")
+    sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove install "${debs[@]}"
+}
+
+run_install_rescue_only() {
+    if [[ $CAN_OFFLINE -eq 0 ]]; then
+        fail "Debian Live Rescue requires an x86_64 Debian/Ubuntu/Pop!_OS UEFI systemd-boot system."
+    fi
+    mkdir -p -m 0700 "$LOG_DIR"
+    : > "$LOG_FILE"
+    chmod 0600 "$LOG_FILE"
+    write_tui_state "install-rescue"
+
+    start_sudo_keepalive
+
+    if [[ -t 1 && $VERBOSE -eq 0 ]]; then
+        printf '\033[2J\033[H'
+    fi
+    tui_update --percent 5 --draw --in-place
+
+    # Step 1: Ensure Docker, libclamav-dev, and ClamAV threat databases are ready
+    local need_pkgs=()
+    for p in gcc libc6-dev libclamav-dev libssl-dev clamav-freshclam dpkg-dev docker.io; do
+        if ! dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -qx "install ok installed"; then
+            need_pkgs+=("$p")
+        fi
+    done
+    if [[ ${#need_pkgs[@]} -gt 0 ]]; then
+        tui_run --step 0 --pct-start 5 --pct-end 18 \
+            --headline "Installing Docker & build prerequisites (${need_pkgs[*]})…" \
+            -- bash -c 'sudo -n apt-get update && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "$@"' _ "${need_pkgs[@]}"
+    fi
+    sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+    if systemctl list-unit-files clamav-freshclam.service >/dev/null 2>&1; then
+        if ! systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
+            sudo -n systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
+        fi
+    fi
+    tui_run --step 0 --pct-start 18 --pct-end 25 \
+        --headline "Waiting for FreshClam threat databases (3/3)…" \
+        -- bash -c "$wait_clamav_dbs_cmd"
+
+    # Step 2: Ensure hearthav-offline is installed (Rescue depends on hearthav-offline)
+    local off_deb=""
+    if ! dpkg-query -W -f='${Status}\n' hearthav-offline 2>/dev/null | grep -qx "install ok installed"; then
+        off_deb="$WORK_DIR/HearthAV-Offline-amd64.deb"
+        tui_run --step 1 --pct-start 25 --pct-end 35 \
+            --headline "Building host-matched Offline Boot Scanner companion…" \
+            -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "$off_deb"
+    else
+        tui_update --step 1 --status ok --detail "hearthav-offline already installed" --percent 35 --draw --in-place
+    fi
+
+    # Step 3: Build (or reuse local) HearthAV-Rescue-amd64.deb
+    local rescue_deb=""
+    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB && -f $LOCAL_RESCUE_DEB ]]; then
+        rescue_deb="$LOCAL_RESCUE_DEB"
+        tui_update --step 2 --status ok --detail "using local $(basename "$rescue_deb")" --percent 80 --draw --in-place
+    else
+        local rescue_path
+        if ! rescue_path=$(prepare_docker_path); then
+            fail "Docker daemon did not become ready. Check 'sudo systemctl status docker' and $LOG_FILE."
+        fi
+        local rescue_out="$WORK_DIR/rescue-out"
+        tui_run --step 2 --pct-start 35 --pct-end 82 \
+            --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
+            -- env PATH="$rescue_path" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "$rescue_out"
+        rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
+        [[ -f $rescue_deb ]] || fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. See $LOG_FILE."
+        mkdir -p "$CACHE_DIR"
+        cp -f "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+    fi
+
+    # Step 4: Install HearthAV-Rescue-amd64.deb (+ offline if needed) & verify initrd.img
+    tui_run --step 3 --pct-start 82 --pct-end 98 \
+        --headline "Installing HearthAV Rescue (Debian Live) package…" \
+        -- bash -c '
+            stage="$1"; shift
+            mkdir -p "$stage" && chmod 0755 "$stage"
+            args=()
+            for f in "$@"; do
+                base=$(basename "$f")
+                cp -f "$f" "$stage/$base" && chmod 0644 "$stage/$base"
+                args+=("$stage/$base")
+            done
+            sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove install "${args[@]}"
+        ' _ "$WORK_DIR/apt-debs" ${off_deb:+"$off_deb"} "$rescue_deb"
+
+    if [[ -f /usr/lib/hearthav-rescue-image/initrd.img ]]; then
+        DONE_JSON=$(/usr/bin/python3 -c '
+import json
+print(json.dumps({
+    "title": "Debian Live Rescue Installed & Verified",
+    "tone": "ok",
+    "lines": [
+        "Installed /usr/lib/hearthav-rescue-image/initrd.img (HearthAV Debian Live Rescue).",
+        "Open HearthAV -> Offline scan and click Refresh to select Debian Live Graphical Scan.",
+        "Note: Disable Secure Boot in UEFI firmware if your laptop has Secure Boot enabled.",
+    ]
+}))
+')
+        tui_update --step 3 --status ok --detail "verified /usr/lib/hearthav-rescue-image/initrd.img" \
+            --percent 100 --headline "Debian Live Rescue is ready!" --callout-json "$DONE_JSON" --draw --in-place
+        exit 0
+    else
+        fail "HearthAV Rescue package did not install /usr/lib/hearthav-rescue-image/initrd.img. Check $LOG_FILE."
+    fi
+}
+
+# ── Direct CLI Action Routing ────────────────────────────────────────────────
 if [[ $ACTION == "uninstall" ]]; then
     run_uninstall 0
 elif [[ $ACTION == "purge" ]]; then
     run_uninstall 1
+elif [[ $ACTION == "install-rescue" ]]; then
+    run_install_rescue_only
 fi
 
 # ── Preview-only (--check) ───────────────────────────────────────────────────
@@ -1146,7 +1337,7 @@ fi
 
 if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB && $USE_CACHED_BUNDLE -eq 0 ]]; then
     if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-        sudo -n systemctl enable --now docker.service >>"$LOG_FILE" 2>&1 || true
+        sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
     fi
 fi
 
@@ -1231,51 +1422,34 @@ else
     fi
 
     if [[ $OPT_RESCUE -eq 1 ]]; then
-        if [[ -n $RESCUE_DEB ]]; then
+        if [[ -n $RESCUE_DEB && -f $RESCUE_DEB ]]; then
             tui_update --activity "Reusing local Debian Live Rescue image: $(basename "$RESCUE_DEB")" --percent 64 --draw --in-place
         elif command -v docker >/dev/null 2>&1; then
-            tui_run --step 3 --pct-start 58 --pct-end 60 --allow-warn \
+            if tui_run --step 3 --pct-start 58 --pct-end 60 --allow-warn \
                 --headline "Waiting for FreshClam threat databases before building Rescue…" \
-                -- bash -c '
-                    db_dir=/var/lib/clamav
-                    start=$(date +%s)
-                    while true; do
-                        ready=0
-                        for s in main daily bytecode; do
-                            for e in .cvd .cld; do
-                                if [ -f "$db_dir/${s}${e}" ] && [ -s "$db_dir/${s}${e}" ] && [ ! -L "$db_dir/${s}${e}" ]; then
-                                    ready=$((ready + 1)); break
-                                fi
-                            done
-                        done
-                        echo "ClamAV databases ready: $ready/3"
-                        [ "$ready" -eq 3 ] && exit 0
-                        [ $(( $(date +%s) - start )) -ge 300 ] && exit 1
-                        sleep 5
-                    done
-                ' || true
-
-            RESCUE_OUT="$WORK_DIR/rescue-out"
-            RESCUE_ARGS=()
-            [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
-            RESCUE_PATH="$PATH"
-            if ! docker info >/dev/null 2>&1 && sudo -n docker info >/dev/null 2>&1; then
-                mkdir -p "$WORK_DIR/bin"
-                cat > "$WORK_DIR/bin/docker" <<'SHIM'
-#!/bin/sh
-exec /usr/bin/sudo -n /usr/bin/docker "$@"
-SHIM
-                chmod 0755 "$WORK_DIR/bin/docker"
-                RESCUE_PATH="$WORK_DIR/bin:$PATH"
+                -- bash -c "$wait_clamav_dbs_cmd"; then
+                RESCUE_OUT="$WORK_DIR/rescue-out"
+                RESCUE_ARGS=()
+                [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
+                if RESCUE_PATH=$(prepare_docker_path); then
+                    if tui_run --step 3 --pct-start 60 --pct-end 68 --allow-warn \
+                        --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
+                        -- env PATH="$RESCUE_PATH" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT" && \
+                       [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]]; then
+                        RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
+                        mkdir -p "$CACHE_DIR"
+                        cp -f "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+                    else
+                        RESCUE_BUILD_NOTE="Debian Live Rescue Docker build failed (see $LOG_FILE)."
+                    fi
+                else
+                    RESCUE_BUILD_NOTE="Docker daemon did not become ready for Debian Live Rescue."
+                fi
+            else
+                RESCUE_BUILD_NOTE="ClamAV threat databases were not ready in time for Debian Live Rescue."
             fi
-            if tui_run --step 3 --pct-start 60 --pct-end 68 --allow-warn \
-                --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-                -- env PATH="$RESCUE_PATH" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT" && \
-               [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]]; then
-                RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
-                mkdir -p "$CACHE_DIR"
-                cp -f "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
-            fi
+        else
+            RESCUE_BUILD_NOTE="Docker is not installed, so Debian Live Rescue could not be built."
         fi
     else
         RESCUE_DEB=""
@@ -1294,7 +1468,11 @@ SHIM
     cp -f "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run"
     chmod 0755 "$CACHE_DIR/HearthAV-Setup.run"
     core_tree_hash > "$CACHE_DIR/source-tree.sha256"
-    tui_update --step 3 --status ok --detail "installer bundle cached" --percent 72 --draw --in-place
+    if [[ $OPT_RESCUE -eq 1 && -z $RESCUE_DEB ]]; then
+        tui_update --step 3 --status warn --detail "Rescue not built — run --install-rescue" --percent 72 --draw --in-place
+    else
+        tui_update --step 3 --status ok --detail "offline & Rescue bundled (cached)" --percent 72 --draw --in-place
+    fi
 fi
 
 # ── Step 5: Run installer with selected AV settings ──────────────────────────
@@ -1335,19 +1513,52 @@ clear_post_reboot_helper
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
     HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}"
-    tui_update --step 4 --status ok --detail "graphical setup complete" --percent 96 --draw --in-place
+    tui_update --step 4 --status ok --detail "graphical setup complete" --percent 94 --draw --in-place
 else
-    tui_run --step 4 --pct-start 72 --pct-end 96 \
+    tui_run --step 4 --pct-start 72 --pct-end 94 \
         --headline "Installing HearthAV, services, ClamAV test & selected protections…" \
         -- env HEARTH_VERBOSE=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
 fi
 
-# ── Step 6: Finalize & schedule post-reboot BPF LSM activation if needed ─────
+# Direct fallback install from /tmp if Rescue was requested and built/cached, yet not yet present on disk.
+if [[ $OPT_RESCUE -eq 1 && ! -f /usr/lib/hearthav-rescue-image/initrd.img ]]; then
+    DIRECT_RESCUE=""
+    for cand in "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" "$LOCAL_RESCUE_DEB"; do
+        if [[ -n $cand && $cand != "embedded" && -f $cand ]]; then
+            DIRECT_RESCUE=$cand
+            break
+        fi
+    done
+    if [[ -n $DIRECT_RESCUE ]]; then
+        DIRECT_OFF=""
+        [[ -n $OFFLINE_DEB && $OFFLINE_DEB != "embedded" && -f $OFFLINE_DEB ]] && DIRECT_OFF=$OFFLINE_DEB
+        tui_run --step 5 --pct-start 94 --pct-end 98 --allow-warn \
+            --headline "Installing HearthAV Rescue (Debian Live) package directly…" \
+            -- bash -c '
+                stage="$1"; shift
+                mkdir -p "$stage" && chmod 0755 "$stage"
+                args=()
+                for f in "$@"; do
+                    base=$(basename "$f")
+                    cp -f "$f" "$stage/$base" && chmod 0644 "$stage/$base"
+                    args+=("$stage/$base")
+                done
+                sudo -n env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -y --no-remove install "${args[@]}"
+            ' _ "$WORK_DIR/apt-debs" ${DIRECT_OFF:+"$DIRECT_OFF"} "$DIRECT_RESCUE" || true
+    fi
+fi
+
+# ── Step 6: Verify actual on-disk state & schedule post-reboot BPF LSM helper
 if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
     schedule_post_reboot_hearthwall
 fi
 
+RESCUE_VERIFIED=0
+[[ -f /usr/lib/hearthav-rescue-image/initrd.img ]] && RESCUE_VERIFIED=1
+
 DONE_LINES=()
+STEP6_STATUS="ok"
+STEP6_DETAIL="all protections verified"
 if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
     DONE_TITLE="Reboot Once to Activate BPF LSM & HearthWall"
     DONE_TONE="warn"
@@ -1357,18 +1568,27 @@ if [[ $BPF_LSM_CONFIGURED_NOW -eq 1 && $CORE_BUILT -eq 1 ]]; then
         "HearthWall + full kernel LSM enforcement (or re-run ./install-hearthav.sh in ~10s)."
     )
     [[ -n $BPF_LSM_UNDO_CMD ]] && DONE_LINES+=("Revert boot setting anytime: $BPF_LSM_UNDO_CMD")
-    DONE_LINES+=("Open HearthAV from Applications menu · Uninstall anytime: ./install-hearthav.sh --uninstall")
 else
     DONE_TITLE="HearthAV $VERSION Is Protecting Your Computer"
     DONE_TONE="ok"
     DONE_LINES+=(
         "Open HearthAV from your Applications menu, Desktop shortcut, or 'hearthav gui'."
         "Tip: Open HearthAV -> Network to test a blocking firewall profile (30s rollback)."
-        "Uninstall anytime: ./install-hearthav.sh --uninstall  (or --purge to wipe records)"
     )
-    if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
-        DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
-    fi
+fi
+
+if [[ $OPT_RESCUE -eq 1 && $RESCUE_VERIFIED -eq 0 ]]; then
+    STEP6_STATUS="warn"
+    STEP6_DETAIL="installed (Debian Live Rescue missing)"
+    DONE_TONE="warn"
+    DONE_LINES+=("Note: ${RESCUE_BUILD_NOTE:-Debian Live Rescue was not installed.}")
+    DONE_LINES+=("Install it anytime with: ./install-hearthav.sh --install-rescue")
+elif [[ $OPT_RESCUE -eq 1 && $RESCUE_VERIFIED -eq 1 ]]; then
+    DONE_LINES+=("Debian Live Rescue verified: /usr/lib/hearthav-rescue-image/initrd.img")
+fi
+DONE_LINES+=("Uninstall anytime: ./install-hearthav.sh --uninstall  (or --purge to wipe records)")
+if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then
+    DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
 fi
 
 CALLOUT_JSON=$(/usr/bin/python3 -c '
@@ -1376,7 +1596,7 @@ import json, sys
 print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
 ' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")
 
-tui_update --step 5 --status ok --detail "all protections verified" --percent 100 \
+tui_update --step 5 --status "$STEP6_STATUS" --detail "$STEP6_DETAIL" --percent 100 \
     --headline "Installation complete — HearthAV protection active!" \
     --callout-json "$CALLOUT_JSON" --draw --in-place
 

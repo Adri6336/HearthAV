@@ -95,7 +95,7 @@ flowchart LR
 | [`notify.py`](../../notify.py) | 843 | 4 | 4 | `FFI` `subproc` | 19 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 639 | 1 | 3 | `subproc` | 1 | Unprivileged offline scan controls and report viewer. All scans run outside GTK. |
 | [`setup_core.py`](../../setup_core.py) | 443 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 1759 | 0 | 14 | `subproc` | 11 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 1765 | 0 | 14 | `subproc` | 11 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 502 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 208 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -276,7 +276,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-offline.py`](../../build-offline.py) | 163 | 0 | 4 | `subproc` | 0 | Build an optional root-owned Debian companion. Never install or edit the active boot loader. |
-| [`build-rescue.py`](../../build-rescue.py) | 74 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-rescue.py`](../../build-rescue.py) | 76 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
