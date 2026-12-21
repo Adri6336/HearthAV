@@ -252,6 +252,7 @@ class Offline:
         self._proc_lock = threading.Lock()
         self._active_proc = None
         self._active_cancel = None
+        self._active_cancel_blocked = None
 
         panel = row(self.view, True, 0, style="panel")
         panel.add(alloy.caption("OFFLINE RECOVERY"))
@@ -638,17 +639,37 @@ class Offline:
                                "Discard"):
             self.run("cancel")
 
+    def _mark_waiting_privileged(self, status_text, message_text):
+        if self.window.closed:
+            return False
+        self.stop_run.set_sensitive(False)
+        self.status.set_text(status_text)
+        self.message.set_text(message_text)
+        return False
+
     def abort_run(self, *_):
         with self._proc_lock:
             ev = self._active_cancel
+            blocked_ev = getattr(self, "_active_cancel_blocked", None)
             proc = self._active_proc
         if ev is not None:
             ev.set()
         if proc is not None and proc.poll() is None:
             self.stop_run.set_sensitive(False)
-            self.message.set_text("Cancelling offline request…")
-            with suppress(OSError):
+            try:
                 proc.terminate()
+            except PermissionError:
+                if blocked_ev is not None:
+                    blocked_ev.set()
+                self.status.set_text("Waiting for privileged helper to finish…")
+                self.message.set_text(
+                    "Administrator action already started and cannot be terminated by this account. "
+                    "Waiting for the privileged helper to finish safely…"
+                )
+            except OSError:
+                self.message.set_text("Cancelling offline request…")
+            else:
+                self.message.set_text("Cancelling offline request…")
 
     def _update_progress(self, pct, message):
         if self.window.closed:
@@ -670,8 +691,10 @@ class Offline:
             return
 
         cancel_event = threading.Event()
+        cancel_blocked_event = threading.Event()
         with self._proc_lock:
             self._active_cancel = cancel_event
+            self._active_cancel_blocked = cancel_blocked_event
             self._active_proc = None
 
         self.window.offline_busy = True
@@ -707,17 +730,41 @@ class Offline:
                 os.set_blocking(fd, False)
                 timed_out = False
                 while True:
-                    if cancel_event.is_set():
-                        with suppress(OSError):
+                    if cancel_event.is_set() and not cancel_blocked_event.is_set():
+                        try:
                             proc.terminate()
-                        break
+                        except PermissionError:
+                            cancel_blocked_event.set()
+                            GLib.idle_add(
+                                self._mark_waiting_privileged,
+                                "Waiting for privileged helper to finish…",
+                                "Administrator action already started and cannot be terminated by this account. "
+                                "Waiting for the privileged helper to finish safely…",
+                            )
+                        except OSError:
+                            break
+                        else:
+                            break
                     left = deadline - time.monotonic()
                     if left <= 0:
                         timed_out = True
-                        with suppress(OSError):
-                            proc.terminate()
-                        break
-                    ready = select.select([fd], [], [], min(0.5, left))[0]
+                        if not cancel_blocked_event.is_set():
+                            try:
+                                proc.terminate()
+                            except PermissionError:
+                                cancel_blocked_event.set()
+                                GLib.idle_add(
+                                    self._mark_waiting_privileged,
+                                    "Waiting for privileged helper to finish…",
+                                    "Offline request exceeded the expected time, but the privileged helper "
+                                    "cannot be terminated by this account. Waiting for it to finish safely…",
+                                )
+                            except OSError:
+                                break
+                            else:
+                                break
+                    wait_s = 0.5 if left <= 0 else min(0.5, left)
+                    ready = select.select([fd], [], [], wait_s)[0]
                     if ready:
                         try:
                             chunk = os.read(fd, 4096)
@@ -742,7 +789,14 @@ class Offline:
                             else:
                                 message = raw_line
                                 last_detail = raw_line
-                            GLib.idle_add(self._update_progress, pct, message)
+                            if not cancel_blocked_event.is_set():
+                                GLib.idle_add(self._update_progress, pct, message)
+                            elif pct is not None:
+                                GLib.idle_add(
+                                    self._update_progress,
+                                    pct,
+                                    "Waiting for privileged helper to finish… (" + message + ")",
+                                )
                     elif proc.poll() is not None:
                         break
                 if buf:
@@ -750,25 +804,54 @@ class Offline:
                     if tail:
                         message = tail
                         last_detail = tail
-                try:
-                    rc = proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    with suppress(OSError):
-                        proc.kill()
-                    with suppress(subprocess.TimeoutExpired):
+                rc = proc.poll()
+                while rc is None:
+                    try:
                         rc = proc.wait(timeout=5)
-                    rc = proc.poll() if proc.poll() is not None else 1
-                if cancel_event.is_set():
+                    except subprocess.TimeoutExpired:
+                        if cancel_blocked_event.is_set():
+                            continue
+                        try:
+                            proc.kill()
+                        except PermissionError:
+                            cancel_blocked_event.set()
+                            GLib.idle_add(
+                                self._mark_waiting_privileged,
+                                "Waiting for privileged helper to finish…",
+                                "Privileged helper is still running and cannot be terminated by this account. "
+                                "Waiting for it to finish safely…",
+                            )
+                            continue
+                        except OSError:
+                            rc = proc.poll() if proc.poll() is not None else 1
+                            break
+                        try:
+                            rc = proc.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            rc = proc.poll() if proc.poll() is not None else 1
+                            break
+                cancel_blocked = cancel_blocked_event.is_set()
+                if rc == 0:
+                    ok = True
+                    if cancel_event.is_set() or cancel_blocked:
+                        message = (
+                            "Privileged helper finished after cancel was requested. "
+                            "Use Discard preparation to remove staged files."
+                        )
+                elif cancel_event.is_set() and not cancel_blocked:
                     ok = False
                     message = "Offline request was cancelled."
+                elif cancel_blocked:
+                    ok = False
+                    message = last_detail or "Privileged helper finished without completing the request."
                 elif timed_out:
                     ok = False
                     message = f"Offline request timed out after {RUN_TIMEOUT}s."
                     if last_detail:
                         message += " " + last_detail
                 else:
-                    ok = rc == 0
-                    if not ok and last_detail:
+                    ok = False
+                    if last_detail:
                         message = last_detail
             except (OSError, ValueError) as exc:
                 message = "Could not launch the offline helper: " + reports.text(str(exc), 200)
@@ -783,6 +866,8 @@ class Offline:
                         self._active_proc = None
                     if self._active_cancel is cancel_event:
                         self._active_cancel = None
+                    if getattr(self, "_active_cancel_blocked", None) is cancel_blocked_event:
+                        self._active_cancel_blocked = None
                 GLib.idle_add(self.finished, action, ok, message)
 
         try:
@@ -790,6 +875,7 @@ class Offline:
         except (OSError, RuntimeError):
             with self._proc_lock:
                 self._active_cancel = None
+                self._active_cancel_blocked = None
                 self._active_proc = None
             self.finished(action, False, "Could not start the background worker thread. Try again.")
 
@@ -818,6 +904,8 @@ class Offline:
         else:
             self.progress.set_fraction(1.0)
             self.progress.set_text("100%")
-            if action == "rescue":
+            if "cancel was requested" in (message or ""):
+                self.window.result.set_text(message)
+            elif action == "rescue":
                 voices.play("offline-ready")
             self.refresh()
