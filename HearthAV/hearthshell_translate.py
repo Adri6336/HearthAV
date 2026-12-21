@@ -1884,22 +1884,22 @@ class _SemanticTranslator:
                     exec_bin_override = b
                     break
                 stage_args = [str(x) for x in pipe[i].get("argv", [])[1:]]
-                if b == "make" and _make_reads_stdin(stage_args):
+                if b in ("make", "gmake", "bmake") and _make_reads_stdin(stage_args):
                     exec_idx = i
-                    exec_bin_override = "make -f -"
+                    exec_bin_override = f"{b} -f -"
                     break
                 # Check output process substitution `>(sh)` on tee / downstream stage args or redirections
                 proc_sink = None
                 for sa in stage_args:
                     ps = _extract_procsub_out_sink(sa)
-                    if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                    if ps and (ps in _EXEC_SINK_BINS or ps in ("make", "gmake", "bmake")):
                         proc_sink = ps
                         break
                 if proc_sink is None:
                     for sr in pipe[i].get("redirections", []):
                         if isinstance(sr, dict) and str(sr.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
                             ps = _extract_procsub_out_sink(str(sr.get("target", "")))
-                            if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                            if ps and (ps in _EXEC_SINK_BINS or ps in ("make", "gmake", "bmake")):
                                 proc_sink = ps
                                 break
                 if proc_sink is not None:
@@ -2466,7 +2466,7 @@ class _SemanticTranslator:
             for r in redirs:
                 if str(r.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
                     ps = _extract_procsub_out_sink(str(r.get("target", "")))
-                    if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                    if ps and (ps in _EXEC_SINK_BINS or ps in ("make", "gmake", "bmake")):
                         self._exec_stdout_sink = ps
                         self._add_effect(
                             effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
@@ -2719,7 +2719,7 @@ class _SemanticTranslator:
         if b in ("vim", "vi", "nvim", "ed", "less", "more", "man"):
             self._lower_editor_pager(b, args, lid)
             return
-        if b == "make":
+        if b in ("make", "gmake", "bmake"):
             self._lower_make(args, lid, redirs=redirs)
             return
         if b in ("gcc", "cc", "clang", "g++"):
@@ -3067,7 +3067,7 @@ class _SemanticTranslator:
         for r in cmd_redirs:
             if str(r.get("op", "")) in (">", ">>", ">|", "&>", "&>>", "1>", "1>>"):
                 ps = _extract_procsub_out_sink(str(r.get("target", "")))
-                if ps and (ps in _EXEC_SINK_BINS or ps == "make"):
+                if ps and (ps in _EXEC_SINK_BINS or ps in ("make", "gmake", "bmake")):
                     proc_exec_sink = ps
                     break
         if proc_exec_sink is None and self._exec_stdout_sink and (not out_file or out_file == "-"):

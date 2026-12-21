@@ -328,14 +328,24 @@ static void managed_renames(void) {
     assert(hearth_file_truncate(NULL, &data, 0) == -EPERM);
     policy = enrolled;
 
-    // Moving a file INTO quarantine requires STARTUP authorization; ungranted callers are blocked.
+    // Moving a file INTO quarantine, writing info.json, and cleaning up after restore
+    // work for the pinned restorer (RESTORE_PAYLOAD) without granting GATE_STARTUP,
+    // while ungranted callers are blocked on all quarantine mutations.
     path = "/home/test/Downloads";
     dst_path = "/home/test/.local/state/hearthav/quarantine/id";
     program.i_ino = 99;
     image_path = "/usr/bin/hearth-ui";
     assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
-    policy.grants[0] = (struct grant){99, 7, SCOPE_BIT(GATE_STARTUP)};
+    policy.grants[0] = (struct grant){42, 7, RESTORE_PAYLOAD};
+    program.i_ino = 42;
     assert(!hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0));
+    path = "/home/test/.local/state/hearthav/quarantine/id/info.json";
+    data.f_mode = FMODE_WRITE;
+    assert(!hearth_open(NULL, &data, 0));
+    data.f_mode = FMODE_READ;
+    path = "/home/test/.local/state/hearthav/quarantine/id";
+    assert(!hearth_unlink(NULL, &src_dir_path, &leaf, 0));
+    assert(!hearth_rmdir(NULL, &src_dir_path, &leaf, 0));
     policy = enrolled;
 
     // Enrolled interpreters cannot smuggle files out of Downloads, Desktop or media.

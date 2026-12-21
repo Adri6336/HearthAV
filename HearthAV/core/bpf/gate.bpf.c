@@ -315,7 +315,14 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
         }
         if (scope == OTHER) return 0;
         if (exec) return deny(scope);
-        if (rule->core && scope != DOWNLOADS) return enforce_scope(rule, scope);
+        if (rule->core && scope != DOWNLOADS) {
+            if (writing && !reading && is_quarantine_path(rule, buf->bytes)) {
+                struct task_struct *task = bpf_get_current_task_btf();
+                if (!task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+                    return 0;
+            }
+            return enforce_scope(rule, scope);
+        }
     }
     // Keep registered interpreter reads separate from ordinary scans. Check
     // interpreter identity only for held paths or an incomplete path walk.
@@ -405,6 +412,11 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
             !task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
             return 0;
         return deny(DOWNLOADS);
+    }
+    if (op == MUT_WRITE && is_quarantine_path(rule, buf->bytes)) {
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (!task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
+            return 0;
     }
     if (scope != OTHER) return enforce_scope(rule, scope);
     if (op >= MUT_RENAME_SRC && managed) {

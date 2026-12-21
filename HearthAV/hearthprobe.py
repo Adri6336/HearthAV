@@ -588,7 +588,11 @@ def inspect_fd(
     # where the bytes in hand look like a complete stream.
     result = scan_bytes(path, content)
     if limits is not None:
-        limits.extend(result["limits"])
+        # `elf:malformed_header` is a structural parse warning on an already-buffered
+        # file, not a scanner I/O or truncation gap; keep it in scan_bytes()["limits"]
+        # without marking the scan incomplete (which would suppress confirmed ClamAV
+        # response/quarantine on malformed malicious ELFs).
+        limits.extend(item for item in result["limits"] if item != "elf:malformed_header")
         if gap is None and size != len(content):
             if not content or len(content) > size:
                 limits.append("file:size_mismatch")

@@ -100,13 +100,16 @@ class TestAUD003And038And045HiCore(unittest.TestCase):
             proc2.kill()
             proc2.wait(timeout=2)
 
-        # Synthetic /proc check: anchored pw_dir + allowlisted basename IS E_sys, non-allowlisted is NOT
+        # Synthetic /proc check: user-writable ~/.local/share/hearthav-desktop/ NEVER gets path-based E_sys;
+        # only root-owned system /usr/lib/hearthav* allowlisted binaries get path-based E_sys.
         pw_home = pwd.getpwuid(os.getuid()).pw_dir.rstrip("/")
         fake_proc = self.root / "proc"
         for pid_num, exe_target, expected in (
-            (90001, f"{pw_home}/.local/share/hearthav-desktop/hearth-engine", True),
-            (90002, f"{pw_home}/.local/share/hearthav-desktop/payload", False),
-            (90003, f"/tmp/evil/.local/share/hearthav-desktop/hearth-engine", False),
+            (90001, "/usr/lib/hearthav/hearth-engine", True),
+            (90002, f"{pw_home}/.local/share/hearthav-desktop/hearth-engine", False),
+            (90003, f"{pw_home}/.local/share/hearthav-desktop/hearth-shield", False),
+            (90004, f"{pw_home}/.local/share/hearthav-desktop/payload", False),
+            (90005, f"/tmp/evil/.local/share/hearthav-desktop/hearth-engine", False),
         ):
             pdir = fake_proc / str(pid_num)
             pdir.mkdir(parents=True)
@@ -129,6 +132,8 @@ class TestAUD003And038And045HiCore(unittest.TestCase):
             "/sys/fs/cgroup/user.slice",
             "/user.slice/user-1000.slice",
             "/sys/fs/cgroup/user.slice/user-1000.slice",
+            "/user.slice/user-1000.slice/user@1000.service",
+            "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service",
             "/sys/fs/cgroup/system.slice/NetworkManager.service",
             "/sys/fs/cgroup/system.slice/wpa_supplicant.service",
             "/sys/fs/cgroup/system.slice/iwd.service",
