@@ -254,6 +254,47 @@ fn independent_signed_tiers_and_manual_changes() -> TestResult {
 }
 
 #[test]
+fn cidrless_outbound_allow_never_overrides_c2_or_empties_bpf_map() -> TestResult {
+    let source = r#"profile = "strict"
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.7""#;
+    let p = Policy::parse(source)?;
+    let blocked = p.bpf_outbound()?;
+    assert!(!blocked.is_empty(), "CIDR-less outbound allow must not empty bpf_outbound");
+    assert!(blocked.iter().any(|c| c.contains("203.0.113.5".parse()?)));
+    assert!(!blocked.iter().any(|c| c.contains("203.0.113.7".parse()?)));
+
+    let c2_flow = Flow {
+        direction: Direction::Out,
+        protocol: Protocol::Tcp,
+        port: 443,
+        peer: "203.0.113.5".parse()?,
+    };
+    let scoped_flow = Flow {
+        peer: "203.0.113.7".parse()?,
+        ..c2_flow
+    };
+    let clean_flow = Flow {
+        peer: "198.51.100.5".parse()?,
+        ..c2_flow
+    };
+    assert_eq!(p.decide(c2_flow, false, false), Action::Deny);
+    assert_eq!(p.decide(scoped_flow, false, false), Action::Allow);
+    assert_eq!(p.decide(clean_flow, false, false), Action::Allow);
+    Ok(())
+}
+
+#[test]
 fn declared_management_endpoints_are_unicast_and_do_not_open_ports() -> TestResult {
     let source =
         "profile='public'\n[[endpoints]]\nkind='ssh'\ndirection='in'\npeer='fd00::a'\nport=2222";

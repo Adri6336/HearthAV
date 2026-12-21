@@ -35,6 +35,7 @@ TRACK(inputs,struct process_key,__u64,8192);
 TRACK(proc_lineage_map,struct process_key,struct proc_lineage,65536);
 CONFIG(quarantine_cgroup_map,__u64,__u32,4096);
 CONFIG(quarantine_lineage_map,__u64,__u32,4096);
+STATE(quarantine_active,__u32);
 CONFIG(agent_cgroups,__u64,__u32,4096);
 MAP(zone_dns_allow_map,LRU_HASH,struct dns_key,__u64,32768,BPF_F_RDONLY_PROG);
 STATE(global_policy_epoch,__u64);
@@ -43,6 +44,13 @@ STATE(self_protect_cfg,struct self_cfg);
 MAP(observed,ARRAY,__u32,__u32,1,BPF_F_RDONLY);
 MAP(daemon_start,ARRAY,__u32,__u64,1,BPF_F_RDONLY);
 MAP(sk_verdict_storage,SK_STORAGE,int,struct sk_policy_cache,0,BPF_F_NO_PREALLOC);
+struct send_rate_val {
+    __u64 ts;
+    __u8 peer[16];
+    __u16 port, family;
+    __u32 pad;
+};
+TRACK(send_rate_cache,__u64,struct send_rate_val,8192);
 
 #define LPM(name,k) struct name { __uint(type, BPF_MAP_TYPE_LPM_TRIE); \
     __uint(map_flags, BPF_F_NO_PREALLOC); __uint(max_entries,250000); \

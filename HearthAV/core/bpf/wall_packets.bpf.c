@@ -170,7 +170,7 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
     sk = bpf_sk_fullsock(sk);
     if (!sk) return 1;
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,sk,0,0);
-    if (!id || id->shared) return 1;
+    if (!id) return 1;
     __u64 cookie = bpf_get_socket_cookie(skb);
     if (!cookie || id->uid != bpf_get_socket_uid(skb)) {
         HW_COUNT(unattributed);
@@ -205,6 +205,23 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
     if (action == HW_DENY && (h.payload_len || h.protocol == 17)) {
         HW_COUNT(denied);
         return 0;
+    }
+    // Shared sockets never emit attributed packet samples, but active
+    // HW_DENY and HW_THROTTLE verdicts still enforce on every packet.
+    if (id->shared) {
+        if (!ingress && action == HW_THROTTLE && (h.payload_len || h.protocol != 6)) {
+            struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
+            if (!flow || flow->revision != revision) {
+                struct hw_flow initial = {.revision=revision,.owner_start=h.start,.uid=h.uid};
+                bpf_map_update_elem(&hw_flows,&key,&initial,BPF_ANY);
+                flow = bpf_map_lookup_elem(&hw_flows,&key);
+            }
+            if (flow && hw_police(flow,h.ts,h.payload_len)) {
+                HW_COUNT(throttled);
+                return 0;
+            }
+        }
+        return 1;
     }
     struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
     if (!flow || flow->revision != revision) {

@@ -134,7 +134,8 @@ static void held_files(void) {
         program.i_ino = 1;
         assert(hearth_open(NULL, &data, 0) == -EPERM);
         data.f_mode = FMODE_WRITE;
-        assert(!hearth_open(NULL, &data, 0));
+        // Quarantine subtree rejects unauthorized writes; Downloads/Desktop/media allow writes.
+        assert(hearth_open(NULL, &data, 0) == (i == 2 ? -EPERM : 0));
         data.f_mode |= FMODE_READ;
         assert(hearth_open(NULL, &data, 0) == -EPERM);
         data.f_mode = FMODE_READ;
@@ -182,6 +183,30 @@ static void aliases(void) {
         assert(hearth_open(NULL, &data, 0) == (links ? -EPERM : 0));
         program.i_ino = 99;
     }
+    // Separate mounts (e.g. /usr, /home) must resolve across mount boundaries on Linux <= 6.17.
+    struct mount root_m = {.mnt = {.mnt_root = &root}, .mnt_mountpoint = &root};
+    root_m.mnt_parent = &root_m;
+    struct dentry usr_mp = {.d_parent = &root, .d_name.name = (void *)"usr"};
+    struct dentry usr_root = {.d_name.name = (void *)"/"};
+    usr_root.d_parent = &usr_root;
+    struct mount usr_m = {.mnt = {.mnt_root = &usr_root}, .mnt_mountpoint = &usr_mp, .mnt_parent = &root_m};
+    struct dentry lib_dir = {.d_parent = &usr_root, .d_name.name = (void *)"lib"};
+    struct dentry lib_so = {.d_parent = &lib_dir, .d_name.name = (void *)"libfoo.so"};
+    struct file cross_file = {.f_inode = &backing, .f_path = {.mnt = &usr_m.mnt, .dentry = &lib_so}};
+    struct vm_area_struct cross_vma = {.vm_file = &cross_file};
+    current_task.fs->root.mnt = &root_m.mnt;
+    path_kfunc = 0;
+    backing.i_uid.val = 0;
+    assert(!hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0));
+    lib_dir.d_name.name = (void *)"Downloads";
+    assert(hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0) == -EPERM);
+    lib_dir.d_name.name = (void *)"lib";
+    usr_m.mnt_parent = &usr_m; // detached mount fails closed
+    assert(hearth_mprotect(NULL, &cross_vma, 0, PROT_EXEC, 0) == -EPERM);
+    path_kfunc = 1;
+    current_task.fs->root.mnt = NULL;
+    backing.i_uid.val = 1000;
+
     program.i_ino = 8;
     backing.i_nlink = 1;
 }
@@ -281,14 +306,37 @@ static void managed_renames(void) {
     leaf.d_name.name = (void *)"info.json";
     assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 1, 0) == -EPERM);
     leaf.d_name.name = (void *)"evil.sh";
+    // RENAME_EXCHANGE (flags=2) must never escape quarantine or smuggle Downloads scripts.
+    path = "/home/test/work";
+    dst_path = "/home/test/.local/state/hearthav/quarantine/id";
+    dst_leaf.d_name.name = (void *)"payload";
+    program.i_ino = 99;
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 2, 0) == -EPERM);
+    program.i_ino = 42; // Even the pinned restorer cannot RENAME_EXCHANGE quarantine payloads.
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 2, 0) == -EPERM);
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 3, 0) == -EPERM);
+    dst_path = "/home/test/Downloads";
+    dst_leaf.d_name.name = (void *)"stage2.py";
+    program.i_ino = 8; // python3.14 interpreter smuggling via RENAME_EXCHANGE
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 2, 0) == -EPERM);
+    dst_leaf.d_name.name = (void *)"moved.sh";
+    // Quarantine child unlink and file_truncate are blocked for ungranted callers.
+    path = "/home/test/.local/state/hearthav/quarantine/id";
+    program.i_ino = 99;
+    assert(hearth_unlink(NULL, &src_dir_path, &leaf, 0) == -EPERM);
+    path = "/home/test/.local/state/hearthav/quarantine/id/payload";
+    assert(hearth_file_truncate(NULL, &data, 0) == -EPERM);
     policy = enrolled;
 
-    // Moving a file INTO quarantine from Downloads by a non-interpreter stays allowed.
+    // Moving a file INTO quarantine requires STARTUP authorization; ungranted callers are blocked.
     path = "/home/test/Downloads";
     dst_path = "/home/test/.local/state/hearthav/quarantine/id";
     program.i_ino = 99;
     image_path = "/usr/bin/hearth-ui";
+    assert(hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0) == -EPERM);
+    policy.grants[0] = (struct grant){99, 7, SCOPE_BIT(GATE_STARTUP)};
     assert(!hearth_rename(NULL, &src_dir_path, &leaf, &dst_dir_path, &dst_leaf, 0, 0));
+    policy = enrolled;
 
     // Enrolled interpreters cannot smuggle files out of Downloads, Desktop or media.
     dst_path = "/home/test/work";
