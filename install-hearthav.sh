@@ -145,8 +145,10 @@ fi
 
 # ── Cleanup trap (temp build folder + apt stage + sudo keep-alive + cursor) ──
 WORK_DIR=""
+BUILD_WORK_DIR=""
 APT_DEB_STAGE=""
 SUDO_KEEPALIVE_PID=""
+SUDO_AUTHED=0
 QUIESCED_SERVICES=0
 INSTALL_COMMITTED=0
 WAS_ACTIVE_DESKTOP=0
@@ -167,15 +169,21 @@ cleanup() {
         if [[ $WAS_ACTIVE_GATE -eq 1 ]] && systemctl list-unit-files hearth-gate.service >/dev/null 2>&1; then
             sudo -n systemctl start hearth-gate.service >>"$LOG_FILE" 2>&1 || true
         fi
-        if [[ $WAS_ACTIVE_DESKTOP -eq 1 ]] && [[ -f "$HOME/.config/systemd/user/hearthav-desktop.service" ]]; then
+        if [[ $WAS_ACTIVE_DESKTOP -eq 1 ]] && [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/hearthav-desktop.service" || -f "$HOME/.config/systemd/user/hearthav-desktop.service" ]]; then
             systemctl --user start hearthav-desktop.service >>"$LOG_FILE" 2>&1 || true
         fi
     fi
     if [[ -n $SUDO_KEEPALIVE_PID ]]; then
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
     fi
+    if [[ $SUDO_AUTHED -eq 1 ]] && command -v sudo >/dev/null 2>&1; then
+        sudo -k 2>/dev/null || true
+    fi
     if [[ -n $APT_DEB_STAGE && -d $APT_DEB_STAGE ]]; then
         rm -rf -- "$APT_DEB_STAGE"
+    fi
+    if [[ -n $BUILD_WORK_DIR && -d $BUILD_WORK_DIR ]]; then
+        rm -rf -- "$BUILD_WORK_DIR"
     fi
     if [[ -n $WORK_DIR && -d $WORK_DIR ]]; then
         rm -rf -- "$WORK_DIR"
@@ -347,6 +355,26 @@ make_private_workdir() {
     printf '%s' "$dir"
 }
 
+make_private_build_workdir() {
+    # Stage large build artifacts (core-stage, rescue-out, HearthAV-Setup.run) on disk under
+    # $CACHE_DIR ($HOME) instead of $XDG_RUNTIME_DIR tmpfs, preventing ENOSPC on 4-16 GiB RAM
+    # hosts and enabling Ubuntu Snap Docker bind mounts.
+    ensure_private_cache_dir || fail "Cache directory $CACHE_DIR is unsafe (must be a private mode-0700 directory owned by you)."
+    local dir
+    dir=$(mktemp -d "$CACHE_DIR/build.XXXXXXXX")
+    chmod 0700 "$dir"
+    printf '%s' "$dir"
+}
+
+check_free_space_mib() {
+    local target_dir=$1 min_mib=$2 label=${3:-build workspace}
+    local avail_mib
+    avail_mib=$(df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {print $4}')
+    if [[ $avail_mib =~ ^[0-9]+$ && $avail_mib -lt $min_mib ]]; then
+        fail "Not enough free disk space in $target_dir for $label (need at least ${min_mib} MiB, only ${avail_mib} MiB available)."
+    fi
+}
+
 WORK_DIR=$(make_private_workdir)
 TUI_STATE="$WORK_DIR/tui-state.json"
 
@@ -371,6 +399,7 @@ start_sudo_keepalive() {
     if command -v sudo >/dev/null 2>&1; then
         printf '\n  %sAdministrator password needed once for system packages and services:%s\n' "$C_CYAN" "$C_RESET"
         sudo -v || fail "Administrator permission is required."
+        SUDO_AUTHED=1
         (
             while kill -0 "$$" 2>/dev/null; do
                 sudo -n true 2>/dev/null || exit 0
@@ -563,6 +592,7 @@ recompute_plan() {
             if [[ -f $candidate && ! -L $candidate && -s $candidate ]]; then
                 if [[ $candidate == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
                     verify_cached_artifact "$candidate" || continue
+                    cached_rescue_is_fresh || continue
                 fi
                 if verify_companion_deb "$candidate" "hearthav-rescue"; then
                     LOCAL_RESCUE_DEB=$candidate
@@ -633,23 +663,58 @@ cargo_is_modern() {
 }
 
 core_tree_hash() {
-    /usr/bin/python3 -c '
-import hashlib, pathlib, sys
+    # Pruned os.walk hashing ONLY Core & setup sources (excludes Cargo target/ & ClamAV DBs
+    # so daily FreshClam updates never trigger redundant Rust Core recompilation).
+    /usr/bin/python3 -IB -c '
+import hashlib, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 h = hashlib.sha256()
-for script_name in ("build-rescue.py", "build-offline.py", "build-setup.py", "build-core.py"):
+PRUNE = {"target", "__pycache__", ".git", "node_modules"}
+for script_name in ("build-offline.py", "build-setup.py", "build-core.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
-for sub in ("core", "lsm", "sandbox", "rescue", "offline_boot"):
+for sub in ("core", "lsm", "sandbox", "offline_boot"):
     base = root / sub
     if not base.is_dir():
         continue
-    for p in sorted(base.rglob("*")):
-        if not p.is_file() or p.is_symlink() or "target" in p.parts or "__pycache__" in p.parts:
-            continue
-        rel = str(p.relative_to(root)).encode()
-        h.update(rel + b"\0" + p.read_bytes() + b"\0")
+    for dirpath, dirnames, filenames in os.walk(base, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in PRUNE)
+        for fname in sorted(filenames):
+            p = pathlib.Path(dirpath) / fname
+            if p.is_symlink() or not p.is_file():
+                continue
+            rel = str(p.relative_to(root)).encode()
+            h.update(rel + b"\0" + p.read_bytes() + b"\0")
+print(h.hexdigest())
+' "$HEARTH_DIR"
+}
+
+rescue_tree_hash() {
+    # Pruned hash covering Rescue sources + ClamAV DB metadata (invalidates cached Rescue
+    # .deb whenever Rescue code or FreshClam threat databases update).
+    /usr/bin/python3 -IB -c '
+import hashlib, os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+h = hashlib.sha256()
+PRUNE = {"target", "__pycache__", ".git", "node_modules"}
+for name in ("build-rescue.py", "build-offline.py", "recovery.py", "offline_report.py",
+             "alloy.py", "voices.py", "engine.c", "build.sh"):
+    p = root / name
+    if p.is_file() and not p.is_symlink():
+        h.update(name.encode() + b"\0" + p.read_bytes() + b"\0")
+for sub in ("rescue", "offline_boot"):
+    base = root / sub
+    if not base.is_dir():
+        continue
+    for dirpath, dirnames, filenames in os.walk(base, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in PRUNE)
+        for fname in sorted(filenames):
+            p = pathlib.Path(dirpath) / fname
+            if p.is_symlink() or not p.is_file():
+                continue
+            rel = str(p.relative_to(root)).encode()
+            h.update(rel + b"\0" + p.read_bytes() + b"\0")
 clam_dir = pathlib.Path("/var/lib/clamav")
 for stem in ("main", "daily", "bytecode"):
     for ext in (".cld", ".cvd"):
@@ -664,17 +729,29 @@ print(h.hexdigest())
 ' "$HEARTH_DIR"
 }
 
+cached_rescue_is_fresh() {
+    local rstamp="$CACHE_DIR/rescue-tree.sha256"
+    [[ -f $rstamp && ! -L $rstamp && -O $rstamp ]] || return 1
+    local cur prev
+    cur=$(rescue_tree_hash)
+    prev=$(cat "$rstamp" 2>/dev/null || true)
+    [[ -n $cur && $cur == "$prev" ]]
+}
+
 cached_bundle_is_valid() {
     [[ $FORCE_REBUILD -eq 0 ]] || return 1
     local bundle="$CACHE_DIR/HearthAV-Setup.run"
-    local stamp="$CACHE_DIR/source-tree.sha256"
+    local cstamp="$CACHE_DIR/core-tree.sha256"
     ensure_private_cache_dir || return 1
     verify_cached_artifact "$bundle" || return 1
-    [[ -f $stamp && ! -L $stamp && -O $stamp ]] || return 1
+    [[ -f $cstamp && ! -L $cstamp && -O $cstamp ]] || return 1
     local current_hash cached_hash
     current_hash=$(core_tree_hash)
-    cached_hash=$(cat "$stamp" 2>/dev/null || true)
+    cached_hash=$(cat "$cstamp" 2>/dev/null || true)
     [[ -n $current_hash && $current_hash == "$cached_hash" ]] || return 1
+    if [[ $OPT_RESCUE -eq 1 ]]; then
+        cached_rescue_is_fresh || return 1
+    fi
     /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
     /usr/bin/python3 -IB -c '
 import sys, zipfile
@@ -1304,19 +1381,44 @@ EOF
 }
 
 # ── Foolproof Uninstall & Full Uninstall (Purge All Records) ─────────────────
+has_root_hearthav_components() {
+    local p
+    for p in /etc/hearthd /usr/lib/hearthav-core /usr/lib/hearthav-offline \
+             /usr/lib/hearthav-rescue-image /usr/lib/hearthav /usr/bin/hearth-ctl \
+             /usr/bin/hearth-sandbox /var/lib/hearthd /var/lib/hearthav-offline \
+             /var/lib/hearthav-rescue /var/lib/hearthav-guard /run/hearthd \
+             /run/hearthav-offline /etc/kernelstub/hearthav-lsm.prev \
+             /etc/default/grub.hearthav.state /etc/default/grub.hearthav.bak \
+             /etc/kernel/hearthav-lsm.state; do
+        [[ -e $p || -L $p ]] && return 0
+    done
+    compgen -G "/var/lib/hearthav-removed-*" >/dev/null 2>&1 && return 0
+    for p in hearthd.service hearth-gate.service hearthav-offline.service \
+             hearthav-guard.service hearthav-exec-gate.service hearth-managed-early.service; do
+        systemctl list-unit-files "$p" 2>/dev/null | grep -q "$p" && return 0
+    done
+    if command -v dpkg-query >/dev/null 2>&1; then
+        for p in hearthav-rescue hearthav-offline hearthav; do
+            dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -q "installed" && return 0
+        done
+    fi
+    return 1
+}
+
 run_uninstall() {
     local purge=$1
     local mode="uninstall"
     [[ $purge -eq 1 ]] && mode="purge"
 
-    # Keep uninstall log in /tmp if purging ~/.local/state/hearthav-desktop
+    # Keep uninstall log in a private mktemp(0600) file if purging ~/.local/state/hearthav-desktop
     if [[ $purge -eq 1 ]]; then
-        LOG_FILE="/tmp/hearthav-purge-$(id -u).log"
+        LOG_FILE=$(umask 077 && mktemp /tmp/hearthav-purge.XXXXXXXXXX.log)
+        chmod 0600 "$LOG_FILE"
     else
         mkdir -p -m 0700 "$LOG_DIR"
+        : > "$LOG_FILE"
+        chmod 0600 "$LOG_FILE"
     fi
-    : > "$LOG_FILE"
-    chmod 0600 "$LOG_FILE"
 
     write_tui_state "$mode"
 
@@ -1333,7 +1435,11 @@ run_uninstall() {
         fi
     fi
 
-    start_sudo_keepalive
+    local need_sudo=0
+    if has_root_hearthav_components; then
+        need_sudo=1
+        start_sudo_keepalive
+    fi
 
     if [[ -t 1 && $VERBOSE -eq 0 ]]; then
         printf '\033[2J\033[H'
@@ -1344,130 +1450,177 @@ run_uninstall() {
     tui_run --step 0 --pct-start 5 --pct-end 25 --allow-warn \
         --headline "Stopping HearthAV monitor, Bash Inspector & desktop app…" \
         -- bash -c '
-            systemctl --user disable --now hearthav-desktop.service 2>/dev/null || true
-            systemctl --user reset-failed hearthav-desktop.service 2>/dev/null || true
+            for unit in hearthav-desktop.service hearthav-relay.service hearthav-bash-inspector.service; do
+                systemctl --user disable --now "$unit" 2>/dev/null || true
+                systemctl --user reset-failed "$unit" 2>/dev/null || true
+            done
             pkill -u "$(id -u)" -f "hearthav-desktop/(hearthav|bash_inspector\.py|hearth-engine)" 2>/dev/null || true
             sleep 0.5
             echo "Stopped user services and desktop processes."
         '
 
     # Step 2: Remove Unified Core system services, nftables table, /etc/hearthd & archive /var/lib/hearthd
-    tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
-        --headline "Removing Unified Core services, firewall table & core binaries…" \
-        -- sudo -n bash -c '
-            hearth_dir="$1"
-            user_uid="$2"
-            purge_mode="$3"
-            if [ -f /etc/hearthd/desktop.json ] && [ -f "$hearth_dir/setup_core.py" ]; then
-                /usr/bin/python3 -IBS "$hearth_dir/setup_core.py" remove "$user_uid" 2>/dev/null || true
-            fi
-            for unit in hearthd.service hearth-gate.service hearth-recovery.service hearth-feedd.timer hearth-feedd.service hearthav-offline.service hearth-journal.socket; do
-                systemctl disable --now "$unit" 2>/dev/null || true
-                systemctl reset-failed "$unit" 2>/dev/null || true
-            done
-            if command -v nft >/dev/null 2>&1; then
-                if nft list table inet avfw 2>/dev/null | grep -q "HearthAV unified firewall"; then
-                    nft delete table inet avfw 2>/dev/null || true
-                    echo "Removed HearthAV nftables table (inet avfw)."
+    if [[ $need_sudo -eq 1 ]]; then
+        tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
+            --headline "Removing Unified Core services, firewall table & core binaries…" \
+            -- sudo -n bash -c '
+                hearth_dir="$1"
+                user_uid="$2"
+                purge_mode="$3"
+                if [ -f /etc/hearthd/desktop.json ] && [ -f "$hearth_dir/setup_core.py" ]; then
+                    /usr/bin/python3 -IBS "$hearth_dir/setup_core.py" remove "$user_uid" 2>/dev/null || true
                 fi
-            fi
-            rm -rf /usr/lib/hearthav-core
-            rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox
-            rm -f /usr/lib/systemd/system/hearthd.service \
-                  /usr/lib/systemd/system/hearth-gate.service \
-                  /usr/lib/systemd/system/hearth-recovery.service \
-                  /usr/lib/systemd/system/hearth-feedd.service \
-                  /usr/lib/systemd/system/hearth-feedd.timer \
-                  /usr/lib/systemd/system/hearth-agent.slice \
-                  /usr/lib/systemd/system/hearth-journal.socket \
-                  /usr/lib/systemd/system/hearth-journal@.service \
-                  /usr/lib/systemd/system/hearth-online@.service \
-                  /usr/lib/systemd/system/hearthav-job@.service \
-                  /usr/lib/sysusers.d/hearthd.conf
-            rm -f /etc/hearthd/kernel /etc/hearthd/enroll /etc/hearthd/firewall \
-                  /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
-                  /etc/hearthd/desktop.json
-            rmdir /etc/hearthd 2>/dev/null || true
-            rm -rf /run/hearthd
-            if [ -e /var/lib/hearthd ]; then
-                if [ "$purge_mode" = "1" ]; then
-                    rm -rf /var/lib/hearthd
-                else
-                    backup=$(mktemp -d /var/lib/hearthav-removed-XXXXXXXX)
-                    mv /var/lib/hearthd "$backup/hearthd"
-                    echo "Archived previous core state to $backup/hearthd."
-                fi
-            fi
-            systemctl daemon-reload 2>/dev/null || true
-            echo "Removed Unified Core files and system units."
-        ' _ "$HEARTH_DIR" "$(id -u)" "$purge"
-
-    # Step 3: Remove Offline Boot Scanner & Debian Live Rescue packages
-    tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
-        --headline "Removing Offline Boot Scanner & Debian Live Rescue packages…" \
-        -- sudo -n bash -c '
-            if command -v apt-get >/dev/null 2>&1; then
-                pkgs=()
-                for p in hearthav-rescue hearthav-offline hearthav; do
-                    if dpkg-query -W -f="${Status}\n" "$p" 2>/dev/null | grep -q "installed"; then
-                        pkgs+=("$p")
-                    fi
+                for unit in hearthd.service hearth-gate.service hearth-recovery.service \
+                            hearth-feedd.timer hearth-feedd.service hearthav-offline.service \
+                            hearth-journal.socket hearthav-guard.service hearthav-exec-gate.service \
+                            hearth-managed-early.service; do
+                    systemctl disable --now "$unit" 2>/dev/null || true
+                    systemctl reset-failed "$unit" 2>/dev/null || true
                 done
-                if [ "${#pkgs[@]}" -gt 0 ]; then
-                    DEBIAN_FRONTEND=noninteractive apt-get purge -y "${pkgs[@]}" || true
-                    echo "Removed system packages: ${pkgs[*]}"
-                else
-                    echo "No system HearthAV packages installed."
+                for munit in $(systemctl list-units --all --no-legend "hearthav-monitor@*.service" 2>/dev/null | awk "{print \$1}"); do
+                    systemctl disable --now "$munit" 2>/dev/null || true
+                    systemctl reset-failed "$munit" 2>/dev/null || true
+                done
+                if command -v nft >/dev/null 2>&1; then
+                    if nft list table inet avfw 2>/dev/null | grep -q "HearthAV unified firewall"; then
+                        nft delete table inet avfw 2>/dev/null || true
+                        echo "Removed HearthAV nftables table (inet avfw)."
+                    fi
                 fi
-            fi
-            rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image
-            echo "Offline companion cleanup complete."
-        '
+                rm -rf /usr/lib/hearthav-core
+                rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox
+                rm -f /usr/lib/systemd/system/hearthd.service \
+                      /usr/lib/systemd/system/hearth-gate.service \
+                      /usr/lib/systemd/system/hearth-recovery.service \
+                      /usr/lib/systemd/system/hearth-feedd.service \
+                      /usr/lib/systemd/system/hearth-feedd.timer \
+                      /usr/lib/systemd/system/hearth-agent.slice \
+                      /usr/lib/systemd/system/hearth-journal.socket \
+                      /usr/lib/systemd/system/hearth-journal@.service \
+                      /usr/lib/systemd/system/hearth-online@.service \
+                      /usr/lib/systemd/system/hearthav-job@.service \
+                      /usr/lib/sysusers.d/hearthd.conf
+                rm -f /etc/hearthd/kernel /etc/hearthd/enroll /etc/hearthd/firewall \
+                      /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
+                      /etc/hearthd/desktop.json
+                rmdir /etc/hearthd 2>/dev/null || true
+                rm -rf /run/hearthd
+                if [ -e /var/lib/hearthd ]; then
+                    if [ "$purge_mode" = "1" ]; then
+                        rm -rf /var/lib/hearthd
+                    else
+                        backup=$(mktemp -d /var/lib/hearthav-removed-XXXXXXXX)
+                        mv /var/lib/hearthd "$backup/hearthd"
+                        echo "Archived previous core state to $backup/hearthd."
+                    fi
+                fi
+                systemctl daemon-reload 2>/dev/null || true
+                echo "Removed Unified Core files and system units."
+            ' _ "$HEARTH_DIR" "$(id -u)" "$purge"
+
+        # Step 3: Clean staged ESP Rescue artifacts FIRST, stop .deb units, then purge packages
+        tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
+            --headline "Cleaning staged UEFI Rescue files & removing Offline/Rescue packages…" \
+            -- sudo -n bash -c '
+                hearth_dir="$1"
+                if [ -f "$hearth_dir/setup_desktop.py" ]; then
+                    /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import setup_desktop; exec(setup_desktop._CLEANUP_ESP_PY, {})" "$hearth_dir" 2>/dev/null || true
+                fi
+                if command -v apt-get >/dev/null 2>&1; then
+                    pkgs=()
+                    for p in hearthav-rescue hearthav-offline hearthav; do
+                        if dpkg-query -W -f="${Status}\n" "$p" 2>/dev/null | grep -q "installed"; then
+                            pkgs+=("$p")
+                        fi
+                    done
+                    if [ "${#pkgs[@]}" -gt 0 ]; then
+                        DEBIAN_FRONTEND=noninteractive apt-get purge -y "${pkgs[@]}" || true
+                        echo "Removed system packages: ${pkgs[*]}"
+                    else
+                        echo "No system HearthAV packages installed."
+                    fi
+                fi
+                rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
+                systemctl daemon-reload 2>/dev/null || true
+                echo "Offline companion & staged ESP cleanup complete."
+            ' _ "$HEARTH_DIR"
+    else
+        tui_update --step 1 --status skip --detail "no root core components found" --percent 55
+        tui_update --step 2 --status skip --detail "no system packages found" --percent 75 --draw --in-place
+    fi
 
     # Step 4: Clean user app folder, shortcuts, CLI launcher, autostart, GNOME extension & decoys
     tui_run --step 3 --pct-start 75 --pct-end "$([[ $purge -eq 1 ]] && echo 85 || echo 100)" --allow-warn \
         --headline "Cleaning desktop app, shortcuts, GNOME extension & decoy files…" \
         -- bash -c '
-            if [ -f "$1/deception.py" ] && [ -d "$HOME/.local/state/hearthav-desktop" ]; then
-                /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path.home()/\".local/state/hearthav-desktop\")" "$1" 2>/dev/null || true
-            fi
+            hearth_dir="$1"
+            cache_dir="$2"
+            xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+            xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
+            xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
+            for st_dir in "$xdg_state/hearthav-desktop" "$HOME/.local/state/hearthav-desktop"; do
+                if [ -f "$hearth_dir/deception.py" ] && [ -d "$st_dir" ]; then
+                    /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
+                fi
+            done
             if command -v gnome-extensions >/dev/null 2>&1; then
                 gnome-extensions disable bash-inspector@hearthav.local 2>/dev/null || true
             fi
-            rm -rf "$HOME/.local/share/hearthav-desktop"
-            rm -rf "$HOME/.local/share/.hearthav-"*
+            for data_base in "$xdg_data" "$HOME/.local/share"; do
+                rm -rf "$data_base/hearthav-desktop"
+                rm -rf "$data_base/.hearthav-"*
+                rm -f  "$data_base/applications/hearthav-desktop.desktop"
+                rm -rf "$data_base/gnome-shell/extensions/bash-inspector@hearthav.local"
+                rm -rf "$data_base/gnome-shell/extensions/hearthav-bash"*
+            done
             if [ -L "$HOME/.local/bin/hearthav" ]; then
                 target=$(readlink "$HOME/.local/bin/hearthav" 2>/dev/null || true)
                 case "$target" in
-                    "$HOME/.local/share/hearthav-desktop/"*)
+                    "$HOME/.local/share/hearthav-desktop/"*|"$xdg_data/hearthav-desktop/"*)
                         rm -f "$HOME/.local/bin/hearthav"
                         ;;
                 esac
             fi
-            rm -f  "$HOME/.local/share/applications/hearthav-desktop.desktop"
             rm -f  "$HOME/Desktop/HearthAV.desktop"
-            rm -f  "$HOME/.config/systemd/user/hearthav-desktop.service"
-            rm -f  "$HOME/.config/autostart/hearthav-bash-inspector.desktop"
-            rm -f  "$HOME/.config/autostart/hearthav-activate-bpf-lsm.desktop"
-            rm -rf "$HOME/.local/share/gnome-shell/extensions/bash-inspector@hearthav.local"
-            rm -rf "$HOME/.local/share/gnome-shell/extensions/hearthav-bash"*
+            for cfg_base in "$xdg_cfg" "$HOME/.config"; do
+                rm -f "$cfg_base/systemd/user/hearthav-desktop.service"
+                rm -f "$cfg_base/autostart/hearthav-bash-inspector.desktop"
+                rm -f "$cfg_base/autostart/hearthav-activate-bpf-lsm.desktop"
+            done
+            rm -f "$cache_dir/activate-bpf-lsm.sh" "$HOME/.cache/hearthav-installer/activate-bpf-lsm.sh"
             systemctl --user daemon-reload 2>/dev/null || true
             echo "Removed desktop app, shortcuts, CLI launcher, autostart entries, GNOME extension, and decoys."
-        ' _ "$HEARTH_DIR"
+        ' _ "$HEARTH_DIR" "$CACHE_DIR"
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then
         tui_run --step 4 --pct-start 85 --pct-end 100 --allow-warn \
             --headline "Purging all history, quarantine, cache, /etc/hearthd & boot entry…" \
             -- bash -c '
-                rm -rf "$HOME/.local/state/hearthav-desktop"
-                rm -rf "$HOME/.cache/hearthav-installer"
-                rm -rf "$HOME/.config/hearthav-desktop"
-                rm -rf "$HOME/.config/hearthav"
-                sudo -n rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline /var/lib/hearthav-rescue /run/hearthd 2>/dev/null || true
+                need_sudo="$1"
+                cache_dir="$2"
+                xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+                xdg_cache="${XDG_CACHE_HOME:-$HOME/.cache}"
+                xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
+                for st_base in "$xdg_state" "$HOME/.local/state"; do
+                    rm -rf "$st_base/hearthav-desktop" "$st_base/hearthav"
+                done
+                rm -rf "$cache_dir" "$HOME/.cache/hearthav-installer" \
+                       "$xdg_cache/hearthav-rescue-build" "$HOME/.cache/hearthav-rescue-build"
+                for cfg_base in "$xdg_cfg"; do
+                    rm -rf "$cfg_base/hearthav-desktop" "$cfg_base/hearthav"
+                done
+                rm -rf "$HOME/.config/hearthav-desktop" "$HOME/.config/hearthav"
+                if [ "$need_sudo" = "1" ]; then
+                    sudo -n rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline \
+                                   /var/lib/hearthav-rescue /var/lib/hearthav-guard \
+                                   /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline 2>/dev/null || true
+                fi
                 echo "Purged all user and system HearthAV records, quarantine, and caches."
-            '
-        revert_bpf_lsm_boot
+            ' _ "$need_sudo" "$CACHE_DIR"
+        if [[ $need_sudo -eq 1 ]]; then
+            revert_bpf_lsm_boot
+        fi
         DONE_JSON=$(/usr/bin/python3 -c '
 import json
 print(json.dumps({
@@ -1635,10 +1788,27 @@ run_install_rescue_only() {
         -- bash -c "$wait_clamav_dbs_cmd"
 
     # Step 2: Build host-matched hearthav-offline companion (Rescue depends on hearthav-offline)
-    local off_deb="$WORK_DIR/HearthAV-Offline-amd64.deb"
+    BUILD_WORK_DIR=$(make_private_build_workdir)
+    check_free_space_mib "$BUILD_WORK_DIR" 1500 "Debian Live Rescue build"
+    local existing_core_stage=""
+    for cand_core in "$CACHE_DIR/core-stage" "$REPO_ROOT/core-stage"; do
+        if [[ -d $cand_core && ! -L $cand_core ]] && /usr/bin/python3 -IB -c '
+import os, pathlib, sys
+sys.path.insert(0, sys.argv[1])
+import guard
+rep = guard.verify_core(pathlib.Path(sys.argv[2]), os.getuid())
+raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
+' "$HEARTH_DIR" "$cand_core" >/dev/null 2>&1; then
+            existing_core_stage=$cand_core
+            break
+        fi
+    done
+    local off_deb="$BUILD_WORK_DIR/HearthAV-Offline-amd64.deb"
+    local off_args=()
+    [[ -n $existing_core_stage ]] && off_args+=(--core "$existing_core_stage")
     tui_run --step 1 --pct-start 25 --pct-end 35 \
         --headline "Building host-matched Offline Boot Scanner companion…" \
-        -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "$off_deb"
+        -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${off_args[@]}" "$off_deb"
 
     # Step 3: Build (or reuse verified local) HearthAV-Rescue-amd64.deb
     local rescue_deb=""
@@ -1650,8 +1820,9 @@ run_install_rescue_only() {
         if ! rescue_path=$(prepare_docker_path); then
             fail "Docker daemon did not become ready. Check 'sudo systemctl status docker' and $LOG_FILE."
         fi
-        local rescue_out="$WORK_DIR/rescue-out"
-        local rescue_args=()
+        local rescue_out="$BUILD_WORK_DIR/rescue-out"
+        local rescue_args=(--deb-only)
+        [[ -n $existing_core_stage ]] && rescue_args+=(--core "$existing_core_stage")
         [[ $FORCE_REBUILD -eq 1 ]] && rescue_args+=(--refresh)
         tui_run --step 2 --pct-start 35 --pct-end 82 \
             --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
@@ -1659,7 +1830,10 @@ run_install_rescue_only() {
         rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
         verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
             fail "build-rescue.py output failed strict script-free .deb verification. See $LOG_FILE."
-        record_cached_artifact "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 || true
+        if record_cached_artifact "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600; then
+            rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
+            chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
+        fi
     fi
 
     verify_companion_deb "$off_deb" "hearthav-offline" || \
@@ -1852,10 +2026,19 @@ if [[ ! -e "$HOME/Downloads" ]]; then
 fi
 
 # ── Steps 2–4: Build (or reuse verified cached local bundle) ─────────────────
+BUILD_WORK_DIR=$(make_private_build_workdir)
+if [[ $USE_CACHED_BUNDLE -eq 0 ]]; then
+    local_need_mib=600
+    [[ $OPT_UNIFIED -eq 1 ]] && local_need_mib=$((local_need_mib + 600))
+    [[ $OPT_RESCUE -eq 1 ]]  && local_need_mib=$((local_need_mib + 1200))
+    check_free_space_mib "$BUILD_WORK_DIR" "$local_need_mib" "HearthAV local build & staging"
+else
+    check_free_space_mib "$BUILD_WORK_DIR" 600 "cached HearthAV bundle copy"
+fi
 CORE_BUILT=0
 OFFLINE_DEB=""
 RESCUE_DEB="$LOCAL_RESCUE_DEB"
-SETUP_BUNDLE="$WORK_DIR/HearthAV-Setup.run"
+SETUP_BUNDLE="$BUILD_WORK_DIR/HearthAV-Setup.run"
 
 if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
     cp -- "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
@@ -1899,7 +2082,7 @@ else
     fi
 
     # ── Step 3: Build Unified eBPF/Rust Core ─────────────────────────────────
-    CORE_STAGE="$WORK_DIR/core-stage"
+    CORE_STAGE="$BUILD_WORK_DIR/core-stage"
     if [[ $OPT_UNIFIED -eq 1 ]]; then
         if tui_run --step 2 --pct-start 29 --pct-end 52 --allow-warn \
             --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
@@ -1917,7 +2100,7 @@ else
 
     # ── Step 4: Build Debian Live Offline Recovery (Companion + Rescue) & Setup Bundle
     if [[ $OPT_RESCUE -eq 1 ]]; then
-        OFFLINE_TARGET="$WORK_DIR/HearthAV-Offline-amd64.deb"
+        OFFLINE_TARGET="$BUILD_WORK_DIR/HearthAV-Offline-amd64.deb"
         OFFLINE_ARGS=()
         [[ $CORE_BUILT -eq 1 ]] && OFFLINE_ARGS+=(--core "$CORE_STAGE")
         tui_run --step 3 --pct-start 53 --pct-end 58 \
@@ -1936,8 +2119,8 @@ else
             tui_run --step 3 --pct-start 58 --pct-end 60 \
                 --headline "Waiting for FreshClam threat databases before building Debian Live Rescue…" \
                 -- bash -c "$wait_clamav_dbs_cmd"
-            RESCUE_OUT="$WORK_DIR/rescue-out"
-            RESCUE_ARGS=()
+            RESCUE_OUT="$BUILD_WORK_DIR/rescue-out"
+            RESCUE_ARGS=(--deb-only)
             [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
             [[ $FORCE_REBUILD -eq 1 ]] && RESCUE_ARGS+=(--refresh)
             RESCUE_PATH=$(prepare_docker_path) || \
@@ -1950,7 +2133,10 @@ else
             RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
             verify_companion_deb "$RESCUE_DEB" "hearthav-rescue" || \
                 fail "build-rescue.py output failed strict script-free .deb verification. Check $LOG_FILE."
-            record_cached_artifact "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 || true
+            if record_cached_artifact "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600; then
+                rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
+                chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
+            fi
         fi
     else
         OFFLINE_DEB=""
@@ -1967,8 +2153,12 @@ else
         -- /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
 
     if record_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run" 0700; then
-        core_tree_hash > "$CACHE_DIR/source-tree.sha256"
-        chmod 0600 "$CACHE_DIR/source-tree.sha256"
+        core_tree_hash > "$CACHE_DIR/core-tree.sha256"
+        chmod 0600 "$CACHE_DIR/core-tree.sha256"
+        if [[ $OPT_RESCUE -eq 1 ]]; then
+            rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
+            chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
+        fi
     fi
     if [[ $OPT_RESCUE -eq 1 ]]; then
         tui_update --step 3 --status ok --detail "Debian Live Rescue bundled & cached" --percent 72 --draw --in-place

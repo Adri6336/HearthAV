@@ -559,7 +559,7 @@ def main():
         receipt("install_verified", package_sha256=guard.sha(blob))
         print("Installing system files and enabling the boot scanner, guard, FreshClam and desktop relay.")
     else:
-        require(installed == guard.RELEASE and not args.sha256, "Expected a managed HearthAV installation.")
+        require(installed is not None and not args.sha256, "Expected a managed HearthAV installation.")
         receipt("remove_requested")
         print("Stopping HearthAV and removing the system package. Private security history stays in place.")
     subprocess.run(["/usr/bin/sudo", "-v"], check=True, cwd="/", env=ENV)

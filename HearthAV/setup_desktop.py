@@ -2229,6 +2229,165 @@ def install(guide, kind, commands, before, after, offline_info=None):
         raise
 
 
+_CLEANUP_ESP_PY = r"""
+import os, pathlib, re, stat, subprocess, sys
+
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
+if pathlib.Path("/usr/lib/hearthav-offline/host.py").is_file() and pathlib.Path("/var/lib/hearthav-offline/pending.json").is_file():
+    try:
+        sys.path.insert(0, "/usr/lib/hearthav-offline")
+        import host
+        host.cleanup(host.pending())
+    except Exception:
+        pass
+
+def esp_fstype(target):
+    try:
+        fstype = ""
+        for line in pathlib.Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            before, sep, after = line.partition(" - ")
+            if not sep:
+                continue
+            fields = before.split()
+            if len(fields) >= 5:
+                mp = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4])
+                if mp == str(target):
+                    af = after.split()
+                    if af:
+                        fstype = af[0]
+        return fstype
+    except OSError:
+        return ""
+
+candidates = []
+try:
+    out = subprocess.check_output(["/usr/bin/bootctl", "--print-esp-path"], env=ENV, timeout=5, stderr=subprocess.DEVNULL, text=True).strip()
+    if out and out.startswith("/") and ".." not in pathlib.Path(out).parts:
+        candidates.append(pathlib.Path(out))
+except Exception:
+    pass
+for fb in (pathlib.Path("/boot/efi"), pathlib.Path("/efi"), pathlib.Path("/boot")):
+    if fb not in candidates:
+        candidates.append(fb)
+
+def safe_unlink_root_file(p, *, check_conf=False):
+    try:
+        st = p.lstat()
+    except OSError:
+        return
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_nlink != 1:
+        return
+    if check_conf:
+        try:
+            body = p.read_bytes()[:4096]
+        except OSError:
+            return
+        if b"/EFI/hearthav-" not in body and b"HearthAV" not in body:
+            return
+    try:
+        p.unlink()
+    except OSError:
+        pass
+
+for esp in candidates:
+    try:
+        if not os.path.ismount(esp):
+            continue
+        st = esp.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
+            continue
+        if esp_fstype(esp) not in ("vfat", "msdos"):
+            continue
+    except OSError:
+        continue
+    safe_unlink_root_file(esp / "loader/entries/hearthav-offline.conf", check_conf=True)
+    safe_unlink_root_file(esp / "EFI/hearthav-offline.img")
+    safe_unlink_root_file(esp / "EFI/hearthav-rescue.efi")
+    efi_dir = esp / "EFI"
+    try:
+        for item in efi_dir.iterdir():
+            if re.fullmatch(r"hearthav-[0-9a-f]{32}\.cms", item.name):
+                safe_unlink_root_file(item)
+    except OSError:
+        pass
+
+efivars = pathlib.Path("/sys/firmware/efi/efivars")
+try:
+    for var in efivars.glob("LoaderEntryOneShot-*"):
+        try:
+            val = var.read_bytes()[4:].decode("utf-16-le", errors="ignore").rstrip("\0").lower()
+        except OSError:
+            continue
+        if val == "hearthav-offline.conf":
+            subprocess.run(["/usr/bin/bootctl", "set-oneshot", ""], env=ENV, timeout=10, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            break
+except OSError:
+    pass
+"""
+
+
+def _cleanup_user_bpf_autostart():
+    """Safely remove user-owned post-reboot BPF LSM autostart trigger files."""
+    uid = os.getuid()
+    cfg_bases = [Path.home() / ".config"]
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg_cfg and Path(xdg_cfg).is_absolute():
+        cfg_bases.append(Path(xdg_cfg))
+    cache_bases = [Path.home() / ".cache"]
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache and Path(xdg_cache).is_absolute():
+        cache_bases.append(Path(xdg_cache))
+    targets = [
+        *(base / "autostart/hearthav-activate-bpf-lsm.desktop" for base in cfg_bases),
+        *(base / "hearthav-installer/activate-bpf-lsm.sh" for base in cache_bases),
+    ]
+    seen = set()
+    for p in targets:
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_uid == uid and st.st_nlink == 1:
+            with suppress(OSError):
+                p.unlink()
+
+
+def _remove_offline_companions(guide):
+    """Clean staged ESP Rescue files and remove hearthav-rescue / hearthav-offline companions if installed."""
+    has_files = OFFLINE_HELPER.is_file() or RESCUE_IMAGE.is_file() or RESCUE_KERNEL.is_file()
+    pkgs = []
+    if executable("/usr/bin/dpkg-query"):
+        for pkg in ("hearthav-rescue", "hearthav-offline"):
+            try:
+                res = subprocess.run(
+                    ["/usr/bin/dpkg-query", "-W", "-f=${Status}\n", pkg],
+                    env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=10,
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                )
+                if res.returncode == 0 and "installed" in res.stdout:
+                    pkgs.append(pkg)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    if not has_files and not pkgs:
+        return
+    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+    cleanup_cmd = (
+        f"{PYTHON} -IBS -c {subprocess.list2cmdline([_CLEANUP_ESP_PY])}; "
+        "systemctl disable --now hearthav-offline.service 2>/dev/null || true; "
+    )
+    if pkgs and executable("/usr/bin/apt-get"):
+        cleanup_cmd += "DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get purge -y " + " ".join(pkgs) + " || true; "
+    cleanup_cmd += "systemctl daemon-reload 2>/dev/null || true"
+    with suppress(OSError, ValueError, subprocess.SubprocessError):
+        run(auth + ["/bin/sh", "-c", cleanup_cmd],
+            "Couldn’t remove Offline Boot Scanner or Rescue companion packages.", guide=guide)
+
+
 def remove(guide, before):
     files = installed_files()
     if not files:
@@ -2270,6 +2429,9 @@ def remove(guide, before):
     if before.desktop:
         change_icon(False, edition)
     manage_launcher(False)
+    _cleanup_user_bpf_autostart()
+    if subprocess.run is _REAL_SUBPROCESS_RUN:
+        _remove_offline_companions(guide)
 
     def unlink_checked(path):
         if identity(path.lstat()) != files[path]:

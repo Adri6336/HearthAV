@@ -660,8 +660,14 @@ def cmd_run(args):
     state["percent"] = args.pct_start
     _save_state(args.state, state)
 
-    log_path = Path(state.get("log_path") or "/tmp/hearthav-install.log")
-    log_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_log = state.get("log_path")
+    if raw_log:
+        log_path = Path(raw_log)
+    else:
+        state_home = os.environ.get("XDG_STATE_HOME", "").strip()
+        base_state = Path(state_home) if state_home and Path(state_home).is_absolute() else (Path.home() / ".local/state")
+        log_path = base_state / "hearthav-desktop" / "install.log"
+    log_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     interactive = sys.stdout.isatty() and not args.verbose
     color = _color_enabled(args.force_color)
     unicode_ok = not args.ascii
@@ -682,9 +688,21 @@ def cmd_run(args):
     spin_idx = 0
     last_draw = 0.0
     returncode = 1
+    proc = None
+    sel = None
+    prev_sigterm = None
+
+    def _on_sigterm(_signum, _frame):
+        raise SystemExit(143)
 
     try:
-        with log_path.open("a", encoding="utf-8", errors="replace") as log_file:
+        prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+        log_fd = os.open(
+            log_path,
+            os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+        )
+        with os.fdopen(log_fd, "a", encoding="utf-8", errors="replace") as log_file:
             log_file.write(f"\n=== [{time.strftime('%H:%M:%S')}] Step {step_idx + 1}: {' '.join(cmd)} ===\n")
             log_file.flush()
 
@@ -694,6 +712,7 @@ def cmd_run(args):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 bufsize=0,
+                start_new_session=True,
             )
             fd = proc.stdout.fileno()
             flags = fcntl.fcntl(fd, fcntl.F_GETFL)
@@ -726,28 +745,38 @@ def cmd_run(args):
 
             eof = False
             while not eof or proc.poll() is None:
-                events = sel.select(timeout=0.14)
-                for _key, _mask in events:
+                if not eof:
+                    events = sel.select(timeout=0.14)
+                    for _key, _mask in events:
+                        try:
+                            chunk = os.read(fd, 4096)
+                        except BlockingIOError:
+                            continue
+                        if not chunk:
+                            eof = True
+                            try:
+                                sel.unregister(fd)
+                            except (KeyError, ValueError):
+                                pass
+                            break
+                        for b in chunk:
+                            if b == 10:  # \n
+                                _ingest_line(buf.decode("utf-8", "replace"))
+                                buf.clear()
+                            elif b == 13:  # \r (keep latest overwrite only)
+                                if buf:
+                                    _ingest_line(buf.decode("utf-8", "replace"))
+                                    buf.clear()
+                            else:
+                                buf.append(b)
+                                if len(buf) >= 2048:
+                                    _ingest_line(buf.decode("utf-8", "replace"))
+                                    buf.clear()
+                else:
                     try:
-                        chunk = os.read(fd, 4096)
-                    except BlockingIOError:
-                        chunk = b""
-                    if not chunk:
-                        eof = True
-                        break
-                    for b in chunk:
-                        if b == 10:  # \n
-                            _ingest_line(buf.decode("utf-8", "replace"))
-                            buf.clear()
-                        elif b == 13:  # \r (keep latest overwrite only)
-                            if buf:
-                                _ingest_line(buf.decode("utf-8", "replace"))
-                                buf.clear()
-                        else:
-                            buf.append(b)
-                            if len(buf) >= 2048:
-                                _ingest_line(buf.decode("utf-8", "replace"))
-                                buf.clear()
+                        proc.wait(timeout=0.14)
+                    except subprocess.TimeoutExpired:
+                        pass
                 now = time.monotonic()
                 if interactive and now - last_draw >= 0.14:
                     spin_idx += 1
@@ -763,9 +792,35 @@ def cmd_run(args):
                     last_draw = now
             if buf:
                 _ingest_line(buf.decode("utf-8", "replace"))
-            sel.close()
             returncode = proc.wait()
     finally:
+        if proc is not None and proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except OSError:
+                proc.terminate()
+            try:
+                proc.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    proc.kill()
+                try:
+                    proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    pass
+        if sel is not None:
+            try:
+                sel.close()
+            except Exception:
+                pass
+        if prev_sigterm is not None:
+            signal.signal(signal.SIGTERM, prev_sigterm)
         if interactive:
             sys.stdout.write("\x1b[?25h")  # restore cursor
             sys.stdout.flush()

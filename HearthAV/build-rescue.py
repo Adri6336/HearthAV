@@ -63,12 +63,19 @@ def stage(target, definitions, core=None):
         shutil.copyfile(CLAMAV_CERT, certs / "clamav.crt")
 
 
-def build(dest, definitions, refresh=False, core=None):
+def build(dest, definitions, refresh=False, core=None, deb_only=False):
     if not os.getuid() or os.getuid() != os.geteuid():
         raise ValueError("Use a regular account with Docker access.")
     dest.mkdir(parents=True, exist_ok=True)
     if any(dest.iterdir()):
         raise ValueError("Choose a new output directory.")
+    min_free_mib = 1200 if deb_only else 2000
+    free_mib = shutil.disk_usage(dest.resolve()).free // (1024 * 1024)
+    if free_mib < min_free_mib:
+        raise ValueError(
+            f"Not enough free space at {dest.resolve()} for Rescue build "
+            f"(need at least {min_free_mib} MiB, only {free_mib} MiB available)."
+        )
     staging_parent = _staging_parent()
     with tempfile.TemporaryDirectory(prefix="stage-", dir=staging_parent) as tmp:
         tmp_path = Path(tmp)
@@ -83,9 +90,12 @@ def build(dest, definitions, refresh=False, core=None):
             shutil.copyfile(LIVE / name, distro / name)
         subprocess.run(["docker", "build", *(["--pull", "--no-cache"] if refresh else []),
                         "-t", BASE, str(distro)], check=True)
+        run_args = [str(os.getuid()), str(os.getgid())]
+        if deb_only:
+            run_args.append("--deb-only")
         subprocess.run(["docker", "run", "--rm", "--network=none",
                         "-v", f"{kit}:/input:ro", "-v", f"{dest.resolve()}:/out", BASE,
-                        str(os.getuid()), str(os.getgid())], check=True)
+                        *run_args], check=True)
 
 
 if __name__ == "__main__":
@@ -94,5 +104,6 @@ if __name__ == "__main__":
     parser.add_argument("--definitions", type=Path, default=Path("/var/lib/clamav"))
     parser.add_argument("--core", type=Path, help="verified unified core build directory used by setup")
     parser.add_argument("--refresh", action="store_true", help="Rebuild the Debian base and refresh packages")
+    parser.add_argument("--deb-only", action="store_true", help="Build only HearthAV-Rescue-amd64.deb (skip 489 MiB USB ISO)")
     args = parser.parse_args()
-    build(args.directory, args.definitions, args.refresh, args.core)
+    build(args.directory, args.definitions, args.refresh, args.core, deb_only=args.deb_only)
