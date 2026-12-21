@@ -48,20 +48,59 @@ fn deny(policy: &Policy) -> &'static str {
         "counter drop"
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RulePhase {
+    All,
+    PreFeed,
+    PostFeed,
+}
+
+fn shadowed_by_earlier_cidrless_allow(rules: &[hearth_policy::Rule], idx: usize) -> bool {
+    let Some(rule) = rules.get(idx) else {
+        return false;
+    };
+    rules.get(..idx).is_some_and(|prior| {
+        prior.iter().any(|earlier| {
+            earlier.direction == rule.direction
+                && earlier.action == Action::Allow
+                && earlier.cidr.is_none()
+                && earlier.protocol == rule.protocol
+                && earlier.port.is_none_or(|p| Some(p) == rule.port)
+        })
+    })
+}
+
 // A permitted service needs the same exemption on its conntrack reply path.
 // A source-port match by itself must never become an inbound grant.
-fn user_rules_scoped(
+// Mirrors Policy::decide() strictly:
+// - PreFeed emits CIDR-scoped (prefix > 0) Allow rules and unshadowed Deny rules
+//   in exact original rule order ahead of @c2_*/@inbound* sets so an earlier
+//   wildcard Deny ALWAYS precedes a later CIDR-scoped Allow.
+// - PostFeed emits CIDR-less Allow rules AFTER @c2_*/@inbound* sets.
+fn user_rules_phase(
     out: &mut String,
     policy: &Policy,
     direction: Direction,
     early: bool,
     reply: bool,
-    cidr_filter: Option<bool>,
+    phase: RulePhase,
 ) {
-    for r in policy.rules().iter().filter(|r| {
-        (r.direction != direction) == reply
-            && cidr_filter.is_none_or(|want| r.cidr.is_some() == want)
-    }) {
+    let rules = policy.rules();
+    for (idx, r) in rules.iter().enumerate() {
+        if (r.direction != direction) != reply {
+            continue;
+        }
+        let include = match phase {
+            RulePhase::All => true,
+            RulePhase::PreFeed => match r.action {
+                Action::Allow => r.cidr.is_some_and(|c| c.prefix() > 0),
+                Action::Deny => !shadowed_by_earlier_cidrless_allow(rules, idx),
+            },
+            RulePhase::PostFeed => r.action == Action::Allow && r.cidr.is_none(),
+        };
+        if !include {
+            continue;
+        }
         out.push_str("    ");
         if reply {
             out.push_str("ct direction reply ct state established ");
@@ -99,7 +138,7 @@ fn user_rules_scoped(
 }
 
 fn user_rules(out: &mut String, policy: &Policy, direction: Direction, early: bool, reply: bool) {
-    user_rules_scoped(out, policy, direction, early, reply, None);
+    user_rules_phase(out, policy, direction, early, reply, RulePhase::All);
 }
 
 fn meter_sets(out: &mut String, v6: bool) {
@@ -325,12 +364,15 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     // so LAN/VPN outbound deny rules cannot be bypassed on reply packets.
     user_rules(out, policy, Direction::In, true, true);
     out.push_str("    ip saddr @protected4 return\n    ip6 saddr @protected6 return\n");
-    user_rules(out, policy, Direction::In, true, false);
+    // Only CIDR-scoped inbound allowances (prefix > 0) and unshadowed denies precede
+    // @c2_*/@inbound*; CIDR-less inbound port allows evaluate AFTER threat feeds.
+    user_rules_phase(out, policy, Direction::In, true, false, RulePhase::PreFeed);
     for (n, ip) in [(4, "ip"), (6, "ip6")] {
         out.push_str(&format!(
             "    {ip} saddr @c2_{n} {blocked}\n    {ip} saddr @inbound{n} {blocked}\n"
         ));
     }
+    user_rules_phase(out, policy, Direction::In, true, false, RulePhase::PostFeed);
     out.push_str(&format!(
         "  }}
   chain host_input {{
@@ -359,15 +401,17 @@ fn body(out: &mut String, policy: &Policy, rate_exempt: &[IpAddr], retain: bool)
     oifname \"lo\" accept
     ct state invalid {blocked}\n"
     ));
-    // Only CIDR-scoped outbound rules may precede @c2_4/@c2_6 threat feeds.
-    // CIDR-less port rules (e.g. `allow out tcp 443`) must evaluate AFTER @c2_4/@c2_6.
-    user_rules_scoped(out, policy, Direction::Out, false, false, Some(true));
-    user_rules(out, policy, Direction::Out, false, true);
+    // Only CIDR-scoped outbound rules (prefix > 0) and unshadowed Deny rules precede
+    // @c2_4/@c2_6 threat feeds, preserving strict first-match order. CIDR-less allow
+    // rules (e.g. `allow out tcp 443`) evaluate AFTER @c2_4/@c2_6.
+    user_rules_phase(out, policy, Direction::Out, false, false, RulePhase::PreFeed);
+    user_rules_phase(out, policy, Direction::Out, false, true, RulePhase::PreFeed);
     out.push_str(&format!(
         "    ip daddr @c2_4 {blocked}
     ip6 daddr @c2_6 {blocked}\n"
     ));
-    user_rules_scoped(out, policy, Direction::Out, false, false, Some(false));
+    user_rules_phase(out, policy, Direction::Out, false, false, RulePhase::PostFeed);
+    user_rules_phase(out, policy, Direction::Out, false, true, RulePhase::PostFeed);
     out.push_str("    ct state established,related accept\n");
     icmp_rules(out, strict_egress);
     // Renewals can be unicast after conntrack expiry. Restrict them to

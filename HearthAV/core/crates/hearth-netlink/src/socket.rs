@@ -241,6 +241,49 @@ pub(crate) fn request(
     Err("Netlink response timed out".into())
 }
 
+/// Non-dump Netlink request expecting a single reply message (e.g. NFT_MSG_GETGEN).
+pub(crate) fn query(
+    protocol: i32,
+    kind: u16,
+    payload: &[u8],
+    response: u16,
+    mut visit: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<(), String> {
+    let sock = Socket::open(protocol, 0)?;
+    sock.send(kind, 0, payload)?; // NLM_F_REQUEST only (no NLM_F_DUMP)
+    let mut buf = vec![0; 65536];
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(2) {
+        let data = sock.receive(&mut buf, 500)?.ok_or("No kernel reply")?;
+        let mut got = false;
+        messages(data, |msg| {
+            if msg.seq != 1 || got {
+                return Err("Unexpected Netlink sequence".into());
+            }
+            match msg.kind {
+                2 => {
+                    let status = i32::from_ne_bytes(field(msg.body, 0)?);
+                    if status != 0 {
+                        return Err(
+                            io::Error::from_raw_os_error(status.saturating_neg()).to_string()
+                        );
+                    }
+                    Err("Unexpected Netlink ACK".into())
+                }
+                other if other == response => {
+                    got = true;
+                    visit(msg.body)
+                }
+                _ => Err("Unexpected Netlink message".into()),
+            }
+        })?;
+        if got {
+            return Ok(());
+        }
+    }
+    Err("Netlink response timed out".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
