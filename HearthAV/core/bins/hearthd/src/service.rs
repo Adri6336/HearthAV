@@ -1392,6 +1392,11 @@ pub(super) fn run() -> Result<()> {
             .until_poll()
             .min(Duration::from_secs(2).saturating_sub(watch.elapsed()))
             .min(Duration::from_secs(2).saturating_sub(checkpoint.elapsed()));
+        let background = if let Some(wait) = host.apps.until_refresh() {
+            background.min(wait)
+        } else {
+            background
+        };
         let background = if host.pending.is_none() {
             background.min(Duration::from_secs(300).saturating_sub(verify.elapsed()))
         } else {
@@ -1400,7 +1405,6 @@ pub(super) fn run() -> Result<()> {
         let timeout = readiness::timeout(
             background,
             active
-                || host.apps.managed()
                 || !host.zones.is_empty()
                 || host.clients.values().any(|d| d.v3.pending())
                 || control.pending()
