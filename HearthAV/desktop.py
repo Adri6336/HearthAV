@@ -35,6 +35,49 @@ ICON = alloy.ICON
 CSS = alloy.STYLE
 
 
+def probe_rescue_status(home_only=None):
+    """Return honest (chip, tone, detail) Debian Live Rescue readiness aligned with offline_ui."""
+    if HOME_ONLY if home_only is None else home_only:
+        return ("N/A", None, "Offline host boot scans are unavailable in the SteamOS sandbox.")
+    try:
+        ready_file = offline_ui.reports.STATE / str(os.getuid()) / "ready.json"
+        if ready_file.is_file():
+            try:
+                marker = json.loads(offline_ui.reports.read(ready_file, 1024, os.getuid()))
+            except (OSError, ValueError):
+                marker = None
+            if isinstance(marker, dict) and "request" in marker and marker.get("rescue") is not True:
+                return ("Legacy prep", "caution",
+                        "A legacy early-boot preparation is staged. Open Offline scan to discard it.")
+            return ("Prepared", "safe", "Debian Live Rescue is prepared and ready to restart.")
+        bootloader_ok = offline_ui.EFIVARS.is_dir() and offline_ui.systemd_boot_active()
+        if not bootloader_ok:
+            return ("USB ISO only", "caution", offline_ui.GRUB_GUIDANCE)
+        helper_ok = offline_ui.HELPER.is_file()
+        rescue_ok = offline_ui.rescue_image_installed()
+        if not helper_ok and not rescue_ok:
+            return ("Optional", None,
+                    "Offline recovery is optional. Open Offline scan for Debian Live Rescue setup details.")
+        if not helper_ok:
+            return ("Setup needed", "caution",
+                    "Offline Rescue companion (host.py) is missing. Re-run ./install-hearthav.sh --install-rescue.")
+        if not rescue_ok:
+            return ("Image missing", "caution",
+                    "Debian Live Rescue image (vmlinuz and initrd.img) is missing. "
+                    "Re-run ./install-hearthav.sh --install-rescue.")
+        if offline_ui.secure_boot_enabled():
+            return ("Secure Boot on", "caution",
+                    "Debian Live Rescue is installed, but UEFI Secure Boot is enabled. "
+                    "Disable Secure Boot temporarily or boot HearthAV-Rescue-amd64.iso from USB.")
+        root_fs = offline_ui.root_fstype()
+        if root_fs and root_fs not in offline_ui.SUPPORTED_ROOT_FS:
+            return ("Unsupported FS", "caution", offline_ui.unsupported_root_fs_message(root_fs))
+        return ("Rescue ready", "safe",
+                "Debian Live Rescue is installed and ready. Open Offline scan to prepare a scan.")
+    except OSError:
+        return ("Check", "caution", "Open Offline scan to check Debian Live Rescue readiness.")
+
+
 def _clean_env(*, include_home=False):
     """Build a minimal, sanitized environment for child processes."""
     env = {"PATH": "/usr/bin:/bin", "LANG": os.environ.get("LANG", "C.UTF-8")}
@@ -2661,30 +2704,6 @@ class Window(Gtk.Window):
         # work while the table is hidden, after populating the initial snapshot.
         load_rows = self.records is None or self.stack.get_visible_child_name() == "Activity"
 
-        def _probe_rescue_status():
-            if HOME_ONLY:
-                return ("N/A", None, "Offline host boot scans are unavailable in the SteamOS sandbox.")
-            try:
-                ready_file = Path("/var/lib/hearthav-offline") / str(os.getuid()) / "ready.json"
-                if ready_file.is_file():
-                    return ("Prepared", "safe", "An offline recovery scan is prepared and ready to restart.")
-                rescue_ok = offline_ui.RESCUE.is_file()
-                helper_ok = offline_ui.HELPER.is_file()
-                sb_on = offline_ui.secure_boot_enabled()
-                if rescue_ok and helper_ok and not sb_on:
-                    return ("Rescue ready", "safe",
-                            "Debian Live Rescue is installed and ready. Open Offline scan to prepare a scan.")
-                if rescue_ok and sb_on:
-                    return ("Early-boot", "caution",
-                            "Debian Live Rescue is installed, but UEFI Secure Boot is on. Early-Boot Console Scan is ready.")
-                if helper_ok:
-                    return ("Early-boot", "safe",
-                            "Early-Boot Console Scan is ready. Install HearthAV-Rescue to add Debian Live Rescue.")
-                return ("Optional", None,
-                        "Offline recovery is optional. Open Offline scan for Debian Live Rescue setup details.")
-            except OSError:
-                return ("Check", "caution", "Open Offline scan to check Debian Live Rescue readiness.")
-
         def work():
             if self.closed:
                 return
@@ -2693,7 +2712,7 @@ class Window(Gtk.Window):
                 d = events.display_status()
                 d["managed"] = guard.managed_status(d)
                 d["web_summary"] = web_reputation.summary(managed=d["managed"] is not None)
-                d["rescue_status"] = _probe_rescue_status()
+                d["rescue_status"] = probe_rescue_status()
                 if self.closed:
                     return
                 d["attention_counts"] = self.log.attention_counts()

@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
+import subprocess
 import sys
 import time
 
@@ -44,37 +46,112 @@ def managed_entry():
     os.execve(launcher, [launcher, *route], env)
 
 
+OFFLINE_STATE = Path("/var/lib/hearthav-offline")
+OFFLINE_HELPER = Path("/usr/lib/hearthav-offline/host.py")
+RESCUE_INITRD = Path("/usr/lib/hearthav-rescue-image/initrd.img")
+RESCUE_KERNEL = Path("/usr/lib/hearthav-rescue-image/vmlinuz")
+EFIVARS = Path("/sys/firmware/efi/efivars")
+SECURE_BOOT_VAR = EFIVARS / "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+LOADER_INFO_VAR = EFIVARS / "LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+SUPPORTED_RESCUE_FS = frozenset(("ext4",))
+
+
+def _systemd_boot_active():
+    """Return True when UEFI systemd-boot is the active boot loader (without importing GTK)."""
+    if not EFIVARS.is_dir():
+        return False
+    try:
+        data = LOADER_INFO_VAR.read_bytes()
+        if len(data) > 4:
+            text = data[4:].decode("utf-16-le", errors="ignore").rstrip("\0")
+            return text.startswith("systemd-boot ")
+    except OSError:
+        pass
+    try:
+        out = subprocess.check_output(
+            ["/usr/bin/bootctl", "status"],
+            cwd="/", timeout=3, stderr=subprocess.DEVNULL, text=True,
+        )
+        return "Product: systemd-boot" in out
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _root_fstype():
+    """Return the mounted root filesystem type (e.g. 'ext4', 'btrfs', 'xfs'), or None if unavailable."""
+    try:
+        kind = subprocess.check_output(
+            ["/usr/bin/findmnt", "-nro", "FSTYPE", "/"],
+            cwd="/", timeout=3, stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+        return kind or None
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return None
+
+
 def _rescue_readiness():
-    """Inspect Debian Live Rescue & Early-Boot Scan readiness without importing GTK."""
-    rescue_img = Path("/usr/lib/hearthav-rescue-image/initrd.img")
-    helper = Path("/usr/lib/hearthav-offline/host.py")
-    sb_var = Path("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
-    ready_file = Path("/var/lib/hearthav-offline") / str(os.getuid()) / "ready.json"
-    rescue_installed = rescue_img.is_file()
-    offline_installed = helper.is_file()
+    """Inspect Debian Live Rescue readiness consistently with desktop.py and offline_ui.py (no GTK)."""
+    ready_file = OFFLINE_STATE / str(os.getuid()) / "ready.json"
+    rescue_installed = RESCUE_INITRD.is_file() and RESCUE_KERNEL.is_file()
+    offline_installed = OFFLINE_HELPER.is_file()
+    bootloader_ok = _systemd_boot_active()
+    root_fs = _root_fstype()
     prepared = False
+    legacy_prepared = False
     with suppress(OSError):
-        prepared = ready_file.is_file()
+        if ready_file.is_file():
+            prepared = True
+            try:
+                fd = os.open(ready_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+                try:
+                    st = os.fstat(fd)
+                    if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_size <= 1024:
+                        marker = json.loads(os.read(fd, 1025).decode("utf-8", errors="strict"))
+                        if isinstance(marker, dict) and "request" in marker and marker.get("rescue") is not True:
+                            legacy_prepared = True
+                finally:
+                    os.close(fd)
+            except (OSError, ValueError):
+                pass
     secure_boot = False
     with suppress(OSError):
-        raw = sb_var.read_bytes()
+        raw = SECURE_BOOT_VAR.read_bytes()
         secure_boot = len(raw) >= 5 and raw[4:] != b"\x00"
-    if prepared:
-        state, summary = "prepared", "Prepared and ready to restart into offline scan"
-    elif rescue_installed and offline_installed and not secure_boot:
-        state, summary = "rescue_ready", "Debian Live Rescue ready"
-    elif rescue_installed and secure_boot:
-        state, summary = "early_boot_sb", "Debian Live Rescue installed (Secure Boot on); Early-Boot Scan ready"
-    elif offline_installed:
-        state, summary = "early_boot_only", "Early-Boot Scan ready (Debian Live Rescue not installed)"
+    if prepared and legacy_prepared:
+        state = "legacy_prepared"
+        summary = "Legacy early-boot preparation staged; open Offline scan to discard it"
+    elif prepared:
+        state = "prepared"
+        summary = "Prepared and ready to restart into Debian Live Rescue"
+    elif not bootloader_ok:
+        state = "unsupported_bootloader"
+        summary = "Automatic staging requires UEFI systemd-boot (boot HearthAV-Rescue-amd64.iso from USB)"
+    elif not offline_installed and not rescue_installed:
+        state = "not_installed"
+        summary = "Not installed (optional)"
+    elif not offline_installed:
+        state = "helper_missing"
+        summary = "Offline Rescue companion (host.py) is missing (re-run ./install-hearthav.sh --install-rescue)"
+    elif not rescue_installed:
+        state = "rescue_missing"
+        summary = "Debian Live Rescue image (vmlinuz/initrd.img) is missing (re-run ./install-hearthav.sh --install-rescue)"
+    elif secure_boot:
+        state = "secure_boot_on"
+        summary = "Debian Live Rescue installed, but UEFI Secure Boot is enabled (disable temporarily or boot USB ISO)"
+    elif root_fs and root_fs not in SUPPORTED_RESCUE_FS:
+        state = "unsupported_fs"
+        summary = f"Root filesystem is {s.safe(root_fs)}; Debian Live Rescue scans ext4 volumes only"
     else:
-        state, summary = "not_installed", "Not installed (optional)"
+        state = "rescue_ready"
+        summary = "Debian Live Rescue ready"
     return {
         "state": state,
         "summary": summary,
         "rescue_installed": rescue_installed,
         "offline_installed": offline_installed,
+        "bootloader_ok": bootloader_ok,
         "secure_boot": secure_boot,
+        "root_fs": root_fs,
         "prepared": prepared,
     }
 

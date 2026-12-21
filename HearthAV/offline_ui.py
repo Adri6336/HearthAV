@@ -33,6 +33,25 @@ NORMAL_BOOT = ("Restart normally before preparing another offline scan. "
 GRUB_GUIDANCE = ("Automatic one-time Rescue staging requires UEFI with systemd-boot "
                  "(dracut, mkinitcpio and GRUB2 are not supported for automatic staging). "
                  "Boot the HearthAV Debian Live Rescue USB ISO (HearthAV-Rescue-amd64.iso) instead.")
+SUPPORTED_ROOT_FS = frozenset(("ext4",))
+
+
+def root_fstype():
+    """Return the mounted root filesystem type (e.g. 'ext4', 'btrfs', 'xfs'), or None if unavailable."""
+    try:
+        kind = subprocess.check_output(
+            ["/usr/bin/findmnt", "-nro", "FSTYPE", "/"],
+            timeout=3, cwd="/", stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+        return kind or None
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return None
+
+
+def unsupported_root_fs_message(kind):
+    fs = reports.text(str(kind), 24)
+    return (f"Root filesystem is {fs}. HearthAV Debian Live Rescue currently scans ext4 volumes "
+            f"(plain, LUKS, or linear LVM) read-only; {fs} root volumes are not yet supported.")
 
 
 def secure_boot_enabled():
@@ -122,7 +141,7 @@ def button(parent, name, callback, primary=False):
     return item
 
 
-def platform_issue(home_only, *, rescue_installed=None, sb_on=None, bootloader_ok=None):
+def platform_issue(home_only, *, rescue_installed=None, sb_on=None, bootloader_ok=None, root_fs=None):
     if home_only:
         return "The SteamOS sandbox cannot prepare a host startup scan."
     if bootloader_ok is None:
@@ -144,13 +163,18 @@ def platform_issue(home_only, *, rescue_installed=None, sb_on=None, bootloader_o
     if sb_on:
         return ("UEFI Secure Boot is enabled. Temporarily disable Secure Boot in UEFI firmware settings "
                 "to stage one-time Debian Live Rescue, or boot HearthAV-Rescue-amd64.iso from a USB drive.")
+    if root_fs is None:
+        root_fs = root_fstype()
+    if root_fs and root_fs not in SUPPORTED_ROOT_FS:
+        return unsupported_root_fs_message(root_fs)
     return ""
 
 
 def system_volume():
     try:
-        kind = subprocess.check_output(["/usr/bin/findmnt", "-nro", "FSTYPE", "/"], timeout=3,
-                                       cwd="/", stderr=subprocess.DEVNULL, text=True).strip()
+        kind = root_fstype()
+        if not kind:
+            return "System volume   /    Size unavailable", None
         info = os.statvfs("/")
         size = info.f_blocks * info.f_frsize / 1024**3
         return f"System volume   /    {reports.text(kind, 16)}    ·    {size:,.1f} GiB", kind
@@ -312,19 +336,21 @@ class Offline:
             rescue_installed = False
             sb_on = False
             bootloader_ok = False
+            root_fs = None
             try:
                 rescue_installed = rescue_image_installed()
                 sb_on = secure_boot_enabled()
                 bootloader_ok = EFIVARS.is_dir() and systemd_boot_active()
+                if not self.home_only:
+                    description, root_fs = system_volume()
+                    GLib.idle_add(self.volume.set_text, description)
                 issue = platform_issue(
                     self.home_only,
                     rescue_installed=rescue_installed,
                     sb_on=sb_on,
                     bootloader_ok=bootloader_ok,
+                    root_fs=root_fs,
                 )
-                if not self.home_only:
-                    description, _kind = system_volume()
-                    GLib.idle_add(self.volume.set_text, description)
                 try:
                     marker = json.loads(reports.read(self.root / "ready.json", 1024, os.getuid()))
                     if not isinstance(marker, dict) or not isinstance(marker.get("request"), str):
@@ -352,7 +378,7 @@ class Offline:
                 issue = "Could not check offline recovery status: " + reports.text(str(exc), 180)
             finally:
                 GLib.idle_add(self.display, issue, pending, doc, raw, error,
-                              rescue, rescue_installed, sb_on, bootloader_ok)
+                              rescue, rescue_installed, sb_on, bootloader_ok, root_fs)
 
         try:
             threading.Thread(target=read, daemon=True).start()
@@ -364,7 +390,7 @@ class Offline:
             self.message.set_text("Background thread could not be started. Click Refresh to retry.")
 
     def display(self, issue, pending, doc, raw, error, rescue=True,
-                rescue_installed=None, sb_on=None, bootloader_ok=None):
+                rescue_installed=None, sb_on=None, bootloader_ok=None, root_fs=None):
         self.reading = False
         if self.window.closed:
             return
@@ -374,6 +400,7 @@ class Offline:
             sb_on = False if not issue else secure_boot_enabled()
         if bootloader_ok is None:
             bootloader_ok = True if not issue else (EFIVARS.is_dir() and systemd_boot_active())
+        root_fs_unsupported = bool(root_fs and root_fs not in SUPPORTED_ROOT_FS)
 
         self.cancel.set_sensitive(True)
         self.stop_run.hide()
@@ -383,7 +410,9 @@ class Offline:
         self.reload.set_sensitive(True)
         self.request = pending
         self.rescue_ready = bool(pending and rescue)
-        self.rescue_available = bool(rescue_installed and not sb_on and bootloader_ok and not issue)
+        self.rescue_available = bool(
+            rescue_installed and not sb_on and bootloader_ok and not root_fs_unsupported and not issue
+        )
 
         self.rescue_card.set_visible(not self.home_only)
         ctx = self.rescue_card.get_style_context()
@@ -417,6 +446,10 @@ class Offline:
                 "Secure Boot in UEFI firmware settings to stage one-time Debian Live Rescue, or boot "
                 "HearthAV-Rescue-amd64.iso from a USB drive."
             )
+        elif root_fs_unsupported:
+            self.rescue_tag.set_text("○  UNSUPPORTED FILESYSTEM")
+            alloy.tone(self.rescue_tag, "caution")
+            self.rescue_desc.set_text(unsupported_root_fs_message(root_fs))
         elif issue:
             self.rescue_tag.set_text("○  SETUP NEEDED")
             alloy.tone(self.rescue_tag, "caution")
@@ -589,12 +622,10 @@ class Offline:
             win.result.set_text("Discard the legacy preparation before preparing Debian Live Rescue.")
             return
         if not self.rescue_available:
-            if not rescue_image_installed():
-                win.result.set_text("Debian Live Rescue image is missing. Re-run ./install-hearthav.sh --install-rescue.")
-            elif secure_boot_enabled():
-                win.result.set_text("Disable Secure Boot in UEFI firmware to stage Debian Live Rescue, or use the Rescue USB ISO.")
-            else:
-                win.result.set_text("Automatic staging requires UEFI with systemd-boot. Boot HearthAV-Rescue-amd64.iso from USB.")
+            reason = platform_issue(self.home_only)
+            win.result.set_text(
+                reason or "Offline Rescue is not ready on this host. Click Refresh for details."
+            )
             return
         if win.confirm("Prepare HearthAV Rescue (Debian Live)?",
                        "Stage the Debian Live image and a temporary boot entry on the EFI partition. "
