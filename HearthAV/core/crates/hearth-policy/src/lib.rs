@@ -346,7 +346,9 @@ impl Policy {
         Self::canonical(next)
     }
 
-    /// IP-only maps cannot express service exceptions. Defer affected ranges to nftables.
+    /// IP-only maps cannot express per-service exceptions for a specific CIDR.
+    /// Carve only explicit CIDR-scoped outbound allowances; never drop the
+    /// eBPF C2 blocklist for a CIDR-less port allow rule.
     pub fn bpf_outbound(&self) -> Result<Vec<Cidr>, String> {
         if self.profile().log_only() {
             return Ok(Vec::new());
@@ -356,8 +358,6 @@ impl Policy {
             if rule.direction == Direction::Out && rule.action == Action::Allow {
                 if let Some(cidr) = rule.cidr {
                     exclusions.push(cidr);
-                } else {
-                    return Ok(Vec::new());
                 }
             }
         }
@@ -390,6 +390,19 @@ impl Policy {
             .map(|rule| rule.action)
     }
 
+    fn explicit_scoped(&self, flow: Flow, require_cidr: bool) -> Option<Action> {
+        self.rules()
+            .iter()
+            .find(|r| {
+                r.direction == flow.direction
+                    && r.cidr.is_some() == require_cidr
+                    && r.protocol == flow.protocol
+                    && r.port.is_none_or(|p| p == flow.port)
+                    && r.cidr.is_none_or(|c| c.contains(flow.peer))
+            })
+            .map(|rule| rule.action)
+    }
+
     /// Simulate a new connection (including a reconnection after a dropped session).
     /// Quarantine and the default-deny agent gate are always outside shadow mode.
     pub fn decide(&self, flow: Flow, quarantined: bool, agent: bool) -> Action {
@@ -400,13 +413,24 @@ impl Policy {
         if flow.peer.is_loopback() || self.profile().log_only() {
             return Allow;
         }
-        if let Some(action) = self.explicit(flow) {
-            return action;
-        }
-        if hit(self.outbound(), flow.peer)
-            || (flow.direction == Direction::In && hit(self.inbound(), flow.peer))
-        {
-            return Deny;
+        if flow.direction == Direction::Out {
+            // Only explicit CIDR-scoped outbound rules may override C2 threat feeds.
+            if let Some(action) = self.explicit_scoped(flow, true) {
+                return action;
+            }
+            if hit(self.outbound(), flow.peer) {
+                return Deny;
+            }
+            if let Some(action) = self.explicit_scoped(flow, false) {
+                return action;
+            }
+        } else {
+            if let Some(action) = self.explicit(flow) {
+                return action;
+            }
+            if hit(self.outbound(), flow.peer) || hit(self.inbound(), flow.peer) {
+                return Deny;
+            }
         }
         if flow.direction == Direction::In || self.profile().restricts_output() {
             Deny
