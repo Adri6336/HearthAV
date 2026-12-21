@@ -1440,10 +1440,24 @@ int32_t hi_cgroup_is_protected(const char *cgroup_dir) {
         user_slice_cand = rel + 1;
     }
     if (user_slice_cand != NULL &&
-        str_starts_with(user_slice_cand, "user-") &&
-        str_ends_with(user_slice_cand, ".slice") &&
-        strchr(user_slice_cand, '/') == NULL) {
-        return 1;
+        str_starts_with(user_slice_cand, "user-")) {
+        const char *slash = strchr(user_slice_cand, '/');
+        if (slash == NULL) {
+            if (str_ends_with(user_slice_cand, ".slice")) {
+                return 1;
+            }
+        } else {
+            /* Protect exact /user.slice/user-<uid>.slice/user@<uid>.service without blocking child scopes */
+            const char *child = slash + 1;
+            size_t parent_len = (size_t)(slash - user_slice_cand);
+            if (parent_len > 6 &&
+                memcmp(user_slice_cand + parent_len - 6, ".slice", 6) == 0 &&
+                str_starts_with(child, "user@") &&
+                str_ends_with(child, ".service") &&
+                strchr(child, '/') == NULL) {
+                return 1;
+            }
+        }
     }
 
     static const char *const PROTECTED_PREFIXES[] = {
@@ -1566,51 +1580,6 @@ static bool is_allowed_hearth_exe_base(const char *base) {
     return false;
 }
 
-static bool is_protected_user_hearth_exe(const char *exe, bool verify_disk_stat) {
-    uid_t uid = getuid();
-    struct passwd pwd;
-    struct passwd *pwres = NULL;
-    char pwbuf[4096];
-    if (getpwuid_r(uid, &pwd, pwbuf, sizeof(pwbuf), &pwres) != 0 ||
-        pwres == NULL || pwres->pw_dir == NULL || pwres->pw_dir[0] != '/') {
-        return false;
-    }
-
-    size_t hlen = strlen(pwres->pw_dir);
-    while (hlen > 1 && pwres->pw_dir[hlen - 1] == '/') {
-        hlen--;
-    }
-
-    char prefix[HI_MAX_PATH];
-    int n = snprintf(prefix, sizeof(prefix), "%.*s/.local/share/hearthav-desktop/",
-                     (int)hlen, pwres->pw_dir);
-    if (n <= 0 || (size_t)n >= sizeof(prefix)) {
-        return false;
-    }
-    if (!str_starts_with(exe, prefix)) {
-        return false;
-    }
-
-    const char *base = exe + (size_t)n;
-    if (base[0] == '\0' || strchr(base, '/') != NULL) {
-        return false;
-    }
-    if (!is_allowed_hearth_exe_base(base)) {
-        return false;
-    }
-
-    if (verify_disk_stat) {
-        struct stat st;
-        if (stat(exe, &st) != 0) {
-            return false;
-        }
-        if (!S_ISREG(st.st_mode) || st.st_uid != uid || (st.st_mode & 0022u) != 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
     if (exe == NULL || exe[0] != '/') {
         return false;
@@ -1622,11 +1591,9 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
         return false;
     }
 
-    /* Anchored HearthAV user-installed executable protection */
-    if (is_protected_user_hearth_exe(exe, verify_disk_stat)) {
-        return true;
-    }
-
+    /* User-writable directories (including ~/.local/share/hearthav-desktop/)
+     * NEVER receive automatic path-based E_sys immunity; unprivileged HearthAV
+     * processes are protected via self_pid/ancestry/extra_protected_pids. */
     if (!is_canonical_sys_prefix(exe)) {
         return false;
     }
@@ -1643,6 +1610,7 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
 
     /* HearthAV system-installed binaries (already verified root-owned above) */
     if (str_starts_with(exe, "/usr/lib/hearthav/") ||
+        str_starts_with(exe, "/usr/lib/hearthav-core/") ||
         str_starts_with(exe, "/usr/libexec/hearthav/")) {
         const char *hbase = strrchr(exe, '/');
         if (hbase != NULL && hbase[1] != '\0' && is_allowed_hearth_exe_base(hbase + 1)) {
