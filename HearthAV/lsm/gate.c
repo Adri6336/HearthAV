@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _GNU_SOURCE
 #include <bpf/bpf.h>
+#include <bpf/btf.h>
 #include <bpf/libbpf.h>
 #include <fcntl.h>
 #include <linux/capability.h>
@@ -65,6 +66,21 @@ int main(int argc, char **argv) {
         struct bpf_program *prog = bpf_object__find_program_by_name(obj, programs[i]);
         if (!prog || bpf_program__set_autoload(prog, false)) return 1;
     }
+    struct bpf_program *file_truncate = bpf_object__find_program_by_name(obj, "hearth_file_truncate");
+    int has_file_truncate = 0;
+    if (p.core && file_truncate) {
+        struct btf *vmlinux = btf__load_vmlinux_btf();
+        if (vmlinux && !libbpf_get_error(vmlinux)) {
+            if (btf__find_by_name_kind(vmlinux, "bpf_lsm_file_truncate", BTF_KIND_FUNC) > 0) {
+                if (bpf_program__set_autoload(file_truncate, true)) {
+                    btf__free(vmlinux);
+                    return 1;
+                }
+                has_file_truncate = 1;
+            }
+            btf__free(vmlinux);
+        }
+    }
     if (bpf_object__load(obj)) {
         fputs("Cannot load HearthAV LSM. Check kernel BTF, BPF LSM and capabilities.\n", stderr);
         return 1;
@@ -92,6 +108,13 @@ int main(int argc, char **argv) {
         struct bpf_program *prog = bpf_object__find_program_by_name(obj, programs[i]);
         if (!prog) return 1;
         struct bpf_link *link = bpf_program__attach_lsm(prog);
+        if (!link || libbpf_get_error(link)) {
+            fputs("Cannot attach LSM\n", stderr);
+            return 1;
+        }
+    }
+    if (has_file_truncate) {
+        struct bpf_link *link = bpf_program__attach_lsm(file_truncate);
         if (!link || libbpf_get_error(link)) {
             fputs("Cannot attach LSM\n", stderr);
             return 1;
