@@ -108,6 +108,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
     const struct cred *cred = task->real_cred;
     int changed = cred->euid.val != uid || cred->fsuid.val != uid;
     if (changed) hw_mark(HW_CREDENTIALS);
+    __u32 exe_dev = exe ? inode_dev_id(exe) : 0;
     if (!id) {
         // A connected send on an accepted server socket is not evidence
         // that this process initiated the connection. A named TCP send
@@ -116,7 +117,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
             changed || !exe || uid != sk->sk_uid.val || !monitored()) return 0;
         struct hw_identity initial = {.uid=uid, .pid=task->tgid,
             .start=task->group_leader->start_boottime, .cgroup=cg,
-            .exe={exe->i_ino,exe->i_sb->s_dev,exe->i_generation}};
+            .exe={exe->i_ino,exe_dev,exe->i_generation}};
         initial.lineage = initial.start ^ ((__u64)initial.pid << 32);
         struct proc_lineage *actor_id = actor();
         if (actor_id && actor_id->uid == uid) {
@@ -131,7 +132,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
     }
     int mismatch = changed || !exe || id->uid != uid || uid != sk->sk_uid.val || id->cgroup != cg ||
         id->pid != (__u32)task->tgid || id->start != task->group_leader->start_boottime ||
-        id->exe.ino != exe->i_ino || id->exe.dev != exe->i_sb->s_dev ||
+        id->exe.ino != exe->i_ino || id->exe.dev != exe_dev ||
         id->exe.generation != exe->i_generation;
     if (mismatch) {
         if (!id->shared) HW_COUNT(shared);

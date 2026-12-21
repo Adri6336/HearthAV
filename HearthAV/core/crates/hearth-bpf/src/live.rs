@@ -121,6 +121,8 @@ fn prepare(
             "guard_bpf3" => lsm && bpf_arity == 3,
             "guard_file_truncate" => guard && lsm_file_trunc,
             "hearth_file_truncate" => lsm && lsm_file_trunc,
+            "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
+            "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
             "udp_session" => {
                 lsm && observe_udp

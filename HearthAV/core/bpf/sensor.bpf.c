@@ -138,10 +138,10 @@ static __noinline int interpreter(struct dentry *d) {
            versioned_interpreter(&name);
 }
 
-static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
+static __always_inline int anchored_id(__u64 ino, __u32 dev, const struct anchor *root) {
     // Combine both differences before branching. Two short-circuit branches
     // per anchor make verification of a 256-component path very expensive.
-    return !((inode->i_ino ^ root->ino) | (inode->i_sb->s_dev ^ root->dev));
+    return !((ino ^ root->ino) | (dev ^ root->dev));
 }
 
 // A bind mount may start midway through a filesystem. At its vfsmount
@@ -157,7 +157,7 @@ static __noinline __u32 mounted_folder(struct vfsmount *vfs, const struct settin
     struct dentry *parent = BPF_CORE_READ(top, d_parent);
     struct inode *node = BPF_CORE_READ(parent, d_inode);
     if (BPF_CORE_READ(node, i_ino) == cfg->home.ino &&
-        BPF_CORE_READ(node, i_sb, s_dev) == cfg->home.dev &&
+        inode_dev_id(node) == cfg->home.dev &&
         BPF_CORE_READ(node, i_uid.val) == cfg->uid) {
         __u32 tag = component_label(BPF_CORE_READ(top, d_name.name),
                                     BPF_CORE_READ(top, d_name.len));
@@ -190,7 +190,9 @@ static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *
         if (parent == top) break;
         struct inode *node = parent->d_inode;
         if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
-        if (anchored(node, &cfg->home) && node->i_uid.val == cfg->uid) {
+        __u64 ino = node->i_ino;
+        __u32 dev = inode_dev_id(node);
+        if (anchored_id(ino, dev, &cfg->home) && node->i_uid.val == cfg->uid) {
             __u32 first = label(top), next = label(second);
             if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
                 __u32 local = local_class(label(third), label(fourth));
@@ -202,11 +204,11 @@ static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *
             if (category) return category;
             return site_file(leaf) ? PERSISTENCE : OTHER;
         }
-        if (anchored(node, &cfg->documents)) return DOCUMENT;
-        if (anchored(node, &cfg->downloads) || anchored(node, &cfg->dedicated)) return DOWNLOAD;
-        if (anchored(node, &cfg->etc)) return etc_class(label(top), top == leaf);
-        if (anchored(node, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
-        if (anchored(node, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
+        if (anchored_id(ino, dev, &cfg->documents)) return DOCUMENT;
+        if (anchored_id(ino, dev, &cfg->downloads) || anchored_id(ino, dev, &cfg->dedicated)) return DOWNLOAD;
+        if (anchored_id(ino, dev, &cfg->etc)) return etc_class(label(top), top == leaf);
+        if (anchored_id(ino, dev, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
+        if (anchored_id(ino, dev, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
         fourth = third;
         third = second;
         second = top;
@@ -240,7 +242,7 @@ static __noinline int origin_writer(struct frame *e) {
 static __always_inline void metadata(struct frame *e, struct inode *inode) {
     e->generation = inode->i_generation;
     e->ino = inode->i_ino;
-    e->dev = inode->i_sb->s_dev;
+    e->dev = inode_dev_id(inode);
 }
 
 // Ordinary writes by a downloader or soon after a tainted read update a
@@ -441,7 +443,7 @@ int BPF_PROG(on_open, struct file *file) {
     // Defer current() and frame assembly until needed; skip ordinary read-only opens
     // whose inode has no active download-origin hint.
     if (!write && (cat == OTHER || cat == CACHE_DATA)) {
-        struct origin_key okey = {{inode->i_ino, inode->i_sb->s_dev, inode->i_generation}, cfg->uid, 0};
+        struct origin_key okey = {{inode->i_ino, inode_dev_id(inode), inode->i_generation}, cfg->uid, 0};
         if (!bpf_map_lookup_elem(&origins, &okey)) return 0;
     }
     struct frame e = {};

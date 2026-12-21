@@ -2,8 +2,19 @@
 // Shared by the CO-RE program and the offline policy tests.
 #include "gate.h"
 
-#define STARTS(s, prefix) (bpf_strncmp((s), sizeof(prefix) - 1, (prefix)) == 0)
-#define EXACT(s, root) (bpf_strncmp((s), sizeof(root), (root)) == 0)
+// Bounded inline comparator compatible with Linux 5.10+ (avoids Linux 5.17+ bpf_strncmp).
+static __always_inline int hearth_streq(const char *s, const char *lit, __u32 n) {
+#ifdef __bpf__
+#pragma clang loop unroll(full)
+#endif
+    for (__u32 i = 0; i < n; i++) {
+        if (s[i] != lit[i]) return 0;
+    }
+    return 1;
+}
+
+#define STARTS(s, prefix) hearth_streq((s), (prefix), sizeof(prefix) - 1)
+#define EXACT(s, root) hearth_streq((s), (root), sizeof(root))
 #define TREE(s, root) (STARTS(s, root) && ((s)[sizeof(root) - 1] == '/' || !(s)[sizeof(root) - 1]))
 
 static __always_inline int managed_readers(const struct policy *rule) {
@@ -81,52 +92,63 @@ static __always_inline int classify_access(const struct policy *rule, const char
     // Group mutually exclusive subtree prefixes so the BPF verifier prunes
     // unrelated branches and keeps instruction complexity bounded.
     if (STARTS(rel, ".config/")) {
-        if (TREE(rel, ".config/gcloud")) return CLOUD;
-        if (TREE(rel, ".config/gh")) return DEVELOPER;
-        if (TREE(rel, ".config/chromium") || TREE(rel, ".config/google-chrome") ||
-            TREE(rel, ".config/BraveSoftware/Brave-Browser") ||
-            TREE(rel, ".config/vivaldi") || TREE(rel, ".config/microsoft-edge"))
+        const char *sub = rel + 8;
+        if (TREE(sub, "gcloud")) return CLOUD;
+        if (TREE(sub, "gh")) return DEVELOPER;
+        if (TREE(sub, "chromium") || TREE(sub, "google-chrome") ||
+            TREE(sub, "BraveSoftware/Brave-Browser") ||
+            TREE(sub, "vivaldi") || TREE(sub, "microsoft-edge"))
             return BROWSER;
         if (writing) {
-            if (TREE(rel, ".config/autostart") || TREE(rel, ".config/systemd/user") ||
-                TREE(rel, ".config/environment.d") ||
-                EXACT(rel, ".config/fish/config.fish") ||
-                EXACT(rel, ".config/Code/User/mcp.json"))
+            if (TREE(sub, "autostart") || TREE(sub, "systemd/user") ||
+                TREE(sub, "environment.d") ||
+                EXACT(sub, "fish/config.fish") ||
+                EXACT(sub, "Code/User/mcp.json"))
                 return STARTUP;
-            if (EXACT(rel, ".config/BraveSoftware")) return BROWSER;
-            if (EXACT(rel, ".config/systemd") || EXACT(rel, ".config/fish") ||
-                EXACT(rel, ".config/Code") || EXACT(rel, ".config/Code/User"))
+            if (EXACT(sub, "BraveSoftware")) return BROWSER;
+            if (EXACT(sub, "systemd") || EXACT(sub, "fish") ||
+                EXACT(sub, "Code") || EXACT(sub, "Code/User"))
                 return STARTUP;
         }
         return OTHER;
     }
     if (STARTS(rel, "snap/")) {
-        if (TREE(rel, "snap/firefox/common/.mozilla/firefox") ||
-            TREE(rel, "snap/chromium/common/chromium"))
+        const char *sub = rel + 5;
+        if (TREE(sub, "firefox/common/.mozilla/firefox") ||
+            TREE(sub, "chromium/common/chromium"))
             return BROWSER;
-        if (writing && (EXACT(rel, "snap/firefox") || EXACT(rel, "snap/firefox/common") ||
-                        EXACT(rel, "snap/firefox/common/.mozilla") ||
-                        EXACT(rel, "snap/chromium") || EXACT(rel, "snap/chromium/common")))
+        if (writing && (EXACT(sub, "firefox") || EXACT(sub, "firefox/common") ||
+                        EXACT(sub, "firefox/common/.mozilla") ||
+                        EXACT(sub, "chromium") || EXACT(sub, "chromium/common")))
             return BROWSER;
         return OTHER;
     }
     if (STARTS(rel, ".var/")) {
-        if (TREE(rel, ".var/app/org.mozilla.firefox") ||
-            TREE(rel, ".var/app/com.google.Chrome") ||
-            TREE(rel, ".var/app/com.brave.Browser"))
+        const char *sub = rel + 5;
+        if (TREE(sub, "app/org.mozilla.firefox") ||
+            TREE(sub, "app/com.google.Chrome") ||
+            TREE(sub, "app/com.brave.Browser"))
             return BROWSER;
-        if (writing && EXACT(rel, ".var/app")) return BROWSER;
+        if (writing && EXACT(sub, "app")) return BROWSER;
         return OTHER;
     }
     if (STARTS(rel, ".local/")) {
         if (writing) {
-            if (TREE(rel, ".local/bin") || TREE(rel, ".local/share/systemd/user") ||
-                TREE(rel, ".local/share/dbus-1/services") ||
-                TREE(rel, ".local/state/hearthav/quarantine"))
+            const char *sub = rel + 7;
+            if (TREE(sub, "bin") || TREE(sub, "share/systemd/user") ||
+                TREE(sub, "share/dbus-1/services"))
                 return STARTUP;
-            if (EXACT(rel, ".local/share") || EXACT(rel, ".local/share/systemd") ||
-                EXACT(rel, ".local/share/dbus-1") || EXACT(rel, ".local/state") ||
-                EXACT(rel, ".local/state/hearthav"))
+            if (STARTS(sub, "state/hearthav/")) {
+                const char *h = sub + 15;
+                if (TREE(h, "quarantine") ||
+                    EXACT(h, "decoy-inodes.json") || EXACT(h, "decoy-inodes.key") ||
+                    EXACT(h, "deception.json") || EXACT(h, "deception.key") ||
+                    EXACT(h, "baseline-v1.key"))
+                    return STARTUP;
+            }
+            if (EXACT(sub, "share") || EXACT(sub, "share/systemd") ||
+                EXACT(sub, "share/dbus-1") || EXACT(sub, "state") ||
+                EXACT(sub, "state/hearthav"))
                 return STARTUP;
         }
         return OTHER;

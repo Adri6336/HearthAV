@@ -61,7 +61,7 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
 // Do not put the mutable ledger or runtime state behind a former daemon PID.
 static __always_inline int protected_inode(struct inode *node) {
     if (!node) return 0;
-    struct anchor key={.ino=node->i_ino,.dev=node->i_sb->s_dev};
+    struct anchor key={.ino=node->i_ino,.dev=inode_dev_id(node)};
     return bpf_map_lookup_elem(&protected_disk,&key)!=0;
 }
 static __always_inline int protected_path(struct dentry *d) {
