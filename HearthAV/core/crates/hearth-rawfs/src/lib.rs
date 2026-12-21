@@ -22,8 +22,8 @@ pub mod types;
 use crate::ext4::{scan_ext4_partition, Ext4Volume};
 use crate::fat32::{scan_fat32_partition, Fat32Volume};
 use crate::gpt::{
-    discover_partition_slices, looks_like_fat32_vbr, looks_like_mbr_partition_table, scan_gpt_disk,
-    scan_mbr_disk,
+    detect_gpt_sector_size, discover_partition_slices, looks_like_fat32_vbr,
+    looks_like_mbr_partition_table, scan_gpt_disk, scan_mbr_disk,
 };
 use crate::pe32::analyze_pe32_efi;
 use crate::reader::{read_u16_le, read_u8, PartitionSlice, RawImageReader};
@@ -67,14 +67,16 @@ pub fn scan_image(path: &Path) -> Result<RawFsReport, RawFsError> {
     }
 
     let sec0 = reader.pread(0, 512);
-    let sec1 = reader.pread(512, 512);
     let ext4_magic = reader.pread(1024 + 56, 2);
 
     let has_protective_ee = sec0.get(510..512) == Some(&[0x55, 0xAA])
         && (0..4usize).any(|i| read_u8(&sec0, 446 + i * 16 + 4) == Some(0xEE));
 
-    // Priority 1: GPT Disk (EFI PART at LBA 1 or Protective MBR 0xEE)
-    if sec1.get(0..8) == Some(b"EFI PART") || has_protective_ee {
+    // Priority 1: GPT Disk (probe both 512B offset 512 and 4Kn offset 4096 LBA 1 headers,
+    // or Protective MBR 0xEE)
+    if let Some(gpt_sector_size) = detect_gpt_sector_size(&reader) {
+        scan_gpt_disk(&mut ctx, &reader, gpt_sector_size);
+    } else if has_protective_ee {
         scan_gpt_disk(&mut ctx, &reader, SECTOR_SIZE_DEFAULT);
     // Priority 2: Standalone Ext4 Partition (0xEF53 at offset 1080)
     } else if read_u16_le(&ext4_magic, 0) == Some(0xEF53) {

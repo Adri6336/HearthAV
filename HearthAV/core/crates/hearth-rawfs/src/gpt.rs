@@ -10,11 +10,24 @@ use crate::reader::{
 };
 use crate::types::{
     decode_gpt_guid, hex_encode, round4, sanitize_bytes_name, sanitize_text_preview,
-    strip_leading_zeros, CarvedSource, PartitionInfo, ScanContext, Severity, MAX_GAP_SCAN_BYTES,
-    MAX_GPT_ENTRIES,
+    strip_leading_zeros, CarvedSource, PartitionInfo, ScanContext, Severity, GUID_BIOS_BOOT,
+    MAX_GAP_SCAN_BYTES, MAX_GPT_ENTRIES,
 };
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+
+/// Probe both 512-byte (offset 512) and 4Kn 4096-byte (offset 4096) LBA 1 locations
+/// for a GPT `"EFI PART"` header signature.
+#[must_use]
+pub fn detect_gpt_sector_size(reader: &RawImageReader) -> Option<u64> {
+    if reader.size() >= 1024 && reader.pread(512, 8).as_slice() == b"EFI PART" {
+        return Some(512);
+    }
+    if reader.size() >= 8192 && reader.pread(4096, 8).as_slice() == b"EFI PART" {
+        return Some(4096);
+    }
+    None
+}
 
 #[derive(Debug, Clone)]
 pub struct GptHeader {
@@ -330,17 +343,18 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         );
     }
 
-    // Check Primary GPT header trailing reserved bytes [header_size..sector_size) (UEFI §5.3.2; BYP-01)
-    let pri_hsz = usize::try_from(pri.header_size).unwrap_or(usize::MAX);
-    if pri_hsz >= 92 && pri_hsz < pri_sec.len() {
-        let pri_res = pri_sec.get(pri_hsz..).unwrap_or_default();
+    // Always inspect Primary GPT header trailing reserved/extended bytes [92..sector_size)
+    // regardless of declared `header_size` (UEFI §5.3.2 GPT v1.0 fixed header is 92 bytes).
+    if pri_sec.len() > 92 {
+        let pri_res = pri_sec.get(92..).unwrap_or_default();
         let pri_res_nz = count_nonzero(pri_res);
         if pri_res_nz > 0 {
             let sha = sha256_hex(pri_res);
-            let off = sector_size.saturating_add(u64::from(pri.header_size));
+            let off = sector_size.saturating_add(92);
             let mut ev = Map::new();
             ev.insert("lba".to_string(), Value::from(1u64));
             ev.insert("header_size".to_string(), Value::from(pri.header_size));
+            ev.insert("header_extended".to_string(), Value::from(pri.header_size > 92));
             ev.insert("byte_offset".to_string(), Value::from(off));
             ev.insert("nonzero_bytes".to_string(), Value::from(pri_res_nz as u64));
             ev.insert("entropy".to_string(), Value::from(round4(shannon_entropy(pri_res))));
@@ -354,7 +368,9 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
                 Severity::High,
                 "boot_chain",
                 format!(
-                    "Non-zero payload ({pri_res_nz} bytes) hidden in Primary GPT header reserved bytes (LBA 1)"
+                    "Non-zero payload ({pri_res_nz} bytes) hidden in Primary GPT header reserved bytes [92..{}) (LBA 1, header_size={})",
+                    pri_sec.len(),
+                    pri.header_size
                 ),
                 ev,
                 &[],
@@ -517,19 +533,18 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
             );
         }
 
-        // Check Backup GPT header trailing reserved bytes [header_size..sector_size)
-        let bak_hsz = usize::try_from(bak.header_size).unwrap_or(usize::MAX);
-        if bak_hsz >= 92 && bak_hsz < bak_sec.len() {
-            let bak_res = bak_sec.get(bak_hsz..).unwrap_or_default();
+        // Always inspect Backup GPT header trailing reserved/extended bytes [92..sector_size)
+        // regardless of declared `header_size`.
+        if bak_sec.len() > 92 {
+            let bak_res = bak_sec.get(92..).unwrap_or_default();
             let bak_res_nz = count_nonzero(bak_res);
             if bak_res_nz > 0 {
                 let sha = sha256_hex(bak_res);
-                let off = bak_lba
-                    .saturating_mul(sector_size)
-                    .saturating_add(u64::from(bak.header_size));
+                let off = bak_lba.saturating_mul(sector_size).saturating_add(92);
                 let mut ev = Map::new();
                 ev.insert("lba".to_string(), Value::from(bak_lba));
                 ev.insert("header_size".to_string(), Value::from(bak.header_size));
+                ev.insert("header_extended".to_string(), Value::from(bak.header_size > 92));
                 ev.insert("byte_offset".to_string(), Value::from(off));
                 ev.insert("nonzero_bytes".to_string(), Value::from(bak_res_nz as u64));
                 ev.insert("entropy".to_string(), Value::from(round4(shannon_entropy(bak_res))));
@@ -543,7 +558,9 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
                     Severity::High,
                     "boot_chain",
                     format!(
-                        "Non-zero payload ({bak_res_nz} bytes) hidden in Backup GPT header reserved bytes (LBA {bak_lba})"
+                        "Non-zero payload ({bak_res_nz} bytes) hidden in Backup GPT header reserved bytes [92..{}) (LBA {bak_lba}, header_size={})",
+                        bak_sec.len(),
+                        bak.header_size
                     ),
                     ev,
                     &[],
@@ -575,12 +592,16 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         );
     }
 
-    // 4. Parse Partition Entries & Scan Unused Slots for Non-Zero Dirt
+    // 4. Parse Partition Entries & Scan Unused Slots + Active Extended Bytes [128..entry_size)
     let mut active_parts: Vec<PartitionInfo> = Vec::new();
     let mut dirty_slots: Vec<u32> = Vec::new();
     let mut dirty_nonzero_total = 0u64;
     let mut dirty_hasher = Sha256::new();
     let mut dirty_blob: Vec<u8> = Vec::new();
+    let mut dirty_active_ext_slots: Vec<u32> = Vec::new();
+    let mut dirty_active_ext_nonzero = 0u64;
+    let mut dirty_active_ext_hasher = Sha256::new();
+    let mut dirty_active_ext_blob: Vec<u8> = Vec::new();
     let esz = usize::try_from(entry_size).unwrap_or(128);
 
     for idx in 0..num_entries {
@@ -600,6 +621,23 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
                 }
             }
             continue;
+        }
+
+        // For active GPT entries with entry_size > 128, scan trailing extended bytes [128..entry_size)
+        // for hidden payloads (standard UEFI partition entry fields occupy only [0..128)).
+        if esz > 128 {
+            let ext_bytes = ent.get(128..esz).unwrap_or_default();
+            let ext_nz = count_nonzero(ext_bytes);
+            if ext_nz > 0 {
+                dirty_active_ext_slots.push(idx);
+                dirty_active_ext_nonzero = dirty_active_ext_nonzero.saturating_add(ext_nz as u64);
+                dirty_active_ext_hasher.update(ext_bytes);
+                if dirty_active_ext_blob.len() < 256 * 1024 {
+                    let rem = (256usize * 1024).saturating_sub(dirty_active_ext_blob.len());
+                    dirty_active_ext_blob
+                        .extend_from_slice(ext_bytes.get(..ext_bytes.len().min(rem)).unwrap_or_default());
+                }
+            }
         }
 
         let type_guid = decode_gpt_guid(type_guid_raw);
@@ -679,6 +717,59 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         );
     }
 
+    if !dirty_active_ext_slots.is_empty() {
+        let sha = hex_encode(&dirty_active_ext_hasher.finalize());
+        let mut ev = Map::new();
+        ev.insert("entry_size".to_string(), Value::from(entry_size));
+        ev.insert(
+            "active_slot_indices".to_string(),
+            Value::Array(
+                dirty_active_ext_slots
+                    .iter()
+                    .take(32)
+                    .map(|&s| Value::from(s))
+                    .collect(),
+            ),
+        );
+        ev.insert(
+            "active_slot_count".to_string(),
+            Value::from(dirty_active_ext_slots.len() as u64),
+        );
+        ev.insert(
+            "total_nonzero_bytes".to_string(),
+            Value::from(dirty_active_ext_nonzero),
+        );
+        ev.insert("sha256".to_string(), Value::from(sha.clone()));
+        ev.insert(
+            "preview".to_string(),
+            Value::from(sanitize_text_preview(
+                strip_leading_zeros(&dirty_active_ext_blob),
+                64,
+            )),
+        );
+        ctx.add_finding(
+            "BOOT_GPT_ACTIVE_ENTRY_EXTENDED_NONZERO",
+            Severity::High,
+            "boot_chain",
+            format!(
+                "Non-zero payload ({dirty_active_ext_nonzero} bytes) hidden in extended bytes [128..{entry_size}) of {} active GPT partition entry slot(s)",
+                dirty_active_ext_slots.len()
+            ),
+            ev,
+            &["BOOT_GPT_ENTRY_EXTENDED_NONZERO"],
+            None,
+        );
+        ctx.add_carved_payload(
+            CarvedSource::GptUnusedEntry,
+            "gpt_active_entry_extended_slots",
+            None,
+            Some(pri_entries_off),
+            None,
+            sha,
+            &dirty_active_ext_blob,
+        );
+    }
+
     active_parts.sort_by_key(|p| p.start_lba);
 
     // Check overlapping partitions
@@ -708,15 +799,20 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
     }
 
     // 5. Post-GPT Gap (LBA 34 .. first_partition_start - 1) & Inter-Partition Gaps
-    // ALWAYS scan unpartitioned post-GPT gap even if a decoy BIOS Boot partition exists elsewhere (BYP-01)!
+    // ALWAYS scan unpartitioned post-GPT gap even if a decoy BIOS Boot partition exists
+    // elsewhere (BYP-01) OR if `active_parts` is completely empty!
     let gpt_entries_sectors = entries_bytes_len_u64.saturating_add(sector_size - 1) / sector_size;
     let gpt_entries_end_lba = pri
         .partition_entry_lba
         .saturating_add(gpt_entries_sectors)
         .saturating_sub(1);
+    let post_gpt_start = gpt_entries_end_lba.saturating_add(1);
+    let bak_entries_start = bak_opt.as_ref().map_or_else(
+        || total_lbas.saturating_sub(1).saturating_sub(gpt_entries_sectors),
+        |b| b.partition_entry_lba,
+    );
 
     if let Some(first_part) = active_parts.first() {
-        let post_gpt_start = gpt_entries_end_lba.saturating_add(1);
         if first_part.start_lba > post_gpt_start {
             scan_raw_gap(
                 ctx,
@@ -748,10 +844,6 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         }
 
         if let Some(last_part) = active_parts.last() {
-            let bak_entries_start = bak_opt.as_ref().map_or_else(
-                || total_lbas.saturating_sub(1).saturating_sub(gpt_entries_sectors),
-                |b| b.partition_entry_lba,
-            );
             let trail_s = last_part.end_lba.saturating_add(1);
             if bak_entries_start > trail_s {
                 scan_raw_gap(
@@ -765,6 +857,16 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
                 );
             }
         }
+    } else if bak_entries_start > post_gpt_start {
+        scan_raw_gap(
+            ctx,
+            reader,
+            post_gpt_start,
+            bak_entries_start.saturating_sub(1),
+            sector_size,
+            "BOOT_POST_GPT_GAP_NONZERO",
+            "post_gpt_gap",
+        );
     }
 
     // 6. Inspect Each Partition's Filesystem
@@ -776,7 +878,11 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         let pslice = PartitionSlice::new(reader, base_off, pinfo.size_bytes, label.clone());
         let fs_kind = detect_partition_fs(&pslice);
         pinfo.detected_fs = fs_kind.to_string();
-        let type_guid = pinfo.type_guid.as_deref().unwrap_or("").to_string();
+        let type_guid = pinfo
+            .type_guid
+            .clone()
+            .or_else(|| pinfo.mbr_type.as_ref().map(|t| format!("mbr:{t}")))
+            .unwrap_or_default();
         let part_size = pinfo.size_bytes;
         ctx.partitions.push(pinfo);
         match fs_kind {
@@ -896,7 +1002,11 @@ pub fn scan_mbr_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         let pslice = PartitionSlice::new(reader, base_off, pinfo.size_bytes, label.clone());
         let fs_kind = detect_partition_fs(&pslice);
         pinfo.detected_fs = fs_kind.to_string();
-        let type_guid = pinfo.type_guid.as_deref().unwrap_or("").to_string();
+        let type_guid = pinfo
+            .type_guid
+            .clone()
+            .or_else(|| pinfo.mbr_type.as_ref().map(|t| format!("mbr:{t}")))
+            .unwrap_or_default();
         let part_size = pinfo.size_bytes;
         ctx.partitions.push(pinfo);
         match fs_kind {
@@ -978,9 +1088,128 @@ pub fn looks_like_mbr_partition_table(sec0: &[u8], total_size: u64) -> bool {
     valid_parts > 0
 }
 
+/// Stream-scan a partition slice up to `limit` bytes to locate the first non-zero byte offset.
+fn find_first_nonzero_offset(pslice: &PartitionSlice<'_>, limit: u64) -> Option<u64> {
+    let total = pslice.size().min(limit);
+    let chunk_size: u64 = 1024 * 1024;
+    let mut rel = 0u64;
+    while rel < total {
+        let to_read = usize::try_from(chunk_size.min(total.saturating_sub(rel))).unwrap_or(0);
+        if to_read == 0 {
+            break;
+        }
+        let buf = pslice.pread(rel, to_read);
+        if buf.is_empty() {
+            break;
+        }
+        if !is_all_zero(&buf) {
+            if let Some(idx) = buf.iter().position(|&b| b != 0) {
+                return Some(rel.saturating_add(idx as u64));
+            }
+        }
+        rel = rel.saturating_add(buf.len() as u64);
+    }
+    None
+}
+
+/// Inspect a BIOS Boot partition (`GUID_BIOS_BOOT`) for non-zero raw bootcode / hidden payloads
+/// and carve every non-zero run for downstream deep inspection.
+fn inspect_bios_boot_partition(
+    ctx: &mut ScanContext,
+    pslice: &PartitionSlice<'_>,
+    label: &str,
+    size_bytes: u64,
+) {
+    let scan_bytes = size_bytes.min(MAX_GAP_SCAN_BYTES);
+    let chunk_size: u64 = 1024 * 1024;
+    let mut rel = 0u64;
+    let mut found_nonzero = false;
+
+    while rel < scan_bytes {
+        let to_read = usize::try_from(chunk_size.min(scan_bytes.saturating_sub(rel))).unwrap_or(0);
+        if to_read == 0 {
+            break;
+        }
+        let buf = pslice.pread(rel, to_read);
+        if buf.is_empty() {
+            break;
+        }
+        if !is_all_zero(&buf) {
+            found_nonzero = true;
+            let (runs, _) = find_nonzero_runs(&buf, 512, 1, 32);
+            for r in runs {
+                let rel_off = rel.saturating_add(r.offset as u64);
+                let run_bytes = buf
+                    .get(r.offset..r.offset.saturating_add(r.length))
+                    .unwrap_or_default();
+                let sha = sha256_hex(run_bytes);
+                let flags_list = decode_flags_list(r.flags);
+                let mut ev = Map::new();
+                ev.insert("partition".to_string(), Value::String(label.to_string()));
+                ev.insert("type_guid".to_string(), Value::String(GUID_BIOS_BOOT.to_string()));
+                ev.insert("partition_offset".to_string(), Value::from(rel_off));
+                ev.insert("byte_count".to_string(), Value::from(r.length as u64));
+                ev.insert("nonzero_bytes".to_string(), Value::from(r.nonzero_count as u64));
+                ev.insert("entropy".to_string(), Value::from(r.entropy));
+                ev.insert("sha256".to_string(), Value::from(sha.clone()));
+                ev.insert(
+                    "magic_flags".to_string(),
+                    Value::Array(flags_list.into_iter().map(Value::from).collect()),
+                );
+                ev.insert(
+                    "preview".to_string(),
+                    Value::from(sanitize_text_preview(run_bytes, 64)),
+                );
+                ctx.add_finding(
+                    "BOOT_BIOS_BOOT_PARTITION_NONZERO",
+                    Severity::High,
+                    "boot_chain",
+                    format!(
+                        "Non-zero payload ({} bytes, H={}) inside BIOS Boot partition {label} at offset {rel_off}",
+                        r.length, r.entropy
+                    ),
+                    ev,
+                    &["BOOT_BIOS_BOOT_PAYLOAD"],
+                    None,
+                );
+                ctx.add_carved_payload(
+                    CarvedSource::PostGptGap,
+                    format!("bios_boot_{label}_off_{rel_off}"),
+                    Some(label),
+                    Some(rel_off),
+                    None,
+                    sha,
+                    run_bytes,
+                );
+            }
+        }
+        rel = rel.saturating_add(buf.len() as u64);
+    }
+
+    if size_bytes > MAX_GAP_SCAN_BYTES {
+        let mut ev = Map::new();
+        ev.insert("partition".to_string(), Value::String(label.to_string()));
+        ev.insert("detected_fs".to_string(), Value::String("bios_boot".to_string()));
+        ev.insert("type_guid".to_string(), Value::String(GUID_BIOS_BOOT.to_string()));
+        ev.insert("size_bytes".to_string(), Value::from(size_bytes));
+        ev.insert("scanned_bytes".to_string(), Value::from(scan_bytes));
+        ev.insert("found_nonzero".to_string(), Value::from(found_nonzero));
+        ctx.add_gap(
+            "FS_UNSUPPORTED_PARTITION",
+            format!(
+                "BIOS Boot partition {label} ({size_bytes} bytes) exceeds {MAX_GAP_SCAN_BYTES}-byte raw scan cap"
+            ),
+            ev,
+            &["RAWFS_UNSUPPORTED_FS"],
+            Some(&format!("rawfs:bios_boot_capped:{label}")),
+        );
+    }
+}
+
 /// Emit a fail-closed `FS_UNSUPPORTED_PARTITION` coverage gap for non-ext4/non-FAT32
-/// partitions (Btrfs, XFS, LUKS/dm-crypt, LVM2, F2FS, NTFS, exFAT, or non-zero unknown)
-/// so zero-mount scans never silently report `CLEAN` while skipping an OS/data volume.
+/// partitions (Btrfs, XFS, LUKS/dm-crypt, LVM2, F2FS, NTFS, exFAT, Swap, or non-zero unknown)
+/// and carve non-zero BIOS Boot partitions so zero-mount scans never silently report `CLEAN`
+/// while skipping an uninspected volume or hidden payload.
 fn emit_unsupported_partition_gap(
     ctx: &mut ScanContext,
     pslice: &PartitionSlice<'_>,
@@ -989,35 +1218,51 @@ fn emit_unsupported_partition_gap(
     type_guid: &str,
     size_bytes: u64,
 ) {
-    // Skip Linux swap and BIOS Boot partitions which contain no inspectable OS filesystem.
-    if fs_kind == "swap"
-        || type_guid.eq_ignore_ascii_case("21686148-6449-6e6f-744e-656564454649")
-        || type_guid.eq_ignore_ascii_case("0657fd6d-a4ab-43c4-84e5-0933c84b4f4f")
-        || type_guid.eq_ignore_ascii_case("mbr:0x82")
-    {
+    // Never silently ignore BIOS Boot partitions: scan and carve any non-zero payload.
+    if type_guid.eq_ignore_ascii_case(GUID_BIOS_BOOT) {
+        inspect_bios_boot_partition(ctx, pslice, label, size_bytes);
         return;
     }
-    // For unrecognized signatures, skip all-zero unformatted placeholder partitions.
-    if fs_kind == "unknown" {
-        let head = pslice.pread(0, 4096);
-        let mid = pslice.pread(65536, 4096);
-        if head.iter().all(|&b| b == 0) && mid.iter().all(|&b| b == 0) {
+
+    let is_swap_type = fs_kind == "swap"
+        || type_guid.eq_ignore_ascii_case("0657fd6d-a4ab-43c4-84e5-0933c84b4f4f")
+        || type_guid.eq_ignore_ascii_case("mbr:0x82");
+
+    // For unknown or swap-typed partitions, only treat them as empty unformatted placeholders
+    // if the ENTIRE partition fits within MAX_GAP_SCAN_BYTES and is verified 100% all-zero.
+    // Never skip based on two 4 KiB probes!
+    let mut first_nz_off: Option<u64> = None;
+    if (fs_kind == "unknown" || is_swap_type) && size_bytes <= MAX_GAP_SCAN_BYTES {
+        first_nz_off = find_first_nonzero_offset(pslice, size_bytes);
+        if first_nz_off.is_none() {
             return;
         }
     }
+
+    let effective_fs = if is_swap_type && fs_kind == "unknown" {
+        "swap"
+    } else {
+        fs_kind
+    };
     let mut ev = Map::new();
     ev.insert("partition".to_string(), Value::String(label.to_string()));
-    ev.insert("detected_fs".to_string(), Value::String(fs_kind.to_string()));
+    ev.insert(
+        "detected_fs".to_string(),
+        Value::String(effective_fs.to_string()),
+    );
     ev.insert("type_guid".to_string(), Value::String(type_guid.to_string()));
     ev.insert("size_bytes".to_string(), Value::from(size_bytes));
+    if let Some(off) = first_nz_off {
+        ev.insert("first_nonzero_offset".to_string(), Value::from(off));
+    }
     ctx.add_gap(
         "FS_UNSUPPORTED_PARTITION",
         format!(
-            "Partition {label} uses unsupported or encrypted filesystem '{fs_kind}' ({size_bytes} bytes); zero-mount inspection covers ext4 and FAT32 only"
+            "Partition {label} uses unsupported, swap, or uninspected volume '{effective_fs}' ({size_bytes} bytes); zero-mount inspection covers ext4 and FAT32 only"
         ),
         ev,
         &["RAWFS_UNSUPPORTED_FS"],
-        Some(&format!("rawfs:unsupported_part:{label}:{fs_kind}")),
+        Some(&format!("rawfs:unsupported_part:{label}:{effective_fs}")),
     );
 }
 
@@ -1076,13 +1321,17 @@ pub fn discover_partition_slices(reader: &RawImageReader) -> Vec<(String, &'stat
         return out;
     }
     let sec0 = reader.pread(0, 512);
-    let sec1 = reader.pread(512, 512);
     let ext4_magic = reader.pread(1024 + 56, 2);
 
     let has_protective_ee = sec0.get(510..512) == Some(&[0x55, 0xAA])
         && (0..4usize).any(|i| read_u8(&sec0, 446 + i * 16 + 4) == Some(0xEE));
 
-    if sec1.get(0..8) == Some(b"EFI PART") || has_protective_ee {
+    let gpt_sector_size = detect_gpt_sector_size(reader)
+        .or_else(|| has_protective_ee.then_some(512u64));
+
+    if let Some(sector_size) = gpt_sector_size {
+        let sec_usize = usize::try_from(sector_size).unwrap_or(512);
+        let sec1 = reader.pread(sector_size, sec_usize);
         if let Some(pri) = parse_gpt_header(&sec1) {
             if pri.num_partition_entries > 0
                 && pri.num_partition_entries <= MAX_GPT_ENTRIES
@@ -1095,7 +1344,7 @@ pub fn discover_partition_slices(reader: &RawImageReader) -> Vec<(String, &'stat
                         .saturating_mul(u64::from(pri.sizeof_partition_entry)),
                 )
                 .unwrap_or(0);
-                if let Some(off) = pri.partition_entry_lba.checked_mul(512) {
+                if let Some(off) = pri.partition_entry_lba.checked_mul(sector_size) {
                     let entries = reader.pread(off, total_bytes);
                     for idx in 0..pri.num_partition_entries {
                         let eo = usize::try_from(idx).unwrap_or(0).saturating_mul(esz);
@@ -1110,13 +1359,13 @@ pub fn discover_partition_slices(reader: &RawImageReader) -> Vec<(String, &'stat
                         if start_lba == 0 || end_lba < start_lba {
                             continue;
                         }
-                        let Some(base_off) = start_lba.checked_mul(512) else {
+                        let Some(base_off) = start_lba.checked_mul(sector_size) else {
                             continue;
                         };
                         let Some(size_bytes) = end_lba
                             .checked_sub(start_lba)
                             .and_then(|d| d.checked_add(1))
-                            .and_then(|n| n.checked_mul(512))
+                            .and_then(|n| n.checked_mul(sector_size))
                         else {
                             continue;
                         };
