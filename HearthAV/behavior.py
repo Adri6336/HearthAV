@@ -666,6 +666,8 @@ class Processes:
             identity = process_identity(base, pid)
             if identity in self.seen or identity in self.rapid_reported:
                 return None
+            if self_identity.is_hearthav_process(Path(base)):
+                return None
             reasons, context = launch_evidence(base, identity, self.downloads)
             self.stats["rapid_probed"] += 1
             if reasons:
@@ -703,7 +705,7 @@ class Processes:
             if not remaining or time.monotonic() >= deadline:
                 partial = True
                 break
-            if number == os.getpid() or self_identity.is_hearthav_process(number):
+            if number == os.getpid():
                 continue
             try:
                 observation = self.rapid_launch(str(number))
@@ -926,12 +928,15 @@ class Processes:
                 continue
             try:
                 proc_pid = int(item.name)
-                if item.stat().st_uid != uid or proc_pid == pid or self_identity.is_hearthav_process(proc_pid):
+                if proc_pid == pid or item.stat().st_uid != uid:
                     continue
                 identity = process_identity(item.path, item.name)
-                current.add(identity)
                 if identity in self.seen:
+                    current.add(identity)
                     continue
+                if self_identity.is_hearthav_process(proc_pid):
+                    continue
+                current.add(identity)
                 # Preserve priority for mapping checks. Re-evaluate the full launch
                 # and skip only evidence already reported in this sampling period.
                 prior_context, prior = self.rapid_reported.get(identity, (None, ()))

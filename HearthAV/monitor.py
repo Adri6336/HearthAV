@@ -41,6 +41,145 @@ from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, rules,
 DEFINITION_POLL_SECONDS = 15
 LIVE_WAIT_SECONDS = .25
 LIVE_HEADROOM = 1024**3
+_BULK_PRUNE_DIRS = frozenset({".git", "node_modules", "target", "__pycache__", ".venv", ".tox"})
+_INOTIFY_BUDGET_RATIO = 0.75
+_INOTIFY_FALLBACK_MAX = 65536
+_ENOSPC_BASE_BACKOFF = 5.0
+_ENOSPC_MAX_BACKOFF = 300.0
+_PROBE_CACHE_TTL = 30.0
+_PROBE_CACHE_MAX = 512
+
+
+def _inotify_watch_budget():
+    """Cap HearthAV watch count at 75% of the kernel max_user_watches limit."""
+    limit = _INOTIFY_FALLBACK_MAX
+    try:
+        raw = Path("/proc/sys/fs/inotify/max_user_watches").read_text(encoding="ascii").strip()
+        if raw.isdigit() and int(raw) > 0:
+            limit = int(raw)
+    except OSError:
+        pass
+    return max(1024, int(limit * _INOTIFY_BUDGET_RATIO))
+
+
+def _walk_bulk_dirs(root, error, watch):
+    """Walk bulk watch-only directories iteratively, pruning VCS and build/cache trees."""
+    root = Path(os.path.abspath(root))
+    active_skip_roots = frozenset(
+        sr for sr in self_identity.hearthav_skip_roots()
+        if root != sr and not root.is_relative_to(sr)
+    )
+    pending = [root]
+    while pending:
+        path = pending.pop()
+        if path.is_relative_to(STATE):
+            continue
+        if path != root and (path in active_skip_roots or path.name in _BULK_PRUNE_DIRS):
+            continue
+        try:
+            node = pinned(path)
+            try:
+                st = os.fstat(node)
+                if not stat.S_ISDIR(st.st_mode):
+                    if path == root:
+                        error(path, "skipped symbolic link or special file")
+                    continue
+                ref = f"/proc/self/fd/{node}"
+                watch(path, ref)
+                yield path, st
+                with os.scandir(ref) as it:
+                    for item in it:
+                        if item.name in _BULK_PRUNE_DIRS:
+                            continue
+                        child = path / item.name
+                        if child != root and child in active_skip_roots:
+                            continue
+                        try:
+                            if not item.is_dir(follow_symlinks=False):
+                                continue
+                            pending.append(child)
+                        except FileNotFoundError:
+                            continue
+                        except OSError as exc:
+                            error(child, exc.strerror)
+            finally:
+                os.close(node)
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            error(path, exc.strerror)
+
+
+class ProbeCache:
+    """Short-lived (path, stamp) cache avoiding duplicate Python hearthprobe runs."""
+
+    def __init__(self, *, max_entries=_PROBE_CACHE_MAX, ttl=_PROBE_CACHE_TTL):
+        self._lock = threading.Lock()
+        self._entries = OrderedDict()
+        self._max_entries = max_entries
+        self._ttl = ttl
+
+    def put(self, path, file_stamp, reasons, limits=()):
+        key = (os.fsencode(path), file_stamp)
+        now = time.monotonic()
+        val = (now, tuple(reasons), tuple(limits))
+        with self._lock:
+            self._entries[key] = val
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def get(self, path, file_stamp):
+        key = (os.fsencode(path), file_stamp)
+        now = time.monotonic()
+        with self._lock:
+            item = self._entries.get(key)
+            if item is None:
+                return None
+            ts, reasons, limits = item
+            if not 0.0 <= (now - ts) <= self._ttl:
+                self._entries.pop(key, None)
+                return None
+            self._entries.move_to_end(key)
+            return reasons, limits
+
+    def clear(self):
+        with self._lock:
+            self._entries.clear()
+
+
+_PROBE_TLS = threading.local()
+_ORIG_INSPECT_FD = hearthprobe.inspect_fd
+
+
+def _cached_inspect_fd(path, fd, st, head, content, *, gap=None, limits=None):
+    cache = getattr(_PROBE_TLS, "cache", None)
+    if (
+        cache is not None
+        and gap is None
+        and st is not None
+        and getattr(st, "st_size", -1) == len(content)
+    ):
+        hit = cache.get(path, stamp(st))
+        if hit is not None:
+            reasons, cached_limits = hit
+            if limits is not None and cached_limits:
+                limits.extend(cached_limits)
+            return list(reasons)
+    return _ORIG_INSPECT_FD(path, fd, st, head, content, gap=gap, limits=limits)
+
+
+hearthprobe.inspect_fd = _cached_inspect_fd
+
+
+@contextmanager
+def _use_probe_cache(cache):
+    prev = getattr(_PROBE_TLS, "cache", None)
+    _PROBE_TLS.cache = cache
+    try:
+        yield
+    finally:
+        _PROBE_TLS.cache = prev
 
 
 def _home_is_readonly(home_root: Path) -> bool:
@@ -388,7 +527,7 @@ class EarlyReview(threading.Thread):
     """Give new scripts a first pass even while ClamAV is inside a large archive."""
     HASH_LIMIT = 8 * 1024**2
 
-    def __init__(self, emit, new_path=None):
+    def __init__(self, emit, new_path=None, probe_cache=None):
         super().__init__(daemon=True)
         self.pending = OrderedDict()
         self.cv = threading.Condition()
@@ -396,6 +535,7 @@ class EarlyReview(threading.Thread):
         self.urgent = threading.Event()
         self.emit = emit
         self.new_path = new_path
+        self.probe_cache = probe_cache
         self.fast = None
         self.fast_enabled = False
         self.stop = False
@@ -435,7 +575,14 @@ class EarlyReview(threading.Thread):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
             if verdict is None and not flags and info.st_size <= SAMPLE:
                 try:
-                    flags.extend(hearthprobe.inspect_bytes(path, data, info.st_size))
+                    probe_hits = list(hearthprobe.inspect_bytes(path, data, info.st_size))
+                    flags.extend(probe_hits)
+                    if (
+                        self.probe_cache is not None
+                        and not hearthprobe.has_archive_header(data)
+                        and stamp(os.fstat(fd)) == stamp(info)
+                    ):
+                        self.probe_cache.put(path, stamp(info), probe_hits)
                 except Exception:
                     # The main queue still performs its own scan and records failures.
                     self.emit("error", path, inspection.PROBE_FAILED)
@@ -564,10 +711,11 @@ class StartupCancelled(Exception):
 
 
 class Scans(threading.Thread):
-    def __init__(self, tasks, emit, wake=None):
+    def __init__(self, tasks, emit, wake=None, probe_cache=None):
         super().__init__(daemon=True)
         self.tasks, self.emit = tasks, emit
         self.wake = wake
+        self.probe_cache = probe_cache
         self.lock = threading.RLock()
         self.counts = Counter()
         self.cache = OrderedDict()
@@ -602,6 +750,8 @@ class Scans(threading.Thread):
         with self.lock:
             self.cache.clear()
             self.cache_revision += 1
+        if self.probe_cache is not None:
+            self.probe_cache.clear()
 
     def configure(self, settings, economy):
         with self.lock:
@@ -627,7 +777,7 @@ class Scans(threading.Thread):
             revision = self.cache_revision
             deep = self.settings["deep_review"]
         try:
-            with self_identity.suppress_self_read(path):
+            with self_identity.suppress_self_read(path), _use_probe_cache(self.probe_cache):
                 if isinstance(engine, OnDemand):
                     outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
                                                       deep=deep, triage=engine.inspect)
@@ -861,11 +1011,12 @@ class Monitor:
         self.bulk = xdg_dirs("Documents", "Pictures") if bulk is None else bulk
         self.tasks = Queue()
         self.reviews = ReviewWake()
-        self.worker = Scans(self.tasks, self.emit, self.reviews.set)
+        self.probe_cache = ProbeCache()
+        self.worker = Scans(self.tasks, self.emit, self.reviews.set, probe_cache=self.probe_cache)
         self.verifier = response.DesktopVerifier() if response.DESKTOP else None
         if not self.verifier and os.environ.get("HEARTHAV_BOOT") == "1":
             self.worker.responder = log
-        self.quick = EarlyReview(self.emit, self.new_path)
+        self.quick = EarlyReview(self.emit, self.new_path, probe_cache=self.probe_cache)
         self.startup = bh.Startup(self.emit, self.tasks.submit, startup)
         self.processes = bh.Processes(self.emit, xdg_dirs("Downloads")) if processes else None
         self.burst = bh.Changes(self.emit)
@@ -918,6 +1069,10 @@ class Monitor:
         self.root_paths = frozenset((*self.roots, *self.bulk))
         self.root_watches = {}
         self.root_check_at = 0.
+        self.watch_budget = _inotify_watch_budget()
+        self._enospc_backoff = 0.0
+        self._enospc_until = 0.0
+        self._watch_budget_warned = False
         # Allocate the owned descriptor after reading the previous session.
         self.watches = bh.Watches()
 
@@ -1216,7 +1371,7 @@ class Monitor:
             self.extra_at = now + 10
         self.process_count = self.processes.check()
         if self.deception is not None:
-            self.deception.inspect_process_recon(now)
+            self.deception.inspect_process_recon(now, economy=self.power["economy"])
 
     def check_shield(self, *, periodic=True):
         if os.environ.get("HEARTHAV_BOOT") != "1":
@@ -1267,8 +1422,33 @@ class Monitor:
             self.log.emit("error", path, reason)
 
     def watch_directory(self, path, ref):
-        wd = self.watches.add(path, ref)
-        if path in self.root_paths:
+        is_root = path in self.root_paths
+        if not is_root:
+            if len(self.watches.paths) >= self.watch_budget:
+                self.watch_checked = False
+                if not self._watch_budget_warned:
+                    self._watch_budget_warned = True
+                    self.problem(path, "Inotify watch budget reached; some subdirectories are not watched.")
+                return
+            if time.monotonic() < self._enospc_until:
+                self.watch_checked = False
+                return
+        try:
+            wd = self.watches.add(path, ref)
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC:
+                self.watch_checked = False
+                self._enospc_backoff = min(
+                    _ENOSPC_MAX_BACKOFF,
+                    _ENOSPC_BASE_BACKOFF if self._enospc_backoff <= 0 else self._enospc_backoff * 2.0,
+                )
+                self._enospc_until = time.monotonic() + self._enospc_backoff
+                if not self._watch_budget_warned:
+                    self._watch_budget_warned = True
+                    self.problem(path, "Inotify watch limit reached (ENOSPC); backing off watch registration.")
+                return
+            raise
+        if is_root:
             self.root_watches[path] = wd
 
     def recheck_roots(self, now):
@@ -1306,7 +1486,7 @@ class Monitor:
                         self.quick.submit(path)
                 yield True
         for root in bulk:
-            for _ in walk(root, self.problem, self.watch_directory, optional=True, dirs_only=True):
+            for _ in _walk_bulk_dirs(root, self.problem, self.watch_directory):
                 yield True
 
     def handle(self):
@@ -1330,6 +1510,8 @@ class Monitor:
             content = any(path.is_relative_to(root) for root in self.roots)
             if mask & bh.ISDIR:
                 if mask & (bh.CREATE | bh.MOVED_TO):
+                    if not content and (path.name in _BULK_PRUNE_DIRS or any(p in _BULK_PRUNE_DIRS for p in path.parts)):
+                        continue
                     if len(self.sweeps) < 256:
                         self.sweeps.appendleft(self.sweep([path] if content else [],
                                                           [] if content else [path], True))
@@ -1500,6 +1682,8 @@ class Monitor:
                     self.watch_checked = False
                     self.required_watches.clear()
                     self.root_watches.clear()
+                    self.watch_budget = _inotify_watch_budget()
+                    self._watch_budget_warned = False
                     self.watches.close()
                     self.watches = bh.Watches()
                     self.sweeps.clear()
@@ -1565,6 +1749,10 @@ class Monitor:
                             if not self.sweeps:
                                 self.last_reconcile = time.time()
                                 self.watch_checked = not self.coverage_errors and self.reset_at is None
+                                if self.watch_checked:
+                                    self._enospc_backoff = 0.0
+                                    self._enospc_until = 0.0
+                                    self._watch_budget_warned = False
                             break
                 if not (self.sweeps or self.tasks.load()[1] or drained):
                     if info:

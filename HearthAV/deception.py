@@ -127,6 +127,11 @@ MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
 MAX_DISARMED_COLD = 4096
 TIMESHIFT_CACHE_TTL_SECONDS = 5.0
+RECON_CYCLE_SECONDS = 10.0
+RECON_ECONOMY_CYCLE_SECONDS = 30.0
+RECON_BATCH_SIZE = 24
+RECON_ECONOMY_BATCH_SIZE = 12
+RECON_TIME_BUDGET_SECONDS = 0.012
 DECAY_TAU_SECONDS = 86400.0        # Time constant for weighted event points
 FAST_WINDOW_SECONDS = 900.0        # 15-minute burst window
 MAJOR_COOLDOWN_SECONDS = 300.0     # Re-alert cooldown unless a new pillar fires
@@ -1797,6 +1802,7 @@ class DeceptionManager:
         self.last_cold_rearm = 0.0
         self.last_recon_check = 0.0
         self.recon_reported: dict[tuple[int, str], float] = {}
+        self._recon_queue: list[tuple[int, str]] = []
 
         self.tcp_sock: socket.socket | None = None
         self.unix_sock: socket.socket | None = None
@@ -2355,35 +2361,59 @@ class DeceptionManager:
                 )
                 self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active socket trap", decision, pid)
 
-    def inspect_process_recon(self, now: float) -> None:
+    def inspect_process_recon(
+        self, now: float, *, economy: bool = False, max_pids: int | None = None
+    ) -> None:
         """Detect anti-AV/forensic recon and multi-store credential sweeping in /proc.
 
-        Runs periodically on the monitor thread.
+        Paces /proc fd inspection in bounded batches per tick to avoid main-loop stalls.
         """
-        if (now - self.last_recon_check) < 10.0:
-            return
-        self.last_recon_check = now
+        queue = getattr(self, "_recon_queue", None)
+        if queue is None:
+            queue = []
+            self._recon_queue = queue
         uid = os.getuid()
         my_pid = os.getpid()
-        # Prune old dedup entries
-        for k in [k for k, ts in self.recon_reported.items() if now - ts > 300.0]:
-            del self.recon_reported[k]
-
-        try:
-            with os.scandir("/proc") as proc_it:
-                entries = list(proc_it)
-        except OSError:
-            return
-
-        for entry in entries:
-            if not entry.name.isdecimal():
-                continue
-            pid = int(entry.name)
-            if pid == my_pid:
-                continue
-            proc_dir = Path(entry.path)
+        interval = RECON_ECONOMY_CYCLE_SECONDS if economy else RECON_CYCLE_SECONDS
+        if not queue:
+            if (now - self.last_recon_check) < interval:
+                return
+            self.last_recon_check = now
+            # Prune old dedup entries
+            for k in [k for k, ts in self.recon_reported.items() if now - ts > 300.0]:
+                del self.recon_reported[k]
             try:
-                if entry.stat().st_uid != uid:
+                with os.scandir("/proc") as proc_it:
+                    for entry in proc_it:
+                        if not entry.name.isdecimal():
+                            continue
+                        pid = int(entry.name)
+                        if pid == my_pid:
+                            continue
+                        try:
+                            if entry.stat().st_uid != uid:
+                                continue
+                        except OSError:
+                            continue
+                        queue.append((pid, entry.path))
+            except OSError:
+                return
+
+        batch_limit = (
+            max(1, int(max_pids))
+            if max_pids is not None
+            else (RECON_ECONOMY_BATCH_SIZE if economy else RECON_BATCH_SIZE)
+        )
+        deadline = time.monotonic() + RECON_TIME_BUDGET_SECONDS
+        inspected = 0
+        while queue and inspected < batch_limit:
+            if inspected > 0 and time.monotonic() >= deadline:
+                break
+            pid, proc_path = queue.pop(0)
+            inspected += 1
+            proc_dir = Path(proc_path)
+            try:
+                if proc_dir.stat().st_uid != uid:
                     continue
                 if _is_hearthav_process(proc_dir):
                     continue
@@ -2423,7 +2453,7 @@ class DeceptionManager:
             cred_stores = set()
             hit_av_target = False
             try:
-                with os.scandir(Path(entry.path) / "fd") as fd_it:
+                with os.scandir(proc_dir / "fd") as fd_it:
                     for idx, fd_ent in enumerate(fd_it):
                         if idx >= 128:
                             break
