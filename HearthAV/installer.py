@@ -125,8 +125,15 @@ def dependencies():
 
 
 def version_of(name):
-    line = run("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", name, check=False)
-    return line[10:] if line.startswith("installed ") else None
+    candidates = [part.strip() for part in name.split("|")]
+    if len(candidates) == 1:
+        alts = package.package_alternates(candidates[0])
+        candidates = [candidates[0], *[alt for alt in alts if alt != candidates[0]]]
+    for candidate in candidates:
+        line = run("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status} ${Version}", candidate, check=False)
+        if line.startswith("installed "):
+            return line[10:]
+    return None
 
 
 def directory(path, uid):
