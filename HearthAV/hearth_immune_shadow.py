@@ -68,7 +68,7 @@ class _ShadowEntry:
     target_path: str
     lineage_id: str
     pid: int
-    shadow_path: str | None  # None if file did not exist before this write
+    shadow_path: str | None  # None if file did not exist before this write or capture failed
     sha256: str | None
     size: int
     mode: int
@@ -76,6 +76,7 @@ class _ShadowEntry:
     is_protected_origin: bool
     created_at: float
     backend_used: int = 0
+    capture_failed: bool = False
 
 
 @dataclass
@@ -98,6 +99,7 @@ class ShadowJournal:
         max_lineage_ratio: float = 0.15,
         max_lineage_files: int = 256,
         protected_tier_ratio: float = 0.80,
+        max_metadata_entries: int = 4096,
         core: HICore | None = None,
     ) -> None:
         self._core = core or get_core()
@@ -117,6 +119,9 @@ class ShadowJournal:
         self.protected_tier_ratio = min(0.95, max(0.50, float(protected_tier_ratio)))
         self.protected_cap_bytes = int(self.max_total_bytes * self.protected_tier_ratio)
         self.ephemeral_cap_bytes = max(1, self.max_total_bytes - self.protected_cap_bytes)
+        self.max_metadata_entries = max(64, int(max_metadata_entries))
+
+        self._purge_orphaned_shadows()
 
         self.requested_backend = backend
         self.backend = self._detect_backend(backend)
@@ -126,20 +131,44 @@ class ShadowJournal:
         self._entries: dict[str, _ShadowEntry] = {}
         self._protected_tier: OrderedDict[str, int] = OrderedDict()
         self._ephemeral_tier: OrderedDict[str, int] = OrderedDict()
+        self._metadata_lru: OrderedDict[str, None] = OrderedDict()
         self._protected_bytes = 0
         self._ephemeral_bytes = 0
+        self._inflight: set[tuple[str, str]] = set()
 
-        # Track per-lineage usage and per-path write history
+        # Track per-lineage usage and per-path write history (bounded via LRU)
         self._lineage_bytes: dict[str, int] = {}
         self._lineage_files: dict[str, int] = {}
-        self._lineage_created_paths: dict[str, set[str]] = {}
-        self._histories: dict[str, _FileHistory] = {}
+        self._lineage_created_paths: dict[str, OrderedDict[str, None]] = {}
+        self._lineage_created_total = 0
+        self._histories: OrderedDict[str, _FileHistory] = OrderedDict()
         self._path_lineage_entry: dict[tuple[str, str], str] = {}
 
-        # Cross-lineage artifact handoff graph (W2-2)
-        self._artifact_producers: dict[str, set[str]] = {}
+        # Cross-lineage artifact handoff graph (W2-2), bounded via LRU
+        self._artifact_producers: OrderedDict[str, set[str]] = OrderedDict()
         self._evicted_ephemeral_count = 0
         self._evicted_protected_count = 0
+
+    def _purge_orphaned_shadows(self) -> int:
+        """Safely unlink stale orphaned *.shadow files left on disk from prior runs."""
+        purged = 0
+        try:
+            entries = list(os.scandir(self.shadow_dir))
+        except OSError:
+            return 0
+        for ent in entries:
+            if not ent.name.endswith(".shadow"):
+                continue
+            p = Path(ent.path)
+            try:
+                st = os.lstat(p)
+                if stat.S_ISDIR(st.st_mode):
+                    continue
+                self._core.unlink_nosymlink(p, allow_symlink=True)
+                purged += 1
+            except (HIError, OSError):
+                continue
+        return purged
 
     def _detect_backend(self, requested: ShadowBackend) -> ShadowBackend:
         if requested in (ShadowBackend.COW_REFLINK, ShadowBackend.EXT4_MICRO_JOURNAL):
@@ -215,6 +244,47 @@ class ShadowJournal:
             except HIError:
                 pass
 
+    def _evict_entry_metadata(self, eid: str) -> None:
+        """Remove a single non-protected entry and clean empty history references (caller holds _lock)."""
+        self._metadata_lru.pop(eid, None)
+        sz = self._ephemeral_tier.pop(eid, None)
+        if sz is not None:
+            self._ephemeral_bytes = max(0, self._ephemeral_bytes - sz)
+        ent = self._entries.pop(eid, None)
+        if ent is not None:
+            self._delete_shadow_file(ent)
+            if self._path_lineage_entry.get((ent.target_path, ent.lineage_id)) == eid:
+                self._path_lineage_entry.pop((ent.target_path, ent.lineage_id), None)
+            hist = self._histories.get(ent.target_path)
+            if hist is not None:
+                hist.writes = [w for w in hist.writes if w[2] != eid]
+                if not hist.writes:
+                    self._histories.pop(ent.target_path, None)
+
+    def _prune_metadata_bounds(self) -> None:
+        """Enforce bounded LRU caps on in-memory metadata tables (caller holds _lock)."""
+        cap = self.max_metadata_entries
+        while len(self._entries) > cap and self._metadata_lru:
+            old_eid, _ = self._metadata_lru.popitem(last=False)
+            self._evict_entry_metadata(old_eid)
+            self._evicted_ephemeral_count += 1
+
+        while len(self._artifact_producers) > cap:
+            self._artifact_producers.popitem(last=False)
+
+        while self._lineage_created_total > cap and self._lineage_created_paths:
+            # Evict oldest created path from the largest lineage bucket
+            victim_lin = max(
+                self._lineage_created_paths,
+                key=lambda k: len(self._lineage_created_paths[k]),
+            )
+            bucket = self._lineage_created_paths[victim_lin]
+            if bucket:
+                bucket.popitem(last=False)
+                self._lineage_created_total = max(0, self._lineage_created_total - 1)
+            if not bucket:
+                self._lineage_created_paths.pop(victim_lin, None)
+
     def _evict_ephemeral_to_fit(self, needed_bytes: int) -> bool:
         """Evict ONLY ephemeral entries FIFO. Never touches protected-tier entries."""
         while self._ephemeral_tier and (
@@ -223,6 +293,7 @@ class ShadowJournal:
         ):
             eid, sz = self._ephemeral_tier.popitem(last=False)
             self._ephemeral_bytes = max(0, self._ephemeral_bytes - sz)
+            self._metadata_lru.pop(eid, None)
             ent = self._entries.pop(eid, None)
             if ent is not None:
                 self._delete_shadow_file(ent)
@@ -241,6 +312,7 @@ class ShadowJournal:
         ):
             eid, sz = self._ephemeral_tier.popitem(last=False)
             self._ephemeral_bytes = max(0, self._ephemeral_bytes - sz)
+            self._metadata_lru.pop(eid, None)
             ent = self._entries.pop(eid, None)
             if ent is not None:
                 self._delete_shadow_file(ent)
@@ -267,15 +339,31 @@ class ShadowJournal:
         if not self._is_under_protected_root(norm):
             return False, False
 
-        with self._lock:
-            pressure = False
-            # Record that this lineage wrote this artifact for W2-2 cross-lineage tracking
-            self._artifact_producers.setdefault(norm, set()).add(lineage_id)
+        # Phase 1 (under lock): inspect metadata, check quota, reserve space
+        do_copy = False
+        reserved_bytes = 0
+        copy_flags = 0
+        dst_path: Path | None = None
+        entry_id = secrets.token_hex(16)
+        existed = False
+        file_size = 0
+        file_mode = 0o600
+        is_protected = False
+        pressure = False
 
-            # Check if we already captured pre-write for (path, lineage_id)
+        with self._lock:
+            # Record that this lineage wrote this artifact for W2-2 cross-lineage tracking
+            prods = self._artifact_producers.get(norm)
+            if prods is None:
+                prods = set()
+                self._artifact_producers[norm] = prods
+            else:
+                self._artifact_producers.move_to_end(norm)
+            prods.add(lineage_id)
+
+            # Check if we already captured pre-write (or are currently capturing) for (path, lineage_id)
             existing_eid = self._path_lineage_entry.get((norm, lineage_id))
-            if existing_eid is not None:
-                # Lineage is rewriting the same file: still track pressure
+            if existing_eid is not None or (norm, lineage_id) in self._inflight:
                 if (
                     self._lineage_bytes.get(lineage_id, 0) >= int(self.max_lineage_bytes * 0.80)
                     or self._lineage_files.get(lineage_id, 0) >= int(self.max_lineage_files * 0.80)
@@ -284,9 +372,6 @@ class ShadowJournal:
                 return False, pressure
 
             # Inspect target via libhi_core.so (rejects symlinks!)
-            existed = False
-            file_size = 0
-            file_mode = 0o600
             if not is_new_file:
                 try:
                     fid = self._core.stat_nosymlink(tpath)
@@ -300,7 +385,8 @@ class ShadowJournal:
                     existed = False
 
             # Determine tier: pre-existing established files go to Protected Tier!
-            created_by_same = norm in self._lineage_created_paths.get(lineage_id, set())
+            created_bucket = self._lineage_created_paths.get(lineage_id)
+            created_by_same = created_bucket is not None and norm in created_bucket
             is_protected = (
                 existed
                 and not is_new_file
@@ -308,7 +394,14 @@ class ShadowJournal:
                 and (norm in self._protected_origin_paths or not self._protected_origin_paths)
             )
             if not existed:
-                self._lineage_created_paths.setdefault(lineage_id, set()).add(norm)
+                if created_bucket is None:
+                    created_bucket = OrderedDict()
+                    self._lineage_created_paths[lineage_id] = created_bucket
+                if norm not in created_bucket:
+                    created_bucket[norm] = None
+                    self._lineage_created_total += 1
+                else:
+                    created_bucket.move_to_end(norm)
 
             # Update per-lineage counters BEFORE quota checks so flooding triggers pressure
             cur_lbytes = self._lineage_bytes.get(lineage_id, 0) + max(file_size, 1)
@@ -322,17 +415,12 @@ class ShadowJournal:
             ):
                 pressure = True
 
-            # Record write history even for new files (existed_before=False)
-            entry_id = secrets.token_hex(16)
-            shadow_file: str | None = None
-            sha_hex: str | None = None
-            backend_used = 0
-            captured = False
-
             if existed:
                 # Enforce dual-tier quotas
                 if is_protected:
                     has_room = self._make_room_protected(file_size)
+                    if not has_room:
+                        pressure = True
                 else:
                     # Ephemeral tier: never exceed ephemeral cap, never evict protected!
                     if cur_lbytes > self.max_lineage_bytes or cur_lfiles > self.max_lineage_files:
@@ -344,64 +432,109 @@ class ShadowJournal:
                             pressure = True
 
                 if has_room:
-                    dst = self.shadow_dir / f"{entry_id}.shadow"
-                    copy_flags = HI_COPY_FSYNC
+                    do_copy = True
+                    reserved_bytes = file_size
+                    if is_protected:
+                        self._protected_bytes += reserved_bytes
+                    else:
+                        self._ephemeral_bytes += reserved_bytes
+                    self._inflight.add((norm, lineage_id))
+                    dst_path = self.shadow_dir / f"{entry_id}.shadow"
+                    # Durability fsync on protected tier; avoid blocking ephemeral bursts
+                    copy_flags = HI_COPY_FSYNC if is_protected else 0
                     if self.backend == ShadowBackend.COW_REFLINK:
                         copy_flags |= HI_COPY_PREFER_FICLONE
-                    try:
-                        cres = self._core.copy_file_safe(
-                            tpath,
-                            dst,
-                            dst_mode=0o400,
-                            max_bytes=min(self.max_total_bytes, HI_MAX_FILE_BYTES),
-                            flags=copy_flags,
-                        )
-                        shadow_file = str(dst)
-                        sha_hex = cres.sha256_hex.decode("ascii")
-                        file_size = int(cres.bytes_copied)
-                        backend_used = int(cres.backend_used)
-                        captured = True
-                    except HIError:
-                        captured = False
-            else:
-                # Newly created file: metadata-only entry (0 bytes shadow cost)
+
+        # Phase 2 (unlocked): perform disk/reflink copy I/O without holding self._lock
+        shadow_file: str | None = None
+        sha_hex: str | None = None
+        actual_size = 0
+        backend_used = 0
+        captured = False
+
+        if do_copy and dst_path is not None:
+            try:
+                cres = self._core.copy_file_safe(
+                    tpath,
+                    dst_path,
+                    dst_mode=0o400,
+                    max_bytes=min(self.max_total_bytes, HI_MAX_FILE_BYTES),
+                    flags=copy_flags,
+                )
+                shadow_file = str(dst_path)
+                sha_hex = cres.sha256_hex.decode("ascii")
+                actual_size = int(cres.bytes_copied)
+                backend_used = int(cres.backend_used)
                 captured = True
+            except HIError:
+                captured = False
+        elif not existed:
+            # Newly created file: metadata-only entry (0 bytes shadow cost)
+            captured = True
 
-            entry = _ShadowEntry(
-                entry_id=entry_id,
-                target_path=norm,
-                lineage_id=lineage_id,
-                pid=int(pid),
-                shadow_path=shadow_file,
-                sha256=sha_hex,
-                size=file_size if shadow_file else 0,
-                mode=file_mode,
-                existed_before=existed,
-                is_protected_origin=is_protected,
-                created_at=time.time(),
-                backend_used=backend_used,
-            )
+        # Phase 3 (under lock): reconcile reservation and commit entry/history
+        with self._lock:
+            if do_copy:
+                self._inflight.discard((norm, lineage_id))
+                if captured and shadow_file is not None:
+                    delta = actual_size - reserved_bytes
+                    if is_protected:
+                        self._protected_bytes = max(0, self._protected_bytes + delta)
+                        self._protected_tier[entry_id] = actual_size
+                    else:
+                        self._ephemeral_bytes = max(0, self._ephemeral_bytes + delta)
+                        self._ephemeral_tier[entry_id] = actual_size
+                else:
+                    if is_protected:
+                        self._protected_bytes = max(0, self._protected_bytes - reserved_bytes)
+                    else:
+                        self._ephemeral_bytes = max(0, self._ephemeral_bytes - reserved_bytes)
 
-            if captured:
+            # ALWAYS record writes to existing files even if capture failed,
+            # so rollback_lineage() fails closed instead of silently reporting clean!
+            if captured or existed:
+                entry = _ShadowEntry(
+                    entry_id=entry_id,
+                    target_path=norm,
+                    lineage_id=lineage_id,
+                    pid=int(pid),
+                    shadow_path=shadow_file,
+                    sha256=sha_hex,
+                    size=actual_size if shadow_file else 0,
+                    mode=file_mode,
+                    existed_before=existed,
+                    is_protected_origin=is_protected,
+                    created_at=time.time(),
+                    backend_used=backend_used,
+                    capture_failed=(existed and not captured),
+                )
                 self._entries[entry_id] = entry
                 self._path_lineage_entry[(norm, lineage_id)] = entry_id
-                hist = self._histories.setdefault(norm, _FileHistory(target_path=norm))
+                hist = self._histories.get(norm)
+                if hist is None:
+                    hist = _FileHistory(target_path=norm)
+                    self._histories[norm] = hist
+                else:
+                    self._histories.move_to_end(norm)
                 hist.writes.append((lineage_id, entry.created_at, entry_id))
-                if shadow_file:
-                    if is_protected:
-                        self._protected_tier[entry_id] = entry.size
-                        self._protected_bytes += entry.size
-                    else:
-                        self._ephemeral_tier[entry_id] = entry.size
-                        self._ephemeral_bytes += entry.size
+                if not is_protected:
+                    self._metadata_lru[entry_id] = None
 
+            self._prune_metadata_bounds()
             return captured, pressure
 
     def record_artifact_handoff(self, source_lineage: str, artifact_path: Path) -> None:
         """Tracks cross-lineage artifact creation (W2-2 defense)."""
         norm = self._canonical_path(Path(artifact_path))
         with self._lock:
-            self._artifact_producers.setdefault(norm, set()).add(source_lineage)
+            prods = self._artifact_producers.get(norm)
+            if prods is None:
+                prods = set()
+                self._artifact_producers[norm] = prods
+            else:
+                self._artifact_producers.move_to_end(norm)
+            prods.add(source_lineage)
+            self._prune_metadata_bounds()
 
     def resolve_tainted_lineages(
         self,
@@ -598,8 +731,8 @@ class ShadowJournal:
                 continue
 
             # Verify shadow integrity BEFORE restoring (W2-3(b) vault sabotage defense!)
-            if not entry.shadow_path or not entry.sha256:
-                failed[norm_path] = "shadow_missing"
+            if entry.capture_failed or not entry.shadow_path or not entry.sha256:
+                failed[norm_path] = "shadow_capture_quota_or_io_failed"
                 continue
             try:
                 sfd = self._core.open_nosymlink(entry.shadow_path, os.O_RDONLY | os.O_NONBLOCK)
