@@ -133,9 +133,8 @@ def extract_python_modules() -> tuple[dict[str, dict], list[str], dict]:
                     if ast.get_docstring(node):
                         doc_stats["pub_cls_doc"] += 1
 
-        if "CDLL" in src or "ctypes." in src:
-            uses_ctypes = True
-
+        # uses_ctypes is determined strictly from AST Import / ImportFrom nodes
+        # so string literals or signatures mentioning "ctypes." / "CDLL" are not misclassified.
         so_targets = sorted(set(so_re.findall(src)))
         runtime_paths = sorted(set(sock_re.findall(src)))
 
