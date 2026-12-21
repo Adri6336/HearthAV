@@ -24,6 +24,7 @@ class Unit:
     active: bool
     available: bool = True
     activating: bool = False
+    name: str = ""
 
 
 def _query_units(unit_names, *, oneshot_names=()):
@@ -51,7 +52,7 @@ def _query_units(unit_names, *, oneshot_names=()):
             raise ValueError(PROBLEM)
         loads[name] = load
         if load in ("not-found", "masked") and active in ("inactive", "failed"):
-            states[name] = Unit(False, False, available=False)
+            states[name] = Unit(False, False, available=False, name=name)
             continue
         if load != "loaded" or file not in VALID_FILE_STATES:
             raise ValueError(PROBLEM)
@@ -61,7 +62,7 @@ def _query_units(unit_names, *, oneshot_names=()):
         running = active in ("active", "reloading") or is_activating
         if not running and active not in ("inactive", "failed"):
             raise ValueError(PROBLEM)
-        states[name] = Unit(file in ENABLED_FILE_STATES, running, activating=is_activating)
+        states[name] = Unit(file in ENABLED_FILE_STATES, running, activating=is_activating, name=name)
     if states.keys() != set(unit_names):
         raise ValueError(PROBLEM)
     return states, loads

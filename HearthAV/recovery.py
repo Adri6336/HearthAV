@@ -57,6 +57,7 @@ NOISY_MARKERS = (
 CRITICAL_GAPS = (
     "Unexpected submount", "Empty protected file", "Missing protected digest",
     "No regular files seen", "No non-empty regular files", "Database age exceeds",
+    "Skipped Timeshift snapshot",
 )
 TIMESHIFT_SNAPSHOT_KEYS = frozenset({
     "root/run/timeshift",
@@ -202,6 +203,9 @@ def _rescue_unlock_graphical(cryptsetup_path, args, display_name=None):
                 subprocess.run([tool("chvt"), "2"], env=ENV, cwd="/", stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
             env = dict(ENV, XAUTHORITY=str(auth_file), LC_ALL="C.UTF-8", NO_AT_BRIDGE="1")
+            # Intentionally launch unlock_ui.py directly on bare Xorg :1 without a root WM
+            # (avoiding WM menu/keybinding escape). unlock_ui.py queries monitor geometry
+            # explicitly and grabs keyboard focus on map-event.
             subprocess.run(
                 [str(xinit), "/usr/bin/python3", "-IB", str(dialog),
                  "--status-file", str(status_file),
@@ -748,14 +752,16 @@ def _finding_priority(group, key, reason):
 
 class Walk:
     """Pin every entry before opening. Never dereference target links or cross devices."""
-    def __init__(self, scan, progress=None):
+    def __init__(self, scan, progress=None, *, skip_timeshift_snapshots=True):
         self.scan = scan
         self.progress = progress
+        self.skip_timeshift_snapshots = bool(skip_timeshift_snapshots)
         self.d = dict(regular=0, empty=0, bytes=0, submitted=0, directories=0, special=0,
                       symlinks=0, entries=0, matches=0, reviews=0, gaps=0,
                       first_matches=[], first_reviews=[], first_gaps=[], protected_files={})
         self._priorities = {group: [] for group in ("matches", "reviews", "gaps")}
         self.skipped_snapshots = 0
+        self.skipped_snapshot_paths = []
         self.total_inodes = 0
         self.total_bytes = 0
         self.last = time.monotonic()
@@ -889,8 +895,16 @@ class Walk:
                         elif stat.S_ISLNK(st.st_mode):
                             self.d["symlinks"] += 1
                         elif stat.S_ISDIR(st.st_mode):
-                            if is_timeshift_snapshot_key(key, st):
+                            if self.skip_timeshift_snapshots and is_timeshift_snapshot_key(key, st):
                                 self.skipped_snapshots += 1
+                                if len(self.skipped_snapshot_paths) < MAX_DETAILS:
+                                    self.skipped_snapshot_paths.append(safe_text(key))
+                                self.record(
+                                    "gaps",
+                                    key,
+                                    "Skipped Timeshift snapshot directory (uninspected; pass --include-timeshift-snapshots for full coverage)",
+                                    st=st,
+                                )
                                 continue
                             directory = os.open(".", DIR, dir_fd=pin)
                             try:
@@ -946,7 +960,10 @@ def session(args, *, retain_partial=False):
     try:
         with contextlib.ExitStack() as workers:
             info, channel = workers.enter_context(analyzer())
-            stats = Walk(lambda fd, key: inspect(channel, fd, key))
+            stats = Walk(
+                lambda fd, key: inspect(channel, fd, key),
+                skip_timeshift_snapshots=not getattr(args, "include_timeshift_snapshots", False),
+            )
             stats.track_definitions(info, workers)
             with contextlib.ExitStack() as scope:
                 folder = scan_folder(scope, "/run")
@@ -985,7 +1002,10 @@ def session(args, *, retain_partial=False):
                 devices=devices, luks=bool(args.luks), logical_volume=args.lv, scanner=info,
                 lvm_policy=policy,
                 scope="Regular files on listed volumes only. Paths and content indicators are untrusted.",
-                incomplete=bool(interruption or stats.d["gaps"]), **interruption, **stats.d)
+                skipped_snapshots=stats.skipped_snapshots,
+                skipped_snapshot_paths=list(stats.skipped_snapshot_paths),
+                incomplete=bool(interruption or stats.d["gaps"] or stats.skipped_snapshots),
+                **interruption, **stats.d)
 
 
 def parse(argv):
@@ -996,6 +1016,8 @@ def parse(argv):
     parser.add_argument("--lv", metavar="VG/LV", help="One contiguous linear volume in LUKS")
     parser.add_argument("--boot", metavar="PARTITION", help="Separate ext4 boot device")
     parser.add_argument("--esp", metavar="PARTITION", help="Separate FAT EFI system device")
+    parser.add_argument("--include-timeshift-snapshots", action="store_true",
+                        help="Inspect canonical Timeshift snapshot directories instead of skipping them")
     args = parser.parse_args(argv)
     inputs(args)
     return args

@@ -592,22 +592,40 @@ def update_plan(*, installing=False):
     # installation. They compete for the same log lock, including at reboot.
     units = read_units()
     daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
-    jobs = [unit for unit in (TIMER, ONCE) if units[unit].enabled]
+    daemon_name = daemon.name or UPDATER
+    timer_name = timer.name or TIMER
+    once_name = once.name or ONCE
+    jobs = [
+        (timer_name if unit == TIMER else once_name)
+        for unit in (TIMER, ONCE)
+        if units[unit].enabled
+    ]
     if timer.active and not timer.enabled:
         raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
     if once.active and not once.enabled and (daemon.enabled or not timer.active):
         raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
     if daemon.enabled and jobs:
         return [[SYSTEMCTL, "disable", "--now", *jobs],
-                [SYSTEMCTL, "start", UPDATER]]
+                [SYSTEMCTL, "start", daemon_name]]
     if jobs:
         # Keep a working distribution timer. Don't start a second downloader.
-        if daemon.active or not timer.active or guard.definitions():
+        if daemon.active or not timer.active:
+            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
+        problems = guard.definitions()
+        if problems:
+            # On a fresh Debian 13 timer-only host, the timer is active while initial
+            # databases are still missing. Trigger the oneshot service once instead of
+            # failing setup or starting a competing daemon.
+            if any(issue.endswith("_database_missing") for issue in problems):
+                if once.active:
+                    raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
+                if once.available:
+                    return [[SYSTEMCTL, "start", once_name]]
             raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
     elif not daemon.available and not installing:
         raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
     elif not (daemon.enabled and daemon.active):
-        return [[SYSTEMCTL, "enable", "--now", UPDATER]]
+        return [[SYSTEMCTL, "enable", "--now", daemon_name]]
     return []
 
 
