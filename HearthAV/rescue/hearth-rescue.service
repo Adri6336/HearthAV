@@ -16,6 +16,7 @@ TTYVHangup=yes
 TTYVTDisallocate=yes
 LimitCORE=0
 UMask=0077
+PrivateNetwork=yes
 
 [Install]
 WantedBy=multi-user.target

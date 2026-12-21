@@ -191,11 +191,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ── Detect Linux distribution & system capabilities ──────────────────────────
+# ── Detect Linux distribution, active Python >= 3.10 & system capabilities ───
 OS_ID=""
 OS_ID_LIKE=""
 OS_PRETTY="Linux"
 OS_VERSION_ID=""
+OS_VARIANT_ID=""
 while IFS='=' read -r k v; do
     v=${v#\"}; v=${v%\"}
     case "$k" in
@@ -203,6 +204,7 @@ while IFS='=' read -r k v; do
         ID_LIKE)     OS_ID_LIKE=${v,,} ;;
         PRETTY_NAME) OS_PRETTY=$v ;;
         VERSION_ID)  OS_VERSION_ID=$v ;;
+        VARIANT_ID)  OS_VARIANT_ID=${v,,} ;;
     esac
 done < /etc/os-release
 
@@ -225,7 +227,49 @@ case "$OS_ID" in
         ;;
 esac
 
+OS_MAJOR=${OS_VERSION_ID%%.*}
+IS_RHEL_FAMILY=0
+if [[ $OS_ID =~ ^(rhel|rocky|almalinux|centos)$ ]] || [[ " $OS_ID_LIKE " == *" rhel "* ]]; then
+    IS_RHEL_FAMILY=1
+fi
+
+# Fail fast on unsupported immutable ostree images (except SteamOS) and EOL RHEL < 9.
+if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
+    if [[ -e /run/ostree-booted || $OS_VARIANT_ID == *-atomic || $OS_VARIANT_ID =~ ^(silverblue|kinoite|sericea|onyx|coreos)$ ]]; then
+        fail "Read-only ostree/atomic Linux ($OS_PRETTY) is not supported by ./install-hearthav.sh. See HearthAV/PORTABLE.md."
+    fi
+    if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR =~ ^[0-9]+$ && $OS_MAJOR -lt 9 ]]; then
+        fail "RHEL/Enterprise Linux $OS_VERSION_ID is too old (requires EL 9 or newer)."
+    fi
+    if [[ -e /usr/lib/hearthav ]]; then
+        fail "A system-packaged HearthAV installation already exists at /usr/lib/hearthav. Remove it first (or run ./install-hearthav.sh --uninstall)."
+    fi
+fi
+
+# Probe active root-owned Python >= 3.10 (handles EL9 python3.12 alongside system 3.9).
+find_python_bin() {
+    local cand uid
+    for cand in /usr/bin/python3 /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
+        [[ -x $cand ]] || continue
+        uid=$(stat -L -c '%u' -- "$cand" 2>/dev/null || printf '')
+        [[ $uid == "0" ]] || continue
+        if "$cand" -I -B -S -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+PY_BIN=$(find_python_bin || true)
+if [[ -z $PY_BIN ]]; then
+    if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+        fail "HearthAV requires Python 3.10 or newer. On $OS_PRETTY, run: sudo dnf install -y python3.12 python3.12-devel && ./install-hearthav.sh"
+    fi
+    fail "HearthAV requires Python 3.10 or newer under /usr/bin."
+fi
+
 ARCH=$(uname -m)
+RUST_TARGET="${ARCH}-unknown-linux-gnu"
 KREL=$(uname -r)
 HOST_NAME=$(hostname -s 2>/dev/null || uname -n 2>/dev/null || echo "linux")
 VERSION=$(sed -n 's/^RELEASE = "\([^"]*\)"$/\1/p' "$HEARTH_DIR/guard.py" | head -n 1)
@@ -242,8 +286,8 @@ if [[ $SKIP_CORE -eq 1 ]]; then
     UNIFIED_REASON="skipped by --skip-core"
 elif [[ $PKG_FAMILY == "steam" ]]; then
     UNIFIED_REASON="not available on SteamOS"
-elif [[ $ARCH != "x86_64" ]]; then
-    UNIFIED_REASON="requires 64-bit x86_64 (detected $ARCH)"
+elif [[ $ARCH != "x86_64" && $ARCH != "aarch64" ]]; then
+    UNIFIED_REASON="requires 64-bit x86_64 or aarch64 (detected $ARCH)"
 elif [[ ! -e /sys/kernel/btf/vmlinux ]]; then
     UNIFIED_REASON="kernel BTF (/sys/kernel/btf/vmlinux) unavailable"
 elif [[ ! -e /sys/fs/cgroup/cgroup.controllers ]]; then
@@ -384,30 +428,31 @@ TUI_RUN_FLAGS=("${TUI_FLAGS[@]}")
 [[ $VERBOSE -eq 1 ]] && TUI_RUN_FLAGS+=(--verbose)
 
 tui_update() {
-    /usr/bin/python3 -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
+    "$PY_BIN" -IB "$TUI_PY" update --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
 }
 
 tui_render() {
-    /usr/bin/python3 -IB "$TUI_PY" render --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
+    "$PY_BIN" -IB "$TUI_PY" render --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
 }
 
 tui_run() {
-    /usr/bin/python3 -IB "$TUI_PY" run --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
+    "$PY_BIN" -IB "$TUI_PY" run --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
 }
 
 start_sudo_keepalive() {
-    if command -v sudo >/dev/null 2>&1; then
-        printf '\n  %sAdministrator password needed once for system packages and services:%s\n' "$C_CYAN" "$C_RESET"
-        sudo -v || fail "Administrator permission is required."
-        SUDO_AUTHED=1
-        (
-            while kill -0 "$$" 2>/dev/null; do
-                sudo -n true 2>/dev/null || exit 0
-                sleep 50
-            done
-        ) &
-        SUDO_KEEPALIVE_PID=$!
+    if ! command -v sudo >/dev/null 2>&1; then
+        fail "Administrator permission requires 'sudo', which is not installed. Install sudo or run setup as your administrator."
     fi
+    printf '\n  %sAdministrator password needed once for system packages and services:%s\n' "$C_CYAN" "$C_RESET"
+    sudo -v || fail "Administrator permission is required."
+    SUDO_AUTHED=1
+    (
+        while kill -0 "$$" 2>/dev/null; do
+            sudo -n true 2>/dev/null || exit 0
+            sleep 50
+        done
+    ) &
+    SUDO_KEEPALIVE_PID=$!
 }
 
 # ── Hardened cache & companion .deb verification helpers (V2-001) ────────────
@@ -429,7 +474,7 @@ ensure_private_cache_dir() {
 verify_companion_deb() {
     local deb_path=$1 expected_pkg=$2
     [[ -n $deb_path && -f $deb_path && ! -L $deb_path && -s $deb_path ]] || return 1
-    /usr/bin/python3 -IB -c '
+    "$PY_BIN" -IB -c '
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
@@ -441,7 +486,7 @@ raise SystemExit(0 if setup_desktop._verified_deb(Path(sys.argv[2]), sys.argv[3]
 record_cached_artifact() {
     local src=$1 dst=$2 mode=$3
     ensure_private_cache_dir || return 1
-    /usr/bin/python3 -IB - "$src" "$dst" "$mode" <<'PYEOF'
+    "$PY_BIN" -IB - "$src" "$dst" "$mode" <<'PYEOF'
 import hashlib, os, pathlib, stat, sys, tempfile
 
 src = pathlib.Path(sys.argv[1])
@@ -494,7 +539,7 @@ PYEOF
 verify_cached_artifact() {
     local target=$1 sha_override=${2:-}
     ensure_private_cache_dir || return 1
-    /usr/bin/python3 -IB - "$target" "$sha_override" <<'PYEOF'
+    "$PY_BIN" -IB - "$target" "$sha_override" <<'PYEOF'
 import hashlib, os, pathlib, re, stat, sys
 
 target = pathlib.Path(sys.argv[1])
@@ -617,10 +662,15 @@ recompute_plan() {
     DNF_PKGS=(
         gcc gcc-c++ glibc-devel kernel-headers
         clamav-devel openssl-devel clamav-freshclam
-        python3 python3-devel python3-gobject gtk3 librsvg2 libnotify nftables
+        python3-gobject gtk3 librsvg2 libnotify nftables
         curl ca-certificates make pkgconf-pkg-config
     )
-    if [[ $OS_ID != "rhel" || ${OS_VERSION_ID%%.*} != "10" ]]; then
+    if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "9" ]]; then
+        DNF_PKGS+=(python3.12 python3.12-devel)
+    else
+        DNF_PKGS+=(python3 python3-devel)
+    fi
+    if ! [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR == "10" ]]; then
         DNF_PKGS+=(gtk-layer-shell)
     fi
     [[ $OPT_UNIFIED -eq 1 ]] && DNF_PKGS+=(clang cmake elfutils-libelf elfutils-libelf-devel zlib-devel nftables-devel)
@@ -635,6 +685,11 @@ recompute_plan() {
         done
     elif [[ $PKG_FAMILY == "dnf" ]]; then
         for pkg in "${DNF_PKGS[@]}"; do
+            if [[ $pkg == "curl" ]]; then
+                if command -v curl >/dev/null 2>&1 || rpm -q --whatprovides curl >/dev/null 2>&1; then
+                    continue
+                fi
+            fi
             if ! rpm -q "$pkg" >/dev/null 2>&1; then
                 MISSING_PKGS+=("$pkg")
             fi
@@ -665,7 +720,7 @@ cargo_is_modern() {
 core_tree_hash() {
     # Pruned os.walk hashing ONLY Core & setup sources (excludes Cargo target/ & ClamAV DBs
     # so daily FreshClam updates never trigger redundant Rust Core recompilation).
-    /usr/bin/python3 -IB -c '
+    "$PY_BIN" -IB -c '
 import hashlib, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 h = hashlib.sha256()
@@ -693,7 +748,7 @@ print(h.hexdigest())
 rescue_tree_hash() {
     # Pruned hash covering Rescue sources + ClamAV DB metadata (invalidates cached Rescue
     # .deb whenever Rescue code or FreshClam threat databases update).
-    /usr/bin/python3 -IB -c '
+    "$PY_BIN" -IB -c '
 import hashlib, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 h = hashlib.sha256()
@@ -752,8 +807,8 @@ cached_bundle_is_valid() {
     if [[ $OPT_RESCUE -eq 1 ]]; then
         cached_rescue_is_fresh || return 1
     fi
-    /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
-    /usr/bin/python3 -IB -c '
+    "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
+    "$PY_BIN" -IB -c '
 import sys, zipfile
 bundle, want_core, want_off, want_rescue = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4] == "1"
 with zipfile.ZipFile(bundle) as zf:
@@ -832,7 +887,7 @@ write_tui_state() {
     local can_bpf_opt=0
     [[ $CAN_UNIFIED -eq 1 && ($BPF_LSM_STATE == "active" || ($KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none") || $BPF_LSM_STATE == "unknown") ]] && can_bpf_opt=1
 
-    /usr/bin/python3 - "$TUI_STATE" "$mode" \
+    "$PY_BIN" - "$TUI_STATE" "$mode" \
         "$HOST_NAME" "$LOG_FILE" "$VERSION" "$OS_PRETTY ($ARCH)" \
         "$kernel_spec" "$kernel_tone" "$core_spec" "$core_tone" \
         "$WALL_SUMMARY" "$WALL_TONE" "$gate_spec" "$gate_tone" \
@@ -1004,7 +1059,7 @@ enable_bpf_lsm_boot() {
     [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && -n $TARGET_LSM ]] || return 0
     if [[ $BOOTLOADER == "kernelstub" ]]; then
         local status_and_old
-        status_and_old=$(/usr/bin/python3 -IB -c '
+        status_and_old=$("$PY_BIN" -IB -c '
 import json, pathlib
 cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
 opts = cfg.get("user", {}).get("kernel_options", [])
@@ -1051,7 +1106,7 @@ else:
         fi
     elif [[ $BOOTLOADER == "grub" ]]; then
         local py_result status_word eff_lsm
-        py_result=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
+        py_result=$(sudo -n "$PY_BIN" -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
 import json, os, pathlib, shutil, sys, tempfile
 
 sys.path.insert(0, sys.argv[1])
@@ -1111,7 +1166,7 @@ PYEOF
         fi
     elif [[ $BOOTLOADER == "systemd-boot" ]]; then
         local py_result status_word eff_lsm
-        py_result=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
+        py_result=$(sudo -n "$PY_BIN" -IB - "$HEARTH_DIR" "$TARGET_LSM" <<'PYEOF'
 import json, os, pathlib, sys, tempfile
 
 sys.path.insert(0, sys.argv[1])
@@ -1179,7 +1234,7 @@ revert_bpf_lsm_boot() {
         # Only revert if HearthAV recorded an explicit ADD or previous lsm= value.
         # Never strip a user's PREEXISTING bpf option!
         if [[ $prev_marker == "ADD" || $prev_marker == lsm=* ]]; then
-            existing=$(/usr/bin/python3 -IB -c '
+            existing=$("$PY_BIN" -IB -c '
 import json, pathlib
 cfg = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text())
 for o in cfg.get("user", {}).get("kernel_options", []):
@@ -1199,7 +1254,7 @@ for o in cfg.get("user", {}).get("kernel_options", []):
         sudo -n rm -f /etc/kernelstub/hearthav-lsm.prev >>"$LOG_FILE" 2>&1 || true
     elif [[ $BOOTLOADER == "grub" ]] && (sudo -n test -f /etc/default/grub.hearthav.state || sudo -n test -f /etc/default/grub.hearthav.bak); then
         local py_rev="" rev_action="" rev_arg=""
-        py_rev=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" <<'PYEOF'
+        py_rev=$(sudo -n "$PY_BIN" -IB - "$HEARTH_DIR" <<'PYEOF'
 import json, os, pathlib, sys, tempfile
 
 sys.path.insert(0, sys.argv[1])
@@ -1253,7 +1308,7 @@ PYEOF
         fi
     elif [[ $BOOTLOADER == "systemd-boot" ]] && sudo -n test -f /etc/kernel/hearthav-lsm.state; then
         local sb_changed=""
-        sb_changed=$(sudo -n /usr/bin/python3 -IB - "$HEARTH_DIR" <<'PYEOF'
+        sb_changed=$(sudo -n "$PY_BIN" -IB - "$HEARTH_DIR" <<'PYEOF'
 import json, os, pathlib, sys, tempfile
 
 sys.path.insert(0, sys.argv[1])
@@ -1325,11 +1380,12 @@ schedule_post_reboot_hearthwall() {
     for arg in "${extra_args[@]}"; do
         quoted_args+=" $(printf '%q' "$arg")"
     done
-    local q_finish q_script q_bundle q_app
+    local q_finish q_script q_bundle q_app q_py
     q_finish=$(printf '%q' "$AUTOSTART_FINISH")
     q_script=$(printf '%q' "$AUTOSTART_SCRIPT")
     q_bundle=$(printf '%q' "$cached_bundle")
     q_app=$(printf '%q' "$APP_DIR")
+    q_py=$(printf '%q' "$PY_BIN")
     cat > "$AUTOSTART_SCRIPT" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1341,6 +1397,7 @@ FINISH=$q_finish
 SELF=$q_script
 BUNDLE=$q_bundle
 APP_DIR=$q_app
+PY_BIN=$q_py
 EXPECTED_SHA="$bundle_sha"
 OPT_IMMUNE=$OPT_IMMUNE
 EXTRA_ARGS=($quoted_args)
@@ -1361,7 +1418,7 @@ else
     /bin/sh "\$BUNDLE" --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
 fi
 if [[ \$OPT_IMMUNE -eq 1 && -f "\$APP_DIR/hearth_immune.py" ]]; then
-    /usr/bin/python3 -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true
+    "\$PY_BIN" -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true
 fi
 # Remove the one-shot trigger ONLY after activation succeeds cleanly.
 rm -f -- "\$FINISH" "\$SELF"
@@ -1467,8 +1524,9 @@ run_uninstall() {
                 hearth_dir="$1"
                 user_uid="$2"
                 purge_mode="$3"
+                py_bin="$4"
                 if [ -f /etc/hearthd/desktop.json ] && [ -f "$hearth_dir/setup_core.py" ]; then
-                    /usr/bin/python3 -IBS "$hearth_dir/setup_core.py" remove "$user_uid" 2>/dev/null || true
+                    "$py_bin" -IBS "$hearth_dir/setup_core.py" remove "$user_uid" 2>/dev/null || true
                 fi
                 for unit in hearthd.service hearth-gate.service hearth-recovery.service \
                             hearth-feedd.timer hearth-feedd.service hearthav-offline.service \
@@ -1516,15 +1574,16 @@ run_uninstall() {
                 fi
                 systemctl daemon-reload 2>/dev/null || true
                 echo "Removed Unified Core files and system units."
-            ' _ "$HEARTH_DIR" "$(id -u)" "$purge"
+            ' _ "$HEARTH_DIR" "$(id -u)" "$purge" "$PY_BIN"
 
         # Step 3: Clean staged ESP Rescue artifacts FIRST, stop .deb units, then purge packages
         tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
             --headline "Cleaning staged UEFI Rescue files & removing Offline/Rescue packages…" \
             -- sudo -n bash -c '
                 hearth_dir="$1"
+                py_bin="$2"
                 if [ -f "$hearth_dir/setup_desktop.py" ]; then
-                    /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import setup_desktop; exec(setup_desktop._CLEANUP_ESP_PY, {})" "$hearth_dir" 2>/dev/null || true
+                    "$py_bin" -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import setup_desktop; exec(setup_desktop._CLEANUP_ESP_PY, {})" "$hearth_dir" 2>/dev/null || true
                 fi
                 if command -v apt-get >/dev/null 2>&1; then
                     pkgs=()
@@ -1543,7 +1602,7 @@ run_uninstall() {
                 rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
                 systemctl daemon-reload 2>/dev/null || true
                 echo "Offline companion & staged ESP cleanup complete."
-            ' _ "$HEARTH_DIR"
+            ' _ "$HEARTH_DIR" "$PY_BIN"
     else
         tui_update --step 1 --status skip --detail "no root core components found" --percent 55
         tui_update --step 2 --status skip --detail "no system packages found" --percent 75 --draw --in-place
@@ -1555,12 +1614,13 @@ run_uninstall() {
         -- bash -c '
             hearth_dir="$1"
             cache_dir="$2"
+            py_bin="$3"
             xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
             xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
             xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
             for st_dir in "$xdg_state/hearthav-desktop" "$HOME/.local/state/hearthav-desktop"; do
                 if [ -f "$hearth_dir/deception.py" ] && [ -d "$st_dir" ]; then
-                    /usr/bin/python3 -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
+                    "$py_bin" -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
                 fi
             done
             if command -v gnome-extensions >/dev/null 2>&1; then
@@ -1590,7 +1650,7 @@ run_uninstall() {
             rm -f "$cache_dir/activate-bpf-lsm.sh" "$HOME/.cache/hearthav-installer/activate-bpf-lsm.sh"
             systemctl --user daemon-reload 2>/dev/null || true
             echo "Removed desktop app, shortcuts, CLI launcher, autostart entries, GNOME extension, and decoys."
-        ' _ "$HEARTH_DIR" "$CACHE_DIR"
+        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN"
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then
@@ -1621,7 +1681,7 @@ run_uninstall() {
         if [[ $need_sudo -eq 1 ]]; then
             revert_bpf_lsm_boot
         fi
-        DONE_JSON=$(/usr/bin/python3 -c '
+        DONE_JSON=$("$PY_BIN" -c '
 import json
 print(json.dumps({
     "title": "Full Uninstall Complete (All Records Purged)",
@@ -1634,7 +1694,7 @@ print(json.dumps({
 }))
 ')
     else
-        DONE_JSON=$(/usr/bin/python3 -c '
+        DONE_JSON=$("$PY_BIN" -c '
 import json
 print(json.dumps({
     "title": "HearthAV Uninstalled",
@@ -1792,7 +1852,7 @@ run_install_rescue_only() {
     check_free_space_mib "$BUILD_WORK_DIR" 1500 "Debian Live Rescue build"
     local existing_core_stage=""
     for cand_core in "$CACHE_DIR/core-stage" "$REPO_ROOT/core-stage"; do
-        if [[ -d $cand_core && ! -L $cand_core ]] && /usr/bin/python3 -IB -c '
+        if [[ -d $cand_core && ! -L $cand_core ]] && "$PY_BIN" -IB -c '
 import os, pathlib, sys
 sys.path.insert(0, sys.argv[1])
 import guard
@@ -1808,7 +1868,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
     [[ -n $existing_core_stage ]] && off_args+=(--core "$existing_core_stage")
     tui_run --step 1 --pct-start 25 --pct-end 35 \
         --headline "Building host-matched Offline Boot Scanner companion…" \
-        -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${off_args[@]}" "$off_deb"
+        -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/build-offline.py" "${off_args[@]}" "$off_deb"
 
     # Step 3: Build (or reuse verified local) HearthAV-Rescue-amd64.deb
     local rescue_deb=""
@@ -1826,7 +1886,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         [[ $FORCE_REBUILD -eq 1 ]] && rescue_args+=(--refresh)
         tui_run --step 2 --pct-start 35 --pct-end 82 \
             --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-            -- env PATH="$rescue_path" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
+            -- env PATH="$rescue_path" "$PY_BIN" -IB "$HEARTH_DIR/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
         rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
         verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
             fail "build-rescue.py output failed strict script-free .deb verification. See $LOG_FILE."
@@ -1870,7 +1930,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
             systemctl --user start hearthav-desktop.service >>"$LOG_FILE" 2>&1 || true
         fi
         INSTALL_COMMITTED=1
-        DONE_JSON=$(/usr/bin/python3 -c '
+        DONE_JSON=$("$PY_BIN" -c '
 import json
 print(json.dumps({
     "title": "Debian Live Rescue Installed & Verified",
@@ -1921,7 +1981,7 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
         CHECK_LINES+=("Debian Live Offline Recovery (HearthAV Rescue): mandatory — will be built/installed and verified.")
     fi
     CHECK_LINES+=("Preview complete (--check). No changes were made to your computer.")
-    CALLOUT_JSON=$(/usr/bin/python3 -c '
+    CALLOUT_JSON=$("$PY_BIN" -c '
 import json, sys
 print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.argv[1:]}))
 ' "${CHECK_LINES[@]}")
@@ -1930,14 +1990,22 @@ print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.
     exit 0
 fi
 
+# Delegate SteamOS before showing Linux-native core/BPF/Rescue options menu.
+if [[ $PKG_FAMILY == "steam" ]]; then
+    if [[ $CHECK_ONLY -eq 1 ]]; then
+        exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --check
+    fi
+    exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
+fi
+
 # ── Interactive GUI-Options Menu (default when opening without -y) ───────────
 if [[ $AUTO_YES -eq 0 ]]; then
     if [[ ! -r /dev/tty && ! -t 0 ]]; then
         fail "Standard input is not interactive. Re-run with --yes (-y) to install without prompting."
     fi
     CHOICE_JSON="$WORK_DIR/menu-choice.json"
-    /usr/bin/python3 -IB "$TUI_PY" menu --state "$TUI_STATE" --out "$CHOICE_JSON" "${TUI_FLAGS[@]}"
-    CHOSEN_ACTION=$(/usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("action", "quit"))' "$CHOICE_JSON")
+    "$PY_BIN" -IB "$TUI_PY" menu --state "$TUI_STATE" --out "$CHOICE_JSON" "${TUI_FLAGS[@]}"
+    CHOSEN_ACTION=$("$PY_BIN" -IB -c 'import json, sys; print(json.load(open(sys.argv[1])).get("action", "quit"))' "$CHOICE_JSON")
     case "$CHOSEN_ACTION" in
         quit)
             printf '\n  No changes were made.\n'
@@ -1952,7 +2020,7 @@ if [[ $AUTO_YES -eq 0 ]]; then
             run_uninstall 1
             ;;
         install)
-            eval "$(/usr/bin/python3 -c '
+            eval "$("$PY_BIN" -IB -c '
 import json, sys
 opts = json.load(open(sys.argv[1])).get("options", {})
 mapping = {
@@ -1975,10 +2043,6 @@ fi
 mkdir -p -m 0700 "$LOG_DIR"
 : > "$LOG_FILE"
 chmod 0600 "$LOG_FILE"
-
-if [[ $PKG_FAMILY == "steam" ]]; then
-    exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
-fi
 
 # Request sudo ONCE cleanly before entering the live in-place dashboard
 start_sudo_keepalive
@@ -2044,7 +2108,7 @@ if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
     cp -- "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
     chmod 0700 "$SETUP_BUNDLE"
     if ! verify_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run.sha256" \
-         || ! /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
+         || ! "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
         rm -f -- "$SETUP_BUNDLE"
         fail "Cached HearthAV-Setup.run failed integrity verification after copy. Re-run with --rebuild."
     fi
@@ -2086,7 +2150,7 @@ else
     if [[ $OPT_UNIFIED -eq 1 ]]; then
         if tui_run --step 2 --pct-start 29 --pct-end 52 --allow-warn \
             --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
-            -- bash -c 'cd "$1/core" && cargo fetch --locked --target x86_64-unknown-linux-gnu && /usr/bin/python3 -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE"; then
+            -- bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"; then
             CORE_BUILT=1
             tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
         else
@@ -2105,7 +2169,7 @@ else
         [[ $CORE_BUILT -eq 1 ]] && OFFLINE_ARGS+=(--core "$CORE_STAGE")
         tui_run --step 3 --pct-start 53 --pct-end 58 \
             --headline "Building host-matched Offline Boot Scanner companion…" \
-            -- env HEARTH_VERBOSE=1 /usr/bin/python3 -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
+            -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
         OFFLINE_DEB=$OFFLINE_TARGET
         verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
             fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
@@ -2127,7 +2191,7 @@ else
                 fail "Docker daemon did not become ready for Debian Live Rescue. Check 'sudo systemctl status docker' and $LOG_FILE."
             tui_run --step 3 --pct-start 60 --pct-end 68 \
                 --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-                -- env PATH="$RESCUE_PATH" /usr/bin/python3 -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
+                -- env PATH="$RESCUE_PATH" "$PY_BIN" -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
             [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]] || \
                 fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. Check $LOG_FILE."
             RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
@@ -2150,7 +2214,7 @@ else
 
     tui_run --step 3 --pct-start 68 --pct-end 72 \
         --headline "Packaging verified local HearthAV installer bundle…" \
-        -- /usr/bin/python3 -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
+        -- "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
 
     if record_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run" 0700; then
         core_tree_hash > "$CACHE_DIR/core-tree.sha256"
@@ -2187,7 +2251,7 @@ SETUP_ARGS=()
 EFFECTIVE_GATE="off"
 if [[ $CORE_BUILT -eq 1 ]]; then
     SETUP_ARGS+=(--unified --wall "$BEST_WALL")
-    if [[ $OPT_GATE -eq 1 ]] && /usr/bin/python3 -IB -c '
+    if [[ $OPT_GATE -eq 1 ]] && "$PY_BIN" -IB -c '
 import os, stat
 from pathlib import Path
 home, dl = Path.home(), Path.home() / "Downloads"
@@ -2244,7 +2308,7 @@ if [[ ${#VERIFY_FAILURES[@]} -gt 0 ]]; then
         "${VERIFY_FAILURES[@]}"
         "Inspect $LOG_FILE and retry ./install-hearthav.sh (or --install-rescue)."
     )
-    CALLOUT_JSON=$(/usr/bin/python3 -c '
+    CALLOUT_JSON=$("$PY_BIN" -c '
 import json, sys
 print(json.dumps({"title": "Installation Verification Failed", "tone": "fail", "lines": sys.argv[1:]}))
 ' "${FAIL_LINES[@]}")
@@ -2284,7 +2348,7 @@ if [[ ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* 
     DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
 fi
 
-CALLOUT_JSON=$(/usr/bin/python3 -c '
+CALLOUT_JSON=$("$PY_BIN" -c '
 import json, sys
 print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
 ' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")

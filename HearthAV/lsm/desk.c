@@ -20,7 +20,18 @@
 #define WIDE_(s) L##s
 #define WIDE(s) WIDE_(s)
 #define RUNTIME "/usr/lib/python" TEXT(PY_MAJOR_VERSION) "." TEXT(PY_MINOR_VERSION)
-#define SYSTEM_GI "/usr/lib/python3/dist-packages"
+#ifndef HEARTH_PY_EXEC
+#define HEARTH_PY_EXEC "/usr/bin/python3"
+#endif
+#ifndef HEARTH_PY_STDLIB
+#define HEARTH_PY_STDLIB RUNTIME
+#endif
+#ifndef HEARTH_PY_DYNLOAD
+#define HEARTH_PY_DYNLOAD RUNTIME "/lib-dynload"
+#endif
+#ifndef HEARTH_PY_SITE
+#define HEARTH_PY_SITE "/usr/lib/python3/dist-packages"
+#endif
 #ifdef HEARTH_UNIFIED
 #define LAUNCHER_DIR "/usr/lib/hearthav-core"
 #else
@@ -78,15 +89,35 @@ static int ordinary(void) {
     return 1;
 }
 
+static int trusted_dir_chain(const char *path) {
+    struct stat st;
+    char buf[PATH_MAX];
+    size_t len = strlen(path);
+    if(!len || path[0] != '/' || len >= sizeof(buf)) return 0;
+    memcpy(buf, path, len + 1);
+    if(lstat("/", &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)) return 0;
+    for(size_t i = 1; i <= len; i++) {
+        if(buf[i] == '/' || buf[i] == '\0') {
+            char saved = buf[i];
+            buf[i] = '\0';
+            if(lstat(buf, &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)) return 0;
+            buf[i] = saved;
+        }
+    }
+    return 1;
+}
+
 static int trusted(const struct invocation *job) {
-    static const char *const dirs[] = {"/", "/usr", "/usr/lib", "/usr/lib/hearthav",
-        LAUNCHER_DIR, RUNTIME, RUNTIME "/lib-dynload"};
+    static const char *const dirs[] = {"/usr/lib/hearthav", LAUNCHER_DIR,
+        HEARTH_PY_STDLIB, HEARTH_PY_DYNLOAD};
     struct stat st, exe;
     for(size_t i=0; i<sizeof(dirs)/sizeof(*dirs); i++)
-        if(lstat(dirs[i], &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)) return 0;
+        if(!trusted_dir_chain(dirs[i])) return 0;
     if(job->gui) {
-        if(lstat("/usr/lib/python3", &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)
-           || lstat(SYSTEM_GI, &st) || !S_ISDIR(st.st_mode) || st.st_uid || (st.st_mode & 0022)) return 0;
+        if(!trusted_dir_chain(HEARTH_PY_SITE)) return 0;
+#ifdef HEARTH_PY_SITE2
+        if(!trusted_dir_chain(HEARTH_PY_SITE2)) return 0;
+#endif
     }
     if(lstat(DESK, &st) || !S_ISREG(st.st_mode) || st.st_uid || st.st_nlink != 1 ||
        (st.st_mode & 06022) || stat("/proc/self/exe", &exe) ||
@@ -145,12 +176,17 @@ static int embedded(const struct invocation *job) {
     config.install_signal_handlers = 1;
     config.module_search_paths_set = 1;
 #define CONFIG(call) do { if(PyStatus_Exception(call)) goto failed; } while(0)
-    CONFIG(PyConfig_SetString(&config, &config.program_name, L"/usr/bin/python3"));
-    CONFIG(PyConfig_SetString(&config, &config.executable, L"/usr/bin/python3"));
+    CONFIG(PyConfig_SetString(&config, &config.program_name, WIDE(HEARTH_PY_EXEC)));
+    CONFIG(PyConfig_SetString(&config, &config.executable, WIDE(HEARTH_PY_EXEC)));
     CONFIG(PyConfig_SetString(&config, &config.home, L"/usr"));
-    CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(RUNTIME)));
-    CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(RUNTIME) L"/lib-dynload"));
-    if(job->gui) CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(SYSTEM_GI)));
+    CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(HEARTH_PY_STDLIB)));
+    CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(HEARTH_PY_DYNLOAD)));
+    if(job->gui) {
+        CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(HEARTH_PY_SITE)));
+#ifdef HEARTH_PY_SITE2
+        CONFIG(PyWideStringList_Append(&config.module_search_paths, WIDE(HEARTH_PY_SITE2)));
+#endif
+    }
     CONFIG(PyConfig_SetBytesArgv(&config, job->argc, job->argv));
     CONFIG(PyConfig_SetBytesString(&config, &config.run_filename, job->argv[0]));
     CONFIG(Py_InitializeFromConfig(&config));

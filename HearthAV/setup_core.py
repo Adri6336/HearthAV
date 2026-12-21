@@ -176,7 +176,14 @@ def build_package_index(roots=None, owner_uid=0):
             return False
 
     flat_roots = ("/usr/bin", "/usr/sbin") if roots is None else roots[0]
-    deep_roots = ("/usr/libexec", "/usr/lib", "/usr/share", "/opt") if roots is None else roots[1]
+    if roots is None:
+        deep_list = ["/usr/libexec", "/usr/lib"]
+        if not os.path.islink("/usr/lib64") and dir_trusted("/usr/lib64"):
+            deep_list.append("/usr/lib64")
+        deep_list.extend(("/usr/share", "/opt"))
+        deep_roots = tuple(deep_list)
+    else:
+        deep_roots = roots[1]
 
     for base in flat_roots:
         if not dir_trusted(base):
@@ -384,17 +391,29 @@ def stage(files, cleanup):
 
 
 def publish_ready(files, *, enabled=True, active=True):
+    selinux_present = Path("/sys/fs/selinux/enforce").is_file()
+    semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
+    bin_pattern = f"{BIN}(/.*)?"
     if files:
         for path, tmp in files.items():
             os.replace(tmp, path)
             files[path] = None  # Published. Cleanup must no longer touch the temporary name.
-        restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
-        if restorecon:
-            command(restorecon, BIN, CONFIG, *files)
         # Under enforcing SELinux (Fedora/RHEL), /usr/lib/hearthav-core defaults
         # to lib_t, which can block systemd (init_t) from executing binaries.
-        # Label binaries under BIN as bin_t after restorecon when SELinux is present.
-        if Path("/sys/fs/selinux/enforce").is_file():
+        # Register a persistent fcontext rule before restorecon so relabels preserve bin_t.
+        fcontext_set = False
+        if selinux_present and semanage:
+            res = command(semanage, "fcontext", "-a", "-t", "bin_t", bin_pattern, check=False)
+            if res.returncode != 0:
+                res = command(semanage, "fcontext", "-m", "-t", "bin_t", bin_pattern, check=False)
+            fcontext_set = res.returncode == 0
+        restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
+        if restorecon:
+            if fcontext_set:
+                command(restorecon, "-RF", BIN, CONFIG, *files)
+            else:
+                command(restorecon, BIN, CONFIG, *files)
+        if selinux_present and not fcontext_set:
             chcon = shutil.which("chcon", path=SYSTEM_PATH)
             core_bins = [path for path in files if path in PROGRAMS and path.parent == BIN]
             if chcon and core_bins:
@@ -406,6 +425,8 @@ def publish_ready(files, *, enabled=True, active=True):
         for folder in (BIN, CONFIG):
             if folder.exists():
                 folder.rmdir()
+        if selinux_present and semanage:
+            command(semanage, "fcontext", "-d", bin_pattern, check=False)
     system("daemon-reload")
     if files:
         activate(enabled, active)

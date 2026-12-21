@@ -463,8 +463,11 @@ static void drop(void) {
 #define PRESERVE(fd) CHECK(close,0,fd,0)
 static void confine(int report) {
     int abi=syscall(SYS_landlock_create_ruleset,NULL,0,LANDLOCK_CREATE_RULESET_VERSION);
-    if(abi<3) fail("Landlock ABI 3 required for registration");
-    struct landlock_ruleset_attr policy={.handled_access_fs=(1ULL<<15)-1};
+    if(abi<1) fail("Landlock ABI 1 required for registration");
+    uint64_t fs_mask=(1ULL<<13)-1;
+    if(abi>=2) fs_mask|=1ULL<<13; // LANDLOCK_ACCESS_FS_REFER
+    if(abi>=3) fs_mask|=1ULL<<14; // LANDLOCK_ACCESS_FS_TRUNCATE
+    struct landlock_ruleset_attr policy={.handled_access_fs=fs_mask};
     int set=syscall(SYS_landlock_create_ruleset,&policy,sizeof(policy),0);
     struct landlock_path_beneath_attr rule={.parent_fd=download_fd,.allowed_access=LANDLOCK_ACCESS_FS_READ_DIR};
     if(set<0 || syscall(SYS_landlock_add_rule,set,LANDLOCK_RULE_PATH_BENEATH,&rule,0) ||

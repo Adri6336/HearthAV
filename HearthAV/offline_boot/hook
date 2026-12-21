@@ -78,7 +78,17 @@ def snapshot(src, limit):
         (out/src.name).chmod(0o644)
 for group in ("main", "daily", "bytecode"):
     files = [folder/(group+"."+ext) for ext in ("cvd","cld")]
-    src, = (p for p in files if os.path.lexists(p))
+    matches = []
+    for p in files:
+        try:
+            st = p.lstat()
+            if stat.S_ISREG(st.st_mode) and st.st_size > 0:
+                matches.append((st.st_mtime_ns, p.suffix == ".cld", p))
+        except OSError:
+            continue
+    if not matches:
+        raise SystemExit(f"Missing {group} database")
+    src = max(matches)[2]
     snapshot(src, 384*1024**2)
     signs = [p for p in folder.glob(group + "-*.sign")
              if re.fullmatch(group + r"-[0-9]{1,12}\.(cvd|cld)\.sign", p.name)]

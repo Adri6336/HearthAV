@@ -650,7 +650,7 @@ def greeting(info):
     keys = {"engine", "signatures", "database", "db_time", "landlock"}
     require(isinstance(info, dict) and set(info) == keys and
             all(type(info[k]) is int and 0 < info[k] < 2**63 for k in keys - {"engine"}) and
-            info["landlock"] >= 3 and isinstance(info["engine"], str) and
+            info["landlock"] >= 1 and isinstance(info["engine"], str) and
             re.fullmatch(r"[A-Za-z0-9.+_~-]{1,64}", info["engine"]), "Invalid scanner startup")
     return info
 

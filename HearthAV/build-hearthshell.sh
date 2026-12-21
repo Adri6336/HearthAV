@@ -16,7 +16,7 @@ build() {
   if [ "${HEARTH_VERBOSE:-}" = 1 ]; then
     echo "[build] Compiling HearthShell native component ($output)..."
   fi
-  cc -std=c11 -O3 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+  cc -std=c11 -O3 -Wall -Wextra -Werror -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 \
     -Wl,-z,relro,-z,now,-z,noexecstack "$@" -o "$tmp/$output"
   chmod 0755 "$tmp/$output"
 }

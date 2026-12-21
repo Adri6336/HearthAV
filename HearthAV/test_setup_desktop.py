@@ -147,7 +147,10 @@ class Plans(unittest.TestCase):
                         self.assertEqual(setup.preflight(), (kind, name))
                     with self.assertRaises(ValueError):
                         setup.preflight()
-                    libc.return_value.syscall.return_value = 2
+                    libc.return_value.syscall.return_value = 1
+                    with patch.object(Path, "is_file", new=lambda path: str(path) == manager):
+                        self.assertEqual(setup.preflight(), (kind, name))
+                    libc.return_value.syscall.return_value = -1
                     with self.assertRaisesRegex(ValueError, "Landlock"):
                         setup.preflight()
 
