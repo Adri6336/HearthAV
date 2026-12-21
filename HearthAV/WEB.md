@@ -92,6 +92,11 @@ install -D -m 0755 "$assets/hearth-web" /usr/local/lib/hearthav/hearth-web
 install -D -m 0644 "$assets/hearthav.web.json" /usr/lib/mozilla/native-messaging-hosts/hearthav.web.json
 ```
 
+**Distribution & Sandboxed Browser Notes**
+
+- **64-bit RPM distributions (Fedora, RHEL, Rocky, AlmaLinux, openSUSE):** Native Firefox builds read system-wide native messaging manifests from `/usr/lib64/mozilla/native-messaging-hosts/hearthav.web.json` rather than `/usr/lib/mozilla/native-messaging-hosts/hearthav.web.json`. Install `hearthav.web.json` to `/usr/lib64/mozilla/native-messaging-hosts/` on those systems.
+- **Snap and Flatpak Firefox builds (Ubuntu Snap, Flathub):** Sandboxed Firefox packages cannot directly launch host native-messaging executables at `/usr/local/lib/hearthav/hearth-web`. Native messaging in Snap/Flatpak Firefox requires the `org.freedesktop.portal.WebExtensions` XDG portal (and host-side portal approval) or a native `.deb`/`.rpm` Firefox package.
+
 In a new test profile, load `/usr/share/hearthav/firefox/manifest.json` through
 `about:debugging#/runtime/this-firefox` as a temporary add-on. Verify the
 [native manifest](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests)

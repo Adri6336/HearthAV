@@ -164,8 +164,9 @@ PROTECTION = [
     ("inspect_maps", "Check code loaded by apps", "Look for unusual files in the memory of running apps."),
     ("pause_process", "Briefly pause matching apps", "Pause up to 16 matching programs for about five seconds after two scans confirm a signature in Downloads."),
     ("auto_quarantine", "Move matching downloads to quarantine", "Keep a download separate after two scans find the same threat."),
-    ("immune_heal", "Active immune healing (HearthImmune)",
-     "Freeze confirmed threats, roll back tainted files and persistence safely, and escalate kernel anomalies to offline recovery."),
+    ("immune_heal", "HearthImmune baseline & recovery (on-demand CLI)",
+     "Prepares a persistence baseline for on-demand 'hearthav immune' verification and surgical recovery. "
+     "Live background auto-healing is not active in the file monitor yet."),
 ]
 ADVANCED = [
     ("sensitivity", "How often to flag unusual activity", "More warnings can mean more false alarms."),
@@ -299,11 +300,17 @@ class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title="HearthAV")
         self.set_name("hearth")
-        monitor = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
-        area = monitor.get_workarea()
-        self.set_default_size(min(980, area.width or 980), min(680, max(440, (area.height or 740) - 60)))
+        display = self.get_display()
+        monitor = (display.get_primary_monitor() or display.get_monitor(0)) if display else None
+        area = monitor.get_workarea() if monitor is not None else None
+        width = area.width if area is not None and area.width else 980
+        height = area.height if area is not None and area.height else 740
+        self.set_default_size(min(980, width), min(680, max(440, height - 60)))
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_icon_from_file(str(ICON))
+        try:
+            self.set_icon_from_file(str(ICON))
+        except GLib.Error:
+            pass
         sheet = Gtk.CssProvider()
         sheet.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(

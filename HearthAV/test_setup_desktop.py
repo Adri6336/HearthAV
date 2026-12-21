@@ -91,9 +91,13 @@ class Plans(unittest.TestCase):
         self.assertNotIn("gtk-layer-shell", setup.PACKAGES[kind])
         self.assertIn("gtk-layer-shell", setup.PACKAGES["dnf"])
         self.assertEqual(set(setup.PACKAGES[kind]), set(setup.PACKAGES["dnf"]) - {"gtk-layer-shell"})
-        for other in (dict(rocky, ID="fedora"), dict(rocky, VERSION_ID="9.7"),
+        for other in (dict(rocky, ID="fedora"),
                       dict(rocky, ID_LIKE="fedora"), dict(rocky, VERSION_ID="100.3")):
             self.assertEqual(setup.family(other), "dnf")
+        for el9 in (dict(rocky, VERSION_ID="9.7"), {"ID": "rhel", "VERSION_ID": "9.4"},
+                    {"ID": "almalinux", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "9.5"}):
+            self.assertEqual(setup.family(el9), "dnf-el9")
+        self.assertEqual(setup.family({"ID": "rhel", "VERSION_ID": "10.0"}), "dnf-el10")
         for other in (dict(rocky, ID_LIKE="rhel"), dict(rocky, ID_LIKE="rhel fedora debian"),
                       dict(rocky, VARIANT_ID="silverblue")):
             with self.assertRaises(ValueError):
@@ -102,7 +106,7 @@ class Plans(unittest.TestCase):
     def test_enterprise_10_dnf_plan_preserves_tools_without_enabling_sources(self):
         kind = setup.family({"ID": "rocky", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "10"})
         for unified, absent in product((False, True), ((), ("clamav-devel", "clamav-freshclam"))):
-            names = setup.PACKAGES[kind] + (("nftables",) if unified else ())
+            names = setup.PACKAGES[kind] + (setup.UNIFIED_PACKAGES[kind] if unified else ())
             lines = [f"package {p} is not installed\n" if p in absent else f"{p}\tx86_64\tinstalled\n"
                      for p in names]
             reply = Mock(returncode=len(absent), stdout="".join(lines), stderr="")
@@ -117,6 +121,7 @@ class Plans(unittest.TestCase):
                 query = run.call_args.args[0]
                 self.assertEqual(query[0], "/usr/bin/rpm")
                 self.assertEqual("nftables" in query, unified)
+                self.assertEqual("elfutils-libelf" in query, unified)
                 self.assertNotIn("gtk-layer-shell", query)
                 self.assertIn("gtk3", query)
                 self.assertIn("clamav-freshclam", query)
@@ -164,10 +169,11 @@ class Plans(unittest.TestCase):
 
     def test_inventory_batches_native_multiarch_and_absent_packages(self):
         names = ("gcc", "headers", "runtime", "docs", "absent")
-        for kind, arch, generic, status in (("apt", "amd64", "all", 1), ("dnf", "x86_64", "noarch", 2)):
+        for kind, arch, generic, status in (("apt", "amd64", "all", 1), ("dnf", "x86_64", "noarch", 3)):
             data = (f"gcc\t{arch}\tinstalled\ngcc\ti386\tinstalled\nheaders\ti386\tinstalled\n"
                     f"runtime\t{arch}\tinstalled\ndocs\t{generic}\tinstalled\n")
-            absent = ("absent", "nftables")
+            unified = setup.UNIFIED_PACKAGES[kind]
+            absent = ("absent", *unified)
             diagnostic = ""
             if kind == "apt":
                 diagnostic = "".join(f"dpkg-query: no packages found matching {p}\n" for p in absent)
@@ -179,7 +185,8 @@ class Plans(unittest.TestCase):
                     patch.object(setup.subprocess, "run", return_value=response) as run:
                 self.assertEqual(setup.missing(kind, unified=True), ["headers", *absent])
                 run.assert_called_once()
-                self.assertEqual(run.call_args.args[0][-6:], [*names, "nftables"])
+                expected_names = [*names, *unified]
+                self.assertEqual(run.call_args.args[0][-len(expected_names):], expected_names)
                 self.assertEqual(run.call_args.kwargs["env"]["LC_ALL"], "C")
 
     def test_apt_incomplete_packages_and_alternate_architectures(self):
@@ -330,8 +337,15 @@ class Plans(unittest.TestCase):
             self.assertEqual(query.call_args.args[0][-3:], list(updates.UNITS))
             query.return_value.stdout = normal.replace("static", "enabled")
             self.assertEqual(setup.update_plan()[0][-1], setup.ONCE)
-            for transcript in (normal.replace("enabled", "enabled-runtime"), normal.replace("loaded", "error"),
-                               normal.replace("static", "alias"), normal.replace("inactive", "deactivating"),
+            for transcript in (normal.replace("enabled", "enabled-runtime"),
+                               normal.replace("static", "alias"),
+                               normal.replace("static", "indirect"),
+                               normal.replace("static", "generated")):
+                with self.subTest(accepted=transcript):
+                    query.return_value.stdout = transcript
+                    self.assertEqual(setup.update_plan(), [])
+            for transcript in (normal.replace("loaded", "error"),
+                               normal.replace("static", "bad-state"), normal.replace("inactive", "deactivating"),
                                normal.replace("static\nActiveState=inactive", "static\nActiveState=activating"),
                                normal.replace(timer, once), normal.replace(once, ""), ""):
                 with self.subTest(transcript=transcript), self.assertRaisesRegex(ValueError, "FreshClam"):

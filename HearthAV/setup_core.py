@@ -12,11 +12,13 @@ import json
 import os
 from pathlib import Path
 import pwd
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 
+SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 BIN = Path("/usr/lib/hearthav-core")
 CONFIG = Path("/etc/hearthd")
 STATE = Path("/var/lib/hearthd")
@@ -125,15 +127,25 @@ def system(*argv, check=True):
     return command("/usr/bin/systemctl", *argv, check=check)
 
 
+def _nft_path():
+    return shutil.which("nft", path=SYSTEM_PATH)
+
+
 def firewall_handle(previous=None):
     # Only use a CLI covered by the verified current edition's receipt.
     # nft 1.0.2 can omit the table comment in JSON. The engine checks the
     # kernel marker and handle in a single dump even after daemon shutdown.
+    firewall_was_enabled = bool(previous and previous.get(CONFIG/"firewall") == b"enabled\n")
     if previous and SYSTEM/GATE in previous:
         cli = Path("/usr/bin/hearth-ctl")
         if cli not in previous:
             raise ValueError("Missing verified firewall client")
-        reply = subprocess.check_output([str(cli), "firewall-handle"], timeout=10)
+        try:
+            reply = subprocess.check_output([str(cli), "firewall-handle"], timeout=10)
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            if not firewall_was_enabled and previous.get(CONFIG/"firewall") == b"disabled\n":
+                return None
+            raise
         if reply == b"absent\n":
             return None
         number = reply.removesuffix(b"\n")
@@ -142,8 +154,19 @@ def firewall_handle(previous=None):
             raise ValueError("Unrecognized firewall handle")
         return number.decode("ascii")
     # Fresh install or a legacy client. Refuse any unmarked table.
-    nft = "/usr/sbin/nft"
-    result = subprocess.check_output([nft, "-j", "-a", "list", "tables"], timeout=10)
+    nft = _nft_path() or "/usr/sbin/nft"
+    try:
+        result = subprocess.check_output([nft, "-j", "-a", "list", "tables"], timeout=10)
+    except FileNotFoundError:
+        if firewall_was_enabled:
+            raise ValueError("Missing nftables command for existing HearthAV firewall") from None
+        return None
+    except subprocess.CalledProcessError:
+        if firewall_was_enabled:
+            raise
+        # Fresh install or uninstall without an active HearthAV firewall checkpoint
+        # (e.g., CONFIG_NF_TABLES=n where no inet avfw table can exist).
+        return None
     for item in json.loads(result)["nftables"]:
         table = item.get("table", {})
         if table.get("family") == "inet" and table.get("name") == "avfw":
@@ -200,8 +223,17 @@ def publish_ready(files, *, enabled=True, active=True):
         for path, tmp in files.items():
             os.replace(tmp, path)
             files[path] = None  # Published. Cleanup must no longer touch the temporary name.
-        if Path("/usr/sbin/restorecon").is_file():
-            command("/usr/sbin/restorecon", BIN, CONFIG, *files)
+        restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
+        if restorecon:
+            command(restorecon, BIN, CONFIG, *files)
+        # Under enforcing SELinux (Fedora/RHEL), /usr/lib/hearthav-core defaults
+        # to lib_t, which can block systemd (init_t) from executing binaries.
+        # Label binaries under BIN as bin_t after restorecon when SELinux is present.
+        if Path("/sys/fs/selinux/enforce").is_file():
+            chcon = shutil.which("chcon", path=SYSTEM_PATH)
+            core_bins = [path for path in files if path in PROGRAMS and path.parent == BIN]
+            if chcon and core_bins:
+                command(chcon, "-t", "bin_t", *core_bins, check=False)
         command("/usr/bin/systemd-sysusers", USERS)
     else:
         for path in (*FILES, *SETTINGS, RECEIPT):
@@ -310,7 +342,8 @@ def change(action, uid, wall="off", gate="off"):
         # the service. Keep that policy intact. Never discard a previous policy.
         enforce = Path("/sys/fs/selinux/enforce")
         restricted = enforce.exists() and enforce.read_text().strip() == "1"
-        files[CONFIG/"firewall"] = b"disabled\n" if restricted else b"enabled\n"
+        nft_missing = _nft_path() is None
+        files[CONFIG/"firewall"] = b"disabled\n" if (restricted or nft_missing) else b"enabled\n"
         additions = defense_settings(uid, wall, gate)
         if wall != "off" and ("bpf" not in modes or wall == "autonomous" and restricted):
             raise ValueError("This kernel or firewall cannot provide the requested HearthWall mode")
@@ -363,7 +396,10 @@ def switch(files, previous, apply):
         apply(files)
         if not files:
             if handle:
-                command("/usr/sbin/nft", "delete", "table", "inet", "handle", handle)
+                nft = _nft_path()
+                if not nft:
+                    raise ValueError("Missing nftables command to remove HearthAV firewall table")
+                command(nft, "delete", "table", "inet", "handle", handle)
             archive_state()
     except BaseException:
         # Even check=False can raise on a timeout or a missing executable.

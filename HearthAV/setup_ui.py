@@ -33,8 +33,10 @@ class Wizard:
     def __init__(self):
         sheet = Gtk.CssProvider()
         sheet.load_from_data(CSS)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), sheet,
-                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(screen, sheet,
+                                                     Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.window = Gtk.Window(title="HearthAV setup")
         self.window.set_name("setup")
         self.window.set_default_size(720, 360)
@@ -96,7 +98,7 @@ class Wizard:
         if not self.window.get_realized():
             return
         display = self.window.get_display()
-        monitor = display.get_monitor_at_window(self.window.get_window())
+        monitor = display.get_monitor_at_window(self.window.get_window()) if display else None
         height = self.window.get_child().get_preferred_height_for_width(720).natural_height
         height = max(height, 360)
         available = monitor.get_workarea().height if monitor else 0
@@ -269,11 +271,11 @@ class Wizard:
                 pause = toggle("Pause matching apps for about five seconds", profile.pause)
                 if profile.root:
                     self.body.add(label("False positives are possible. Restore quarantined files in Activity.", "sub"))
-                immune = toggle("Active immune healing (HearthImmune)", profile.immune_heal)
+                immune = toggle("HearthImmune baseline & recovery (on-demand CLI)", profile.immune_heal)
                 immune.set_sensitive(profile.can_immune)
                 self.body.add(label(
-                    "Freezes confirmed threats, rolls back tainted files and persistence safely, "
-                    "and escalates kernel anomalies to offline recovery."
+                    "Prepares a persistence baseline for on-demand 'hearthav immune' verification and "
+                    "surgical recovery. Live background auto-healing is not active in the monitor yet."
                     if profile.can_immune else "Requires 64-bit Linux.", "sub"))
 
                 previous = {}

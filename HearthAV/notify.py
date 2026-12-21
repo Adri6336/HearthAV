@@ -71,9 +71,11 @@ def notice_body(title):
     return NOTICES[title][1]
 
 
-libc = ctypes.CDLL(None)
+libc = ctypes.CDLL(None, use_errno=True)
 libc.inotify_init1.argtypes = (ctypes.c_int,)
+libc.inotify_init1.restype = ctypes.c_int
 libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+libc.inotify_add_watch.restype = ctypes.c_int
 
 
 def load(path):

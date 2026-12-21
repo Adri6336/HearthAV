@@ -49,9 +49,15 @@ def bundle(target, version, preview):
         script = ("const {Gio, GLib, Meta, St} = imports.gi;\n" + script +
                   "\nfunction init() { return new InspectorExtension(); }\n")
     script = script.replace("const PREVIEW = false;", f"const PREVIEW = {json.dumps(preview)};")
+    if version >= 45:
+        versions = ["45", "46", "47", "48", "49"]
+        if str(version) not in versions:
+            versions.append(str(version))
+    else:
+        versions = [str(version)]
     metadata = {"uuid": UUID, "name": "HearthAV Bash inspector",
                 "description": "Review copied commands while the Bash inspector is enabled in HearthAV.",
-                "shell-version": [str(version)], "version": VERSION}
+                "shell-version": versions, "version": VERSION}
     with zipfile.ZipFile(target, "w") as archive:
         archive.writestr("metadata.json", json.dumps(metadata))
         archive.writestr("extension.js", script)
