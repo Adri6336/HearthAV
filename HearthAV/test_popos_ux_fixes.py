@@ -289,11 +289,19 @@ class SourceInstallerScriptTests(unittest.TestCase):
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
         self.assertIn("--check", help_res.stdout)
         self.assertIn("--gui", help_res.stdout)
-        self.assertIn("--with-rescue", help_res.stdout)
+        self.assertIn("--no-rescue", help_res.stdout)
+        self.assertIn("--no-bpf-lsm", help_res.stdout)
+        self.assertIn("--rebuild", help_res.stdout)
         check_res = subprocess.run([str(script), "--check"], capture_output=True, text=True, timeout=15)
         self.assertEqual(check_res.returncode, 0, check_res.stderr)
         self.assertIn("Maximum protection features", check_res.stdout)
         self.assertIn("Preview complete (--check)", check_res.stdout)
+        no_rescue = subprocess.run(
+            [str(script), "--check", "--no-rescue", "--no-bpf-lsm"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(no_rescue.returncode, 0, no_rescue.stderr)
+        self.assertIn("skipped by --no-rescue", no_rescue.stdout)
         bad_res = subprocess.run([str(script), "--unknown-flag"], capture_output=True, text=True, timeout=15)
         self.assertEqual(bad_res.returncode, 2)
 

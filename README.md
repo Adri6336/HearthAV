@@ -12,7 +12,7 @@ The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) i
 
 ### Fastest way (build & install from this repo with maximum protection)
 
-Clone the repository and run the one-command installer as your regular user (without `sudo`). It installs any missing build dependencies, compiles HearthAV directly on your computer (avoiding large GitHub release downloads), and enables all maximum supported protection features automatically:
+Clone the repository and run the one-command installer as your regular user (without `sudo`). It installs any missing build dependencies, compiles HearthAV (including the Unified eBPF/Rust Core, Offline Boot Scanner, and Debian Live Rescue image on supported UEFI `systemd-boot` systems) directly on your computer, automatically enables BPF LSM in your bootloader (`kernelstub` on Pop!_OS or GRUB) when needed, and enables all maximum supported protection settings:
 
 ```sh
 git clone https://github.com/Adri6336/HearthAV.git
@@ -22,7 +22,8 @@ cd HearthAV
 
 - Preview first without changing anything: `./install-hearthav.sh --check`
 - Review or customize options visually in the setup window: `./install-hearthav.sh --gui`
-- Also build and install the Debian Live Rescue offline image (requires Docker): `./install-hearthav.sh --with-rescue`
+- Faster install without the Debian Live Rescue image (no Docker needed): `./install-hearthav.sh --no-rescue`
+- Skip modifying bootloader settings for BPF LSM: `./install-hearthav.sh --no-bpf-lsm`
 
 ### Or use the pre-built guided installer from GitHub Releases
 
