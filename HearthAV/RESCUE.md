@@ -16,7 +16,7 @@
 
 Use the USB route built on a separately trusted machine when you cannot trust the installed OS. A compromised host can change what it stages, read returned reports or misrepresent a result. These images have no production signing or Secure Boot trust chain. Keep security policies in place on production machines.
 
-The original **Prepare scan…** [early startup scan](OFFLINE-STARTUP.md) remains available. It uses the installed kernel and local definitions, scans the resolved root volume and continues into Linux automatically. The older `HearthAV-offline-tools-x86_64.iso` contains supplementary tools only.
+The **Prepare scan…** [early startup scan](OFFLINE-STARTUP.md) remains available. It uses the installed kernel and local definitions, scans the resolved root volume and continues into Linux automatically. The separate `HearthAV-offline-tools-x86_64.iso` contains supplementary tools only.
 
 ## Start from the desktop
 
@@ -33,8 +33,6 @@ Use a compatible x86-64 UEFI system with Secure Boot off, an explicit normal Lin
 4. Save work in every session. Choose **Restart into Rescue…**, confirm and authorize. The helper verifies the files again and requests one startup via systemd-boot. The normal Linux entry remains the default.
 5. Scan, review the findings and select **Save for HearthAV**. Wait for the saved confirmation. Only the latest report is available. Saving closes the session to further scans.
 6. Choose **Restart…**, unlock the system disk as usual, then open **HearthAV → Offline scan**. Check the origin, device, time, outcome and gaps. Select **Save a private copy…** to export JSON.
-
-[Earlier VM captures of drive selection](qa/rescue/preview2-selection.png) and [desktop preparation](qa/rescue/prepared.png) show the previous interface.
 
 ## Start from USB
 

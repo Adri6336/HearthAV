@@ -8,7 +8,7 @@ cargo clippy --locked --offline --all-targets --all-features -p hearth-abi -p he
 cargo run --locked -p hearthd -- replay v1 < private-frames.bin
 ```
 
-Use `v1` for the 88-byte dev3 binary stream and `v2` for 128-byte normalized events. Replay one boot per run. The detector validates records before updating state. The [release replay test](tests/replay.rs) uses the unmodified [Python generator](../../../../benchmarks/core_replay.py) and matches each rule, PID, process start and timestamp. The release check matched all 18,432 cards across 128,000 records, including legitimate actions that resemble suspicious ones. Another 250 sequences from the dev3 unit suite matched the reference sensor rules. These fixtures establish compatibility. Field detection rates remain unknown.
+Use `v1` for the 88-byte binary stream and `v2` for 128-byte normalized events. Replay one boot per run. The detector validates records before updating state. The [release replay test](tests/replay.rs) uses the unmodified [Python generator](../../../../benchmarks/core_replay.py) and matches each rule, PID, process start and timestamp. The release check matched all 18,432 cards across 128,000 records, including legitimate actions that resemble suspicious ones. Another 250 sequences from the unit suite matched the reference sensor rules. These fixtures establish compatibility. Field detection rates remain unknown.
 
 The [pressure test](tests/pressure.rs) processed 295,938 synthetic events for 64 accounts in 0.578 seconds with 38,396 KiB peak resident memory on the development host. These figures cover one release detector test process. They exclude the daemon, workers, kernel maps, packet processing and database I/O.
 
@@ -123,10 +123,10 @@ Each run sent 60,000 synthetic events in 300 bursts over six seconds. All nine h
 | Run conditions | Replay CPU, one core | Peak child RSS, KiB | 99th percentile call time |
 | --- | ---: | ---: | ---: |
 | Initial generated builds | 0.79 to 0.92% | 12,200 to 12,324 | 2.54 to 3.38 µs |
-| Dev5, concurrent release build | 1.67 to 1.71% | 12,268 to 12,644 | 3.87 to 3.99 µs |
-| Dev5.1, concurrent release build and guest tests | 1.69 to 1.73% | 12,312 to 12,476 | 3.91 to 4.00 µs |
+| Baseline concurrent release build | 1.67 to 1.71% | 12,268 to 12,644 | 3.87 to 3.99 µs |
+| Concurrent release build and guest tests | 1.69 to 1.73% | 12,312 to 12,476 | 3.91 to 4.00 µs |
 
-Two dev5.1 runs exceeded the proposed 1.7% whole-system CPU target on the replay process alone. The CPU budget remains unproven. Child measurements use `wait4` and can include launcher overhead. The fixture observes no actual compiler events. The full daemon, event loss at the kernel boundary, enforcement, checkpoint I/O and long-term steady memory still require separate workload tests.
+Two heavy runs exceeded the proposed 1.7% whole-system CPU target on the replay process alone. The CPU budget remains unproven. Child measurements use `wait4` and can include launcher overhead. The fixture observes no actual compiler events. The full daemon, event loss at the kernel boundary, enforcement, checkpoint I/O and long-term steady memory still require separate workload tests.
 
 ### Detector CPU comparison
 

@@ -2,13 +2,11 @@
 
 HearthAV checks downloads and other files for possible threats. Scans run locally. You can review findings in Activity and choose when HearthAV can act automatically.
 
-**HearthAV (first working release)** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
+**HearthAV** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer](HearthAV-Setup.run) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
 
-**Building from source?** The current desktop sources (`4.1.0~rc2~dev6.4.2`) include HearthImmune, [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md) with the unified core (`0.2.0~dev6.4`), and all 46 findings remediated in the [pre-release security audit](PRE_RELEASE_AUDIT_JOURNAL.md). Build a matching release bundle with `bash build-release.sh <DIR>` — see [VERIFY.md](HearthAV/VERIFY.md#build-the-release-files).
+**Building from source?** Build a complete release bundle with `bash build-release.sh <DIR>` — see [VERIFY.md](HearthAV/VERIFY.md#build-the-release-files). It includes HearthImmune, [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md), and the unified core.
 
-Already running an earlier 4.0 or dev6 system package? Follow the [system upgrade instructions](HearthAV/README.md#installation-and-rebuild). The guided installer keeps system installations separate.
-
-The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. See the [pre-release audit journal](PRE_RELEASE_AUDIT_JOURNAL.md), [earlier audit](research/reports/preview-audit.md) and [VM and release checks](research/reports/vm-lifecycle.md) for verification records.
+The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. See the [security audit journal](PRE_RELEASE_AUDIT_JOURNAL.md) and [VM and release checks](research/reports/vm-lifecycle.md) for verification records.
 
 ## Install HearthAV
 
@@ -125,7 +123,7 @@ Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/RE
 | Download | Contents |
 | --- | --- |
 | [HearthAV-Setup.run](HearthAV-Setup.run) | Guided desktop installer with the file scanner and optional Unified core. |
-| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the [desktop Debian package](HearthAV/hearthav_4.1.0~rc2~dev6.4.1_amd64.deb). Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system upgrades. |
+| [Linux x86-64 archive](HearthAV-linux-x86_64.tar.gz) | Includes setup, source, native helpers, the offline companion and the desktop Debian package. Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system installation. |
 | [Offline companion](HearthAV-Offline-amd64.deb) | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
 | [Offline tools ISO](HearthAV-offline-tools-x86_64.iso) | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
 
@@ -138,7 +136,7 @@ For AI coding agents, contributors, and security auditors, start with the [Devel
 
 The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [VM test results](HearthAV/docs/archive/vm-tests/VM-SETUP.md) cover guided desktop setup. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers building from source.
 
-- [Unified core guide](HearthAV/UNIFIED.md) · [Pre-release security audit](PRE_RELEASE_AUDIT_JOURNAL.md) · [Managed evaluation](HearthAV/docs/archive/legacy-core/MANAGED.md) · [Legacy core 0.1.0~rc1](HearthAV/docs/archive/legacy-core/CORE.md)
+- [Unified core guide](HearthAV/UNIFIED.md) · [Security audit journal](PRE_RELEASE_AUDIT_JOURNAL.md) · [HearthWall & HearthGate](HearthAV/HEARTH-DEFENSES.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/docs/archive/legacy-core/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
 - [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/docs/archive/design-notes/PRESERVATION.md)
 - [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/docs/archive/audits/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)

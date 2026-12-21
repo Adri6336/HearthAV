@@ -17,7 +17,7 @@ openssl pkeyutl -verify -rawin -pubin -inkey HearthAV-release.pem \
 grep -F '  HearthAV-Setup.run' SHA256SUMS | sha256sum --check -
 ~~~
 
-After verification, `sh HearthAV-Setup.run --version` should print `HearthAV 4.1.0~rc2~dev6.4.1`. Run `sh HearthAV-Setup.run --check` to preview the installation plan without changing the system. Setup tests the scanner during installation.
+After verification, `sh HearthAV-Setup.run --version` prints the verified release version. Run `sh HearthAV-Setup.run --check` to preview the installation plan without changing the system. Setup tests the scanner during installation.
 
 ## Other downloads
 
@@ -32,7 +32,7 @@ grep -F '  HearthAV-offline-tools-x86_64.iso' SHA256SUMS | sha256sum --check -
 Extract the verified archive into a fresh, private directory. It includes the guided installer, matching source tree, system package and companion. For the [system installation](README.md#installation-and-rebuild), verify the desktop package below and pass its signed digest to `./install.sh --sha256` from inside `HearthAV/`. Keep the installer and native helpers from this archive together.
 
 ~~~sh
-grep -F '  HearthAV/hearthav_4.1.0~rc2~dev6.4.1_amd64.deb' SHA256SUMS | sha256sum --check -
+grep -F '  HearthAV/hearthav_' SHA256SUMS | sha256sum --check -
 ~~~
 
 For the complete check, put the verified archive, tools ISO, key, signature and checksum list beside the extracted files. Run `sha256sum --check SHA256SUMS`. The [verification utility](release-sign.py) also checks the pinned key, signature and expected inventory. Use a trusted copy of the script from the verified archive.
@@ -40,8 +40,6 @@ For the complete check, put the verified archive, tools ISO, key, signature and 
 ~~~sh
 /usr/bin/python3 -IB HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256
 ~~~
-
-The [original 4.0.0 release](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982) has its own key, checksums and verification guide. Keep that release in a separate directory for upgrade testing.
 
 ## Build the release files
 

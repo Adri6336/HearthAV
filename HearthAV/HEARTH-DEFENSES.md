@@ -1,13 +1,13 @@
 # HearthWall and HearthGate in HearthAV
 
-HearthAV integrates both HearthWall and HearthGate into the unified engine. **Both start off** until you opt in. Keep each installer paired with its matching desktop (`4.1.0~rc2~dev6.4.2`) and core (`0.2.0~dev6.4`) build.
+HearthAV integrates both HearthWall and HearthGate into the unified engine. **Both start off** until you opt in. Keep each installer paired with its matching desktop and unified core build.
 
 | Component | Shadow | Active response | Coverage limit |
 | --- | --- | --- | --- |
 | HearthWall | Observe enrolled connections and record recommendations | Autonomous can limit a corroborated flow. Managed Strict adds selected Ethernet and supervised job controls. | Needs BPF LSM. Ethernet coverage depends on owned XDP links. |
 | HearthGate | Review direct launches from selected directories | Enforce can refuse one launch. The file stays in place. | Checks an enrolled user launching their own regular file directly inside a watched directory. |
 
-The signed dev6.4.1 installer and its checksum list belong to the previous release. For a review of the combined system, record the Git revision and build from a clean checkout. The [release build guide](VERIFY.md#build-the-release-files) explains how to create a separate output directory. Run the installer from that directory. The source launcher checks for a mismatched adjacent installer and stops if it finds one.
+When building from source, build a fresh bundle with [build-release.sh](VERIFY.md#build-the-release-files) in a separate output directory and run the installer from that directory. The source launcher checks for a mismatched adjacent installer and stops if it finds one.
 
 HearthImmune keeps its separate desktop preference for active healing. Selecting a Wall or Gate mode does not change that preference. For a test limited to observation, also review the desktop’s automatic actions before installing.
 

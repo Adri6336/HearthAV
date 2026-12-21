@@ -1,10 +1,10 @@
 # Getting started with HearthAV
 
-**HearthAV (first working release)** provides guided desktop installation, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified defense core. If you're running an earlier 4.0 or dev6 system package, use the separate [system upgrade instructions](#installation-and-rebuild).
+**HearthAV** provides guided desktop installation, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified defense core. For single-account system package installation, see [Installation and rebuild](#installation-and-rebuild).
 
 [Verify the release checksums](VERIFY.md) before installing. If you [rebuild locally](VERIFY.md#build-the-release-files), keep the new installer’s SHA-256 alongside the Git revision.
 
-The current desktop source (`4.1.0~rc2~dev6.4.2`) integrates HearthImmune and [HearthWall and HearthGate](HEARTH-DEFENSES.md) into unified protection. Build the desktop and core together with `build-release.sh` to include all current protections.
+HearthAV integrates HearthImmune and [HearthWall and HearthGate](HEARTH-DEFENSES.md) into unified protection. Build the desktop and core together with `build-release.sh` to include all protections.
 
 ## Set up the app
 
@@ -105,7 +105,7 @@ Need a second opinion? Select a warning, choose **Investigate → Save .txt…**
 | The first download is taking a long time | Keep the computer online. The first threat list can take several minutes. If setup stops, try again later. |
 | A security feature is missing | Apply your Linux updates and restart. Keep the system’s security features enabled. Some versions can’t run the scanner. |
 | You want to check the scanner | Go to **Quick guide → Test scanner**. The test uses harmless examples. It checks that the scanner works, without checking your personal files. |
-| Another installation was found | Leave it in place. Guided setup won’t overwrite a separate system installation or an older user copy. Remove the existing installation first or keep using it. |
+| Another installation was found | Leave it in place. Guided setup won’t overwrite a separate system installation. Remove the existing installation first or keep using it. |
 
 ## Update or remove HearthAV
 
@@ -146,11 +146,9 @@ The builder verifies the staging inventory and includes the daemon, client, reco
 
 The [managed evaluation](docs/archive/legacy-core/MANAGED.md) ties enrollment to a verified release and checks every enrolled account before ordinary startup. It has a separate administrator workflow. The legacy single-account installer cannot activate or replace it. Read the guides to [file intake](docs/archive/legacy-core/INTAKE.md) and [local site checks](WEB.md) before testing those options.
 
-The [unified core](UNIFIED.md) (`0.2.0~dev6.1`) adds a **Network** page with administrator-approved changes. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The older setup below remains available for compatibility tests.
+The [unified core](UNIFIED.md) adds a **Network** page with administrator-approved changes, plus optional [HearthWall and HearthGate](HEARTH-DEFENSES.md) protections. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The [offline launcher](sandbox/README.md) runs only jobs you select.
 
-The [legacy core package](docs/archive/legacy-core/CORE.md) is version `0.1.0~rc1`. In a disposable guest, start with the [sensor](sensor/README.md). The rebuilt managed desktop displays advisories and denial counts in **Activity** and **Advanced**. Use [audit and MCP](AUDIT.md#protection-status) to investigate them. The [file policy](lsm/README.md) needs separate administrator configuration. Review grants first to avoid blocking browsers, editors or SSH. The [offline launcher](sandbox/README.md) runs only jobs you select.
-
-The system-package installer described here leaves a separately installed core and its services alone. The guided Unified option manages its own core. Once the guard records a core installation, follow the [digest approval procedure](docs/archive/legacy-core/CORE.md#approving-a-core-upgrade-or-removal) before changing or removing it. See [earlier execution gates](docs/archive/legacy-core/CORE.md#earlier-deployments) for compatibility and fallback testing.
+The system-package installer described here leaves a separately installed core and its services alone. The guided Unified option manages its own core.
 
 ## Desktop installation overview
 
@@ -210,7 +208,7 @@ Open **Activity**. Controls on this page let you review, quarantine, mark safe o
 
 1. A **Signature match** means ClamAV found a known pattern. Keep the file closed. Select the alert to see its path and expand **Technical details** for its SHA-256 when available. A **Major intrusion alert** reports trap activity and can appear even when a scan reports zero signature hits. **Needs review** indicates a heuristic or behavior pattern. A **Change** indicates a startup or login change. Check whether an installation, update or other action explains it.
 2. **Quarantine…** moves a selected file into a private folder and removes its execute bits, after confirmation and a fresh SHA-256 comparison. It accepts ordinary files up to 256 MiB owned by your user within your home folder, with one hard link and on the same filesystem. The original remains if the hash differs. Quarantine cannot undo prior execution and is not a sandbox. Your account still has access to the file.
-3. **Restore…** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert. Pre-2.0 quarantine items lack a verifiable destination record and stay isolated for manual review.
+3. **Restore…** checks the recorded destination, permissions and content hash and moves a file back with its original permissions. Restore only a file you trust. If another file occupies the original path, restore stops. A restored file may trigger another alert.
 4. **Include partial scans** shows oversized files, reported encrypted content and scanner limits. **Check failed** means the scanner could not complete a check. Neither result confirms that the file is safe. Obtain an unencrypted copy from a trusted source or verify the publisher's signature before using an uninspected file.
 5. If you suspect a program is already compromising the PC, disconnect it from the network, avoid entering credentials and seek incident-response help. Keep independent, tested backups.
 
@@ -275,13 +273,11 @@ systemctl --user status hearthav-notify.service
 ## Installation and rebuild
 
 <details>
-<summary>System package installation and upgrades from 4.0 or dev6 on Pop!_OS</summary>
+<summary>System package installation on Debian/Pop!_OS</summary>
 
-These steps are for the **single-account system package**. For a new desktop installation, use [guided setup](#set-up-the-app). To upgrade an existing 4.0, dev6.1, dev6.2, dev6.3 or dev6.4 system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
+These steps are for the **single-account system package**. For a standard desktop installation, use [guided setup](#set-up-the-app). To install the system package, use the checksum-based installer below in the `HearthAV/` directory of a freshly extracted [verified archive](VERIFY.md). Keep the supplied native helpers beside the installer. It checks them against the package before asking for administrator access.
 
-**Test the upgrade on a disposable clone first.** Check the monitor, saved settings and quarantine after reboot on your own configuration. Back up your private state and review [settings migration](PROTECTION.md#if-hearthav-cannot-verify-settings) before starting.
-
-Target environment is a single desktop account on amd64 Pop!_OS 22.04 with systemd 249+, a graphical systemd session, Python 3.10+, SQLite 3.35+, GTK 3, ClamAV 1.5.x with libclamav.so.12 and Linux Landlock ABI 3+. The account needs a conventional home under /home and a username of up to 31 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore. The installer checks package versions and existing paths. Home and state directories must be owner-controlled with no group or other write permission. Login-unlocked homes may delay scanning.
+Target environment is a single desktop account on amd64 Debian-family Linux with systemd 249+, a graphical systemd session, Python 3.10+, SQLite 3.35+, GTK 3, ClamAV 1.5.x with libclamav.so.12 and Linux Landlock ABI 3+. The account needs a conventional home under /home and a username of up to 31 lowercase letters, digits, underscores or hyphens, starting with a letter or underscore. The installer checks package versions and existing paths. Home and state directories must be owner-controlled with no group or other write permission. Login-unlocked homes may delay scanning.
 
 These are the runtime packages on a compatible APT system. The installer does not fetch them. A fresh system needs the main, daily and bytecode databases before scans can succeed.
 
@@ -291,12 +287,12 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 
 ### Before installation
 
-For configurations beyond the tested VM, trial installation on a disposable clone first. Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
+Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
-dpkg-deb --contents hearthav_4.1.0~rc2~dev6.4.1_amd64.deb
+sha256sum hearthav_*_amd64.deb
+dpkg-deb --info hearthav_*_amd64.deb
+dpkg-deb --contents hearthav_*_amd64.deb
 ./tests.py
 ./test_audit.py
 ./test_decisions.py
@@ -315,9 +311,9 @@ done
 ./hearthav self-test
 ~~~
 
-### Install or upgrade on a test system
+### Install the system package
 
-Close any old HearthAV windows and pause client connections. Preserve a private backup of your history and quarantine before migrating. Run the wrapper as your ordinary desktop user inside a graphical session. Replace the placeholder with the verified SHA-256 of the Debian package. The wrapper refuses root invocation and requests sudo internally. Installing the Debian file alone skips the migration and boot setup.
+Run the wrapper as your ordinary desktop user inside a graphical session. Replace the placeholder with the verified SHA-256 of the Debian package. The wrapper refuses root invocation and requests sudo internally. Installing the Debian file alone skips the boot setup.
 
 ~~~sh
 ./install.sh --sha256 VERIFIED_PACKAGE_SHA256
@@ -325,19 +321,17 @@ Close any old HearthAV windows and pause client connections. Preserve a private 
 /usr/bin/hearthav audit security
 ~~~
 
-The installer provisions locked accounts named hearthav-verify and hearthav-shield. The optional shield stays off until administrator activation. The installer recognizes configured 2.0.0, 2.0.1, 2.1.0, 2.1.1, 2.2.0, 2.2.1, 3.0.0 and 4.0.0 packages as well as the dev5.2, dev6.0, dev6.1, dev6.2, dev6.3 and dev6.4 candidates. An earlier incident may remain visible after recovery. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds.
-
-A recognized v1 user service is disabled and stopped. The old service and desktop files get a .v1-disabled suffix. The existing command link is redirected to the root-owned launcher. The old application directory remains dormant. Update clients to use /usr/bin/hearthav directly. Unrecognized or conflicting files stop migration. The installer checks service status and waits up to three additional minutes for a healthy monitor. Check the journal and coverage after the first reboot. A failed install can leave a partial state.
+The installer provisions locked accounts named `hearthav-verify` and `hearthav-shield`. The optional shield stays off until administrator activation. Check the current guard result and journal. The status command reports pending checks and returns 2 during the initial service check window, typically 30 seconds. The installer checks service status and waits up to three additional minutes for a healthy monitor.
 
 ### Removal
 
-Disable and stop the [optional shield](docs/archive/legacy-core/SHIELD.md) first if enabled. Run ./uninstall.sh as the same desktop account from a trusted release. It stops the relay and boot services, removes the system package and cleans up the migrated shortcut. It keeps user history, quarantine, legacy backups, the locked service accounts and groups, guard state and the system's FreshClam updater. It does not automatically reactivate the earlier monitor.
+Disable and stop the optional shield first if enabled. Run `./uninstall.sh` as the same desktop account from a trusted release. It stops the relay and boot services and removes the system package. It keeps user history, quarantine, the locked service accounts and groups, guard state and the system's FreshClam updater.
 
 </details>
 
 ### Rebuild from source
 
-For the current desktop candidate, start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build to keep the shipped helpers and package intact. To rebuild all the downloads together, see [Build the release files](VERIFY.md#build-the-release-files).
+Start in the checkout's `HearthAV/` directory as an ordinary user with the runtime dependencies and current ClamAV databases. The first check builds in a temporary directory. Use a private copy for the manual build to keep the shipped helpers and package intact. To rebuild all the downloads together, see [Build the release files](VERIFY.md#build-the-release-files).
 
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
@@ -350,7 +344,7 @@ cd "$work/HearthAV" || exit 1
 ./build-shield.sh
 python3 -I -B package.py
 ./hearthav --version
-dpkg-deb --info hearthav_4.1.0~rc2~dev6.4.2_amd64.deb
+dpkg-deb --info hearthav_*_amd64.deb
 ./test_security.py
 ~~~
 

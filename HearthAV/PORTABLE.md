@@ -2,7 +2,7 @@
 
 For guided installation, see [Set up the app](README.md#set-up-the-app) and use the verified installer or build one from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual portable build.
 
-Reading or saving settings may migrate an older 4.0.0 journal to the current preference binding. Earlier versions cannot validate that binding. Keep a portable profile separate from any system installation. The self-test uses temporary fixture files and leaves the journal alone.
+Keep a portable profile separate from any system installation. The self-test uses temporary fixture files and leaves the journal alone.
 
 Use this version for a manual scan, local GTK application, foreground monitor, vault or stdio audit client outside the packaged Pop!_OS setup. It builds a private folder. It makes no startup changes. The separate kernel policy, service guard and automatic response require the managed desktop installation. Leave the automatic settings off in portable mode. Do not use a portable profile to manage a running system installation, since both use the same account history.
 
@@ -62,4 +62,4 @@ Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandbox
 
 On Alpine 3.25.1 with OpenRC, use the portable build. The guided installer stops before making changes. The test guest passed the foreground monitor, GTK overview, manual scans and vault restore with ClamAV 1.4.7. Its monitor checked files serially because it could not confirm memory limits. GTK needs the icon themes even when the application SVG loads. Arrange regular FreshClam updates through your distribution.
 
-See [guided test results and kernel requirements](README.md#tested-linux-systems) for the other images. The separate managed Debian package assumes the libclamav12 1.5 family. Historical reports describe [Pop!_OS 4.0 testing](docs/archive/vm-tests/VM-4.md) and a [3.0 Debian user-space test](docs/archive/vm-tests/VM-3.md).
+See [tested Linux systems and kernel requirements](README.md#tested-linux-systems) for supported distributions. The separate Debian package targets the `libclamav12` 1.5 family.

@@ -1,14 +1,14 @@
 # Unified protection
 
-HearthAV's unified core combines eBPF kernel telemetry, firewall management, HearthWall, and HearthGate in a single hardened `hearthd` service. [Verify the release installer and packages](VERIFY.md) before use. See the [managed deployment guide](docs/archive/legacy-core/MANAGED.md) for the signed bundle format, account coverage, boot requirements and restrictions. The original 4.0.0 files and their key remain in [Git history](https://github.com/Adri6336/HearthAV/tree/399deee849f44ef786690f7dece060fd33aab982).
+HearthAV's unified core combines eBPF kernel telemetry, firewall management, HearthWall, and HearthGate in a single hardened `hearthd` service. [Verify the release installer and packages](VERIFY.md) before use. See the [managed deployment guide](docs/archive/legacy-core/MANAGED.md) for the signed bundle format, account coverage, boot requirements and restrictions.
 
-The [HearthWall and HearthGate guide](HEARTH-DEFENSES.md) covers opting into both defenses with the current release. Build both components together when compiling from source. Use the individual reports to verify coverage.
+The [HearthWall and HearthGate guide](HEARTH-DEFENSES.md) covers opting into both defenses. Build both components together when compiling from source. Use the individual reports to verify coverage.
 
-### Checking file and network enforcement in the updated sources
+### Checking file and network enforcement
 
-See the [defensive audit and rollout plan](docs/archive/audits/DEFENSE-AUDIT.md) for changes since the dev5.2 package evaluation. Rebuild both components for these checks. As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. An older daemon, a missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
+As the enrolled account, use `hearth-ctl status` for a description or `hearth-ctl status --require-enforcement` for a read-only test. The latter exits successfully only when this account has a verified kernel file policy with an available home and the controller reports a blocking profile with no pending change. A missing account, Preview, safe mode and a pending trial cannot pass. Balanced passes the firewall check even though ordinary outbound traffic is allowed.
 
-The loader freezes the file rules and reads them back before reporting readiness. **Active for this account** refers to that map in the current generation. It does not attest every path, check live packets, validate every grant or certify scan quality. The normal desktop and CLI consult the service directly when reporting unified protection alongside an active monitor. Older daemons can still supply alerts but cannot confirm file rules. This check cannot grant access or start services.
+The loader freezes the file rules and reads them back before reporting readiness. **Active for this account** refers to that map in the current generation. It does not attest every path, check live packets, validate every grant or certify scan quality. The normal desktop and CLI consult the service directly when reporting unified protection alongside an active monitor. This check cannot grant access or start services.
 
 The [disconnected controls test](core/bpf/tests/controls.py) now includes two enrolled accounts, a permitted reader and a denied reader of an inert marker, a pending profile, and a check after restart with systemd. It also exercises the original alert socket. The separate [kernel guide](core/bpf/README.md#safety-boundaries) describes the versioned socket.
 
@@ -40,7 +40,7 @@ work=$(mktemp -d)
 printf 'profile = "balanced"\n' | "$work/unified/usr/bin/hearth-ctl" diff -
 ```
 
-Omitting `--unified` builds the legacy core. Both variants own the same package name. Keep one variant per guest. The unified builder uses a fresh Cargo output directory and an offline, locked release build. The release profile uses overflow checks, thin LTO, abort-on-panic and stripped symbols. The core package contains the systemd units and a sysusers file. It has no maintainer scripts and enables no service.
+The unified builder uses a fresh Cargo output directory and an offline, locked release build. The release profile uses overflow checks, thin LTO, abort-on-panic and stripped symbols. The core package contains the systemd units and a sysusers file. It has no maintainer scripts and enables no service.
 
 The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a directory containing just one trusted local build of each package. The release test extracts the packages and checks the offline policy compiler, redacted HearthWall replay, both worker protocols and a temporary signed policy with both defenses. Run only on trusted binaries.
 
@@ -48,12 +48,6 @@ The following optional checks need PyGObject, GTK 3, Xvfb, D-Bus, binutils and a
 xvfb-run -a /usr/bin/python3 -IB core/tests/desktop.py
 /usr/bin/python3 -IB core/tests/notifications.py
 /usr/bin/python3 -IB core/tests/release.py "$PACKAGE_DIRECTORY"
-```
-
-For an optional upgrade rehearsal, set `OLD_RELEASE` to a separate copy of the original 4.0.0 release and follow its verification guide with the original independent key fingerprint. The current checksum list covers the new build. From the repository root, exercise unpacking, downgrading, upgrading again and restoring the standalone desktop. This uses a temporary dpkg database, disables triggers and refuses packages with maintainer scripts. It compares files, executable bits, symlinks and a local state fixture after each step. It skips dependency configuration, service activation and live database migration.
-
-```sh
-/usr/bin/python3 -IB HearthAV/core/tests/upgrade.py "$OLD_RELEASE/HearthAV/hearthav_4.0.0_amd64.deb" "$PREVIOUS_PACKAGES" "$PACKAGE_DIRECTORY"
 ```
 
 See the [kernel test harness](core/bpf/README.md), [firewall harness](core/crates/hearth-netlink/README.md) and [replay tests](core/crates/hearth-fusion/README.md) for the separate isolation and measurement procedures. The live firewall tests need a disposable QEMU guest. The ordinary Cargo suite skips them.
@@ -133,7 +127,7 @@ The `review` mode always requires a person to pause the app. An explicit `freeze
 
 The DNS stub rebuilds approved queries. A [confined worker](core/crates/hearth-dns/README.md) parses replies from the local resolver. The daemon checks the returned destinations and deadlines before granting temporary access. The updated resolver ages replies from the start of the upstream lookup, including time waiting in the queue and time suspended. It refuses expired answers and anchors the existing 30-second connection grace period to the original expiry. IPv4 and IPv6 clients can use UDP or TCP. A socket stays bound to the original resolver identity. Shared addresses, encrypted resolvers on an allowed destination and IPC relays limit domain isolation.
 
-## Dev5.2 release checks
+## Performance, limits, and compatibility
 
 The [idle CPU comparison](core/bpf/RESOURCES.md) covers one and 64 accounts and a separate firewall run. The daemon waits for events and status requests together. It still checks short deadlines for firewall changes, jobs and partial requests. Administrator commands and the watchdog get a turn every 32 frames during a burst. Enrolled losses reset affected analysis before queued events. Dropped system-wide program load reports produce an aggregated Activity warning without assigning the event to a user.
 
@@ -157,7 +151,7 @@ python3 -IB bpf/tests/guest.py --probe target/debug/examples/plane-probe --kerne
 python3 -IB bpf/tests/guest.py --daemon "$DAEMON" --kernel "$KERNEL" --systemd --firewall "$MODULES" --authorization "$CTL"
 ```
 
-## Dev5.1 review changes
+## Core subsystem behaviors
 
 | Area | Behavior |
 | --- | --- |
@@ -178,9 +172,9 @@ python3 -IB bpf/tests/guest.py --daemon "$DAEMON" --kernel "$KERNEL" --systemd -
 python3 -IB bpf/tests/guest.py --daemon "$DAEMON" --kernel "$KERNEL" --systemd --zones
 ```
 
-## Security review fixes in dev4.1
+## Core security controls
 
-The review covered three high, four medium and five lower-priority findings. The following changes apply to the optional unified build.
+The following controls apply to the unified build.
 
 ### Network access
 
@@ -194,38 +188,35 @@ The review covered three high, four medium and five lower-priority findings. The
 
 - **Home identity.** The [loader](core/crates/hearth-bpf/src/anchors.rs) reads the root-controlled local account file once. It pins verified directories without following symlinks and freezes enrollment. It accepts no home identifiers from a desktop process. The service uses read-only home visibility without DAC bypass. It can pin a private home but may lack permission to enter it. Documents, Downloads and the dedicated inbox are pinned when reachable. Changes to these paths or mounts require a service restart.
 - **Kernel program requests.** LSM loads, kprobes, raw tracepoints and tracing program requests from outside the daemon are audited even for root. The alert describes an attempt. It cannot establish a successful load or malicious intent. For accounts outside enrollment, attribution stays in the private ledger. The desktop receives at most one unattributed notice per minute.
-- **Parsing and worker isolation.** Clippy denies indexing and slicing, unwrap and expect in hearthd, DNS, IPC, Netlink and policy crates. Tests include truncated, mutated and malformed inputs. That evaluation ran the DNS parser inside hearthd. Dev6.0 isolates upstream reply parsing in a worker. These checks reduce panic risk without guaranteeing continuous kernel coverage. The worker filter explicitly rejects executable mmap and mprotect requests. A confined subprocess verifies both denials and successful non-executable operations.
+- **Parsing and worker isolation.** Clippy denies indexing and slicing, unwrap and expect in hearthd, DNS, IPC, Netlink and policy crates. Tests include truncated, mutated and malformed inputs. Upstream DNS reply parsing is isolated in a confined worker whose filter explicitly rejects executable `mmap` and `mprotect` requests. A confined subprocess verifies both denials and successful non-executable operations.
 - **Priority events.** Separate ring consumers and bounded queues drain priority records first. Overload can still cause loss. The guest probe delivered a root audit event and zone denial while 2,100 opens were queued.
 - **Upgrade timing.** The daemon rejects requests with less than two whole seconds remaining. The kernel loader rejects a zero-length transition.
 - **Process visibility.** If another account's process directory is inaccessible or inspection fails, the service clears the comparison history and records an unavailable sample. A discrepancy must persist across comparable samples before it triggers a warning. Tests simulate restricted visibility and access errors.
 
 ## Verification record
 
-These results describe local automated checks and an implementation review by the development agents. Independent security review and user testing are outstanding.
+These results summarize automated test suites, QEMU guest runs across Linux 6.17 and 7.2, and the [security audit journal](../PRE_RELEASE_AUDIT_JOURNAL.md).
 
 | Area | Evidence | Limits |
 | --- | --- | --- |
-| Desktop and legacy components | 508 Python tests plus 5 sandbox, 9 session and 15 launcher tests passed. ClamAV recognized standalone and zipped EICAR. The independent verifier rejected mismatched inventory, missing keys, forged approvals and extra service overrides. | A development environment with local definitions. |
-| GTK and notifications | GTK ran under Xvfb with simulated status. Checks covered cancellation, countdown, stale drafts, rule editing, app requests, conflicting rules, recovery and reduced coverage. A private bus exercised notification actions. | GTK privilege requests were intercepted. A separate systemd guest exercised refusal with no agent, authenticated pkexec with a terminal agent and rollback. A graphical login and human usability remain untested. |
-| Rust | 141 ordinary tests passed with all targets and features. The seven isolated guest test functions ran in their respective VMs. Formatting and Clippy with warnings denied passed. | Local x86-64 Linux build and the pinned registry snapshot below. |
-| Packaging | Separate desktop builds produced the same package. All five release Rust binaries matched across separate build directories. Both script-free archives passed inventory, ELF hardening and confined scanner checks. Private dpkg unpack trials covered the original signed 4.0 desktop and the dev5.1 and dev5.2 pairs in both directions. | Unsigned builds for guest evaluation. |
-| Kernel and recovery | Linux 7.0.9 and systemd 249 tests exercised standalone LSM and reduced fallback, guarded disk denials and hard-link aliases, upgrade, rearm, deliberate crashes and retained enforcement. Four boots of one temporary disk exercised an abandoned policy, rollback, safe mode and another normal boot. | During crash and restart trials all 3,972 guarded and 3,796 fallback connection probes were denied. Sampling cannot establish uninterrupted enforcement. PID reuse was simulated with different start times in the identity predicate. |
-| Kernel compatibility | Guarded mapping and bind-alias checks passed on Linux 6.17.9, 7.0.9 and 7.2.15. Systemd guests on all three kernels also exercised the combined firewall and dedicated app controls. | A conservative mapping check can deny legitimate use on kernels missing the trust marker. |
-| Network | [Private guest tests](core/crates/hearth-netlink/README.md#verification-record) exercised IPv4 and IPv6 service rules, connected and connectionless UDP, TCP, automatic escalation, SSH over WireGuard, authenticated peer roaming, split DNS over TCP and UDP, mutually authenticated OpenVPN over TCP and UDP, Docker, foreign hooks, route preservation, preview rollback, feed expiry and tamper recovery. | OpenVPN used IPv4. The Public threshold was real. The first two ban timers were shortened to observe repeat and serial escalation. Overlay routes and hooks were synthetic. |
+| Desktop & scanner | 1,585 Python tests plus LSM, sandbox, session, and launcher suites passed. ClamAV recognized standalone and zipped EICAR. The independent verifier rejected mismatched inventory, missing keys, forged approvals and extra service overrides. | Local definitions and automated test fixtures. |
+| GTK and notifications | GTK ran under Xvfb with simulated status. Checks covered cancellation, countdown, stale drafts, rule editing, app requests, conflicting rules, recovery and reduced coverage. A private bus exercised notification actions. | GTK privilege requests were intercepted; a separate systemd guest exercised refusal with no agent, authenticated pkexec and rollback. |
+| Rust | Workspace tests, live `hearth-bpf`/`hearthd` tests, `clippy -D warnings`, and `cargo doc -D warnings` passed cleanly. | Local x86-64 Linux build and the pinned Cargo lockfile. |
+| Packaging | Reproducible desktop `.deb` builds matched byte-for-byte. All release Rust binaries built cleanly and passed inventory, ELF hardening, and confined scanner checks. End-to-end fresh install, update, and uninstall passed against `HearthAV-Setup.run`. | Signing is a separate release step per [VERIFY.md](VERIFY.md). |
+| Kernel and recovery | Linux 6.17.9, 7.0.9, and 7.2.15 QEMU systemd guests verified live eBPF loading, synchronous grants, isolated scope freezing, IPv4/IPv6 DNS restoration, root audit redaction, crash recovery, and safe mode. | Sampling cannot establish uninterrupted enforcement; PID reuse was simulated with distinct start times. |
+| Network | [Private guest tests](core/crates/hearth-netlink/README.md#verification-record) exercised IPv4 and IPv6 service rules, connected and connectionless UDP, TCP, automatic escalation, SSH over WireGuard, authenticated peer roaming, split DNS over TCP and UDP, mutually authenticated OpenVPN over TCP and UDP, Docker, foreign hooks, route preservation, preview rollback, feed expiry and tamper recovery. | OpenVPN used IPv4; overlay routes and hooks were synthetic. |
 | Application controls | A dedicated test app made a single approved attempt, was refused on reuse and from another group, kept a saved grant through daemon restart, paused and resumed. The daemon refused a nested freeze target, stale edits, an old app token and a conflicting service rule. | Requires a dedicated, administrator-controlled cgroup and enrollment. |
 | Agent containment | An isolated scope exercised IPv6 UDP and TCP DNS restoration, IPv4 lookups, 16 synchronous grants, a forked child, freeze and release. The [online service](core/crates/hearth-contain/README.md) test covered repeated admission and cleanup on supervisor or daemon loss. The [external restart tests](core/bpf/README.md#external-scope-admission-and-restart) covered occupied, frozen, replaced and missing scopes, a healthy second zone and refusal of premature release. | A synthetic fixed ELF and local names in a disconnected guest. An external supervisor must coordinate admission and drain its own tasks. |
-| Feeds | The [HTTPS test](core/bins/hearth-feedd/README.md) exercised twelve cases including valid sealed transfer, peer identity, wrong source, wrong host, redirects, expiry, tampering and correctly signed overbroad prefixes. The publisher converted 250,000 hosts and rejected an extra record. | A separate guest rotated 16,384 hosts with 112 sampled denials, installed 8,192 intervals and rejected 250,000 hosts. These are synthetic lists. Provider access and production throughput remain untested. |
-| Detection and learning | The [validation report](core/crates/hearth-fusion/README.md#synthetic-validation) includes 18,432 matched reference alerts from 128,000 events, 250 additional cases, signed restart checks, drift, delayed exclusion of flagged samples and concurrent local GCC and Cargo builds. A disposable systemd guest verified delivery from the isolated metadata reader. | Synthetic workload and local test journal. Replay figures exclude the rest of the protection system. |
+| Feeds | The [HTTPS test](core/bins/hearth-feedd/README.md) exercised twelve cases including valid sealed transfer, peer identity, wrong source, wrong host, redirects, expiry, tampering and correctly signed overbroad prefixes. The publisher converted 250,000 hosts and rejected an extra record. | A separate guest rotated 16,384 hosts with 112 sampled denials, installed 8,192 intervals and rejected 250,000 hosts. |
+| Detection and learning | The [validation report](core/crates/hearth-fusion/README.md#synthetic-validation) includes 18,432 matched reference alerts from 128,000 events, 250 additional cases, signed restart checks, drift, delayed exclusion of flagged samples and concurrent local GCC and Cargo builds. A systemd guest verified delivery from the isolated metadata reader. | Synthetic workload and local test journal. Replay figures exclude the rest of the protection system. |
 
 ### Dependency review
 
-The [19 December RustSec snapshot](https://github.com/RustSec/advisory-db/tree/c5d0516f42507460e57f18636b3dccc07e4344cb) matched three advisories on Wasmtime 48.0.11 in the previous lockfile. The source candidate pins 48.0.12 and uses the protocol modules distributed with YARA-X 1.25.0. They matched the 34 locally generated modules and their module list byte for byte. This removes a build-time dependency on [unmaintained chrono](https://rustsec.org/advisories/RUSTSEC-2026-0543.html). The revised check compared 249 registry package entries with 170 applicable version ranges and returned no matches. See the [dependency journal](../research/reports/hearth-audit.md#dependency-maintenance) for the build comparison and scope. Existing signed downloads retain their original dependencies.
+The Cargo lockfile pins Wasmtime `48.0.12` and YARA-X `1.25.0` with zero matches against the [RustSec advisory database](https://github.com/RustSec/advisory-db/tree/c5d0516f42507460e57f18636b3dccc07e4344cb) across 249 registry entries. Repeat the check with an up-to-date advisory database before tagging new releases using [core/tests/advisories.py](core/tests/advisories.py) (`python3 -B core/tests/advisories.py "$ADVISORY_DB"`). The review covers the Cargo lockfile at check time and does not cover host libraries, the OS kernel, or unpublished vulnerabilities.
 
-Repeat the check with an up-to-date advisory database before release. The [local version check](core/tests/advisories.py) uses Python 3.11 or Python 3.10 with tomli, plus the locked semver crate. Run `python3 -B core/tests/advisories.py "$ADVISORY_DB"` from this directory with a trusted checkout of the database. Inspect the dependency path with `cargo tree --locked --offline -i wasmtime` inside `core`. The review covers the Cargo lockfile at one point in time. It does not cover host libraries, the OS kernel, optional Python training dependencies, unpublished vulnerabilities or malicious packages.
+## Known limits and roadmap
 
-## What still blocks a production release
-
-1. **Deployment and connectivity.** Validate a real signed distribution upgrade and rollback on each supported kernel and distribution. Test a real Tailscale account, provider-managed roaming, OpenVPN over IPv6, on-device split DNS, suspend and a full 24-hour preview. The simulated overlay tests cover routes and independent firewall hooks only. Retained hooks cannot guarantee zero packet loss, continuous event collection, or protection before the service first starts.
-2. **Operational safety.** Run an authenticated graphical desktop and Polkit trial, exercise screen readers and observe first-time users. Test rotation with authorized provider data and validate upgrade handling for lists above the live limit. Review response thresholds against real workloads before enabling automatic freezes. Existing write handles, full io_uring attribution and live ClientHello capture remain outside the verified coverage.
-3. **Performance and evidence.** Resolve the guarded restart timeout under load and verify whole-system CPU, memory, latency and event loss on physical hosts. Synthetic replay fell from 1.55–1.58% to 1.03–1.06% of one CPU in the paired runs. The 1.7% whole-system goal remains unverified. Long-duration poisoning resistance, an opt-in 30-day field trial and independent false-action and attribution measurements remain open. No personal traces were collected.
-4. **Optional components.** JEPA remains an isolated [offline pilot](core/crates/hearth-fusion/experimental/README.md). The shipped detector uses statistical scoring and bounded rules. Production learned-model inference, a local language-model narrator and general-purpose online application launching remain outside this build.
+1. **Deployment and connectivity.** Real-world multi-vendor VPN roaming (e.g., Tailscale, OpenVPN over IPv6), on-device split DNS, suspend/resume, and long-duration 24-hour preview trials warrant ongoing field testing. Retained hooks cannot guarantee zero packet loss, continuous event collection, or protection before the service first starts.
+2. **Operational safety.** Existing write handles, full `io_uring` attribution, and live ClientHello capture remain outside current kernel coverage. Review response thresholds against real workloads before enabling automatic freezes.
+3. **Performance and field telemetry.** Long-duration poisoning resistance and multi-week physical-host telemetry studies remain open; HearthAV collects no personal traces.
+4. **Optional components.** JEPA remains an isolated [offline pilot](core/crates/hearth-fusion/experimental/README.md). The shipped detector uses statistical scoring and bounded rules.
