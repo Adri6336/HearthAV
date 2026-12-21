@@ -188,7 +188,10 @@ def build_image(work, request, uid):
     # Use a private initramfs-tools configuration. Never install hooks on regular boots.
     conf = work/"config"
     shutil.copytree("/etc/initramfs-tools", conf, symlinks=True)
-    for name, dest in (("hook", conf/"hooks/hearthav"), ("premount", conf/"scripts/local-premount/hearthav")):
+    scripts = [("hook", conf/"hooks/hearthav"), ("premount", conf/"scripts/local-premount/hearthav")]
+    if (HERE/"unlock-banner").is_file():
+        scripts.append(("unlock-banner", conf/"scripts/init-premount/hearthav"))
+    for name, dest in scripts:
         dest.parent.mkdir(exist_ok=True, parents=True)
         directory(dest.parent)
         with dest.open("xb") as f:
@@ -200,11 +203,11 @@ def build_image(work, request, uid):
         index = json.loads((HERE/"sources.json").read_bytes())
         json.dump(installed_sources(index, pwd.getpwuid(uid)), output)
     image = work/"scan.img"
-    note("Building the temporary startup image with local definitions…")
+    note("Progress: 35% · Building the temporary startup image with local definitions…")
     subprocess.run(["/usr/sbin/mkinitramfs", "-d", str(conf), "-c", "gzip", "-o", str(image),
                     platform.release()], check=True, timeout=900, env={**ENV, "TMPDIR": str(work)},
                    stdout=subprocess.DEVNULL)
-    note("Checking the scanner, definitions and startup hook…")
+    note("Progress: 75% · Checking the scanner, definitions and startup hook…")
     names = set(subprocess.check_output(["/usr/bin/lsinitramfs", str(image)], env=ENV,
                                         text=True, timeout=120).splitlines())
     require({"scripts/local-premount/hearthav", "usr/lib/hearthav-premount/premount.py",
@@ -271,7 +274,7 @@ def rescue_payload(work, request):
     directory(RESCUE)
     require(not any(os.path.lexists(p) for p in (KERNEL, KEY, slot(request))),
             "Reserved Rescue files already exist.")
-    note("Verifying Debian Live and preparing a private report return…")
+    note("Progress: 40% · Verifying Debian Live and preparing a private report return…")
     digest(RESCUE/"initrd.img")
     kernel = digest(RESCUE/"vmlinuz")
     subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes",
@@ -284,7 +287,7 @@ def prepare(uid, rescue=False):
     import io
     require(not os.path.lexists(PENDING), "A preparation already exists. Refresh or discard it first.")
     request = secrets.token_hex(16)
-    note("Checking systemd-boot, system volume and running kernel…")
+    note("Progress: 15% · Checking systemd-boot, system volume and running kernel…")
     config = preflight(request)
     require(not any(os.path.lexists(p) for p in (IMAGE, CONF)), "Reserved EFI files already exist.")
     user = STATE/str(uid)
@@ -301,7 +304,7 @@ def prepare(uid, rescue=False):
             config = rescue_entry(request, extra["cert"], uid)
         data = dict(uid=uid, request=request, config=hashlib.sha256(config).hexdigest(), image=digest(image),
                     boot=BOOT_ID.read_text().strip(), created=int(time.time()), **extra)
-        note("Saving a separate boot entry. The normal entry stays in place…")
+        note("Progress: 90% · Saving a separate boot entry. The normal entry stays in place…")
         created = []
         try:
             if rescue:
@@ -325,7 +328,7 @@ def prepare(uid, rescue=False):
             for item in reversed(created):
                 item.unlink(missing_ok=True)
             raise
-    note("Ready. Save your work before restarting.")
+    note("Progress: 100% · Ready. Save your work before restarting.")
 
 
 def cleanup(data):

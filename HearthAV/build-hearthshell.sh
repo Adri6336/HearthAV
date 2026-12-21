@@ -13,6 +13,9 @@ trap 'rm -f -- "$tmp/libhs_lex_core.so" "$tmp/libhs_confinement.so" "$tmp/hs_san
 build() {
   output=$1
   shift
+  if [ "${HEARTH_VERBOSE:-}" = 1 ]; then
+    echo "[build] Compiling HearthShell native component ($output)..."
+  fi
   cc -std=c11 -O3 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
     -Wl,-z,relro,-z,now,-z,noexecstack "$@" -o "$tmp/$output"
   chmod 0755 "$tmp/$output"

@@ -193,6 +193,8 @@ class Rescue:
         self.stage = label(body, "Ready when you are", "heading")
         self.note = label(body, "Choose a drive to begin.")
         self.bar = Gtk.ProgressBar()
+        self.bar.set_show_text(True)
+        self.bar.set_text("0%")
         body.add(self.bar)
         led = box(box(body, role="bezel"), role="screen", grow=True)
         led.set_homogeneous(True)
@@ -314,8 +316,8 @@ class Rescue:
         body = box(self.page("05   FIELD GUIDE"), True, pad=20, gap=12)
         label(body, "Using HearthAV Rescue", "heading")
         for name, desc in (
-            ("Unlocking", "For LUKS, enter the disk passphrase on the separate cryptsetup console. "
-             "Use a US keyboard layout. Characters stay hidden. Press Enter to submit."),
+            ("Unlocking", "For LUKS, enter the disk passphrase in the isolated HearthAV unlock screen. "
+             "Use a US keyboard layout. Characters stay hidden unless you toggle Show passphrase. Press Enter to submit."),
             ("Coverage", "Choose one ext4 partition, plain or inside LUKS or simple single-disk linear LVM. "
              "Separate partitions, firmware and memory are outside this scan. Links are skipped. "
              "Review gaps for unreadable files, limits and dated definitions."),
@@ -337,7 +339,7 @@ class Rescue:
         path = self.combo.get_active_id()
         kind = self.disks.get(path)
         encrypted = kind == "crypto_LUKS"
-        self.detail.set_text("A separate console will ask for your LUKS passphrase. US keyboard layout."
+        self.detail.set_text("An isolated HearthAV unlock screen will ask for your LUKS passphrase."
                              if encrypted else "Regular files only. Changes to the disk are blocked." if kind
                              else "No supported partition detected. Connect a Linux drive and refresh.")
         self.start.set_label("Unlock and scan" if encrypted else "Start read-only scan")
@@ -389,6 +391,7 @@ class Rescue:
         self.doc = None
         self.busy = True
         self.bar.set_fraction(0)
+        self.bar.set_text("Preparing…")
         alloy.activity(self.bar, True)
         for heading in (self.title, self.stage):
             heading.get_style_context().remove_class("badge")
@@ -436,24 +439,44 @@ class Rescue:
             voices.play("offline-ready")
         elif event == "unlock":
             self.stage.set_text("Unlocking the drive")
-            self.note.set_text("Use the separate disk prompt. Keyboard input is hidden.")
+            self.note.set_text("Enter your disk passphrase in the HearthAV unlock window. Input stays hidden.")
+            self.bar.set_text("Waiting for disk unlock…")
         elif event == "starting":
+            workers = data.get("workers", 1)
+            ready = data.get("ready", 0)
+            pct = data.get("percent")
             self.stage.set_text("Loading signatures")
-            self.note.set_text(f"Starting {data['workers']} isolated scan workers. This can take several minutes.")
+            self.note.set_text(f"Starting {workers} isolated scan workers ({ready} of {workers} ready). This can take a few minutes.")
+            if pct is not None:
+                alloy.activity(self.bar, False)
+                self.bar.set_fraction(max(0.0, min(1.0, pct / 100.0)))
+                self.bar.set_text(f"Loading signatures  ·  {pct}%")
         elif event == "scanning":
             self.stage.set_text("Scanning read-only")
             self.note.set_text("Inspecting regular files. You can stop and review partial results.")
             self.engine.set_text("ClamAV {engine}    /    Database {database}    /    {signatures:,} signatures"
                                  .format(**data["scanner"]))
+            alloy.activity(self.bar, False)
+            self.bar.set_fraction(0.0)
+            self.bar.set_text("0%  ·  Starting scan")
         elif event == "progress":
             if data["stopping"]:
                 self.stage.set_text("Finishing active files")
             self.update_counts(data["counts"], data["elapsed"])
+            pct = data.get("percent")
+            if pct is not None:
+                clamped = max(0, min(99, int(pct)))
+                submitted = data["counts"].get("submitted", 0)
+                alloy.activity(self.bar, False)
+                self.bar.set_fraction(clamped / 100.0)
+                self.bar.set_text(f"{clamped}%  ·  {submitted:,} files checked")
         elif event == "result":
             self.doc = data["doc"]
             self.busy = False
             alloy.activity(self.bar, False)
-            self.bar.set_fraction(float(self.doc["status"] == "complete"))
+            complete = self.doc["status"] == "complete"
+            self.bar.set_fraction(1.0 if complete else self.bar.get_fraction())
+            self.bar.set_text("100%  ·  Complete" if complete else "Scan stopped")
             self.update_counts(self.doc)
             self.report()
             self.controls()

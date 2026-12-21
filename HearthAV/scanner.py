@@ -175,6 +175,28 @@ def regular(path):
         os.close(node)
 
 
+TIMESHIFT_SNAPSHOT_NAMES = frozenset({
+    "snapshots", "snapshots-boot", "snapshots-daily", "snapshots-hourly",
+    "snapshots-monthly", "snapshots-ondemand", "snapshots-weekly",
+})
+
+
+def is_timeshift_snapshot_dir(path, st):
+    """Identify canonical root-owned Timeshift snapshot trees to avoid duplicate OS backup scans."""
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
+        return False
+    parts = path.parts
+    if len(parts) >= 3 and parts[0] == "/":
+        if parts[1] == "run" and parts[2] == "timeshift" and len(parts) == 3:
+            return True
+        if parts[1] in ("timeshift", "timeshift-btrfs") and parts[2] in TIMESHIFT_SNAPSHOT_NAMES and len(parts) == 3:
+            return True
+        if (parts[1] in ("mnt", "media") and len(parts) >= 5
+                and parts[-2] in ("timeshift", "timeshift-btrfs") and parts[-1] in TIMESHIFT_SNAPSHOT_NAMES):
+            return True
+    return False
+
+
 def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=False):
     """Yield (path, lstat). Walk iteratively, never follow symlinks, skip special files."""
     root = Path(os.path.abspath(root))
@@ -188,6 +210,8 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
             node = pinned(path)
             try:
                 st = os.fstat(node)
+                if path != root and is_timeshift_snapshot_dir(path, st):
+                    continue
                 if stat.S_ISREG(st.st_mode) or (links and stat.S_ISLNK(st.st_mode)):
                     yield path, st
                 elif stat.S_ISDIR(st.st_mode):
@@ -204,6 +228,8 @@ def walk(root, error, watch=None, *, optional=False, links=False, dirs_only=Fals
                                     continue
                                 info = item.stat(follow_symlinks=False)
                                 if stat.S_ISDIR(info.st_mode):
+                                    if child != root and is_timeshift_snapshot_dir(child, info):
+                                        continue
                                     pending.append(child)
                                 elif stat.S_ISREG(info.st_mode) or (links and stat.S_ISLNK(info.st_mode)):
                                     yield child, info

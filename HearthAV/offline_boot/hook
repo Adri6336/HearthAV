@@ -18,6 +18,23 @@ copy_exec /usr/bin/mount "$app/mount"
 copy_exec /usr/bin/umount "$app/umount"
 copy_exec /usr/sbin/dmsetup "$app/dmsetup"
 chmod 755 "$DESTDIR$app/hearth-engine" "$DESTDIR$app/mount" "$DESTDIR$app/umount" "$DESTDIR$app/dmsetup"
+# Copy console font helper and readable HiDPI fonts for the HearthAV unlock banner.
+for font_tool in /usr/bin/setfont /bin/setfont /usr/bin/stty /bin/stty; do
+    if [ -x "$font_tool" ]; then
+        copy_exec "$font_tool"
+    fi
+done
+if [ -d /usr/share/consolefonts ]; then
+    install -d -m 755 "$DESTDIR/usr/share/consolefonts"
+    for pat in "*Terminus32x16*" "*Terminus28x14*" "*Terminus24x12*" "*Terminus20x10*" "*Fixed16*"; do
+        for font in /usr/share/consolefonts/$pat.psf.gz /usr/share/consolefonts/$pat.psf; do
+            if [ -f "$font" ] && [ ! -L "$font" ]; then
+                install -m 644 "$font" "$DESTDIR/usr/share/consolefonts/"
+                break
+            fi
+        done
+    done
+fi
 copy_exec /usr/bin/python3
 stdlib=$(/usr/bin/python3 -IBS -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')
 # copy_exec must see native modules before their destinations exist.

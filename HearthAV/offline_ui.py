@@ -11,6 +11,8 @@ from pathlib import Path
 import subprocess
 import threading
 
+import gi
+gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango
 import alloy
 import offline_report as reports
@@ -18,9 +20,18 @@ import voices
 
 HELPER = Path("/usr/lib/hearthav-offline/host.py")
 RESCUE = Path("/usr/lib/hearthav-rescue-image/initrd.img")
+SECURE_BOOT = Path("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
 AUTH = Path("/usr/bin/pkexec")
 NORMAL_BOOT = ("Restart normally before preparing another offline scan. "
                "Your saved report will still be available after you sign in.")
+
+
+def secure_boot_enabled():
+    try:
+        data = SECURE_BOOT.read_bytes()
+        return len(data) >= 5 and data[4:] != b"\x00"
+    except OSError:
+        return False
 
 
 def from_offline_boot():
@@ -87,7 +98,8 @@ def platform_issue(home_only):
     if not AUTH.is_file():
         return "Administrator authorization is unavailable. Check the desktop PolicyKit installation."
     if not HELPER.is_file():
-        return ("Install HearthAV-Offline-amd64.deb from the matching preview, then refresh. "
+        return ("Re-run HearthAV Setup with Offline Boot Scanner selected (or install "
+                "HearthAV-Offline-amd64.deb), then click Refresh. "
                 "The desktop scanner cannot modify startup files by itself.")
     return ""
 
@@ -167,6 +179,7 @@ class Offline:
         self.view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.request = ""
         self.rescue_ready = False
+        self.rescue_available = False
         self.raw = None
         self.reading = False
         panel = row(self.view, True, 0, style="panel")
@@ -181,20 +194,66 @@ class Offline:
         body.add(label("Check before Linux starts", "heading"))
         self.volume = alloy.style(label("", "measure"), "glow")
         body.add(self.volume)
-        state = row(content, True)
-        state.add(label("After a restart, HearthAV checks regular files on the ext4 system volume "
-                        "before Linux mounts it. The scan is read-only. Unlock an encrypted disk as usual."))
+        state = row(content, True, space=10)
+        state.add(label("01  Choose scan mode & prepare    →    02  Restart to scan    →    03  Review saved report",
+                        "eyebrow"))
+        state.add(label("HearthAV inspects regular files on your ext4 system volume read-only before Linux mounts it. "
+                        "Timeshift backup snapshots are skipped automatically so your report stays clean."))
         state.add(label("Separate home, boot and EFI partitions are outside this scan. If you suspect "
                         "boot tampering, use independently trusted recovery media.", "muted"))
+
+        self.mode_box = row(state, True, space=8)
+        self.mode_box.add(label("Choose how to run your offline scan", "smallhead"))
+
+        def mode_card(group, title, subtitle):
+            choice = alloy.style(Gtk.RadioButton.new_from_widget(group), "card")
+            choice.get_accessible().set_name(title)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            head = Gtk.Box(spacing=8)
+            head.pack_start(label(title, "smallhead"), True, True, 0)
+            tag = label("", "tag")
+            head.pack_end(tag, False, False, 0)
+            text.add(head)
+            desc = label(subtitle, "muted")
+            text.add(desc)
+            choice.add(text)
+            self.mode_box.add(choice)
+
+            def mark(widget):
+                ctx = widget.get_style_context()
+                (ctx.add_class if widget.get_active() else ctx.remove_class)("selected")
+                self._sync_primary_label()
+            choice.connect("toggled", mark)
+            return choice, tag, desc
+
+        self.mode_rescue, self.rescue_tag, self.rescue_desc = mode_card(
+            None,
+            "Debian Live Graphical Scan   ·   HearthAV Rescue (Recommended)",
+            "Boots into the full HearthAV Rescue graphical desktop with HearthAV-styled disk unlock, "
+            "drive selection, percentage progress bar, and sound cues. Requires Secure Boot off.",
+        )
+        self.mode_console, self.console_tag, self.console_desc = mode_card(
+            self.mode_rescue,
+            "Early-Boot Console Scan   ·   Built-in Initramfs",
+            "Runs before Linux mounts your drive using your installed kernel and local ClamAV definitions, "
+            "with a HearthAV-styled console unlock screen and progress bar. Works with Secure Boot enabled.",
+        )
+
         state.add(Gtk.Separator())
         self.status = label("", "smallhead")
         self.message = label("", "muted")
         state.add(self.status)
         state.add(self.message)
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_show_text(True)
+        self.progress.set_no_show_all(True)
+        state.add(self.progress)
         controls = row(state)
-        self.primary = button(controls, "Prepare scan…", self.ask, True)
+        self.primary = button(controls, "Prepare offline scan…", self.ask, True)
+        # Kept for compatibility; mode selection is handled by the clear mode cards above.
         self.rescue = button(controls, "Prepare Rescue…", lambda *_: self.ask(rescue=True))
         self.rescue.set_no_show_all(True)
+        self.rescue.hide()
         self.cancel = button(controls, "Discard preparation…", self.discard)
         self.reload = button(controls, "Refresh", self.refresh)
         self.cancel.set_no_show_all(True)
@@ -205,6 +264,18 @@ class Offline:
         self.body = row(self.recent, True, pad=16)
         self.body.add(label("Checking for a saved report…", "muted"))
 
+    def _selected_rescue(self):
+        return bool(self.rescue_available and self.mode_rescue.get_active())
+
+    def _sync_primary_label(self):
+        if self.request:
+            self.primary.set_label("Restart into Debian Live Rescue…" if self.rescue_ready
+                                   else "Restart into Early-Boot Scan…")
+        elif self._selected_rescue():
+            self.primary.set_label("Prepare Debian Live Rescue…")
+        else:
+            self.primary.set_label("Prepare Early-Boot Scan…")
+
     def refresh(self, *_):
         if self.window.offline_busy or self.reading:
             return
@@ -213,11 +284,14 @@ class Offline:
         self.rescue.set_sensitive(False)
         self.primary.set_sensitive(False)
         self.reload.set_sensitive(False)
+        self.mode_box.set_sensitive(False)
         self.status.set_text("Checking startup and saved reports…")
         alloy.activity(self.spinner, True)
 
         def read():
             issue = platform_issue(self.home_only)
+            rescue_installed = RESCUE.is_file()
+            sb_on = secure_boot_enabled()
             if not self.home_only:
                 description, kind = system_volume()
                 GLib.idle_add(self.volume.set_text, description)
@@ -250,33 +324,92 @@ class Offline:
                 pass
             except (OSError, RecursionError, ValueError):
                 error = "Report unreadable or incomplete. No scan verdict is available."
-            GLib.idle_add(self.display, issue, pending, doc, raw, error, rescue)
+            GLib.idle_add(self.display, issue, pending, doc, raw, error, rescue, rescue_installed, sb_on)
 
         threading.Thread(target=read, daemon=True).start()
 
-    def display(self, issue, pending, doc, raw, error, rescue=False):
+    def display(self, issue, pending, doc, raw, error, rescue=False, rescue_installed=None, sb_on=None):
         if self.window.closed:
             return
+        if rescue_installed is None:
+            rescue_installed = RESCUE.is_file()
+        if sb_on is None:
+            sb_on = secure_boot_enabled()
         self.reading = False
         self.cancel.set_sensitive(True)
         alloy.activity(self.spinner, False)
+        self.progress.hide()
         self.reload.set_sensitive(True)
         self.request = pending
         self.rescue_ready = rescue
-        self.rescue.set_visible(not pending and not self.home_only)
-        self.rescue.set_sensitive(not issue and not pending)
-        self.primary.set_label("Restart into Rescue…" if rescue else "Restart and scan…" if pending else "Prepare scan…")
+        self.rescue_available = bool(rescue_installed and not sb_on and not issue)
+
+        # Configure the mode selector cards clearly so the user never clicks an unavailable option.
+        self.mode_box.set_visible(not pending and not self.home_only)
+        self.mode_box.set_sensitive(not issue and not pending)
+        if rescue_installed and not sb_on:
+            self.rescue_tag.set_text("✓  READY")
+            alloy.tone(self.rescue_tag, "safe")
+            self.rescue_desc.set_text(
+                "Boots into the full HearthAV Rescue graphical desktop (Debian Live) with HearthAV-styled "
+                "disk unlock, drive selection, percentage progress bar, and sound cues."
+            )
+            self.mode_rescue.set_sensitive(not issue)
+        elif rescue_installed and sb_on:
+            self.rescue_tag.set_text("◆  SECURE BOOT ON")
+            alloy.tone(self.rescue_tag, "caution")
+            self.rescue_desc.set_text(
+                "Debian Live Rescue is installed, but UEFI Secure Boot is enabled. Disable Secure Boot in "
+                "firmware settings to boot Debian Live Rescue, or use Early-Boot Console Scan below."
+            )
+            self.mode_rescue.set_sensitive(False)
+        else:
+            self.rescue_tag.set_text("○  NOT INSTALLED")
+            alloy.tone(self.rescue_tag, None)
+            self.rescue_desc.set_text(
+                "Optional Debian Live image is not installed. Place HearthAV-Rescue-amd64.deb alongside the "
+                "installer (or install it with apt) to enable graphical Rescue. Early-Boot Console Scan below "
+                "works immediately."
+            )
+            self.mode_rescue.set_sensitive(False)
+
+        if not issue:
+            self.console_tag.set_text("✓  READY")
+            alloy.tone(self.console_tag, "safe")
+            self.mode_console.set_sensitive(True)
+        else:
+            self.console_tag.set_text("○  SETUP NEEDED")
+            alloy.tone(self.console_tag, "caution")
+            self.mode_console.set_sensitive(False)
+
+        # Prefer Debian Live Rescue automatically whenever it is ready; otherwise select Early-Boot Scan.
+        if self.rescue_available:
+            self.mode_rescue.set_active(True)
+        else:
+            self.mode_console.set_active(True)
+        for card in (self.mode_rescue, self.mode_console):
+            ctx = card.get_style_context()
+            (ctx.add_class if card.get_active() else ctx.remove_class)("selected")
+
+        self.rescue.set_visible(False)
+        self.rescue.set_sensitive(False)
+        self._sync_primary_label()
         self.primary.set_sensitive(not issue)
         self.cancel.set_visible(bool(pending) and not issue)
         self.status.set_text("Normal restart needed" if issue == NORMAL_BOOT else
-                             "Setup required" if issue else "Ready for one restart" if pending
-                             else "Check startup compatibility and prepare")
-        self.message.set_text(issue or ("Debian Live is ready. Choose a drive, scan and save the report "
-                              "in Rescue. Restart again to return to your desktop." if rescue else
-                              "Save your work. The boot console shows progress and can stop "
-                              "the scan. Linux continues automatically and saves the report."
-                              if pending else "Prepare scan uses the normal startup console. Rescue opens a "
-                              "separate Debian Live desktop with drive selection and sound. Restart is a separate step."))
+                             "Setup required" if issue else
+                             ("Step 2: Ready to restart into Debian Live Rescue" if rescue
+                              else "Step 2: Ready to restart into Early-Boot Scan") if pending
+                             else "Step 1: Choose a scan mode and prepare")
+        self.message.set_text(issue or ("Debian Live Rescue is staged. Save your work, then click Restart into "
+                              "Debian Live Rescue. In Rescue, unlock your drive, scan, save the report, and restart."
+                              if rescue else
+                              "Early-Boot Scan is staged. Save your work, then click Restart into Early-Boot Scan. "
+                              "After unlocking your disk, HearthAV scans read-only with live percentage progress "
+                              "and boots straight into Linux."
+                              if pending else
+                              "Preparation builds a temporary one-time boot entry without restarting yet. "
+                              "Your normal Linux boot entry stays the default."))
         for child in self.body.get_children():
             child.destroy()
         self.raw = raw if doc else None
@@ -388,7 +521,7 @@ class Offline:
         finally:
             dialog.destroy()
 
-    def ask(self, *_, rescue=False):
+    def ask(self, *_, rescue=None):
         win = self.window
         if win.busy or win.job or win.offline_busy or win.network_busy:
             win.result.set_text("Please finish the current operation first.")
@@ -396,39 +529,59 @@ class Offline:
         if self.request and self.rescue_ready:
             if win.confirm("Restart into HearthAV Rescue?",
                            "Save your work. All sessions will close. In Rescue, select your volume, unlock it "
-                           "if prompted and scan. Save the report and restart again to return.", "Restart into Rescue"):
+                           "in the HearthAV unlock screen, and scan. Save the report and restart again to return.",
+                           "Restart into Rescue"):
                 self.run("restart")
         elif self.request:
             if win.confirm("Restart this computer and scan?",
                            "Save your work first. Every session will close. The next boot scans the system "
                            "drive and then continues into Linux. A large drive can take hours.", "Restart and scan"):
                 self.run("restart")
-        elif rescue:
-            if not RESCUE.is_file():
-                win.result.set_text("Install the HearthAV Rescue image package alongside HearthAV Offline first.")
-                self.message.set_text("The optional HearthAV-Rescue-amd64.deb package supplies the Debian Live system.")
-            elif win.confirm("Prepare HearthAV Rescue?",
-                             "Stage the Debian Live image and a temporary boot entry on the EFI partition. "
-                             "Rescue uses bundled definitions. The encrypted return report can contain private "
-                             "filenames from other accounts. A separate confirmation restarts this computer.", "Prepare"):
-                self.run("rescue")
-        elif win.confirm("Prepare an offline scan?",
-                         "An administrator must authorize a temporary systemd-boot entry and recovery image "
-                         "on the EFI partition. This step does not restart the computer. The report may contain "
-                         "private filenames from other accounts and will be saved for your account.", "Prepare"):
-            self.run("prepare")
+        else:
+            use_rescue = self._selected_rescue() if rescue is None else bool(rescue)
+            if use_rescue:
+                if not RESCUE.is_file():
+                    win.result.set_text("Install the HearthAV Rescue image package alongside HearthAV Offline first.")
+                    self.message.set_text("The optional HearthAV-Rescue-amd64.deb package supplies the Debian Live system.")
+                elif secure_boot_enabled():
+                    win.result.set_text("Disable Secure Boot in UEFI to use Debian Live Rescue, or select Early-Boot Scan.")
+                    self.message.set_text("Debian Live Rescue requires Secure Boot off. Early-Boot Scan works with Secure Boot on.")
+                elif win.confirm("Prepare HearthAV Rescue (Debian Live)?",
+                                 "Stage the Debian Live image and a temporary boot entry on the EFI partition. "
+                                 "Rescue uses bundled definitions. The encrypted return report can contain private "
+                                 "filenames from other accounts. A separate confirmation restarts this computer.", "Prepare"):
+                    self.run("rescue")
+            elif win.confirm("Prepare Early-Boot Console Scan?",
+                             "An administrator must authorize a temporary systemd-boot entry and recovery image "
+                             "on the EFI partition. This step does not restart the computer. The report may contain "
+                             "private filenames from other accounts and will be saved for your account.", "Prepare"):
+                self.run("prepare")
 
     def discard(self, *_):
         if self.window.confirm("Discard the prepared scan?", "Remove only HearthAV’s temporary startup files.",
                                "Discard"):
             self.run("cancel")
 
+    def _update_progress(self, pct, message):
+        if self.window.closed:
+            return False
+        self.message.set_text(message)
+        if pct is not None:
+            clamped = max(0, min(100, int(pct)))
+            alloy.activity(self.progress, False)
+            self.progress.set_fraction(clamped / 100.0)
+            self.progress.set_text(f"{clamped}%")
+        return False
+
     def run(self, action):
         self.window.offline_busy = True
-        for widget in (self.primary, self.rescue, self.cancel, self.reload):
+        for widget in (self.primary, self.rescue, self.cancel, self.reload, self.mode_box):
             widget.set_sensitive(False)
         alloy.activity(self.spinner, True)
-        self.status.set_text({"prepare": "Preparing the scan…", "rescue": "Preparing Debian Live…",
+        self.progress.show()
+        self.progress.set_fraction(0.05)
+        self.progress.set_text("5%  ·  Waiting for authorization")
+        self.status.set_text({"prepare": "Preparing Early-Boot Scan…", "rescue": "Preparing Debian Live Rescue…",
                               "restart": "Requesting a restart…",
                               "cancel": "Removing startup files…"}[action])
         self.message.set_text("Waiting for administrator authorization.")
@@ -441,8 +594,20 @@ class Offline:
                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL, text=True, errors="replace") as proc:
                     for line in proc.stdout:
-                        message = reports.text(line.strip(), 350)
-                        GLib.idle_add(self.message.set_text, message)
+                        raw_line = reports.text(line.strip(), 350)
+                        if not raw_line:
+                            continue
+                        pct = None
+                        if raw_line.startswith("Progress: "):
+                            m = re.match(r"Progress:\s*([0-9]{1,3})%\s*·\s*(.*)", raw_line)
+                            if m:
+                                pct = int(m.group(1))
+                                message = m.group(2)
+                            else:
+                                message = raw_line[len("Progress: "):]
+                        else:
+                            message = raw_line
+                        GLib.idle_add(self._update_progress, pct, message)
                     ok = proc.wait() == 0
             except (OSError, ValueError):
                 message = "Could not launch the offline helper."
@@ -452,17 +617,23 @@ class Offline:
     def finished(self, action, ok, message):
         self.window.offline_busy = False
         alloy.activity(self.spinner, False)
+        alloy.activity(self.progress, False)
         self.cancel.set_sensitive(True)
         if not ok:
+            self.progress.hide()
             self.status.set_text("Offline request did not finish")
             self.message.set_text(message)
             self.reload.set_sensitive(True)
             self.primary.set_sensitive(True)
-            self.rescue.set_sensitive(not self.request)
+            self.mode_box.set_sensitive(not self.request)
         elif action == "restart":
+            self.progress.set_fraction(1.0)
+            self.progress.set_text("100%")
             self.status.set_text("Restart requested")
             self.reload.set_sensitive(True)
         else:
+            self.progress.set_fraction(1.0)
+            self.progress.set_text("100%")
             if action in ("prepare", "rescue"):
                 voices.play("offline-ready")
             self.refresh()

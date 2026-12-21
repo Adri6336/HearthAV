@@ -48,18 +48,40 @@ if ! PY=$(find_python); then
     exit 1
 fi
 exec "$PY" -IB -c '
-import subprocess, sys, tempfile, zipfile
+import os, pathlib, subprocess, sys, tempfile, zipfile
+bundle = str(pathlib.Path(sys.argv[1]).resolve())
+env = dict(os.environ, HEARTHAV_BUNDLE_DIR=str(pathlib.Path(bundle).parent), HEARTHAV_BUNDLE_ARCHIVE=bundle)
 with tempfile.TemporaryDirectory(prefix="hearthav-setup-") as work:
-    with zipfile.ZipFile(sys.argv[1]) as archive:
-        archive.extractall(work)
-    sys.exit(subprocess.call([sys.executable, "-IB", work + "/setup_desktop.py", *sys.argv[2:]]))
+    with zipfile.ZipFile(bundle) as archive:
+        for info in archive.infolist():
+            if info.filename == "rescue.deb":
+                continue
+            archive.extract(info, work)
+    sys.exit(subprocess.call([sys.executable, "-IB", work + "/setup_desktop.py", *sys.argv[2:]], env=env))
 ' "$0" "$@"
 """
+
+
+OFFLINE_BUILD_FILES = (
+    "build-offline.py",
+    "recovery.py",
+    "offline_report.py",
+    "offline_boot/hook",
+    "offline_boot/premount",
+    "offline_boot/unlock-banner",
+    "offline_boot/host.py",
+    "offline_boot/premount.py",
+    "offline_boot/reference.json",
+    "offline_boot/rescue-options",
+    "offline_boot/hearthav-offline.service",
+)
 
 
 def desktop_sources():
     files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "steam.py",
                                   "freshclam_status.py", "system/orbit.wav"}
+    if all((portable.ROOT / name).is_file() for name in OFFLINE_BUILD_FILES):
+        files |= set(OFFLINE_BUILD_FILES)
     return {name: (portable.ROOT/name).read_bytes() for name in files}
 
 
@@ -86,7 +108,18 @@ def check_source(bundle):
                      "Use a fresh build from build-release.sh. See HearthAV/VERIFY.md.")
 
 
-def build(output, stage=None):
+def _file_pin(path, max_bytes):
+    size = path.stat().st_size
+    if not 0 < size <= max_bytes:
+        raise ValueError(f"Package size out of bounds for {path.name}")
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            h.update(chunk)
+    return (size, h.hexdigest())
+
+
+def build(output, stage=None, offline_deb=None, rescue_deb=None):
     contents = desktop_sources()
     desktop_id = source_id(contents)
     if stage:
@@ -106,14 +139,31 @@ def build(output, stage=None):
         contents["setup_core.py"] = contents["setup_core.py"].replace(
             b"PINS = ()", b"PINS = " + repr(pins).encode(), 1)
         contents["core.bin"] = b"".join(pieces)
-    data = io.BytesIO(ENTRY)
-    data.seek(len(ENTRY))
-    with zipfile.ZipFile(data, "w") as package:
-        package.comment = desktop_id
-        for name, body in sorted(contents.items()):
-            package.writestr(zipfile.ZipInfo(name), body, zipfile.ZIP_DEFLATED)
+    if offline_deb:
+        pin = _file_pin(offline_deb, 32 * 1024 * 1024)
+        contents["setup_desktop.py"] = contents["setup_desktop.py"].replace(
+            b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(pin).encode(), 1)
+        contents["offline.deb"] = offline_deb.read_bytes()
+    if rescue_deb:
+        rpin = _file_pin(rescue_deb, 1024 * 1024 * 1024)
+        contents["setup_desktop.py"] = contents["setup_desktop.py"].replace(
+            b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode(), 1)
     with output.open("xb") as stream:
-        stream.write(data.getvalue())
+        try:
+            stream.write(ENTRY)
+            with zipfile.ZipFile(stream, "w", allowZip64=True) as package:
+                package.comment = desktop_id
+                for name, body in sorted(contents.items()):
+                    package.writestr(zipfile.ZipInfo(name), body, zipfile.ZIP_DEFLATED)
+                if rescue_deb:
+                    # Rescue is already compressed SquashFS/initrd; store uncompressed for fast on-demand streaming.
+                    zinfo = zipfile.ZipInfo("rescue.deb")
+                    with rescue_deb.open("rb") as src, package.open(zinfo, "w", force_zip64=True) as dst:
+                        while chunk := src.read(1024 * 1024):
+                            dst.write(chunk)
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
     output.chmod(0o755)
 
 
@@ -123,8 +173,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--core", type=Path, help="include the unified core from this staging directory")
     mode.add_argument("--check-source", action="store_true", help="compare an existing bundle's desktop source ID")
+    parser.add_argument("--offline", type=Path, help="embed the matching HearthAV-Offline-amd64.deb companion")
+    parser.add_argument("--rescue", type=Path, help="embed the matching HearthAV-Rescue-amd64.deb Debian Live image")
     args = parser.parse_args()
     if args.check_source:
         check_source(args.output)
     else:
-        build(args.output, args.core)
+        build(args.output, args.core, args.offline, args.rescue)

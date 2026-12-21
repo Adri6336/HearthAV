@@ -275,14 +275,34 @@ STYLE = Template("""
  padding:10px; border-radius:50%; border:2px solid #655a68;
  box-shadow:inset 0 1px 4px #14121b, 0 1px 0 white;
 }
-#setup .card {padding:10px; border:1px solid #302738; border-radius:4px; background:#fffaf4;}
-#setup .card:hover {background:#ece6e3;}
-#setup .card.selected {background:#f8ecdf; border-color:@hearth_copper; box-shadow:inset 4px 0 @hearth_copper;}
-#setup .card label {font-weight:bold;}
-#setup .card label.sub {font-weight:normal;}
+#setup .card, #hearth .card {padding:10px; border:1px solid #302738; border-radius:4px; background:#fffaf4;}
+#setup .card:hover, #hearth .card:hover {background:#ece6e3;}
+#setup .card.selected, #hearth .card.selected {background:#f8ecdf; border-color:@hearth_copper; box-shadow:inset 4px 0 @hearth_copper;}
+#setup .card label, #hearth .card label {font-weight:bold;}
+#setup .card label.sub, #hearth .card label.muted {font-weight:normal;}
 #setup .buttons {background:#dfdad6; border-top:1px solid #987f7d; padding:12px 16px;}
 #setup button.remove label {color:@hearth_crimson;}
-#setup progressbar progress, #hearth progressbar progress {background:@hearth_copper; border-color:#763411;}
+#setup .logbox {border:1px solid #302738; border-radius:4px; background:#18151f;}
+#setup textview.logview, #setup textview.logview text {
+ background-color:#18151f; color:#f4e8dc; font:9.5pt "Liberation Mono", "DejaVu Sans Mono", Monospace;
+}
+#setup .eyebrow {font:bold 9pt "Liberation Mono", Monospace; color:#625764; letter-spacing:.6px;}
+#setup progressbar trough, #hearth progressbar trough {
+ background:#e6dfd9; border:1px solid #968c94; border-radius:4px; min-height:18px;
+}
+#setup progressbar progress, #hearth progressbar progress {
+ background:linear-gradient(#c65e23,@hearth_copper 50%,#8e3a0f);
+ border:1px solid #763411; border-radius:3px; min-height:16px;
+}
+#setup progressbar text, #hearth progressbar text {
+ color:#2f2b37; font:bold 9pt "Liberation Mono", Monospace;
+}
+#hearth .footer progressbar trough {
+ background:#25212d; border-color:#5a5265; min-height:14px;
+}
+#hearth .footer progressbar text {
+ color:#fff5eb; font:bold 8.5pt "Liberation Mono", Monospace;
+}
 """).substitute(
     panel=PANEL,
     calm=PANEL.replace("#302738", "#655871"),

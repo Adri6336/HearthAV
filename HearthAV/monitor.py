@@ -30,7 +30,7 @@ import notify
 import preferences
 import response
 import events
-from scanner import (DESKTOP_INSTALL, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
+from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
                      RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
                      walk, xdg_dirs)
 
@@ -990,10 +990,11 @@ class Monitor:
             if not hearth_immune.available():
                 return
             state_dir = events.STATE / "immune"
-            protected = [p for p in self.bulk if p.exists()] or [HOME / "Documents"]
+            home_root = Path.home()
+            protected = [p for p in self.bulk if p.exists()] or [home_root / "Documents"]
             eng = hearth_immune.ImmuneEngine(
                 state_dir=state_dir,
-                home_root=HOME,
+                home_root=home_root,
                 sys_root=Path("/"),
                 protected_roots=protected,
                 preferences={
@@ -1005,7 +1006,7 @@ class Monitor:
             if (state_dir / "baseline" / "baseline_manifest.json").is_file():
                 eng.persist.load_baseline()
             self.immune = eng
-        except (OSError, ValueError, RuntimeError):
+        except (ImportError, OSError, ValueError, RuntimeError):
             self.immune = None
 
     def _dispatch_immune_major(self):

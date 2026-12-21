@@ -47,4 +47,5 @@ if [ -f "$here/../HearthAV-Setup.run" ]; then
     "$PY" -I -B "$here/build-setup.py" --check-source "$here/../HearthAV-Setup.run"
     exec /bin/sh "$here/../HearthAV-Setup.run" "$@"
 fi
+export HEARTHAV_BUNDLE_DIR=$(cd -- "$here/.." && pwd)
 exec "$PY" -I -B "$here/setup_desktop.py" "$@"

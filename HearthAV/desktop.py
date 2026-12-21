@@ -318,6 +318,8 @@ class Window(Gtk.Window):
         )
         self.log = events.Log()
         self.records = self.job = self.watcher = None
+        self.watcher_error = ""
+        self.watcher_starting_service = False
         self.home_scan = False
         self.scan_attention = False
         self.record_filter = None
@@ -396,6 +398,16 @@ class Window(Gtk.Window):
                 line.show_all()
             if name == "Investigate":
                 nav.set_tooltip_text("Review findings and save a private report. Ctrl+I opens the selected Activity row.")
+            else:
+                nav.set_tooltip_text({
+                    "Overview": "Protection status, quick scans, and live background monitoring.",
+                    "Activity": "View alerts, review warnings, and quarantine or restore files.",
+                    "Protection": "Configure live monitoring, Bash inspector, and automatic actions.",
+                    "Offline scan": "Run a pre-boot or Debian Live Rescue scan outside your OS.",
+                    "Network": "Inspect and control HearthWall firewall and network policy.",
+                    "Advanced": "Power mode, scan schedule, and technical coverage details.",
+                    "Quick guide": "How HearthAV works and scanner self-test.",
+                }.get(name, name))
             nav.connect("clicked", lambda _, n=name: self.show_page(n))
             put(side, nav)
             self.nav[name] = nav
@@ -438,11 +450,16 @@ class Window(Gtk.Window):
         self.lamp.get_accessible().set_name("Checking protection")
         put(footer, self.lamp, self.spinner)
         footer.pack_start(self.result, True, True, 0)
+        self.footer_progress = Gtk.ProgressBar()
+        self.footer_progress.set_show_text(True)
+        self.footer_progress.set_size_request(150, -1)
+        self.footer_progress.set_valign(Gtk.Align.CENTER)
+        self.footer_progress.set_no_show_all(True)
         self.cancel = button("Cancel scan", self.cancel_scan)
         self.cancel.set_no_show_all(True)
         self.review_scan = button("Review Activity", self.show_results)
         self.review_scan.set_no_show_all(True)
-        put(footer, self.cancel, self.review_scan)
+        put(footer, self.footer_progress, self.cancel, self.review_scan)
         put(chrome, footer)
         self.show_page("Overview")
         self.sync_inspector()
@@ -595,6 +612,14 @@ class Window(Gtk.Window):
 
         panel, frame = card(True, 0, 0)
         summary = self.activity_row = box(gap=12, pad=11)
+        self.scan_progress_box = box(True, 6, pad=11)
+        self.scan_progress_box.set_no_show_all(True)
+        self.scan_progress_label = label("Preparing scan…", role="smallhead", wrap=True)
+        self.scan_progress = Gtk.ProgressBar()
+        self.scan_progress.set_show_text(True)
+        put(self.scan_progress_box, self.scan_progress_label, self.scan_progress)
+        self.scan_progress_label.show()
+        self.scan_progress.show()
         self.scan_report = box(gap=12, pad=11)
         self.scan_report.set_no_show_all(True)
         self.scan_badge = label(role="tag")
@@ -607,7 +632,7 @@ class Window(Gtk.Window):
         self.scan_report.pack_start(findings, True, True, 0)
         self.scan_badge.show()
         findings.show_all()
-        put(frame, alloy.caption("ACTIVITY"), self.scan_report, summary)
+        put(frame, alloy.caption("ACTIVITY"), self.scan_progress_box, self.scan_report, summary)
         copy = box(True, 5)
         self.attention = label("Recent activity", role="smallhead", wrap=True)
         self.summary = label(wrap=True, role="muted")
@@ -2953,6 +2978,74 @@ class Window(Gtk.Window):
         elif target:
             self.start("scan", target)
 
+    def _drain_watcher_stderr(self, proc):
+        """Capture bounded diagnostic output from the foreground monitor."""
+        lines = []
+        total = 0
+        try:
+            with proc.stderr:
+                for line in proc.stderr:
+                    text = safe(line.strip())
+                    if not text:
+                        continue
+                    total += len(text)
+                    lines.append(text)
+                    if total > 4096:
+                        break
+        except OSError:
+            pass
+        if lines:
+            self.watcher_error = lines[-1][:220]
+
+    def _start_user_service(self):
+        """Restart the installed per-user systemd monitor when present."""
+        env = _clean_env(include_home=True)
+        try:
+            subprocess.run(["/usr/bin/systemctl", "--user", "reset-failed", "hearthav-desktop.service"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           cwd="/", env=env, timeout=10, check=False)
+            res = subprocess.run(["/usr/bin/systemctl", "--user", "start", "hearthav-desktop.service"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, errors="replace", cwd="/", env=env, timeout=15, check=False)
+            ok = res.returncode == 0
+            detail = safe((res.stderr or res.stdout or "").strip())[:200]
+        except (OSError, subprocess.SubprocessError) as exc:
+            ok, detail = False, safe(exc)
+        GLib.idle_add(self._user_service_started, ok, detail)
+
+    def _user_service_started(self, ok, detail):
+        self.watcher_starting_service = False
+        if self.closed:
+            return False
+        if ok:
+            self.result.set_text("Starting background protection service…")
+            self.refresh()
+        else:
+            self._launch_foreground_watcher(fallback_note=detail)
+        return False
+
+    def _launch_foreground_watcher(self, fallback_note=""):
+        self.watcher_error = ""
+        cmd = [str(HERE / "hearthav"), "monitor"]
+        if not os.access(HERE / "hearthav", os.X_OK):
+            cmd = ["/usr/bin/python3", "-IB", str(HERE / "hearthav"), "monitor"]
+        try:
+            self.watcher = subprocess.Popen(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, text=True, errors="replace",
+                cwd="/", env=_clean_env(include_home=True),
+            )
+        except OSError as exc:
+            self.watch.set_sensitive(True)
+            self.result.set_text("Couldn’t start background checks. " + safe(exc))
+            return
+        threading.Thread(target=self._drain_watcher_stderr, args=(self.watcher,), daemon=True).start()
+        self.watch.set_sensitive(True)
+        self.watch.set_label("Stop watching")
+        self.result.set_text("Starting checks. Keep this window open to watch for changes.")
+        GLib.timeout_add(500, self.check_watcher)
+        self.refresh()
+
     def toggle_watch(self, *_):
         if self.watcher:
             self.stopping = True
@@ -2960,32 +3053,39 @@ class Window(Gtk.Window):
             self.watch.set_sensitive(False)
             self.result.set_text("Stopping background checks…")
             return
-        if SYSTEM_APP or HOME_ONLY or Path("/usr/lib/hearthav").exists():
+        if self.watcher_starting_service or SYSTEM_APP or HOME_ONLY or Path("/usr/lib/hearthav").exists():
             return
-        try:
-            self.watcher = subprocess.Popen(
-                [str(HERE / "hearthav"), "monitor"], stdin=subprocess.DEVNULL,
-                cwd="/", env=_clean_env(include_home=True),
-            )
-        except OSError as exc:
-            self.result.set_text("Couldn’t start background checks. " + safe(exc))
+        unit = Path.home() / ".config/systemd/user/hearthav-desktop.service"
+        if GUIDED_APP and unit.is_file() and Path("/usr/bin/systemctl").is_file():
+            self.watcher_starting_service = True
+            self.watch.set_sensitive(False)
+            self.result.set_text("Starting background protection service…")
+            threading.Thread(target=self._start_user_service, daemon=True).start()
             return
-        self.watch.set_label("Stop watching")
-        self.result.set_text("Starting checks. Keep this window open to watch for changes.")
-        GLib.timeout_add(500, self.check_watcher)
-        self.refresh()
+        self._launch_foreground_watcher()
 
     def check_watcher(self):
         if self.closed:
             return False
+        if self.watcher is None:
+            return False
         if self.watcher.poll() is None:
             return True
-        self.result.set_text("Background checks stopped." if self.stopping else
-                             "Background checks stopped unexpectedly. Check Activity and try Test scanner in Quick guide.")
-        if self.watch_ready or not self.stopping:
+        detail = self.watcher_error.removeprefix("HearthAV · ").strip()
+        already_active = (not self.stopping) and ("already active" in detail.lower())
+        if self.stopping:
+            self.result.set_text("Background checks stopped.")
+        elif already_active:
+            self.result.set_text("Background checks are already active.")
+        elif detail:
+            self.result.set_text("Background checks stopped: " + detail)
+        else:
+            self.result.set_text("Background checks stopped unexpectedly. Check Activity and try Test scanner in Quick guide.")
+        if not already_active and (self.watch_ready or not self.stopping):
             voices.play("deactivate" if self.stopping else "protection-lost")
         self.watch_ready = False
         self.watcher = None
+        self.watcher_error = ""
         self.stopping = False
         self.refresh()
         return False
@@ -3029,13 +3129,34 @@ class Window(Gtk.Window):
         self.scan_report.hide()
         self.activity_row.show()
         self.scan_attention = False
-        self.result.set_text("Testing the scanner with harmless files…" if self.testing else
-                             "Scanning your home can trigger file traps. Check Activity for separate alerts." if self.home_scan else
-                             "Getting the scanner ready. The first scan may take a minute…")
+        initial_msg = ("Testing the scanner with harmless files…" if self.testing else
+                       "Scanning your home can trigger file traps. Check Activity for separate alerts." if self.home_scan else
+                       "Getting the scanner ready. The first scan may take a minute…")
+        self.result.set_text(initial_msg)
+        self.update_scan_progress(5 if not self.testing else 20, "Running scanner self-test…" if self.testing else "Loading threat list…")
         for action in self.actions:
             action.set_sensitive(False)
         self.cancel.set_label("Stop test" if self.testing else "Stop scan")
         self.cancel.show()
+
+    def update_scan_progress(self, percent, detail=""):
+        if self.closed:
+            return False
+        self.scan_progress_box.show()
+        self.footer_progress.show()
+        if detail:
+            self.scan_progress_label.set_text(detail)
+        if percent is None:
+            for bar in (self.scan_progress, self.footer_progress):
+                bar.set_text("Scanning…")
+                alloy.activity(bar, True)
+        else:
+            clamped = max(0, min(100, int(percent)))
+            for bar in (self.scan_progress, self.footer_progress):
+                alloy.activity(bar, False)
+                bar.set_fraction(clamped / 100.0)
+                bar.set_text(f"{clamped}%")
+        return False
 
     def read(self, job):
         last = ""
@@ -3048,8 +3169,24 @@ class Window(Gtk.Window):
                     warning_seen = True
                 elif line.startswith(("[ERROR] ", "[LIMIT] ")):
                     gap_seen = True
-                last = safe(line.strip())[:240]
+                text = safe(line.strip())[:240]
+                if not text:
+                    continue
+                if text.startswith("Progress: "):
+                    body = text[len("Progress: "):]
+                    match = re.match(r"([0-9]{1,3})%\s*·\s*(.*)", body)
+                    if match:
+                        pct, detail = int(match.group(1)), match.group(2)
+                        GLib.idle_add(self.update_scan_progress, pct, detail)
+                        GLib.idle_add(self.result.set_text, f"{pct}% · {detail}")
+                    else:
+                        detail = body.removeprefix("… · ").strip()
+                        GLib.idle_add(self.update_scan_progress, None, detail)
+                        GLib.idle_add(self.result.set_text, detail)
+                    continue
+                last = text
                 if last.startswith("Checked ") and last.endswith("…"):
+                    GLib.idle_add(self.update_scan_progress, None, last)
                     GLib.idle_add(self.result.set_text, last)
         GLib.idle_add(self.done, job.wait(), last, warning_seen, gap_seen)
 
@@ -3058,6 +3195,10 @@ class Window(Gtk.Window):
             return False
         self.job = None
         self.cancel.hide()
+        for bar in (self.scan_progress, self.footer_progress):
+            alloy.activity(bar, False)
+        self.scan_progress_box.hide()
+        self.footer_progress.hide()
         if not self.busy:
             alloy.activity(self.spinner, False)
         for action in self.actions:

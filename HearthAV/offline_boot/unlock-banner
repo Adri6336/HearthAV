@@ -1,0 +1,62 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# HearthAV early-boot console styling before cryptroot asks for a disk passphrase.
+if [ "${1:-}" = prereqs ]; then echo ""; exit 0; fi
+app=/usr/lib/hearthav-premount
+[ -s "$app/request" ] || exit 0
+case " $(cat /proc/cmdline) " in
+    *" hearthav.scan=$(cat "$app/request") "*) ;;
+    *) exit 0 ;;
+esac
+
+# Load a HiDPI-friendly console font when available so text is crisp on laptop screens.
+if command -v setfont >/dev/null 2>&1 && [ -d /usr/share/consolefonts ]; then
+    fb_w=0
+    if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+        fb_w=$(cut -d, -f1 /sys/class/graphics/fb0/virtual_size 2>/dev/null || echo 0)
+    fi
+    if [ "${fb_w:-0}" -ge 2200 ]; then
+        candidates="32x16 28x14 24x12 20x10 16x8"
+    elif [ "${fb_w:-0}" -ge 1600 ]; then
+        candidates="24x12 28x14 20x10 16x8"
+    else
+        candidates="20x10 16x8"
+    fi
+    for sz in $candidates; do
+        for f in /usr/share/consolefonts/*"$sz"*.psf.gz /usr/share/consolefonts/*"$sz"*.psf; do
+            if [ -f "$f" ]; then
+                setfont "$f" </dev/console >/dev/console 2>/dev/null && break 2 || :
+            fi
+        done
+    done
+fi
+
+# Center a HearthAV-styled unlock card on /dev/console.
+cols=80
+rows=24
+if command -v stty >/dev/null 2>&1; then
+    dims=$(stty size </dev/console 2>/dev/null || echo "24 80")
+    rows=${dims%% *}
+    cols=${dims##* }
+fi
+[ "${cols:-80}" -gt 72 ] && pad_n=$(( (cols - 70) / 2 )) || pad_n=2
+[ "${rows:-24}" -gt 20 ] && top_n=$(( (rows - 18) / 3 )) || top_n=1
+pad=$(printf "%${pad_n}s" "")
+
+{
+    printf '\033[2J\033[H'
+    i=0
+    while [ "$i" -lt "$top_n" ]; do printf '\n'; i=$((i + 1)); done
+    printf '%s\033[1;37;48;5;237m  HEARTHAV   /   Ar Lorg Dóchais                   OFFLINE SCAN  \033[0m\n' "$pad"
+    printf '%s\033[38;5;166m  ===============================================================\033[0m\n\n' "$pad"
+    printf '%s       .---.       \033[1;37mUnlock your encrypted Linux disk\033[0m\n' "$pad"
+    printf '%s      /  ^  \\\n' "$pad"
+    printf '%s     | \033[38;5;209m /\\  \033[0m |     Mode       Read-only pre-boot scan\n' "$pad"
+    printf '%s     | \033[1;33m(  ) \033[0m |     Privacy    Passphrase stays local & hidden\n' "$pad"
+    printf '%s      \\  V  /      Next       Scan runs, then Linux starts\n' "$pad"
+    printf '%s       '\''---'\''\n\n' "$pad"
+    printf '%s  \033[38;5;166m---------------------------------------------------------------\033[0m\n' "$pad"
+    printf '%s  If your drive is encrypted, enter your disk passphrase below\n' "$pad"
+    printf '%s  and press Enter. Characters will stay hidden as you type.\n\n' "$pad"
+} >/dev/console 2>/dev/null || :
+exit 0

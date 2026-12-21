@@ -1,0 +1,288 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Isolated HearthAV Rescue LUKS unlock dialog. Runs on a private X11 server separate from the UI."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk, Pango
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import alloy
+
+EXTRA = b"""
+#hearth .unlock-card {
+ padding: 24px 28px;
+}
+#hearth entry.passphrase {
+ font-size: 13pt;
+ padding: 10px 12px;
+ min-height: 28px;
+ border: 2px solid #5a4f63;
+ border-radius: 4px;
+}
+#hearth entry.passphrase:focus {
+ border-color: @hearth_copper;
+}
+#hearth .caps-warn {
+ color: @hearth_ochre;
+ background: @hearth_attention;
+ border: 1px solid #af6317;
+ border-radius: 4px;
+ padding: 6px 10px;
+ font-weight: bold;
+}
+#hearth .error-box {
+ color: #92251c;
+ background: @hearth_hazard;
+ border: 1px solid @hearth_crimson;
+ border-radius: 4px;
+ padding: 8px 12px;
+ font-weight: bold;
+}
+"""
+
+DEVICE_RE = re.compile(r"/dev/(?:mapper/hearthav-[0-9a-f]{24}|(?:sd|vd|xvd)[a-z]+[1-9][0-9]*|(?:nvme[0-9]+n|mmcblk)[0-9]+p[1-9][0-9]*)")
+MAPPER_RE = re.compile(r"hearthav-[0-9a-f]{24}")
+MAX_TRIES = 3
+
+
+def _wipe(buf):
+    for i in range(len(buf)):
+        buf[i] = 0
+
+
+def unlock_attempt(cryptsetup_bin, device, mapper_name, passphrase_bytes):
+    """Run read-only cryptsetup open reading raw key bytes over an anonymous pipe."""
+    buf = bytearray(passphrase_bytes)
+    try:
+        proc = subprocess.run(
+            [cryptsetup_bin, "open", "--type", "luks", "--readonly",
+             "--disable-external-tokens", "--key-file", "-", device, mapper_name],
+            input=bytes(buf),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=None,
+            cwd="/",
+            env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"},
+            timeout=60,
+            check=False,
+        )
+        return proc.returncode
+    finally:
+        _wipe(buf)
+
+
+class UnlockDialog:
+    def __init__(self, cryptsetup_bin, device, mapper_name, display_name=""):
+        self.cryptsetup_bin = cryptsetup_bin
+        self.device = device
+        self.mapper_name = mapper_name
+        self.display_name = display_name or device
+        self.tries_left = MAX_TRIES
+        self.busy = False
+        self.code = 1
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(alloy.STYLE + EXTRA)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+        self.win = Gtk.Window(title="HearthAV Rescue — Disk Unlock")
+        self.win.set_name("hearth")
+        self.win.set_decorated(False)
+        self.win.connect("delete-event", self.cancel)
+        self.win.connect("key-press-event", self.on_key)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.win.add(root)
+
+        badge = alloy.style(Gtk.Label(label="READ-ONLY   /   DISK UNLOCK", xalign=1), "edition")
+        root.pack_start(alloy.header("Rescue", badge), False, False, 0)
+        root.pack_start(alloy.rail(), False, False, 0)
+
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        center.set_valign(Gtk.Align.CENTER)
+        center.set_halign(Gtk.Align.CENTER)
+        center.set_border_width(24)
+        root.pack_start(center, True, True, 0)
+
+        panel = alloy.style(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0), "panel")
+        panel.set_size_request(560, -1)
+        panel.pack_start(alloy.caption("LUKS VOLUME UNLOCK"), False, False, 0)
+
+        body = alloy.style(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14), "unlock-card")
+        panel.pack_start(body, True, True, 0)
+
+        bezel = alloy.style(Gtk.Box(spacing=0), "bezel")
+        hero = alloy.style(Gtk.Box(spacing=14), "screen")
+        bezel.pack_start(hero, True, True, 0)
+        hero.pack_start(alloy.shield(96), False, False, 0)
+        hero_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=10)
+        hero_text.set_valign(Gtk.Align.CENTER)
+        heading = alloy.style(Gtk.Label(label="Unlock encrypted Linux disk", xalign=0), "heading")
+        vol = alloy.style(Gtk.Label(label=f"Volume  ·  {self.display_name}  ·  Read-only access", xalign=0), "measure")
+        alloy.style(vol, "glow")
+        hero_text.pack_start(heading, False, False, 0)
+        hero_text.pack_start(vol, False, False, 0)
+        hero.pack_start(hero_text, True, True, 0)
+        body.pack_start(bezel, False, False, 0)
+
+        intro = Gtk.Label(
+            label="Enter your disk encryption passphrase to open this drive read-only for scanning. "
+                  "Your passphrase stays in memory only and is never saved or sent to the scanner.",
+            xalign=0,
+        )
+        intro.set_line_wrap(True)
+        intro.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        intro.set_max_width_chars(58)
+        body.pack_start(intro, False, False, 0)
+
+        field_label = alloy.style(Gtk.Label(label="Disk passphrase", xalign=0), "smallhead")
+        body.pack_start(field_label, False, False, 0)
+
+        self.entry = alloy.style(Gtk.Entry(), "passphrase")
+        self.entry.set_visibility(False)
+        self.entry.set_invisible_char("●")
+        self.entry.set_placeholder_text("Enter LUKS passphrase…")
+        self.entry.get_accessible().set_name("Disk encryption passphrase")
+        self.entry.connect("activate", self.submit)
+        body.pack_start(self.entry, False, False, 0)
+
+        options_row = Gtk.Box(spacing=12)
+        self.show_toggle = Gtk.CheckButton(label="Show passphrase")
+        self.show_toggle.connect("toggled", lambda cb: self.entry.set_visibility(cb.get_active()))
+        options_row.pack_start(self.show_toggle, False, False, 0)
+        layout_hint = alloy.style(Gtk.Label(label="US keyboard layout  ·  Esc to cancel", xalign=1), "muted")
+        options_row.pack_end(layout_hint, False, False, 0)
+        body.pack_start(options_row, False, False, 0)
+
+        self.caps_warn = alloy.style(Gtk.Label(label="Caps Lock is ON", xalign=0), "caps-warn")
+        self.caps_warn.set_no_show_all(True)
+        body.pack_start(self.caps_warn, False, False, 0)
+
+        self.error_label = alloy.style(Gtk.Label(label="", xalign=0), "error-box")
+        self.error_label.set_line_wrap(True)
+        self.error_label.set_no_show_all(True)
+        body.pack_start(self.error_label, False, False, 0)
+
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_show_text(True)
+        self.progress.set_no_show_all(True)
+        body.pack_start(self.progress, False, False, 0)
+
+        actions = Gtk.Box(spacing=10)
+        self.cancel_btn = Gtk.Button(label="Cancel")
+        self.cancel_btn.connect("clicked", self.cancel)
+        self.unlock_btn = alloy.style(Gtk.Button(label="Unlock and scan"), "primary")
+        self.unlock_btn.connect("clicked", self.submit)
+        actions.pack_end(self.unlock_btn, False, False, 0)
+        actions.pack_end(self.cancel_btn, False, False, 0)
+        body.pack_start(actions, False, False, 0)
+
+        center.pack_start(panel, False, False, 0)
+        root.pack_start(alloy.rail(), False, False, 0)
+        footer = alloy.style(Gtk.Box(spacing=10), "footer")
+        footer.pack_start(Gtk.Label(label="HearthAV Rescue  ·  Isolated unlock prompt  ·  No network access", xalign=0), True, True, 0)
+        root.pack_start(footer, False, False, 0)
+
+        keymap = Gdk.Keymap.get_for_display(self.win.get_display())
+        if keymap is not None:
+            keymap.connect("state-changed", self.update_caps)
+        self.win.fullscreen()
+        self.win.show_all()
+        self.update_caps()
+        self.entry.grab_focus()
+
+    def update_caps(self, *_):
+        keymap = Gdk.Keymap.get_for_display(self.win.get_display())
+        if keymap is not None:
+            self.caps_warn.set_visible(bool(keymap.get_caps_lock_state()))
+
+    def on_key(self, _, event):
+        if event.keyval == Gdk.KEY_Escape and not self.busy:
+            self.cancel()
+            return True
+        return False
+
+    def cancel(self, *_):
+        if not self.busy:
+            self.code = 1
+            Gtk.main_quit()
+        return True
+
+    def submit(self, *_):
+        if self.busy:
+            return
+        text = self.entry.get_text()
+        if not text:
+            self.error_label.set_text("Please enter your disk passphrase.")
+            self.error_label.show()
+            self.entry.grab_focus()
+            return
+        passphrase = text.encode("utf-8")
+        self.entry.set_text("")
+        self.busy = True
+        self.error_label.hide()
+        self.entry.set_sensitive(False)
+        self.unlock_btn.set_sensitive(False)
+        self.cancel_btn.set_sensitive(False)
+        self.show_toggle.set_sensitive(False)
+        self.progress.set_text("Verifying passphrase…")
+        self.progress.show()
+        alloy.activity(self.progress, True)
+
+        def work():
+            rc = unlock_attempt(self.cryptsetup_bin, self.device, self.mapper_name, passphrase)
+            GLib.idle_add(self.done, rc)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def done(self, rc):
+        self.busy = False
+        alloy.activity(self.progress, False)
+        self.progress.hide()
+        if rc == 0:
+            self.code = 0
+            Gtk.main_quit()
+            return False
+        self.tries_left -= 1
+        if self.tries_left <= 0:
+            self.code = rc or 2
+            Gtk.main_quit()
+            return False
+        noun = "attempt" if self.tries_left == 1 else "attempts"
+        self.error_label.set_text(f"Passphrase did not match. {self.tries_left} {noun} remaining.")
+        self.error_label.show()
+        self.entry.set_sensitive(True)
+        self.unlock_btn.set_sensitive(True)
+        self.cancel_btn.set_sensitive(True)
+        self.show_toggle.set_sensitive(True)
+        self.entry.grab_focus()
+        return False
+
+
+def main(argv):
+    if len(argv) not in (3, 4):
+        return 2
+    cryptsetup_bin, device, mapper_name = argv[:3]
+    display_name = argv[3] if len(argv) == 4 else device
+    if not DEVICE_RE.fullmatch(device) or not MAPPER_RE.fullmatch(mapper_name):
+        return 2
+    dialog = UnlockDialog(cryptsetup_bin, device, mapper_name, display_name)
+    Gtk.main()
+    return dialog.code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

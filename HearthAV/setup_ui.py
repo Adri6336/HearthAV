@@ -28,7 +28,7 @@ def column(space=10):
 
 
 class Wizard:
-    ui = wizard = True
+    ui = wizard = stream_output = True
 
     def __init__(self):
         sheet = Gtk.CssProvider()
@@ -39,7 +39,7 @@ class Wizard:
                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.window = Gtk.Window(title="HearthAV setup")
         self.window.set_name("setup")
-        self.window.set_default_size(720, 360)
+        self.window.set_default_size(760, 420)
         self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
         self.window.connect("delete-event", self.close)
         root = column(0)
@@ -77,11 +77,16 @@ class Wizard:
         self.answer = None
         self.pending = False
         self.progress = None
+        self.log_lines = []
+        self.log_view = None
+        self.log_buffer = None
         self.code = 1
         self.busy("Checking your computer…")
 
     def page(self, title, section):
         self.progress = None
+        self.log_view = None
+        self.log_buffer = None
         for box in (self.banner, self.body, self.buttons):
             for child in box.get_children():
                 box.remove(child)
@@ -99,24 +104,94 @@ class Wizard:
             return
         display = self.window.get_display()
         monitor = display.get_monitor_at_window(self.window.get_window()) if display else None
-        height = self.window.get_child().get_preferred_height_for_width(720).natural_height
-        height = max(height, 360)
+        height = self.window.get_child().get_preferred_height_for_width(760).natural_height
+        height = max(height, 420)
         available = monitor.get_workarea().height if monitor else 0
         if available > 50:
             height = min(height, available - 50)
-        self.window.resize(720, height)
+        self.window.resize(760, height)
 
-    def busy(self, text):
+    def _copy_log(self, *_):
+        display = self.window.get_display()
+        if display is not None:
+            clipboard = Gtk.Clipboard.get_default(display)
+            clipboard.set_text("\n".join(self.log_lines), -1)
+
+    def _make_log_pane(self, *, height=220):
+        frame = style(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0), "logbox")
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(height)
+        view = style(Gtk.TextView(editable=False, cursor_visible=False,
+                                  wrap_mode=Gtk.WrapMode.WORD_CHAR), "logview")
+        view.set_left_margin(10)
+        view.set_right_margin(10)
+        view.set_top_margin(8)
+        view.set_bottom_margin(8)
+        view.get_accessible().set_name("Live installer log")
+        buf = view.get_buffer()
+        if self.log_lines:
+            buf.set_text("\n".join(self.log_lines) + "\n")
+        scroller.add(view)
+        frame.pack_start(scroller, True, True, 0)
+        return frame, view, buf
+
+    def _append_log_ui(self, line):
+        self.log_lines.append(line)
+        if len(self.log_lines) > 4000:
+            del self.log_lines[:len(self.log_lines) - 4000]
+        if self.log_buffer is not None and self.log_view is not None:
+            end = self.log_buffer.get_end_iter()
+            self.log_buffer.insert(end, line + "\n")
+            mark = self.log_buffer.create_mark(None, self.log_buffer.get_end_iter(), False)
+            self.log_view.scroll_mark_onscreen(mark)
+            self.log_buffer.delete_mark(mark)
+        return False
+
+    def log(self, text):
+        for line in str(text).splitlines():
+            clean = line.rstrip()
+            if not clean:
+                continue
+            print(clean, flush=True)
+            GLib.idle_add(self._append_log_ui, clean)
+
+    def busy(self, text, percent=None):
         if not self.progress:
             self.page("Setting up HearthAV", "PROGRESS")
-            self.detail = label(text)
+            self.detail = label(text, "smallhead", 58)
             self.body.add(self.detail)
             self.progress = Gtk.ProgressBar()
+            self.progress.set_show_text(True)
             self.body.add(self.progress)
-            alloy.activity(self.progress, True)
-            self.body.add(label("Keep this window open. Downloads can take several minutes.", "sub"))
+            self.percent_note = label("", "sub", 58)
+            self.body.add(self.percent_note)
+            log_header = Gtk.Box(spacing=8)
+            log_header.pack_start(label("LIVE INSTALLER OUTPUT", "eyebrow", 40), True, True, 0)
+            copy_btn = Gtk.Button(label="Copy log")
+            copy_btn.connect("clicked", self._copy_log)
+            log_header.pack_end(copy_btn, False, False, 0)
+            self.body.add(log_header)
+            pane, self.log_view, self.log_buffer = self._make_log_pane(height=230)
+            self.body.pack_start(pane, True, True, 0)
+            self.body.add(label("Keep this window open. Live output streams below as each step runs.", "sub", 58))
             self.show_page()
         self.detail.set_text(text)
+        if percent is None:
+            self.progress.set_text("Working…")
+            alloy.activity(self.progress, True)
+            self.percent_note.set_text("")
+        else:
+            clamped = max(0, min(100, int(round(percent))))
+            alloy.activity(self.progress, False)
+            self.progress.set_fraction(clamped / 100.0)
+            self.progress.set_text(f"{clamped}%")
+            self.percent_note.set_text(f"Overall progress: {clamped}%")
+        if self.log_buffer is not None and self.log_view is not None:
+            end = self.log_buffer.get_end_iter()
+            mark = self.log_buffer.create_mark(None, end, False)
+            self.log_view.scroll_mark_onscreen(mark)
+            self.log_buffer.delete_mark(mark)
 
     def close(self, *_):
         if self.pending:
@@ -151,9 +226,11 @@ class Wizard:
         self.waiting.wait()
         return self.answer
 
-    def step(self, text):
-        print(text, flush=True)
-        GLib.idle_add(self.busy, text)
+    def step(self, text, percent=None):
+        banner = f"=== [{int(round(percent)):>3d}%] {text} ===" if percent is not None else f"=== {text} ==="
+        print(banner, flush=True)
+        GLib.idle_add(self._append_log_ui, banner)
+        GLib.idle_add(self.busy, text, percent)
 
     def maintenance(self):
         def draw():
@@ -166,7 +243,7 @@ class Wizard:
         return self.ask(draw)
 
     def configure(self, name, steam, available, options, can_pin, installed, had_core, *,
-                  advice=None, wall_support=None):
+                  advice=None, wall_support=None, offline_info=None):
         def draw():
             self.page("Choose your protection", "OPTIONS")
             self.body.add(label(name + "   •   " + ("Close HearthAV before updating." if installed
@@ -305,6 +382,32 @@ class Wizard:
                             previous[inspector] = inspector.get_active()
                             inspector.set_active(False)
                     full.connect("toggled", change_edition)
+            offline_check = None
+            rescue_check = None
+            if offline_info and not steam:
+                has_off = bool(offline_info.get("offline_deb") or offline_info.get("can_build_offline"))
+                if has_off:
+                    lbl = ("Update Offline Boot Scanner (pre-OS scan)"
+                           if offline_info.get("offline_installed")
+                           else "Install Offline Boot Scanner (pre-OS scan)")
+                    offline_check = Gtk.CheckButton(label=lbl)
+                    offline_check.set_active(bool(options.offline))
+                    self.body.add(offline_check)
+                    self.body.add(label(
+                        "Included with this installer — scans your system drive before Linux starts "
+                        "without needing to install a separate .deb.", "sub"))
+                if offline_info.get("rescue_deb") or offline_info.get("rescue_embedded"):
+                    rlbl = ("Update HearthAV Rescue (Debian Live graphical image)"
+                            if offline_info.get("rescue_installed")
+                            else "Install HearthAV Rescue (Debian Live graphical image)")
+                    rescue_check = Gtk.CheckButton(label=rlbl)
+                    rescue_check.set_active(bool(options.rescue))
+                    self.body.add(rescue_check)
+                    self.body.add(label(
+                        "Included inside this single installer package — provides the graphical Debian Live "
+                        "Rescue desktop with HearthAV-styled disk unlock."
+                        if offline_info.get("rescue_embedded") else
+                        "Installs the graphical Debian Live Rescue image with HearthAV-styled disk unlock.", "sub"))
             pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:
@@ -323,6 +426,12 @@ class Wizard:
                 options.gate = gate.get_active_id() if options.unified else "off"
                 options.watch = watch.get_active() and not steam
                 options.desktop = pin.get_active()
+                if offline_check is not None:
+                    options.offline = offline_check.get_active()
+                if rescue_check is not None:
+                    options.rescue = rescue_check.get_active()
+                    if options.rescue and offline_check is not None and not offline_info.get("offline_installed"):
+                        options.offline = True
                 if profile:
                     profile.inspector = profile.can_inspect and inspector.get_active()
                     profile.enhanced = options.watch and enhanced.get_active()
@@ -334,7 +443,7 @@ class Wizard:
             self.button("Cancel", None)
         result = self.ask(draw)
         if result:
-            self.step("Checking what needs to be installed…")
+            self.step("Checking what needs to be installed…", 5)
         return result
 
     def message(self, text, action=None, error=False, attention=False, fresh_install=False):
@@ -355,7 +464,22 @@ class Wizard:
                 self.page("HearthAV is ready", "COMPLETE")
             else:
                 self.page("HearthAV was removed", "COMPLETE")
-            self.body.add(label(text.removeprefix("Setup stopped. ")))
+            self.body.add(label(text.removeprefix("Setup stopped. "), width=58))
+            lines = getattr(self, "log_lines", None)
+            if isinstance(lines, list) and lines and not remove:
+                exp = Gtk.Expander(label=f"Installation log ({len(lines)} lines)")
+                exp.set_expanded(bool(error or attention))
+                exp.connect("notify::expanded", lambda *_: GLib.idle_add(self.fit_page))
+                log_box = column(6)
+                pane, _, _ = self._make_log_pane(height=180)
+                log_box.pack_start(pane, True, True, 0)
+                copy_row = Gtk.Box(spacing=8)
+                copy_btn = Gtk.Button(label="Copy log")
+                copy_btn.connect("clicked", self._copy_log)
+                copy_row.pack_end(copy_btn, False, False, 0)
+                log_box.add(copy_row)
+                exp.add(log_box)
+                self.body.add(exp)
             if action:
                 self.button(action, True, "danger" if remove else "primary")
             self.button("Cancel" if remove else "Close", None)

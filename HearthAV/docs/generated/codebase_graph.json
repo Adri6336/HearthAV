@@ -1255,11 +1255,11 @@
       "mod_total": 75,
       "pub_cls_doc": 49,
       "pub_cls_total": 146,
-      "pub_fn_doc": 343,
-      "pub_fn_total": 1373
+      "pub_fn_doc": 349,
+      "pub_fn_total": 1386
     },
     "python_modules": 75,
-    "python_tests": 93,
+    "python_tests": 94,
     "rust_docstrings": {
       "pub_doc": 651,
       "pub_total": 1348,
@@ -1343,7 +1343,7 @@
       "imports": [
         "voices"
       ],
-      "loc": 608,
+      "loc": 628,
       "name": "alloy",
       "path": "HearthAV/alloy.py",
       "public_classes": 1,
@@ -1636,7 +1636,7 @@
         "recovery",
         "scanner"
       ],
-      "loc": 146,
+      "loc": 163,
       "name": "build-offline",
       "path": "HearthAV/build-offline.py",
       "public_classes": 0,
@@ -1673,7 +1673,7 @@
         "portable",
         "setup_core"
       ],
-      "loc": 130,
+      "loc": 182,
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -1817,13 +1817,14 @@
         "guard",
         "scanner"
       ],
-      "loc": 2123,
+      "loc": 2161,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
       "public_functions": 24,
       "runtime_paths": [
         "/run/hearthd",
+        "/run/timeshift",
         "/var/lib/hearthd"
       ],
       "so_targets": [],
@@ -1837,6 +1838,7 @@
         "test_guided_recovery.py",
         "test_install_lifecycle.py",
         "test_investigation_compat.py",
+        "test_popos_ux_fixes.py",
         "test_relay_lifecycle.py",
         "test_scan_audit.py",
         "test_setup_locales.py",
@@ -1897,11 +1899,11 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 3184,
+      "loc": 3325,
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
-      "public_functions": 131,
+      "public_functions": 132,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
@@ -2861,7 +2863,7 @@
         "response",
         "scanner"
       ],
-      "loc": 1622,
+      "loc": 1623,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 9,
@@ -2889,6 +2891,7 @@
         "test_monitor_audit.py",
         "test_observers.py",
         "test_policy.py",
+        "test_popos_ux_fixes.py",
         "test_resilience.py",
         "test_response.py",
         "test_scan_audit.py",
@@ -3063,15 +3066,17 @@
         "offline_report",
         "voices"
       ],
-      "loc": 468,
+      "loc": 639,
       "name": "offline_ui",
       "path": "HearthAV/offline_ui.py",
       "public_classes": 1,
-      "public_functions": 20,
+      "public_functions": 23,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Unprivileged offline scan controls and report viewer. All scans run outside GTK.",
-      "tests": [],
+      "tests": [
+        "test_popos_ux_fixes.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -3221,12 +3226,14 @@
       "imports": [
         "scanner"
       ],
-      "loc": 859,
+      "loc": 947,
       "name": "recovery",
       "path": "HearthAV/recovery.py",
       "public_classes": 1,
-      "public_functions": 46,
-      "runtime_paths": [],
+      "public_functions": 49,
+      "runtime_paths": [
+        "/run/hearthav-unlock.Xauthority"
+      ],
       "so_targets": [
         "root/etc/ld.so"
       ],
@@ -3235,6 +3242,7 @@
         "test_audit_distro_safety.py",
         "test_offline_parallel.py",
         "test_offline_safety.py",
+        "test_popos_ux_fixes.py",
         "test_recovery.py",
         "test_recovery_partial.py"
       ],
@@ -3349,11 +3357,11 @@
         "mountpolicy",
         "response"
       ],
-      "loc": 1240,
+      "loc": 1266,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 5,
-      "public_functions": 34,
+      "public_functions": 35,
       "runtime_paths": [
         "/var/lib/clamav",
         "/var/lib/clamav/daily.cld"
@@ -3390,6 +3398,7 @@
         "test_offline_parallel.py",
         "test_offline_safety.py",
         "test_policy.py",
+        "test_popos_ux_fixes.py",
         "test_preflight.py",
         "test_recovery.py",
         "test_relay_lifecycle.py",
@@ -3481,14 +3490,15 @@
         "steam",
         "voices"
       ],
-      "loc": 1360,
+      "loc": 1749,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 3,
-      "public_functions": 57,
+      "public_functions": 61,
       "runtime_paths": [
         "/run/ostree-booted",
-        "/run/systemd/system"
+        "/run/systemd/system",
+        "/var/lib/clamav"
       ],
       "so_targets": [],
       "summary": "Install, update or remove HearthAV for your desktop account.",
@@ -3498,6 +3508,7 @@
         "test_defense_setup.py",
         "test_guided_recovery.py",
         "test_hearth_immune.py",
+        "test_popos_ux_fixes.py",
         "test_preflight.py",
         "test_setup_desktop.py",
         "test_setup_locales.py",
@@ -3517,11 +3528,11 @@
         "guard",
         "voices"
       ],
-      "loc": 378,
+      "loc": 502,
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
-      "public_functions": 27,
+      "public_functions": 28,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop setup. GTK stays on the main thread, including during downloads.",

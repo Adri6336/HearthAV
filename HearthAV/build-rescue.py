@@ -26,7 +26,7 @@ def stage(target, definitions, core=None):
         shutil.copyfile(ROOT/name, app/name)
     for name in ("premount.py", "reference.json"):
         shutil.copyfile(ROOT/"offline_boot"/name, app/name)
-    for name in ("app.py", "controller.py"):
+    for name in ("app.py", "controller.py", "unlock_ui.py"):
         shutil.copyfile(LIVE/name, app/name)
     (app/"sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):

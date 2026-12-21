@@ -9,6 +9,9 @@ case "$(uname -m)" in
 esac
 tmp=$(mktemp -d ./immune-build.XXXXXXXX)
 trap 'rm -f -- "$tmp/libhi_core.so"; rmdir "$tmp"' EXIT
+if [ "${HEARTH_VERBOSE:-}" = 1 ]; then
+  echo "[build] Compiling HearthImmune native library (hi_core.c -> libhi_core.so)..."
+fi
 cc -std=c11 -D_GNU_SOURCE -O2 -fPIC -shared -Wall -Wextra -Werror \
   -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
   -Wl,-z,relro,-z,now,-z,noexecstack \

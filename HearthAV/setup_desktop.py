@@ -5,6 +5,7 @@ import argparse
 from contextlib import suppress
 import errno
 import fcntl
+import hashlib
 import io
 import json
 from dataclasses import dataclass, field
@@ -18,8 +19,10 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import textwrap
+import zipfile
 
 if sys.version_info < (3, 10):
     sys.exit("HearthAV needs Python 3.10 or newer. Please update your Linux system first.")
@@ -276,23 +279,35 @@ class Guide:
             return {"update": "update", "Update or repair": "update", "remove": "remove",
                     "Remove HearthAV": "remove"}.get(result.stdout.strip())
 
-    def step(self, text):
-        print_status(text)
+    def log(self, text):
+        for line in str(text).splitlines():
+            clean = _safe_log_line(line)
+            if clean:
+                print_status(clean)
+
+    def step(self, text, percent=None):
+        prefix = f"[{int(round(percent)):>3d}%] " if percent is not None else ""
+        print_status(prefix + text)
         if not self.ui:
             return
         text = dialog_text(text)
         if self.ui.endswith("zenity"):
             if not self.progress:
-                self.progress = subprocess.Popen([self.ui, "--progress", "--title=HearthAV setup",
-                    "--width=460", "--pulsate", "--auto-close", "--no-cancel"], stdin=subprocess.PIPE, text=True)
+                args = [self.ui, "--progress", "--title=HearthAV setup", "--width=460",
+                        "--auto-close", "--no-cancel"]
+                if percent is None:
+                    args.append("--pulsate")
+                self.progress = subprocess.Popen(args, stdin=subprocess.PIPE, text=True)
             try:
+                if percent is not None:
+                    self.progress.stdin.write(f"{max(0, min(99, int(round(percent))))}\n")
                 self.progress.stdin.write("# " + text + "\n")
                 self.progress.stdin.flush()
             except BrokenPipeError:
                 self.progress = None
                 raise ValueError("The progress window closed. Run setup again to continue.") from None
         else:
-            subprocess.run([self.ui, "--title", "HearthAV setup", "--passivepopup", text, "8"])
+            subprocess.run([self.ui, "--title", "HearthAV setup", "--passivepopup", prefix + text, "8"])
 
     def finish(self):
         if self.progress:
@@ -301,9 +316,83 @@ class Guide:
             job.wait(timeout=10)
 
 
-def run(args, problem, *, timeout=1200, cwd="/"):
+_ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_ACTIVE_GUIDE = threading.local()
+_REAL_SUBPROCESS_RUN = subprocess.run
+
+
+def _safe_log_line(raw):
+    text = _ANSI_ESCAPE.sub("", str(raw))
+    text = "".join(c if (c.isprintable() or c == "\t") else " " for c in text)
+    return text.rstrip()
+
+
+def _guide_log(guide, text):
+    if guide is None:
+        guide = getattr(_ACTIVE_GUIDE, "current", None)
+    if guide is None:
+        return
+    logger = getattr(guide, "log", None)
+    if callable(logger):
+        logger(text)
+    else:
+        clean = _safe_log_line(text)
+        if clean:
+            print_status(clean)
+
+
+def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
+    active = guide if guide is not None else getattr(_ACTIVE_GUIDE, "current", None)
+    if active is not None:
+        _guide_log(active, "$ " + " ".join(str(a) for a in args))
     try:
-        subprocess.run(args, cwd=cwd, timeout=timeout, check=True)
+        stream = (active is not None and getattr(active, "stream_output", False) is True
+                  and subprocess.run is _REAL_SUBPROCESS_RUN)
+        if stream:
+            # Stream stdout+stderr live line-by-line into the graphical installer log view.
+            kwargs = dict(cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, bufsize=0)
+            if env is not None:
+                kwargs["env"] = env
+            deadline = time.monotonic() + timeout
+            with subprocess.Popen(args, **kwargs) as proc:
+                buf = bytearray()
+                while True:
+                    chunk = proc.stdout.read(256)
+                    if not chunk:
+                        break
+                    for b in chunk:
+                        if b in (10, 13):  # \n or \r
+                            if buf:
+                                line = _safe_log_line(buf.decode("utf-8", "replace"))
+                                if line:
+                                    _guide_log(active, line)
+                                buf.clear()
+                        else:
+                            buf.append(b)
+                            if len(buf) >= 1024:
+                                line = _safe_log_line(buf.decode("utf-8", "replace"))
+                                if line:
+                                    _guide_log(active, line)
+                                buf.clear()
+                    if time.monotonic() > deadline:
+                        proc.kill()
+                        proc.wait()
+                        raise subprocess.TimeoutExpired(args, timeout)
+                if buf:
+                    line = _safe_log_line(buf.decode("utf-8", "replace"))
+                    if line:
+                        _guide_log(active, line)
+                remaining = max(1, deadline - time.monotonic())
+                code = proc.wait(timeout=remaining)
+                if code != 0:
+                    _guide_log(active, f"[exit {code}] Command failed.")
+                    raise subprocess.CalledProcessError(code, args)
+        else:
+            kwargs = dict(cwd=cwd, timeout=timeout, check=True)
+            if env is not None:
+                kwargs["env"] = env
+            subprocess.run(args, **kwargs)
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(problem) from exc
 
@@ -403,40 +492,72 @@ def update_plan(*, installing=False):
     return []
 
 
+def _ready_definition_summary(folder=Path("/var/lib/clamav")):
+    ready = 0
+    parts = []
+    for base in ("main", "daily", "bytecode"):
+        found = None
+        for ext in (".cvd", ".cld"):
+            p = folder / (base + ext)
+            try:
+                st = p.lstat()
+                if stat.S_ISREG(st.st_mode) and st.st_size > 0:
+                    found = (p.name, st.st_size / (1024 * 1024))
+                    break
+            except OSError:
+                continue
+        if found:
+            ready += 1
+            parts.append(f"{found[0]} ({found[1]:.1f} MiB)")
+        else:
+            parts.append(f"{base} (pending)")
+    return ready, ", ".join(parts)
+
+
 def prepare_native(guide, commands):
     packages = [command for command in commands if command[0] != SYSTEMCTL]
 
-    def authorize(command):
+    def authorize(command, percent):
         if command[0] == SYSTEMCTL:
-            guide.step("Starting automatic updates for the list of known threats…")
+            guide.step("Starting automatic updates for the list of known threats…", percent)
             problem = ("Linux couldn’t configure automatic threat list updates. Check administrator approval "
                        "and the FreshClam services before trying again.")
         else:
-            guide.step("Updating the ClamAV engine and FreshClam through your Linux software manager…")
+            guide.step("Updating the ClamAV engine and FreshClam through your Linux software manager…", percent)
             problem = ("Your Linux software manager couldn’t finish. Check disk space, your connection and "
                        "administrator approval. Check for incomplete updates before trying again.")
         auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
         run(auth + command, problem)
-    for command in packages:
-        authorize(command)
+    for idx, command in enumerate(packages):
+        pct = 12 + int(20 * idx / max(1, len(packages)))
+        authorize(command, pct)
     # Recheck even without a package transaction. Settings can change while
     # the user is reviewing the plan. Never replay a stale service command.
     changes = update_plan()
     if not packages and changes and changes != commands:
         raise ValueError("The FreshClam schedule changed. Review the updated setup plan and try again.")
-    for command in changes:
-        authorize(command)
-    guide.step("Checking the threat list. A download can take about ten minutes…")
-    deadline = time.monotonic() + 600
+    for idx, command in enumerate(changes):
+        pct = 34 + int(4 * idx / max(1, len(changes)))
+        authorize(command, pct)
+    guide.step("Checking the threat list. A download can take about ten minutes…", 40)
+    started = time.monotonic()
+    deadline = started + 600
     # Count service-query time and check once more after the final sleep.
     for attempt in range(121):
         if attempt:
             remaining = deadline - time.monotonic()
             if remaining > 0:
                 time.sleep(min(5, remaining))
+            ready_dbs, detail = _ready_definition_summary()
+            elapsed = int(time.monotonic() - started)
+            pct = min(64, 40 + ready_dbs * 7 + min(3, elapsed // 40))
+            guide.step(f"Downloading threat list ({ready_dbs} of 3 databases ready, {elapsed // 60}:{elapsed % 60:02d} elapsed)…", pct)
+            _guide_log(guide, f"  ClamAV databases: {detail}")
         if update_plan():
             raise ValueError("FreshClam still needs attention. Check its startup settings before trying again.")
         if not guard.definitions():
+            ready_dbs, detail = _ready_definition_summary()
+            _guide_log(guide, f"Threat list verified ({ready_dbs}/3): {detail}")
             return
         if time.monotonic() >= deadline:
             break
@@ -445,7 +566,7 @@ def prepare_native(guide, commands):
 
 
 def prepare_steam(guide, work, app):
-    guide.step("Getting a separate Debian environment for the scanner. This can take several minutes…")
+    guide.step("Getting a separate Debian environment for the scanner. This can take several minutes…", 15)
     context = work / "container"
     context.mkdir()
     (context / "Containerfile").write_text(
@@ -462,7 +583,7 @@ def prepare_steam(guide, work, app):
         raise ValueError("Setup couldn’t read a valid scanner image ID from Podman. "
                          "Check free space and SteamOS updates, then try again.") from exc
     shutil.copyfile(ROOT/"steam.py", app/"steam.py")
-    guide.step("Checking for updates to the threat list…")
+    guide.step("Checking for updates to the threat list…", 50)
     steam.DATABASE.mkdir(mode=0o700, exist_ok=True)
     run(update, "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
     if guard.definitions(steam.DATABASE):
@@ -491,6 +612,11 @@ WantedBy=default.target
 # Permit a byte-exact upgrade or removal from the earlier guided unit.
 WATCH_VERSIONS = (WATCH, WATCH.replace("KillMode=mixed\nTimeoutStopSec=15s\n", ""))
 PAYLOAD = ROOT/"core.bin"
+OFFLINE_PAYLOAD = ROOT/"offline.deb"
+OFFLINE_PIN = ()  # filled by build-setup.py --offline
+RESCUE_PIN = ()   # filled by build-setup.py --rescue
+OFFLINE_HELPER = Path("/usr/lib/hearthav-offline/host.py")
+RESCUE_IMAGE = Path("/usr/lib/hearthav-rescue-image/initrd.img")
 
 
 @dataclass
@@ -555,6 +681,8 @@ class Options:
     gate: str = "off"
     # The desktop protection profile is applied separately from the core modes.
     protection: Protection | None = field(default=None, compare=False, repr=False)
+    offline: bool = field(default=False, compare=False, repr=False)
+    rescue: bool = field(default=False, compare=False, repr=False)
     notes: list = field(default_factory=list, compare=False, repr=False)
     warnings: list = field(default_factory=list, compare=False, repr=False)
 
@@ -609,7 +737,7 @@ def apply_protection(guide, options):
     profile = options.protection
     enabled = False
     if profile is not None:
-        guide.step("Saving your protection choices…")
+        guide.step("Saving your protection choices…", 97)
         approved = str(profile.root) if profile.pause or profile.quarantine else None
         try:
             subprocess.run([PYTHON, "-IBS", "-c", APPLY, str(APP)],
@@ -698,6 +826,215 @@ def supported(kind):
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
 
+def offline_capable(kind):
+    return (kind == "apt" and platform.machine() == "x86_64"
+            and Path("/sys/firmware/efi/efivars").is_dir()
+            and Path("/usr/sbin/mkinitramfs").is_file()
+            and Path("/usr/bin/bootctl").is_file())
+
+
+def _verified_deb(path, expected_pkg, *, pin=()):
+    """Verify a companion .deb is a safe regular file for the expected package and amd64."""
+    try:
+        st = path.lstat()
+    except OSError:
+        return None
+    if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1
+            or st.st_uid not in (0, os.getuid()) or (st.st_mode & 0o002)
+            or not 0 < st.st_size <= 900 * 1024 * 1024):
+        return None
+    if pin:
+        size, expected_sha = pin
+        if st.st_size != size:
+            return None
+        h = hashlib.sha256()
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                h.update(chunk)
+        if h.hexdigest() != expected_sha:
+            return None
+    if not executable("/usr/bin/dpkg-deb"):
+        return path if pin else None
+    try:
+        fields = subprocess.check_output(
+            ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", str(path)],
+            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return path if fields == f"{expected_pkg}\tamd64" else None
+
+
+def _embedded_rescue_available():
+    """Check whether this single-file installer carries a pinned rescue.deb entry."""
+    if not RESCUE_PIN or len(RESCUE_PIN) != 2:
+        return False
+    archive_path = os.environ.get("HEARTHAV_BUNDLE_ARCHIVE")
+    if not archive_path:
+        return False
+    try:
+        with zipfile.ZipFile(archive_path) as zf:
+            info = zf.getinfo("rescue.deb")
+            return info.file_size == RESCUE_PIN[0]
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
+
+
+def _extract_embedded_rescue(guide, dest):
+    """Stream rescue.deb out of the single-file bundle while verifying its exact SHA-256 pin."""
+    archive_path = os.environ.get("HEARTHAV_BUNDLE_ARCHIVE")
+    if not archive_path or not RESCUE_PIN or len(RESCUE_PIN) != 2:
+        return None
+    expected_size, expected_sha = RESCUE_PIN
+    _guide_log(guide, f"Extracting bundled HearthAV Rescue image ({expected_size / (1024 * 1024):.1f} MiB)…")
+    h = hashlib.sha256()
+    written = 0
+    last_pct = -1
+    with zipfile.ZipFile(archive_path) as zf, zf.open("rescue.deb", "r") as src, dest.open("wb") as out:
+        while chunk := src.read(1024 * 1024):
+            out.write(chunk)
+            h.update(chunk)
+            written += len(chunk)
+            pct = int(written * 100 / max(1, expected_size))
+            if pct >= last_pct + 20 or written == expected_size:
+                last_pct = pct
+                _guide_log(guide, f"  Extracted {written / (1024 * 1024):.1f} / {expected_size / (1024 * 1024):.1f} MiB ({pct}%)")
+    dest.chmod(0o644)
+    if written != expected_size or h.hexdigest() != expected_sha:
+        dest.unlink(missing_ok=True)
+        raise ValueError("Embedded HearthAV Rescue image failed SHA-256 verification.")
+    _guide_log(guide, f"Verified HearthAV Rescue SHA-256: {expected_sha[:16]}…")
+    return _verified_deb(dest, "hearthav-rescue", pin=RESCUE_PIN)
+
+
+def offline_sources(kind):
+    """Locate embedded, adjacent, or source-buildable offline and Rescue packages."""
+    if not offline_capable(kind):
+        return None
+    search_dirs = []
+    bundle_dir = os.environ.get("HEARTHAV_BUNDLE_DIR")
+    if bundle_dir:
+        with suppress(OSError):
+            p = Path(bundle_dir).resolve()
+            if p.is_dir():
+                search_dirs.append(p)
+    for candidate in (ROOT, ROOT.parent):
+        if candidate.is_dir() and candidate not in search_dirs:
+            search_dirs.append(candidate)
+    offline_deb = None
+    if OFFLINE_PAYLOAD.is_file() and OFFLINE_PIN:
+        offline_deb = _verified_deb(OFFLINE_PAYLOAD, "hearthav-offline", pin=OFFLINE_PIN)
+    if offline_deb is None:
+        for folder in search_dirs:
+            found = _verified_deb(folder / "HearthAV-Offline-amd64.deb", "hearthav-offline")
+            if found:
+                offline_deb = found
+                break
+    rescue_embedded = _embedded_rescue_available()
+    rescue_deb = None
+    if not rescue_embedded:
+        for folder in search_dirs:
+            found = _verified_deb(folder / "HearthAV-Rescue-amd64.deb", "hearthav-rescue")
+            if found:
+                rescue_deb = found
+                break
+    can_build = (ROOT / "build-offline.py").is_file() and (ROOT / "offline_boot").is_dir()
+    if not (offline_deb or rescue_deb or rescue_embedded or can_build):
+        return None
+    return {
+        "offline_deb": offline_deb,
+        "rescue_deb": rescue_deb,
+        "rescue_embedded": rescue_embedded,
+        "can_build_offline": can_build,
+        "offline_installed": OFFLINE_HELPER.is_file(),
+        "rescue_installed": RESCUE_IMAGE.is_file(),
+    }
+
+
+def _build_local_offline_deb(guide, work):
+    built = work / "HearthAV-Offline-amd64.deb"
+    built.unlink(missing_ok=True)
+    _guide_log(guide, "Building host-matched HearthAV-Offline-amd64.deb from bundled sources…")
+    build_env = dict(os.environ, HEARTH_VERBOSE="1")
+    run([PYTHON, "-IB", str(ROOT / "build-offline.py"), str(built)],
+        "Couldn’t build the Offline Boot Scanner package.", timeout=300, cwd="/", guide=guide, env=build_env)
+    built.chmod(0o644)
+    return _verified_deb(built, "hearthav-offline")
+
+
+def install_offline_companions(guide, work, options, info):
+    """Install the offline boot scanner (and Rescue image if present) in one apt transaction."""
+    if not info or not (options.offline or options.rescue):
+        return
+    debs = []
+    staged_offline = None
+    used_prebuilt_offline = False
+    if options.offline:
+        deb = info.get("offline_deb")
+        if deb is None and info.get("can_build_offline"):
+            guide.step("Building the Offline Boot Scanner companion package…", 92)
+            try:
+                deb = _build_local_offline_deb(guide, work)
+            except ValueError:
+                options.warnings.append("Couldn’t build the Offline Boot Scanner package. "
+                                        "You can install HearthAV-Offline-amd64.deb separately later.")
+                return
+        if deb is not None:
+            staged_offline = work / "HearthAV-Offline-amd64.deb"
+            if deb != staged_offline:
+                shutil.copyfile(deb, staged_offline)
+                staged_offline.chmod(0o644)
+                used_prebuilt_offline = True
+            debs.append(str(staged_offline))
+    rescue_staged = None
+    if options.rescue:
+        if info.get("rescue_embedded"):
+            guide.step("Unpacking bundled HearthAV Rescue (Debian Live) image…", 93)
+            try:
+                rescue_staged = _extract_embedded_rescue(guide, work / "HearthAV-Rescue-amd64.deb")
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                _guide_log(guide, f"Rescue extraction failed: {exc}")
+                options.warnings.append("Couldn’t unpack the bundled HearthAV Rescue image.")
+        elif info.get("rescue_deb") is not None:
+            rescue_staged = info["rescue_deb"]
+        if rescue_staged is not None:
+            debs.append(str(rescue_staged))
+    if not debs:
+        return
+    guide.step("Installing Offline Boot Scanner companion…", 94)
+    # apt-get needs world-readable access to local .deb files via the _apt user.
+    with suppress(OSError):
+        work.chmod(0o755)
+    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+    try:
+        run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *debs],
+            "Couldn’t install the Offline Boot Scanner companion.", guide=guide)
+    except ValueError:
+        # If a prebuilt offline.deb had a distro libclamav ABI mismatch, rebuild natively and retry once.
+        if used_prebuilt_offline and info.get("can_build_offline"):
+            _guide_log(guide, "Prebuilt offline package did not match this distro's libclamav; rebuilding natively…")
+            try:
+                rebuilt = _build_local_offline_deb(guide, work)
+                if rebuilt is not None:
+                    retry_debs = [str(rebuilt), *([str(rescue_staged)] if rescue_staged else [])]
+                    run(auth + ["/usr/bin/apt-get", "-y", "--no-remove", "install", *retry_debs],
+                        "Couldn’t install the rebuilt Offline Boot Scanner companion.", guide=guide)
+                    if rescue_staged is not None:
+                        options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
+                    else:
+                        options.notes.append("Offline Boot Scanner companion built and installed.")
+                    return
+            except ValueError:
+                pass
+        options.warnings.append("Couldn’t finish installing the Offline Boot Scanner companion. "
+                                "Desktop protection is still installed.")
+    else:
+        if rescue_staged is not None:
+            options.notes.append("Offline Boot Scanner and HearthAV Rescue (Debian Live) installed.")
+        elif options.offline:
+            options.notes.append("Offline Boot Scanner companion installed.")
+
+
 def wall_options():
     """Preview only. The privileged transaction checks the live kernel again."""
     uncertain = False
@@ -723,12 +1060,20 @@ def wall_options():
 
 def admin_core(guide, enable, wall="off", gate="off"):
     action = "install" if enable else "remove"
-    guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…")
+    guide.step("Updating and starting the Unified core…" if enable else "Removing the Unified core…",
+               90 if enable else 60)
+    _guide_log(guide, f"Running privileged unified core transaction: action={action} wall={wall} gate={gate}")
     auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
     script = (ROOT/"setup_core.py").read_text()
     args = auth + [PYTHON, "-IBS", "-c", script, action, str(os.getuid()), wall, gate]
     with (PAYLOAD if enable else Path("/dev/null")).open("rb") as stream:
-        result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
+        if getattr(guide, "stream_output", False) is True and subprocess.run is _REAL_SUBPROCESS_RUN:
+            result = subprocess.run(args, cwd="/", stdin=stream, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, errors="replace", timeout=600)
+            if result.stdout:
+                _guide_log(guide, result.stdout)
+        else:
+            result = subprocess.run(args, cwd="/", stdin=stream, timeout=600)
     if result.returncode == core.SPACE_EXIT:
         raise ValueError("The unified core couldn’t finish because the system disk ran out of space or reached "
                          "its quota. Check available space, then run setup again.")
@@ -737,6 +1082,7 @@ def admin_core(guide, enable, wall="off", gate="off"):
             raise ValueError("Linux couldn’t start the unified core. Check administrator approval and system "
                              "updates, or select File scanner to continue without kernel monitoring.")
         raise ValueError("Linux couldn’t remove the unified core. Check administrator approval and try again.")
+    _guide_log(guide, "Unified core transaction completed successfully.")
 
 
 def write_new_entry(path, data, *, executable=False):
@@ -804,9 +1150,15 @@ def running_watch():
 
 def enable_watch(problem):
     run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
-    for _ in range(120):
-        if running_watch():
+    _guide_log(None, f"Waiting for {UNIT} to load ClamAV signatures and reach Monitoring phase…")
+    for sec in range(120):
+        data = running_watch()
+        if data:
+            _guide_log(None, f"Background monitor active (PID {data['pid']}, "
+                             f"{data['signatures']:,} signatures, database {data['database']}).")
             return
+        if sec and sec % 10 == 0:
+            _guide_log(None, f"  Still waiting for {UNIT} ({sec}s elapsed)…")
         time.sleep(1)
     raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
 
@@ -820,6 +1172,7 @@ def watch(enable, *, version=None):
         check_folder(unit.parent)
         unit.parent.mkdir(parents=True, exist_ok=True)
         write_new_entry(unit, (WATCH if version is None else version).encode())
+        _guide_log(None, f"Installed systemd user service: {unit}")
         run([SYSTEMCTL, "--user", "daemon-reload"], problem)
         enable_watch(problem)
     elif version is not None or os.path.lexists(unit):
@@ -931,12 +1284,15 @@ def publish(guide, work, app, steam_os, before, after):
         if installed:
             APP.rename(old)
         app.rename(APP)
+        _guide_log(guide, f"Installed desktop application to {APP}")
         entry.replace(SHORTCUT)
+        _guide_log(guide, f"Installed application menu shortcut to {SHORTCUT}")
         published = identity(SHORTCUT.lstat())
         if not steam_os:
             try:
                 import deception
                 deception.provision(Path.home(), state, created=created)
+                _guide_log(guide, "Provisioned local intrusion trap files.")
             except deception.MonitorActive:
                 raise
             except (OSError, ValueError):
@@ -947,8 +1303,9 @@ def publish(guide, work, app, steam_os, before, after):
         if after.desktop and (not before.desktop or old_steam != steam_os):
             change_icon(True, steam_os)
             icon_added = True
+            _guide_log(guide, f"Added desktop shortcut: {desktop_path()}")
         if after.watch:
-            guide.step("Starting background checks for your account…")
+            guide.step("Starting background checks for your account…", 85)
             watch(True)
         # Last step. The administrator transaction restores its own previous files on failure.
         if after.unified or before.unified:
@@ -968,7 +1325,7 @@ def publish(guide, work, app, steam_os, before, after):
         raise
 
 
-def install(guide, kind, commands, before, after):
+def install(guide, kind, commands, before, after, offline_info=None):
     _harden_umask()
     APP.parent.mkdir(parents=True, exist_ok=True)
     SHORTCUT.parent.mkdir(parents=True, exist_ok=True)
@@ -986,11 +1343,17 @@ def install(guide, kind, commands, before, after):
             prepare_native(guide, commands)
             build = [app/"build.sh"]
             test = [PYTHON, "-IB", "-c", CHECK, app]
-        guide.step("Rebuilding the scanner and Bash analysis tools for this computer…")
-        run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.")
-        guide.step("Checking that the scanner can recognize a harmless test file…")
+        guide.step("Rebuilding the scanner and Bash analysis tools for this computer…", 68)
+        if kind != "steam" and getattr(guide, "stream_output", False) is True and subprocess.run is _REAL_SUBPROCESS_RUN:
+            run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.",
+                env=dict(os.environ, HEARTH_VERBOSE="1"))
+        else:
+            run(build, "Couldn’t build the scanner. Update Linux and ClamAV (1.4 or newer), then try again.")
+        guide.step("Checking that the scanner can recognize a harmless test file…", 78)
+        _guide_log(guide, "Verifying SVG icon loader and running ClamAV + HearthProbe EICAR self-test…")
         run(test, "The scanner test failed. Check system updates and available memory. "
                   "Keep Linux security settings enabled.")
+        _guide_log(guide, "Scanner self-test passed.")
 
         # The new monitor must demonstrate readiness before the last
         # administrator transaction. Keep it in alert-only mode until it
@@ -1000,7 +1363,9 @@ def install(guide, kind, commands, before, after):
             fcntl.flock(marker, fcntl.LOCK_EX)
             publish(guide, work, app, kind == "steam", before, after)
             if kind != "steam":
+                install_offline_companions(guide, work, after, offline_info)
                 apply_protection(guide, after)
+        guide.step("Setup complete.", 100)
 
 
 def remove(guide, before):
@@ -1021,7 +1386,7 @@ def remove(guide, before):
         return
     recheck()
     import bash_inspector
-    guide.step("Removing HearthAV…")
+    guide.step("Removing HearthAV…", 25)
     startup = Path.home()/".config/autostart/hearthav-bash-inspector.desktop"
     had_startup = os.path.lexists(startup)
     bash_inspector.preview_startup(APP, False)
@@ -1162,6 +1527,7 @@ def main(guide, args):
     if args.remove:
         return remove(guide, before)
     kind, name = preflight()
+    _guide_log(guide, f"Detected system: {name} (package manager={kind}, arch={platform.machine()})")
     if kind == "steam" and (before.watch or before.unified):
         raise ValueError("This account still has native HearthAV services. Remove those on the original "
                          "Linux installation before setting up the SteamOS scanner.")
@@ -1211,9 +1577,18 @@ def main(guide, args):
             notes.append(note)
     advice = "\n".join(notes) or None
     wall_support = wall_options() if available else None
+    off_info = offline_sources(kind)
+    if off_info and not steam_os:
+        off_flag = getattr(args, "offline", None)
+        if off_flag is not None:
+            options.offline = bool(off_flag)
+        else:
+            options.offline = (not off_info["offline_installed"]
+                               and bool(off_info["offline_deb"] or off_info["can_build_offline"]))
+        options.rescue = bool(off_info["rescue_deb"] or off_info.get("rescue_embedded")) and not off_info["rescue_installed"]
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
-                               advice=advice, wall_support=wall_support):
+                               advice=advice, wall_support=wall_support, offline_info=off_info):
             return
     elif guide.ui and available:
         selected = guide.edition(options)
@@ -1252,6 +1627,7 @@ def main(guide, args):
                    "when you open HearthAV. Run setup again to refresh the scanner engine.")
     else:
         packages, plans = native_plan(kind, options.unified)
+        _guide_log(guide, "Missing base packages: " + (", ".join(packages) if packages else "none (up to date)"))
         details = ("Unified core and file scanner." if options.unified else "File scanner only.")
         details += (" Setup will request background checks at sign-in." if options.watch else
                     " Setup will turn off sign-in checks." if before.watch else " Sign-in checks will stay off.")
@@ -1268,8 +1644,12 @@ def main(guide, args):
                 "enforce": "Check direct launches from ~/Downloads and block high-confidence findings."}[options.gate]
         if before.unified and not options.unified:
             details += " Setup will remove the unified core and any HearthAV firewall rules."
-        if plans or before.unified or options.unified:
+        if plans or before.unified or options.unified or options.offline or options.rescue:
             details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
+        if options.offline:
+            details += "\nOffline Boot Scanner · Included and installed automatically (no separate .deb required)."
+        if options.rescue:
+            details += "\nHearthAV Rescue (Debian Live) · Included alongside the Offline Boot Scanner."
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} for {name}\n\n"
@@ -1289,7 +1669,10 @@ def main(guide, args):
         check_folder(unit_path().parent)
     if not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
         return
-    install(guide, kind, plans, before, options)
+    if off_info and (options.offline or options.rescue):
+        install(guide, kind, plans, before, options, offline_info=off_info)
+    else:
+        install(guide, kind, plans, before, options)
     success, attention = completion(options)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
                      fresh_install=not installed and not attention) and guide.ui:
@@ -1306,6 +1689,8 @@ def main(guide, args):
 
 
 def execute(guide, args):
+    previous = getattr(_ACTIVE_GUIDE, "current", None)
+    _ACTIVE_GUIDE.current = guide
     try:
         return main(guide, args) or 0
     except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt, EOFError) as exc:
@@ -1316,6 +1701,8 @@ def execute(guide, args):
             message += "\nLinux may keep packages or updates already installed."
         guide.message(message, error=True)
         return 1
+    finally:
+        _ACTIVE_GUIDE.current = previous
 
 
 if __name__ == "__main__":
@@ -1334,6 +1721,8 @@ if __name__ == "__main__":
     parser.add_argument("--wall", choices=core.WALL_MODES, help="HearthWall network checks for the unified core")
     parser.add_argument("--gate", choices=core.GATE_MODES, help="HearthGate direct launch checks in ~/Downloads")
     parser.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
+    parser.add_argument("--offline", action=argparse.BooleanOptionalAction,
+                        help="install or update the Offline Boot Scanner companion when supported")
     for name, help_text in (("enhanced", "higher sensitivity and more frequent checks"),
                             ("inspector", "review copied shell commands locally"),
                             ("auto-quarantine", "quarantine twice-confirmed downloads"),

@@ -2,14 +2,22 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Build the complete x86-64 release in a new directory. Signing is a separate step.
 set -euo pipefail
-if [[ $EUID == 0 || $(uname -m) != x86_64 || $# -lt 1 || $# -gt 2 ]]; then
-    echo 'Run as an ordinary x86-64 user: bash build-release.sh NEW_DIRECTORY [UNIFIED_CORE_STAGE]' >&2
+if [[ $EUID == 0 || $(uname -m) != x86_64 || $# -lt 1 || $# -gt 3 ]]; then
+    echo 'Run as an ordinary x86-64 user: bash build-release.sh NEW_DIRECTORY [UNIFIED_CORE_STAGE] [RESCUE_DEB|--with-rescue]' >&2
     exit 2
 fi
 umask 022
 out=$(realpath -m -- "$1")
 core=${2:+$(realpath -e -- "$2")}
-cd "$(dirname -- "$0")"
+rescue_arg=${3:-}
+repo_root=$(cd "$(dirname -- "$0")" && pwd)
+rescue_deb=""
+if [[ -n $rescue_arg && $rescue_arg != --with-rescue ]]; then
+    rescue_deb=$(realpath -e -- "$rescue_arg")
+elif [[ -z $rescue_arg && -f "$repo_root/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/HearthAV-Rescue-amd64.deb" ]]; then
+    rescue_deb="$repo_root/HearthAV-Rescue-amd64.deb"
+fi
+cd "$repo_root"
 mkdir -m 700 -- "$out"
 
 # Allow only the specific external modules needed by the shipped tests.
@@ -39,9 +47,18 @@ sh HearthAV/build.sh
 sh HearthAV/build-shield.sh
 sh HearthAV/build-offline-reader.sh
 /usr/bin/python3 -IB HearthAV/package.py
-/usr/bin/python3 -IB HearthAV/build-setup.py --core "$core" HearthAV-Setup.run
 /usr/bin/python3 -IB HearthAV/build-offline.py --core "$core" \
     --tools-iso HearthAV-offline-tools-x86_64.iso HearthAV-Offline-amd64.deb
+if [[ $rescue_arg == --with-rescue ]]; then
+    /usr/bin/python3 -IB HearthAV/build-rescue.py --core "$core" "$out/rescue-out"
+    cp "$out/rescue-out/HearthAV-Rescue-amd64.deb" "$out/HearthAV-Rescue-amd64.deb"
+    rescue_deb="$out/HearthAV-Rescue-amd64.deb"
+fi
+setup_args=(--core "$core" --offline HearthAV-Offline-amd64.deb)
+if [[ -n $rescue_deb ]]; then
+    setup_args+=(--rescue "$rescue_deb")
+fi
+/usr/bin/python3 -IB HearthAV/build-setup.py "${setup_args[@]}" HearthAV-Setup.run
 
 # Keep the installer beside the source directory so install.sh finds the full bundle.
 version=$(dpkg-deb --field HearthAV/hearthav_*_amd64.deb Version)

@@ -155,12 +155,17 @@ class Session:
             scan.cancel()
         if time.monotonic() >= self.next_update:
             self.next_update = time.monotonic() + .45
+            pct = self.stats.percent() if self.stats is not None else None
             self.send("progress", stopping=scan.CANCELLED, elapsed=int(time.monotonic()-self.start),
+                      percent=pct,
                       counts={key: stats[key] for key in reports.COUNTS} if stats else {})
 
     def progress(self, stats=None):
         self.waiting(stats)
         scan.checkpoint()
+
+    def worker_ready(self, ready, total):
+        self.send("starting", workers=total, ready=ready, percent=int(ready * 100 / max(1, total)))
 
     def inspect(self, path, lv):
         identity, kind, _ = self.inputs[path]
@@ -176,7 +181,7 @@ class Session:
                 mapped, dev = scan.lvm(scope, mapped, dev, lv)
             scan.require(probe(mapped) == "ext4", "Select an ext4 volume or a linear LVM volume containing ext4.")
             count = premount.worker_count()
-            self.send("starting", workers=count)
+            self.send("starting", workers=count, ready=0, percent=0)
             with ExitStack() as workers:
                 self.info, channels = premount.start_workers(workers, count, self.progress)
                 reference = json.loads((HERE/"reference.json").read_bytes())
@@ -188,6 +193,7 @@ class Session:
                 self.send("scanning", scanner=self.info)
                 folder = scan.scan_folder(scope, "/run")
                 fd = scan.mount(scope, "root", mapped, dev, folder)
+                self.stats.set_volume_budget(fd)
                 scope.enter_context(workers.pop_all())
                 self.stats.run(fd)
                 if not self.stats.d["submitted"]:

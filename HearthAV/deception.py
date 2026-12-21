@@ -147,10 +147,11 @@ SCORE_LABELS = {
                    "No intrusion probability or false alarm rate is estimated."),
 }
 
-# Benign desktop indexers / thumbnailers / HearthAV workers ignored on read-only hits
+# Benign desktop indexers / thumbnailers / backup tools / HearthAV workers ignored on read-only hits
 BENIGN_READER_NAMES = frozenset({
     "tracker-miner-f", "tracker-extract", "localsearch-3", "localsearch-ext",
     "baloo_file", "baloo_file_extr", "tumblerd", "hearth-scan-wor", "hearth-engine",
+    "timeshift", "timeshift-gtk", "timeshift-launc",
 })
 INTERACTIVE_GUI_NAMES = frozenset({
     "evince", "okular", "libreoffice", "soffice.bin", "nautilus", "dolphin",
@@ -1221,6 +1222,35 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
     return False, exe_base
 
 
+def _timeshift_backup_active() -> bool:
+    """Detect an active root-owned Timeshift backup session via /run/timeshift/<pid> and /proc/<pid>."""
+    base = Path("/run/timeshift")
+    try:
+        st = base.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
+            return False
+        with os.scandir(base) as it:
+            for entry in it:
+                if not entry.name.isdecimal():
+                    continue
+                try:
+                    est = entry.stat(follow_symlinks=False)
+                    if not stat.S_ISDIR(est.st_mode) or est.st_uid != 0 or (est.st_mode & 0o022):
+                        continue
+                    proc_dir = Path("/proc") / entry.name
+                    pst = proc_dir.lstat()
+                    if pst.st_uid != 0:
+                        continue
+                    comm = (proc_dir / "comm").read_text(errors="ignore").strip()
+                    if comm in ("timeshift", "timeshift-gtk", "timeshift-launc"):
+                        return True
+                except OSError:
+                    continue
+    except OSError:
+        return False
+    return False
+
+
 def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
     """Best-effort same-UID /proc attribution for an inotify event.
 
@@ -1692,6 +1722,14 @@ class DeceptionManager:
             and comm in BENIGN_READER_NAMES
             and not is_mutation
             and not tainted
+        ):
+            return
+        if (
+            pillar in (PILLAR_COLD_REAL, PILLAR_CREDENTIAL)
+            and not comm
+            and not is_mutation
+            and not tainted
+            and _timeshift_backup_active()
         ):
             return
 

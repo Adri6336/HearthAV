@@ -57,6 +57,19 @@ CRITICAL_GAPS = (
     "Unexpected submount", "Empty protected file", "Missing protected digest",
     "No regular files seen", "No non-empty regular files", "Database age exceeds",
 )
+TIMESHIFT_SNAPSHOT_KEYS = frozenset({
+    "root/run/timeshift",
+    *(f"root/{base}/{sub}" for base in ("timeshift", "timeshift-btrfs") for sub in (
+        "snapshots", "snapshots-boot", "snapshots-daily", "snapshots-hourly",
+        "snapshots-monthly", "snapshots-ondemand", "snapshots-weekly",
+    )),
+})
+
+
+def is_timeshift_snapshot_key(key, st):
+    """Skip only canonical root-owned Timeshift snapshot directories on offline root volumes."""
+    return (key in TIMESHIFT_SNAPSHOT_KEYS and stat.S_ISDIR(st.st_mode)
+            and st.st_uid == 0 and not (st.st_mode & 0o022))
 CANCELLED = False
 SESSION_ERRORS = (ValueError, OSError, subprocess.SubprocessError, RecursionError, KeyboardInterrupt)
 
@@ -139,16 +152,60 @@ def isolated_lvm():
     return "autoactivation_disabled"
 
 
+def _rescue_unlock_graphical(cryptsetup_path, args):
+    """Show the HearthAV-styled GTK unlock screen on an isolated Xorg display (:1 / VT2)."""
+    dialog = HERE / "unlock_ui.py"
+    xinit = Path("/usr/bin/xinit")
+    xorg = Path("/usr/lib/xorg/Xorg")
+    xauth = Path("/usr/bin/xauth")
+    if not (dialog.is_file() and xinit.is_file() and xorg.is_file() and xauth.is_file()):
+        return None
+    if len(args) < 2 or args[0] != "open":
+        return None
+    device, mapper_name = args[-2], args[-1]
+    auth_file = Path("/run/hearthav-unlock.Xauthority")
+    try:
+        cookie = secrets.token_hex(16)
+        fd = os.open(auth_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        os.close(fd)
+        subprocess.run([str(xauth), "-f", str(auth_file), "add", ":1", ".", cookie],
+                       env=ENV, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True, timeout=10)
+        env = dict(ENV, XAUTHORITY=str(auth_file), LC_ALL="C.UTF-8", NO_AT_BRIDGE="1")
+        proc = subprocess.run(
+            [str(xinit), "/usr/bin/python3", "-IB", str(dialog), cryptsetup_path, device, mapper_name,
+             "--", str(xorg), ":1", "vt2", "-keeptty", "-noreset", "-nolisten", "tcp",
+             "-auth", str(auth_file), "-s", "0", "-dpms"],
+            env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, close_fds=True, timeout=300,
+        )
+        return proc.returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        with contextlib.suppress(OSError):
+            auth_file.unlink(missing_ok=True)
+
+
 def run(name, *args, interactive=False, capture=False):
-    """Pass the controlling TTY directly to cryptsetup. Never use Python for key input."""
+    """Pass the controlling TTY directly to cryptsetup, or use the isolated HearthAV Rescue dialog."""
     if interactive and HERE == Path("/usr/lib/hearthav-rescue"):
         require(name == "cryptsetup" and not capture, "Only disk unlock uses the recovery console")
-        # Xorg owns VT1. Only cryptsetup sees the keyboard on the dedicated VT.
+        # Xorg :0 (user hearth) owns VT1. Run our HearthAV-styled unlock dialog on an
+        # isolated root-only Xorg :1 on VT2, falling back to a centered HearthAV VT2 console.
         try:
+            rc = _rescue_unlock_graphical(tool(name), args)
+            if rc is not None:
+                require(rc == 0, "Could not unlock the selected volume.")
+                return
             with open("/dev/tty2", "wb", buffering=0) as console:
-                console.write(b"\033[2J\033[H\033[1;37;41m  HearthAV Rescue   /   DISK UNLOCK  \033[0m\n\n"
-                              b"  Read-only LUKS access. US keyboard. Input stays hidden.\n"
-                              b"  Press Enter to submit your disk passphrase or wait for timeout.\n\n")
+                console.write(
+                    b"\033[2J\033[H\n\n"
+                    b"      \033[1;37;48;5;237m  HEARTHAV   /   Ar Lorg D\xc3\xb3chais                  DISK UNLOCK  \033[0m\n"
+                    b"      \033[38;5;166m  =============================================================  \033[0m\n\n"
+                    b"      Read-only LUKS unlock  /  US keyboard  /  Input stays hidden.\n"
+                    b"      Enter your disk passphrase below and press Enter.\n\n"
+                )
             proc = subprocess.run([tool("openvt"), "-c", "2", "-s", "-w", "--", tool(name), *args],
                                   env=ENV, cwd="/", stdin=subprocess.DEVNULL, close_fds=True)
             require(proc.returncode == 0, "Could not unlock the selected volume.")
@@ -578,7 +635,35 @@ class Walk:
                       symlinks=0, entries=0, matches=0, reviews=0, gaps=0,
                       first_matches=[], first_reviews=[], first_gaps=[], protected_files={})
         self._priorities = {group: [] for group in ("matches", "reviews", "gaps")}
+        self.skipped_snapshots = 0
+        self.total_inodes = 0
+        self.total_bytes = 0
         self.last = time.monotonic()
+
+    def set_volume_budget(self, root_fd):
+        """Sample allocated inode and byte counts via fstatvfs(2) in O(1) for progress percentage."""
+        try:
+            vfs = os.fstatvfs(root_fd)
+            used_inodes = max(0, vfs.f_files - vfs.f_ffree)
+            used_bytes = max(0, (vfs.f_blocks - vfs.f_bfree) * vfs.f_frsize)
+            self.total_inodes = used_inodes
+            self.total_bytes = used_bytes
+        except OSError:
+            self.total_inodes = 0
+            self.total_bytes = 0
+
+    def percent(self):
+        """Return bounded scan progress percentage (0-99 while walking)."""
+        ratios = []
+        if self.total_inodes > 0:
+            ratios.append(min(1.0, self.d["entries"] / self.total_inodes))
+        if self.total_bytes > 0:
+            ratios.append(min(1.0, self.d["bytes"] / self.total_bytes))
+        if not ratios:
+            return None
+        # Blend inode and byte progress so neither millions of tiny files nor a few huge files stall the bar.
+        combined = sum(ratios) / len(ratios)
+        return min(99, max(0, int(combined * 100)))
 
     def track_definitions(self, info, workers):
         """Check age at both ends of inspection. Keep the elevated helper independent of scanner."""
@@ -684,6 +769,9 @@ class Walk:
                         elif stat.S_ISLNK(st.st_mode):
                             self.d["symlinks"] += 1
                         elif stat.S_ISDIR(st.st_mode):
+                            if is_timeshift_snapshot_key(key, st):
+                                self.skipped_snapshots += 1
+                                continue
                             directory = os.open(".", DIR, dir_fd=pin)
                             try:
                                 self.walk(directory, key, dev, depth+1)

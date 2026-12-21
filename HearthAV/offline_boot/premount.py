@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import resource
 import select
+import shutil
 import signal
 import socket
 import stat
@@ -42,6 +43,9 @@ def start_workers(stack, count, pulse):
     pending = set(channels)
     deadline = time.monotonic() + 560
     info = None
+    ready = 0
+    owner = getattr(pulse, "__self__", None)
+    notify_ready = getattr(owner, "worker_ready", None) if owner is not None else None
     while pending:
         pulse()
         scan.require(time.monotonic() < deadline, "Scanner startup timed out")
@@ -51,6 +55,9 @@ def start_workers(stack, count, pulse):
             info = started
             channel.settimeout(240)
             pending.remove(channel)
+            ready += 1
+            if callable(notify_ready):
+                notify_ready(ready, count)
     return info, channels
 
 
@@ -107,6 +114,8 @@ class OfflineWalk(scan.Walk):
                 os.close(fd)
             self.idle.append(channel)
         if time.monotonic() - self.last >= 0.5:
+            self.ui.percent = self.percent()
+            self.ui.skipped_snapshots = self.skipped_snapshots
             self.ui.waiting(self.d)
             self.last = time.monotonic()
 
@@ -190,6 +199,9 @@ class Console:
         self.attrs = None
         self.info = None
         self.workers = 1
+        self.workers_ready = 0
+        self.percent = None
+        self.skipped_snapshots = 0
         self.stats = None
         self.device = "system"
 
@@ -216,34 +228,60 @@ class Console:
             return os.read(0, 1)
         return b""
 
+    def worker_ready(self, ready, total):
+        self.workers_ready = ready
+        self.workers = total
+        self.draw("Starting the scanner", None,
+                  f"Loaded {ready} of {total} scan workers ({int(ready * 100 / max(1, total))}%). Press Q to stop.")
+
+    def _progress_bar(self, width=32):
+        pct = self.percent
+        if pct is None and not self.info:
+            pct = int(self.workers_ready * 100 / max(1, self.workers))
+        if pct is not None:
+            pct = max(0, min(100, int(pct)))
+            filled = int(width * pct / 100)
+            bar = "\033[1;33m" + "#" * filled + "\033[0;37m" + "-" * (width - filled) + "\033[0m"
+            return f"[{bar}] \033[1;37m{pct:>3d}%\033[0m"
+        elapsed = int(time.monotonic() - self.start)
+        idx = elapsed % max(1, width - 4)
+        bar = "-" * idx + "\033[1;33m////\033[0;37m" + "-" * (width - 4 - idx)
+        return f"[{bar}\033[0m]   --%"
+
     def frame(self, title, data, hint):
         elapsed = int(time.monotonic() - self.start)
-        idx = elapsed % 28
-        line = "-" * idx + "////" + "-" * (27-idx)
         counts = {key: data.get(key, 0) for key in reports.COUNTS}
-        engine = ("Loading the local signature database" if not self.info else
+        engine = ("Loading local ClamAV signatures (%d/%d workers)" % (self.workers_ready, self.workers)
+                  if not self.info else
                   "ClamAV {engine}   /   Database {database}   /   {signatures:,} signatures".format(**self.info))
-        return (
-            "\033[1;37;40m  HEARTHAV    /    Ar Lorg Dóchais                      OFFLINE SCAN  \033[0m",
-            "\033[1;31m  ===================================================================\033[0m",
+        snap_note = (f"  Timeshift skips {self.skipped_snapshots:>12,}       "
+                     if self.skipped_snapshots else "  HearthAV build  {:>12,}       ".format(data.get("sources", 0)))
+        lines = [
+            "\033[1;37;48;5;237m  HEARTHAV   /   Ar Lorg Dóchais                        OFFLINE SCAN  \033[0m",
+            "\033[38;5;166m  ====================================================================\033[0m",
             "",
-            "       .---.       \033[1;37m" + title[:55] + "\033[0m",
+            "       .---.       \033[1;37m" + title[:52] + "\033[0m",
             "      /  ^  \\",
-            "     | \033[1;31m /\\  \033[0m |     System volume     " + self.device,
+            "     | \033[38;5;209m /\\  \033[0m |     System volume     " + self.device,
             "     | \033[1;33m(  ) \033[0m |     Elapsed           %02d:%02d:%02d" % (elapsed//3600, elapsed//60%60, elapsed%60),
             "      \\  V  /      Access            Read-only   /   ext4",
             "       '---'",
             "  " + engine,
             "",
+            "  Progress        " + self._progress_bar(32),
+            "",
             "  Files checked   {submitted:>12,}       Folders       {directories:>12,}".format(**counts),
             "  Matches         {matches:>12,}       For review    {reviews:>12,}".format(**counts),
             "  Coverage gaps   {gaps:>12,}       GiB seen      {:>12.2f}".format(counts["bytes"]/1024**3, **counts),
             "  Pop!_OS signals {:>12,}       Workers       {:>12}".format(data.get("reference", 0), self.workers),
-            "  HearthAV build  {:>12,}".format(data.get("sources", 0)),
-            "  \033[1;31m" + line + "\033[0m   Regular files on this volume only",
-            "",
-            "  " + hint[:73],
-        )
+            snap_note + "Regular files only",
+            "\033[38;5;166m  --------------------------------------------------------------------\033[0m",
+            "  " + hint[:72],
+        ]
+        cols, rows = shutil.get_terminal_size((80, 24))
+        pad_x = " " * max(0, (cols - 72) // 2)
+        pad_y = max(0, (rows - len(lines)) // 2)
+        return tuple([""] * pad_y + [pad_x + row for row in lines])
 
     def draw(self, title, stats=None, hint="Press Q to stop and continue into Linux."):
         if self.terminal:
@@ -346,16 +384,20 @@ def inspect(root, ui):
         ui.info = info
         stats = OfflineWalk(channels, ui, *indexes)
         stats.track_definitions(info, workers)
+        ui.percent = 0
         ui.progress(stats.d)
         scan.require((path, dev) == verify_root(root), "Root device changed during startup")
         with contextlib.ExitStack() as scope:
             folder = scan.scan_folder(scope, RUN)
             mapped, number = scan.new_mapping(scope, dev)
             fd = scan.mount(scope, "root", mapped, number, folder)
+            stats.set_volume_budget(fd)
             scope.enter_context(workers.pop_all())
             stats.run(fd)
             if not stats.d["submitted"]:
                 stats.record("gaps", "root", "No non-empty regular files inspected")
+            ui.percent = 100
+            ui.skipped_snapshots = stats.skipped_snapshots
             ui.draw("Closing the read-only scan", stats.d, "Releasing scanner and device handles…")
     scan.checkpoint()
     return dict(status="complete", scanner=info, incomplete=bool(stats.d["gaps"]), message="",
