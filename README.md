@@ -1,185 +1,248 @@
-# HearthAV for Linux
+<div align="center">
+  <img src="HearthAV/system/hearthav.svg" width="84" alt="HearthAV shield symbol">
+  <h1>HearthAV for Linux</h1>
+  <p><b>Free, open-source antivirus for Linux.</b><br>
+  Scans downloads on your computer and explains copied terminal commands in plain English. Your files stay on your machine.</p>
 
-HearthAV checks downloads and other files for possible threats. Scans run locally. You can review findings in Activity and choose when HearthAV can act automatically.
+  <p><a href="#limits"><img src="https://img.shields.io/badge/Privacy-100%25%20Local-2e6f40?style=flat-square" height="20" alt="Privacy: 100% Local"></a>&nbsp;&nbsp;<a href="#supported-linux-systems"><img src="https://img.shields.io/badge/Platform-Linux-d95b26?style=flat-square" height="20" alt="Platform: Linux"></a>&nbsp;&nbsp;<a href="#for-administrators-and-developers"><img src="https://img.shields.io/badge/License-GPL--2.0-282531?style=flat-square" height="20" alt="License: GPL-2.0"></a></p>
 
-**HearthAV** brings local file scanning, real-time monitoring, HearthProbe, HearthShell Bash inspection, HearthImmune, and the optional unified eBPF/Rust defense core together in one guided desktop installer. [Download the guided installer from GitHub Releases](https://github.com/Adri6336/HearthAV/releases) and [verify its signed checksums](HearthAV/VERIFY.md) before opening it. The full [Orbit chime](HearthAV/system/orbit.wav) plays once after a successful new installation.
+  <p>
+    <a href="#install-hearthav"><b>Install HearthAV</b></a> ·
+    <a href="#what-hearthav-does">What It Does</a> ·
+    <a href="#day-to-day-use">Day-to-Day Use</a> ·
+    <a href="#limits">Limits</a> ·
+    <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English Whitepaper (PDF)</a> ·
+    <a href="#for-administrators-and-developers">For Developers</a>
+  </p>
+</div>
 
-**Building from source?** Build a complete release bundle with `bash build-release.sh <DIR>` — see [VERIFY.md](HearthAV/VERIFY.md#build-the-release-files). It includes HearthImmune, [HearthWall network controls and HearthGate launch checks](HearthAV/HEARTH-DEFENSES.md), and the unified core.
+<br>
 
-The [Ar Lorg Dóchais interface](HearthAV/docs/archive/audits/DESIGN-AUDIT.md) is shown below. See the [security audit journal](PRE_RELEASE_AUDIT_JOURNAL.md) and [VM and release checks](research/reports/vm-lifecycle.md) for verification records.
+<p align="center">
+  <img src="HearthAV/HearthAV-preview.png" alt="HearthAV Overview window showing active background protection, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
+  <sub>HearthAV Overview with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
+</p>
+
+<br>
+
+| Local & Private | Built for AI-Era Tricks | Open Source & Free |
+| :--- | :--- | :--- |
+| Scans, clipboard checks, and logs stay on your PC. Nothing gets uploaded to a cloud server. | Runs small, fast checks built from AI security research in roughly 128 to 512 MiB of RAM. | Published under GPL-2.0 with no account, ads, or subscriptions. Anyone can read and test the code. |
+
+---
+
+## Why HearthAV exists
+
+Older antivirus tools look up files in a list of known virus fingerprints. With modern AI, an attacker can rewrite a bad program in seconds or hide it inside a normal-looking PDF, image, zip file, or copy-paste terminal command. That breaks fingerprint-only scanners. At the same time, running a large AI model on your own laptop drains the battery and slows everything down, while cloud scanners upload your private files to someone else's servers.
+
+HearthAV runs compact local checks directly on your Linux computer. By default, manual scans only report what they find. Nothing gets deleted behind your back. If you turn on automatic quarantine, flagged downloads move to a private folder where you can restore a false alarm with one click.
+
+Read the <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English End-User Whitepaper (PDF)</a> for a jargon-free walkthrough, or the <a href="expert%20HearthAV%20whitepaper.pdf">Expert Technical Whitepaper (PDF)</a> for the math, kernel architecture, and open security boundaries.
+
+---
+
+## What HearthAV does
+
+HearthAV checks five parts of your Linux system so one disguised trick cannot slip through unchecked.
+
+### 1. Checks downloads for hidden threats (`HearthProbe` + ClamAV)
+When you download a file, HearthAV runs ClamAV signatures alongside its own scanner, `HearthProbe`. It opens nested zip and archive files in memory, looks for programs hidden inside photos or PDFs, unpacks scrambled scripts, and flags risky behavior combinations (such as a script reading saved passwords and sending data out).
+
+Every scanner that handles untrusted files runs inside a locked-down Linux sandbox (Landlock and seccomp). It has no administrator rights and cannot browse the rest of your hard drive.
+
+### 2. Explains copied terminal commands (`Bash Inspector`)
+A common scam ("ClickFix") skips file downloads altogether. A fake pop-up on a webpage tells you to copy a "fix" and paste it into your terminal, hiding malicious code inside the text.
+
+When you copy a shell command on a supported 64-bit Intel/AMD Linux desktop, HearthAV clears your clipboard, checks the text locally without ever running it, and opens a side drawer showing invisible characters and a plain-English **What it would do** list. Its offline dictionary covers over 400 Linux tools and 900 options with no internet calls. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
+
+<p align="center">
+  <img src="HearthAV/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a dangerous download-and-run command with numbered plain-English steps and a green Discard command button" width="410"><br>
+  <sub>Bash Inspector breaking down a copied download-and-run command locally before anything can run.</sub>
+</p>
+
+<details>
+<summary><b>GNOME Wayland setup &amp; deeper checks with <code>hearthav inspect-cmd</code></b></summary>
+
+* On **GNOME Wayland**, setup installs and turns on the HearthAV GNOME extension when you select Bash Inspector. **Sign out and back in** after installing or updating so GNOME loads it.
+* Running `hearthav inspect-cmd "<command>"` in a terminal adds extra checks: local alias or `$PATH` hijacking, download-source verification, an **A–F safety grade**, and optional `--fetch-remote` / `--pin` previewing (off by default so nothing goes online unless you ask).
+* A very fast paste can beat the clipboard drawer, and third-party clipboard history managers may keep a copy. Right now, the A–F grade and remote preview run only through `hearthav inspect-cmd`.
+
+</details>
+
+### 3. Watches for ransomware, prowlers, and unusual behavior
+On native Linux desktops, HearthAV can place a few harmless decoy files in your home folder using names generated for your machine. You never touch them, so any unknown program rummaging through your folders trips the alarm fast. HearthAV also watches for sudden bursts of file changes and learns what normal files and apps look like on your PC. That local learning waits before trusting new patterns and can only raise a review alert. It never deletes files or pauses apps by itself.
+
+If you opt into **HearthImmune** (off by default), HearthAV records a local baseline of your startup and configuration entries so it can detect tampering, contain major intrusion alerts, and undo unauthorized changes via `hearthav immune`.
+
+### 4. Adds system and network checks (Unified protection)
+On supported 64-bit Linux PCs (`x86_64` and `aarch64` with kernel BTF and cgroup v2), **Unified protection** installs a background system service that watches running program activity alongside **HearthGate** (checking programs launched from `~/Downloads` and its subfolders where the kernel supports it) and **HearthWall** (monitoring outbound connections for suspicious behavior and data smuggling). On Fedora with SELinux enforcing, HearthWall runs in observe mode and leaves firewall management to Linux.
+
+### 5. Scans your drive before Linux starts (`HearthAV Rescue`)
+If a severe infection ever gets into the core of an operating system, it can hide its files from any scanner running inside that OS. **HearthAV Rescue** boots a small Debian Live graphical scanner that checks your Linux `ext4` drive in read-only mode before your normal desktop starts. On supported `x86_64` APT desktops using UEFI and `systemd-boot`, installing Rescue lets you launch it from **Offline scan** in the app and also saves a verified bootable USB image at `~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso` without touching any plugged-in USB drives.
+
+---
 
 ## Install HearthAV
 
-### Build and install from this repository
+HearthAV installs from this repository using `install-hearthav.sh`. Keep your computer online during setup so Linux can fetch scanner packages and the initial threat list.
 
-Clone the repository and run the installer as your regular user. It requests administrator approval for packages and services. Review the selected options before continuing. Depending on your choices and system support, setup can build the Unified Core and Debian Live Rescue, and configure BPF LSM in your bootloader.
+> [!TIP]
+> Run the installer as your **regular user** (do not put `sudo` in front of it). It asks for your password only when Linux needs permission to install packages or start services.
 
-```sh
-git clone https://github.com/Adri6336/HearthAV.git
-cd HearthAV
-./install-hearthav.sh
-```
+### Supported Linux systems
 
-- Enter option numbers to toggle features. Enhanced monitoring and immune healing are opt-in. Press **Enter** on an empty line to install or **Q** then **Enter** to quit.
-- The menu, live output and final prompt resize with the terminal. The shield disappears first to leave room for the settings. In a short window, type `>` or `<` and press **Enter** to change pages. You can resize while typing.
-- Use `--ascii` if your font misaligns the graphics, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, or `--verbose` for raw build output.
-- Preview first without changing anything: `./install-hearthav.sh --check`
-- Uninstall HearthAV (keeps history & quarantine): `./install-hearthav.sh --uninstall`
-- Full Uninstall (purge all history, quarantine, caches, and revert BPF LSM boot entry): `./install-hearthav.sh --purge`
-- Faster install without the Debian Live Rescue image (no Docker needed): `./install-hearthav.sh --no-rescue`
+| Linux distribution | Support |
+| :--- | :--- |
+| **Pop!_OS**, **Ubuntu** (24.04, 26.04, or 22.04 with HWE kernel 6.8+), **Debian 13**, **Linux Mint**, **elementary OS**, **Zorin OS**, **KDE neon** | Full desktop app, background checks, Bash Inspector (`x86_64`), Unified protection, and Debian Live Rescue on `x86_64` UEFI `systemd-boot` machines. |
+| **Fedora Workstation**, **RHEL / Rocky / AlmaLinux 9+** *(with EPEL ClamAV packages)* | Full desktop app, background checks, and Unified protection. With SELinux enforcing, Linux keeps firewall management and HearthWall runs in observe mode. |
+| **Steam Deck (SteamOS)** | Switch to **Desktop Mode** first. Installs an offline scanner for your home folder inside a separate container and leaves the SteamOS system image untouched. Background monitoring and Unified protection are unavailable on SteamOS. |
+| **Older kernels & other distros** | Stock **Debian 12** (Linux 6.1) and **Ubuntu 22.04** (Linux 5.15) lack a required Linux sandbox feature (`Landlock ABI 3+`); updating your kernel resolves this. Read-only OSTree/atomic editions (such as Fedora Silverblue or Kinoite), RHEL older than 9, and non-APT/DNF distros (such as Arch, Alpine, or openSUSE) are not supported by `install-hearthav.sh`. |
 
-On supported x86-64 APT desktops with UEFI and systemd-boot, installing Rescue also creates **`~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso`** and its SHA-256 checksum. This works with the source installer and the current all-in-one installer. Setup leaves USB drives untouched. [Verify and use the bootable USB image](HearthAV/RESCUE.md#automatic-iso-creation).
+### Step-by-step installation
 
-On APT systems, `--check` shows the distribution source file that setup will use. Setup skips third-party repository files and leaves system-wide APT settings unchanged. On Pop!_OS it looks for `/etc/apt/sources.list.d/system.sources` first. If setup cannot identify a supported archive, check that the distribution sources are enabled and separate from third-party entries. Custom mirror domains may be unsupported.
+1. **Open a terminal.** On a Steam Deck, choose **Steam → Power → Switch to Desktop** first.
+2. **Download HearthAV and run the installer:**
 
-**If setup fails or you cancel**, wait for cleanup to finish. Setup tries to restore the previous app, shortcuts, core, monitor settings and Rescue ISO. It checks the selected services before committing an update. Boot configuration and the reusable build cache wait until those checks pass. A failed Unified Core build stops setup so an update cannot silently switch you to the file scanner.
+    ```sh
+    git clone https://github.com/Adri6336/HearthAV.git
+    cd HearthAV
+    ./install-hearthav.sh
+    ```
 
-Check the first error and any recovery instructions in the final message. The default log is `~/.local/state/hearthav-desktop/install.log`. Setup preserves files changed by someone else and reports any recovery folder. Shared Linux packages, updates to existing Rescue packages, service accounts, threat definitions, build caches and security history may remain. A power loss or forced kill can interrupt recovery.
+    *(No `git` installed? Click the green **Code → Download ZIP** button at the top of this page, unzip the folder, right-click inside it, choose **Open in Terminal**, and run `bash install-hearthav.sh`.)*
 
-### Or use the pre-built guided installer from GitHub Releases
+3. **Review your options:** An interactive menu opens with balanced defaults selected (**Enhanced monitoring** and **HearthImmune** start off). Type a number to toggle any item. For alerts only (no automatic file moves or pauses), turn off **Quarantine confirmed downloads** and **Pause matching apps**. Press **Enter** on a blank line to install, or type **Q** and press **Enter** to quit.
+4. **Enter your password when Linux asks and wait for the self-test:** Downloading the first threat database and building the scanner can take several minutes. Once the built-in harmless test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.
 
-Download the verified **HearthAV-Setup.run** (or **HearthAV-Setup-AllInOne-with-Rescue.run**) from [GitHub Releases](https://github.com/Adri6336/HearthAV/releases). You’ll need internet access during setup. Check [which systems and kernels passed earlier trials](HearthAV/README.md#tested-linux-systems) first. Debian 12 with Linux 6.1 and Ubuntu 22.04 with Linux 5.15 lack a required scanner safety feature.
+<p align="center">
+  <img src="HearthAV/HearthAV-Installer.png" alt="Interactive terminal setup menu for install-hearthav.sh showing the HearthAV shield and all 11 protection toggles" width="780"><br>
+  <sub>The <code>./install-hearthav.sh</code> menu with balanced defaults pre-selected.</sub>
+</p>
 
-1. **On a Steam Deck**, choose **Steam → Power → Switch to Desktop** first. On other computers, start from your usual desktop.
-2. **Open the folder with the installer.** Right-click the installer, choose **Properties → Permissions** and allow it to run as a program. Open it and choose **Run**. Only run a copy from a source you trust.
-3. **Choose your protection.** Review the checked options and the Downloads folder shown. Clear any features you don’t want before choosing **Install HearthAV**. Linux may ask for your password more than once to install software and start services.
-4. **Wait for the scanner test.** The first download can take several minutes. When the test passes, choose **Open HearthAV**. Later, look for **HearthAV** in your applications menu.
+<details>
+<summary><b>What each installer option does</b></summary>
 
-![Setup with Unified protection, background checks, enhanced monitoring, Bash inspector, quarantine and brief pauses selected](HearthAV/HearthAV-Setup.png)
+| Option | What it does |
+| :--- | :--- |
+| **Unified protection** *(recommended on supported 64-bit PCs)* | Adds file scanning, extra checks for new programs, and a background system service. Turn off to scan files without the core. |
+| **HearthWall / BPF LSM** | Enables BPF LSM in your bootloader (`kernelstub`, `GRUB`, or `systemd-boot`) when needed so HearthWall can watch network activity after reboot. |
+| **HearthGate blocking in `~/Downloads`** | Checks programs launched directly from `~/Downloads` (including subfolders where the kernel supports filesystem/mount marks). |
+| **Check files in the background at sign-in** | Watches folders like `~/Downloads` automatically, even when the window is closed. |
+| **Enhanced monitoring** *(off by default)* | Checks files and running apps more often at higher sensitivity. Uses more CPU and battery. |
+| **Bash clipboard inspector** | Reviews copied terminal commands locally on `x86_64` and clears the clipboard while you look at them. |
+| **Quarantine confirmed downloads** | Moves an eligible download into a private folder **only after two separate scans confirm the same threat signature**. False positives can happen; restore files anytime from **Activity → Restore…**. |
+| **Pause matching apps for five seconds** | Pauses a matching native program briefly after the same two-scan confirmation. It never permanently locks or kills an app. |
+| **HearthImmune baseline and recovery** *(off by default)* | Captures a clean local baseline for live intrusion containment and on-demand checks or undo via `hearthav immune`. |
+| **HearthAV Rescue (Debian Live)** | Installs the read-only offline scanner on supported `x86_64` UEFI `systemd-boot` APT systems and saves a verified bootable ISO in `~/HearthAV-Rescue/`. |
+| **Add a shortcut in `~/Desktop`** | Adds a desktop launcher when your account has a `~/Desktop` folder. |
 
-| Choice | What it does |
-| --- | --- |
-| **Unified protection** | Recommended on supported 64-bit Intel and AMD PCs. Includes file scanning, extra checks for new programs and a system service that watches for suspicious activity. Your version of Linux determines how much the service can see. |
-| **File scanner** | Checks files without installing the system monitoring service. Leave background checks off to scan only when you choose. |
-| **Check files in the background when I sign in** | Starts immediately and runs even after you close the window. Checks common folders such as Downloads. |
-| **Enhanced monitoring** | Checks files and apps more often, learns local patterns and flags more unusual activity. Uses more CPU and battery. |
-| **Bash inspector** | Reviews copied shell commands locally. It tries to clear the clipboard while you review a command. |
-| **Quarantine matching downloads** | Moves eligible files aside after two independent scans confirm the same signature. A false positive is possible. Use **Activity → Restore…** after verifying a file. |
-| **Pause matching apps** | Briefly pauses matching native programs for about five seconds after the same confirmation. They can keep running afterward. |
-| **Add a shortcut in ~/Desktop** | Available when you control an existing `~/Desktop` directory. Some desktops hide icons. |
+</details>
 
-On **SteamOS**, setup leaves the system image unchanged. The offline scanner can read and change files in your home folder for scanning, quarantine and restore. A separate updater goes online for threat lists. Background monitoring and the unified core are unavailable there.
+<details>
+<summary><b>Installer flags, Rescue ISO, and rollback</b></summary>
 
-Manual scans report findings for you to review. [Automatic actions](HearthAV/PROTECTION.md#when-hearthav-can-act) require a live monitor and apply only to eligible downloads. To receive alerts only, clear both automatic actions. Setup leaves your firewall rules alone unless you switch from Unified protection to File scanner, which removes the HearthAV service and its rules.
+* Preview without changing anything: `./install-hearthav.sh --check`
+* Open the graphical GTK setup window after building: `./install-hearthav.sh --gui`
+* Skip Debian Live Rescue (faster, no Docker required): `./install-hearthav.sh --no-rescue`
+* Install or rebuild Rescue later: `./install-hearthav.sh --install-rescue`
+* Uninstall while keeping scan history and quarantine: `./install-hearthav.sh --uninstall`
+* Full uninstall (removes history, quarantine, caches, and reverts HearthAV's BPF LSM boot setting): `./install-hearthav.sh --purge`
+* Terminal helpers: `--ascii` for plain text borders, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, `--verbose` for raw build output. In a short window, type `>` or `<` and press **Enter** to change pages.
+* **Automatic Rescue ISO:** On supported `x86_64` APT desktops with UEFI and `systemd-boot`, installing Rescue saves **`~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso`** and its SHA-256 checksum without touching USB drives.
+* **APT sources:** `--check` shows which system archive file setup uses (checking `/etc/apt/sources.list.d/system.sources` first on Pop!_OS). Setup skips third-party repository files and leaves system APT settings alone.
+* **Safe rollback:** If setup fails or you cancel, wait for cleanup to finish. Setup restores the previous app, shortcuts, core, monitor settings, and Rescue ISO, and writes full logs to `~/.local/state/hearthav-desktop/install.log`. Shared Linux packages, threat definitions, build caches, and security history may stay behind, and a power loss or forced kill can interrupt cleanup.
 
-On native Linux, setup can create decoy files in your home even when you choose manual scanning. The monitor can watch these files and open local listeners while running. Use `hearthav decoy status` to check coverage. SteamOS skips this feature.
+</details>
 
-If the file opens as text, right-click an empty spot in its folder, choose **Open in Terminal** and paste this one line. Press Enter.
+---
 
-```sh
-sh HearthAV-Setup.run
-```
+## Day-to-day use
 
-Use `sh HearthAV-Setup.run --check` to preview the plan. From the extracted archive, `sh HearthAV/install.sh --check` also checks that the adjacent installer matches the desktop source. Start as your usual user, without `sudo`.
+You can scan right away without changing any settings. From **Overview**, click **Quick scan** to check Downloads, Desktop, and `~/.local/bin`, **Scan a file…** to check one download before opening it, or **Scan a folder…** for Documents, Pictures, or an external drive.
 
-## Your first scan
+The symbol on the bottom bar matches the status on **Overview**:
 
-Choose **Quick scan** to check Downloads, Desktop and `~/.local/bin` where available. To check a specific download before opening it, choose **Scan a file…**. Use **Scan a folder…** for Documents or another folder.
+| Symbol | Status | What to do |
+| :---: | :--- | :--- |
+| **●** | **Protection active** | Background protection is running. Nothing to do. |
+| **○** | **Manual mode** | Scans run when you start them. Use **Quick scan** or **Scan a file…**, click **Start watching**, or rerun `./install-hearthav.sh` to enable sign-in checks. |
+| **◆** | **Needs attention** | Something looked unusual, or a file was too large or password-locked to read completely. Leave the file closed and open **Activity**. |
+| **▲** | **Action required** | A confirmed threat or high-priority alert. Leave the file closed and open **Activity** right away. |
 
-Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`, even if you set a different `XDG_CONFIG_HOME`. Check the monitor’s actual targets in **Advanced** or with `hearthav status`. If you move a folder, scan its new location manually until the monitor shows it. See [Choose what to check](HearthAV/README.md#choose-what-to-check).
+### Handling a warning
+Keep any flagged file closed while you check **Activity**. Clicking **Quarantine…** moves an eligible file into a private folder so it cannot run by accident (quarantine cannot undo a program that already ran). If you confirm a file is safe, select it and click **Restore…** to put it back.
 
-![HearthAV Overview with background checks, Bash inspection and automatic response enabled](HearthAV/HearthAV-preview.png)
+To get a second opinion from a friend or an AI assistant, select a finding in **Activity** or **Investigate** and click **Export…** to save a single owner-only `.txt` detection report. HearthAV never uploads that file; check it for private folder names before sharing. If you run a local AI client, HearthAV also offers an optional read-only MCP server (`hearthav mcp`) that strips filenames, folder paths, and raw messages by default.
 
-The symbol on the bottom bar matches the status on **Overview**. A filled circle means protection is active, an open circle means manual mode, a diamond calls for attention and a triangle calls for immediate action. Select **Files**, **Bash**, **Network**, **Threat list** or **Integrity** for details.
+To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
 
-| What you see | What to do |
-| --- | --- |
-| **Manual scans only** | You choose when to scan. On Ubuntu, Debian and Fedora Workstation, choose **Start watching** to check for changes while this window stays open. To start checks at sign-in, reopen setup and choose **Update or change**. |
-| **No new warnings** | Nothing new was flagged in the files checked. A scan can miss threats. Keep your system updated and back up important files. |
-| **Something needs review** | Leave the file closed. Choose **Review Activity** and select the warning for advice. |
-| **Scan incomplete** | Check **Activity** for files HearthAV couldn’t fully read. They may be too large, locked or password-protected. |
+<p align="center">
+  <img src="HearthAV/HearthAV-Activity.png" alt="HearthAV Activity window showing a signature match, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
+  <sub>Reviewing findings in Activity with one-click Quarantine, Restore, and local report export.</sub>
+</p>
 
-## Review copied Bash commands
+---
 
-On supported 64-bit Intel and AMD desktops, guided setup selects **Bash inspector** by default. To change it later, open **Protection → Bash inspector** and choose **Save settings**. Try copying `ls -la` to see the drawer slide in from the right.
+## Limits
 
-HearthAV tries to clear the active clipboard while it checks a recognized command locally. It never runs the command. Scroll through [**What it would do**](HearthAV/HearthAV-Bash-scroll.png) or expand **Show exact command** to check hidden characters. The verdict and buttons stay in view.
+No antivirus catches everything. HearthAV handles file and system threats well, while scams and password safety still depend on everyday habits.
 
-**Escape** and **Discard** dismiss the review without copying, even while the check runs. **Copy command** restores the original text, including hidden characters and line breaks. For risky commands, HearthAV emphasizes **Discard command** and asks for confirmation before restoring dangerous text. **Skip check & copy** bypasses an unfinished review. Check the drawer for a failed clear or an unconfirmed copy. A newer selection takes precedence.
+| Scenario | How HearthAV helps | Limit to know |
+| :--- | :--- | :--- |
+| **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures and runs `HearthProbe` in a sandbox; optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives and very large files cannot always be read completely. HearthAV flags them as an **incomplete scan**. |
+| **Copy-paste "ClickFix" scams** | Bash Inspector clears the clipboard, exposes hidden characters, and explains commands in plain English; `hearthav inspect-cmd` adds hijack checks, link provenance, and A–F grading. | A quick paste can beat the drawer, and clipboard history tools may retain a copy. |
+| **Ransomware or folder thieves** | Decoy tripwires, bulk-change alerts, and opt-in `HearthImmune` recovery flag unauthorized prowling early. | Keep an **unplugged USB backup** of irreplaceable photos and documents. No antivirus replaces offline backups. |
+| **Phishing sites & social scams** | Unified mode can block known bad network lists, but software cannot tell when a brand-new fake login page tricks you. | Use a **password manager** (such as Bitwarden or KeePassXC) and **two-factor authentication (2FA)**. |
+| **Typing your admin password for a fake installer, or hardware tampering** | Once you hand over your password, Linux obeys you. HearthAV can still flag odd system changes or scan offline via **Rescue**. | Never enter your password for an unfamiliar download or copied command. Hardware and firmware chip attacks are outside ordinary software. |
 
-![HearthAV flags a command that would download and run code with administrator privileges](HearthAV/HearthAV-Bash.png)
+For current test coverage and residual security boundaries, see the <a href="expert%20HearthAV%20whitepaper.pdf">Expert Technical Whitepaper (PDF)</a>.
 
-The installed inspector can work across apps with the main window closed on X11 and supported Wayland desktops. On GNOME Wayland, setup installs and requests activation of the [version 4 extension](HearthAV/PROTECTION.md#bash-inspector) when you select the inspector. **Sign out and back in after installing or updating it.** A fast paste can get ahead of the check, and clipboard managers may retain a copy.
+---
 
-## Sounds and offline scanning
+## Updates and uninstalling
 
-**First Light** is the default voice for the Ar Lorg Dóchais desktop. Open **Protection → Notification sounds** to preview 21 cues, change banks or choose **Silent**. [See the sound controls](HearthAV/HearthAV-Sounds.png).
+**FreshClam** updates virus definitions in the background automatically (on SteamOS, open HearthAV while online to refresh them). To update HearthAV itself, close the app, pull the latest code (`git pull` inside the `HearthAV` folder, or download a fresh copy), and run `./install-hearthav.sh` again. Your saved settings carry over.
 
-**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. The compact Linux image includes offline definitions. [Build or reassemble the ISO for GitHub](HearthAV/RESCUE.md#distribute-rescue-on-github). Rescue images are unsigned and have no Secure Boot trust chain. See the [encrypted Pop!_OS retest and findings](HearthAV/docs/archive/vm-tests/VM-RESCUE-RETEST.md).
+To uninstall without losing your history or quarantined files, run `./install-hearthav.sh --uninstall` (or press **U** inside the installer menu). Your records stay in `~/.local/state/hearthav-desktop`. To remove everything, including scan history, quarantine, caches, and HearthAV's BPF LSM boot setting, run `./install-hearthav.sh --purge` (or press **P** in the menu).
 
-**Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the offline companion from the same build on a compatible systemd-boot machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/docs/archive/vm-tests/VM-OFFLINE.md).
+<details>
+<summary><b>Common questions &amp; troubleshooting</b></summary>
 
-## What HearthAV inspects (`HearthProbe` default engine)
+* **Why did Linux ask for my password?**
+  Setup installs standard ClamAV packages and optional background services, which require administrator approval. In a terminal, Linux hides password characters as you type; just type your password and press **Enter**.
+* **Why is the first install taking several minutes?**
+  Downloading the initial ClamAV threat database and building the scanner take a few minutes depending on your connection and CPU. Leave the terminal open until the self-test finishes.
+* **How do I check that the scanner works?**
+  Open HearthAV and go to **Quick guide → Test scanner**. It uses harmless industry-standard test data and never touches your personal files.
+* **How do Offline Scan and HearthAV Rescue work?**
+  HearthAV Rescue boots a small, read-only graphical scanner outside your main OS, either from a USB drive or from **Offline scan → Prepare Rescue…** on supported `x86_64` UEFI `systemd-boot` PCs (GRUB2 machines boot the USB ISO directly). It can unlock LUKS-encrypted `ext4` Linux drives and scan them cleanly. Rescue images are currently unsigned, so Secure Boot must be turned off to boot them, and Rescue scans `ext4` volumes only (not Btrfs, XFS, NTFS, or ZFS).
+* **Why are there decoy files in my home folder?**
+  On native Linux (not SteamOS), HearthAV creates harmless trap files to spot prowling malware early. Check coverage with `hearthav decoy status`.
+* **Where do I ask for help?**
+  Open **Quick guide** inside the app or open a post on [GitHub Issues](https://github.com/Adri6336/HearthAV/issues). Including your Linux version and a screenshot or exported report (checked for private paths first) makes troubleshooting much faster.
 
-[HearthProbe](HearthAV/hearthprobe.py) supplements ClamAV signatures in the [Python scanner](HearthAV/scanner.py). The optional [Rust scan worker](HearthAV/core/bins/hearth-scan-worker/src/main.rs) uses the [Rust probe library](HearthAV/core/crates/hearth-probe/src/lib.rs) and YARA-X. That library forbids unsafe Rust. The worker also calls native system interfaces. Each engine has its own limits and rules.
+</details>
 
-| Component | What it checks |
-| --- | --- |
-| Files and archives | Filenames, sampled content, embedded formats and bounded extraction of supported archives. A large or unsupported input can produce a coverage warning. |
-| Scripts and binaries | Encoded text, combinations of script operations, binary structure and bytecode. Two operations can occur in separate parts of a legitimate program. A review alone cannot establish intent or execution. |
-| Background monitoring | [File activity](HearthAV/monitor.py) and, when available, [process and network observations](HearthAV/core/crates/hearth-fusion/src/lib.rs). Visibility depends on the installation, kernel and policy. Scores help prioritize review. They have no established field probability of compromise. |
-| Early warnings | [Decoy files and local listeners](HearthAV/deception.py) where the account and service policy allow them. For example, the [system monitor unit](HearthAV/system/hearthav-monitor@.service) restricts socket families to Unix sockets. A TCP listener cannot be assumed. |
-
-See [inspection limits](HearthAV/INSPECTION.md) for how to interpret a review, match or incomplete scan.
-
-### What has been measured
-
-The [source audit](research/reports/hearth-audit.md) used three disjoint samples of 900 installed package files. The Python scanner raised 12 reviews and the optional Rust worker raised 15. Each reported four incomplete scans. No signatures matched these files. These counts illustrate potential review workload on one host. See the [sample results](research/benchmarks/hearth-packages.json) for the tested revisions.
-
-The [earlier research report](research/RESEARCH_REPORT.md) covers different builds and a separate 2,693-file suite with 129 inert synthetic examples, 40 lookalikes, 2,500 local system files and 24 parser stress cases. Its results cannot establish sensitivity to current threats, a field false-positive rate or a ranking against other products. See the [validation roadmap](research/FUTURE_TESTS.md).
-
-## Updates and removal
-
-FreshClam keeps threat lists up to date. On SteamOS, open the app while online to let it check.
-
-To update the engine and app, close HearthAV, open the latest verified installer and choose **Update or change**. Setup requests available ClamAV and FreshClam updates from your Linux software sources, rebuilds the scanner and Bash tools, updates the selected Unified core and refreshes an existing HearthAV GNOME extension for this account. It keeps saved choices and shows them for review. On SteamOS, setup rebuilds the separate scanner environment.
-
-To uninstall, open the installer, choose **Remove…** and then **Remove HearthAV** (or run `sh HearthAV-Setup.run --remove` / `sh HearthAV/uninstall.sh`). Your history, quarantined files and downloaded software stay on your computer. [See exactly what stays](HearthAV/README.md#update-or-remove-hearthav).
-
-## If you get a warning
-
-Keep the file closed while you investigate. **Quarantine…** moves an eligible file into a private folder. It can’t stop a program that is already running. If you’re unsure, choose **Investigate** and ask someone you trust for help. Only use **Mark safe…** after checking the warning independently.
-
-To save a [detection report](HearthAV/AUDIT.md#export-a-detection-report), select a finding in **Activity** or **Investigate**, choose **Export…** and pick a local folder. Review the text file for private details such as full paths before sharing it.
-
-![An example signature match in Activity with the file, reason and available actions](HearthAV/HearthAV-Activity.png)
-
-Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
-
-## Signed release downloads
-
-Pre-built installers, packages, and signed checksums (`SHA256SUMS`, `SHA256SUMS.sig`, `HearthAV-release.pem`) are published on [GitHub Releases](https://github.com/Adri6336/HearthAV/releases). [Verify the signed checksums](HearthAV/VERIFY.md) after downloading and obtain the release key fingerprint independently before verifying.
-
-| Download (on [GitHub Releases](https://github.com/Adri6336/HearthAV/releases)) | Contents |
-| --- | --- |
-| `HearthAV-Setup-AllInOne-with-Rescue.run` | Complete single-package guided installer with Desktop, Unified core, Offline boot scanner, and embedded Debian Live Rescue. |
-| `HearthAV-Setup.run` | Guided installer with Desktop, Unified core and Offline boot scanner. The Rescue image is optional at build time. |
-| `HearthAV-linux-x86_64.tar.gz` | Includes setup, source, native helpers, the offline companion and the desktop Debian package. Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system installation. |
-| `HearthAV-Offline-amd64.deb` | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
-| `HearthAV-offline-tools-x86_64.iso` | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |
-
-## For administrators, security auditors, and contributors
-
-For AI coding agents, contributors, and security auditors, start with the [Development Instructions & Engineering Contract](DEVELOPMENT.md) and the auto-generated, drift-checked architecture ledgers (regenerated via `python3 HearthAV/tools/gen_docs.py`):
-
-- [Architecture Index](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) · [Trust Boundaries & Privilege Matrix](HearthAV/docs/generated/TRUST_BOUNDARIES.md) · [Kernel ABI, eBPF, IPC & FFI Ledger](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
-- [Classified Subsystem Map](HearthAV/docs/generated/SUBSYSTEM_MAP.md) · [Live CLI & Policy Surface](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) · [Historical Docs Archive (unreliable snapshots)](HearthAV/docs/archive/README.md)
-
-The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the complete download set. The [installer build guide](HearthAV/README.md#for-administrators-and-developers) and [VM test results](HearthAV/docs/archive/vm-tests/VM-SETUP.md) cover guided desktop setup. The separate [desktop build guide](HearthAV/README.md#rebuild-from-source) covers building from source.
-
-- [Unified core guide](HearthAV/UNIFIED.md) · [Security audit journal](PRE_RELEASE_AUDIT_JOURNAL.md) · [HearthWall & HearthGate](HearthAV/HEARTH-DEFENSES.md)
-- [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/docs/archive/legacy-core/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
-- [Private reports and audit tools](HearthAV/AUDIT.md) · [Example report](HearthAV/example-report/HearthAV-report.txt) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/docs/archive/design-notes/PRESERVATION.md)
-- [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/docs/archive/audits/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)
-
-### Security research & future testing
-
-- [Master Research Report (Rounds 0–5 Red-Team vs Blue-Team R&D)](research/RESEARCH_REPORT.md) — Complete scientific methodology, benchmarks, ablation study, and hypothesis scorecard (`H1–H18`)
-- [Future Tests & Validation Roadmap](research/FUTURE_TESTS.md) — Recommended QEMU kernel/BPF, 50k-file multi-distro, malware-zoo, differential fuzzing, and field-pilot tests
-- [Research Directory & Reproducible Benchmarks](research/README.md) — Reproducible corpus generators, evaluation harness, per-round lab reports, and standalone prototypes
+---
 
 ## Ways to give
 
-You can support **HearthAV development** through [GitHub Sponsors](https://github.com/sponsors/Adri6336), [Buy Me a Coffee](https://buymeacoffee.com/spacecowgoesmoo), or [Cash App ($TechPriest49)](https://cash.app/$TechPriest49).
+* Support **HearthAV development** via [GitHub Sponsors](https://github.com/sponsors/Adri6336), [Buy Me a Coffee](https://buymeacoffee.com/spacecowgoesmoo), or [Cash App ($TechPriest49)](https://cash.app/$TechPriest49).
+* Support **victims of abuse and violation** by [donating directly to RAINN](https://give.rainn.org/donate).
 
-To support **victims of abuse and violation**, you can [donate directly to RAINN](https://give.rainn.org/donate).
+---
+
+## For administrators and developers
+
+HearthAV is written in Python (`HearthAV/*.py`), zero-unsafe Rust (`HearthAV/core/`), C11, and eBPF (`HearthAV/core/bpf/`, `HearthAV/lsm/`), paired with systemd units, Polkit policies, and AppArmor profiles under [GNU GPL v2.0](LICENSE).
+
+| Resource | Purpose |
+| :--- | :--- |
+| <a href="end-user%20HearthAV%20whitepaper.pdf">End-User Whitepaper (PDF)</a> | Plain-English guide to HearthAV and Linux security |
+| <a href="expert%20HearthAV%20whitepaper.pdf">Expert Technical Whitepaper (PDF)</a> | Algorithms, kernel architecture, and adversarial scrutiny dossier |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Engineering contract, security invariants, and verification commands |
+| [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) | Auto-generated subsystem graph and codebase metrics |
+| [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) | Systemd capabilities, Polkit actions, and AppArmor profiles |
+| [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | eBPF hooks, C `_Static_assert` contracts, IPC sockets, and FFI bridges |
+| [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
+| [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
