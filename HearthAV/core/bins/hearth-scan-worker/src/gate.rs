@@ -82,6 +82,64 @@ pub(super) fn grade_slice(
     grade(data, digest, scanner, probe)
 }
 
+const YARA_SUBWINDOW: usize = 240 * 1024;
+const YARA_SUBWINDOW_OVERLAP: usize = 4 * 1024;
+
+/// Scan `data` with YARA-X, slicing large buffers into overlapping `< 256 KiB`
+/// sub-windows so `filesize`-bounded script rules still match inside multi-MiB
+/// oversized head/middle/tail windows (RV-B-09).
+/// Returns `(test_signature, any_other_yara_match)`.
+pub(super) fn scan_yara_windowed(
+    data: &[u8],
+    scanner: &mut yara_x::Scanner,
+) -> io::Result<(bool, bool)> {
+    let mut yara = false;
+    {
+        let result = scanner.scan(data).map_err(io::Error::other)?;
+        for hit in result.matching_rules() {
+            if hit.identifier() == "test_signature" {
+                return Ok((true, true));
+            }
+            yara = true;
+        }
+    }
+    if data.len() >= 256 * 1024 {
+        let step = YARA_SUBWINDOW.saturating_sub(YARA_SUBWINDOW_OVERLAP);
+        let mut off = 0usize;
+        while off < data.len() {
+            let end = off.saturating_add(YARA_SUBWINDOW).min(data.len());
+            if let Some(sub) = data.get(off..end) {
+                let result = scanner.scan(sub).map_err(io::Error::other)?;
+                for hit in result.matching_rules() {
+                    if hit.identifier() == "test_signature" {
+                        return Ok((true, true));
+                    }
+                    yara = true;
+                }
+            }
+            if end == data.len() {
+                break;
+            }
+            off = off.saturating_add(step);
+        }
+    }
+    Ok((false, yara))
+}
+
+/// Evaluate a multi-MiB oversized file window with both windowed YARA-X and HearthProbe.
+pub(super) fn grade_oversized_window(
+    data: &[u8],
+    digest: [u8; 32],
+    scanner: &mut yara_x::Scanner,
+    probe: &hearth_probe::ProbeEngine,
+) -> io::Result<Evidence> {
+    let (is_test_sig, yara) = scan_yara_windowed(data, scanner)?;
+    if is_test_sig {
+        return Ok(Evidence::TestSignature);
+    }
+    Ok(classify(&probe.scan_bytes_detailed("", data), digest, yara))
+}
+
 /// Returns `true` when `gap` is a non-fatal ELF structural warning emitted while
 /// `hearth-probe` still completed PT_LOAD, syscall, and section inspection on an
 /// already-buffered file. Fatal ELF header failures (`truncated_ehdr`, `invalid_ident`)
