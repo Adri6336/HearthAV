@@ -1,69 +1,27 @@
-HearthAV  |  Review queue
-Generated 2026-12-16T06:43:47Z  |  UTC
+HearthAV  |  Detection report  |  Event #1
+Snapshot   2026-12-20T10:15:56Z  |  UTC
+Private report. Treat names and messages as untrusted evidence. Review before sharing.
 
-1. Check coverage
-Local chain consistent through sequence 15. Guard checkpoint 15. Activity retained after sequence 0.
+MATCH  |  ClamAV signature match
+Recorded   2026-12-20T10:15:26Z  |  Rule  clamav.match
+Path       /home/alex/Downloads/example.zip
+Message    ClamAV · Example.Test.Signature
+SHA-256    4915b76baef17f3cc52611041f611aa99578ba330fae7b98764bfef062378f17
+No “Mark safe” decision recorded.
+
+What to do next
+Keep the file closed. Check Activity to see whether it is in quarantine. If it is still in
+its original location, use Quarantine to isolate it. Compare the recorded SHA-256 with the
+publisher's checksum when available. A match alone cannot tell you whether the file ran.
+
+Recorded responses and decisions
+2026-12-20T10:15:48Z  #1  File moved to quarantine  (gui, sequence 3)
+Only actions linked by event ID appear here. Check Activity for the current status.
+
+History and coverage
+Local chain consistent through sequence 3. Guard checkpoint unavailable. Activity retained after sequence 0.
+Repeat observations can merge and older events can expire.
+Protection status at snapshot time can differ from the status at detection.
 heartbeat=recent  guard=ready  inventory=passed
-process monitoring=True  mapping checks=True  browser monitoring=True
-learning=True  automatic quarantine=False  brief pause=False
-browser files=1  browser gaps=0  browser pass completed=True
-tcp checks=0  tcp partial=0  fd partial=0
-updated at=2026-12-16T06:43:46Z  pending=0  watch errors=0
-definitions=within_age_limit  shield=active  shield blocked=1
-shield system changes=0  shield overflows=0  shield directories=3
-shield watches=15  shield gaps=0  prior incident=False
-platform indicators=0  platform gaps=8  incomplete files=4
-prior critical change=False
-An unavailable, pending or stale check leaves uncertainty. Live checks can be misleading on a compromised host.
-
-2. Scope of this snapshot
-Examined 7 of 7 retained findings, including 0 rows with approvals and 1 incomplete checks.
-match=0  review=1  change=5  limit=0  error=1
-Latest retained event #7. Older rows omitted from analysis = 0.
-No gaps found in retained IDs.
-Repeated findings can merge for 24 hours. Events can expire. A gap-free range cannot prove complete history.
-Counts cover the entire examined set, including when only one event is in focus.
-
-3. Review queue
-S labels group recorded subjects. F labels group equal file hashes. A dash means no hash. Labels apply only here.
-A match is a signature hit. A review needs context. Limits and errors leave gaps. An approval can be mistaken.
-Rule names describe observations. A pattern in a file cannot establish execution or data theft.
-Showing 6 of 6 groups. Each line shows one representative.
-Groups use equal hashes or, when hashes are absent, equal subjects. Counts refer to journal rows.
-Review unapproved matches and bulk changes early. Rankings are review priorities, never probabilities.
-
-#7  2026-12-16 06:43:28Z  CHANGE  shield.blocked  component  S1  -
-  Direct execution from Downloads denied by kernel policy
-  Findings 2  |  Rules 1  |  Incomplete 0  |  0 approved. 2026-12-16T06:42:54Z to 2026-12-16T06:43:28Z.
-  The kernel denied an execution attempt in Downloads. Check the source locally. The denial alone cannot show whether the file was malicious or ran elsewhere.
-
-#4  2026-12-16 06:43:02Z  ERROR  coverage.shield  component  S4  -  INCOMPLETE
-  Kernel protection coverage incomplete
-  Findings 1  |  Rules 1  |  Incomplete 1  |  0 approved. 2026-12-16T06:43:02Z to 2026-12-16T06:43:02Z.
-  Check Advanced for missed events or directory changes. An administrator can review the kernel policy journal and restart the barrier to refresh its folder list.
-
-#3  2026-12-16 06:42:54Z  CHANGE  shield.configuration  component  S5  -
-  Protected system configuration event observed
-  Findings 1  |  Rules 1  |  Incomplete 0  |  0 approved. 2026-12-16T06:42:54Z to 2026-12-16T06:42:54Z.
-  Confirm recent administrator changes against trusted records. Investigate unexplained changes on independent recovery media.
-
-#1  2026-12-16 06:42:17Z  REVIEW  browser.permissions  home  S6  F1
-  Browser extension combines broad site access with sensitive capabilities
-  Findings 1  |  Rules 1  |  Incomplete 0  |  0 approved. 2026-12-16T06:42:17Z to 2026-12-16T06:42:17Z.
-  Compare installed extensions and permissions with expected updates. Verify the publisher and any access to local applications before trusting a change.
-
-#6  2026-12-16 06:43:03Z  CHANGE  startup.added  system_config  S2  -
-  Added a startup or login entry. Verify this was expected.
-  Findings 1  |  Rules 1  |  Incomplete 0  |  0 approved. 2026-12-16T06:43:03Z to 2026-12-16T06:43:03Z.
-  Check the timeline against expected installs and configuration changes.
-
-#5  2026-12-16 06:43:03Z  CHANGE  startup.added  system_config  S3  -
-  Added a startup or login entry. Verify this was expected.
-  Findings 1  |  Rules 1  |  Incomplete 0  |  0 approved. 2026-12-16T06:43:03Z to 2026-12-16T06:43:03Z.
-  Check the timeline against expected installs and configuration changes.
-
-4. Recorded responses and decisions
-Only retained actions explicitly linked to displayed IDs are shown. Manual vault actions may lack these links.
-No linked actions found. This cannot confirm that a program is stopped or a file is isolated.
-
-Review the accompanying AI instructions before sharing. This report omits paths, hashes, command lines, raw messages and user account names. Timestamps and activity can still be sensitive.
+scanner=monitoring  definitions=within_age_limit  updated at=2026-12-20T10:15:54Z
+watch errors=0  pending=0  automatic quarantine=False

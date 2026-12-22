@@ -90,7 +90,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 4046 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop.py`](../../desktop.py) | 3932 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`installer_tui.py`](../../installer_tui.py) | 1258 | 0 | 0 | `subproc` | 3 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 23 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 2 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
@@ -119,7 +119,7 @@ flowchart LR
 | [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2083 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
 | [`inspection.py`](../../inspection.py) | 705 | 6 | 0 | — | 16 | Bounded data transforms and binary checks. Never load the file as code. |
-| [`scanner.py`](../../scanner.py) | 1581 | 21 | 6 | `subproc` | 49 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1581 | 22 | 6 | `subproc` | 49 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -213,13 +213,13 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alert_rules.py`](../../alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../audit.py) | 846 | 3 | 13 | — | 22 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`audit.py`](../../audit.py) | 853 | 3 | 13 | — | 22 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 6 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 898 | 14 | 8 | `subproc` | 42 | Local user-only event history. Keep content and command lines out of the log. |
 | [`guard.py`](../../guard.py) | 1957 | 23 | 0 | `subproc` | 38 | Independent integrity checker. No imports from the monitored application. |
-| [`investigation.py`](../../investigation.py) | 554 | 2 | 4 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
+| [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 8 | 1 | — | 14 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 21 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
 | [`self_identity.py`](../../self_identity.py) | 1259 | 5 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |

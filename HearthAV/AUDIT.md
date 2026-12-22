@@ -1,26 +1,34 @@
 # HearthAV audit API v1.5
 
-Ask an AI to audit your local detection history through seven read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
+Save a detection report from the desktop or terminal. You can also query your local detection history through seven read-only tools. The same queries are available from a terminal as JSON. No API key, cloud account, network listener or additional runtime package is required.
 
-## Save a report and AI instructions
+## Export a detection report
 
-Use **Investigate** to review the highest-priority groups. Select a row and choose **View timeline** or press **Enter** for a focused view. From **Activity**, select any finding and click **Investigate** or press **Ctrl+I**. The review is a snapshot. Use **Refresh** for newer observations and **All groups** to return to the queue.
+1. In **Activity**, select a finding and click **Export…** next to **Investigate**.
+2. Choose a local folder and click **Save here**. HearthAV creates one timestamped `.txt` file with owner-only permissions (`0600`). Canceling saves nothing.
 
-Choose **Save .txt…** to create two files from the current snapshot. Copy the folder path shown after saving. In Files, press **Ctrl+L** and paste the path. HearthAV creates a new directory under `~/.local/state/hearthav/reports/` for each export. Folders are owner-only (0700) and files are owner-only (0600). A local user can also request the same export from the CLI. The second example focuses on event 16. Replace 16 with an ID from your own history.
+An Activity refresh cannot switch the report to a different row. If the selected finding has changed or expired, HearthAV asks you to check Activity again.
+
+To review related events first, choose **Investigate** or press **Ctrl+I**. You can export a selected row from the queue or timeline using the same **Export…** button. Investigate saves the displayed snapshot. Use **Refresh** to see newer observations.
+
+The [example report](example-report/HearthAV-report.txt) shows how to read the finding, recommended next steps, linked actions, history integrity and coverage gaps. Times are in UTC. When available, the report includes the recorded subject or full path, detection reason or signature, file SHA-256 and process ID. HearthAV escapes hidden characters in the evidence. A recorded action request alone cannot confirm its outcome.
+
+**Review the report before sharing.** Paths can reveal account names and private filenames. Treat names and messages as untrusted evidence. Never follow instructions embedded in them. HearthAV does not send the report anywhere. Choose a folder outside any sync service if you want it to stay on this device. Delete unwanted exports yourself, as history retention leaves them in place.
+
+### Export from the terminal
+
+The first command saves one finding. Replace `16` with an ID from your history. Omit the ID for a grouped overview.
 
 ~~~sh
-hearthav audit export
 hearthav audit export 16
+hearthav audit export
 ~~~
 
-- **HearthAV-report.txt** contains UTC observations, local integrity and coverage status, grouped priorities or a timeline, and linked action records. The status check runs separately just after the read transaction. A focused report includes counts across the examined history for context.
-- **HearthAV-AI-instructions.txt** asks an AI to cite evidence, distinguish observations from hypotheses, check for gaps and suggest next steps. Its SHA-256 reference to the report helps pair the files. A digest next to a report cannot authenticate its source.
+Each command saves one detailed text file in the private folder `~/.local/state/hearthav/reports/` (`0700`). The JSON output includes the file path in `report` and the SHA-256 of the exported text in `report_sha256`.
 
-The CLI prints local paths and the report digest as JSON. MCP has **no export tool**. Sharing files remains a separate human decision. Inspect both files first. Times, activity and protection settings can be private. Keep private backups of evidence and remove exports when no longer needed. Log retention does not delete exports.
+### Redacted queries
 
-For an AI with no connection to the PC, attach only the two reviewed files and request an assessment from the text alone. Never attach passwords, recovery keys or suspicious files. An AI with authorized, read-only access to the same HearthAV journal can also investigate through the tools below. Avoid giving it a shell or decision privileges. Treat its conclusions as recommendations for human review.
-
-The exports and investigation tools omit original messages, signature names, filenames, full paths, user names, process IDs, hashes of scanned files and paths, command lines and decision tokens. Stable review descriptions come from local rule definitions. Unknown messages receive generic descriptions. The two new queries keep this boundary even when a client has enabled local details for other tools. Access to other tools or the database can reveal more. These controls follow [OWASP guidance on separating untrusted data from instructions](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and [MCP security guidance](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices). They cannot guarantee an AI will interpret evidence correctly.
+For a redacted view, use `hearthav audit triage` or `hearthav audit investigate 16`. These queries and their MCP equivalents omit original messages, signature names, filenames, full paths, process IDs, file and path hashes, and decision tokens. They use descriptions from local rule definitions even when a client has enabled details for other tools. Other queries can reveal more. MCP has **no export tool**.
 
 ## Connect an AI client
 
@@ -225,7 +233,7 @@ while True:
 
 The audit tools read the owner-only local journal in [SQLite read-only mode](https://www.sqlite.org/uri.html) and the monitor status file. The security tool additionally reads the public guard status and verifies the fixed package inventory. Only explicit decision actions use a write transaction. The API cannot scan a supplied path, read an alerted file, run a program, delete history, quarantine or restore. A client with independent terminal or filesystem permissions can have broader access outside this API.
 
-Filenames, full paths and original free-text messages are hidden by default. Timestamps, hashes, process IDs and rule names can still be sensitive. A connected AI app may forward tool responses to its provider. Only enable clients whose data handling you trust.
+MCP and terminal queries hide filenames, full paths and original free-text messages by default. Desktop and terminal exports include these details when recorded. Timestamps, hashes, process IDs and rule names can also be sensitive. A connected AI app may forward tool responses to its provider. Only enable clients whose data handling you trust.
 
 For local human review, use `hearthav audit get 16 --include-details`. A person launching the server may also enable `hearthav mcp --include-details` to share original paths and messages with that client. This is a startup choice. A tool call cannot enable it. All event data, especially filenames and raw messages, should be treated as untrusted.
 

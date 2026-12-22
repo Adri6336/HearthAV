@@ -137,6 +137,8 @@ To uninstall, open the installer, choose **Remove…** and then **Remove HearthA
 
 Keep the file closed while you investigate. **Quarantine…** moves an eligible file into a private folder. It can’t stop a program that is already running. If you’re unsure, choose **Investigate** and ask someone you trust for help. Only use **Mark safe…** after checking the warning independently.
 
+To save a [detection report](HearthAV/AUDIT.md#export-a-detection-report), select a finding in **Activity** or **Investigate**, choose **Export…** and pick a local folder. Review the text file for private details such as full paths before sharing it.
+
 ![An example signature match in Activity with the file, reason and available actions](HearthAV/HearthAV-Activity.png)
 
 Open **Quick guide** in the app for help or read the [desktop guide](HearthAV/README.md) for restoring files, checking updates, fixing setup problems and removing HearthAV.
@@ -164,7 +166,7 @@ The [release build guide](HearthAV/VERIFY.md#build-the-release-files) covers the
 
 - [Unified core guide](HearthAV/UNIFIED.md) · [Security audit journal](PRE_RELEASE_AUDIT_JOURNAL.md) · [HearthWall & HearthGate](HearthAV/HEARTH-DEFENSES.md)
 - [Settings and limitations](HearthAV/PROTECTION.md) · [Inspection rules](HearthAV/INSPECTION.md) · [File intake](HearthAV/docs/archive/legacy-core/INTAKE.md) · [Local Firefox checks](HearthAV/WEB.md)
-- [Private reports and audit tools](HearthAV/AUDIT.md) · [Example reports](HearthAV/example-report/) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/docs/archive/design-notes/PRESERVATION.md)
+- [Private reports and audit tools](HearthAV/AUDIT.md) · [Example report](HearthAV/example-report/HearthAV-report.txt) · [Recovery](HearthAV/RECOVERY.md) · [Protecting backups](HearthAV/docs/archive/design-notes/PRESERVATION.md)
 - [Security review](HearthAV/SECURITY.md) · [Defense audit](HearthAV/docs/archive/audits/DEFENSE-AUDIT.md) · [Rollout evidence](benchmarks/rollout.md) · [GNU GPL v2](HearthAV/LICENSE)
 
 ### Security research & future testing

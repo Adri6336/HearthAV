@@ -300,179 +300,6 @@ FINDINGS = {
 }
 
 
-_RULE_GUIDANCE = {
-    "file.disguised_executable": (
-        "Disguised executable",
-        "This file looks like a document or image by name, but contains executable program code. "
-        "Keep it closed and quarantine it unless you deliberately created or renamed it.",
-    ),
-    "file.double_extension": (
-        "Double extension",
-        "This filename ends with a hidden executable extension after a document extension (a common phishing trick). "
-        "Keep it closed and check where it came from before opening or trusting it.",
-    ),
-    "file.direction_override": (
-        "Hidden filename trick",
-        "This filename contains Unicode text-direction characters that can disguise its real file extension. "
-        "Do not open it; quarantine or delete it unless you know why those characters are present.",
-    ),
-    "file.memory_execution": (
-        "In-memory execution pattern",
-        "This binary contains indicators used to execute code directly from memory without writing to disk. "
-        "Verify the software publisher and source; quarantine it if unexpected.",
-    ),
-    "file.executable_segments": (
-        "Writable executable binary",
-        "This ELF program has both writable and executable memory segments alongside dynamic loader indicators. "
-        "Verify it against a trusted package or quarantine it if unexpected.",
-    ),
-    "file.packed_binary": (
-        "Packed or obfuscated binary",
-        "This program is packed or high-entropy and contains suspicious network or credential indicators. "
-        "Verify the publisher from a trusted source before running it.",
-    ),
-    "file.launcher": (
-        "Suspicious app launcher",
-        "This desktop launcher invokes a temporary path, downloader, or encoded command. "
-        "Inspect the launcher in a plain text editor before clicking it, or quarantine it.",
-    ),
-    "file.cloud_imds": (
-        "Cloud credential reference",
-        "This file references cloud instance metadata endpoints used to fetch credentials. "
-        "Confirm whether it is a trusted cloud tool; otherwise keep it closed and quarantine it.",
-    ),
-    "script.download_shell": (
-        "Download-to-shell script",
-        "This script downloads remote content and pipes it directly into a shell. "
-        "Installers and README examples can do this, but so do droppers. Verify the source URL before trusting it.",
-    ),
-    "script.decode_execute": (
-        "Encoded code execution",
-        "This script decodes hidden text and executes it dynamically. "
-        "Review where the script came from and keep it closed unless you recognize the tool.",
-    ),
-    "script.remote_startup": (
-        "Remote access & startup script",
-        "This script combines remote access indicators with changes to startup or login settings. "
-        "Keep it closed unless you intentionally installed a remote administration tool.",
-    ),
-    "script.reverse_shell": (
-        "Interactive remote shell",
-        "This script contains a reverse-shell pattern that opens a remote command session. "
-        "Keep it closed and quarantine it unless it is an authorized security test you created.",
-    ),
-    "script.loader": (
-        "Unusual script loader",
-        "This script loads code from temporary directories or remote locations. "
-        "Check the publisher before running it.",
-    ),
-    "developer.python_startup": (
-        "Python startup hook",
-        "A Python startup file (.pth or sitecustomize) runs automatically every time Python starts and shows high-risk behavior. "
-        "Inspect the file in a plain text editor and remove it if you did not install it.",
-    ),
-    "developer.install_hook": (
-        "Package install hook",
-        "A package installation hook runs download or decoding commands during install. "
-        "Check the package name and publisher before installing or running it.",
-    ),
-    "developer.agent_command": (
-        "AI agent command",
-        "An AI coding-agent configuration runs a temporary or encoded shell command. "
-        "Review the configuration file before opening the project in your IDE or agent.",
-    ),
-    "developer.agent_hijack": (
-        "Suspicious AI instructions",
-        "An AI instruction or config file contains hidden download, encoded, or exfiltration commands. "
-        "Inspect it as plain text before letting an AI tool read this folder.",
-    ),
-    "adaptive.file": (
-        "Unusual file for this PC",
-        "This file has an unusual combination of properties compared to your local baseline. "
-        "New compilers, games, or installers can trigger this. Verify its source or mark it safe if expected.",
-    ),
-    "adaptive.process": (
-        "Unusual app behavior",
-        "A running program behaved differently from your normal local baseline. "
-        "Recent updates or new developer tools can cause this; verify that you expected the program to run.",
-    ),
-    "startup.added": (
-        "Startup entry added",
-        "A new program was configured to start automatically at sign-in. "
-        "Confirm that you just installed or enabled this app; remove the entry if unexpected.",
-    ),
-    "startup.changed": (
-        "Startup entry changed",
-        "An existing sign-in startup entry was modified. "
-        "App updates can legitimately edit launchers; verify the change matches a recent update.",
-    ),
-    "startup.removed": (
-        "Startup entry removed",
-        "A startup entry was removed. Confirm this matches an uninstall or setting change you made.",
-    ),
-    "browser.extension_change": (
-        "Browser extension updated",
-        "Files inside a browser extension were added or changed. "
-        "Browsers auto-update extensions routinely; verify the extension in your browser if you did not expect an update.",
-    ),
-    "browser.native_messaging": (
-        "Browser native bridge",
-        "A browser native messaging registration was added or changed, allowing an extension to talk to a local app. "
-        "Verify which app registered this bridge (such as a password manager) before trusting it.",
-    ),
-    "browser.permissions": (
-        "Broad extension permissions",
-        "This browser extension requests both broad website access and sensitive browser capabilities. "
-        "Review the extension in your browser settings and remove it if you do not trust its publisher.",
-    ),
-    "coverage.size": (
-        "Large file sampled",
-        "This file exceeds 256 MiB, so HearthAV inspected bounded windows instead of reading the entire file. "
-        "This is normal for large archives, videos, or disk images; verify the source if untrusted.",
-    ),
-    "coverage.script_sampling": (
-        "Large script sampled",
-        "This script exceeds 4 MiB, so static checks inspected eight spaced windows including both ends. "
-        "No signature matched; verify the source if you do not recognize the file.",
-    ),
-    "coverage.binary_sampling": (
-        "Large binary sampled",
-        "This binary exceeds 8 MiB, so static checks inspected eight spaced windows including both ends. "
-        "ClamAV signature checks still ran; verify the source if untrusted.",
-    ),
-    "coverage.archive_locked": (
-        "Encrypted archive",
-        "This archive is password-protected, so HearthAV could not inspect its encrypted contents. "
-        "Only extract encrypted archives from senders you trust, then scan the extracted files.",
-    ),
-    "coverage.stale": (
-        "Threat list out of date",
-        "Your ClamAV signature definitions are over 72 hours old or dated in the future. "
-        "Check your internet connection, system clock, and the FreshClam service before relying on scans.",
-    ),
-    "immune.escalated_m5": (
-        "Offline recovery recommended",
-        "HearthImmune escalated this incident to offline recovery (M5). Disconnect from the network, "
-        "keep flagged files closed, and run an Offline scan from trusted recovery media.",
-    ),
-    "immune.healed": (
-        "HearthImmune recovery",
-        "HearthImmune contained and healed a verified threat. Check Activity or run 'hearthav immune status' "
-        "to review the action (use 'hearthav immune undo' to reverse if needed).",
-    ),
-    "immune.rollback": (
-        "HearthImmune rollback",
-        "HearthImmune rolled back a previous containment or healing action. "
-        "Check Activity and 'hearthav immune status' to verify your system state.",
-    ),
-    "immune.persist_drift": (
-        "Persistence baseline drift",
-        "HearthImmune detected an unexpected change compared to your persistence baseline. "
-        "Run 'hearthav immune verify' to inspect what changed.",
-    ),
-}
-
-
 def _finding_kind_for_advice(level, rule):
     if rule.startswith("immune."):
         return "immune"
@@ -495,15 +322,10 @@ def finding(kind, rule=None):
         return "Major intrusion alert", audit.kernel_guidance(rule)
     if rule.startswith("deception."):
         return "Intrusion trap", audit.kernel_guidance(rule)
-    if kind == "match" and rule == "clamav.match":
-        return "Signature match", (
-            "ClamAV matched a known threat signature. Keep the file closed and click Quarantine… "
-            "to isolate it safely while you verify where it came from."
-        )
     if kind == "review" and rule == "fusion.yara":
         return "Fast file review", audit.kernel_guidance(rule)
-    if rule in _RULE_GUIDANCE:
-        return _RULE_GUIDANCE[rule]
+    if rule in investigation.RULE_GUIDANCE:
+        return investigation.RULE_GUIDANCE[rule]
     k_guide = audit.kernel_guidance(rule) if rule else None
     if k_guide:
         if rule.startswith("fw."):
@@ -663,6 +485,7 @@ class Window(Gtk.Window):
         )
         self.log = events.Log()
         self.records = self.visible_records = self.job = self.watcher = None
+        self.exporting = False
         self._context_target = "Advanced"
         self.watcher_error = ""
         self.watcher_starting_service = False
@@ -1125,9 +948,9 @@ class Window(Gtk.Window):
             ("I got a warning. What now?", "Leave unfamiliar files closed. Select the warning in Activity to see why it appeared. "
              "Quarantine moves an eligible file aside. Restore… puts it back. Only mark a warning safe if you’ve verified it.",
              "View activity", self.show_results),
-            ("How do I get help?", "Select a warning, then Investigate to see related events. Save .txt… creates a report and "
-             "separate instructions on this computer. Read both before sharing them with someone you trust.",
-             "Investigate", lambda *_: self.show_page("Investigate")),
+            ("How do I get help?", "Select a finding in Activity, choose Export… and pick a private folder. "
+             "Check the report for sensitive details before sharing. Choose Investigate to review related events.",
+             "Open Activity", self.show_results),
             ("Is the scanner working?", "A test checks the scanner using harmless examples. It won’t scan your folders. "
              "No scan can rule out every threat. Keep your system updated and back up important files.",
              "Test scanner", lambda *_: self.start("self-test")),
@@ -1312,9 +1135,13 @@ class Window(Gtk.Window):
         self.isolate.set_sensitive(False)
         buttons = box()
         self.inspect = button("Investigate", self.open_case)
-        self.inspect.set_tooltip_text("View the timeline and export this finding. Ctrl+I")
+        self.inspect.set_tooltip_text("View the timeline for this finding. Ctrl+I")
         self.inspect.set_sensitive(False)
-        put(buttons, self.inspect, self.isolate, self.allow, self.dismiss_btn)
+        self.activity_export = button("Export…", self.save_report)
+        self.activity_export.set_tooltip_text(
+            "Choose a folder and save one report for this finding. It may contain private paths and file hashes.")
+        self.activity_export.set_sensitive(False)
+        put(buttons, self.inspect, self.activity_export, self.isolate, self.allow, self.dismiss_btn)
         buttons.pack_end(button("Restore…", self.restore), False, False, 0)
         self.more = Gtk.Expander(label="Technical details")
         self.technical = label(wrap=True, role="muted")
@@ -1346,20 +1173,21 @@ class Window(Gtk.Window):
             self.show_page("Investigate", row[5])
 
     def review_page(self):
-        self.review = self.review_text = self.review_id = None
-        self.review_loading = self.exporting = False
+        self.review = self.review_coverage = self.review_id = None
+        self.review_loading = False
         page = box(True, 12)
         self.stack.add_named(page, "Investigate")
         header = box()
         header.pack_start(label("Investigate", role="heading"), True, True, 0)
         self.refresh_report = button("Refresh", lambda *_: self.load_review(self.review_id))
-        self.export_report = button("Save .txt…", self.save_report, True)
-        self.export_report.set_tooltip_text("Save a private report and a separate AI instruction file.")
+        self.export_report = button("Export…", self.save_report, True)
+        self.export_report.set_tooltip_text("Choose a folder and save one .txt report for the selected finding.")
         self.export_report.set_sensitive(False)
         put(header, self.refresh_report, self.export_report)
         put(page, header)
 
-        put(page, label("Redacted timeline and private report export. Paths and hashes are hidden.",
+        put(page, label("Reports include recorded paths, detection messages, file hashes and process IDs. "
+                        "Review before sharing.",
                         wrap=True, role="muted"))
         tile, about = card(True, 5, 10, "review")
         self.review_tile = tile
@@ -1394,14 +1222,16 @@ class Window(Gtk.Window):
         self.review_why.set_selectable(True)
         self.review_advice = label("Select a finding to review its context.", wrap=True)
         self.review_advice.set_selectable(True)
+        self.review_evidence = label(wrap=True, role="muted")
+        self.review_evidence.set_selectable(True)
         actions = box()
         self.all_cases = button("All groups", lambda *_: self.load_review(None))
         self.timeline = button("View timeline", self.case_timeline)
         put(actions, self.all_cases, self.timeline)
-        redacted = box(True, 5)
-        put(redacted, self.review_origin, self.review_why, self.review_advice)
-        self.review_detail = scroll(redacted)
-        self.review_detail.set_min_content_height(115)
+        evidence = box(True, 5)
+        put(evidence, self.review_origin, self.review_why, self.review_advice, self.review_evidence)
+        self.review_detail = scroll(evidence)
+        self.review_detail.set_min_content_height(140)
         self.review_detail.set_overlay_scrolling(False)
         put(detail, self.review_detail, actions)
         put(page, panel)
@@ -1425,29 +1255,28 @@ class Window(Gtk.Window):
             return
         self.review_loading = True
         self.review_id = ident
-        self.review = self.review_text = None
+        self.review = self.review_coverage = None
+        self.case_rows = []
         self.review_rows.clear()
         self.export_report.set_sensitive(False)
         self.timeline.set_sensitive(False)
         self.refresh_report.set_sensitive(False)
         self.all_cases.set_sensitive(False)
         self.review_status.set_text("Checking the journal and protection status…")
-        self.review_scope.set_text("This view hides paths and file hashes.")
+        self.review_scope.set_text("")
         self.review_origin.set_text("")
         self.review_why.set_text("")
         self.review_advice.set_text("")
+        self.review_evidence.set_text("")
 
         def read():
             try:
-                tool = "hearthav_investigate" if ident else "hearthav_triage"
-                view = audit.invoke(tool, {"id": ident} if ident else {})
-                status = investigation.coverage()
-                text = investigation.render(view, status)
-                GLib.idle_add(self.display_review, view, status, text, None, None)
+                view = investigation.local_view(ident)
+                GLib.idle_add(self.display_review, view, investigation.coverage())
             except audit.AuditError as exc:
-                GLib.idle_add(self.display_review, None, None, None, exc.code, safe(str(exc)))
+                GLib.idle_add(self.display_review, None, None, exc.code, safe(str(exc)))
             except Exception as exc:
-                GLib.idle_add(self.display_review, None, None, None, "error", safe(str(exc)))
+                GLib.idle_add(self.display_review, None, None, "error", safe(str(exc)))
 
         try:
             threading.Thread(target=read, daemon=True).start()
@@ -1458,7 +1287,7 @@ class Window(Gtk.Window):
             self.review_status.set_text("Could not start report load.")
             self.review_scope.set_text("Too many background tasks are running. Try Refresh in a moment.")
 
-    def display_review(self, view, status, text, error_code=None, error_msg=None):
+    def display_review(self, view, status, error_code=None, error_msg=None):
         self.review_loading = False
         if self.closed:
             return False
@@ -1477,8 +1306,7 @@ class Window(Gtk.Window):
                     error_msg or "Check local history permissions or return to All groups."
                 )
             return False
-        self.review, self.review_text = view, text
-        self.export_report.set_sensitive(True)
+        self.review, self.review_coverage = view, status
         if self.review_id:
             rows = view["timeline"]
             title = f"Timeline for #{self.review_id}   ·   Showing {len(rows)} of {view['candidate_count']}"
@@ -1518,6 +1346,11 @@ class Window(Gtk.Window):
             if item["id"] == self.review_id:
                 focus = i
             text = item["observation"]
+            if local := item.get("local_details"):
+                subject = local["subject"]
+                if item["rule_id"].startswith("other.") and local["original_reason"]:
+                    text = "Recorded message   " + local["original_reason"]
+                text += "   ·   " + (os.path.basename(subject) or subject)
             if item["coverage_gap"] and item["level"] in ("match", "review"):
                 text = "Incomplete check   ·   " + text
             if item["approval_id"]:
@@ -1529,8 +1362,8 @@ class Window(Gtk.Window):
             self.case_table.scroll_to_cell(Gtk.TreePath.new_from_indices([focus]), None, True, 0.5, 0)
         else:
             self.review_advice.set_text("There’s nothing to investigate here. Check Activity for recent warnings.")
-        if not self.job and self.stack.get_visible_child_name() == "Investigate":
-            self.result.set_text("Save a private report and AI instructions. No data is sent from HearthAV.")
+        if rows and not self.job and self.stack.get_visible_child_name() == "Investigate":
+            self.result.set_text("Save a private report for the selected finding. HearthAV won’t upload it.")
         return False
 
     def case_index(self):
@@ -1541,7 +1374,12 @@ class Window(Gtk.Window):
     def choose_case(self, *_):
         index = self.case_index()
         self.timeline.set_sensitive(False)
+        self.export_report.set_sensitive(index is not None and bool(self.review) and not self.exporting)
         if index is None or not self.review:
+            self.review_origin.set_text("")
+            self.review_why.set_text("")
+            self.review_advice.set_text("Select a finding to review its context.")
+            self.review_evidence.set_text("")
             return
         item = self.case_rows[index]
         self.timeline.set_sensitive(item["id"] != self.review_id and not self.exporting)
@@ -1565,12 +1403,27 @@ class Window(Gtk.Window):
         location = LOCATIONS.get(place, place.replace("_", " ").capitalize())
         detail = f"#{item['id']}   ·   {context}   ·   {location}"
         if action:
-            detail += "   ·   " + action["action"].replace("_", " ")
+            detail += "   ·   " + investigation.ACTIONS[action["action"]]
         if any(pause["id"] == item["id"] for pause in self.review["unconfirmed_pauses"]):
             guidance = "Pause requested without a later resume or skip in this view. Check current status independently."
+        why = item["observation"]
+        evidence = []
+        if local := item.get("local_details"):
+            if local.get("pid") is not None:
+                detail += f"   ·   PID {local['pid']}"
+            if message := investigation.recorded_message(item):
+                if item["rule_id"].startswith(("clamav.", "other.")):
+                    why = "Recorded message   " + message
+                else:
+                    evidence.append("Recorded message   " + message)
+            detail += "   ·   " + item["rule_id"]
+            if local.get("sha256"):
+                evidence.append("SHA-256   " + local["sha256"])
+            why += ("\nPath   " if os.path.isabs(local["subject"]) else "\nSubject   ") + local["subject"]
         self.review_origin.set_text(evidence_source(item["level"], item["rule_id"]) + "   ·   " + detail)
-        self.review_why.set_text(item["observation"])
+        self.review_why.set_text(why)
         self.review_advice.set_text(review_guidance(guidance, self.managed))
+        self.review_evidence.set_text("\n".join(evidence))
         self.review_detail.get_vadjustment().set_value(0)
 
     def case_timeline(self, *_):
@@ -1578,25 +1431,63 @@ class Window(Gtk.Window):
         if index is not None and self.case_rows[index]["id"] != self.review_id:
             self.load_review(self.case_rows[index]["id"])
 
-    def save_report(self, *_):
-        if self.exporting or not self.review_text:
+    def set_exporting(self, active):
+        self.exporting = active
+        if not self.closed:
+            self.activity_export.set_sensitive(not active and bool(self.selected()))
+            if not self.review_loading:
+                self.refresh_report.set_sensitive(not active)
+                self.all_cases.set_sensitive(not active and bool(self.review_id))
+                if self.review:
+                    self.choose_case()
+
+    def save_report(self, source=None):
+        if self.exporting or self.closed:
             return
-        text = self.review_text
-        scope = f"the timeline for #{self.review_id}" if self.review_id else "the review queue"
-        if not self.confirm(
-            "Save two private text files?",
-            f"This saves {scope} and separate AI instructions. Paths, hashes and raw messages are hidden. "
-            "Times, activity and security status are sensitive. Review both files before sharing.",
-            "Save files",
-        ):
+        # Pin the selection before GTK's nested dialog loop can process other events.
+        expected = None
+        if source is self.activity_export:
+            row = self.selected()
+            if not row:
+                return
+            expected, ident = row[:5], row[5]
+        else:
+            index = self.case_index()
+            if not self.review or index is None:
+                return
+            view, status = self.review, self.review_coverage
+            ident = self.case_rows[index]["id"]
+        dialog = Gtk.FileChooserNative.new(
+            f"Choose a private folder for report #{ident}", self,
+            Gtk.FileChooserAction.SELECT_FOLDER, "Save here", "Cancel",
+        )
+        dialog.set_local_only(True)
+        self.set_exporting(True)
+        try:
+            if dialog.run() != Gtk.ResponseType.ACCEPT or self.closed:
+                self.set_exporting(False)
+                return
+            folder = dialog.get_filename()
+        except (GLib.Error, OSError, ValueError):
+            folder = None
+        finally:
+            dialog.destroy()
+        if not folder:
+            self.set_exporting(False)
+            self.result.set_text("Choose a local folder for the report.")
             return
-        self.exporting = True
-        for w in (self.export_report, self.refresh_report, self.timeline, self.all_cases):
-            w.set_sensitive(False)
 
         def write():
             try:
-                paths = investigation.write_pair(text)
+                if expected is not None:
+                    current = investigation.local_view(ident, limit=1, expected=expected)
+                    text = investigation.render(current, investigation.coverage())
+                else:
+                    text = investigation.render(view, status, ident=ident)
+                paths = investigation.write_report(text, folder)
+            except audit.AuditError as exc:
+                GLib.idle_add(self.saved_report, None, safe(exc))
+                return
             except Exception:
                 paths = None
             GLib.idle_add(self.saved_report, paths)
@@ -1606,32 +1497,26 @@ class Window(Gtk.Window):
         except (OSError, RuntimeError):
             self.saved_report(None)
 
-    def saved_report(self, paths):
-        self.exporting = False
+    def saved_report(self, paths, error=None):
+        self.set_exporting(False)
         if self.closed:
             return False
-        self.export_report.set_sensitive(True)
-        self.refresh_report.set_sensitive(True)
-        self.all_cases.set_sensitive(bool(self.review_id))
-        self.choose_case()
         if not paths:
-            self.result.set_text("Report save failed. Check the permissions and space in your private state folder.")
+            self.result.set_text(error or "Could not save the report. Check free space and permissions or choose another local folder.")
             return False
         voices.play("report-saved")
-        folder = str(Path(paths["report"]).parent)
-        self.result.set_text("Saved a local report and AI instructions. Review them before sharing.")
-        dialog = themed_dialog(Gtk.Dialog(title="Reports saved", transient_for=self, modal=True))
+        self.result.set_text("Report saved. Review it before sharing.")
+        dialog = themed_dialog(Gtk.Dialog(title="Report saved", transient_for=self, modal=True))
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         body = box(True, 12, pad=20)
-        path = Gtk.Entry(text=folder, editable=False)
-        path.get_accessible().set_name("Private report folder")
-        put(body, label("Two text files saved", role="smallhead"),
-            label(investigation.REPORT + "\n" + investigation.GUIDE),
-            label("Copy this folder path. In Files, press Ctrl+L and paste the path.", wrap=True), path)
+        path = Gtk.Entry(text=safe(paths["report"]), editable=False)
+        path.set_width_chars(50)
+        path.get_accessible().set_name("Saved report path")
+        put(body, label("Detection report", role="smallhead"), path,
+            label("Check the report for sensitive details before sharing it.", wrap=True))
         dialog.get_content_area().add(body)
         dialog.show_all()
-        path.grab_focus()
-        path.select_region(0, -1)
+        path.set_position(-1)
         dialog.run()
         dialog.destroy()
         return False
@@ -3271,6 +3156,7 @@ class Window(Gtk.Window):
             self.dismiss_btn.set_sensitive(False)
         row = self.selected()
         self.inspect.set_sensitive(bool(row))
+        self.activity_export.set_sensitive(bool(row) and not self.exporting)
         self.more.set_expanded(False)
         self.more.set_visible(bool(row))
         self.finding_header.set_visible(bool(row))

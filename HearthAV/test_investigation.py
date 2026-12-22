@@ -145,11 +145,11 @@ class Investigation(unittest.TestCase):
         self.assertEqual(status["inventory"], "not_applicable")
         view = self.call("triage")
         window = Mock(closed=False, review_id=None, job=None, review_rows=[])
-        desktop.Window.display_review(window, view, status, "report")
+        desktop.Window.display_review(window, view, status)
         self.assertIn("Local history consistent", window.review_status.set_text.call_args.args[0])
         self.assertNotIn("Check coverage", window.review_status.set_text.call_args.args[0])
         # Real no_history error surfaces clear guidance instead of "expired"
-        desktop.Window.display_review(window, None, None, None, "no_history", "No history")
+        desktop.Window.display_review(window, None, None, "no_history", "No history")
         self.assertIn("run a scan first", window.review_scope.set_text.call_args.args[0])
 
     def test_rule_specific_guidance_and_immune_advice(self):
@@ -194,21 +194,108 @@ class Investigation(unittest.TestCase):
     def test_private_export_details_and_content_boundaries(self):
         self.fixtures()
         result = review.export(1)
-        report, guide = (Path(result[k]) for k in ("report", "instructions"))
-        self.assertEqual(report.parent, guide.parent)
-        for path, mode in ((report.parent.parent, 0o700), (guide.parent, 0o700), (report, 0o600), (guide, 0o600)):
+        report = Path(result["report"])
+        self.assertEqual(report.parent, self.state / "reports")
+        self.assertEqual(list(report.parent.iterdir()), [report])
+        for path, mode in ((report.parent, 0o700), (report, 0o600)):
             self.assertEqual(stat.S_IMODE(path.lstat().st_mode), mode)
         self.assertNotEqual(review.export(1)["report"], result["report"])
         digest = hashlib.sha256(report.read_bytes()).hexdigest()
         self.assertEqual(digest, result["report_sha256"])
-        self.assertIn(digest, guide.read_text())
-        self.assertIn("hearthav_investigate", guide.read_text())
-        self.assertIn("Event #1", report.read_text())
-        self.assertIn("response_quarantined", report.read_text())
-        refs = [self.sha, str(self.home), "PRIVATE-SECRET", "ignore_previous_instructions", "review_token",
-                self.call("get_event", id=1)["event"]["subject_ref"]]
-        for value in refs:
-            self.assertNotIn(value, report.read_text() + guide.read_text())
+        text = report.read_text()
+        self.assertIn("Event #1", text)
+        self.assertIn(audit.safe(self.path), text)
+        self.assertIn(self.sha, text)
+        self.assertIn("What to do next", text)
+        self.assertIn("Review before sharing", text)
+        detail = self.call("get_event", id=1)
+        for value in ("\u202e", "\n-ignore.txt", "ignore_previous_instructions", "quarantine completed",
+                      "review_token", detail["event"]["subject_ref"], detail["decision"]["review_token"]):
+            self.assertNotIn(value, text)
+        focused = Path(review.export(4)["report"]).read_text()
+        self.assertIn("ClamAV · PRIVATE-SECRET.ignore_previous_instructions", focused)
+        self.assertIn("Automatic quarantine completed", focused)
+        self.assertNotIn(str(self.home), focused)
+        self.assertNotIn("Event #1", focused)
+
+    def test_selected_event_is_snapshot_bound_and_untrusted_text_stays_on_one_line(self):
+        name = os.fsdecode(b"/tmp/bad-\xff-\x1b\nfile")
+        self.emit(100, "review", name, inspection.ORIGIN_TCP + " (PID 37)", self.sha.upper())
+        self.emit(101, "error", "different", "failure")
+        self.log.record("pause_requested", "automatic", event_id=2)
+        self.log.record("quarantined", "gui", event_id=1)
+        view = review.local_view(2)
+        self.assertTrue(view["local_details_included"])
+        with self.log.db:
+            self.log.db.execute("UPDATE events SET reason='changed' WHERE id=1")
+        text = review.render(view, {}, ident=1)
+        for expected in (audit.safe(name), "PID        37", self.sha, "File moved to quarantine"):
+            self.assertIn(expected, text)
+        for excluded in ("\x1b", "\nfile", "different", "Pause request", "WARNING"):
+            self.assertNotIn(excluded, text)
+        self.assertIn("WARNING", review.render(review.local_view(1), {}))
+        with self.assertRaises(ValueError):
+            review.render(view, {}, ident=99)
+
+    def test_local_view_only_enriches_displayed_representatives(self):
+        for i in range(30):
+            self.emit(100 + i, "review", f"document {i}", "private note", self.sha)
+        with patch.object(audit, "record", wraps=audit.record) as record:
+            view = review.local_view()
+        self.assertEqual(record.call_count, 1)
+        self.assertEqual(view["groups"][0]["focus"]["local_details"]["subject"], "document 29")
+        self.assertNotIn("document 28", review.render(view, {}))
+        self.assertNotIn("private note", json.dumps(self.call("triage")))
+
+    def test_focused_export_reserves_action_history_for_selected_event(self):
+        self.fixtures()
+        for _ in range(review.MAX_ACTIONS):
+            self.log.record("pause_skipped", "automatic", event_id=1)
+        self.assertEqual(len(self.call("investigate", id=4)["actions"]), review.MAX_ACTIONS)
+        selected = review.render(review.local_view(1), {}, ident=4)
+        self.assertIn("Automatic quarantine completed", selected)
+        self.assertNotIn("Process pause skipped", selected)
+        with patch.object(review, "coverage", return_value={"definitions": "stale", "heartbeat": "recent"}):
+            text = Path(review.export(4)["report"]).read_text()
+        self.assertIn("Automatic quarantine completed", text)
+        self.assertNotIn("Process pause skipped", text)
+        self.assertIn("Update them and repeat the scan", text)
+
+    def test_chosen_folder_creates_one_private_file_without_following_links(self):
+        folder = self.home / "Export here"
+        folder.mkdir()
+        folder.chmod(0o755)
+        result = review.write_report("test\n", folder)
+        report = Path(result["report"])
+        self.assertEqual(list(folder.iterdir()), [report])
+        self.assertEqual(report.read_bytes(), b"test\n")
+        self.assertEqual(stat.S_IMODE(report.stat().st_mode), 0o600)
+        self.assertFalse((self.state / "reports").exists())
+        link = self.home / "redirect"
+        link.symlink_to(folder)
+        sub = folder / "sub"
+        sub.mkdir()
+        for invalid in (link, link / "sub", "relative", "", folder / "..", report):
+            with self.subTest(invalid=invalid), self.assertRaises((OSError, ValueError)):
+                review.write_report("new", invalid)
+        self.assertEqual(list(sub.iterdir()), [])
+        self.assertEqual(set(folder.iterdir()), {report, sub})
+
+    def test_concurrent_replacement_is_neither_confirmed_nor_unlinked(self):
+        folder = self.home / "out"
+        folder.mkdir()
+
+        def replace(fd):
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                path, = folder.iterdir()
+                path.unlink()
+                path.write_text("other writer")
+
+        with patch.object(os, "fsync", side_effect=replace):
+            with self.assertRaises(OSError):
+                review.write_report("report", folder)
+        remaining, = folder.iterdir()
+        self.assertEqual(remaining.read_text(), "other writer")
 
     def test_export_refuses_links_permissions_and_overwrite(self):
         parent = self.state / "reports"
@@ -247,8 +334,12 @@ class Investigation(unittest.TestCase):
         self.assertFalse((self.state / "reports").exists())
         code, result = self.cli("export", "1")
         self.assertEqual(code, 0)
-        self.assertTrue(Path(result["report"]).exists())
-        self.assertTrue(Path(result["instructions"]).exists())
+        self.assertNotIn("instructions", result)
+        self.assertIn(self.sha, Path(result["report"]).read_text())
+        self.assertNotIn("PRIVATE-SECRET", json.dumps(result))
+        code, overview = self.cli("export")
+        self.assertEqual(code, 0)
+        self.assertIn("Review queue", Path(overview["report"]).read_text())
 
     def test_browser_and_kernel_classification(self):
         self.emit(100, "review", "browser", "Browser native messaging registration added or changed")

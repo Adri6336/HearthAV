@@ -38,7 +38,7 @@ RESULTS = {"ok": [], "review": [REVIEW], "match": [MATCH], "limit": [LIMIT], "fa
 def desktop():
     gtk = SimpleNamespace(Window=object, TreePath=SimpleNamespace(new_from_indices=tuple))
     repository = SimpleNamespace(Gtk=gtk, Pango=None, Gdk=None, Gio=None,
-                                 GLib=SimpleNamespace(idle_add=lambda fn, *args: fn(*args)))
+                                 GLib=SimpleNamespace(Error=RuntimeError, idle_add=lambda fn, *args: fn(*args)))
     no_ui = {"gi": Mock(repository=repository), "gi.repository": repository, "alloy": Mock(),
              "bash_inspector": Mock(), "offline_ui": Mock(), "voices": Mock(), "vault": Mock()}
     with patch.dict(sys.modules, no_ui):
@@ -125,8 +125,12 @@ class Evidence(unittest.TestCase):
         self.assertEqual(summary["coverage_gaps"], view["coverage_gaps"])
         self.assertEqual(summary["counts"], view["counts"])
         exported = Path(investigation.export()["report"]).read_text()
+        redacted = investigation.render(view, {"heartbeat": "unavailable"})
         for raw in ("Example.", "Private meeting", "0"*60, str(paths[0].parent)):
-            self.assertNotIn(raw, exported)
+            self.assertNotIn(raw, redacted)
+        if view["examined"]:
+            self.assertIn(str(paths[0].parent), exported)
+        self.assertNotIn("Meet at noon", exported)
         return SimpleNamespace(code=code, terminal=out.getvalue(),
                                message=window.result.set_text.call_args.args[0],
                                show=window.review_scan.set_visible.call_args.args[0],
@@ -326,7 +330,7 @@ class Evidence(unittest.TestCase):
             for view in (result.view, timeline):
                 ident = view.get("focus_id")
                 display = Mock(closed=False, review_id=ident, job=None, review_rows=[])
-                self.window.display_review(display, view, status, result.exported)
+                self.window.display_review(display, view, status)
                 label = next(row[-1] for row in display.review_rows if row[0] == "#1")
                 self.assertIn("Incomplete check", label)
                 index = next(i for i, row in enumerate(display.case_rows) if row["id"] == 1)
@@ -347,10 +351,165 @@ class Evidence(unittest.TestCase):
             self.assertFalse(group["focus"]["coverage_gap"])
             self.assertEqual(group["gaps"], 1)
             self.assertIn("incomplete", group["guidance"].lower())
+            report = investigation.render(investigation.local_view(), {}, ident=group["focus"]["id"])
+            self.assertIn("Other findings in this group", " ".join(report.split()))
             window = Mock(review=result.view, review_id=None, case_rows=[group["focus"]])
             window.case_index.return_value = 0
             self.window.choose_case(window)
             self.assertIn(group["guidance"], window.review_advice.set_text.call_args.args[0])
+
+    def export_fixture(self, stack):
+        files = self.fixture(stack, ["ok", "ok"])
+        with closing(events.Log()) as log:
+            log.emit("match", files[0], MATCH[1])
+            log.emit("review", files[1], inspection.ORIGIN_TCP + " (PID 42)", "a" * 64)
+        gtk, worker = Mock(), Mock()
+        stack.enter_context(patch.dict(self.window.save_report.__globals__, Gtk=gtk, Pango=Mock(),
+                                      threading=SimpleNamespace(Thread=worker)))
+        window = Mock(closed=False, exporting=False, review_loading=False, job=None, review_rows=[],
+                      review=None, review_id=None)
+        for method in ("display_review", "choose_case", "set_exporting", "saved_report"):
+            setattr(window, method, MethodType(getattr(self.window, method), window))
+        return window, gtk, worker, files
+
+    def report_page(self, stack, focus):
+        window, gtk, worker, files = self.export_fixture(stack)
+        self.window.load_review(window, focus)
+        worker.call_args.kwargs["target"]()
+        worker.reset_mock()
+        window.case_index.return_value = next(i for i, item in enumerate(window.case_rows) if item["id"] == 2)
+        window.choose_case()
+        return window, gtk, worker, files
+
+    def test_activity_export_keeps_filtered_selection_without_opening_investigate(self):
+        with ExitStack() as stack:
+            window, gtk, worker, files = self.export_fixture(stack)
+            with closing(events.Log()) as log:
+                window.records = log.recent(raw_paths=True, with_ids=True)
+            window.visible_records = [window.records[1]]
+            window.selected = MethodType(self.window.selected, window)
+            model = Mock()
+            model.get_path.return_value.get_indices.return_value = [0]
+            window.table.get_selection.return_value.get_selected.return_value = (model, object())
+            self.window.select(window, None)
+            window.activity_export.set_sensitive.assert_called_with(True)
+            destination = files[0].parent / "Activity reports"
+            destination.mkdir()
+            dialog = gtk.FileChooserNative.new.return_value
+            dialog.get_filename.return_value = str(destination)
+
+            def refresh_activity():
+                window.visible_records = window.records
+                self.window.select(window, None)
+                window.activity_export.set_sensitive.assert_called_with(False)
+                return gtk.ResponseType.ACCEPT
+
+            dialog.run.side_effect = refresh_activity
+            self.window.save_report(window, window.activity_export)
+            self.assertEqual(gtk.FileChooserNative.new.call_args.args[2], gtk.FileChooserAction.SELECT_FOLDER)
+            self.assertEqual(list(destination.iterdir()), [])
+            worker.call_args.kwargs["target"]()
+            report, = destination.iterdir()
+            text = report.read_text()
+            self.assertIn(str(files[0]), text)
+            self.assertIn(MATCH[1], text)
+            self.assertNotIn(str(files[1]), text)
+            window.show_page.assert_not_called()
+            window.load_review.assert_not_called()
+            window.case_index.assert_not_called()
+            window.activity_export.set_sensitive.assert_called_with(True)
+
+    def test_activity_export_no_selection_cancel_and_replaced_record(self):
+        with ExitStack() as stack:
+            window, gtk, worker, files = self.export_fixture(stack)
+            window.selected.return_value = None
+            self.window.select(window, None)
+            window.activity_export.set_sensitive.assert_called_with(False)
+            self.window.save_report(window, window.activity_export)
+            gtk.FileChooserNative.new.assert_not_called()
+            with closing(events.Log()) as log:
+                window.selected.return_value = log.recent(raw_paths=True, with_ids=True)[0]
+            dialog = gtk.FileChooserNative.new.return_value
+            dialog.run.return_value = gtk.ResponseType.CANCEL
+            self.window.save_report(window, window.activity_export)
+            worker.assert_not_called()
+            window.activity_export.set_sensitive.assert_called_with(True)
+
+            destination = files[0].parent / "Reports"
+            destination.mkdir()
+            dialog.run.return_value = gtk.ResponseType.ACCEPT
+            dialog.get_filename.return_value = str(destination)
+            self.window.save_report(window, window.activity_export)
+            with closing(events.Log()) as log, log.db:
+                log.db.execute("UPDATE events SET reason='replacement' WHERE id=2")
+            worker.call_args.kwargs["target"]()
+            self.assertEqual(list(destination.iterdir()), [])
+            self.assertIn("finding changed", window.result.set_text.call_args.args[0])
+            self.assertFalse(window.exporting)
+            window.activity_export.set_sensitive.assert_called_with(True)
+
+    def test_export_pins_selected_finding_from_queue_or_timeline(self):
+        for focus in (None, 1):
+            with self.subTest(focus=focus), ExitStack() as stack:
+                window, gtk, worker, files = self.report_page(stack, focus)
+                why = window.review_why.set_text.call_args.args[0]
+                self.assertIn(str(files[1]), why)
+                self.assertIn(inspection.ORIGIN_TCP, why)
+                self.assertIn("PID 42", window.review_origin.set_text.call_args.args[0])
+                evidence = window.review_evidence.set_text.call_args.args[0]
+                self.assertIn("a" * 64, evidence)
+                self.assertNotIn(inspection.ORIGIN_TCP, evidence)
+                destination = files[0].parent / "Private reports"
+                destination.mkdir()
+                dialog = gtk.FileChooserNative.new.return_value
+                dialog.get_filename.return_value = str(destination)
+
+                def change_selection():
+                    self.assertTrue(window.exporting)
+                    window.case_index.return_value = next(
+                        i for i, item in enumerate(window.case_rows) if item["id"] == 1)
+                    return gtk.ResponseType.ACCEPT
+
+                dialog.run.side_effect = change_selection
+                self.window.save_report(window)
+                self.window.save_report(window)
+                gtk.FileChooserNative.new.assert_called_once()
+                self.assertEqual(gtk.FileChooserNative.new.call_args.args[2], gtk.FileChooserAction.SELECT_FOLDER)
+                dialog.set_local_only.assert_called_once_with(True)
+                dialog.destroy.assert_called_once_with()
+                self.assertEqual(list(destination.iterdir()), [])
+                worker.call_args.kwargs["target"]()
+                report, = destination.iterdir()
+                text = report.read_text()
+                self.assertIn(str(files[1]), text)
+                self.assertNotIn(str(files[0]), text)
+                gtk.Entry.assert_called_once_with(text=str(report), editable=False)
+                self.assertFalse(window.exporting)
+                self.assertIn(MATCH[1], window.review_why.set_text.call_args.args[0])
+
+    def test_export_cancel_missing_folder_and_write_failure(self):
+        with ExitStack() as stack:
+            window, gtk, worker, files = self.report_page(stack, 1)
+            dialog = gtk.FileChooserNative.new.return_value
+            dialog.run.return_value = gtk.ResponseType.CANCEL
+            self.window.save_report(window)
+            dialog.destroy.assert_called_once_with()
+            dialog.get_filename.assert_not_called()
+            self.assertFalse(window.exporting)
+            dialog.run.return_value = gtk.ResponseType.ACCEPT
+            dialog.get_filename.side_effect = [None, OSError("unavailable"), str(files[0].parent / "missing")]
+            for _ in range(2):
+                self.window.save_report(window)
+                worker.assert_not_called()
+                self.assertFalse(window.exporting)
+            self.window.save_report(window)
+            worker.call_args.kwargs["target"]()
+            self.assertFalse(window.exporting)
+            self.assertIn("Could not save", window.result.set_text.call_args.args[0])
+            self.assertTrue(window.export_report.set_sensitive.call_args.args[0])
+            window.case_index.return_value = None
+            window.choose_case()
+            self.assertFalse(window.export_report.set_sensitive.call_args.args[0])
 
     def test_quick_targets_are_selected_once(self):
         with ExitStack() as stack:

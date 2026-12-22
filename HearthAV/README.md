@@ -76,9 +76,9 @@ Open **Activity** and select a row. **Needs attention** counts unsilenced matche
 
 ![Example Activity table showing a signature match, a review, a change and incomplete checks](HearthAV-Activity.png)
 
-**Investigate** groups related findings and hides paths and hashes. Tables show local time. Hover over a row for UTC, which is also used in the saved report. On desktops that support alert actions, **View activity** opens the local history and **Open recovery guide** shows steps you can take.
+**Investigate** groups related findings. Select a row to see the recorded reason, path and file hash when available. Tables show local time. Hover over a row for UTC, which is also used in the saved report. On desktops that support alert actions, **View activity** opens the local history and **Open recovery guide** shows steps you can take.
 
-![Investigate groups the example findings by type and local time without revealing the paths](HearthAV-Investigate.png)
+![Investigate shows a review queue with example findings and local times](HearthAV-Investigate.png)
 
 | Warning | What it means | What to do |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ For a major intrusion warning, follow the [three recovery steps on Overview](Hea
 
 **Mark safe…** can silence repeat warnings. It won’t repair a file or return it from quarantine. To bring warnings back, choose **Safe list**, select the entry and choose **Undo safe…**.
 
-Need a second opinion? Select a warning, choose **Investigate → Save .txt…** and review the two files before sharing. One is a report and one contains instructions for a helper using AI. HearthAV doesn’t send them anywhere.
+Need a second opinion? Select a finding in **Activity** or **Investigate**, choose **Export…** and pick a local folder. HearthAV saves one [text report](AUDIT.md#export-a-detection-report) for that finding with the evidence, actions recorded and suggested next steps. Review paths, names and other private details before sharing. HearthAV doesn’t send the report anywhere.
 
 ## If something goes wrong
 
@@ -156,7 +156,7 @@ The system-package installer described here leaves a separately installed core a
 
 For a managed Pop!_OS desktop use the [signed release verification steps](VERIFY.md) before the [installation section](#installation-and-rebuild). For other distro families or a foreground monitor use the [portable build](PORTABLE.md). The desktop installation changes system files and boot settings. The [research notes](docs/archive/audits/THREAT-REVIEW.md) explain why some alerts focus on developer tools and package changes.
 
-Use **Investigate → Save .txt…** to prepare a [redacted AI handoff](AUDIT.md). For rapid threats, review the [optional kernel execution policy](docs/archive/legacy-core/SHIELD.md) and [offline document copies](docs/archive/design-notes/PRESERVATION.md). The separate [LUKS recovery scanner](RECOVERY.md) checks a selected filesystem from an independently trusted recovery OS.
+See the [audit guide](AUDIT.md) for detailed local reports and redacted queries. For rapid threats, review the [optional kernel execution policy](docs/archive/legacy-core/SHIELD.md) and [offline document copies](docs/archive/design-notes/PRESERVATION.md). The separate [LUKS recovery scanner](RECOVERY.md) checks a selected filesystem from an independently trusted recovery OS.
 
 **For offline verification only**, use the [recovery guide](docs/archive/legacy-core/PLATFORM.md#offline-verification-from-a-trusted-recovery-environment). The optional `--protected` mode works from separate trusted media without installing the desktop package. The [offline VM report](docs/archive/vm-tests/OFFLINE-VM-TESTS.md) covers all six previously unreadable files.
 

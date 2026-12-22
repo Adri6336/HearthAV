@@ -674,6 +674,17 @@ def query(db, tool, args, details):
     return result
 
 
+@contextlib.contextmanager
+def history_errors():
+    """Map journal failures to the same public errors for queries and local reports."""
+    try:
+        yield
+    except FileNotFoundError:
+        raise AuditError("no_history", "HearthAV history is unavailable. Has the monitor run?") from None
+    except (OSError, sqlite3.Error, TypeError, ValueError, AttributeError, KeyError, OverflowError, RecursionError):
+        raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
+
+
 def invoke(tool, arguments, details=False, *, writer=None):
     check_args(tool, arguments)
     if tool == "hearthav_security":
@@ -690,7 +701,7 @@ def invoke(tool, arguments, details=False, *, writer=None):
                     installation="system" if installed else "source", monitor=heartbeat(health=health),
                     guard=public, package=package, shield=shield, activity=check,
                     downloads_mount=location, downloads_policy=policy)
-    try:
+    with history_errors():
         if tool in WRITES:
             if writer not in ("mcp", "cli"):
                 raise AuditError("read_only", "Decision tools must be enabled by the host.")
@@ -707,10 +718,6 @@ def invoke(tool, arguments, details=False, *, writer=None):
             return {"api_version": VERSION, "id": arguments["id"], "decision": state}
         with history() as db:
             return query(db, tool, arguments, details)
-    except FileNotFoundError:
-        raise AuditError("no_history", "HearthAV history is unavailable. Has the monitor run?") from None
-    except (OSError, sqlite3.Error, TypeError, ValueError, AttributeError, KeyError, OverflowError, RecursionError):
-        raise AuditError("history_unavailable", "Cannot read a consistent HearthAV history. Retry or check it locally.") from None
 
 
 def integer(description, minimum=0, maximum=MAX_ID):
@@ -801,7 +808,7 @@ def cli(argv):
     p.add_argument("action", choices=("security", "activity", "summary", "list", "get", "triage",
                                        "investigate", "export", "mark-safe", "undo-safe", "schema", "config"),
                    nargs="?", default="summary",
-                   help="export saves two redacted text files in the private HearthAV reports folder")
+                   help="export saves one private text report including paths, messages and available file hashes")
     p.add_argument("id", nargs="?", type=int, help="event ID for get, investigate or decisions, optional for export")
     p.add_argument("--review-token", help="decision.review_token from the get command")
     p.add_argument("--safe-only", action="store_true", default=None, help="show approved detections only")
@@ -822,7 +829,7 @@ def cli(argv):
         params = {k: v for k, v in args.items() if v is not None}
         if action == "export":
             if enabled or details or params.keys() - {"id"}:
-                invalid("Export only accepts an optional event ID. Reports are always redacted.")
+                invalid("Export accepts only an optional event ID. Local reports already include details.")
             import investigation
             out = investigation.export(params.get("id"))
         elif action in ("config", "schema"):
