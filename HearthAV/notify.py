@@ -369,10 +369,13 @@ def finding_categories(db, after, verified):
         approvals = {r[1] for r in db.execute("PRAGMA table_info(approvals)")}
         if {"key", "event_id"} <= approvals:
             approved = " AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)"
-    if verified:
+    if verified and "at" in cols:
         dismissed = {r[1] for r in db.execute("PRAGMA table_info(dismissed_events)")}
-        if "event_id" in dismissed:
-            approved += " AND NOT EXISTS (SELECT 1 FROM dismissed_events WHERE event_id=e.id)"
+        if {"event_id", "at"} <= dismissed:
+            approved += (
+                " AND NOT EXISTS (SELECT 1 FROM dismissed_events d"
+                " WHERE d.event_id=e.id AND d.at>=e.at)"
+            )
     # Upgraded records retain a NULL rule. Only exact known messages stand in
     # for a missing ID. An explicit ID always wins, including unfamiliar IDs.
     rule = "e.rule_id" if "rule_id" in cols else "NULL"

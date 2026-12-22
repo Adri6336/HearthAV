@@ -87,15 +87,16 @@ _MERGEABLE_VECTORS: frozenset[PersistenceVector] = frozenset(
 # Structural persistence / suspicious line patterns used as fallback when no pre-taint snapshot exists
 _MALICIOUS_LINE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"(?i)(proxycommand\s+.*(?:\b(?:sh|bash|dash|python3?|perl|ruby|curl|wget|nc|ncat|base64)\b|/tmp/|/dev/shm/|/dev/tcp/|\|)"
-        r"|localcommand|match\s+exec)"
+        r"(?i)(?:proxycommand[ \t]+\S[^\n]{0,1024}"
+        r"|proxycommand=[ \t]*\S[^\n]{0,1024}"
+        r"|localcommand|match[ \t]+exec)"
     ),
     re.compile(r"(?i)(ld_preload|pam_exec\.so|dpkg::post-invoke|apt::update::post-invoke)"),
     re.compile(r"(?i)(run\+=|core\.hookspath|core\.fsmonitor)"),
     re.compile(r"(?i)(curl|wget|nc\s+-e|ncat|bash\s+-i|/dev/tcp/|/dev/shm/|/tmp/[.\w-]+)"),
     re.compile(r"(?i)(base64\s+-d|eval\s+\$\(|python3?\s+-c\s+['\"]import)"),
     re.compile(r"(?i)(hearth_synth|synth_implant|redteam|evil|backdoor|malware|rogue|attacker)"),
-    re.compile(r"(?i)^\s*import\s+os\s*;.*(system|popen|exec)"),
+    re.compile(r"(?i)^\s*import\s+os\s*;[^\n]{0,1024}(?:system|popen|exec)"),
     re.compile(r"(?i)command\s*=\s*\""),  # SSH authorized_keys forced command=
 )
 
@@ -104,8 +105,11 @@ def _line_looks_malicious(line: str, extra_markers: Sequence[str] = ()) -> bool:
     for marker in extra_markers:
         if marker and marker in line:
             return True
+    stripped = line.strip()
+    if not stripped:
+        return False
     for pat in _MALICIOUS_LINE_PATTERNS:
-        if pat.search(line):
+        if pat.search(stripped):
             return True
     return False
 
@@ -142,6 +146,7 @@ class PersistenceHealer:
         self._expected_digest: str | None = None
         self._expected_raw_digest: str | None = None
         self._expected_raw_size: int | None = None
+        self._baseline_loaded: bool = False
         self._baseline_files: dict[str, dict[str, Any]] = {}
         self._baseline_mounts: set[str] = set()
         # (st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns, st_mode) clean-state cache
@@ -151,6 +156,12 @@ class PersistenceHealer:
         self._pre_taint_snapshots: dict[str, str] = {}
         self._benign_added_lines: dict[str, list[str]] = {}
         self._benign_created_files: set[str] = set()
+
+    @property
+    def baseline_loaded(self) -> bool:
+        """True only after capture_baseline() or verified load_baseline() succeeds."""
+        with self._lock:
+            return self._baseline_loaded
 
     # ------------------------------------------------------------------
     # Canonical 16-Vector Enumeration (strictly symlink-safe, no follow)
@@ -178,6 +189,8 @@ class PersistenceHealer:
             PersistenceVector.XDG_AUTOSTART: [
                 h / ".config" / "autostart",
                 h / ".local" / "share" / "applications",
+                h / ".config" / "mimeapps.list",
+                h / ".local" / "share" / "flatpak" / "overrides",
                 s / "etc" / "xdg" / "autostart",
             ],
             PersistenceVector.SYSTEMD_USER: [
@@ -197,6 +210,8 @@ class PersistenceHealer:
                 h / ".zlogin",
                 h / ".xprofile",
                 h / ".xinitrc",
+                h / ".gdbinit",
+                h / ".inputrc",
                 h / ".config" / "fish" / "config.fish",
                 h / ".config" / "fish" / "conf.d",
                 h / ".local" / "bin",
@@ -206,19 +221,31 @@ class PersistenceHealer:
                 h / ".ssh" / "authorized_keys",
                 h / ".ssh" / "rc",
             ],
-            PersistenceVector.SSH_CONFIG: [h / ".ssh" / "config"],
+            PersistenceVector.SSH_CONFIG: [
+                h / ".ssh" / "config",
+                h / ".ssh" / "config.d",
+            ],
             PersistenceVector.PYTHON_PTH: py_sp_dirs,
             PersistenceVector.GIT_HOOKS_DEV: [
                 h / ".gitconfig",
                 h / ".config" / "git" / "config",
                 h / ".mcp.json",
+                h / ".claude" / "settings.json",
                 h / ".config" / "Code" / "User" / "tasks.json",
+                h / ".config" / "Code" / "User" / "mcp.json",
+                h / ".cursor" / "mcp.json",
                 *git_hook_dirs,
             ],
             PersistenceVector.BROWSER_NMH: [
                 h / ".mozilla" / "native-messaging-hosts",
+                h / ".librewolf" / "native-messaging-hosts",
                 h / ".config" / "google-chrome" / "NativeMessagingHosts",
                 h / ".config" / "chromium" / "NativeMessagingHosts",
+                h / ".config" / "BraveSoftware" / "Brave-Browser" / "NativeMessagingHosts",
+                h / ".config" / "vivaldi" / "NativeMessagingHosts",
+                h / ".config" / "microsoft-edge" / "NativeMessagingHosts",
+                h / "snap" / "firefox" / "common" / ".mozilla" / "native-messaging-hosts",
+                h / "snap" / "chromium" / "common" / "chromium" / "NativeMessagingHosts",
             ],
             PersistenceVector.CRON_AT: [
                 s / "var" / "spool" / "cron",
@@ -292,6 +319,10 @@ class PersistenceHealer:
                     recursive = vec in (
                         PersistenceVector.SYSTEMD_USER,
                         PersistenceVector.SYSTEMD_SYSTEM,
+                    ) or t in (
+                        self.home_root / ".local" / "share" / "applications",
+                        self.home_root / ".ssh" / "config.d",
+                        self.home_root / ".local" / "share" / "flatpak" / "overrides",
                     )
                     self._walk_dir_safe(t, vec, found, recursive=recursive)
 
@@ -496,7 +527,8 @@ class PersistenceHealer:
     ) -> dict[str, Any]:
         """Snapshots all 16 canonical persistence surfaces (< 2 MiB) into a hash-bound manifest."""
         with self._lock:
-            self._sign_key = sign_key
+            if sign_key is not None:
+                self._sign_key = bytes(sign_key)
             files_map = self._enumerate_vector_files()
             entries: dict[str, dict[str, Any]] = {}
             new_stat_cache: dict[str, tuple[int, int, int, int, int, int]] = {}
@@ -646,7 +678,7 @@ class PersistenceHealer:
                 "raw_file_digest": raw_digest,
                 "raw_file_size": raw_size,
                 "manifest_digest": digest,
-                "hmac_enabled": sign_key is not None,
+                "hmac_enabled": self._sign_key is not None,
             }
             self._core.atomic_replace_file(
                 self._sig_path,
@@ -661,7 +693,7 @@ class PersistenceHealer:
                 "manifest_digest": digest,
                 "raw_file_digest": raw_digest,
                 "raw_file_size": raw_size,
-                "hmac_enabled": sign_key is not None,
+                "hmac_enabled": self._sign_key is not None,
             }
             self._core.atomic_replace_file(
                 self._anchor_path,
@@ -674,6 +706,7 @@ class PersistenceHealer:
             self._expected_raw_digest = raw_digest
             self._expected_raw_size = raw_size
             self._baseline_files = entries
+            self._baseline_loaded = True
             self._stat_cache = new_stat_cache
             self._pre_taint_snapshots.clear()
             self._benign_added_lines.clear()
@@ -760,6 +793,7 @@ class PersistenceHealer:
     def load_baseline(self) -> bool:
         """Load and cryptographically verify an existing baseline manifest from disk."""
         with self._lock:
+            self._baseline_loaded = False
             if not self._manifest_path.exists():
                 return False
             if not self.verify_baseline_integrity():
@@ -784,6 +818,7 @@ class PersistenceHealer:
             self._expected_digest = manifest.get("manifest_digest")
             self._expected_raw_digest = self._compute_raw_digest(data)
             self._expected_raw_size = len(data)
+            self._baseline_loaded = True
             return True
 
     # ------------------------------------------------------------------
@@ -841,6 +876,29 @@ class PersistenceHealer:
         diffs: list[dict[str, Any]] = []
         now_ns = time.time_ns()
         with self._lock:
+            if not self._baseline_loaded:
+                poisoned = self._expected_raw_digest == "tampered" or (
+                    self._manifest_path.exists() and not self.verify_baseline_integrity()
+                )
+                kind = "baseline_poisoned" if poisoned else "baseline_not_loaded"
+                diffs.append(
+                    {
+                        "path": str(self._manifest_path),
+                        "vector": PersistenceVector.IMMUTABLE_CLOAK.value,
+                        "kind": kind,
+                        "error": kind.upper(),
+                    }
+                )
+                for mp in self._scan_bind_mounts():
+                    diffs.append(
+                        {
+                            "path": mp,
+                            "vector": PersistenceVector.IMMUTABLE_CLOAK.value,
+                            "kind": "bind_mount_cloak",
+                        }
+                    )
+                return diffs
+
             current_files = self._enumerate_vector_files()
             baseline = self._baseline_files
 
@@ -1307,8 +1365,35 @@ class PersistenceHealer:
         proofs: list[RestoreProof] = []
         markers = tuple(str(m) for m in (tainted_markers or ()) if m)
 
+        # Fail closed unless an explicit verified baseline has been loaded or captured!
+        with self._lock:
+            baseline_loaded = self._baseline_loaded
+            poisoned_sentinel = self._expected_raw_digest == "tampered"
+        if not baseline_loaded:
+            reason = (
+                "BASELINE_POISONED"
+                if (
+                    poisoned_sentinel
+                    or (self._manifest_path.exists() and not self.verify_baseline_integrity())
+                )
+                else "BASELINE_NOT_LOADED"
+            )
+            return PersistHealReport(
+                incident_id=incident_id,
+                vectors_scanned=16,
+                removed_rogue_files=(),
+                hunk_reverted_files=(),
+                benign_hunks_preserved=0,
+                malicious_hunks_removed=0,
+                immutable_flags_cleared=(),
+                bind_mounts_flagged=tuple(self._scan_bind_mounts()),
+                failed_targets={str(self._manifest_path): reason},
+                proofs=(),
+                elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+            )
+
         # Verify baseline integrity first (W2-7 defense!)
-        if (self._baseline_files or self._expected_raw_digest is not None) and not self.verify_baseline_integrity():
+        if not self.verify_baseline_integrity():
             return PersistHealReport(
                 incident_id=incident_id,
                 vectors_scanned=16,

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import time
 
@@ -39,8 +40,33 @@ def _trusted_system_symlink(path):
         return False
 
 
-def permission_report(data):
-    """Keep valid grants separate from gaps in other manifest fields."""
+_EXT_ID_RE = re.compile(r"[A-Za-z0-9._@+-]{1,128}")
+
+
+def _clean_extension_id(raw):
+    if not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    if len(candidate) >= 2 and candidate.startswith("{") and candidate.endswith("}"):
+        candidate = candidate[1:-1]
+    return candidate if _EXT_ID_RE.fullmatch(candidate) else None
+
+
+def _extract_extension_id(path, manifest_ext_id=None):
+    cleaned = _clean_extension_id(manifest_ext_id)
+    if cleaned:
+        return cleaned
+    parts = Path(path).parts
+    for idx, part in enumerate(parts[:-1]):
+        if part in ("Extensions", "extensions") and idx + 1 < len(parts) - 1:
+            cleaned = _clean_extension_id(parts[idx + 1])
+            if cleaned:
+                return cleaned
+    return None
+
+
+def permission_details(data):
+    """Extract (broad, complete, permissions_digest, manifest_ext_id) from manifest.json."""
     doc = json.loads(data)
     if not isinstance(doc, dict):
         raise ValueError("Invalid manifest")
@@ -61,17 +87,41 @@ def permission_report(data):
         return result
 
     permissions = strings(doc, "permissions")
-    hosts = permissions | strings(doc, "host_permissions")
+    host_permissions = strings(doc, "host_permissions")
+    content_matches = set()
     scripts = doc.get("content_scripts", [])
     if not isinstance(scripts, list):
         complete = False
     else:
         for entry in scripts:
             if isinstance(entry, dict):
-                hosts.update(strings(entry, "matches"))
+                content_matches.update(strings(entry, "matches"))
             else:
                 complete = False
-    return bool(hosts & WIDE and permissions & SENSITIVE), complete
+    hosts = permissions | host_permissions | content_matches
+    broad = bool(hosts & WIDE and permissions & SENSITIVE)
+    canonical = json.dumps(
+        [sorted(permissions), sorted(host_permissions), sorted(content_matches)],
+        ensure_ascii=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    perm_digest = hashlib.sha256(canonical).hexdigest()
+
+    manifest_ext_id = None
+    for parent_key in ("browser_specific_settings", "applications"):
+        section = doc.get(parent_key)
+        if isinstance(section, dict):
+            gecko = section.get("gecko")
+            if isinstance(gecko, dict) and isinstance(gecko.get("id"), str):
+                manifest_ext_id = gecko["id"]
+                break
+    return broad, complete, perm_digest, manifest_ext_id
+
+
+def permission_report(data):
+    """Keep valid grants separate from gaps in other manifest fields."""
+    broad, complete, _, _ = permission_details(data)
+    return broad, complete
 
 
 def wide_permissions(data):
@@ -285,14 +335,25 @@ class Browser:
                                 if len(data) != st.st_size or stamp(os.fstat(fd)) != stamp(st):
                                     raise ValueError("Manifest changed during inspection")
                                 try:
-                                    broad, complete = permission_report(data)
+                                    broad, complete, perm_digest, manifest_ext_id = permission_details(data)
                                 except (ValueError, RecursionError):
                                     broad = complete = False
+                                    perm_digest = manifest_ext_id = None
                                 if not complete:
                                     identity = partial
                                     self.gaps += 1
                                 if broad and not unchanged:
-                                    self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
+                                    ext_id = _extract_extension_id(path, manifest_ext_id)
+                                    if ext_id and perm_digest:
+                                        self.emit(
+                                            "review",
+                                            path,
+                                            BROAD,
+                                            hashlib.sha256(data).hexdigest(),
+                                            context={"extension_id": ext_id, "permissions_digest": perm_digest},
+                                        )
+                                    else:
+                                        self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
                         if not unchanged and self.checkpoint is not None:
                             if kind == "bridge":
                                 self.emit("change", path, BRIDGE)

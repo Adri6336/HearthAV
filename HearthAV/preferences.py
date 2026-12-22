@@ -354,6 +354,25 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None, initia
                 if approved_root is not None and root != approved_root:
                     raise ValueError("Downloads folder changed. Review the folder before saving.")
                 updated = validate(current | changes)
+                # Whenever active immune healing is enabled (or lacks an initialized
+                # baseline), require verified baseline capture before committing settings.
+                if updated.get("immune_heal") and (
+                    not current.get("immune_heal")
+                    or not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file()
+                ):
+                    import hearth_immune
+
+                    if not hearth_immune.available():
+                        raise ValueError("Active immune healing helpers are unavailable")
+                    try:
+                        hearth_immune.initialize_baseline(
+                            home=scanner.HOME,
+                            state_dir=STATE / "immune",
+                        )
+                    except (OSError, ValueError, hearth_immune.HIError) as exc:
+                        raise ValueError(
+                            f"Active immune healing baseline could not be initialized: {exc}"
+                        ) from exc
                 # A user can explicitly decline every recommended option. Persist
                 # that choice even when it equals the unconfigured fallback.
                 initial = initialize and not os.path.lexists(STATE / NAME)
@@ -436,8 +455,8 @@ def apply_setup(expected, changes, root):
         if read(log) != saved:
             raise ValueError("Protection choices changed while saving")
     bash_inspector.preview_startup(scanner.HERE, saved["bash_inspector"])
-    if saved["immune_heal"]:
-        hearth_immune.initialize_baseline(home=scanner.HOME, state_dir=scanner.STATE / "immune")
+    if saved["immune_heal"] and not (STATE / "immune" / "baseline" / "baseline_manifest.json").is_file():
+        hearth_immune.initialize_baseline(home=scanner.HOME, state_dir=STATE / "immune")
 
 
 def cli(changes):

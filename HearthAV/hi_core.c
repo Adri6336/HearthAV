@@ -1635,6 +1635,8 @@ static bool is_protected_sys_exe_path(const char *exe, bool verify_disk_stat) {
         "lightdm", "greetd", "Xorg", "Xwayland",
         "gnome-shell", "kwin_wayland", "kwin_x11",
         "sway", "Hyprland", "wayfire", "mutter",
+        "cosmic-comp", "cosmic-greeter", "cosmic-session", "cosmic-panel",
+        "labwc", "river", "niri", "xfwm4", "marco", "cinnamon", "openbox",
         "login", "agetty", "sshd", "polkitd", "sudo", "pkexec",
         "hearthd", "hearth-anchor", "hearth-scan-worker", "hearthav",
         NULL
@@ -2034,8 +2036,10 @@ int32_t hi_kill_group_antirespawn(const pid_t *seed_pids, size_t seed_count,
                 tracked[tracked_cnt].pidfd = -1;
                 tracked[tracked_cnt].starttime = ps.starttime;
                 tracked_cnt++;
-                /* Track distinct non-caller process groups for anti-watchdog defense */
-                if (ps.pgrp > 1 && ps.pgrp != caller_pgrp &&
+                /* Track distinct non-caller process groups for anti-watchdog defense
+                 * ONLY when the seed PID itself is the process group leader (p == ps.pgrp),
+                 * preventing sibling peers in a shared shell/session pgrp from being killed. */
+                if (ps.pgrp > 1 && ps.pgrp == p && ps.pgrp != caller_pgrp &&
                     !pid_in_array(seed_pgrps, seed_pgrp_cnt, ps.pgrp)) {
                     seed_pgrps[seed_pgrp_cnt++] = ps.pgrp;
                 }

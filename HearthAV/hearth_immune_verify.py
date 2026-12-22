@@ -82,6 +82,7 @@ _CANONICAL_PERSIST_MOUNT_SUFFIXES: tuple[str, ...] = (
     "/.config/autostart",
     "/etc/xdg/autostart",
     "/.local/share/applications",
+    "/.local/share/flatpak/overrides",
     "/.config/systemd/user",
     "/.config/systemd/user-generators",
     "/.local/share/systemd/user",
@@ -91,9 +92,14 @@ _CANONICAL_PERSIST_MOUNT_SUFFIXES: tuple[str, ...] = (
     "/.local/bin",
     "/.local/share/dbus-1/services",
     "/.ssh",
+    "/.ssh/config.d",
     "/.mozilla/native-messaging-hosts",
+    "/.librewolf/native-messaging-hosts",
     "/.config/google-chrome/NativeMessagingHosts",
     "/.config/chromium/NativeMessagingHosts",
+    "/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+    "/.config/vivaldi/NativeMessagingHosts",
+    "/.config/microsoft-edge/NativeMessagingHosts",
     "/etc/cron.d",
     "/etc/cron.hourly",
     "/etc/cron.daily",
@@ -483,48 +489,72 @@ class PostHealVerifier:
         # ------------------------------------------------------------------
         flagged_mounts_seen: set[str] = set()
         if self.persist_healer is not None:
-            if (
-                self.persist_healer._baseline_files
-                or self.persist_healer._expected_raw_digest is not None
-            ) and not self.persist_healer.verify_baseline_integrity():
+            if not self.persist_healer.baseline_loaded:
+                poisoned = self.persist_healer._expected_raw_digest == "tampered" or (
+                    self.persist_healer._manifest_path.exists()
+                    and not self.persist_healer.verify_baseline_integrity()
+                )
                 findings.append(
                     VerifyFinding(
-                        code="BASELINE_POISONED",
-                        severity=TrustLevel.L3,
-                        detail="Persistence baseline manifest integrity verification failed (tampered/poisoned)",
+                        code="BASELINE_POISONED" if poisoned else "BASELINE_NOT_LOADED",
+                        severity=TrustLevel.L3 if poisoned else TrustLevel.L2,
+                        detail=(
+                            "Persistence baseline manifest integrity verification failed (tampered/poisoned)"
+                            if poisoned
+                            else "Persistence baseline has not been loaded or initialized"
+                        ),
                         artifact=str(self.persist_healer._manifest_path),
                     )
                 )
-            diffs = self.persist_healer.scan_diffs()
-            for d in diffs:
-                dpath = str(d.get("path", ""))
-                kind = str(d.get("kind", ""))
-                if kind == "bind_mount_cloak":
-                    flagged_mounts_seen.add(dpath)
-                    persistence_residuals.append(dpath)
+            else:
+                if not self.persist_healer.verify_baseline_integrity():
                     findings.append(
                         VerifyFinding(
-                            code="BIND_MOUNT_CLOAK",
+                            code="BASELINE_POISONED",
                             severity=TrustLevel.L3,
-                            detail=f"Unexpected bind-mount cloaking persistence surface: {dpath}",
-                            artifact=dpath,
+                            detail="Persistence baseline manifest integrity verification failed (tampered/poisoned)",
+                            artifact=str(self.persist_healer._manifest_path),
                         )
                     )
-                else:
-                    persistence_residuals.append(dpath)
-                    sev = (
-                        TrustLevel.L2
-                        if dpath.startswith(str(self.persist_healer.sys_root))
-                        else TrustLevel.L1
-                    )
-                    findings.append(
-                        VerifyFinding(
-                            code="PERSISTENCE_RESIDUAL",
-                            severity=sev,
-                            detail=f"Persistence residual ({kind}) in {d.get('vector')}: {dpath}",
-                            artifact=dpath,
+                diffs = self.persist_healer.scan_diffs()
+                for d in diffs:
+                    dpath = str(d.get("path", ""))
+                    kind = str(d.get("kind", ""))
+                    if kind == "bind_mount_cloak":
+                        flagged_mounts_seen.add(dpath)
+                        persistence_residuals.append(dpath)
+                        findings.append(
+                            VerifyFinding(
+                                code="BIND_MOUNT_CLOAK",
+                                severity=TrustLevel.L3,
+                                detail=f"Unexpected bind-mount cloaking persistence surface: {dpath}",
+                                artifact=dpath,
+                            )
                         )
-                    )
+                    elif kind in ("baseline_not_loaded", "baseline_poisoned"):
+                        findings.append(
+                            VerifyFinding(
+                                code=kind.upper(),
+                                severity=TrustLevel.L3 if kind == "baseline_poisoned" else TrustLevel.L2,
+                                detail=f"Persistence baseline unavailable ({kind}): {dpath}",
+                                artifact=dpath,
+                            )
+                        )
+                    else:
+                        persistence_residuals.append(dpath)
+                        sev = (
+                            TrustLevel.L2
+                            if dpath.startswith(str(self.persist_healer.sys_root))
+                            else TrustLevel.L1
+                        )
+                        findings.append(
+                            VerifyFinding(
+                                code="PERSISTENCE_RESIDUAL",
+                                severity=sev,
+                                detail=f"Persistence residual ({kind}) in {d.get('vector')}: {dpath}",
+                                artifact=dpath,
+                            )
+                        )
 
         # Direct mountinfo bind-mount cloak audit (covers injected mountinfo_path
         # even if persist_healer is None or points at a different mountinfo)
