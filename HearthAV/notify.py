@@ -369,13 +369,42 @@ def finding_categories(db, after, verified):
         approvals = {r[1] for r in db.execute("PRAGMA table_info(approvals)")}
         if {"key", "event_id"} <= approvals:
             approved = " AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)"
+    valid_dismissed = set()
     if verified and "at" in cols:
         dismissed = {r[1] for r in db.execute("PRAGMA table_info(dismissed_events)")}
         if {"event_id", "at"} <= dismissed:
-            approved += (
-                " AND NOT EXISTS (SELECT 1 FROM dismissed_events d"
-                " WHERE d.event_id=e.id AND d.at>=e.at)"
-            )
+            now_limit = int(time.time()) + 60
+            det_seq = {}
+            res_seq = {}
+            act_cols = {r[1] for r in db.execute("PRAGMA table_info(activity)")}
+            if {"seq", "action", "data"} <= act_cols:
+                for seq, action, raw in db.execute(
+                    "SELECT seq, action, data FROM activity "
+                    "WHERE action IN ('detection','dismissed','quarantined','response_quarantined') "
+                    "ORDER BY seq"
+                ):
+                    try:
+                        fields = json.loads(raw)
+                    except (ValueError, TypeError):
+                        continue
+                    if not isinstance(fields, dict):
+                        continue
+                    eid = fields.get("event_id")
+                    if type(eid) is not int or eid <= 0:
+                        continue
+                    if action == "detection":
+                        det_seq[eid] = seq
+                    else:
+                        res_seq[eid] = seq
+            for (eid,) in db.execute(
+                """SELECT d.event_id FROM dismissed_events d
+                   JOIN events e ON e.id = d.event_id
+                   WHERE e.id > ? AND d.at >= e.at AND d.at <= ?""",
+                (after, now_limit),
+            ):
+                if eid in det_seq and res_seq.get(eid, -1) <= det_seq[eid]:
+                    continue
+                valid_dismissed.add(eid)
     # Upgraded records retain a NULL rule. Only exact known messages stand in
     # for a missing ID. An explicit ID always wins, including unfamiliar IDs.
     rule = "e.rule_id" if "rule_id" in cols else "NULL"
@@ -387,6 +416,14 @@ def finding_categories(db, after, verified):
     else:
         labels = ()
     # At most four fixed strings can reach Python, even for a long backlog.
+    if valid_dismissed:
+        rows = db.execute(f"""SELECT e.id, CASE
+                           WHEN {rule}='deception.major'{legacy} THEN 'major'
+                           WHEN level='match' THEN 'match'
+                           WHEN level='review' THEN 'review'
+                           ELSE 'other' END
+                       FROM events e WHERE id>? AND level!='limit'{approved}""", (*labels, after))
+        return {row[1] for row in rows if row[0] not in valid_dismissed}
     rows = db.execute(f"""SELECT DISTINCT CASE
                        WHEN {rule}='deception.major'{legacy} THEN 'major'
                        WHEN level='match' THEN 'match'

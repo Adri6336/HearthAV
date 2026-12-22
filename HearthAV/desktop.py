@@ -91,22 +91,20 @@ def _read_dashboard_log(log, *, limit, flags, load_rows, attention_only, match_s
                 "include_limits": flags[1],
                 "raw_paths": True,
                 "safe_only": flags[0],
-                "with_ids": True,
                 "attention_only": attention_only,
-                "load_rows": load_rows,
-                "include_history": load_rows,
-                "since": match_since,
-                "match_since": match_since,
-                "started": match_since,
-                "check_match": match_since is not None,
+                "load_recent": load_rows,
+                "since": match_since or 0,
+                "check_open_match": match_since is not None,
             }
+            if "load_recent" not in params and "load_rows" in params:
+                candidates["load_rows"] = load_rows
             kwargs = {k: v for k, v in candidates.items() if has_varkw or k in params}
             snap = snap_fn(limit, **kwargs)
             if isinstance(snap, dict):
-                attention = snap.get("attention_counts", snap.get("attention"))
-                history = snap.get("history", snap.get("recent", snap.get("rows"))) if load_rows else None
+                attention = snap.get("counts", snap.get("attention_counts", snap.get("attention")))
+                history = snap.get("recent", snap.get("history", snap.get("rows"))) if load_rows else None
                 latest = snap.get("latest")
-                hit = snap.get("open_match_rule", snap.get("hit", snap.get("match_rule")))
+                hit = snap.get("open_match", snap.get("open_match_rule", snap.get("hit", snap.get("match_rule"))))
                 if attention is not None and latest is not None and (not load_rows or history is not None):
                     return attention, history, latest, (hit or False) if match_since is not None else False
             elif isinstance(snap, tuple) and len(snap) == 4:

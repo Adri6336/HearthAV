@@ -328,11 +328,38 @@ def _verified_elf_trailer_end(data: bytes, elf_end: int) -> int | None:
             lookup_tbl,
         ) = struct.unpack_from(sq_endian + "7Q", data, elf_end + 40)
 
-        def _req_tbl(off: int) -> bool:
-            return 96 <= off < bytes_used
-
         def _opt_tbl(off: int) -> bool:
             return off == _SQUASHFS_INVALID_TBL or (96 <= off < bytes_used)
+
+        def _valid_sq_meta_block(rel_off: int) -> bool:
+            if not (96 <= rel_off and rel_off + 2 < bytes_used):
+                return False
+            abs_off = elf_end + rel_off
+            hdr = struct.unpack_from(sq_endian + "H", data, abs_off)[0]
+            blk_sz = hdr & 0x7FFF
+            uncompressed = bool(hdr & 0x8000)
+            if not (1 <= blk_sz <= 8192) or rel_off + 2 + blk_sz > bytes_used:
+                return False
+            if not uncompressed:
+                if comp_id == 1:
+                    if blk_sz < 6:
+                        return False
+                    cmf, flg = data[abs_off + 2], data[abs_off + 3]
+                    if (cmf & 0x0F) != 8 or (cmf >> 4) > 7 or (((cmf << 8) | flg) % 31) != 0:
+                        return False
+                elif comp_id == 4:
+                    if blk_sz < 12 or data[abs_off + 2 : abs_off + 8] != b"\xfd7zXZ\x00":
+                        return False
+                elif comp_id == 6:
+                    if blk_sz < 8 or data[abs_off + 2 : abs_off + 6] != b"\x28\xb5\x2f\xfd":
+                        return False
+            return True
+
+        def _valid_id_table() -> bool:
+            if id_tbl + 8 > bytes_used:
+                return False
+            id_blk_ptr = struct.unpack_from(sq_endian + "Q", data, elf_end + id_tbl)[0]
+            return 96 <= id_blk_ptr < id_tbl and _valid_sq_meta_block(id_blk_ptr)
 
         if (
             s_major == 4
@@ -343,18 +370,26 @@ def _verified_elf_trailer_end(data: bytes, elf_end: int) -> int | None:
             and 12 <= block_log <= 20
             and block_size == (1 << block_log)
             and 4096 <= bytes_used <= overlay_len
-            and _req_tbl(id_tbl)
-            and _req_tbl(inode_tbl)
-            and _req_tbl(dir_tbl)
+            and 96 <= inode_tbl < dir_tbl <= id_tbl < bytes_used
             and _opt_tbl(xattr_tbl)
             and _opt_tbl(frag_tbl)
             and _opt_tbl(lookup_tbl)
+            and _valid_sq_meta_block(inode_tbl)
+            and _valid_sq_meta_block(dir_tbl)
+            and _valid_id_table()
         ):
+            sq_end = elf_end + bytes_used
             if overlay_len - bytes_used <= 4096:
-                return n
-            # Valid SquashFS followed by suspicious tail beyond 4 KiB block padding:
-            # return boundary so callers still inspect/carve the appended tail!
-            return elf_end + bytes_used + 4096
+                if data[sq_end:n].count(0) == (n - sq_end):
+                    return n
+                # Non-zero trailing slack within 4 KiB window must be carved!
+                return sq_end
+            # Valid SquashFS followed by tail beyond 4 KiB block padding:
+            # skip only verified all-zero 4 KiB alignment padding.
+            pad_end = sq_end + 4096
+            if data[sq_end:pad_end].count(0) == 4096:
+                return pad_end
+            return sq_end
 
     # 2. Linux kernel module signature (ET_REL only, exact EOF magic + struct module_signature + DER)
     mod_magic = b"~Module signature appended~\n"

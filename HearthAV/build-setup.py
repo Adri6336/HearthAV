@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+import tarfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -140,6 +141,94 @@ def _hash_zip_member(archive, name):
     return (size, h.hexdigest())
 
 
+def _verify_core_bin_contents(decoded):
+    """Verify core.bin units, sysusers config, and ELF binaries against repository sources."""
+    for path, data in decoded.items():
+        if path.parent == core.SYSTEM:
+            src = portable.ROOT / "core/system" / path.name
+            if not src.is_file() and path.name == "hearthav-job@.service":
+                src = portable.ROOT / "system" / path.name
+            if not src.is_file() or data != src.read_bytes():
+                raise ValueError(f"core.bin systemd unit {path.name} differs from source")
+        elif path == core.USERS:
+            users_src = portable.ROOT / "core/system/hearthd.conf"
+            if not users_src.is_file():
+                raise ValueError("Missing source core/system/hearthd.conf")
+            expected_users = b"".join(
+                line for line in users_src.read_bytes().splitlines(True)
+                if line.startswith((b"u hearthd ", b"u hearth-gate "))
+            )
+            if data != expected_users:
+                raise ValueError("core.bin sysusers config differs from source")
+        elif path in core.PROGRAMS:
+            if not data.startswith(b"\x7fELF"):
+                raise ValueError(f"core.bin program {path.name} is not an ELF binary")
+
+
+def _verify_offline_deb_contents(offline_bytes):
+    """Verify embedded offline.deb structure and script/unit payloads byte-for-byte against source."""
+    import setup_desktop
+
+    if not 0 < len(offline_bytes) <= 32 * 1024 * 1024:
+        raise ValueError("offline.deb size out of bounds")
+    stream = io.BytesIO(offline_bytes)
+    setup_desktop._inspect_deb_archive(stream, len(offline_bytes), "hearthav-offline")
+
+    boot = portable.ROOT / "offline_boot"
+    expected_files = {
+        "/usr/lib/hearthav-offline/host.py": boot / "host.py",
+        "/usr/lib/systemd/system/hearthav-offline.service": boot / "hearthav-offline.service",
+        "/usr/lib/hearthav-offline/rescue-options": boot / "rescue-options",
+        "/usr/lib/hearthav-offline/offline_report.py": portable.ROOT / "offline_report.py",
+        "/usr/lib/hearthav-offline/hook": boot / "hook",
+        "/usr/lib/hearthav-offline/premount": boot / "premount",
+        "/usr/lib/hearthav-offline/unlock-banner": boot / "unlock-banner",
+        "/usr/lib/hearthav-offline/premount.py": boot / "premount.py",
+        "/usr/lib/hearthav-offline/runtime/premount.py": boot / "premount.py",
+        "/usr/lib/hearthav-offline/runtime/reference.json": boot / "reference.json",
+    }
+    try:
+        import recovery
+        for rname in recovery.RUNTIME:
+            expected_files[f"/usr/lib/hearthav-offline/runtime/{rname}"] = portable.ROOT / rname
+    except ImportError:
+        pass
+
+    stream.seek(0)
+    members = setup_desktop._parse_ar_members(stream, len(offline_bytes))
+    _, _, (m2, o2, s2) = members
+    data_suffix = m2.removeprefix("data.tar")
+    seen_files = set()
+
+    def _check_data(tar_stream):
+        for entry in tar_stream:
+            if not entry.isreg():
+                continue
+            norm = setup_desktop._normalize_deb_data_path(entry.name)
+            extracted = tar_stream.extractfile(entry)
+            if extracted is None:
+                raise ValueError(f"unreadable offline.deb entry {norm}")
+            actual = extracted.read()
+            if norm == "/usr/lib/hearthav-offline/runtime/hearth-engine":
+                if not actual.startswith(b"\x7fELF"):
+                    raise ValueError("offline.deb hearth-engine is not an ELF binary")
+            elif norm in expected_files:
+                src_path = expected_files[norm]
+                if not src_path.is_file() or actual != src_path.read_bytes():
+                    raise ValueError(f"offline.deb member {norm} differs from source")
+            else:
+                raise ValueError(f"unexpected regular file in offline.deb: {norm}")
+            seen_files.add(norm)
+
+    setup_desktop._inspect_tar_member(stream, o2, s2, data_suffix, _check_data)
+    required = {
+        "/usr/lib/hearthav-offline/host.py",
+        "/usr/lib/systemd/system/hearthav-offline.service",
+    }
+    if not required.issubset(seen_files):
+        raise ValueError("offline.deb missing required host.py or hearthav-offline.service")
+
+
 def check_source(bundle):
     try:
         bundle_path = Path(bundle)
@@ -176,13 +265,15 @@ def check_source(bundle):
                         if actual_body != rebuilt:
                             raise ValueError("setup_core.py tampered in bundle")
                         with archive.open("core.bin", "r") as cstream:
-                            core.decode(cstream, pins)
+                            decoded = core.decode(cstream, pins)
+                        _verify_core_bin_contents(decoded)
                     elif name == "setup_desktop.py" and ("offline.deb" in names or "rescue.deb" in names):
                         rebuilt = expected_body
                         if "offline.deb" in names:
                             opin = _extract_pin_literal(actual_body, "OFFLINE_PIN")
                             if opin != _hash_zip_member(archive, "offline.deb"):
                                 raise ValueError("offline.deb pin mismatch in bundle")
+                            _verify_offline_deb_contents(archive.read("offline.deb"))
                             rebuilt = rebuilt.replace(
                                 b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(opin).encode("ascii"), 1)
                         if "rescue.deb" in names:
@@ -197,7 +288,7 @@ def check_source(bundle):
                         if actual_body != expected_body:
                             raise ValueError(f"{name} tampered in bundle")
                 return
-    except (OSError, ValueError, zipfile.BadZipFile):
+    except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError, UnicodeError):
         pass
     raise SystemExit("The adjacent installer does not match these desktop sources. "
                      "Use a fresh build from build-release.sh. See HearthAV/VERIFY.md.")

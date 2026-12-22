@@ -8,10 +8,24 @@
 set -euo pipefail
 umask 022
 
+# Ensure sbin directories are on PATH for Debian/minimal RHEL unprivileged users
+# so update-grub, grub2-mkconfig, grubby, kernelstub, and nft are always discovered.
+case ":${PATH:-}:" in
+    *:/usr/sbin:*) ;;
+    *) PATH="${PATH:+$PATH:}/usr/sbin" ;;
+esac
+case ":${PATH:-}:" in
+    *:/sbin:*) ;;
+    *) PATH="${PATH:+$PATH:}/sbin" ;;
+esac
+export PATH
+
 REPO_ROOT=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 HEARTH_DIR="$REPO_ROOT/HearthAV"
 TUI_PY="$HEARTH_DIR/installer_tui.py"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hearthav-installer"
+SEAL_DIR="/var/lib/hearthav-installer-seal"
+SEAL_FILE="$SEAL_DIR/uid-$(id -u).sha256"
 LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hearthav-desktop"
 LOG_FILE="$LOG_DIR/install.log"
 APP_DIR="$HOME/.local/share/hearthav-desktop"
@@ -573,6 +587,169 @@ except (OSError, UnicodeError):
 PYEOF
 }
 
+# ── Root-owned cache seal helpers (RV-A-01) ──────────────────────────────────
+# Exit codes for verify_root_seal:
+#   0 = valid root-owned seal exists and matches target SHA-256
+#   2 = unsealed (seal directory, file, or artifact key absent)
+#   1 = mismatch, tampering, unsafe permissions, or I/O error
+verify_root_seal() {
+    local kind=$1 target=$2
+    "$PY_BIN" -IB - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$target" <<'PYEOF'
+import errno, hashlib, os, pathlib, re, stat, sys
+
+seal_dir = pathlib.Path(sys.argv[1])
+seal_file = pathlib.Path(sys.argv[2])
+kind = sys.argv[3]
+target = pathlib.Path(sys.argv[4])
+uid = os.getuid()
+
+if kind not in ("setup_bundle", "rescue_deb"):
+    raise SystemExit(1)
+
+try:
+    dst = os.lstat(seal_dir)
+except FileNotFoundError:
+    raise SystemExit(2)
+except OSError:
+    raise SystemExit(1)
+if not stat.S_ISDIR(dst.st_mode) or dst.st_uid != 0 or (dst.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+
+try:
+    fd_s = os.open(seal_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+except FileNotFoundError:
+    raise SystemExit(2)
+except OSError:
+    raise SystemExit(1)
+
+try:
+    st_s = os.fstat(fd_s)
+    if (not stat.S_ISREG(st_s.st_mode) or st_s.st_uid != 0 or st_s.st_nlink != 1
+            or (st_s.st_mode & 0o022) != 0 or not (0 < st_s.st_size <= 4096)):
+        os.close(fd_s)
+        raise SystemExit(1)
+    with os.fdopen(fd_s, "rb") as f:
+        raw = f.read(4097).decode("ascii", errors="strict")
+except (OSError, UnicodeError):
+    raise SystemExit(1)
+
+expected = None
+for line in raw.splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    parts = line.split()
+    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+        raise SystemExit(1)
+    if parts[0] == kind:
+        if expected is not None:
+            raise SystemExit(1)
+        expected = parts[1]
+
+if expected is None:
+    raise SystemExit(2)
+
+try:
+    fd_t = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    st_t = os.fstat(fd_t)
+    if (not stat.S_ISREG(st_t.st_mode) or st_t.st_uid != uid or st_t.st_nlink != 1
+            or (st_t.st_mode & 0o077) != 0 or st_t.st_size <= 0):
+        os.close(fd_t)
+        raise SystemExit(1)
+    h = hashlib.sha256()
+    with os.fdopen(fd_t, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    if h.hexdigest() != expected:
+        raise SystemExit(1)
+except OSError:
+    raise SystemExit(1)
+PYEOF
+}
+
+write_root_seal() {
+    local kind=$1 target=$2
+    [[ $SUDO_AUTHED -eq 1 ]] || return 1
+    local digest
+    digest=$("$PY_BIN" -IB - "$target" <<'PYEOF'
+import hashlib, os, stat, sys
+
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+st = os.fstat(fd)
+if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1
+        or (st.st_mode & 0o077) != 0 or st.st_size <= 0):
+    os.close(fd)
+    raise SystemExit(1)
+h = hashlib.sha256()
+with os.fdopen(fd, "rb") as f:
+    while chunk := f.read(1024 * 1024):
+        h.update(chunk)
+print(h.hexdigest())
+PYEOF
+    ) || return 1
+    [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
+    sudo -n "$PY_BIN" -IB - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$digest" <<'PYEOF'
+import os, pathlib, re, stat, sys, tempfile
+
+seal_dir = pathlib.Path(sys.argv[1])
+seal_file = pathlib.Path(sys.argv[2])
+kind = sys.argv[3]
+digest = sys.argv[4]
+
+if os.geteuid() != 0 or kind not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", digest):
+    raise SystemExit(1)
+
+parent_st = os.lstat(seal_dir.parent)
+if not stat.S_ISDIR(parent_st.st_mode) or parent_st.st_uid != 0 or (parent_st.st_mode & 0o022) != 0:
+    raise SystemExit(1)
+
+try:
+    os.mkdir(seal_dir, 0o755)
+except FileExistsError:
+    pass
+dst = os.lstat(seal_dir)
+if not stat.S_ISDIR(dst.st_mode) or dst.st_uid != 0:
+    raise SystemExit(1)
+os.chmod(seal_dir, 0o755)
+
+entries = {}
+try:
+    fd_old = os.open(seal_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        st_old = os.fstat(fd_old)
+        if stat.S_ISREG(st_old.st_mode) and st_old.st_uid == 0 and st_old.st_nlink == 1 and st_old.st_size <= 4096:
+            with os.fdopen(fd_old, "rb") as f:
+                for line in f.read(4096).decode("ascii", errors="strict").splitlines():
+                    parts = line.strip().split()
+                    if len(parts) == 2 and parts[0] in ("setup_bundle", "rescue_deb") and re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+                        entries[parts[0]] = parts[1]
+        else:
+            os.close(fd_old)
+    except (OSError, UnicodeError):
+        pass
+except FileNotFoundError:
+    pass
+
+entries[kind] = digest
+payload = "".join(f"{k} {entries[k]}\n" for k in sorted(entries)).encode("ascii")
+fd_tmp, tmp_path = tempfile.mkstemp(dir=str(seal_dir), prefix="." + seal_file.name + ".tmp.")
+try:
+    with os.fdopen(fd_tmp, "wb") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp_path, 0o644)
+    os.chown(tmp_path, 0, 0)
+    os.replace(tmp_path, seal_file)
+except Exception:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    raise
+PYEOF
+}
+
 # ── Compute dynamic summary fields from current OPT_* toggles ────────────────
 BEST_WALL="off"
 WALL_SUMMARY=""
@@ -581,6 +758,8 @@ WILL_ACTIVATE_BPF_LSM=0
 MISSING_PKGS=()
 LOCAL_RESCUE_DEB=""
 USE_CACHED_BUNDLE=0
+BUNDLE_CACHE_SEAL_STATUS="none"
+RESCUE_CACHE_SEAL_STATUS="none"
 
 recompute_plan() {
     # Enforce option dependencies
@@ -629,6 +808,7 @@ recompute_plan() {
     fi
 
     LOCAL_RESCUE_DEB=""
+    RESCUE_CACHE_SEAL_STATUS="none"
     if [[ $FORCE_REBUILD -eq 0 ]]; then
         for candidate in \
             "$REPO_ROOT/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
@@ -637,6 +817,16 @@ recompute_plan() {
             if [[ -f $candidate && ! -L $candidate && -s $candidate ]]; then
                 if [[ $candidate == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
                     verify_cached_artifact "$candidate" || continue
+                    local rseal_rc=0
+                    verify_root_seal "rescue_deb" "$candidate" || rseal_rc=$?
+                    if [[ $rseal_rc -eq 2 ]]; then
+                        RESCUE_CACHE_SEAL_STATUS="unsealed"
+                        continue
+                    elif [[ $rseal_rc -ne 0 ]]; then
+                        RESCUE_CACHE_SEAL_STATUS="mismatch"
+                        continue
+                    fi
+                    RESCUE_CACHE_SEAL_STATUS="sealed"
                     cached_rescue_is_fresh || continue
                 fi
                 if verify_companion_deb "$candidate" "hearthav-rescue"; then
@@ -794,11 +984,22 @@ cached_rescue_is_fresh() {
 }
 
 cached_bundle_is_valid() {
+    BUNDLE_CACHE_SEAL_STATUS="none"
     [[ $FORCE_REBUILD -eq 0 ]] || return 1
     local bundle="$CACHE_DIR/HearthAV-Setup.run"
     local cstamp="$CACHE_DIR/core-tree.sha256"
     ensure_private_cache_dir || return 1
     verify_cached_artifact "$bundle" || return 1
+    local seal_rc=0
+    verify_root_seal "setup_bundle" "$bundle" || seal_rc=$?
+    if [[ $seal_rc -eq 2 ]]; then
+        BUNDLE_CACHE_SEAL_STATUS="unsealed"
+        return 1
+    elif [[ $seal_rc -ne 0 ]]; then
+        BUNDLE_CACHE_SEAL_STATUS="mismatch"
+        return 1
+    fi
+    BUNDLE_CACHE_SEAL_STATUS="sealed"
     [[ -f $cstamp && ! -L $cstamp && -O $cstamp ]] || return 1
     local current_hash cached_hash
     current_hash=$(core_tree_hash)
@@ -879,7 +1080,16 @@ write_tui_state() {
     [[ ${#MISSING_PKGS[@]} -gt 0 ]] && pkg_spec="${#MISSING_PKGS[@]} package(s) to install ($PKG_FAMILY)"
 
     local build_spec="Fresh build from cloned repo" build_tone="text"
-    [[ $USE_CACHED_BUNDLE -eq 1 ]] && build_spec="Verified cached build (fast)" && build_tone="ok"
+    if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
+        build_spec="Verified root-sealed cached build (fast)"
+        build_tone="ok"
+    elif [[ $BUNDLE_CACHE_SEAL_STATUS == "unsealed" ]]; then
+        build_spec="Fresh build from source (unsealed cache ignored)"
+        build_tone="warn"
+    elif [[ $BUNDLE_CACHE_SEAL_STATUS == "mismatch" ]]; then
+        build_spec="Fresh build from source (cache seal mismatch — rejected)"
+        build_tone="warn"
+    fi
 
     local wall_opt_lbl="HearthWall + BPF LSM ($BOOTLOADER)"
     [[ $BPF_LSM_STATE == "active" ]] && wall_opt_lbl="HearthWall network limits (autonomous)"
@@ -1360,6 +1570,7 @@ schedule_post_reboot_hearthwall() {
     local cached_bundle="$CACHE_DIR/HearthAV-Setup.run"
     ensure_private_cache_dir || return 0
     verify_cached_artifact "$cached_bundle" || return 0
+    verify_root_seal "setup_bundle" "$cached_bundle" || return 0
     mkdir -p "$(dirname -- "$AUTOSTART_FINISH")"
     local bundle_sha
     bundle_sha=$(sha256sum "$cached_bundle" | awk '{print $1}')
@@ -1443,8 +1654,8 @@ has_root_hearthav_components() {
     for p in /etc/hearthd /usr/lib/hearthav-core /usr/lib/hearthav-offline \
              /usr/lib/hearthav-rescue-image /usr/lib/hearthav /usr/bin/hearth-ctl \
              /usr/bin/hearth-sandbox /var/lib/hearthd /var/lib/hearthav-offline \
-             /var/lib/hearthav-rescue /var/lib/hearthav-guard /run/hearthd \
-             /run/hearthav-offline /etc/kernelstub/hearthav-lsm.prev \
+             /var/lib/hearthav-rescue /var/lib/hearthav-guard /var/lib/hearthav-installer-seal \
+             /run/hearthd /run/hearthav-offline /etc/kernelstub/hearthav-lsm.prev \
              /etc/default/grub.hearthav.state /etc/default/grub.hearthav.bak \
              /etc/kernel/hearthav-lsm.state; do
         [[ -e $p || -L $p ]] && return 0
@@ -1562,6 +1773,8 @@ run_uninstall() {
                       /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
                       /etc/hearthd/desktop.json
                 rmdir /etc/hearthd 2>/dev/null || true
+                rm -f "/var/lib/hearthav-installer-seal/uid-${user_uid}.sha256"
+                rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true
                 rm -rf /run/hearthd
                 if [ -e /var/lib/hearthd ]; then
                     if [ "$purge_mode" = "1" ]; then
@@ -1675,6 +1888,8 @@ run_uninstall() {
                     sudo -n rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline \
                                    /var/lib/hearthav-rescue /var/lib/hearthav-guard \
                                    /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline 2>/dev/null || true
+                    sudo -n rm -f "/var/lib/hearthav-installer-seal/uid-$(id -u).sha256" 2>/dev/null || true
+                    sudo -n rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true
                 fi
                 echo "Purged all user and system HearthAV records, quarantine, and caches."
             ' _ "$need_sudo" "$CACHE_DIR"
@@ -1872,8 +2087,21 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
 
     # Step 3: Build (or reuse verified local) HearthAV-Rescue-amd64.deb
     local rescue_deb=""
-    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB ]] && verify_companion_deb "$LOCAL_RESCUE_DEB" "hearthav-rescue"; then
-        rescue_deb="$LOCAL_RESCUE_DEB"
+    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB ]]; then
+        if [[ $LOCAL_RESCUE_DEB == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
+            cp -- "$LOCAL_RESCUE_DEB" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+            chmod 0600 "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+            if verify_root_seal "rescue_deb" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" \
+               && verify_companion_deb "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" "hearthav-rescue"; then
+                rescue_deb="$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+            else
+                rm -f -- "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+            fi
+        elif verify_companion_deb "$LOCAL_RESCUE_DEB" "hearthav-rescue"; then
+            rescue_deb="$LOCAL_RESCUE_DEB"
+        fi
+    fi
+    if [[ -n $rescue_deb ]]; then
         tui_update --step 2 --status ok --detail "using verified $(basename "$rescue_deb")" --percent 80 --draw --in-place
     else
         local rescue_path
@@ -1893,6 +2121,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         if record_cached_artifact "$rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600; then
             rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
             chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
+            write_root_seal "rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" || true
         fi
     fi
 
@@ -1959,6 +2188,14 @@ elif [[ $ACTION == "install-rescue" ]]; then
     run_install_rescue_only
 fi
 
+# Delegate SteamOS before preview (--check) or Linux-native core/BPF/Rescue options menu.
+if [[ $PKG_FAMILY == "steam" ]]; then
+    if [[ $CHECK_ONLY -eq 1 ]]; then
+        exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --check
+    fi
+    exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
+fi
+
 # ── Preview-only (--check) ───────────────────────────────────────────────────
 write_tui_state "install"
 
@@ -1970,7 +2207,19 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
         CHECK_LINES+=("System packages: all required build and runtime packages are installed.")
     fi
     if [[ $OPT_UNIFIED -eq 1 ]]; then
-        CHECK_LINES+=("Rust toolchain: $(if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then echo 'cached'; elif cargo_is_modern; then rustc --version; else echo 'will install stable via rustup'; fi)")
+        CHECK_LINES+=("Rust toolchain: $(if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then echo 'cached (root-sealed)'; elif cargo_is_modern; then rustc --version; else echo 'will install stable via rustup'; fi)")
+    fi
+    if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
+        CHECK_LINES+=("Installer cache: root-sealed bundle in $CACHE_DIR verified against $SEAL_FILE.")
+    elif [[ $BUNDLE_CACHE_SEAL_STATUS == "unsealed" ]]; then
+        CHECK_LINES+=("Installer cache: unsealed bundle in $CACHE_DIR (no root seal at $SEAL_FILE) — will ignore and rebuild fresh from source.")
+    elif [[ $BUNDLE_CACHE_SEAL_STATUS == "mismatch" ]]; then
+        CHECK_LINES+=("Installer cache: root seal mismatch at $SEAL_FILE — rejecting cache and rebuilding fresh from source.")
+    fi
+    if [[ $RESCUE_CACHE_SEAL_STATUS == "unsealed" ]]; then
+        CHECK_LINES+=("Rescue cache: unsealed Rescue .deb in $CACHE_DIR — will rebuild fresh from source.")
+    elif [[ $RESCUE_CACHE_SEAL_STATUS == "mismatch" ]]; then
+        CHECK_LINES+=("Rescue cache: root seal mismatch for cached Rescue .deb — rejecting and rebuilding fresh.")
     fi
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
         CHECK_LINES+=("BPF LSM boot change ($BOOTLOADER): lsm=$TARGET_LSM")
@@ -1988,14 +2237,6 @@ print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.
     tui_update --headline "Recommended protection preview — no changes made" --callout-json "$CALLOUT_JSON"
     tui_render --no-activity
     exit 0
-fi
-
-# Delegate SteamOS before showing Linux-native core/BPF/Rescue options menu.
-if [[ $PKG_FAMILY == "steam" ]]; then
-    if [[ $CHECK_ONLY -eq 1 ]]; then
-        exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --check
-    fi
-    exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
 fi
 
 # ── Interactive GUI-Options Menu (default when opening without -y) ───────────
@@ -2108,18 +2349,19 @@ if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
     cp -- "$CACHE_DIR/HearthAV-Setup.run" "$SETUP_BUNDLE"
     chmod 0700 "$SETUP_BUNDLE"
     if ! verify_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run.sha256" \
+         || ! verify_root_seal "setup_bundle" "$SETUP_BUNDLE" \
          || ! "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
         rm -f -- "$SETUP_BUNDLE"
-        fail "Cached HearthAV-Setup.run failed integrity verification after copy. Re-run with --rebuild."
+        fail "Cached HearthAV-Setup.run failed root-seal or source integrity verification after copy. Re-run with --rebuild."
     fi
     [[ $OPT_UNIFIED -eq 1 ]] && CORE_BUILT=1
     [[ $OPT_OFFLINE -eq 1 ]] && OFFLINE_DEB="embedded"
     [[ $OPT_RESCUE -eq 1 ]]  && RESCUE_DEB="embedded"
-    tui_update --step 1 --status skip --detail "reused cached build"
+    tui_update --step 1 --status skip --detail "reused root-sealed cache"
     tui_update --step 2 --status ok --detail "reused verified local core"
     tui_update --step 3 --status ok --detail "reused verified offline & Rescue" \
-        --percent 68 --headline "Reusing verified local build — ready to install…" \
-        --activity "Verified cached bundle in $CACHE_DIR matches repository sources." --draw --in-place
+        --percent 68 --headline "Reusing root-sealed local build — ready to install…" \
+        --activity "Verified cached bundle in $CACHE_DIR matches root seal ($SEAL_FILE) and repository sources." --draw --in-place
 else
     # ── Step 2: Ensure modern Rust toolchain ─────────────────────────────────
     if [[ $OPT_UNIFIED -eq 1 ]]; then
@@ -2174,7 +2416,24 @@ else
         verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
             fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
 
-        if [[ $FORCE_REBUILD -eq 0 && -n $RESCUE_DEB ]] && verify_companion_deb "$RESCUE_DEB" "hearthav-rescue"; then
+        if [[ $FORCE_REBUILD -eq 0 && -n $RESCUE_DEB ]]; then
+            if [[ $RESCUE_DEB == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
+                cp -- "$RESCUE_DEB" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+                chmod 0600 "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+                if verify_root_seal "rescue_deb" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" \
+                   && verify_companion_deb "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" "hearthav-rescue"; then
+                    RESCUE_DEB="$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+                else
+                    rm -f -- "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+                    RESCUE_DEB=""
+                fi
+            elif ! verify_companion_deb "$RESCUE_DEB" "hearthav-rescue"; then
+                RESCUE_DEB=""
+            fi
+        else
+            RESCUE_DEB=""
+        fi
+        if [[ -n $RESCUE_DEB ]]; then
             tui_update --activity "Reusing verified local Debian Live Rescue image: $(basename "$RESCUE_DEB")" --percent 64 --draw --in-place
         else
             if ! command -v docker >/dev/null 2>&1; then
@@ -2200,6 +2459,7 @@ else
             if record_cached_artifact "$RESCUE_DEB" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600; then
                 rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
                 chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
+                write_root_seal "rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" || true
             fi
         fi
     else
@@ -2223,6 +2483,7 @@ else
             rescue_tree_hash > "$CACHE_DIR/rescue-tree.sha256"
             chmod 0600 "$CACHE_DIR/rescue-tree.sha256"
         fi
+        write_root_seal "setup_bundle" "$CACHE_DIR/HearthAV-Setup.run" || true
     fi
     if [[ $OPT_RESCUE -eq 1 ]]; then
         tui_update --step 3 --status ok --detail "Debian Live Rescue bundled & cached" --percent 72 --draw --in-place

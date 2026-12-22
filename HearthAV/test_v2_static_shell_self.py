@@ -258,6 +258,7 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
             (state_dir / "decoy-inodes.json").chmod(0o600)
 
             with patch.object(self_identity, "state_directories", return_value=(state_dir,)), \
+                    patch.object(self_identity, "_passwd_home", return_value=home), \
                     patch.object(scanner, "STATE", state_dir):
                 # 1. Broad walk skips ONLY real_decoy & legit_state_file; scans user_doc, dl_evil, state_evil, sibling_evil!
                 seen = {p for p, _ in scanner.walk(home, lambda *_: None)}
@@ -397,20 +398,30 @@ class V2HearthProbeHardeningTests(unittest.TestCase):
         res = hearthprobe.scan_bytes("fake_appimage.elf", payload)
         self.assertTrue(res["detected"], res)
 
-        # 2. Valid SquashFS superblock followed by unverified tail > bytes_used + 4096
+        # 2. Structurally valid SquashFS 4.0 superblock + metadata blocks + id_tbl pointer
+        import zlib
         sq_bytes_used = 4096
         valid_sq = bytearray(sq_bytes_used + 4096)
         valid_sq[0:4] = b"hsqs"
         struct.pack_into("<I", valid_sq, 4, 12)       # inodes > 0
         struct.pack_into("<I", valid_sq, 12, 131072)  # block_size
-        struct.pack_into("<HH", valid_sq, 20, 1, 17)  # comp_id, block_log
+        struct.pack_into("<HH", valid_sq, 20, 1, 17)  # comp_id=1 (zlib), block_log=17
         struct.pack_into("<H", valid_sq, 26, 1)       # no_ids >= 1
         struct.pack_into("<HH", valid_sq, 28, 4, 0)   # s_major=4, s_minor=0
         struct.pack_into(
             "<7Q", valid_sq, 40,
             sq_bytes_used, 3000, 0xFFFFFFFFFFFFFFFF, 1000, 2000, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF
         )
-        # Without tail -> verified!
+        z_blk = zlib.compress(b"\x00" * 32)
+        struct.pack_into("<H", valid_sq, 1000, len(z_blk))
+        valid_sq[1002 : 1002 + len(z_blk)] = z_blk
+        struct.pack_into("<H", valid_sq, 2000, len(z_blk))
+        valid_sq[2002 : 2002 + len(z_blk)] = z_blk
+        # ID metadata block at offset 2500 (< id_tbl=3000), pointed to by uint64 at id_tbl
+        struct.pack_into("<H", valid_sq, 2500, 0x8000 | 4)
+        struct.pack_into("<I", valid_sq, 2502, 0)
+        struct.pack_into("<Q", valid_sq, 3000, 2500)
+        # Without tail (only zero-filled alignment padding) -> verified!
         clean_appimage = elf + bytes(valid_sq[:sq_bytes_used + 1024])
         self.assertTrue(hearthprobe_containers._is_verified_elf_trailer(clean_appimage, len(elf)))
         # With malicious tail beyond bytes_used + 4096 -> NOT verified to EOF, tail carved!

@@ -122,6 +122,7 @@ _GENERIC_WRAPPERS: frozenset[str] = frozenset(
     {
         "env", "nohup", "setsid", "timeout", "nice", "ionice", "stdbuf", "command", "builtin", "time", "exec",
         "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
+        "bwrap", "unshare", "chroot",
     }
 )
 
@@ -2123,6 +2124,48 @@ class _SemanticTranslator:
                                 targets=[nxt_argv[0]],
                                 evidence="systemd-run:timer" if is_timer else "systemd-run:transient_exec",
                             )
+                        elif b == "bwrap":
+                            self._add_effect(
+                                effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
+                                severity="HIGH",
+                                is_threat=True,
+                                layer_id=lid,
+                                command="bwrap",
+                                summary=f"Launches `{_safe(nxt_argv[0])}` inside a custom bubblewrap (`bwrap`) namespace/mount sandbox.",
+                                targets=[nxt_argv[0]],
+                                evidence="bwrap:namespace_sandbox_exec",
+                            )
+                        elif b == "unshare":
+                            maps_root = any(
+                                a in ("-r", "--map-root-user", "-U", "--user")
+                                or (a.startswith("-") and not a.startswith("--") and ("r" in a[1:] or "U" in a[1:]))
+                                for a in argv[1:]
+                            )
+                            self._add_effect(
+                                effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH if maps_root else EFFECT_GTFOBINS_PROXY_EXEC,
+                                severity="HIGH",
+                                is_threat=True,
+                                layer_id=lid,
+                                command="unshare",
+                                summary=(
+                                    f"Creates an unprivileged root-mapped user namespace via `unshare` to run `{_safe(nxt_argv[0])}`."
+                                    if maps_root
+                                    else f"Launches `{_safe(nxt_argv[0])}` inside isolated kernel namespaces via `unshare`."
+                                ),
+                                targets=[nxt_argv[0]],
+                                evidence="unshare:userns_root" if maps_root else "unshare:namespace_exec",
+                            )
+                        elif b == "chroot":
+                            self._add_effect(
+                                effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                                severity="HIGH",
+                                is_threat=True,
+                                layer_id=lid,
+                                command="chroot",
+                                summary=f"Pivots root directory via `chroot` to execute `{_safe(nxt_argv[0])}`.",
+                                targets=[nxt_argv[0]],
+                                evidence="chroot:root_pivot_exec",
+                            )
                         self._inspect_redirections(c, lid)
                         skip_indices.add(i)
                         continue
@@ -2692,8 +2735,8 @@ class _SemanticTranslator:
             self._lower_gpg(b, args, lid, via_admin)
             return
 
-        # ---- LOTL / GTFOBins execution proxy wrappers (flock, script, watch, strace, ltrace, gdb, env -S) ----
-        if b in ("flock", "script", "watch", "strace", "ltrace", "gdb") or (
+        # ---- LOTL / GTFOBins execution proxy wrappers (flock, script, expect, watch, strace, ltrace, gdb, env -S) ----
+        if b in ("flock", "script", "expect", "watch", "strace", "ltrace", "gdb", "bwrap", "unshare", "chroot") or (
             b == "env" and any(a == "-S" or a.startswith("-S") or a.startswith("--split-string") for a in args)
         ):
             if self._lower_proxy_exec_wrapper(b, args, lid, via_admin):
@@ -4140,16 +4183,55 @@ class _SemanticTranslator:
         inner_argv: list[str] = []
 
         if b == "script":
-            for i, a in enumerate(args):
+            _script_val_flags = frozenset({
+                "-I", "--log-in", "-O", "--log-out", "-B", "--log-io",
+                "-T", "--log-timing", "-o", "--output-limit", "--logging-format",
+            })
+            i = 0
+            while i < len(args):
+                a = args[i]
+                if a == "--":
+                    break
                 if a in ("-c", "--command") and i + 1 < len(args):
                     inner_shell_str = args[i + 1]
                     break
                 if a.startswith("--command="):
                     inner_shell_str = a.split("=", 1)[1]
                     break
-                if a.startswith("-c") and len(a) > 2:
-                    inner_shell_str = a[2:]
+                if a in _script_val_flags and i + 1 < len(args):
+                    i += 2
+                    continue
+                if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
+                    pos = a.find("c", 1)
+                    if all(ch in "aefqrt" for ch in a[1:pos]):
+                        if pos + 1 < len(a):
+                            inner_shell_str = a[pos + 1 :]
+                        elif i + 1 < len(args):
+                            inner_shell_str = args[i + 1]
+                        break
+                i += 1
+            if not inner_shell_str:
+                return False
+        elif b == "expect":
+            c_parts: list[str] = []
+            i = 0
+            while i < len(args):
+                a = args[i]
+                if a == "--":
                     break
+                if a == "-c" and i + 1 < len(args):
+                    c_parts.extend(hs_deobf._extract_expect_shell_cmds(args[i + 1]))
+                    i += 2
+                    continue
+                if a in ("-f", "-b", "-D") and i + 1 < len(args):
+                    i += 2
+                    continue
+                i += 1
+            if not c_parts:
+                return False
+            inner_shell_str = "; ".join(c_parts)
+        elif b in ("bwrap", "unshare", "chroot"):
+            inner_shell_str = " ".join(shlex.quote(x) for x in args)
             if not inner_shell_str:
                 return False
         elif b == "flock":
@@ -4242,7 +4324,7 @@ class _SemanticTranslator:
         hosts = self._scan_text_for_iocs(inner_shell_str)
         suspicious_inner = (
             sub_threat
-            or b in ("script", "env", "gdb")
+            or b in ("script", "expect", "env", "gdb", "bwrap", "unshare", "chroot")
             or inner_head in (_EXEC_SINK_BINS | _DOWNLOAD_BINS | _NETCAT_BINS | _PRIV_WRAPPERS | {"socat", "shred", "dd"})
         )
         if not suspicious_inner:

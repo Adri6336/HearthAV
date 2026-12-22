@@ -1069,6 +1069,7 @@ _ALLOWED_DEB_SPECS = {
 _ALLOWED_CONTROL_FILES = frozenset({"control", "md5sums"})
 _TAR_MODES = {"": "r:", ".gz": "r:gz", ".xz": "r:xz", ".bz2": "r:bz2"}
 _MAX_CONTROL_TAR_BYTES = 4 * 1024 * 1024
+_MAX_DATA_TAR_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB cap against .zst/.tar bombs
 
 
 def _parse_ar_members(stream, total_size):
@@ -1158,9 +1159,34 @@ def _validate_control_tar(tar_stream, expected_pkg):
         )
 
 
+def _normalize_deb_data_path(raw):
+    """Strictly normalize a tar member path inside data.tar* without collapsing '...' prefixes."""
+    if "\x00" in raw:
+        raise ValueError("NUL byte in data archive path")
+    if raw in ("", ".", "./", "/"):
+        return "/"
+    if raw.startswith("./"):
+        rel = raw[2:]
+    elif raw.startswith("/"):
+        rel = raw[1:]
+    else:
+        rel = raw
+    if rel.startswith("/") or rel.startswith("./"):
+        raise ValueError(f"non-canonical path prefix in data archive: {raw!r}")
+    rel_no_trail = rel.rstrip("/")
+    if not rel_no_trail:
+        return "/"
+    parts = rel_no_trail.split("/")
+    for seg in parts:
+        if seg in ("", ".", "..") or seg.startswith("..."):
+            raise ValueError(f"path traversal or unsafe segment in data archive: {raw!r}")
+    return "/" + "/".join(parts)
+
+
 def _validate_data_tar(tar_stream, expected_pkg):
     spec = _ALLOWED_DEB_SPECS[expected_pkg]
     seen_files = set()
+    total_entry_bytes = 0
     for entry in tar_stream:
         raw = entry.name
         if "\x00" in raw:
@@ -1169,10 +1195,7 @@ def _validate_data_tar(tar_stream, expected_pkg):
             raise ValueError(f"disallowed special file in data archive: {raw!r}")
         if entry.mode & 0o6000:
             raise ValueError(f"disallowed setuid/setgid mode in data archive: {raw!r}")
-        stripped = raw.lstrip("./")
-        norm = "/" + stripped.rstrip("/") if stripped.rstrip("/") else "/"
-        if ".." in Path(norm).parts:
-            raise ValueError(f"path traversal in data archive: {raw!r}")
+        norm = _normalize_deb_data_path(raw)
         if entry.isdir():
             if norm in spec["dirs"] or any(norm.startswith(p) for p in spec["dir_prefixes"]):
                 continue
@@ -1183,6 +1206,9 @@ def _validate_data_tar(tar_stream, expected_pkg):
                 continue
             raise ValueError(f"disallowed symlink in {expected_pkg}: {norm} -> {entry.linkname}")
         if entry.isreg():
+            total_entry_bytes += max(0, entry.size)
+            if total_entry_bytes > _MAX_DATA_TAR_DECOMPRESSED_BYTES:
+                raise ValueError(f"decompressed payload exceeds size limit in {expected_pkg}")
             if norm in spec["exact_files"] or any(norm.startswith(p) for p in spec["file_prefixes"]):
                 seen_files.add(norm)
                 continue
@@ -1193,6 +1219,29 @@ def _validate_data_tar(tar_stream, expected_pkg):
         raise ValueError(f"missing required payload files in {expected_pkg}: {sorted(missing_req)}")
 
 
+class _BoundedReader:
+    """Wrap a sequential byte stream and fail closed once decompressed bytes exceed limit."""
+
+    def __init__(self, stream, limit):
+        self._stream = stream
+        self._limit = limit
+        self.total = 0
+
+    def read(self, n=-1):
+        if n is None or n < 0:
+            n = 256 * 1024
+        if n == 0:
+            return b""
+        remaining = self._limit - self.total
+        if remaining < 0:
+            raise ValueError("decompressed archive exceeds size limit")
+        chunk = self._stream.read(min(n, remaining + 1))
+        self.total += len(chunk)
+        if self.total > self._limit:
+            raise ValueError("decompressed archive exceeds size limit")
+        return chunk
+
+
 def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompressed=None):
     if suffix in _TAR_MODES:
         reader = io.BufferedReader(_SliceReader(stream, offset, size))
@@ -1200,16 +1249,17 @@ def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompre
             validator(tf)
         return
     if suffix == ".zst":
-        # Python 3.14+ supports tarfile r:zst natively; otherwise stream via zstd -dc.
-        try:
-            reader = io.BufferedReader(_SliceReader(stream, offset, size))
-            with tarfile.open(fileobj=reader, mode="r:zst") as tf:
-                validator(tf)
-            return
-        except tarfile.CompressionError:
-            pass
+        cap = _MAX_DATA_TAR_DECOMPRESSED_BYTES if max_decompressed is None else max_decompressed
+        # Python 3.14+ supports tarfile r:zst natively; only use it when no custom small cap is needed
+        # or always enforce bounded streaming via zstd -dc for deterministic drain-loop byte caps.
         if not executable("/usr/bin/zstd"):
-            raise ValueError("cannot inspect .zst .deb member without /usr/bin/zstd")
+            try:
+                reader = io.BufferedReader(_SliceReader(stream, offset, size))
+                with tarfile.open(fileobj=reader, mode="r:zst") as tf:
+                    validator(tf)
+                return
+            except tarfile.CompressionError:
+                raise ValueError("cannot inspect .zst .deb member without /usr/bin/zstd") from None
         proc = subprocess.Popen(
             ["/usr/bin/zstd", "-dc", "--no-progress"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -1235,10 +1285,12 @@ def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompre
                 with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tf:
                     validator(tf)
             else:
-                with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
+                bounded = _BoundedReader(proc.stdout, cap)
+                with tarfile.open(fileobj=bounded, mode="r|") as tf:
                     validator(tf)
-                # Drain any trailing tar padding so zstd finishes frame verification cleanly.
-                while proc.stdout.read(256 * 1024):
+                # Drain any trailing tar padding under the same bounded byte cap so zstd
+                # verifies the frame without allowing unbounded decompression bombs.
+                while bounded.read(256 * 1024):
                     pass
         except BaseException:
             with suppress(OSError):

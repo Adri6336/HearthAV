@@ -52,9 +52,21 @@ _VERSIONED_INTERP = re.compile(
 _BRACE_EXP_CMD = re.compile(r"^(?:[^\s{};|&()]*\{[^}\s,\"']+,[^}\s]+\}[^\s;|]*)")
 _EMPTY_ENV_ASSIGN = re.compile(r"^[A-Za-z_]\w*=[ \t]+")
 _ZSH_PROCSUB = re.compile(r"(?:^|[\s;|&(])=\([^\s)]")
+_IFS_SEP = re.compile(r"\$\{IFS(?:[^}\s]*)\}|\$IFS(?![A-Za-z0-9_])")
+_LEADING_KW = re.compile(r"^(?:if|elif|while|until)[ \t]+")
+_LEADING_TIME = re.compile(r"^time(?:[ \t]+-p)?[ \t]+")
+_MULTILINE_COMPOUND = re.compile(
+    r"(?m)(?:^[ \t]*(?:if|elif)[ \t]+\S[^\n]*\n[ \t]*then(?:\s|$|;)"
+    r"|^[ \t]*(?:while|until)[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*select[ \t]+[A-Za-z_]\w*[ \t]+in[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*for[ \t]+(?:[A-Za-z_]\w*(?:[ \t]+in[ \t]+\S[^\n]*)?|\(\([^\n]*\)\))[ \t]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*function[ \t]+[A-Za-z_][\w.-]*(?:[ \t]*\(\s*\))?[ \t]*\n[ \t]*\{)"
+)
 SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
-    r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
+    r"|for\s+(?:\w+\s+in\b|[A-Za-z_]\w*\s*;\s*do\b|\(\()"
+    r"|select\s+[A-Za-z_]\w*\s+in\b.+;\s*do\b"
+    r"|case\s+\S+\s+in\b|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
     r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
     r"|[\w/.~-]+\.sh(?:\s|$)"
     r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
@@ -131,9 +143,18 @@ def _extract_first_shell_word(line):
         if ch == "$" and i + 1 < n and line[i + 1] == "{":
             end = line.find("}", i + 2)
             if end != -1:
+                body = line[i + 2 : end]
+                if body == "IFS" or body.startswith(("IFS:", "IFS%", "IFS#", "IFS/")):
+                    i = end + 1
+                    break
                 quoted = True
                 i = end + 1
                 continue
+        if ch == "$" and line.startswith("$IFS", i):
+            after = i + 4
+            if after >= n or not (line[after].isalnum() or line[after] == "_"):
+                i = after
+                break
         if ch == "$" and i + 1 < n and line[i + 1] in "@*":
             quoted = True
             i += 2
@@ -176,13 +197,19 @@ def _line_looks_like_bash(raw_line):
         line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
     if not line or (line.startswith("#") and not line.startswith("#!")):
         return False
+    if "$IFS" in line or "${IFS" in line:
+        line = _IFS_SEP.sub(" ", line).lstrip()
+        if not line:
+            return False
     if _line_has_inline_shell_subst(line):
         return True
     if SHELL_START.match(line) or _BRACE_EXP_CMD.match(line):
         return True
     line = line.removeprefix("$ ").lstrip()
     # Unwrap arbitrary nesting of leading subshell `(`, brace group `{`, pipeline
-    # negation `!`, leading redirections, and empty prefix env assignments (O(n) linear).
+    # negation `!`, compound keywords (`if`/`elif`/`while`/`until`/`time`),
+    # leading redirections, and empty prefix env assignments (O(n) linear).
+    unwrapped_kw = False
     while line:
         prev = line
         if line.startswith(("(", "{")):
@@ -192,6 +219,11 @@ def _line_looks_like_bash(raw_line):
         elif line.startswith("!") and len(line) > 1 and line[1] in " \t":
             line = line[1:].lstrip()
         else:
+            m_kw = _LEADING_KW.match(line) or _LEADING_TIME.match(line)
+            if m_kw:
+                unwrapped_kw = True
+                line = line[m_kw.end():].lstrip()
+                continue
             m_env = _EMPTY_ENV_ASSIGN.match(line)
             if m_env:
                 line = line[m_env.end():].lstrip()
@@ -219,13 +251,21 @@ def _line_looks_like_bash(raw_line):
                 return True
             word, args = dq_word, dq_args
     if word:
-        if _is_known_command(word) and (
-            word not in AMBIGUOUS or not args or " " not in args
-            or args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&", "<", ">"))
-            or (word == "go" and args.split()[0] in ("build", "run", "install", "test"))
-            or any(x in args for x in (" |", " &&", " ||", " >", " <", "|", ";", "}", "="))
-        ):
-            return True
+        if _is_known_command(word):
+            if word not in AMBIGUOUS:
+                return True
+            shell_args = (
+                args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&", "<", ">"))
+                or (word == "go" and bool(args) and args.split()[0] in ("build", "run", "install", "test"))
+                or any(x in args for x in (" |", " &&", " ||", " >", " <", "|", ";", "}", "="))
+            )
+            if shell_args:
+                return True
+            if unwrapped_kw:
+                if not args and word in ("true", "false", ":"):
+                    return True
+            elif not args or " " not in args:
+                return True
         if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
             return True
     if any(_is_known_command(m[1]) for m in SHELL_CHAIN.finditer(line)):
@@ -259,6 +299,10 @@ def looks_like_bash(text):
             return True
     # Collapse POSIX backslash-newline line continuations before line-by-line inspection.
     joined = normalized.replace("\\\n", "")
+    if "\n" in joined:
+        norm_ml = _IFS_SEP.sub(" ", joined) if ("$IFS" in joined or "${IFS" in joined) else joined
+        if _MULTILINE_COMPOUND.search(norm_ml):
+            return True
     for raw_line in joined.split("\n"):
         if len(raw_line) > 2048:
             stripped_head = raw_line[:64].lstrip()

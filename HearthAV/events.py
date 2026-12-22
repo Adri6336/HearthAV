@@ -498,8 +498,8 @@ class Log:
                     AND path=? AND sha=? AND rule_id=? AND
                     ((? IS NULL AND (safety_key IS NULL OR safety_key LIKE 'event:%')) OR safety_key=?)
                     AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)
-                    AND NOT EXISTS (SELECT 1 FROM dismissed_events d WHERE d.event_id=e.id AND d.at>=e.at)""",
-                    (now-window, level, name, sha, rule_id, value, value)).fetchall()
+                    AND NOT EXISTS (SELECT 1 FROM dismissed_events d WHERE d.event_id=e.id AND d.at>=e.at AND d.at<=?)""",
+                    (now-window, level, name, sha, rule_id, value, value, now + 60)).fetchall()
                 duplicate = any(decisions.PID.sub("", row[0]) == base_reason for row in candidates)
                 if not duplicate:
                     append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
@@ -578,29 +578,50 @@ class Log:
                        check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _resolved_map(self):
-        """Return {event_id: action} for dismissed or quarantined events in the caller's transaction."""
+        """Return {event_id: action} for causally verified dismissed or quarantined events."""
         resolved = {}
+        now_limit = int(time.time()) + 60
+        det_seq = {}
+        res_seq = {}
+        quar_actions = {}
+        with suppress(sqlite3.Error):
+            for seq, action, raw in self.db.execute(
+                "SELECT seq, action, data FROM activity "
+                "WHERE action IN ('detection','dismissed','quarantined','response_quarantined') "
+                "ORDER BY seq"
+            ):
+                try:
+                    fields = json.loads(raw)
+                except (ValueError, TypeError):
+                    continue
+                if not isinstance(fields, dict):
+                    continue
+                eid = fields.get("event_id")
+                if type(eid) is not int or eid <= 0:
+                    continue
+                if action == "detection":
+                    det_seq[eid] = seq
+                else:
+                    res_seq[eid] = seq
+                    if action in ("quarantined", "response_quarantined"):
+                        quar_actions[eid] = action
         with suppress(sqlite3.Error):
             for event_id, action in self.db.execute(
                 """SELECT d.event_id, d.action
                    FROM dismissed_events d
                    JOIN events e ON e.id = d.event_id
-                   WHERE d.at >= e.at"""
+                   WHERE d.at >= e.at AND d.at <= ?""",
+                (now_limit,),
             ):
-                resolved[event_id] = action
-        with suppress(sqlite3.Error):
-            for action, raw in self.db.execute(
-                    "SELECT action, data FROM activity WHERE action IN ('quarantined','response_quarantined')"):
-                try:
-                    fields = json.loads(raw)
-                except (ValueError, TypeError):
+                if event_id in det_seq and res_seq.get(event_id, -1) <= det_seq[event_id]:
                     continue
-                if isinstance(fields, dict):
-                    eid = fields.get("event_id")
-                    if type(eid) is int and eid > 0:
-                        # Preserve quarantine status over a generic dismissal for UI clarity.
-                        if resolved.get(eid) not in ("quarantined", "response_quarantined"):
-                            resolved[eid] = action
+                resolved[event_id] = action
+        for eid, action in quar_actions.items():
+            if eid in det_seq and res_seq.get(eid, -1) <= det_seq[eid]:
+                continue
+            # Preserve quarantine status over a generic dismissal for UI clarity.
+            if resolved.get(eid) not in ("quarantined", "response_quarantined"):
+                resolved[eid] = action
         return resolved
 
     def mark_resolved(self, ident, action="dismissed", *, actor="gui"):
@@ -757,28 +778,24 @@ class Log:
         else:
             query += "(? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))"
             if attention_only:
-                query += (" AND level IN ('match','review')"
-                          " AND (? OR NOT EXISTS (SELECT 1 FROM dismissed_events d"
-                          " WHERE d.event_id=events.id AND d.at>=events.at))")
-            else:
-                query += (" AND (? OR NOT EXISTS (SELECT 1 FROM dismissed_events d"
-                          " WHERE d.event_id=events.id AND d.action='dismissed' AND d.at>=events.at))")
+                query += " AND level IN ('match','review')"
         if not include_limits:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC"
-        if not attention_only:
-            query += " LIMIT ?"
         if safe_only:
+            query += " LIMIT ?"
             params = (count,)
-        elif attention_only:
-            params = (ignore, ignore)
         else:
-            params = (ignore, ignore, count)
+            params = (ignore,)
         selected = []
         for row in self.db.execute(query, params):
             ident = row[5]
-            if attention_only and ident in resolved:
-                continue
+            if not safe_only and not ignore:
+                res_act = resolved.get(ident)
+                if attention_only and res_act is not None:
+                    continue
+                if not attention_only and res_act == "dismissed":
+                    continue
             selected.append(row)
             if len(selected) >= count:
                 break

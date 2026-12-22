@@ -7,6 +7,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -133,12 +134,63 @@ class ProgressReportingTests(unittest.TestCase):
         self.assertIn("[ 68%] Building scanner…", buf.getvalue())
 
 
+def _synthetic_deb_bytes(pkg, data_entries):
+    def _ar(name, payload):
+        hdr = f"{name:<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(payload):<10}`\n".encode("ascii")
+        return hdr + payload + (b"\n" if len(payload) % 2 else b"")
+
+    def _tar(items):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for item in items:
+                info = tarfile.TarInfo(name=item["name"])
+                info.uid = 0
+                info.gid = 0
+                info.uname = "root"
+                info.gname = "root"
+                data = item["data"]
+                info.type = tarfile.REGTYPE
+                info.mode = item.get("mode", 0o644)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        return buf.getvalue()
+
+    ctrl = (
+        f"Package: {pkg}\nVersion: 4.1.0\nArchitecture: amd64\n"
+        f"Maintainer: Test <test@example.invalid>\nDescription: Synthetic test deb\n"
+    ).encode("utf-8")
+    return (
+        b"!<arch>\n"
+        + _ar("debian-binary", b"2.0\n")
+        + _ar("control.tar.gz", _tar([{"name": "./control", "data": ctrl}]))
+        + _ar("data.tar.gz", _tar(data_entries))
+    )
+
+
+def _valid_offline_deb_bytes():
+    boot = ROOT / "offline_boot"
+    return _synthetic_deb_bytes("hearthav-offline", [
+        {"name": "./usr/lib/hearthav-offline/host.py", "data": (boot / "host.py").read_bytes()},
+        {"name": "./usr/lib/hearthav-offline/rescue-options", "data": (boot / "rescue-options").read_bytes()},
+        {"name": "./usr/lib/hearthav-offline/offline_report.py", "data": (ROOT / "offline_report.py").read_bytes()},
+        {"name": "./usr/lib/systemd/system/hearthav-offline.service",
+         "data": (boot / "hearthav-offline.service").read_bytes()},
+    ])
+
+
+def _valid_rescue_deb_bytes():
+    return _synthetic_deb_bytes("hearthav-rescue", [
+        {"name": "./usr/lib/hearthav-rescue-image/vmlinuz", "data": b"kernel" * 16},
+        {"name": "./usr/lib/hearthav-rescue-image/initrd.img", "data": b"initrd" * 16},
+    ])
+
+
 class InstallerBundlingTests(unittest.TestCase):
     def test_build_setup_embeds_pinned_offline_deb_preserving_source_id(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             deb = work / "HearthAV-Offline-amd64.deb"
-            deb_payload = b"!<arch>\nsynthetic-offline-deb-payload\n"
+            deb_payload = _valid_offline_deb_bytes()
             deb.write_bytes(deb_payload)
             out = work / "HearthAV-Setup.run"
             subprocess.run([sys.executable, "-IB", str(ROOT / "build-setup.py"),
@@ -157,8 +209,8 @@ class InstallerBundlingTests(unittest.TestCase):
             work = Path(tmp)
             offline_deb = work / "HearthAV-Offline-amd64.deb"
             rescue_deb = work / "HearthAV-Rescue-amd64.deb"
-            offline_bytes = b"!<arch>\nsynthetic-offline-deb\n"
-            rescue_bytes = b"!<arch>\nsynthetic-rescue-live-deb-payload\n" * 64
+            offline_bytes = _valid_offline_deb_bytes()
+            rescue_bytes = _valid_rescue_deb_bytes()
             offline_deb.write_bytes(offline_bytes)
             rescue_deb.write_bytes(rescue_bytes)
             out = work / "HearthAV-Setup.run"
