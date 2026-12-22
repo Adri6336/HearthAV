@@ -50,6 +50,17 @@ class Plans(unittest.TestCase):
         self.assertTrue({"network-pre.target", "systemd-user-sessions.service", "shutdown.target"}
                         <= set(order["Before"].split()))
         self.assertIn("shutdown.target", order["Conflicts"].split())
+        # Deterministic startup failures (exit code 1) must fail immediately into
+        # hearth-recovery.service without looping 5x while blocking network-pre.target
+        # and systemd-user-sessions.service (display manager / login). Abnormal exits
+        # (SIGKILL/OOM/crash/watchdog/timeout) still restart with FDSTORE handover.
+        self.assertEqual(order["OnFailure"], "hearth-recovery.service")
+        self.assertEqual(order["StartLimitBurst"], "5")
+        self.assertEqual(order["StartLimitIntervalSec"], "12min")
+        svc = unit["Service"]
+        self.assertEqual(svc["Restart"], "on-abnormal")
+        self.assertEqual(svc["WatchdogSec"], "15s")
+        self.assertEqual(svc["FileDescriptorStoreMax"], "512")
 
     def test_opt_in_journal_socket_does_not_wait_for_sysinit(self):
         unit = configparser.ConfigParser(interpolation=None)

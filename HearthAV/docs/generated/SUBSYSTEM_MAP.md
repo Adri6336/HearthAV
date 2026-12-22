@@ -256,7 +256,7 @@ flowchart LR
 | [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 7638 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
 | [`hearth-ipc`](../../core/crates/hearth-ipc) | `crate` | 722 | — | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | [`hearth-ledger`](../../core/crates/hearth-ledger) | `crate` | 360 | — | Private service WAL, distinct from each desktop's account-owned WAL. |
-| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 6562 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
+| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 6670 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1517 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 201 | — | Boot-bound, domain-separated upgrade approval. The signing key stays |
 | [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 5239 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |

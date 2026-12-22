@@ -66,6 +66,14 @@ def devices():
     return found
 
 
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def deliver(destination, raw):
     request, part, fingerprint = destination
     reports.decode(raw, request)
@@ -100,7 +108,10 @@ def deliver(destination, raw):
             out.truncate()
             out.flush()
             os.fsync(out.fileno())
+        _fsync_dir(slot.parent)
         scan.require(reports.read(slot, len(sealed), 0) == sealed, "Could not verify saved report.")
+        scan.run("mount", "-i", "-n", "-o", "remount,ro,"+options, path, folder)
+    os.sync()
 
 
 class RescueWalk(premount.OfflineWalk):
@@ -253,6 +264,7 @@ class Session:
                     self.saved = True
                     self.send("saved")
                 elif args in (["reboot"], ["poweroff"]):
+                    os.sync()
                     subprocess.run([scan.tool("systemctl"), "--no-block", args[0]], env=scan.ENV,
                                    check=True, timeout=30, start_new_session=True)
                     return

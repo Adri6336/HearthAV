@@ -11,10 +11,15 @@ useradd --system --create-home --uid 900 --shell /usr/sbin/nologin hearth
 # xinit owns the kiosk VT directly. There is no system D-Bus for logind,
 # no installed-system housekeeping, and the linker cache is built below.
 for unit in getty@tty1.service autovt@.service lvm2-monitor.service lvm2-pvscan@.service \
+    dm-event.socket dm-event.service lvm2-lvmpolld.socket lvm2-lvmpolld.service \
     systemd-logind.service ldconfig.service e2scrub_reap.service e2scrub_all.timer \
-    systemd-networkd.service systemd-gpt-auto-generator systemd-timesyncd.service \
+    systemd-networkd.service systemd-timesyncd.service \
     apt-daily.timer apt-daily-upgrade.timer; do
     ln -sf /dev/null "/etc/systemd/system/$unit"
+done
+mkdir -p /etc/systemd/system-generators
+for gen in systemd-gpt-auto-generator systemd-cryptsetup-generator; do
+    ln -sf /dev/null "/etc/systemd/system-generators/$gen"
 done
 mkdir -p /build/images /etc/network
 cat /build/medium >>/usr/share/initramfs-tools/scripts/live

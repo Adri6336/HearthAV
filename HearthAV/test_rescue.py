@@ -229,6 +229,131 @@ class Handoff(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             host.rescue_result(self.data)
 
+    def test_deliver_flushes_dir_remounts_ro_and_syncs_before_reboot(self):
+        raw = json.dumps(DATA).encode()
+        events = []
+        self.mount.side_effect = lambda *args: events.append(("mount", args))
+        with patch.object(live, "_fsync_dir", side_effect=lambda p: events.append(("fsync_dir", p))), \
+                patch.object(live.scan, "unmount", side_effect=lambda p: events.append(("unmount", p))), \
+                patch.object(live.os, "sync", side_effect=lambda: events.append(("sync", None))):
+            live.deliver(self.destination, raw)
+        # Expect: ro mount -> remount,rw -> fsync EFI dir -> remount,ro -> unmount -> os.sync()
+        kinds = [k for k, _ in events]
+        self.assertEqual(kinds, ["mount", "mount", "fsync_dir", "mount", "unmount", "sync"])
+        self.assertIn("ro,", events[0][1][6])
+        self.assertIn("remount,rw,", events[1][1][4])
+        self.assertEqual(events[2][1], self.slot.parent)
+        self.assertIn("remount,ro,", events[3][1][4])
+
+        # Verify reboot/poweroff calls os.sync() before systemctl --no-block.
+        for action in ("reboot", "poweroff"):
+            with self.subTest(action=action):
+                order = []
+                ui = SimpleNamespace(
+                    stdin=io.BytesIO(),
+                    stdout=io.BytesIO(f"{action}\n".encode("ascii")),
+                )
+                session = live.Session(ui, self.destination)
+                with patch.object(session, "refresh"), \
+                        patch.object(live.os, "sync", side_effect=lambda: order.append("sync")), \
+                        patch.object(live.scan, "tool", return_value="/usr/bin/systemctl"), \
+                        patch.object(live.subprocess, "run",
+                                     side_effect=lambda argv, **kw: order.append(("run", argv))):
+                    session.run()
+                self.assertEqual(order, ["sync", ("run", ["/usr/bin/systemctl", "--no-block", action])])
+
+    def test_stopped_midway_rescue_save_and_host_collect_end_to_end(self):
+        # Reproduce steps 1-4: Rescue scan -> stop midway with partial counts -> save report ->
+        # host.collect() on next boot -> verify latest.json decodes and temporary ESP files clean up.
+        state = self.root / "state"
+        user_dir = state / "1000"
+        user_dir.mkdir(parents=True)
+        (self.esp / "loader/entries").mkdir(parents=True)
+        conf = self.esp / "loader/entries" / host.ENTRY
+        image = self.esp / "EFI/hearthav-offline.img"
+        kernel = self.esp / "EFI/hearthav-rescue.efi"
+        for f, payload in ((conf, b"entry\n"), (image, b"initrd\n"), (kernel, b"vmlinuz\n")):
+            f.write_bytes(payload)
+            f.chmod(0o600)
+        pending = state / "pending.json"
+        ready = user_dir / "ready.json"
+        ready.write_text('{"request":"' + REQUEST + '","rescue":true}')
+        receipt = dict(
+            uid=1000, request=REQUEST, boot="boot-1", created=1, rescue=True,
+            config=digest(conf), image=digest(image), kernel=digest(kernel),
+            key=digest(self.key), cert=digest(self.slot),
+        )
+        pending.write_text(json.dumps(receipt))
+
+        # Build a partial cancelled scan report via Session.scan() when stopped midway.
+        scan_root = self.root / "target"
+        scan_root.mkdir()
+        (scan_root / "a.txt").write_bytes(b"inert-a")
+        (scan_root / "b.txt").write_bytes(b"inert-b")
+        (self.root / "reference.json").write_text("{}")
+        (self.root / "sources.json").write_text('{"desktop":{},"runtime":{}}')
+        info = dict(engine="1.4.2", signatures=100, database=5, landlock=3, db_time=2_000_000_000)
+
+        ui = SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(b"save\nreboot\n"))
+        session = live.Session(ui, self.destination)
+        session.inputs = {"/dev/nvme0n1p3": ((1, 2, 3), "ext4", 100)}
+
+        def open_target(scope, *_):
+            fd = os.open(scan_root, live.scan.DIR)
+            scope.callback(os.close, fd)
+            return fd
+
+        def submit_and_stop(walk, fd, key, st):
+            walk.complete(fd, key, st, "", [("review", "Synthetic partial review")])
+            live.scan.cancel()
+
+        with patch.object(live, "HERE", self.root), patch.object(live, "probe", return_value="ext4"), \
+                patch.object(live.scan, "CANCELLED", False), \
+                patch.object(live.scan.time, "time", return_value=2_000_000_000), \
+                patch.object(live.scan, "source", return_value=(1, 2, 3)), \
+                patch.object(live.scan, "isolated_lvm", return_value="autoactivation_disabled"), \
+                patch.object(live.scan, "new_mapping", return_value=("mapped", 2)), \
+                patch.object(live.scan, "scan_folder", return_value=self.root), \
+                patch.object(live.scan, "mount", side_effect=open_target), \
+                patch.object(premount, "worker_count", return_value=1), \
+                patch.object(premount, "start_workers", return_value=(info, [Mock()])), \
+                patch.object(premount.OfflineWalk, "submit", new=submit_and_stop):
+            session.scan("/dev/nvme0n1p3", "auto")
+
+        self.assertIsNotNone(session.doc)
+        partial_doc = reports.decode(session.doc, REQUEST)
+        self.assertEqual(partial_doc["status"], "cancelled")
+        self.assertIs(partial_doc["partial"], True)
+        self.assertIs(partial_doc["incomplete"], True)
+        self.assertEqual(partial_doc["submitted"], 1)
+        self.assertEqual(partial_doc["reviews"], 1)
+        self.assertIn("partial", reports.verdict(partial_doc))
+
+        # Deliver (save report) from Rescue session.
+        with patch.object(live.os, "sync"):
+            live.deliver(self.destination, session.doc)
+
+        # Next boot on host: host.collect() decrypts report, stores latest.json, cleans up ESP & receipt.
+        def fake_store(path, data, uid=0):
+            path.write_bytes(data)
+
+        with patch.multiple(host, STATE=state, PENDING=pending, CONF=conf, IMAGE=image, KERNEL=kernel), \
+                patch.object(host, "directory"), \
+                patch.object(host, "BOOT_ID", SimpleNamespace(read_text=lambda: "boot-2\n")), \
+                patch.object(host, "store", side_effect=fake_store):
+            host.collect(receipt)
+
+        latest = user_dir / "latest.json"
+        self.assertTrue(latest.is_file())
+        collected = reports.decode(latest.read_bytes(), REQUEST)
+        self.assertEqual(collected["status"], "cancelled")
+        self.assertIs(collected["partial"], True)
+        self.assertEqual(collected["origin"], "rescue")
+        self.assertEqual(collected["submitted"], 1)
+        self.assertEqual(collected["reviews"], 1)
+        for stale in (conf, image, kernel, self.key, self.slot, pending, ready):
+            self.assertFalse(stale.exists(), f"Expected {stale} to be cleaned up")
+
 
 class RescueRuntimeAndBuild(unittest.TestCase):
     def test_clamav_1_4_lts_does_not_poison_rescue_scan_as_incomplete(self):
@@ -376,6 +501,65 @@ class RescueRuntimeAndBuild(unittest.TestCase):
         self.assertIn("dist-all-in-one/HearthAV-Rescue-amd64.deb", release_src)
         self.assertIn("--rescue \"$rescue_deb\"", release_src)
         self.assertIn("HearthAV-Rescue-amd64.deb \"${test_modules[@]}\"", release_src)
+
+    def test_rescue_base_masks_generators_and_storage_daemons_in_proper_directories(self):
+        base_sh = (Path(__file__).resolve().parent / "rescue" / "base.sh").read_text(encoding="utf-8")
+        # Generators must be masked in /etc/systemd/system-generators/, never /etc/systemd/system/.
+        self.assertIn("mkdir -p /etc/systemd/system-generators", base_sh)
+        self.assertIn('ln -sf /dev/null "/etc/systemd/system-generators/$gen"', base_sh)
+        self.assertIn("systemd-gpt-auto-generator", base_sh)
+        self.assertIn("systemd-cryptsetup-generator", base_sh)
+        for storage_unit in ("dm-event.socket", "dm-event.service",
+                             "lvm2-lvmpolld.socket", "lvm2-lvmpolld.service",
+                             "lvm2-monitor.service", "lvm2-pvscan@.service"):
+            self.assertIn(storage_unit, base_sh)
+        # Ensure systemd-gpt-auto-generator is no longer listed in the /etc/systemd/system/ unit loop.
+        unit_loop = base_sh.split("for unit in ", 1)[1].split("done", 1)[0]
+        self.assertNotIn("systemd-gpt-auto-generator", unit_loop)
+        # Verify shell syntax with /bin/sh -n.
+        res = subprocess.run(["/bin/sh", "-n", str(Path(__file__).resolve().parent / "rescue" / "base.sh")],
+                             capture_output=True)
+        self.assertEqual(res.returncode, 0, res.stderr.decode(errors="replace"))
+
+    def test_automounted_esp_is_triggered_or_retries_without_destroying_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            esp_dir = Path(tmp) / "autofs_esp"
+            esp_dir.mkdir()
+            # 1. autofs transitions to vfat on directory open -> discover_esp() returns it.
+            states = iter(["autofs", "vfat"])
+            with patch.object(host, "ESP", host.DEFAULT_ESP), \
+                    patch.object(host, "ESP_CANDIDATES", (esp_dir,)), \
+                    patch.object(host.subprocess, "check_output", side_effect=OSError("no bootctl")), \
+                    patch.object(host.os.path, "ismount", return_value=True), \
+                    patch.object(host, "directory"), \
+                    patch.object(host, "_esp_fstype", side_effect=lambda _: next(states)):
+                self.assertEqual(host.discover_esp(), esp_dir)
+
+            # 2. If ESP stays autofs, check_esp() raises retryable EspNotMountedError (not ValueError),
+            # so host.collect() leaves pending.json and latest.json intact.
+            receipt = dict(request=REQUEST, cert=CERT, key=CERT, rescue=True, boot="initial", uid=1000)
+            with patch.object(host, "ESP", host.DEFAULT_ESP), \
+                    patch.object(host, "discover_esp", return_value=esp_dir), \
+                    patch.object(host.os.path, "ismount", return_value=True), \
+                    patch.object(host, "_esp_fstype", return_value="autofs"), \
+                    patch.object(host, "directory"), \
+                    patch.object(host, "BOOT_ID", SimpleNamespace(read_text=lambda: "next")), \
+                    patch.object(host, "store") as store, \
+                    patch.object(host, "cleanup") as cleanup:
+                with self.assertRaises(host.EspNotMountedError):
+                    host.check_esp()
+                with self.assertRaises(host.EspNotMountedError):
+                    host.collect(receipt)
+                store.assert_not_called()
+                cleanup.assert_not_called()
+
+            # 3. Non-FAT mount (e.g. ext4) still fails closed with ValueError.
+            with patch.object(host, "ESP", host.DEFAULT_ESP), \
+                    patch.object(host, "discover_esp", return_value=esp_dir), \
+                    patch.object(host.os.path, "ismount", return_value=True), \
+                    patch.object(host, "_esp_fstype", return_value="ext4"):
+                with self.assertRaisesRegex(ValueError, "FAT"):
+                    host.check_esp()
 
 
 if __name__ == "__main__":

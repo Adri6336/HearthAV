@@ -8,7 +8,7 @@ use std::{
     io::{self, Read},
     net::IpAddr,
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::Path,
+    path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -89,6 +89,58 @@ fn resolver_file_trusted(path: &Path, target: &Path, uid: u32, mode: u32) -> boo
         || target.starts_with("/run/resolvconf/")
 }
 
+fn normalize_symlink_target(link_path: &Path, raw_target: &Path) -> Option<PathBuf> {
+    let combined = if raw_target.is_absolute() {
+        raw_target.to_path_buf()
+    } else {
+        link_path.parent()?.join(raw_target)
+    };
+    let mut normalized = PathBuf::new();
+    for component in combined.components() {
+        match component {
+            Component::RootDir => normalized.push("/"),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return None;
+                }
+            }
+            Component::Normal(part) => normalized.push(part),
+            Component::Prefix(_) => return None,
+        }
+    }
+    normalized.is_absolute().then_some(normalized)
+}
+
+fn is_trusted_runtime_resolver_target(target: &Path) -> bool {
+    let Some(parent) = target.parent() else {
+        return false;
+    };
+    is_system_resolver_dir(parent) && target.file_name().is_some()
+}
+
+fn dangling_system_resolver_link(path: &Path, link: &fs::Metadata) -> bool {
+    if path != Path::new("/etc/resolv.conf") || link.uid() != 0 {
+        return false;
+    }
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    for dir in parent.ancestors() {
+        let Ok(md) = fs::symlink_metadata(dir) else {
+            return false;
+        };
+        if !md.is_dir() || md.uid() != 0 || md.mode() & 0o022 != 0 {
+            return false;
+        }
+    }
+    let Ok(raw_target) = fs::read_link(path) else {
+        return false;
+    };
+    normalize_symlink_target(path, &raw_target)
+        .is_some_and(|resolved| is_trusted_runtime_resolver_target(&resolved))
+}
+
 fn trusted_regular_file(path: &Path) -> Result<Option<String>, String> {
     // /etc/resolv.conf is frequently a symlink into /run. Accept root-owned
     // or system-UID (< 1000) resolver files under trusted resolver runtime
@@ -102,7 +154,20 @@ fn trusted_regular_file(path: &Path) -> Result<Option<String>, String> {
     if link.file_type().is_symlink() && link.uid() >= 1000 {
         return Err(INVALID.into());
     }
-    let target = fs::canonicalize(path).map_err(|_| INVALID)?;
+    let target = match fs::canonicalize(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound && link.file_type().is_symlink() => {
+            // Early boot (Before=network-pre.target) may run before systemd-resolved
+            // populates /run/systemd/resolve/stub-resolv.conf. Treat a root-owned
+            // /etc/resolv.conf symlink to a trusted runtime resolver path as absent
+            // until the resolver service creates it; reject all other dangling links.
+            if dangling_system_resolver_link(path, &link) {
+                return Ok(None);
+            }
+            return Err(INVALID.into());
+        }
+        Err(_) => return Err(INVALID.into()),
+    };
     for full in [path, &target] {
         for dir in full.parent().ok_or(INVALID)?.ancestors() {
             let md = fs::symlink_metadata(dir).map_err(|_| INVALID)?;
@@ -458,5 +523,48 @@ mod tests {
         assert!(!resolver_file_trusted(nm, nm, 0, 0o664));
         assert!(!resolver_file_trusted(nm, nm, 0, 0o646));
         assert!(!resolver_file_trusted(tmp, tmp, 998, 0o644));
+    }
+
+    #[test]
+    fn early_boot_dangling_resolver_symlink_policy_is_fail_closed() {
+        let etc = Path::new("/etc/resolv.conf");
+        for raw in [
+            "../run/systemd/resolve/stub-resolv.conf",
+            "/run/systemd/resolve/resolv.conf",
+            "../run/NetworkManager/no-stub-resolv.conf",
+            "/run/resolvconf/resolv.conf",
+        ] {
+            let resolved = normalize_symlink_target(etc, Path::new(raw));
+            assert!(
+                resolved
+                    .as_deref()
+                    .is_some_and(is_trusted_runtime_resolver_target),
+                "expected trusted runtime resolver target for {raw}"
+            );
+        }
+        for bad in [
+            "/tmp/resolv.conf",
+            "../tmp/resolv.conf",
+            "../../../../tmp/resolv.conf",
+            "/run/systemd/resolve",
+            "/run/other/resolv.conf",
+            "stub-resolv.conf",
+        ] {
+            let resolved = normalize_symlink_target(etc, Path::new(bad));
+            assert!(
+                !resolved
+                    .as_deref()
+                    .is_some_and(is_trusted_runtime_resolver_target),
+                "must reject untrusted dangling target {bad}"
+            );
+        }
+        // Any dangling symlink outside /etc/resolv.conf must fail closed.
+        let dir = std::env::temp_dir().join(format!("hearth-netlink-dangling-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(fs::create_dir(&dir).is_ok());
+        let link = dir.join("resolv.conf");
+        assert!(std::os::unix::fs::symlink("/run/systemd/resolve/does-not-exist-fixture", &link).is_ok());
+        assert!(trusted_regular_file(&link).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

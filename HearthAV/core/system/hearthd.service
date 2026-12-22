@@ -8,9 +8,9 @@ Wants=network-pre.target hearth-gate.service
 Before=network-pre.target systemd-user-sessions.service shutdown.target
 Conflicts=shutdown.target
 ConditionPathExists=/etc/hearthd/enroll
-# Allow rapid recovery across transient crash/OOM bursts before falling back to
-# hearth-recovery.service; dual-holder anchor (hearth-anchor.service) retains
-# BPF links across terminal start-limit exhaustion when deployed.
+# Allow rapid recovery across transient crash/OOM/watchdog bursts before falling
+# back to hearth-recovery.service; dual-holder anchor (hearth-anchor.service)
+# retains BPF links across terminal start-limit exhaustion when deployed.
 StartLimitIntervalSec=12min
 StartLimitBurst=5
 OnFailure=hearth-recovery.service
@@ -36,7 +36,10 @@ OOMScoreAdjust=-900
 Environment=HEARTH_LINK_STORE=1
 FileDescriptorStoreMax=512
 LimitNOFILE=8192
-Restart=on-failure
+# Restart on abnormal termination (crash, OOM kill, watchdog, timeout) with
+# FDSTORE handover, but fail once on clean non-zero startup exits so persistent
+# config/BPF/LSM errors never stall network-pre.target or login across retries.
+Restart=on-abnormal
 RestartSec=2
 UMask=0077
 LimitCORE=0

@@ -1348,7 +1348,7 @@
       "pub_doc": 667,
       "pub_total": 1386,
       "rs_files": 166,
-      "rs_loc": 111237,
+      "rs_loc": 111345,
       "rs_mod_doc": 144
     },
     "rust_members": 24,
@@ -4460,7 +4460,7 @@
         "hearth-policy"
       ],
       "kind": "crate",
-      "loc": 6562,
+      "loc": 6670,
       "name": "hearth-netlink",
       "path": "HearthAV/core/crates/hearth-netlink",
       "summary": "Linux firewall controller. Only an explicitly enabled daemon opens this."

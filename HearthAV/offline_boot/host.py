@@ -141,6 +141,24 @@ def _esp_fstype(path):
         return ""
 
 
+def _touch_automount(path):
+    """Trigger an autofs ESP mount safely without following symlinks and re-read its fstype."""
+    fstype = _esp_fstype(path)
+    if fstype != "autofs":
+        return fstype
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return fstype
+    try:
+        os.fstatvfs(fd)
+    except OSError:
+        return fstype
+    finally:
+        os.close(fd)
+    return _esp_fstype(path)
+
+
 def discover_esp():
     """Locate the mounted root-owned FAT EFI System Partition dynamically."""
     if ESP != DEFAULT_ESP:
@@ -163,7 +181,8 @@ def discover_esp():
             if not os.path.ismount(candidate):
                 continue
             directory(candidate)
-            if _esp_fstype(candidate) in ("vfat", "msdos"):
+            if _touch_automount(candidate) in ("vfat", "msdos"):
+                directory(candidate)
                 return candidate
         except (OSError, ValueError):
             continue
@@ -184,11 +203,14 @@ def check_esp(esp=None):
     base = discover_esp() if esp is None else esp
     if not os.path.ismount(base):
         raise EspNotMountedError(f"The EFI partition is not mounted at {base}.")
+    if ESP == DEFAULT_ESP:
+        fstype = _touch_automount(base)
+        if fstype == "autofs":
+            raise EspNotMountedError(f"The EFI partition automount at {base} is not active yet.")
+        require(fstype in ("vfat", "msdos"),
+                f"The EFI partition at {base} must be a FAT (vfat/msdos) mount.")
     if os.statvfs(base).f_flag & os.ST_RDONLY:
         raise EspNotMountedError(f"The EFI partition is mounted read-only at {base}.")
-    if ESP == DEFAULT_ESP:
-        require(_esp_fstype(base) in ("vfat", "msdos"),
-                f"The EFI partition at {base} must be a FAT (vfat/msdos) mount.")
     conf, image, _ = _esp_paths(base)
     for folder in (conf.parent, image.parent):
         directory(folder)
