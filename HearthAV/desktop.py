@@ -2,12 +2,14 @@
 """GTK desktop console. Heavy reads and scanning stay out of the GTK event loop."""
 import ipaddress
 import datetime
+import inspect
 import json
 import os
 import re
 import sqlite3
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -33,6 +35,94 @@ import offline_ui
 
 ICON = alloy.ICON
 CSS = alloy.STYLE
+
+
+def probe_rescue_status(home_only=None):
+    """Return honest (chip, tone, detail) Debian Live Rescue readiness aligned with offline_ui."""
+    if HOME_ONLY if home_only is None else home_only:
+        return ("N/A", None, "Offline host boot scans are unavailable in the SteamOS sandbox.")
+    try:
+        ready_file = offline_ui.reports.STATE / str(os.getuid()) / "ready.json"
+        if ready_file.is_file():
+            try:
+                marker = json.loads(offline_ui.reports.read(ready_file, 1024, os.getuid()))
+            except (OSError, ValueError):
+                marker = None
+            if isinstance(marker, dict) and "request" in marker and marker.get("rescue") is not True:
+                return ("Legacy prep", "caution",
+                        "A legacy early-boot preparation is staged. Open Offline scan to discard it.")
+            return ("Prepared", "safe", "Debian Live Rescue is prepared and ready to restart.")
+        bootloader_ok = offline_ui.EFIVARS.is_dir() and offline_ui.systemd_boot_active()
+        if not bootloader_ok:
+            return ("USB ISO only", "caution", offline_ui.GRUB_GUIDANCE)
+        helper_ok = offline_ui.HELPER.is_file()
+        rescue_ok = offline_ui.rescue_image_installed()
+        if not helper_ok and not rescue_ok:
+            return ("Optional", None,
+                    "Offline recovery is optional. Open Offline scan for Debian Live Rescue setup details.")
+        if not helper_ok:
+            return ("Setup needed", "caution",
+                    "Offline Rescue companion (host.py) is missing. Re-run ./install-hearthav.sh --install-rescue.")
+        if not rescue_ok:
+            return ("Image missing", "caution",
+                    "Debian Live Rescue image (vmlinuz and initrd.img) is missing. "
+                    "Re-run ./install-hearthav.sh --install-rescue.")
+        if offline_ui.secure_boot_enabled():
+            return ("Secure Boot on", "caution",
+                    "Debian Live Rescue is installed, but UEFI Secure Boot is enabled. "
+                    "Disable Secure Boot temporarily or boot HearthAV-Rescue-amd64.iso from USB.")
+        root_fs = offline_ui.root_fstype()
+        if root_fs and root_fs not in offline_ui.SUPPORTED_ROOT_FS:
+            return ("Unsupported FS", "caution", offline_ui.unsupported_root_fs_message(root_fs))
+        return ("Rescue ready", "safe",
+                "Debian Live Rescue is installed and ready. Open Offline scan to prepare a scan.")
+    except OSError:
+        return ("Check", "caution", "Open Offline scan to check Debian Live Rescue readiness.")
+
+
+def _read_dashboard_log(log, *, limit, flags, load_rows, attention_only, match_since):
+    """Fetch dashboard counts, rows, latest event, and urgent match in one snapshot when supported."""
+    snap_fn = getattr(log, "dashboard_snapshot", None)
+    if callable(snap_fn):
+        try:
+            params = inspect.signature(snap_fn).parameters
+            has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+            candidates = {
+                "include_limits": flags[1],
+                "raw_paths": True,
+                "safe_only": flags[0],
+                "with_ids": True,
+                "attention_only": attention_only,
+                "load_rows": load_rows,
+                "include_history": load_rows,
+                "since": match_since,
+                "match_since": match_since,
+                "started": match_since,
+                "check_match": match_since is not None,
+            }
+            kwargs = {k: v for k, v in candidates.items() if has_varkw or k in params}
+            snap = snap_fn(limit, **kwargs)
+            if isinstance(snap, dict):
+                attention = snap.get("attention_counts", snap.get("attention"))
+                history = snap.get("history", snap.get("recent", snap.get("rows"))) if load_rows else None
+                latest = snap.get("latest")
+                hit = snap.get("open_match_rule", snap.get("hit", snap.get("match_rule")))
+                if attention is not None and latest is not None and (not load_rows or history is not None):
+                    return attention, history, latest, (hit or False) if match_since is not None else False
+            elif isinstance(snap, tuple) and len(snap) == 4:
+                attention, history, latest, hit = snap
+                return attention, (history if load_rows else None), latest, (
+                    (hit or False) if match_since is not None else False
+                )
+        except TypeError:
+            pass
+    attention = log.attention_counts()
+    history = log.recent(
+        limit, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True, attention_only=attention_only
+    ) if load_rows else None
+    latest = log.recent(1, True, with_ids=True)
+    hit = log.open_match_rule(match_since) if match_since is not None else False
+    return attention, history, latest, hit
 
 
 def _clean_env(*, include_home=False):
@@ -2598,16 +2688,29 @@ class Window(Gtk.Window):
             ):
                 return
 
+        enabling_immune = bool(changes.get("immune_heal")) and not bool(self.saved_settings.get("immune_heal"))
+
         def save():
             values = None
             try:
+                immune_note = ""
+                if enabling_immune:
+                    if not hearth_immune.available():
+                        return "HearthImmune native core is unavailable. Settings were not saved."
+                    try:
+                        hearth_immune.initialize_baseline(state_dir=events.STATE / "immune")
+                    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+                        return "Couldn’t initialize HearthImmune baseline. Settings were not saved. " + safe(exc)
+                    immune_note = " HearthImmune baseline initialized."
                 values = preferences.save(changes, self.log, expected=self.saved_settings, approved_root=folder)
                 if HERE == Path.home()/".local/share/hearthav-desktop":
                     try:
                         bash_inspector.preview_startup(HERE, values["bash_inspector"])
                     except (ValueError, OSError):
-                        return "Settings saved. Couldn’t update Bash inspector startup at sign-in."
-                return "Settings saved. Bash inspector " + ("on." if values["bash_inspector"] else "off.")
+                        return ("Settings saved." + immune_note
+                                + " Couldn’t update Bash inspector startup at sign-in.")
+                return ("Settings saved." + immune_note
+                        + " Bash inspector " + ("on." if values["bash_inspector"] else "off."))
             finally:
                 GLib.idle_add(self.settings_saved, values)
 
@@ -2661,30 +2764,6 @@ class Window(Gtk.Window):
         # work while the table is hidden, after populating the initial snapshot.
         load_rows = self.records is None or self.stack.get_visible_child_name() == "Activity"
 
-        def _probe_rescue_status():
-            if HOME_ONLY:
-                return ("N/A", None, "Offline host boot scans are unavailable in the SteamOS sandbox.")
-            try:
-                ready_file = Path("/var/lib/hearthav-offline") / str(os.getuid()) / "ready.json"
-                if ready_file.is_file():
-                    return ("Prepared", "safe", "An offline recovery scan is prepared and ready to restart.")
-                rescue_ok = offline_ui.RESCUE.is_file()
-                helper_ok = offline_ui.HELPER.is_file()
-                sb_on = offline_ui.secure_boot_enabled()
-                if rescue_ok and helper_ok and not sb_on:
-                    return ("Rescue ready", "safe",
-                            "Debian Live Rescue is installed and ready. Open Offline scan to prepare a scan.")
-                if rescue_ok and sb_on:
-                    return ("Early-boot", "caution",
-                            "Debian Live Rescue is installed, but UEFI Secure Boot is on. Early-Boot Console Scan is ready.")
-                if helper_ok:
-                    return ("Early-boot", "safe",
-                            "Early-Boot Console Scan is ready. Install HearthAV-Rescue to add Debian Live Rescue.")
-                return ("Optional", None,
-                        "Offline recovery is optional. Open Offline scan for Debian Live Rescue setup details.")
-            except OSError:
-                return ("Check", "caution", "Open Offline scan to check Debian Live Rescue readiness.")
-
         def work():
             if self.closed:
                 return
@@ -2693,24 +2772,23 @@ class Window(Gtk.Window):
                 d = events.display_status()
                 d["managed"] = guard.managed_status(d)
                 d["web_summary"] = web_reputation.summary(managed=d["managed"] is not None)
-                d["rescue_status"] = _probe_rescue_status()
+                d["rescue_status"] = probe_rescue_status()
                 if self.closed:
                     return
-                d["attention_counts"] = self.log.attention_counts()
-                history = self.log.recent(
-                    250, flags[1], raw_paths=True, safe_only=flags[0], with_ids=True, attention_only=attention_only
-                ) if load_rows else None
-                latest = self.log.recent(1, True, with_ids=True)
+                match_since = d.get("started", 0) if d.get("counts", {}).get("match") else None
+                d["attention_counts"], history, latest, hit = _read_dashboard_log(
+                    self.log,
+                    limit=250,
+                    flags=flags,
+                    load_rows=load_rows,
+                    attention_only=attention_only,
+                    match_since=match_since,
+                )
                 health = guard.health() if HERE == Path("/usr/lib/hearthav") else None
                 state = guard.readiness(health) if health is not None else "portable"
                 d["verifier_status"] = audit.verifier_status(d, health) if health is not None else None
                 d["volume_policy"] = audit.downloads_policy()
                 d["input_gate"] = (health or {}).get("interpreter_gate", {})
-                hit = (
-                    self.log.open_match_rule(d.get("started", 0))
-                    if d.get("counts", {}).get("match")
-                    else False
-                )
                 shield = guard.shield_status() if HERE == Path("/usr/lib/hearthav") else None
                 if not self.closed:
                     GLib.idle_add(self.apply_status, flags, history, latest, d, state, hit, shield, attention_only)
@@ -3289,48 +3367,70 @@ class Window(Gtk.Window):
     def _read_deception_ack(self):
         path = self._deception_ack_path()
         try:
-            st = path.lstat()
-            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or (st.st_mode & 0o077) or st.st_size > 1024:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            try:
+                st = os.fstat(fd)
+                if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+                        or (st.st_mode & 0o077) or st.st_nlink != 1 or st.st_size > 1024):
+                    return None
+                raw = os.read(fd, 1025)
+            finally:
+                os.close(fd)
+            if len(raw) > 1024:
                 return None
-            data = json.loads(path.read_text(encoding="ascii"))
-            if isinstance(data, dict) and isinstance(data.get("pid"), int) and isinstance(data.get("major_count"), int):
+            data = json.loads(raw.decode("ascii"))
+            if (isinstance(data, dict)
+                    and type(data.get("pid")) is int and data["pid"] > 0
+                    and type(data.get("major_count")) is int and data["major_count"] >= 1):
                 return data
         except (OSError, ValueError):
             pass
         return None
 
     def _deception_acknowledged(self, status_data, decoy):
+        if not isinstance(status_data, dict) or not isinstance(decoy, dict):
+            return False
+        if status_data.get("audit", {}).get("valid") is False:
+            return False
         ack = self._read_deception_ack()
         if not ack:
             return False
         pid = status_data.get("pid")
         count = decoy.get("major_count")
-        if not isinstance(pid, int):
+        if type(pid) is not int or pid <= 0 or type(count) is not int or count < 1:
             return False
         # Matches the current monitor session and no new major_count has occurred since dismissal.
-        return ack["pid"] == pid and (not isinstance(count, int) or count <= ack["major_count"])
+        return ack["pid"] == pid and count <= ack["major_count"]
 
     def _write_deception_ack(self):
         data = getattr(self, "_last_status_data", None) or {}
         decoy = data.get("deception") if isinstance(data, dict) else {}
         pid = data.get("pid")
         count = decoy.get("major_count", 1) if isinstance(decoy, dict) else 1
-        if not isinstance(pid, int):
+        if type(pid) is not int or pid <= 0:
             return
-        if not isinstance(count, int) or count < 1:
+        if type(count) is not int or count < 1:
             count = 1
         path = self._deception_ack_path()
+        tmp_path = None
         try:
-            events.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-            fd = os.open(str(path) + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-            try:
-                os.write(fd, json.dumps({"pid": pid, "major_count": count, "at": int(time.time())}).encode("ascii"))
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-            os.replace(str(path) + ".tmp", path)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=path.parent, prefix=".deception.ack.", delete=False
+            ) as tmp:
+                tmp_path = Path(tmp.name)
+                os.fchmod(tmp.fileno(), 0o600)
+                tmp.write(json.dumps({"pid": pid, "major_count": count, "at": int(time.time())}).encode("ascii"))
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            os.replace(tmp_path, path)
+            tmp_path = None
         except OSError:
-            pass
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def dismiss_selected(self, *_):
         row = self.selected()
