@@ -27,8 +27,9 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hs_*.h", "hi_core.h", "hearthav", "LICENSE", "install.sh",
+        for pattern in ("*.py", "*.c", "hs_*.h", "hs_atlas.bin", "hi_core.h", "hearthav", "LICENSE", "install.sh",
                         "uninstall.sh", "build.sh", "build-shield.sh", "build-hearthshell.sh",
+                        "build-bpf.sh", "build-offline-reader.sh",
                         "build-immune.sh", "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md",
                         "OFFLINE-STARTUP.md", "WEB.md"):
             for source in ROOT.glob(pattern):
@@ -60,6 +61,9 @@ def main():
         gen_docs = ROOT / "tools" / "gen_docs.py"
         if gen_docs.is_file():
             subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
+            # The AST regression test also imports the generator from its temporary checkout.
+            (work/"tools").mkdir()
+            shutil.copy(gen_docs, work/"tools"/gen_docs.name)
 
         run("./build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+

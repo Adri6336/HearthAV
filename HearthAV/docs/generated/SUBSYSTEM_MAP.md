@@ -91,7 +91,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../desktop.py) | 3932 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`installer_tui.py`](../../installer_tui.py) | 1258 | 0 | 0 | `subproc` | 3 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
+| [`installer_tui.py`](../../installer_tui.py) | 1321 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 23 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 2 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
@@ -317,7 +317,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../build-setup.py) | 368 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../check-source.py) | 100 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`check-source.py`](../../check-source.py) | 104 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |

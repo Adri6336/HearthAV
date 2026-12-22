@@ -1,17 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
-"""HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard.
-
-Inspired by ChessyCiv's NSPartitionMan terminal (`make_nspm_art.py` + `terminal.cpp`):
-- Procedural sunburst rays radiating from solid block `HEARTH` lettering with lit top-left
-  edges and tapered underlines.
-- Neofetch-style side-by-side specification list ending with two 8-color swatch rows.
-- Responsive live installation dashboard (`[  OK  ]` / `[ ⠋ 42%]` / `[ ···· ]`) with a
-  unified progress bar and a compact 4-line activity tail so raw compiler/package output
-  never floods the terminal (full logs are always preserved to disk).
-"""
+"""HearthAV source installer. A terminal counterpart to the GTK setup wizard."""
 import argparse
 import collections
+from contextlib import redirect_stdout
 import fcntl
 import json
 import os
@@ -24,245 +16,84 @@ import signal
 import stat
 import subprocess
 import sys
+import termios
 import time
 import unicodedata
 
-# ── Palette (ChessyCiv terminal cyan/magenta rays + HearthAV forged-ember gold/orange) ──
+# Match alloy.STYLE without importing GTK before the dependencies are installed.
 RESET = "\x1b[0m"
 BOLD = "\x1b[1m"
-
-
-def _fg(r, g, b):
-    return f"\x1b[38;2;{r};{g};{b}m"
-
-
-def _bg(r, g, b):
-    return f"\x1b[48;2;{r};{g};{b}m"
-
-
-INK = {
-    "text": _fg(200, 210, 232),        # #c8d2e8 (kText)
-    "dim": _fg(110, 119, 153),         # #6e7799 (kDim)
-    "bright": BOLD + _fg(242, 246, 255),  # #f2f6ff (kRowSelected)
-    "label": BOLD + _fg(0, 186, 224),  # #00bae0 (kAccent)
-    "ok": BOLD + _fg(60, 224, 122),    # #3ce07a (Prompt/Ok green)
-    "warn": BOLD + _fg(255, 173, 55),  # #ffad37 (HearthAV flame amber)
-    "fail": BOLD + _fg(255, 59, 92),   # #ff3b5c (crimson)
-    "prompt": BOLD + _fg(60, 224, 122),
-    # Procedural sunburst banner ink classes (exact make_nspm_art.py model)
-    "E": BOLD + _fg(255, 235, 146),    # #ffeb92 sunlit-gold lit top-left edge
-    "L": _fg(255, 98, 43),             # #ff622b forged-ember letter body
-    "U": BOLD + _fg(255, 46, 154),     # #ff2e9a ChessyCiv kMarker underline
-    "R": _fg(0, 186, 224),             # #00bae0 ChessyCiv kAccent near ray
-    "r": _fg(10, 106, 140),            # #0a6a8c ChessyCiv RayFar deep ray
-    "bar_fill": _fg(255, 173, 55),     # #ffad37 progress fill
-    "bar_hi": _fg(255, 235, 146),      # #ffeb92 progress tip
-    "bar_empty": _fg(52, 58, 82),      # #343a52 empty bar
-    "frame": _fg(72, 82, 114),         # #485272 subtle box frame
-}
-
-# Two 8-color Neofetch swatch rows (dark row + bright row, ChessyCiv + HearthAV palette)
-SWATCH_DARK = (
-    (17, 21, 42),    # deep midnight
-    (196, 8, 36),    # ember crimson
-    (36, 120, 74),   # hearth sage
-    (168, 72, 20),   # hearth copper
-    (47, 107, 255),  # chessyciv blue
-    (180, 42, 124),  # deep marker
-    (10, 106, 140),  # ray-far teal
-    (138, 148, 178), # steel muted
-)
-SWATCH_BRIGHT = (
-    (68, 74, 104),   # slate highlight
-    (255, 59, 92),   # bright crimson
-    (60, 224, 122),  # bright ok green
-    (255, 214, 96),  # sunlit flame gold
-    (112, 172, 255), # bright rim blue
-    (255, 46, 154),  # hot marker pink
-    (0, 186, 224),   # electric cyan
-    (242, 246, 255), # crisp white
-)
-
 SPINNER = ("◐", "◓", "◑", "◒")
 ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 
-# ── Procedural Sunburst Emblem Generator (modeled on chessyciv-demo make_nspm_art.py) ──
-ART_WIDTH = 43
-ART_HEIGHT = 18
 
-_LETTERS = {
-    "H": [
-        "#   #",
-        "#   #",
-        "#   #",
-        "#####",
-        "#   #",
-        "#   #",
-        "#   #",
-    ],
-    "E": [
-        "#####",
-        "#    ",
-        "#    ",
-        "#### ",
-        "#    ",
-        "#    ",
-        "#####",
-    ],
-    "A": [
-        " ### ",
-        "#   #",
-        "#   #",
-        "#####",
-        "#   #",
-        "#   #",
-        "#   #",
-    ],
-    "R": [
-        "#### ",
-        "#   #",
-        "#   #",
-        "#### ",
-        "#  # ",
-        "#   #",
-        "#   #",
-    ],
-    "T": [
-        "#####",
-        "  #  ",
-        "  #  ",
-        "  #  ",
-        "  #  ",
-        "  #  ",
-        "  #  ",
-    ],
+def _fg(rgb):
+    return f"\x1b[38;2;{rgb >> 16};{rgb >> 8 & 255};{rgb & 255}m"
+
+
+def _bg(rgb):
+    return f"\x1b[48;2;{rgb >> 16};{rgb >> 8 & 255};{rgb & 255}m"
+
+
+INK = {
+    "text": _fg(0x2f2b37), "dim": _fg(0x665962), "frame": _fg(0x544a54),
+    "bright": BOLD + _fg(0x302738), "label": BOLD + _fg(0xa84814),
+    "ok": BOLD + _fg(0x245839), "warn": BOLD + _fg(0x86420d),
+    "fail": BOLD + _fg(0x9e281a), "prompt": BOLD + _fg(0xff9858),
 }
+PAPER = _bg(0xfffaf4) + INK["text"]
+SLATE = _bg(0x383541) + _fg(0xffffff)
+CHROME = _bg(0xdfdad6) + INK["text"]
+COPPER = _fg(0xa84814)
+LOG = _bg(0x18151f) + _fg(0xf4e8dc)
+FOIL = 0xf5dcc7
+MAX_WIDTH = 120
 
-_WORD = "HEARTH"
-_LETTER_W = 5
-_LETTER_H = 7
-_GAP = 1
-_WORD_W = len(_WORD) * _LETTER_W + (len(_WORD) - 1) * _GAP  # 35
-_WORD_LEFT = (ART_WIDTH - _WORD_W) // 2  # 4
-_WORD_TOP = 6
-
-# Tapered underlines below the word: (char, inset_from_each_end, rows_below_word)
-_UNDERLINES = [
-    ("=", -1, 1),
-    ("=", 1, 2),
-    ("-", 4, 3),
-    ("-", 7, 4),
-    (".", 11, 5),
-]
-
-# Whole-cell ray directions matching make_nspm_art.py (alternating long/short burst)
-_RAYS = [
-    ((1, 0), 99), ((-1, 0), 99),
-    ((0, -1), 99),
-    ((1, -1), 3), ((-1, -1), 3),
-    ((2, -1), 99), ((-2, -1), 99),
-    ((3, -1), 4), ((-3, -1), 4),
-]
-
-
-def _ray_glyph(dx, dy):
-    if dy == 0:
-        return "-"
-    if dx == 0:
-        return "|"
-    if (dx > 0 and dy < 0) or (dx < 0 and dy > 0):
-        return "/"
-    return "\\"
+# Two pixels per cell. The medallion and small header shield use the same
+# steel rim, coal centre, flame and orbital glints as system/hearthav.svg.
+_PIXELS = {
+    " ": FOIL, ".": 0x302938, "o": 0x514455, "+": 0xf4b891, "S": 0xc2bcca,
+    "W": 0xfffbfa, "C": 0x311d32, "L": 0xff5421, "E": 0xffb338, "Y": 0xffec95,
+}
+_SHIELD = (
+    "       .........       ",
+    "     ..ooooooooo..     ",
+    "   ..oooooWWWooooo..   ",
+    "  ..o+oWWWWWWWWWooo..  ",
+    "  .ooWWWWCCCCCWWWW++.  ",
+    " .oooWSCCCCECCCCSWoo+. ",
+    " .oooWSCCCCEECCCSWoo+. ",
+    ".ooooWSCCCCEEECSSW++oo.",
+    ".ooooSSCCCEEEECSSW+ooo.",
+    ".ooooSSCECEEEECCSSoooo.",
+    ".ooooSSCEEEEELCESSoooo.",
+    ".ooo+SSCLLLYLLLESSoooo.",
+    ".oo++oSCLLLYYLLCSooooo.",
+    " .+oooSSCLYYYLCSSoooo. ",
+    " .+ooooSSCCWCCSSooooo. ",
+    "  .++oooWWCCCWWooooo.  ",
+    "  ..o++++oWWWoooooo..  ",
+    "   ..ooooooooooooo..   ",
+    "     .............     ",
+    "       .........       ",
+)
+_MARK = ("  SSS  ", "SSCCCSS", "SCCECCS", "SCEELCS", " SLYLS ", "  SSS  ")
+ART_WIDTH, ART_HEIGHT = len(_SHIELD[0]), len(_SHIELD) // 2
 
 
-def build_emblem(*, unicode_blocks=True):
-    """Return (text_rows, ink_rows) of size ART_WIDTH x ART_HEIGHT."""
-    chars = [[" "] * ART_WIDTH for _ in range(ART_HEIGHT)]
-    inks = [[" "] * ART_WIDTH for _ in range(ART_HEIGHT)]
-
-    # 1. Word halo box (keep rays cleanly outside the letters)
-    halo_l = _WORD_LEFT - 1
-    halo_r = _WORD_LEFT + _WORD_W
-    halo_t = _WORD_TOP - 1
-    halo_b = _WORD_TOP + _LETTER_H
-
-    # 2. Procedural sunburst rays bursting from center of word
-    cx = ART_WIDTH // 2
-    cy = _WORD_TOP + _LETTER_H // 2
-    for (dx, dy), max_steps in _RAYS:
-        glyph = _ray_glyph(dx, dy)
-        x, y = cx, cy
-        steps_out = 0
-        while True:
-            x += dx
-            y += dy
-            if not (0 <= x < ART_WIDTH and 0 <= y < ART_HEIGHT):
-                break
-            if halo_l <= x <= halo_r and halo_t <= y <= halo_b:
-                continue
-            # Keep bottom center clear for the tapered underlines
-            if y > halo_b and (_WORD_LEFT + 1) <= x <= (_WORD_LEFT + _WORD_W - 2):
-                continue
-            steps_out += 1
-            if steps_out > max_steps:
-                break
-            cls = "R" if steps_out <= 2 else "r"
-            # Multi-cell horizontal stroke for shallow slopes (exact make_nspm_art.py look)
-            stroke = max(1, abs(dx))
-            step_dir = 1 if dx >= 0 else -1
-            for k in range(stroke):
-                px = x + k * step_dir
-                if 0 <= px < ART_WIDTH and chars[y][px] == " ":
-                    if y > halo_b and (_WORD_LEFT + 1) <= px <= (_WORD_LEFT + _WORD_W - 2):
-                        continue
-                    chars[y][px] = glyph
-                    inks[y][px] = cls
-
-    # 3. Solid block letters with top-left lit edge (E) vs forged-ember body (L)
-    block = "█" if unicode_blocks else "#"
-    letter_mask = [[False] * ART_WIDTH for _ in range(ART_HEIGHT)]
-    for idx, ch in enumerate(_WORD):
-        grid = _LETTERS[ch]
-        left = _WORD_LEFT + idx * (_LETTER_W + _GAP)
-        for r in range(_LETTER_H):
-            for c in range(_LETTER_W):
-                if grid[r][c] == "#":
-                    letter_mask[_WORD_TOP + r][left + c] = True
-
-    for y in range(ART_HEIGHT):
-        for x in range(ART_WIDTH):
-            if letter_mask[y][x]:
-                above = y > 0 and letter_mask[y - 1][x]
-                chars[y][x] = block
-                # Overhead sunburst lighting: top-exposed cells glow sunlit gold (E),
-                # vertical/lower body cells glow deep forged ember (L).
-                inks[y][x] = "E" if not above else "L"
-
-    # 4. Tapered underlines below the word (placed after rays so lower diagonal rays flank them)
-    for ch, inset, offset in _UNDERLINES:
-        y = _WORD_TOP + _LETTER_H - 1 + offset
-        if 0 <= y < ART_HEIGHT:
-            x0 = max(0, _WORD_LEFT + inset)
-            x1 = min(ART_WIDTH, _WORD_LEFT + _WORD_W - inset)
-            for x in range(x0, x1):
-                chars[y][x] = ch
-                inks[y][x] = "U"
-
-    # Symmetric flanking lower sunburst rays beside the tapered underlines (exact nspm_art.inl finish)
-    flanks = [
-        (14, 1, "///", "R"), (14, ART_WIDTH - 4, "\\\\\\", "R"),
-        (15, 0, "//", "r"),  (15, 4, "//", "R"),
-        (15, ART_WIDTH - 6, "\\\\", "R"), (15, ART_WIDTH - 2, "\\\\", "r"),
-        (16, 4, "//", "r"),  (16, ART_WIDTH - 6, "\\\\", "r"),
-    ]
-    for fy, fx, text, cls in flanks:
-        for i, ch in enumerate(text):
-            px = fx + i
-            if 0 <= fy < ART_HEIGHT and 0 <= px < ART_WIDTH and chars[fy][px] == " ":
-                chars[fy][px] = ch
-                inks[fy][px] = cls
-
-    return ["".join(r) for r in chars], ["".join(r) for r in inks]
+def build_emblem(*, unicode_blocks=True, pixels=_SHIELD):
+    """Return a fixed-aspect shield and the top/bottom ink of each cell."""
+    rows, inks = [], []
+    for top, bottom in zip(pixels[::2], pixels[1::2]):
+        row, ink = [], []
+        for a, b in zip(top, bottom):
+            # Keep the outline and the flame distinct without background colour.
+            mask = (2 if a in "SWLEY" else 0) + (1 if b in "SWLEY" else 0)
+            row.append((" ▄▀█" if unicode_blocks else " .^#")[mask])
+            ink.append(a if a == b else a + b)
+        rows.append("".join(row))
+        inks.append(ink)
+    return rows, inks
 
 
 def _color_enabled(force_color=False):
@@ -279,34 +110,6 @@ def _paint(text, style, color):
     return f"{style}{text}{RESET}"
 
 
-def _render_art_row(text_row, ink_row, color):
-    if not color:
-        return text_row
-    out = []
-    at = 0
-    n = len(text_row)
-    while at < n:
-        ch = text_row[at]
-        cls = ink_row[at]
-        end = at + 1
-        while end < n and ink_row[end] == cls and (text_row[end] == " ") == (ch == " "):
-            end += 1
-        seg = text_row[at:end]
-        if ch == " " or cls not in INK:
-            out.append(seg)
-        else:
-            out.append(f"{INK[cls]}{seg}{RESET}")
-        at = end
-    return "".join(out)
-
-
-def _render_swatches(bright, color):
-    palette = SWATCH_BRIGHT if bright else SWATCH_DARK
-    if not color:
-        return " ".join(["###"] * 8)
-    return "".join(f"{_bg(r, g, b)}   {RESET}" for r, g, b in palette)
-
-
 def _clean(value, unicode_blocks=True):
     """Only the renderer may emit terminal controls, including in notices and host names."""
     text = ANSI_RE.sub("", str(value))
@@ -321,7 +124,7 @@ def _cells(text):
     """Approximate terminal columns for printable text, before adding colour."""
     if text.isascii():
         return len(text)
-    return sum(0 if unicodedata.combining(ch) else
+    return sum(0 if unicodedata.category(ch) in ("Mn", "Me") else
                2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
 
 
@@ -362,47 +165,140 @@ def _wrap(text, width):
     return lines or [""]
 
 
+def _length(line):
+    return _cells(ANSI_RE.sub("", line))
+
+
+def _band(line, width, style, color):
+    """Pad by display cells, restoring the background after each nested span."""
+    padded = line + " " * (width - _length(line))
+    return _paint(padded.replace(RESET, RESET + style), style, color)
+
+
+def _art(pixels, color, unicode_blocks, background):
+    rows, inks = build_emblem(unicode_blocks=unicode_blocks, pixels=pixels)
+    if not color or not unicode_blocks:
+        return [_paint(row, INK["bright"], color) for row in rows]
+    palette = {**_PIXELS, " ": background}
+    art = []
+    for ink in inks:
+        line = []
+        last = None
+        for cell in ink:
+            if cell != last:
+                line.append(_fg(palette[cell[0]]) + _bg(palette[cell[-1]]))
+                last = cell
+            line.append("▀" if len(cell) == 2 else " ")
+        art.append("".join(line) + RESET)
+    return art
+
+
+class _Window:
+    """Reserve the chrome once so every page wraps to the same paper edges."""
+
+    def __init__(self, state, width, height, color, unicode_blocks, banner=True):
+        self.state = state
+        self.width = max(1, min(width, MAX_WIDTH))
+        self.height = max(1, height) if height is not None else sys.maxsize
+        self.framed = banner and self.width >= 54 and self.height >= 14
+        self.color = color and self.framed
+        self.unicode = unicode_blocks
+        self.side = self.framed and self.width >= 79 and self.height >= 18
+        # Four masthead rows, a caption and a bottom border. The side artwork
+        # never stretches; collapse it before taking space from the controls.
+        self.left = ART_WIDTH + 2 if self.side else 1
+        self.inner = self.width - self.left - 5 if self.framed else self.width
+        self.room = self.height - 6 if self.framed else self.height
+
+    def clean(self, text):
+        return _clean(text, self.unicode)
+
+    def text(self, text, tone="text"):
+        return _paint(_truncate(self.clean(text), self.inner), INK.get(tone, INK["text"]), self.color)
+
+    def _header(self):
+        w = self.width
+        version = self.clean(self.state.get("version", ""))
+        machine = self.clean(f"{self.state.get('user') or 'hearthav'}@{self.state.get('host') or 'linux'}")
+        brand = _paint("HEARTHAV", INK["bright"], self.color)
+        edition = "Ar Lorg Dóchais" if self.unicode else "Ar Lorg Dochais"
+        divider = "│" if self.unicode else "|"
+        product = _paint("  Setup", INK["bright"], self.color)
+        mark = _art(_MARK, self.color, self.unicode, 0xf5f2ef)
+        rows = []
+        for i, (label, value) in enumerate(((brand, version), ("", ""), (edition, machine))):
+            label += " " * (17 - _length(label)) + divider
+            if i == 1:
+                label += product
+            space = w - _length(label) - 12
+            value = _truncate(value, space - 2)
+            gap = " " * (space - _cells(value))
+            line = " " + mark[i] + "  " + label + gap + _paint(value, INK["dim"], self.color)
+            rows.append(_band(line, w, _bg((0xfffdfb, 0xf5f2ef, 0xdfdad6)[i]) + INK["text"], self.color))
+        dots = "·" if self.unicode else "."
+        rail = "  " + dots * 10
+        count = min(6, (w - 12) // 9)
+        rail += ("/////".rjust((w - 14) // count)) * count
+        rows.append(_band(rail, w, _bg(0x383541) + _fg(0x99929f), self.color))
+        return rows
+
+    def render(self, section, body, footer=()):
+        """Join the masthead, centred shield, paper and command strip."""
+        if not self.framed:
+            return body + list(footer)
+        lines = self._header()
+        w = self.inner
+        free = max(0, self.room - len(footer) - len(body))
+        # Use spare rows to frame the paper, never to push controls off screen.
+        gutter = free >= 2
+        if gutter:
+            free -= 2
+        padding = min(2, free)
+        body = [""] * (padding // 2) + body + [""] * (padding - padding // 2)
+        if self.side:
+            body += [""] * min(max(0, ART_HEIGHT - len(body) - 2), free - padding)
+        frame = _paint("│" if self.unicode else "|", INK["frame"], self.color)
+        caption = _paint(" / ", INK["prompt"], self.color) + section
+        dots = _paint(("·" if self.unicode else ".") * 7 + " ", _fg(0xbeb5be), self.color)
+        panel = [_band(caption + " " * (w - 4 - _length(caption)) + dots, w + 4, SLATE, self.color)]
+        for row in body:
+            row = frame + " " + row + " " * (w + 1 - _length(row)) + frame
+            panel.append(_band(row, w + 4, PAPER, self.color))
+        edge = ("└" + "─" * (w + 2) + "┘") if self.unicode else "+" + "-" * (w + 2) + "+"
+        panel.append(_paint(edge, _bg(FOIL) + INK["frame"], self.color))
+
+        logo = _art(_SHIELD, self.color, self.unicode, FOIL) if self.side else []
+        offset = (len(panel) - len(logo)) // 2
+        metal = _bg(FOIL) + _fg(0xe3c3ab)
+        if gutter:
+            lines.append(_band("", self.width, metal, self.color))
+        for i, row in enumerate(panel):
+            if 0 <= i - offset < len(logo):
+                margin = " " + logo[i - offset]
+            else:
+                margin = ""
+                if self.side and self.color:
+                    margin = (" " * (9 - i % 10) + "/" + " " * 9 + "/")
+            lines.append(_band(margin, self.left, metal, self.color) + row + _paint(" ", metal, self.color))
+        if gutter:
+            lines.append(_band("", self.width, metal, self.color))
+        for row in footer:
+            lines.append(_band(row, self.width, CHROME, self.color))
+        return lines
+
+
 def render_banner_lines(meta, *, color=True, width=100, height=None, unicode_blocks=True):
-    """Show the sunburst only when there is room alongside the system details."""
-    width = max(1, min(width, 120))
-    with_art = width >= 76 and (height is None or height >= ART_HEIGHT)
-    budget = width - ART_WIDTH - 3 if with_art else width
-    host = _clean(meta.get("host") or "linux", unicode_blocks)
-    user = _clean(meta.get("user") or "hearthav", unicode_blocks)
-    header = _truncate(f"{user}@{host}", budget)
-    rule = "─" if unicode_blocks else "-"
-    right = [_paint(header, INK["label"], color),
-             _paint(rule * min(_cells(header) + 6, budget), INK["dim"], color)]
-    for item in meta.get("specs") or []:
-        label = _truncate(_clean(item.get("label", ""), unicode_blocks) + ": ", budget)
-        value = _truncate(_clean(item.get("value", ""), unicode_blocks), budget - _cells(label))
-        right.append(_paint(label, INK["label"], color)
-                     + _paint(value, INK.get(item.get("tone"), INK["text"]), color))
-    if not with_art:
-        return right[:height]
-    if budget >= (24 if color else 31):
-        right.extend(["", _render_swatches(False, color), _render_swatches(True, color)])
-    text_rows, ink_rows = build_emblem(unicode_blocks=unicode_blocks)
-    left = [_render_art_row(t, i, color) for t, i in zip(text_rows, ink_rows)]
-    size = max(len(right), len(left))
-    left.extend([" " * ART_WIDTH] * (size - len(left)))
-    right.extend([""] * (size - len(right)))
-    return [f" {art}  {detail}" for art, detail in zip(left, right)][:height]
-
-
-def _with_banner(state, lines, height, width, color, unicode_blocks):
-    if height is not None and (width < 76 or height < len(lines) + ART_HEIGHT + 1):
-        # Typical laptop windows have room for release and OS, even without the art.
-        if height >= len(lines) + 3:
-            info = [_clean(s.get("value", ""), unicode_blocks) for s in state.get("specs", [])
-                    if s.get("label") in ("Release", "OS")]
-            if info:
-                return [_paint(_truncate(s, width), INK["label"], color) for s in info[:2]] + [""] + lines
-        return lines
-    banner = render_banner_lines(state, color=color, width=width, unicode_blocks=unicode_blocks)
-    if height is not None and len(banner) + 1 + len(lines) > height:
-        return lines
-    return banner + [""] + lines
+    """Render the standalone system summary with the same shell as setup."""
+    window = _Window(meta, width, height, color, unicode_blocks)
+    specs = meta.get("specs") or []
+    body = []
+    if not window.framed:
+        body.append(window.text(f"{meta.get('user') or 'hearthav'}@{meta.get('host') or 'linux'}"))
+    for item in specs:
+        label = window.clean(item.get("label", ""))
+        value = window.clean(item.get("value", ""))
+        body.append(window.text(label + " " * max(1, 11 - _cells(label)) + value, item.get("tone")))
+    return window.render("SYSTEM", body[:window.room])
 
 
 def _fmt_elapsed(seconds):
@@ -410,37 +306,14 @@ def _fmt_elapsed(seconds):
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 
-def _progress_bar(pct, bar_width, color, unicode_blocks=True):
-    pct = max(0, min(100, int(round(pct))))
-    filled = int(round(bar_width * pct / 100.0))
-    empty = max(0, bar_width - filled)
-    f_ch = "█" if unicode_blocks else "#"
-    e_ch = "░" if unicode_blocks else "-"
-    if not color:
-        return f"[{f_ch * filled}{e_ch * empty}]"
-    if filled > 0:
-        body = f_ch * max(0, filled - 1)
-        tip = f_ch
-        bar = f"{INK['bar_fill']}{body}{INK['bar_hi']}{tip}{INK['bar_empty']}{e_ch * empty}{RESET}"
-    else:
-        bar = f"{INK['bar_empty']}{e_ch * empty}{RESET}"
-    return f"{INK['frame']}[{RESET}{bar}{INK['frame']}]{RESET}"
-
-
-def _status_badge(status, spin_idx, color, unicode_blocks=True):
-    if status == "ok":
-        return _paint("[", INK["frame"], color) + _paint("  OK  ", INK["ok"], color) + _paint("]", INK["frame"], color)
-    if status == "warn":
-        return _paint("[", INK["frame"], color) + _paint(" WARN ", INK["warn"], color) + _paint("]", INK["frame"], color)
-    if status == "fail":
-        return _paint("[", INK["frame"], color) + _paint(" FAIL ", INK["fail"], color) + _paint("]", INK["frame"], color)
-    if status == "skip":
-        return _paint("[", INK["frame"], color) + _paint(" SKIP ", INK["dim"], color) + _paint("]", INK["frame"], color)
-    if status == "running":
-        sp = SPINNER[spin_idx % len(SPINNER)] if unicode_blocks else "|/-\\"[spin_idx % 4]
-        return _paint("[", INK["frame"], color) + _paint(f" {sp} .. ", INK["label"], color) + _paint("]", INK["frame"], color)
-    dots = " ···· " if unicode_blocks else " .... "
-    return _paint("[", INK["frame"], color) + _paint(dots, INK["dim"], color) + _paint("]", INK["frame"], color)
+def _progress_bar(pct, width, color, unicode_blocks):
+    track = width if color and unicode_blocks else width - 2
+    filled = round(track * pct / 100)
+    empty = track - filled
+    if color and unicode_blocks:
+        return _paint(" " * filled, _bg(0xa84814), True) + _paint(" " * empty, _bg(0xe6dfd9), True)
+    on, off = ("█", "░") if unicode_blocks else ("#", "-")
+    return "[" + _paint(on * filled, COPPER, color) + off * empty + "]"
 
 
 def _step_line(step, width, color, spin_idx, unicode_blocks):
@@ -452,18 +325,27 @@ def _step_line(step, width, color, spin_idx, unicode_blocks):
     if width < 28:
         tag = {"pending": "-", "running": ">"}.get(status, status.upper())
         return _paint(_truncate(f"{tag} {title}", width), INK[tone], color)
-    badge = _status_badge(status, spin_idx, color, unicode_blocks)
-    room = width - 11
-    suffix = f" ({elapsed})" if elapsed and _cells(title + elapsed) + 3 <= room else ""
-    main = _truncate(title, room - _cells(suffix))
-    extra = room - _cells(main + suffix)
-    if detail and extra >= 10:
-        suffix = (" · " if unicode_blocks else " - ") + _truncate(detail, extra - 3) + suffix
-    return f"  {badge} " + _paint(main, INK[tone], color) + _paint(suffix, INK["dim"], color)
+    spin = SPINNER[spin_idx % 4] if unicode_blocks else "|/-\\"[spin_idx % 4]
+    label, ink = {
+        "ok": ("OK", "ok"), "warn": ("WARN", "warn"), "fail": ("FAIL", "fail"),
+        "running": (spin, "label"), "skip": ("SKIP", "dim")
+    }.get(status, ("...", "dim"))
+    badge = _paint(f"[{label:^6}] ", INK[ink], color)
+    room = width - 9
+    suffix = "  " + elapsed if elapsed and _cells(title + elapsed) + 2 <= room else ""
+    room -= _cells(suffix)
+    main = _truncate(title, room)
+    extra = room - _cells(main)
+    note = ""
+    if detail and _cells(detail) + 2 <= extra:
+        note = "  " + detail
+    if suffix:
+        note += " " * (extra - _cells(note)) + suffix
+    return badge + _paint(main, INK[tone], color) + _paint(note, INK["dim"], color)
 
 
 def _activity_lines(state, room, width, color, unicode_blocks):
-    """Shrink the tail before the status, and retain the log file name on narrow screens."""
+    """Shrink the tail before the status; retain the file name on narrow screens."""
     if room <= 0:
         return []
     log = _clean(state.get("log_path") or "", unicode_blocks)
@@ -474,55 +356,95 @@ def _activity_lines(state, room, width, color, unicode_blocks):
         footer.append(_paint(label + _truncate(log, width - len(label), tail=True), INK["dim"], color))
         room -= 1
     count = min(len(tail), room, 4)
-    if not count:
+    if not count and not color:
         return footer
     lines = []
     if width >= 32 and room > count:
-        rule = "─" if unicode_blocks else "-"
-        lines.append(_paint("Live Activity " + rule * (width - 14), INK["label"], color))
-    lines.extend(_paint(_truncate(_clean(s, unicode_blocks), width), INK["text"], color)
-                 for s in tail[-count:])
+        lines.append(_paint("LIVE INSTALLER OUTPUT", INK["dim"] + BOLD, color))
+    inset = " " if width >= 32 else ""
+    for item in tail[len(tail) - count:]:
+        row = inset + _truncate(_clean(item, unicode_blocks), width - 2 * len(inset))
+        lines.append(_band(row, width, LOG, color))
+    # Keep the log and buttons stationary while the first messages arrive.
+    if color:
+        lines.extend([_band("", width, LOG, color)] * min(4 - count, room - len(lines)))
     return lines + footer
+
+
+def _result(window, state):
+    """Let long final notices scroll in plain text, including the complete log path."""
+    callout = state["callout"]
+    tone = callout.get("tone", "warn")
+    preview = state.get("mode") == "preview"
+    if preview:
+        section = "PREVIEW"
+    elif tone == "fail":
+        section = "ERROR"
+    elif tone == "warn" or state.get("setup_warning"):
+        section = "CHECK STATUS"
+    else:
+        section = "COMPLETE"
+    title = window.clean(callout.get("title", "Notice"))
+    messages = [(title, tone)]
+    if preview:
+        for item in state.get("specs", []):
+            messages.append((window.clean(f"{item['label']:<9} {item['value']}"), item.get("tone")))
+    messages.extend((window.clean(line), "text") for line in callout.get("lines") or [])
+    if state.get("setup_warning"):
+        messages.append(("WARNING: " + window.clean(state["setup_warning"]), "warn"))
+    footer = []
+    if (window.framed and messages[-1][0].startswith("Full log: ")
+            and _cells(messages[-1][0]) <= window.width - 2):
+        footer = [" " + messages[-1][0]]
+    content = messages[:-1] if footer else messages
+    rows = [window.text(row, ink) for message, ink in content for row in _wrap(message, window.inner)]
+    if window.framed and len(rows) + len(footer) <= window.room:
+        if len(rows) + len(footer) < window.room:
+            rows.insert(len(_wrap(title, window.inner)), "")
+        return window.render(section, rows, footer)
+    rows = [row for message, _ in messages for row in _wrap(message, window.width)]
+    if len(rows) > window.height:
+        rows.append(_truncate(title, window.width))
+        if window.height > 1 and tone == "fail" and callout.get("lines"):
+            rows.append(_truncate(window.clean(callout["lines"][0]), window.width))
+    return rows
 
 
 def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, unicode_blocks=True,
                      banner=True, show_activity=True):
-    """Fit live updates to the viewport. Final notices may scroll but are never clipped."""
-    width = max(1, min(width, 120))
-    room = max(1, height) if height is not None else sys.maxsize
+    """Fit the active step, progress and live output to the current viewport."""
+    window = _Window(state, width, height, color, unicode_blocks, banner)
+    if state.get("callout"):
+        return _result(window, state)
+
+    width, room, color = window.inner, window.room, window.color
     pct = max(0, min(100, int(round(state.get("percent", 0)))))
-    headline = _clean(state.get("headline") or "Preparing HearthAV…", unicode_blocks)
-    callout = state.get("callout")
-    notice = []
-    if callout:
-        tone = INK.get(callout.get("tone"), INK["warn"])
-        for row in _wrap(_clean(callout.get("title", "Notice"), unicode_blocks), width):
-            notice.append(_paint(row, tone, color))
-        for item in callout.get("lines") or []:
-            for row in _wrap(_clean(item, unicode_blocks), width):
-                notice.append(_paint(row, INK["text"], color))
-    if state.get("setup_warning") and (callout or room > 1):
-        warning = "WARNING: " + _clean(state["setup_warning"], unicode_blocks)
-        rows = _wrap(warning, width) if callout else [_truncate(warning, width)]
-        notice.extend(_paint(row, INK["warn"], color) for row in rows)
-    room -= len(notice)
+    headline = window.clean(state.get("headline") or "Preparing HearthAV…")
+    lines = []
+    footer = []
+    if window.framed:
+        title = {"uninstall": "Removing HearthAV", "purge": "Removing HearthAV and all records",
+                 "install-rescue": "Setting up HearthAV Rescue"}.get(state.get("mode"), "Setting up HearthAV")
+        lines.append(window.text(title, "bright"))
+        if show_activity:
+            footer = ["[ Ctrl+C Cancel ] ".rjust(window.width)]
     if width < 30 or room <= 2:
-        lines = [_paint(_truncate(f"{pct}% {headline}", width), INK["bright"], color)]
+        lines.append(window.text(f"{pct}% {headline}", "bright"))
     else:
         started = state.get("started_at")
         elapsed = _fmt_elapsed(time.time() - started) if started else "00:00"
-        label = "  Progress  " if width >= 55 else ""
-        timer = f"   Elapsed {elapsed}" if width >= 55 else f"  {elapsed}"
-        bar = _progress_bar(pct, min(40, width - len(label + timer) - 8), color, unicode_blocks)
-        lines = [_paint(label, INK["label"], color) + bar + _paint(f"  {pct:3d}%", INK["bright"], color)
-                 + _paint(timer, INK["dim"], color),
-                 _paint(_truncate(headline, width), INK["bright"], color)]
+        timer = f"    Elapsed {elapsed}" if width >= 55 else f"  {elapsed}"
+        bar = _progress_bar(pct, width - 6 - len(timer), color, unicode_blocks)
+        lines.append(window.text(headline))
+        lines.append(bar + _paint(f"  {pct:3d}%", INK["bright"], color) + _paint(timer, INK["dim"], color))
 
+    room -= len(lines) + len(footer)
+    if state.get("setup_warning") and room > 0:
+        lines.append(window.text("WARNING: " + state["setup_warning"], "warn"))
+        room -= 1
     # Choose the most important rows first; keep their original checklist order.
-    room -= len(lines)
     steps = state.get("steps") or []
-    activity = show_activity and not callout
-    reserve = min(2, max(0, room - 1)) if activity and (state.get("activity") or state.get("log_path")) else 0
+    reserve = min(2, max(0, room - 1)) if show_activity and (state.get("activity") or state.get("log_path")) else 0
     slots = max(0, room - reserve)
     priority = {"fail": 0, "running": 1, "warn": 2, "ok": 3, "skip": 4, "pending": 5}
 
@@ -534,20 +456,12 @@ def render_dashboard(state, *, color=True, width=100, height=None, spin_idx=0, u
     for i in sorted(order[:slots]):
         lines.append(_step_line(steps[i], width, color, spin_idx, unicode_blocks))
         room -= 1
-    if activity:
-        lines.extend(_activity_lines(state, room, width, color, unicode_blocks))
-    if notice:
-        if height is None or len(lines) + len(notice) < height:
+    if show_activity:
+        if room > 6 and (window.framed or state.get("activity")):
             lines.append("")
-        lines.extend(notice)
-        if callout and height and len(notice) > height:
-            # Keep the outcome visible below a long, scrollable diagnostic.
-            title = _clean(callout.get("title", "Notice"), unicode_blocks)
-            lines.append(_paint(_truncate(title, width), tone, color))
-            if height > 1 and callout.get("tone") == "fail" and callout.get("lines"):
-                cause = _clean(callout["lines"][0], unicode_blocks)
-                lines.append(_paint(_truncate(cause, width), INK["warn"], color))
-    return _with_banner(state, lines, height, width, color, unicode_blocks) if banner else lines
+            room -= 1
+        lines.extend(_activity_lines(state, room, width, color, unicode_blocks))
+    return window.render("PROGRESS", lines, footer)
 
 
 def _sanitize_activity_line(raw):
@@ -587,18 +501,22 @@ def _term_size():
     return shutil.get_terminal_size(fallback=(102, 36)).columns, None
 
 
+def _viewport_width(requested, cols):
+    if requested and (not _interactive() or requested < cols):
+        return max(1, requested)
+    return cols
+
+
 def _draw_screen(lines, *, in_place=True):
-    buf = []
     if in_place:
-        buf.append("\x1b[H")
-    for line in lines:
-        if in_place:
-            buf.append(line + "\x1b[K\n")
-        else:
-            buf.append(line + "\n")
-    if in_place:
-        buf.append("\x1b[J")
-    sys.stdout.write("".join(buf))
+        # Keep the right margin clear and restart each row at column one even
+        # on terminals without automatic CR on LF. Erase remnants after shrink.
+        cols, _ = _term_size()
+        indent = " " * max(0, (cols - MAX_WIDTH) // 2)
+        frame = "".join(indent + line + "\x1b[K\r\n" for line in lines)
+        sys.stdout.write("\x1b[H" + frame + "\x1b[J")
+    else:
+        sys.stdout.write("\n".join(lines) + "\n")
     sys.stdout.flush()
 
 
@@ -616,7 +534,7 @@ def _save_state(path, state):
 def cmd_render(args):
     state = _load_state(args.state)
     cols, rows = _term_size()
-    width = args.width or cols
+    width = _viewport_width(args.width, cols)
     color = _color_enabled(args.force_color)
     unicode_ok = not args.ascii
     lines = render_dashboard(
@@ -638,7 +556,7 @@ def cmd_render(args):
 def cmd_banner(args):
     state = _load_state(args.state)
     cols, rows = _term_size()
-    width = args.width or cols
+    width = _viewport_width(args.width, cols)
     color = _color_enabled(args.force_color)
     lines = render_banner_lines(state, color=color, width=width, height=rows, unicode_blocks=not args.ascii)
     if args.clear and _interactive():
@@ -680,7 +598,7 @@ def cmd_update(args):
         lines = render_dashboard(
             state,
             color=_color_enabled(args.force_color),
-            width=args.width or cols,
+            width=_viewport_width(args.width, cols),
             height=rows,
             unicode_blocks=not args.ascii,
             show_activity=not args.no_activity,
@@ -769,13 +687,18 @@ def cmd_run(args):
             log_file.write(f"\n=== [{time.strftime('%H:%M:%S')}] Step {step_idx + 1}: {' '.join(cmd)} ===\n")
             log_file.flush()
 
+            # sudo -v ran on the launcher's controlling terminal. Keep that
+            # session for sudo -n, but give cancellation its own process group.
+            # Python 3.10 lacks process_group; this CLI is single-threaded.
+            group = ({"process_group": 0} if sys.version_info >= (3, 11)
+                     else {"preexec_fn": os.setpgrp})
             proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 bufsize=0,
-                start_new_session=True,
+                **group,
             )
             fd = proc.stdout.fileno()
             flags = fcntl.fcntl(fd, fcntl.F_GETFL)
@@ -796,7 +719,7 @@ def cmd_run(args):
                     lines_seen += 1
                     # The actionable APT/compiler error often precedes dozens of hash
                     # details or build messages. Preserve it separately from the tail.
-                    if re.match(r"^(?:E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", clean, re.I):
+                    if re.match(r"^(?:sudo: |E: |error\b|fatal\b|Setup stopped\b|dpkg: error)", clean, re.I):
                         first_error = first_error or clean
                         last_error = clean
                     if recent_raw and recent_raw[-1] == "WARNING":
@@ -963,66 +886,59 @@ def _enforce_option_deps(options):
                 opt["enabled"] = True
 
 
-def _option_rows(options, width, color, unicode_blocks):
-    """Keep each label together for paging and use two columns where both fit."""
-    labels = [_clean(o.get("label", ""), unicode_blocks) for o in options]
-    column = max((_cells(label) for label in labels), default=0) + 7
-    two = len(options) >= 6 and 2 * column + 3 <= width
+def _option_rows(options, window):
+    """Keep a wrapped setting together on a page, with its own checkbox."""
     groups = []
-    for index, (opt, label) in enumerate(zip(options, labels), start=1):
+    for index, opt in enumerate(options, 1):
         available = opt.get("available", True)
         enabled = opt.get("enabled") and available
         mark = "x" if enabled else " " if available else "-"
-        prefix = f"{index:2d} [{mark}] "
-        tag = _paint(prefix, INK["ok" if enabled else "dim"], color)
-        tone = INK["bright" if enabled else "text" if available else "dim"]
-        rows = [_paint(line, tone, color) for line in _wrap(label, width - 7)]
-        group = [tag + rows[0]] + [" " * 7 + line for line in rows[1:]]
-        if two:
-            group[0] += " " * (column - 7 - _cells(label))
-        groups.append(group)
-    if not two:
-        return groups
-    half = (len(groups) + 1) // 2
-    sep = _paint(" │ " if unicode_blocks else " | ", INK["frame"], color)
-    for left, right in zip(groups, groups[half:]):
-        left[0] += sep + right[0]
-    return groups[:half]
+        label = window.clean(opt.get("label", ""))
+        if not available:
+            label += " (unavailable)"
+        elif opt.get("mandatory"):
+            label += " (required)"
+        tag = _paint(f"{index:2d} ", INK["dim"], window.color)
+        box = _paint(f"[{mark}]", SLATE + BOLD if enabled else INK["dim"], window.color)
+        tone = "text" if available else "dim"
+        chunks = _wrap(label, window.inner - 7)
+        rows = [tag + box + " " + window.text(chunks[0], tone)]
+        rows.extend(" " * 7 + window.text(chunk, tone) for chunk in chunks[1:])
+        if opt["id"] == "unified" and window.framed and enabled:
+            rows = [_band(row, window.inner, _bg(0xf8ecdf) + COPPER + BOLD, window.color) for row in rows]
+        groups.append(rows)
+    return groups
 
 
 def _too_small(width, height):
     return width < 16 or (height is not None and height < 3)
 
 
-def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=True, notice="", page=0):
-    """Reserve the command hints before sizing the options list, then add artwork if it fits."""
-    width = max(1, min(width, 120))
-    height = max(1, height) if height is not None else sys.maxsize
-    options = state.get("options") or []
-    action = "Update" if state.get("installed") else "Install"
-    if _too_small(width, height):
-        return [_paint(_truncate("Q quit | Resize", width), INK["warn"], color)]
-
-    # Pack whole commands; if the window is very short, put secondary keys on the last page.
-    commands = [f"Enter={action}", f"1-{len(options)} Toggle", "A Max All", "U Uninstall", "P Purge", "Q Quit"]
+def _menu_actions(window, action, count):
+    primary = f"Enter={action}"
+    commands = [f"1-{count} Toggle", "A Max All", "U Uninstall", "P Purge", "Q Quit"]
+    if window.framed:
+        # Put the primary action on the right of the silver button strip.
+        gap = "  " if window.width >= 78 else " "
+        keys = gap.join(commands)
+        button = f" {primary} "
+        wide = f"  {primary} HearthAV  "
+        if window.width >= len(keys + wide) + 3:
+            button = wide
+        fill = window.width - len(keys + button) - 2
+        if fill > 0:
+            return [" " + keys + " " * fill + _paint(button, SLATE + BOLD, window.color) + " "]
+        return [" " + keys, " " * (window.width - len(button) - 1) + _paint(button, SLATE + BOLD, window.color)]
     hints = []
-    for cmd in commands:
-        if hints and len(hints[-1]) + 2 + len(cmd) <= width:
+    for cmd in [primary, *commands]:
+        if hints and len(hints[-1]) + 2 + len(cmd) <= window.width:
             hints[-1] += "  " + cmd
         else:
             hints.append(cmd)
-    groups = _option_rows(options, width, color, unicode_blocks)
-    if len(hints) > height - 4:
-        groups.extend([[hint] for hint in hints])
-        hints = [f"Enter={action}  Q Quit" if width >= 21 else f"Enter={action} Q"]
-    room = height - len(hints) - 1
-    notes = []
-    if notice:
-        text = _clean(notice, unicode_blocks)
-        notes = _wrap(text, width)
-        if len(notes) >= room:
-            notes = [_truncate(text, width)] if room >= 2 else []
-        room -= len(notes)
+    return hints
+
+
+def _pages(groups, room):
     pages = [[]]
     for rows in groups:
         if pages[-1] and len(pages[-1]) + len(rows) > room:
@@ -1031,45 +947,190 @@ def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=Tru
             if len(pages[-1]) == room:
                 pages.append([])
             pages[-1].append(row)
+    return pages
+
+
+def render_menu(state, *, color=True, width=104, height=None, unicode_blocks=True, notice="", page=0):
+    """Budget for the command strip and every setting before adding optional help."""
+    window = _Window(state, width, height, color, unicode_blocks)
+    if _too_small(window.width, window.height):
+        return [window.text("Q quit | Resize", "warn")]
+    options = state.get("options") or []
+    action = "Update" if state.get("installed") else "Install"
+    hints = _menu_actions(window, action, len(options))
+    groups = _option_rows(options, window)
+    if len(hints) > window.room - 4:
+        groups.extend([[hint] for hint in hints])
+        hints = [f"Enter={action}  Q Quit" if window.width >= 21 else f"Enter={action} Q"]
+    room = window.room - len(hints) - 1
+    extra = room - sum(map(len, groups))
+    heading = "Choose your protection" if window.framed else f"HearthAV  /  {action} Options"
+    notes = []
+    # Feedback must not change page boundaries or make the next page vanish.
+    in_heading = notice and extra <= 0
+    if notice and not in_heading:
+        text = window.clean(notice)
+        notes = _wrap(text, window.inner)
+        if len(notes) > extra:
+            notes = [_truncate(text, window.inner)]
+        extra -= len(notes)
+
+    intro = []
+    if window.framed and extra > 0:
+        system = next((s["value"] for s in state.get("specs", []) if s["label"] == "OS"), "")
+        if system:
+            note = "Close HearthAV before updating." if state.get("installed") else "Find HearthAV in Applications."
+            info = window.clean(f"{system}  ·  {note}")
+            intro.append(window.text(info if _cells(info) <= window.inner else system, "dim"))
+            extra -= 1
+        if not notice and extra:
+            hint = "Linux may ask for your password."
+            full = "Setup updates ClamAV and FreshClam. " + hint
+            notes.append(full if len(full) <= window.inner else hint)
+            extra -= 1
+        # Add explanations in place without creating extra pages or splitting
+        # a checkbox from its description in shorter windows.
+        for opt, group in zip(options, groups):
+            if not opt.get("help") or not opt.get("available", True):
+                continue
+            help_rows = _wrap(window.clean(opt["help"]), window.inner - 7)
+            if len(help_rows) <= extra:
+                group.extend(" " * 7 + window.text(line, "dim") for line in help_rows)
+                extra -= len(help_rows)
+        if extra:
+            intro.append("")
+    pages = _pages(groups, room - len(intro) - len(notes))
     index = page % len(pages)
-    heading = f"HearthAV  /  {action} Options"
     if len(pages) > 1:
         pager = f"{index + 1}/{len(pages)} < > Pages"
-        heading = heading + "   " + pager if len(heading + pager) + 3 <= width else pager
-    if notice and not notes:
-        heading = _clean(notice, unicode_blocks)
-    lines = [_paint(_truncate(heading, width), INK["warn" if notice and not notes else "label"], color)] + pages[index]
-    lines.extend(_paint(row, INK["warn"], color) for row in notes)
-    if len(lines) + len(hints) < height:
+        heading = heading + "   " + pager if len(heading + pager) + 3 <= window.inner else pager
+    if in_heading:
+        heading = notice
+    lines = [window.text(heading, "bright"), *intro, *pages[index]]
+    for row in notes:
+        lines.append(_band(window.text(row, "warn"), window.inner, _bg(0xf5eadd), window.color))
+    if not window.framed and len(lines) + len(hints) < window.height:
         lines.append("")
-    lines.extend(_paint(hint, INK["prompt"], color) for hint in hints)
-    return _with_banner(state, lines, height, width, color, unicode_blocks)
+    return window.render("OPTIONS", lines, hints)
 
 
 def _read_tty_line(prompt, redraw):
-    """Wait in canonical mode so the terminal retains typed input over a resize."""
+    """Keep prompts visible if the caller redirects installer output to a log."""
+    if not sys.stdout.isatty() and sys.stderr.isatty():
+        with redirect_stdout(sys.stderr):
+            return _prompt_line(prompt, redraw)
+    return _prompt_line(prompt, redraw)
+
+
+def _prompt_line(prompt, redraw):
+    """Keep a bounded, visible command line across resizes. Never used for sudo."""
     tty_in = sys.stdin
     if not tty_in.isatty():
         try:
             tty_in = open("/dev/tty", "r", encoding="utf-8", errors="replace")
         except OSError:
             pass
+    saved = None
     try:
+        if not tty_in.isatty():
+            return None
+        if not _interactive():
+            redraw(*_term_size())
+            sys.stdout.write(prompt)
+            sys.stdout.flush()
+            line = tty_in.readline()
+            return line.strip() if line else None
+
+        # The kernel's canonical input buffer cannot be repainted after a
+        # resize. Only take over editing for these short ASCII menu commands.
+        fd = tty_in.fileno()
+        saved = termios.tcgetattr(fd)
+        mode = termios.tcgetattr(fd)
+        mode[3] &= ~(termios.ICANON | termios.ECHO)
+        mode[6][termios.VMIN] = 1
+        mode[6][termios.VTIME] = 0
+        termios.tcsetattr(fd, termios.TCSANOW, mode)
         last_size = None
+        typed = ""
+        dirty = True
         while True:
             size = _term_size()
             if size != last_size:
                 redraw(*size)
-                sys.stdout.write(prompt)
-                sys.stdout.flush()
                 last_size = size
-            if not _interactive() or not tty_in.isatty() or select.select([tty_in], [], [], 0.2)[0]:
-                break
-        line = tty_in.readline()
-        return line.strip() if line else None
+                dirty = True
+            if dirty:
+                cols = size[0]
+                indent = " " * max(0, (cols - MAX_WIDTH) // 2)
+                line = prompt + _truncate(typed, cols - len(indent) - 2, tail=True) if cols > 2 else ">"
+                sys.stdout.write("\r\x1b[K" + indent + line)
+                sys.stdout.flush()
+                dirty = False
+            if not select.select([fd], [], [], 0.15)[0]:
+                continue
+            key = os.read(fd, 1)
+            if not key or key == b"\x04":
+                return None
+            if key in (b"\r", b"\n"):
+                sys.stdout.write("\r\n")
+                sys.stdout.flush()
+                return typed.strip()
+            if key in (b"\x7f", b"\b"):
+                typed = typed[:-1]
+            elif key == b"\x15":
+                typed = ""
+            elif len(typed) < 128:
+                typed += chr(key[0]) if 32 <= key[0] < 127 else "?"
+            else:
+                # An overlong pasted command must not submit a valid prefix.
+                typed = typed[:127] + "?"
+            dirty = True
     finally:
+        if saved is not None:
+            termios.tcsetattr(tty_in.fileno(), termios.TCSANOW, saved)
         if tty_in is not sys.stdin:
             tty_in.close()
+
+
+def _confirm(state, action, args):
+    """Use the same prompts for menu choices and direct command-line actions."""
+    color = _color_enabled(args.force_color)
+    unicode_ok = not args.ascii
+    allowed = False
+
+    def draw(cols, rows):
+        nonlocal allowed
+        width = _viewport_width(args.width, cols)
+        window = _Window(state, width, rows, color, unicode_ok)
+        allowed = not _too_small(width, rows)
+        if not allowed:
+            lines = [window.text("Resize to confirm. Enter cancels.")]
+        elif action == "open":
+            lines = render_dashboard(state, width=width, height=rows - 1 if rows else None,
+                                     color=color, unicode_blocks=unicode_ok)
+            lines.append(window.text("Open app? [Y/n]") if width < 25 else
+                         _band(" Open HearthAV now? [Y/n]", window.width, CHROME, window.color))
+        else:
+            purge = action == "purge"
+            message = ("Delete HearthAV and ALL history, quarantine & records?\n"
+                       "Type PURGE to confirm. Enter cancels." if purge else
+                       "Uninstall HearthAV (keeps history & quarantine)? [y/N]")
+            lines = [line for part in message.splitlines() for line in _wrap(part, window.inner)]
+            if window.framed:
+                body = [window.text("Remove HearthAV?", "bright"), ""]
+                body.extend(window.text(line, "fail" if purge else "warn") for line in lines)
+                lines = window.render("CONFIRM REMOVAL", body)
+            elif rows and len(lines) > rows:
+                allowed = False
+                lines = [window.text("Resize to confirm"), "Enter cancels."]
+        _draw_screen(lines, in_place=_interactive() and not args.verbose)
+
+    answer = _read_tty_line(_paint("> ", INK["prompt"], color), draw)
+    if not allowed or answer is None:
+        return False
+    if action == "purge":
+        return answer.upper() == "PURGE"
+    return answer.lower() in ("y", "yes") or (action == "open" and not answer)
 
 
 def cmd_menu(args):
@@ -1084,7 +1145,7 @@ def cmd_menu(args):
 
     def draw(cols, rows):
         nonlocal too_small
-        width = args.width or cols
+        width = _viewport_width(args.width, cols)
         height = None if args.render_only else rows
         too_small = _too_small(width, height)
         lines = render_menu(state, color=color, width=width, height=height, unicode_blocks=unicode_ok,
@@ -1094,14 +1155,6 @@ def cmd_menu(args):
     if args.render_only:
         draw(*_term_size())
         return 0
-
-    def confirm(message, tone):
-        def draw_confirmation(cols, rows):
-            width = args.width or cols
-            lines = [_paint(line, INK[tone], color) for line in _wrap(message, width)]
-            _draw_screen(lines, in_place=_interactive())
-
-        return _read_tty_line(_paint("> ", INK[tone], color), draw_confirmation)
 
     by_id = {opt["id"]: opt for opt in options}
     while True:
@@ -1129,20 +1182,12 @@ def cmd_menu(args):
             _enforce_option_deps(options)
             notice = "All available maximum-protection options enabled."
             continue
-        if low in ("u", "uninstall", "remove"):
-            answer = confirm("Uninstall HearthAV (keeps history & quarantine)? [y/N]", "warn")
-            if answer and answer.lower() in ("y", "yes"):
-                result = {"action": "uninstall"}
+        if low in ("u", "uninstall", "remove", "p", "purge", "full", "full-uninstall"):
+            action = "uninstall" if low in ("u", "uninstall", "remove") else "purge"
+            if _confirm(state, action, args):
+                result = {"action": action}
                 break
-            notice = "Uninstall cancelled."
-            continue
-        if low in ("p", "purge", "full", "full-uninstall"):
-            answer = confirm("Delete HearthAV and ALL history, quarantine & records? "
-                             "Type PURGE to confirm. Enter cancels.", "fail")
-            if answer and answer.upper() == "PURGE":
-                result = {"action": "purge"}
-                break
-            notice = "Full uninstall (purge) cancelled."
+            notice = "Uninstall cancelled." if action == "uninstall" else "Full uninstall (purge) cancelled."
             continue
         # Parse one or more option numbers (e.g. "2" or "10 11" or "10,11")
         tokens = [t for t in re.split(r"[\s,]+", low) if t]
@@ -1208,6 +1253,14 @@ def main(argv=None):
     pm.add_argument("--render-only", action="store_true")
     pm.add_argument("--force-color", action="store_true")
     pm.add_argument("--ascii", action="store_true")
+    pm.set_defaults(verbose=False)
+
+    prompt = sub.add_parser("confirm")
+    prompt.add_argument("--state", required=True)
+    prompt.add_argument("action", choices=("open", "uninstall", "purge"))
+    prompt.add_argument("--ascii", action="store_true")
+    prompt.add_argument("--verbose", action="store_true")
+    prompt.set_defaults(width=0, force_color=False)
 
     pu = sub.add_parser("update")
     pu.add_argument("--state", required=True)
@@ -1245,6 +1298,8 @@ def main(argv=None):
         return cmd_render(args)
     if args.cmd == "banner":
         return cmd_banner(args)
+    if args.cmd == "confirm":
+        return 0 if _confirm(_load_state(args.state), args.action, args) else 1
     if args.cmd == "menu":
         return cmd_menu(args)
     if args.cmd == "update":
@@ -1255,4 +1310,12 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    def stop(_signum, _frame):
+        raise SystemExit(143)
+
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=sys.stderr)
+        raise SystemExit(130) from None

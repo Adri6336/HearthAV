@@ -31,31 +31,16 @@ APP_DIR="$HOME/.local/share/hearthav-desktop"
 # ── Fallback formatting (used only for early errors / tty prompts) ───────────
 if [[ -t 1 && ${TERM:-} != dumb && -z ${NO_COLOR:-} ]]; then
     C_BOLD=$'\033[1m'
-    C_DIM=$'\033[2m'
-    C_CYAN=$'\033[1;36m'
     C_GREEN=$'\033[1;32m'
     C_YELLOW=$'\033[1;33m'
     C_RED=$'\033[1;31m'
     C_RESET=$'\033[0m'
 else
-    C_BOLD="" C_DIM="" C_CYAN="" C_GREEN="" C_YELLOW="" C_RED="" C_RESET=""
+    C_BOLD="" C_GREEN="" C_YELLOW="" C_RED="" C_RESET=""
 fi
 
 fail() { printf '%s✗ %s%s\n' "$C_RED" "$*" "$C_RESET" >&2; exit 1; }
 warn() { printf '%s! %s%s\n' "$C_YELLOW" "$*" "$C_RESET" >&2; }
-
-# Reliable TTY prompt helper — prefers interactive stdin, falls back to /dev/tty so y/n never hangs.
-read_tty() {
-    local prompt=$1 reply=""
-    # Callers capture stdout for the reply. Keep the prompt visible.
-    printf '%s' "$prompt" >&2
-    if [[ -t 0 ]]; then
-        IFS= read -r reply || reply=""
-    elif [[ -r /dev/tty ]]; then
-        IFS= read -r reply < /dev/tty || reply=""
-    fi
-    printf '%s' "$reply"
-}
 
 usage() {
     cat <<'EOF'
@@ -458,6 +443,10 @@ tui_render() {
     "$PY_BIN" -IB "$TUI_PY" render --state "$TUI_STATE" "${TUI_FLAGS[@]}" "$@"
 }
 
+tui_confirm() {
+    "$PY_BIN" -IB "$TUI_PY" confirm --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$1"
+}
+
 tui_run() {
     "$PY_BIN" -IB "$TUI_PY" run --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
 }
@@ -493,12 +482,12 @@ start_sudo_keepalive() {
     if ! command -v sudo >/dev/null 2>&1; then
         fail "Administrator permission requires 'sudo', which is not installed. Install sudo or run setup as your administrator."
     fi
-    printf '\n  %sAdministrator password needed once for system packages and services:%s\n' "$C_CYAN" "$C_RESET"
+    printf '\n  %sApprove system packages and services if prompted.%s\n' "$C_BOLD" "$C_RESET"
     sudo -v || fail "Administrator permission is required."
     SUDO_AUTHED=1
     (
         while kill -0 "$$" 2>/dev/null; do
-            sudo -n true 2>/dev/null || exit 0
+            sudo -n -v 2>/dev/null || exit 0
             sleep 50
         done
     ) &
@@ -1229,20 +1218,29 @@ else:
     headline = "Recommended Protection Plan Ready — press Enter to install"
 
 options = [
-    {"id": "unified",    "label": "Unified eBPF/Rust Core (hearthd)",              "enabled": b(opt_uni),   "available": b(can_uni)},
-    {"id": "bpf_lsm",    "label": wall_opt_lbl,                                    "enabled": b(opt_bpf),   "available": b(can_bpf)},
-    {"id": "gate",       "label": "HearthGate enforce (~/Downloads)",              "enabled": b(opt_gate),  "available": b(can_uni)},
-    {"id": "watch",      "label": "Background monitor at sign-in",                 "enabled": b(opt_watch), "available": pkg_fam != "steam"},
-    {"id": "enhanced",   "label": "Enhanced monitoring (sensitive, opt-in)",       "enabled": b(opt_enh),   "available": pkg_fam != "steam"},
-    {"id": "inspector",  "label": "Bash command clipboard inspector",              "enabled": b(opt_insp),  "available": arch == "x86_64" and pkg_fam != "steam"},
-    {"id": "quarantine", "label": "Auto-quarantine confirmed downloads",           "enabled": b(opt_quar),  "available": pkg_fam != "steam"},
-    {"id": "pause",      "label": "Pause matching apps (5s containment)",          "enabled": b(opt_pause), "available": pkg_fam != "steam"},
-    {"id": "immune",     "label": "HearthImmune baseline & recovery (opt-in)",     "enabled": b(opt_imm),   "available": pkg_fam != "steam"},
-    {"id": "rescue",     "label": "Debian Live Offline Recovery (HearthAV Rescue)","enabled": b(opt_resc),  "available": b(can_off), "mandatory": b(can_off) and b(opt_resc)},
-    {"id": "desktop",    "label": "Desktop shortcut (~/Desktop)",                  "enabled": b(opt_desk),  "available": b(can_desk)},
+    {"id": "unified", "label": "Unified protection · Recommended", "enabled": b(opt_uni), "available": b(can_uni),
+     "help": "Turn off to scan files without the core."},
+    {"id": "bpf_lsm", "label": wall_opt_lbl, "enabled": b(opt_bpf), "available": b(can_bpf)},
+    {"id": "gate", "label": "HearthGate blocking in ~/Downloads", "enabled": b(opt_gate), "available": b(can_uni),
+     "help": "Checks direct launches from this folder. Subfolders are excluded."},
+    {"id": "watch", "label": "Check files in the background at sign-in", "enabled": b(opt_watch), "available": pkg_fam != "steam"},
+    {"id": "enhanced", "label": "Enhanced monitoring", "enabled": b(opt_enh), "available": pkg_fam != "steam",
+     "help": "Checks more frequently at higher sensitivity and uses more power."},
+    {"id": "inspector", "label": "Bash clipboard inspector", "enabled": b(opt_insp), "available": arch == "x86_64" and pkg_fam != "steam",
+     "help": "Reviews copied commands locally and clears them during review."},
+    {"id": "quarantine", "label": "Quarantine confirmed downloads", "enabled": b(opt_quar), "available": pkg_fam != "steam",
+     "help": "Automatic actions require two matching scans. False positives are possible."},
+    {"id": "pause", "label": "Pause matching apps for five seconds", "enabled": b(opt_pause), "available": pkg_fam != "steam"},
+    {"id": "immune", "label": "HearthImmune baseline and recovery", "enabled": b(opt_imm), "available": pkg_fam != "steam",
+     "help": "Use 'hearthav immune' for on-demand verification and recovery."},
+    {"id": "rescue", "label": "HearthAV Rescue (Debian Live)", "enabled": b(opt_resc), "available": b(can_off),
+     "mandatory": b(can_off) and b(opt_resc), "help": "Saves a verified bootable ISO in ~/HearthAV-Rescue/."},
+    {"id": "desktop", "label": "Add a shortcut in ~/Desktop", "enabled": b(opt_desk), "available": b(can_desk)},
 ]
 
 state = {
+    "mode": mode,
+    "version": version,
     "user": "hearthav",
     "host": host,
     "log_path": log_file,
@@ -1720,16 +1718,7 @@ run_uninstall() {
     write_tui_state "$mode"
 
     if [[ $AUTO_YES -eq 0 && $ACTION != "menu" ]]; then
-        tui_render --clear --no-activity
-        if [[ $purge -eq 1 ]]; then
-            local ans
-            ans=$(read_tty $'\n  '"${C_RED}Type PURGE to permanently delete HearthAV + ALL history, quarantine & records (Enter cancels): ${C_RESET}")
-            [[ ${ans^^} == "PURGE" ]] || { printf '  Cancelled.\n'; exit 0; }
-        else
-            local ans
-            ans=$(read_tty $'\n  '"${C_YELLOW}Uninstall HearthAV (keeps history & quarantine)? [y/N]: ${C_RESET}")
-            [[ ${ans,,} == "y" || ${ans,,} == "yes" ]] || { printf '  Cancelled.\n'; exit 0; }
-        fi
+        tui_confirm "$mode" || { printf '  Cancelled.\n'; exit 0; }
     fi
 
     # Keep uninstall log in a private mktemp(0600) file if purging ~/.local/state/hearthav-desktop
@@ -2223,9 +2212,8 @@ if [[ $PKG_FAMILY == "steam" ]]; then
 fi
 
 # ── Preview-only (--check) ───────────────────────────────────────────────────
-write_tui_state "install"
-
 if [[ $CHECK_ONLY -eq 1 ]]; then
+    write_tui_state "preview"
     CHECK_LINES=()
     if [[ $PKG_FAMILY == apt ]]; then
         select_apt_sources
@@ -2270,6 +2258,7 @@ print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.
 fi
 
 # ── Interactive GUI-Options Menu (default when opening without -y) ───────────
+write_tui_state "install"
 if [[ $AUTO_YES -eq 0 ]]; then
     if [[ ! -t 0 ]] && ! { : </dev/tty; } 2>/dev/null; then
         fail "Standard input is not interactive. Re-run with --yes (-y) to install without prompting."
@@ -2663,18 +2652,18 @@ import json, sys
 print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
 ' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")
 
+APP_BIN="$APP_DIR/hearthav"
+FINISH_DRAW=(--draw --in-place)
+if [[ $USE_GUI -eq 0 && $NO_LAUNCH -eq 0 && $AUTO_YES -eq 0 && -x $APP_BIN &&
+      ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]] && { [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null; }; then
+    # The interactive question keeps the final result on screen through resizes.
+    FINISH_DRAW=()
+fi
 tui_update --step 5 --status "$STEP6_STATUS" --detail "$STEP6_DETAIL" --percent 100 \
     --headline "HearthAV installation complete" \
-    --callout-json "$CALLOUT_JSON" --draw --in-place
+    --callout-json "$CALLOUT_JSON" "${FINISH_DRAW[@]}"
 
-# Reliable /dev/tty prompt to launch HearthAV immediately
-APP_BIN="$APP_DIR/hearthav"
-if [[ $USE_GUI -eq 0 && $NO_LAUNCH -eq 0 && -x $APP_BIN && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
-    if [[ $AUTO_YES -eq 0 && ( -r /dev/tty || -t 0 ) ]]; then
-        reply=$(read_tty $'\n  '"${C_BOLD}Open HearthAV now? [Y/n]: ${C_RESET}")
-        if [[ -z $reply || ${reply,,} == y || ${reply,,} == yes ]]; then
-            nohup "$APP_BIN" gui >/dev/null 2>&1 &
-            printf '  %s✓ HearthAV is opening!%s\n' "$C_GREEN" "$C_RESET"
-        fi
-    fi
+if [[ ${#FINISH_DRAW[@]} -eq 0 ]] && tui_confirm open; then
+    nohup "$APP_BIN" gui >/dev/null 2>&1 &
+    printf '  %s✓ HearthAV is opening!%s\n' "$C_GREEN" "$C_RESET"
 fi

@@ -21,7 +21,8 @@ cd HearthAV
 ```
 
 - Enter option numbers to toggle features. Enhanced monitoring and immune healing are opt-in. Press **Enter** on an empty line to install or **Q** then **Enter** to quit.
-- The menu and progress display adapt to resizing. In a short window, type `>` or `<` and press **Enter** to change pages. Use `--verbose` to see the raw build output.
+- The menu, live output and final prompt resize with the terminal. The shield disappears first to leave room for the settings. In a short window, type `>` or `<` and press **Enter** to change pages. You can resize while typing.
+- Use `--ascii` if your font misaligns the graphics, `NO_COLOR=1 ./install-hearthav.sh` for monochrome, or `--verbose` for raw build output.
 - Preview first without changing anything: `./install-hearthav.sh --check`
 - Uninstall HearthAV (keeps history & quarantine): `./install-hearthav.sh --uninstall`
 - Full Uninstall (purge all history, quarantine, caches, and revert BPF LSM boot entry): `./install-hearthav.sh --purge`

@@ -446,7 +446,9 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
                     t.start.side_effect = target
                     return t
 
-                with patch.object(offline_ui, "system_volume", return_value=("System volume / btrfs", "btrfs")), \
+                # The empty report also creates a label. Keep this mock page usable without a display.
+                with patch.object(offline_ui, "label"), \
+                        patch.object(offline_ui, "system_volume", return_value=("System volume / btrfs", "btrfs")), \
                         patch.object(offline_ui.GLib, "idle_add", side_effect=lambda fn, *a: fn(*a)), \
                         patch.object(offline_ui.alloy, "tone") as tone_mock, \
                         patch.object(offline_ui.alloy, "activity"), \
