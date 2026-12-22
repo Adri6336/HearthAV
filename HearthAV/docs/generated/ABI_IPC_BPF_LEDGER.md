@@ -169,6 +169,10 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `hi_file_id_t ABI` | `sizeof(hi_file_id_t) == 72` | [`HearthAV/hi_core.h:73`](../../hi_core.h#L73) |
 | `hi_copy_result_t ABI` | `sizeof(hi_copy_result_t) == 160` | [`HearthAV/hi_core.h:74`](../../hi_core.h#L74) |
 | `hi_kill_result_t ABI` | `sizeof(hi_kill_result_t) == 24` | [`HearthAV/hi_core.h:75`](../../hi_core.h#L75) |
+| `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/hs_atlas.h:139`](../../hs_atlas.h#L139) |
+| `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/hs_atlas.h:140`](../../hs_atlas.h#L140) |
+| `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/hs_atlas.h:141`](../../hs_atlas.h#L141) |
+| `hs_atlas_cap_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_cap_rec) == 24U` | [`HearthAV/hs_atlas.h:142`](../../hs_atlas.h#L142) |
 | `hs_landlock_ruleset_attr ABI size mismatch` | `sizeof(struct hs_landlock_ruleset_attr) == 48` | [`HearthAV/hs_confinement.h:135`](../../hs_confinement.h#L135) |
 | `hs_landlock_path_beneath_attr ABI size mismatch` | `sizeof(struct hs_landlock_path_beneath_attr) == 12` | [`HearthAV/hs_confinement.h:136`](../../hs_confinement.h#L136) |
 | `hs_confinement_status ABI size mismatch` | `sizeof(struct hs_confinement_status) == 56` | [`HearthAV/hs_confinement.h:137`](../../hs_confinement.h#L137) |
@@ -204,6 +208,7 @@ Auditor checklist: verify typed `argtypes`/`restype` declarations and bounded bu
 | [`behavior.py`](../../behavior.py) | `monitoring_response` | `libc` / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`deception.py`](../../deception.py) | `monitoring_response` | `libc` / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
 | [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_lex.py`](../../hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hi_bindings.py`](../../hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |

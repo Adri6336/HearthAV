@@ -450,11 +450,23 @@ class Drawer:
         self.icon.set_from_icon_name(symbol, Gtk.IconSize.DIALOG)
         alloy.activity(self.spinner, self.busy)
 
-    def result(self, tier, steps, badges=None):
+    def result(self, tier, steps, badges=None, *, tldr=None, rating=None):
         self.busy = False
         self.actions(tier)
-        self.note.set_text(f"{self.note.get_text()} Escape dismisses without copying.")
-        self.set_status(*VERDICTS[tier])
+        note_text = f"{self.note.get_text()} Escape dismisses without copying."
+        if isinstance(rating, dict) and rating.get("grade"):
+            pill_bits = [
+                f"{p['axis']} {p['code']}"
+                for p in (rating.get("pills") or ())[:5]
+                if isinstance(p, dict) and p.get("axis") and p.get("code")
+            ]
+            if pill_bits:
+                note_text = f"Grade {rating['grade']} · {' · '.join(pill_bits)} — {note_text}"
+        self.note.set_text(note_text)
+        title, desc, role, symbol = VERDICTS[tier]
+        if isinstance(tldr, str) and tldr.strip():
+            desc = tldr.strip()[:220]
+        self.set_status(title, desc, role, symbol)
         for i, step in enumerate(steps, 1):
             row = alloy.style(Gtk.Box(spacing=12), "step")
             number = label(f"{i:02d}", "index")

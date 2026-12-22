@@ -23,12 +23,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **79** (81,181 LOC) / **104** test suites |
+| Root Python Modules (non-test / test) | **88** (88,683 LOC) / **105** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,237 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
-| eBPF Kernel Hooks / C `_Static_assert` Contracts | **101** `SEC(...)` hooks / **25** ABI static asserts |
-| Python `ctypes` FFI Bridges | **13** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **79/79** (100%) / **27.3%** / **48.1%** |
+| eBPF Kernel Hooks / C `_Static_assert` Contracts | **101** `SEC(...)` hooks / **29** ABI static asserts |
+| Python `ctypes` FFI Bridges | **14** modules |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **88/88** (100%) / **28.4%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -51,8 +51,10 @@ flowchart LR
     audit_policy_integrity -->|5 py imports| scanning_engines
     audit_policy_integrity -->|1 py imports| unified_core_bpf
     bash_inspector -->|4 py imports| audit_policy_integrity
+    bash_inspector -->|1 py imports| build_release_qa
     bash_inspector -->|1 py imports| desktop_ux
-    bash_inspector -->|2 py imports| scanning_engines
+    bash_inspector -->|1 py imports| monitoring_response
+    bash_inspector -->|3 py imports| scanning_engines
     build_release_qa -->|4 py imports| audit_policy_integrity
     build_release_qa -->|3 py imports| desktop_ux
     build_release_qa -->|1 py imports| monitoring_response
@@ -94,13 +96,13 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`guard.py`](../../guard.py) | **23** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../scanner.py) | **21** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
+| Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **10** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`ledger.py`](../../ledger.py) | **8** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Local typed preferences. No paths, shell commands, callbacks or rule code. |
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`deception.py`](../../deception.py) | **6** | `monitoring_response` | Local file and endpoint monitoring with heuristic alerts. |
 | Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
-| Python | [`inspection.py`](../../inspection.py) | **6** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |

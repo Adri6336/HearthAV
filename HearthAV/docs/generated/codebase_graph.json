@@ -976,6 +976,30 @@
         "line": 75
       },
       {
+        "assertion": "sizeof(struct hs_atlas_header) == 64U",
+        "file": "HearthAV/hs_atlas.h",
+        "label": "hs_atlas_header wire ABI must be 64 bytes",
+        "line": 139
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cmd_rec) == 32U",
+        "file": "HearthAV/hs_atlas.h",
+        "label": "hs_atlas_cmd_rec wire ABI must be 32 bytes",
+        "line": 140
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_flag_rec) == 24U",
+        "file": "HearthAV/hs_atlas.h",
+        "label": "hs_atlas_flag_rec wire ABI must be 24 bytes",
+        "line": 141
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cap_rec) == 24U",
+        "file": "HearthAV/hs_atlas.h",
+        "label": "hs_atlas_cap_rec wire ABI must be 24 bytes",
+        "line": 142
+      },
+      {
         "assertion": "sizeof(struct hs_landlock_ruleset_attr) == 48",
         "file": "HearthAV/hs_confinement.h",
         "label": "hs_landlock_ruleset_attr ABI size mismatch",
@@ -1188,6 +1212,10 @@
         "help": "inspect HearthImmune status, verify integrity, capture baselines or undo heals"
       },
       {
+        "command": "inspect-cmd",
+        "help": "explain a shell command in plain English, check download providers, and inspect binaries safely"
+      },
+      {
         "command": "intake",
         "help": "hold a managed download, check it or preview escaped text"
       },
@@ -1304,18 +1332,18 @@
     }
   },
   "metrics": {
-    "abi_static_asserts": 25,
+    "abi_static_asserts": 29,
     "bpf_hooks": 101,
     "python_docstrings": {
-      "mod_doc": 79,
-      "mod_total": 79,
-      "pub_cls_doc": 51,
-      "pub_cls_total": 148,
-      "pub_fn_doc": 402,
-      "pub_fn_total": 1472
+      "mod_doc": 88,
+      "mod_total": 88,
+      "pub_cls_doc": 55,
+      "pub_cls_total": 162,
+      "pub_fn_doc": 438,
+      "pub_fn_total": 1542
     },
-    "python_modules": 79,
-    "python_tests": 104,
+    "python_modules": 88,
+    "python_tests": 105,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -1505,7 +1533,7 @@
       "imports": [
         "alloy"
       ],
-      "loc": 526,
+      "loc": 538,
       "name": "bash_drawer",
       "path": "HearthAV/bash_drawer.py",
       "public_classes": 1,
@@ -1564,15 +1592,19 @@
         "bash_wayland",
         "events",
         "guard",
+        "hearthshell_detonate",
+        "hearthshell_local_context",
+        "hearthshell_provenance",
+        "hearthshell_rating",
         "hearthshell_sandbox",
         "preferences",
         "scanner"
       ],
-      "loc": 1030,
+      "loc": 1490,
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
-      "public_classes": 1,
-      "public_functions": 46,
+      "public_classes": 2,
+      "public_functions": 52,
       "runtime_paths": [],
       "so_targets": [
         "libgtk-layer-shell.so.0"
@@ -1583,6 +1615,7 @@
         "test_bash_inspector.py",
         "test_bash_wayland.py",
         "test_hearth_immune.py",
+        "test_hearthshell_v2.py",
         "test_scanner_contract.py",
         "test_setup_desktop.py",
         "test_setup_locales.py",
@@ -2115,6 +2148,7 @@
     "generation": {
       "has_typed_ffi": false,
       "imported_by": [
+        "hearthshell_provenance",
         "managed",
         "web_reputation"
       ],
@@ -2165,7 +2199,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1953,
+      "loc": 1957,
       "name": "guard",
       "path": "HearthAV/guard.py",
       "public_classes": 0,
@@ -2190,6 +2224,7 @@
         "lib/ld-musl-x86_64.so.1",
         "libc.so.6",
         "libhi_core.so",
+        "libhs_atlas.so",
         "libhs_confinement.so",
         "libhs_lex_core.so",
         "security/pam_unix.so",
@@ -2452,7 +2487,8 @@
     "hearthprobe_binary": {
       "has_typed_ffi": false,
       "imported_by": [
-        "hearthprobe"
+        "hearthprobe",
+        "hearthshell_binary_explain"
       ],
       "imports": [
         "hearthprobe_containers"
@@ -2553,6 +2589,60 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthshell_atlas": {
+      "has_typed_ffi": true,
+      "imported_by": [
+        "hearthshell_binary_explain",
+        "hearthshell_local_context",
+        "hearthshell_nlg",
+        "hearthshell_pdg",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [],
+      "loc": 670,
+      "name": "hearthshell_atlas",
+      "path": "HearthAV/hearthshell_atlas.py",
+      "public_classes": 4,
+      "public_functions": 12,
+      "runtime_paths": [],
+      "so_targets": [
+        "libhs_atlas.so"
+      ],
+      "summary": "Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": true,
+      "uses_subprocess": false
+    },
+    "hearthshell_binary_explain": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_local_context",
+        "hearthshell_probe_bridge",
+        "hearthshell_provenance",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthprobe_binary",
+        "hearthshell_atlas",
+        "hearthshell_lex",
+        "hearthshell_translate"
+      ],
+      "loc": 810,
+      "name": "hearthshell_binary_explain",
+      "path": "HearthAV/hearthshell_binary_explain.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Deep zero-execution static binary, archive, and package explainer.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthshell_deobf": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -2582,11 +2672,69 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthshell_detonate": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_inspector"
+      ],
+      "imports": [
+        "hearthshell_lex"
+      ],
+      "loc": 322,
+      "name": "hearthshell_detonate",
+      "path": "HearthAV/hearthshell_detonate.py",
+      "public_classes": 1,
+      "public_functions": 7,
+      "runtime_paths": [],
+      "so_targets": [
+        "/usr/lib/libkrun.so.1",
+        "/usr/lib/x86_64-linux-gnu/libkrun.so.1",
+        "/usr/lib64/libkrun.so.1",
+        "/usr/local/lib/libkrun.so.1"
+      ],
+      "summary": "Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_dsl": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_local_context",
+        "hearthshell_nlg",
+        "hearthshell_pdg",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_lex"
+      ],
+      "loc": 993,
+      "name": "hearthshell_dsl",
+      "path": "HearthAV/hearthshell_dsl.py",
+      "public_classes": 1,
+      "public_functions": 13,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Deterministic static mini-language analyzers for embedded shell DSLs.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthshell_lex": {
       "has_typed_ffi": true,
       "imported_by": [
+        "hearthshell_binary_explain",
+        "hearthshell_detonate",
+        "hearthshell_dsl",
+        "hearthshell_local_context",
+        "hearthshell_nlg",
         "hearthshell_parser",
         "hearthshell_probe_bridge",
+        "hearthshell_provenance",
         "hearthshell_sandbox_worker",
         "hearthshell_translate"
       ],
@@ -2607,10 +2755,63 @@
       "uses_ctypes": true,
       "uses_subprocess": false
     },
+    "hearthshell_local_context": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_inspector"
+      ],
+      "imports": [
+        "hearthshell_atlas",
+        "hearthshell_binary_explain",
+        "hearthshell_dsl",
+        "hearthshell_lex",
+        "hearthshell_translate"
+      ],
+      "loc": 858,
+      "name": "hearthshell_local_context",
+      "path": "HearthAV/hearthshell_local_context.py",
+      "public_classes": 0,
+      "public_functions": 5,
+      "runtime_paths": [
+        "/var/lib/dpkg"
+      ],
+      "so_targets": [],
+      "summary": "Ring-1 read-only local context resolver for HearthShell v2.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_nlg": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_atlas",
+        "hearthshell_dsl",
+        "hearthshell_lex",
+        "hearthshell_pdg"
+      ],
+      "loc": 618,
+      "name": "hearthshell_nlg",
+      "path": "HearthAV/hearthshell_nlg.py",
+      "public_classes": 1,
+      "public_functions": 6,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthshell_parser": {
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_deobf",
+        "hearthshell_pdg",
         "hearthshell_probe_bridge",
         "hearthshell_sandbox_worker",
         "hearthshell_translate"
@@ -2632,6 +2833,30 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthshell_pdg": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_nlg",
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_atlas",
+        "hearthshell_dsl",
+        "hearthshell_parser"
+      ],
+      "loc": 1241,
+      "name": "hearthshell_pdg",
+      "path": "HearthAV/hearthshell_pdg.py",
+      "public_classes": 4,
+      "public_functions": 8,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthshell_probe_bridge": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -2639,12 +2864,14 @@
       ],
       "imports": [
         "hearthprobe",
+        "hearthshell_binary_explain",
         "hearthshell_deobf",
         "hearthshell_lex",
         "hearthshell_parser",
+        "hearthshell_rating",
         "hearthshell_translate"
       ],
-      "loc": 2388,
+      "loc": 2447,
       "name": "hearthshell_probe_bridge",
       "path": "HearthAV/hearthshell_probe_bridge.py",
       "public_classes": 1,
@@ -2653,6 +2880,57 @@
       "so_targets": [],
       "summary": "Check recovered commands and embedded data with HearthProbe in memory.",
       "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_provenance": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_inspector",
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "generation",
+        "hearthshell_binary_explain",
+        "hearthshell_lex",
+        "hearthshell_translate",
+        "web_reputation"
+      ],
+      "loc": 1117,
+      "name": "hearthshell_provenance",
+      "path": "HearthAV/hearthshell_provenance.py",
+      "public_classes": 1,
+      "public_functions": 11,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5).",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
+    "hearthshell_rating": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_inspector",
+        "hearthshell_probe_bridge",
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [],
+      "loc": 195,
+      "name": "hearthshell_rating",
+      "path": "HearthAV/hearthshell_rating.py",
+      "public_classes": 1,
+      "public_functions": 1,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine.",
+      "tests": [
+        "test_hearthshell_v2.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2673,7 +2951,8 @@
       "so_targets": [],
       "summary": "Launch and verify a confined HearthShell worker before sending any clipboard data.",
       "tests": [
-        "test_audit_static_shell.py"
+        "test_audit_static_shell.py",
+        "test_hearthshell_v2.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -2682,13 +2961,20 @@
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
+        "hearthshell_atlas",
+        "hearthshell_binary_explain",
         "hearthshell_deobf",
+        "hearthshell_dsl",
         "hearthshell_lex",
+        "hearthshell_nlg",
         "hearthshell_parser",
+        "hearthshell_pdg",
         "hearthshell_probe_bridge",
+        "hearthshell_provenance",
+        "hearthshell_rating",
         "hearthshell_translate"
       ],
-      "loc": 514,
+      "loc": 529,
       "name": "hearthshell_sandbox_worker",
       "path": "HearthAV/hearthshell_sandbox_worker.py",
       "public_classes": 1,
@@ -2707,15 +2993,22 @@
     "hearthshell_translate": {
       "has_typed_ffi": false,
       "imported_by": [
+        "hearthshell_binary_explain",
+        "hearthshell_local_context",
         "hearthshell_probe_bridge",
+        "hearthshell_provenance",
         "hearthshell_sandbox_worker"
       ],
       "imports": [
         "hearthshell_deobf",
         "hearthshell_lex",
-        "hearthshell_parser"
+        "hearthshell_nlg",
+        "hearthshell_parser",
+        "hearthshell_pdg",
+        "hearthshell_provenance",
+        "hearthshell_rating"
       ],
-      "loc": 5676,
+      "loc": 5803,
       "name": "hearthshell_translate",
       "path": "HearthAV/hearthshell_translate.py",
       "public_classes": 0,
@@ -2725,6 +3018,7 @@
       "summary": "Describe effects of recovered commands and assign a risk tier, without running them.",
       "tests": [
         "test_audit_static_shell.py",
+        "test_hearthshell_v2.py",
         "test_v2_reverify_py.py",
         "test_v2_static_shell_self.py"
       ],
@@ -3265,7 +3559,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 300,
+      "loc": 301,
       "name": "portable",
       "path": "HearthAV/portable.py",
       "public_classes": 0,
@@ -3875,7 +4169,8 @@
     "web_reputation": {
       "has_typed_ffi": false,
       "imported_by": [
-        "desktop"
+        "desktop",
+        "hearthshell_provenance"
       ],
       "imports": [
         "generation",
@@ -4386,6 +4681,8 @@
     },
     {
       "c_files": [
+        "hs_atlas.c",
+        "hs_atlas.h",
         "hs_confinement.c",
         "hs_confinement.h",
         "hs_lex_core.c",
@@ -4395,16 +4692,25 @@
       "id": "bash_inspector",
       "name": "HearthShell Bash Clipboard Inspector",
       "privilege": "service-sandboxed",
-      "purpose": "Local clipboard inspection for copied shell commands using a C11 lexer/confinement sandbox, symbolic deobfuscation, HearthProbe bridge, and X11/Wayland/GNOME drawers.",
+      "purpose": "Local clipboard and CLI inspection for shell commands using a C11 lexer/confinement sandbox, zero-copy mmap Command Knowledge Atlas, HearthRoom deterministic PDG/DSL/E-Graph/NLG comprehension engine, certified supply-chain provenance, deep static binary explanation, optional KVM microVM detonation, 5-axis non-compensatory rating, and X11/Wayland/GNOME drawers.",
       "py_modules": [
         "bash_drawer",
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
+        "hearthshell_atlas",
+        "hearthshell_binary_explain",
         "hearthshell_deobf",
+        "hearthshell_detonate",
+        "hearthshell_dsl",
         "hearthshell_lex",
+        "hearthshell_local_context",
+        "hearthshell_nlg",
         "hearthshell_parser",
+        "hearthshell_pdg",
         "hearthshell_probe_bridge",
+        "hearthshell_provenance",
+        "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
         "hearthshell_translate"

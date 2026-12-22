@@ -715,6 +715,9 @@ def main():
     if sys.argv[1:2] == ["immune"]:
         import hearth_immune
         return hearth_immune.cli(sys.argv[2:])
+    if sys.argv[1:2] == ["inspect-cmd"]:
+        import bash_inspector
+        return bash_inspector.cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description="HearthAV · local Linux desktop scanner")
     parser.add_argument("--version", action="version", version=f"HearthAV {guard.RELEASE}")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -735,6 +738,7 @@ def main():
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
     commands.add_parser("decoy", help="inspect or manage local intrusion traps")
     commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines or undo heals")
+    commands.add_parser("inspect-cmd", help="explain a shell command in plain English, check download providers, and inspect binaries safely")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")
     mcp.add_argument("--include-details", action="store_true",

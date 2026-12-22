@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import hearthprobe
+import hearthshell_binary_explain as hs_bin
 import hearthshell_deobf as hs_deobf
 import hearthshell_lex as hs_lex
 import hearthshell_parser as hs_parser
+import hearthshell_rating as hs_rating
 import hearthshell_translate as hs_translate
 
 # ============================================================================
@@ -2131,6 +2133,36 @@ def analyze_pillar_d(
             }
         )
 
+    # 4b. Deep zero-execution binary/archive explanation for extracted binary artifacts
+    binary_reports: list[dict[str, Any]] = []
+    max_binary_payload = -1
+    for v in views:
+        if v.kind != "extracted_artifact" or len(v.data) < 4:
+            continue
+        is_bin = (
+            v.data.startswith((b"\x7fELF", b"PK\x03\x04", b"\x1f\x8b", b"BZh", b"\xfd7zXZ\x00", b"!<arch>\n"))
+            or (len(v.data) >= 265 and v.data[257:262] == b"ustar")
+        )
+        if not is_bin:
+            continue
+        b_rep = hs_bin.explain_binary_bytes(v.data, filename=v.filename_hint)
+        binary_reports.append(
+            {
+                "view_id": v.view_id,
+                "filename_hint": v.filename_hint,
+                "target_hint": _safe(v.target_hint, max_len=120),
+                "report": b_rep,
+            }
+        )
+        blevel = int(b_rep.get("payload_level", -1))
+        if blevel > max_binary_payload:
+            max_binary_payload = blevel
+        if b_rep.get("summary"):
+            srank = 4 if blevel >= 4 else (3 if blevel >= 3 else 2)
+            probe_plain_findings.append(
+                (srank, f"Embedded binary `{_safe(v.filename_hint, 64)}` ({b_rep['payload_code']}): {b_rep['summary']}")
+            )
+
     # 5. Calibrated Multi-Pillar Evidence Fusion
     pre_tier_num = int(pc["tier_num"])
     pre_tier = str(pc["tier"])
@@ -2339,6 +2371,31 @@ def analyze_pillar_d(
     else:
         rust_overall_verdict = "no-match"
 
+    # Re-fuse 5-axis holistic rating with Pillar D binary/probe evidence
+    pc_rating = pc.get("rating") if isinstance(pc.get("rating"), dict) else {}
+    pc_axes = pc_rating.get("axes") if isinstance(pc_rating.get("axes"), dict) else {}
+    fused_payload_level = max_binary_payload
+    if hit_in_hidden_view or has_structural_or_binary_sig or decompression_bomb or rust_hit_any:
+        fused_payload_level = max(fused_payload_level, 4 if fused_tier_num >= 4 else 3)
+    fused_coverage = "LIMITED" if (budget_capped or decompression_bomb or rust_incomplete_count > 0) else str(
+        (pc_axes.get("coverage") or {}).get("code", "HIGH")
+    )
+    fused_rating = hs_rating.compute_holistic_rating(
+        hs_rating.RatingInputs(
+            base_tier_num=fused_tier_num,
+            intent_level=max(fused_tier_num, int((pc_axes.get("intent") or {}).get("level", fused_tier_num))),
+            provenance_tier=str((pc_axes.get("provenance") or {}).get("tier", "N/A")),
+            payload_level=fused_payload_level,
+            integrity_level=max(
+                int((pc_axes.get("integrity") or {}).get("level", 0)),
+                4 if decompression_bomb else (3 if hit_in_hidden_view else 0),
+            ),
+            coverage=fused_coverage,
+            has_remote_exec=(hs_translate.EFFECT_REMOTE_CODE_EXEC_PIPE in (pc.get("effect_types") or [])),
+            is_hash_pinned=False,
+        )
+    )
+
     # Build fused output preserving Pillar C contract + Pillar D deep-scan bridge telemetry
     out: dict[str, Any] = dict(pc)
     out.update(
@@ -2350,6 +2407,7 @@ def analyze_pillar_d(
             "risk_score": fused_score,
             "headline": headline,
             "plain_english_steps": plain_english_steps,
+            "rating": fused_rating,
             "hidden_behaviors_uncovered": hidden_behaviors,
             "mitre_techniques": mitre_techniques,
             "recommendation": recommendation,
@@ -2377,6 +2435,7 @@ def analyze_pillar_d(
                 "rust_worker_latency_ms": round(rust_total_latency_ms, 4),
                 "hearthprobe_signals": sorted_probe_signals,
                 "views": view_results,
+                "binary_reports": binary_reports,
                 "elevated_by_pillar_d": elevated_by_pillar_d,
                 "pre_fusion_tier": pre_tier,
                 "post_fusion_tier": fused_tier,

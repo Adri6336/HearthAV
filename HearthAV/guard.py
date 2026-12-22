@@ -104,12 +104,16 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
 SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
                  "hearthshell_lex", "hearthshell_parser", "hearthshell_deobf",
+                 "hearthshell_atlas", "hearthshell_dsl", "hearthshell_pdg",
+                 "hearthshell_nlg", "hearthshell_rating", "hearthshell_binary_explain",
+                 "hearthshell_detonate", "hearthshell_local_context", "hearthshell_provenance",
                  "hearthshell_translate", "hearthshell_probe_bridge", "hearthshell_sandbox",
                  "hearthshell_sandbox_worker")
-SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "hs_sandbox_launcher")
+SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "libhs_atlas.so", "hs_sandbox_launcher")
 for module in SHELL_MODULES:
     SOURCES[f"{LIB}/{module}.py"] = module+".py"
-if os.uname().machine == "x86_64":
+SOURCES[LIB+"/hs_atlas.bin"] = "hs_atlas.bin"
+if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
     for helper in SHELL_NATIVE:
         SOURCES[LIB+"/"+helper] = helper
         EXEC.add(LIB+"/"+helper)

@@ -15,6 +15,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `hearthav decoy` | inspect or manage local intrusion traps |
 | `hearthav gui` | open the desktop app |
 | `hearthav immune` | inspect HearthImmune status, verify integrity, capture baselines or undo heals |
+| `hearthav inspect-cmd` | explain a shell command in plain English, check download providers, and inspect binaries safely |
 | `hearthav intake` | hold a managed download, check it or preview escaped text |
 | `hearthav mcp` | serve local audit tools over MCP stdio |
 | `hearthav monitor` | run the desktop monitor in the foreground |

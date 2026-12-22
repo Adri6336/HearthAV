@@ -12,7 +12,10 @@ from urllib.parse import urlparse
 
 import hearthshell_deobf as hs_deobf
 import hearthshell_lex as hs_lex
+import hearthshell_nlg as hs_nlg
 import hearthshell_parser as hs_parser
+import hearthshell_pdg as hs_pdg
+import hearthshell_rating as hs_rating
 
 # ============================================================================
 # Canonical Effect Types & Risk Tier Definitions
@@ -5582,6 +5585,87 @@ class _SemanticTranslator:
         plain_english_steps = self._build_plain_english_steps(tier_num)
         recommendation = self._build_recommendation(tier_num)
 
+        # 5b. Chinese Room (HearthRoom v2) PDG -> E-Graph Idioms -> Stratified NLG
+        if self._root_ast is not None:
+            pdg = hs_pdg.build_pdg(
+                self._root_ast,
+                recovered_commands=self.pillar_b.get("recovered_commands"),
+            )
+            hearthroom = hs_nlg.realize_pdg(
+                pdg,
+                tier_num=tier_num,
+                threat_summaries=[
+                    str(e.get("summary", ""))
+                    for e in effect_dicts
+                    if e.get("is_threat") and e.get("summary")
+                ],
+            )
+        else:
+            hearthroom = {
+                "schema_version": "hearthroom.v2",
+                "tldr": headline,
+                "narrative_steps": list(plain_english_steps),
+                "idioms": [],
+                "proof_tree": [],
+            }
+
+        # Enrich plain-English steps with HearthRoom insights while preserving
+        # 100% of threat steps, step_badges matching, and Zero False Reassurance.
+        hr_steps = [str(s) for s in (hearthroom.get("narrative_steps") or []) if isinstance(s, str) and s.strip()]
+        if self.effects and hr_steps:
+            if tier_num <= 2:
+                # Keep any CAUTION (MEDIUM) effect sentences intact so drawer badges match,
+                # and prefer HearthRoom's idiom/DSL/flag-aware prose for ordinary commands.
+                caution_sentences: list[str] = []
+                for eff in self.effects:
+                    if eff.severity == "MEDIUM":
+                        for sent in eff.steps or (eff.summary,):
+                            if sent and sent not in caution_sentences:
+                                caution_sentences.append(sent)
+                has_rich_hr = bool(hearthroom.get("idioms_matched")) or any(
+                    n.get("dsl_breakdown") or n.get("invoked_subcommands") or n.get("flags")
+                    for n in (hearthroom.get("proof_tree") or [])
+                    if isinstance(n, dict)
+                )
+                has_generic_fallback = any(
+                    re.match(r"^\d+\.\s+Runs\s+`", st) for st in plain_english_steps
+                )
+                if has_rich_hr or has_generic_fallback:
+                    merged_bodies: list[str] = []
+                    seen_b: set[str] = set()
+                    for st in hr_steps:
+                        body = re.sub(r"^\d+\.\s*", "", st).strip()
+                        if body and body not in seen_b:
+                            seen_b.add(body)
+                            merged_bodies.append(body)
+                    for cs in caution_sentences:
+                        if cs not in seen_b:
+                            seen_b.add(cs)
+                            merged_bodies.append(cs)
+                    if merged_bodies:
+                        plain_english_steps = [f"{i + 1}. {b}" for i, b in enumerate(merged_bodies)]
+            else:
+                # For T3/T4 threats, preserve ALL Pillar C threat steps verbatim and
+                # append unique nested-command / DSL explanations from HearthRoom.
+                existing_bodies = {
+                    re.sub(r"^\d+\.\s*", "", st).strip() for st in plain_english_steps
+                }
+                extra_bodies: list[str] = []
+                for pnode in hearthroom.get("proof_tree") or []:
+                    if not isinstance(pnode, dict):
+                        continue
+                    dsl_obj = pnode.get("dsl_breakdown")
+                    dsl_s = str(dsl_obj.get("summary") or "").strip() if isinstance(dsl_obj, dict) else ""
+                    if dsl_s and dsl_s not in existing_bodies and dsl_s not in extra_bodies:
+                        extra_bodies.append(f"Embedded `{pnode.get('command', 'code')}` detail: {dsl_s}.")
+                    for sub in pnode.get("invoked_subcommands") or []:
+                        if isinstance(sub, dict) and sub.get("summary"):
+                            note = f"Inner `{sub.get('context') or sub.get('command', 'nested')}` command: {sub['summary']}"
+                            if note not in existing_bodies and note not in extra_bodies:
+                                extra_bodies.append(note)
+                for eb in extra_bodies[:4]:
+                    plain_english_steps.append(f"{len(plain_english_steps) + 1}. {eb}")
+
         # Verify zero reassuring phrasing on T3/T4 verdicts
         if tier_num >= 3:
             combined_lower = (headline + " " + recommendation).lower()
@@ -5598,6 +5682,45 @@ class _SemanticTranslator:
             if et not in seen_et:
                 seen_et.add(et)
                 effect_types.append(et)
+
+        # 5c. Baseline 5-Axis Holistic Rating (offline URL provenance when URLs exist)
+        prov_tier = "N/A"
+        url_provenance: list[dict[str, Any]] = []
+        if self.urls:
+            try:
+                import hearthshell_provenance as hs_prov
+                prov_rank = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
+                worst_rank = 99
+                for u in sorted(self.urls)[:16]:
+                    uc = hs_prov.classify_url_offline(u)
+                    url_provenance.append(uc)
+                    r = prov_rank.get(str(uc.get("tier", "P1")), 1)
+                    if r < worst_rank:
+                        worst_rank = r
+                        prov_tier = str(uc.get("tier", "P1"))
+            except Exception:
+                prov_tier = "P1"
+
+        integrity_level = 0
+        if EFFECT_VISUAL_SPOOF_OR_PASTEJACK in effect_types:
+            integrity_level = 4
+        elif EFFECT_OBFUSCATION_OR_OPAQUE_EXEC in effect_types or int(self.pillar_b.get("max_layer_depth", 0)) > 0:
+            integrity_level = 3
+        elif self.urls:
+            integrity_level = 2
+
+        rating = hs_rating.compute_holistic_rating(
+            hs_rating.RatingInputs(
+                base_tier_num=tier_num,
+                intent_level=max(tier_num, 2 if self.uses_admin_privileges else 0),
+                provenance_tier=prov_tier,
+                payload_level=-1,
+                integrity_level=integrity_level,
+                coverage="LIMITED" if bool(self.pillar_b.get("budget_flags")) else "HIGH",
+                has_remote_exec=(EFFECT_REMOTE_CODE_EXEC_PIPE in effect_types),
+                is_hash_pinned=False,
+            )
+        )
 
         # Display-safe system_changes & extracted_iocs
         system_changes = {
@@ -5626,7 +5749,11 @@ class _SemanticTranslator:
             "verdict": verdict,
             "risk_score": risk_score,
             "headline": headline,
+            "tldr": str(hearthroom.get("tldr") or headline),
             "plain_english_steps": plain_english_steps,
+            "hearthroom": hearthroom,
+            "rating": rating,
+            "url_provenance": url_provenance,
             "hidden_behaviors_uncovered": list(self.hidden_behaviors),
             "effects": effect_dicts,
             "effect_types": effect_types,

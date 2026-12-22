@@ -23,8 +23,10 @@ Lifecycle:
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import binascii
+import bisect
 import bz2
 import codecs
 import collections
@@ -239,15 +241,26 @@ def _main(argv: list[str] | None = None) -> int:
     if str(blue_dir) not in sys.path:
         sys.path.insert(0, str(blue_dir))
 
-    # 1. Pre-import Pillars A + B + C + confined Python HearthProbe BEFORE Phase-2 lockdown
+    # 1. Pre-import Pillars A + B + C + HearthRoom v2 + confined Python HearthProbe BEFORE Phase-2 lockdown
+    import hearthshell_atlas as hs_atlas
+    import hearthshell_binary_explain as hs_bin  # noqa: F401
     import hearthshell_deobf as hs_deobf  # noqa: F401
+    import hearthshell_dsl as hs_dsl  # noqa: F401
     import hearthshell_lex as hs_lex
+    import hearthshell_nlg as hs_nlg  # noqa: F401
     import hearthshell_parser as hs_parser  # noqa: F401
+    import hearthshell_pdg as hs_pdg  # noqa: F401
     import hearthshell_probe_bridge as hs_probe
+    import hearthshell_provenance as hs_prov  # noqa: F401
+    import hearthshell_rating as hs_rating  # noqa: F401
     import hearthshell_translate as hs_translate
 
-    # Force-load libhs_lex_core.so before filesystem access is revoked
+    # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
+    # before Phase-2 revokes filesystem access.
     hs_lex.load_lib()
+    atlas = hs_atlas.get_atlas()
+    _ = atlas.lookup_cmd("curl")
+    atlas_stats = atlas.stats
 
     # Warm up Python HearthProbe (loads hearthprobe*.py + inspection.py while Phase-1 RO allows it)
     _ = hs_probe.run_python_hearthprobe_bytes(b"echo warmup", "warmup.sh")
@@ -280,6 +293,8 @@ def _main(argv: list[str] | None = None) -> int:
         "handled_scoped": int(conf_status.handled_scoped),
         "python_isolated_mode": bool(sys.flags.isolated),
         "python_dont_write_bytecode": bool(sys.flags.dont_write_bytecode),
+        "atlas_backend": str(atlas_stats.get("backend", "unknown")),
+        "atlas_commands": int(atlas_stats.get("commands", 0)),
     }
 
     # 3. Signal readiness to parent broker (parent will attest /proc/<pid>/status + /proc/<pid>/fd)

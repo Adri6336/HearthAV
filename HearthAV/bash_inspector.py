@@ -325,6 +325,108 @@ def plain_step(step):
     return re.sub(r"`([^`]+)`", r"“\1”", text).strip()
 
 
+def _energy_idle_timeout_s():
+    """Scale warm sandbox worker idle lifetime to HearthAV's energy preference."""
+    try:
+        import preferences
+        mode = str(preferences.read().get("energy", "balanced")).lower()
+    except Exception:
+        mode = "balanced"
+    return {"efficient": 20.0, "balanced": 60.0, "responsive": 120.0}.get(mode, 60.0)
+
+
+class WarmBrokerPool:
+    """Battery-frugal single-worker warm pool for live clipboard inspection.
+
+    Keeps one attested kernel-confined worker warm between copies (cutting
+    subsequent inspections from ~180 ms to ~8 ms) and automatically reaps it
+    after an idle window tuned by `preferences.energy`. `T4` hits, budget caps,
+    and the 32-request ceiling still trigger immediate worker exit/respawn.
+    """
+
+    def __init__(self, *, idle_timeout_s=None, enable_rust_worker=None):
+        self._idle_timeout_s = idle_timeout_s
+        self._enable_rust_worker = enable_rust_worker
+        self._lock = threading.Lock()
+        self._broker = None
+        self._timer = None
+        self._closed = False
+
+    def _cancel_timer_locked(self):
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _arm_timer_locked(self):
+        self._cancel_timer_locked()
+        if self._closed or self._broker is None:
+            return
+        delay = self._idle_timeout_s if self._idle_timeout_s is not None else _energy_idle_timeout_s()
+        if delay <= 0:
+            return
+        timer = threading.Timer(delay, self._reap_idle)
+        timer.daemon = True
+        timer.start()
+        self._timer = timer
+
+    def _reap_idle(self):
+        with self._lock:
+            self._timer = None
+            broker, self._broker = self._broker, None
+        if broker is not None:
+            try:
+                broker.close()
+            except Exception:
+                pass
+
+    def _get_broker_locked(self):
+        if self._broker is None:
+            if self._enable_rust_worker is None:
+                optional = DEFAULT_RUST_WORKER_BIN
+                rust_ok = optional.is_file() and os.access(optional, os.X_OK)
+            else:
+                rust_ok = bool(self._enable_rust_worker)
+            self._broker = HearthShellSandboxBroker(
+                python_bin="/usr/bin/python3",
+                enable_rust_worker=rust_ok,
+            )
+        return self._broker
+
+    def inspect_raw(self, text, *, compact=True):
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("WarmBrokerPool is closed")
+            self._cancel_timer_locked()
+            broker = self._get_broker_locked()
+            try:
+                return broker.inspect(text, compact=compact)
+            except Exception:
+                self._broker = None
+                try:
+                    broker.close()
+                except Exception:
+                    pass
+                raise
+            finally:
+                self._arm_timer_locked()
+
+    def inspect_drawer(self, text):
+        result = self.inspect_raw(text, compact=True)
+        tier, steps = display_report(result)
+        return tier, steps, step_badges(result, steps)
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            self._cancel_timer_locked()
+            broker, self._broker = self._broker, None
+        if broker is not None:
+            try:
+                broker.close()
+            except Exception:
+                pass
+
+
 def inspect(text, *, highlights=False):
     """Each check owns its workers. No clipboard data goes in argv, logs or files."""
     optional = DEFAULT_RUST_WORKER_BIN
@@ -335,6 +437,204 @@ def inspect(text, *, highlights=False):
     if highlights:
         return tier, steps, step_badges(result, steps)
     return tier, steps
+
+
+def inspect_full(
+    text,
+    *,
+    cwd=None,
+    local_context=True,
+    fetch_remote=False,
+    detonate=False,
+    pin_stage=False,
+    stage_dir=None,
+    broker=None,
+):
+    """Comprehensive deterministic inspection fusing HearthRoom v2, Ring-1 local context,
+    certified provider provenance, deep static binary explanation, optional KVM microVM
+    detonation, and 5-axis non-compensatory holistic rating.
+
+    Never executes untrusted commands on the host and never logs command text to disk.
+    Outbound network fetches and KVM detonation remain strictly opt-in (`False` by default).
+    """
+    import hearthshell_detonate as hs_det
+    import hearthshell_local_context as hs_local
+    import hearthshell_provenance as hs_prov
+    import hearthshell_rating as hs_rating
+
+    if not reviewable(text):
+        raise ValueError("Command must be non-empty UTF-8 text within 256 KiB and contain no NUL bytes.")
+
+    # 1. Kernel-confined Pillars A-E + C11 Atlas + HearthRoom v2 (PDG/DSL/E-Graph/NLG)
+    if broker is not None:
+        raw = broker.inspect(text, compact=not local_context)
+    else:
+        optional = DEFAULT_RUST_WORKER_BIN
+        with HearthShellSandboxBroker(
+            python_bin="/usr/bin/python3",
+            enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
+        ) as owned_broker:
+            raw = owned_broker.inspect(text, compact=not local_context)
+
+    # 2. Ring-1 safe local context resolution ($PATH hijacks, dpkg, manpages, local scripts/binaries)
+    local_rep = None
+    if local_context:
+        local_rep = hs_local.inspect_local_context(
+            raw,
+            cwd=cwd,
+            check_aliases=True,
+            check_dpkg=True,
+            check_manpages=True,
+            inspect_scripts=True,
+            inspect_binaries=True,
+        )
+
+    # 3. Ring-1 supply-chain provider provenance (offline always; isolated HTTPS fetch opt-in)
+    urls = list((raw.get("extracted_iocs") or {}).get("urls") or [])
+    provenance_reports = []
+    detonation_reports = []
+    pinned_commands = []
+
+    for u in urls[:8]:
+        prep = hs_prov.inspect_remote_url(
+            u,
+            allow_network=bool(fetch_remote),
+            pin_stage=bool(pin_stage),
+            stage_dir=stage_dir,
+        )
+        provenance_reports.append(prep)
+        if prep.get("pinned_command"):
+            pinned_commands.append(prep["pinned_command"])
+
+    # 4. Opt-in hardware-virtualized KVM microVM detonation (never runs on host kernel!)
+    if detonate:
+        # Check staged/local ELF binaries if available, otherwise report host microVM readiness cleanly
+        det_targets = []
+        if local_rep:
+            for item in local_rep.get("invoked_binaries") or []:
+                brep = item.get("report") or {}
+                if brep.get("kind") == "elf" and item.get("path"):
+                    det_targets.append((item["path"], Path(item["path"])))
+        if det_targets:
+            for label_path, bpath in det_targets[:2]:
+                raw_b, _, err = hs_local._open_read_regular(bpath, hs_local.MAX_LOCAL_BINARY_BYTES, follow_symlinks=False)
+                if not err and raw_b is not None:
+                    drep = hs_det.detonate_binary_bytes(raw_b, filename=bpath.name, allow_detonation=True)
+                    drep["target"] = label_path
+                    detonation_reports.append(drep)
+        else:
+            detonation_reports.append(hs_det.probe_microvm_environment())
+
+    # 5. Holistic non-compensatory 5-axis rating fusion
+    base_tier_num = int(raw.get("tier_num", 0))
+    effect_types = list(raw.get("effect_types") or [])
+    has_remote_exec = "REMOTE_CODE_EXEC_PIPE" in effect_types
+
+    # Worst provenance across remote URLs and local context
+    prov_order = {
+        "P0": 0, "LOCAL_HIJACKED": 0, "P1": 1, "LOCAL_UNOWNED": 2,
+        "P2": 3, "P3": 4, "P4": 5, "P5": 6, "LOCAL_VERIFIED": 6, "N/A": 9,
+    }
+    chosen_prov = "N/A"
+    candidates = []
+    for pr in provenance_reports:
+        candidates.append(str(pr.get("tier", "P1")))
+    if local_rep and local_rep.get("worst_provenance") not in (None, "N/A"):
+        candidates.append(str(local_rep["worst_provenance"]))
+    if candidates:
+        chosen_prov = min(candidates, key=lambda t: prov_order.get(t, 1))
+
+    # Worst payload level across embedded Pillar D artifacts, remote downloads, local binaries, & microVM
+    payload_level = int(((raw.get("rating") or {}).get("axes") or {}).get("payload", {}).get("level", -1))
+    for pr in provenance_reports:
+        pl = int(pr.get("payload_level", -1))
+        if pl > payload_level:
+            payload_level = pl
+    if local_rep:
+        lb = int(local_rep.get("max_binary_payload_level", -1))
+        if lb > payload_level:
+            payload_level = lb
+        ls = int(local_rep.get("max_script_tier_num", 0))
+        if ls >= 3:
+            base_tier_num = max(base_tier_num, ls)
+    for dr in detonation_reports:
+        if isinstance(dr.get("payload_level"), int) and dr["payload_level"] > payload_level:
+            payload_level = dr["payload_level"]
+
+    # Integrity level (spoofing / cloaking / obfuscation / pinning)
+    integrity_level = int(((raw.get("rating") or {}).get("axes") or {}).get("integrity", {}).get("level", 0))
+    any_cloaked = any(pr.get("cloaking_detected") for pr in provenance_reports)
+    all_remote_pinned = bool(provenance_reports) and all(bool(pr.get("pinned_command")) for pr in provenance_reports)
+    if any_cloaked:
+        integrity_level = 4
+    elif all_remote_pinned and integrity_level == 2:
+        integrity_level = 0
+
+    # Coverage
+    coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
+    if raw.get("limited") or raw.get("truncated_over_256kib"):
+        coverage = "LIMITED"
+    elif fetch_remote and any(pr.get("fetch_error") for pr in provenance_reports):
+        coverage = "PARTIAL"
+    elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
+        if coverage == "HIGH":
+            coverage = "PARTIAL"
+
+    # Intent: if a certified remote installer was downloaded, deeply inspected cleanly, and hash-pinned,
+    # its command intent is calibrated to system/installer change (I2) rather than unverified RCE (I4).
+    intent_level = max(base_tier_num, 2 if (raw.get("system_changes") or {}).get("uses_admin_privileges") else 0)
+    if (
+        has_remote_exec
+        and all_remote_pinned
+        and chosen_prov in ("P2", "P3", "P4", "P5")
+        and payload_level in (0, 1)
+        and integrity_level <= 1
+        and all(
+            (pr.get("script_analysis") or {}).get("tier_num", 0) <= 2
+            for pr in provenance_reports
+            if pr.get("script_analysis")
+        )
+    ):
+        intent_level = 2
+
+    fused_rating = hs_rating.compute_holistic_rating(
+        hs_rating.RatingInputs(
+            base_tier_num=base_tier_num,
+            intent_level=intent_level,
+            provenance_tier=chosen_prov,
+            payload_level=payload_level,
+            integrity_level=integrity_level,
+            coverage=coverage,
+            has_remote_exec=has_remote_exec,
+            is_hash_pinned=all_remote_pinned,
+        )
+    )
+
+    # Build clean merged output (drop bulky raw pillar_b AST)
+    report = {k: v for k, v in raw.items() if k != "pillar_b"}
+    report["rating"] = fused_rating
+    report["tier"] = fused_rating["tier"]
+    report["tier_num"] = fused_rating["tier_num"]
+    report["verdict"] = fused_rating["verdict"]
+    # Zero False-Reassurance synchronization when Ring-1 context/provenance/detonation changes verdict
+    if fused_rating["tier_num"] >= 4:
+        report["recommendation"] = (
+            "Do NOT paste or run this command in your terminal. "
+            "Clear your clipboard immediately and discard the untrusted or compromised source."
+        )
+    elif fused_rating["tier_num"] == 3:
+        report["recommendation"] = (
+            "Do NOT run this command unless you personally authored and verified every target, provider, and binary."
+        )
+    elif fused_rating["tier_num"] == 2 and int(raw.get("tier_num", 0)) != 2:
+        report["recommendation"] = (
+            "Verified and inspected, but still modifies system or workspace state. Review the steps and use the hash-pinned command if running."
+        )
+    report["local_context"] = local_rep
+    report["provenance"] = provenance_reports
+    report["detonation"] = detonation_reports
+    report["pinned_commands"] = pinned_commands
+    return report
 
 
 def step_badges(result, steps):
@@ -429,7 +729,7 @@ class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
     def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=partial(inspect, highlights=True),
-                 window=None, loop=None):
+                 window=None, loop=None, pool=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
@@ -437,6 +737,7 @@ class Inspector:
         self.owner = owner
         self.window = window
         self.loop = loop
+        self.pool = pool
         self.reads = set()
         self.manual_request = self.cancel_selection = None
         self.focus_handler = None
@@ -493,6 +794,8 @@ class Inspector:
         self.own_write = None
         self.x11_oversize = False
         self.dismiss()
+        if self.pool is not None:
+            self.pool.close()
 
     def advance(self):
         self.serial += 1
@@ -814,7 +1117,7 @@ def available():
     import guard
     here = Path(__file__).resolve().parent
     helpers = (*guard.SHELL_NATIVE, "hearthshell_sandbox_worker.py")
-    return (os.uname().machine == "x86_64"
+    return (os.uname().machine in ("x86_64", "aarch64", "riscv64", "ppc64le")
             and all((here / f).is_file() and os.access(here / f, os.R_OK) for f in helpers)
             and os.access(here / "hs_sandbox_launcher", os.X_OK))
 
@@ -827,18 +1130,175 @@ def wayland():
 def create(overlay=None, background=None, lost=None):
     from bash_drawer import Drawer
     from gi.repository import Gtk, Gdk, GLib
+    pool = WarmBrokerPool()
     if background is not None:
-        inspector = Inspector(background, Drawer(wayland=True), GLib.idle_add)
+        inspector = Inspector(background, Drawer(wayland=True), GLib.idle_add,
+                              analyze=pool.inspect_drawer, pool=pool)
     else:
         inspector = Inspector(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD), Drawer(overlay), GLib.idle_add,
                               lambda: Gdk.selection_owner_get(Gdk.SELECTION_CLIPBOARD),
-                              window=overlay.get_toplevel() if overlay else None, loop=GLib)
+                              analyze=pool.inspect_drawer,
+                              window=overlay.get_toplevel() if overlay else None, loop=GLib, pool=pool)
     try:
         inspector.enable(lost)
     except OSError:
+        pool.close()
         inspector.drawer.destroy()
         raise
     return inspector
+
+
+def format_cli_report(report, *, verbose=False):
+    """Format a holistic `inspect_full()` report for human-readable terminal output."""
+    rating = report.get("rating") or {}
+    grade = rating.get("grade", "?")
+    tier = report.get("tier", "unknown")
+    verdict = report.get("verdict", "UNKNOWN")
+    tldr = plain_step(str(report.get("tldr") or report.get("headline") or ""))
+    lines = [
+        f"HearthShell Verdict: {tier} {verdict} (Grade {grade})",
+    ]
+    pills = rating.get("pills") or []
+    if pills:
+        lines.append("Scorecard: " + " | ".join(f"{p['axis']}: {p['code']} ({p['label']})" for p in pills))
+    if tldr:
+        lines.append(f"\nSummary: {tldr}")
+
+    steps = [plain_step(s) for s in (report.get("plain_english_steps") or []) if isinstance(s, str)]
+    if steps:
+        lines.append("\nWhat it would do:")
+        for idx, st in enumerate(steps, 1):
+            lines.append(f"  {idx}. {st}")
+
+    local_ctx = report.get("local_context") or {}
+    local_steps = [plain_step(s) for s in (local_ctx.get("summary_steps") or [])]
+    if local_steps:
+        lines.append("\nLocal context:")
+        for st in local_steps:
+            lines.append(f"  - {st}")
+
+    provs = report.get("provenance") or []
+    if provs:
+        lines.append("\nOnline provider provenance:")
+        for pr in provs:
+            off = pr.get("offline") or {}
+            lines.append(f"  - [{pr.get('tier', '?')}] {plain_step(str(off.get('url', '')))}")
+            for st in pr.get("summary_steps") or []:
+                lines.append(f"      {plain_step(str(st))}")
+
+    det = report.get("detonation") or []
+    if det:
+        lines.append("\nMicroVM behavioral check:")
+        for d in det:
+            msg = d.get("summary") or d.get("reason") or "Unavailable"
+            lines.append(f"  - {plain_step(str(msg))}")
+
+    pinned = report.get("pinned_commands") or []
+    if pinned:
+        lines.append("\nHash-pinned safe command (TOCTOU-proof):")
+        for cmd in pinned:
+            lines.append(f"  {cmd}")
+
+    reasons = rating.get("reasons") or []
+    if reasons:
+        lines.append("\nRating notes:")
+        for r in reasons:
+            lines.append(f"  * {plain_step(str(r))}")
+
+    if verbose:
+        hr = report.get("hearthroom") or {}
+        ptree = hr.get("proof_tree") or []
+        if ptree:
+            lines.append("\nProof tree (flags, mini-languages & nested commands):")
+            for idx, node in enumerate(ptree, 1):
+                if not isinstance(node, dict):
+                    continue
+                cmd_name = plain_step(str(node.get("command", "")))
+                what_it_is = plain_step(str(node.get("what_it_is") or ""))
+                ctx_tag = f" [{node['context']}]" if node.get("context") else ""
+                lines.append(f"  [{idx}] {cmd_name}{ctx_tag}: {what_it_is}")
+                for fl in node.get("flags") or []:
+                    if isinstance(fl, dict):
+                        f_tok = plain_step(str(fl.get("flag", "")))
+                        f_val = plain_step(str(fl.get("value", "")))
+                        f_mean = plain_step(str(fl.get("meaning", "")))
+                        val_part = f"={f_val}" if f_val else ""
+                        lines.append(f"      flag {f_tok}{val_part}: {f_mean}")
+                    else:
+                        lines.append(f"      flag {plain_step(str(fl))}")
+                dsl_obj = node.get("dsl_breakdown")
+                if isinstance(dsl_obj, dict) and dsl_obj.get("summary"):
+                    lines.append(f"      dsl ({dsl_obj.get('language', 'embedded')}): {plain_step(str(dsl_obj['summary']))}")
+                for sub in node.get("invoked_subcommands") or []:
+                    if isinstance(sub, dict):
+                        via = sub.get("context") or sub.get("command") or "nested"
+                        lines.append(f"      nested ({via}): {plain_step(str(sub.get('summary', '')))}")
+
+    rec = plain_step(str(report.get("recommendation") or ""))
+    if rec:
+        lines.append(f"\nRecommendation: {rec}")
+    return "\n".join(lines)
+
+
+def cli(argv):
+    """CLI entrypoint for `hearthav inspect-cmd` (zero execution, zero history logging)."""
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(
+        prog="hearthav inspect-cmd",
+        description="Inspect and explain a shell command in plain English, check online provider provenance, and analyze binaries safely without running them.",
+    )
+    parser.add_argument("command", nargs="*", help="shell command string to inspect (omit when using --stdin or --file)")
+    parser.add_argument("--stdin", action="store_true", help="read command text from standard input")
+    parser.add_argument("--file", dest="script_file", help="read a local shell script file (O_NOFOLLOW, max 256 KiB)")
+    parser.add_argument("--no-local-context", action="store_true", help="skip Ring-1 $PATH, dpkg, manpage, and local script checks")
+    parser.add_argument("--fetch-remote", action="store_true", help="opt-in isolated HTTPS download & deep inspection of referenced URLs")
+    parser.add_argument("--pin", action="store_true", help="stage verified downloads read-only and emit a TOCTOU-proof sha256sum-pinned command (requires --fetch-remote)")
+    parser.add_argument("--detonate", action="store_true", help="opt-in hardware KVM microVM behavioral inspection for ELF binaries (never runs on host)")
+    parser.add_argument("--verbose", "-v", action="store_true", help="show Zoom-2 proof tree with per-flag, DSL, and nested-command breakdowns")
+    parser.add_argument("--json", dest="as_json", action="store_true", help="output structured machine-readable JSON")
+    args = parser.parse_args(argv)
+
+    if args.script_file:
+        import hearthshell_local_context as hs_local
+        raw_b, _, err = hs_local._open_read_regular(Path(args.script_file), MAX_PASTE_BYTES, follow_symlinks=False)
+        if err or raw_b is None:
+            print(f"HearthAV · Cannot safely read script file ({err or 'unreadable'}).", file=sys.stderr)
+            return 2
+        text = raw_b.decode("utf-8", errors="replace")
+    elif args.stdin:
+        raw_b = sys.stdin.buffer.read(MAX_PASTE_BYTES + 1)
+        if len(raw_b) > MAX_PASTE_BYTES:
+            print("HearthAV · Input exceeds 256 KiB inspection limit.", file=sys.stderr)
+            return 2
+        text = raw_b.decode("utf-8", errors="replace")
+    elif args.command:
+        text = " ".join(args.command)
+    else:
+        parser.print_help(sys.stderr)
+        return 2
+
+    if not available():
+        print("HearthAV · Confined Bash inspector helpers are missing or not built. Run ./build-hearthshell.sh.", file=sys.stderr)
+        return 2
+
+    report = inspect_full(
+        text,
+        local_context=not args.no_local_context,
+        fetch_remote=bool(args.fetch_remote),
+        detonate=bool(args.detonate),
+        pin_stage=bool(args.pin and args.fetch_remote),
+    )
+    if args.as_json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(format_cli_report(report, verbose=bool(args.verbose)))
+
+    tier = str(report.get("tier", "unknown"))
+    if tier in ("T3", "T4"):
+        return 1
+    return 0
 
 
 def preview_startup(app, enabled):
