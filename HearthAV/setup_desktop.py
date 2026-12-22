@@ -1237,6 +1237,13 @@ def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompre
             else:
                 with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
                     validator(tf)
+                # Drain any trailing tar padding so zstd finishes frame verification cleanly.
+                while proc.stdout.read(256 * 1024):
+                    pass
+        except BaseException:
+            with suppress(OSError):
+                proc.kill()
+            raise
         finally:
             with suppress(OSError):
                 proc.stdout.close()

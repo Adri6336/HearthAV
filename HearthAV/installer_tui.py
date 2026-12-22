@@ -819,6 +819,11 @@ def cmd_run(args):
                 sel.close()
             except Exception:
                 pass
+        if proc is not None and proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
         if prev_sigterm is not None:
             signal.signal(signal.SIGTERM, prev_sigterm)
         if interactive:
