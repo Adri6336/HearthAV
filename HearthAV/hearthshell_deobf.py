@@ -62,7 +62,7 @@ _CORE_LINUX_TOOLS: tuple[str, ...] = (
     "ip", "ifconfig", "route", "arp", "nmcli", "iwconfig",
     "id", "whoami", "who", "w", "users", "groups", "uname", "hostname", "hostnamectl",
     "date", "uptime", "sleep", "true", "false", "yes", "seq", "expr", "bc", "dc",
-    "clear", "reset", "tput", "stty", "tty", "script", "screen", "tmux",
+    "clear", "reset", "tput", "stty", "tty", "script", "screen", "tmux", "expect",
     "gcc", "cc", "g++", "clang", "ld", "as", "ar", "nm", "objdump", "readelf", "strip",
     "make", "cmake", "ninja", "git", "svn", "hg", "patch",
     "apt", "apt-get", "apt-cache", "dpkg", "yum", "dnf", "rpm", "pacman", "apk", "snap",
@@ -170,6 +170,7 @@ _WRAPPER_CMDS: frozenset[str] = frozenset(
         "env", "nohup", "timeout", "sudo", "su", "pkexec", "doas",
         "command", "builtin", "exec", "setsid", "nice", "ionice", "stdbuf", "time",
         "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
+        "script", "bwrap", "unshare", "chroot", "expect",
     }
 )
 
@@ -1931,10 +1932,143 @@ def _squeeze_chars(s: str, sq: set[str]) -> str:
     return "".join(out)
 
 
+def _tcl_braces_to_shell_quotes(text: str) -> str:
+    """Convert top-level Tcl brace-quoted arguments `{...}` into shell single-quoted strings."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_dquote = False
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and i + 1 < n:
+            out.append(text[i : i + 2])
+            i += 2
+            continue
+        if ch == '"':
+            in_dquote = not in_dquote
+            out.append(ch)
+            i += 1
+            continue
+        if not in_dquote and ch == "{" and (i == 0 or text[i - 1] in " \t"):
+            depth = 1
+            j = i + 1
+            while j < n and depth > 0:
+                if text[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                j += 1
+            if depth == 0:
+                inner = text[i + 1 : j - 1]
+                out.append("'" + inner.replace("'", "'\"'\"'") + "'")
+                i = j
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _extract_expect_shell_cmds(script: str) -> list[str]:
+    """Extract spawned/executed shell commands from an `expect -c` Tcl script."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    in_dquote = False
+    brace_depth = 0
+    i = 0
+    n = len(script)
+    while i < n:
+        ch = script[i]
+        if ch == "\\" and i + 1 < n:
+            buf.append(script[i : i + 2])
+            i += 2
+            continue
+        if not in_dquote and ch == "{":
+            brace_depth += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if not in_dquote and ch == "}" and brace_depth > 0:
+            brace_depth -= 1
+            buf.append(ch)
+            i += 1
+            continue
+        if brace_depth == 0 and ch == '"':
+            in_dquote = not in_dquote
+            buf.append(ch)
+            i += 1
+            continue
+        if brace_depth == 0 and not in_dquote and ch in ";\n":
+            s = "".join(buf).strip()
+            if s:
+                stmts.append(s)
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+
+    extracted: list[str] = []
+    _expect_flags = frozenset({
+        "-noecho", "-ignore", "-open", "-pty", "-nottyinit", "-nottycopy",
+        "-console", "-keepnewline", "--",
+    })
+    for stmt in stmts:
+        m = re.match(r"^(spawn|exec|system)\s+(.+)$", stmt, re.DOTALL)
+        if not m:
+            continue
+        verb, rest = m.group(1), m.group(2).strip()
+        if verb == "system":
+            if (len(rest) >= 2 and rest[0] == '"' and rest[-1] == '"') or (
+                len(rest) >= 2 and rest[0] == "{" and rest[-1] == "}"
+            ):
+                rest = rest[1:-1]
+            if rest.strip():
+                extracted.append(rest.strip())
+            continue
+        # Strip leading Tcl/Expect flags (-noecho, -ignore SIGHUP, -keepnewline, --)
+        rest_conv = _tcl_braces_to_shell_quotes(rest)
+        parts = rest_conv.split()
+        idx = 0
+        while idx < len(parts):
+            tok = parts[idx]
+            if tok == "--":
+                idx += 1
+                break
+            if tok == "-ignore" and idx + 1 < len(parts):
+                idx += 2
+                continue
+            if tok in _expect_flags:
+                idx += 1
+                continue
+            break
+        if idx < len(parts):
+            # Re-slice rest_conv starting at the first non-flag token preserving quotes
+            cmd_tail = rest_conv
+            for _ in range(idx):
+                cmd_tail = cmd_tail.lstrip()
+                sp = cmd_tail.find(" ")
+                tb = cmd_tail.find("\t")
+                cut = min(x for x in (sp, tb, len(cmd_tail)) if x >= 0)
+                cmd_tail = cmd_tail[cut:].lstrip()
+            if cmd_tail.strip():
+                extracted.append(cmd_tail.strip())
+    if not extracted and script.strip():
+        extracted.append(_tcl_braces_to_shell_quotes(script.strip()))
+    return extracted
+
+
 _SED_MAX_OPS = 16
 _SED_MAX_LINE_LEN = 8192
 _SED_MAX_PAT_LEN = 256
 _SED_MAX_BRACE_REPEAT = 32
+_SED_MAX_BRANCH_PRODUCT = 32
+_SED_MAX_CHOICE_POINTS = 4
 
 
 class _SedBudgetExceeded(Exception):
@@ -1944,17 +2078,38 @@ class _SedBudgetExceeded(Exception):
 def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
     """Validate that a translated sed regex cannot trigger ReDoS backtracking.
 
+    Computes a conservative multiplicative backtracking branching product across
+    ALL choice operators (`?`, `|`, `{lo,hi}` with hi > lo, and `*`/`+`/`{lo,}`),
+    rejecting any pattern whose branching product exceeds 32 or total choice
+    points exceeds 4 (in addition to banning nested quantifiers, backreferences,
+    and >= 2 unbounded quantifiers).
+
     Returns (is_safe, unbounded_quantifier_count).
     """
     if not py_pat or len(py_pat) > _SED_MAX_PAT_LEN:
         return (False, 0)
     in_class = False
-    stack: list[list[bool]] = []  # [has_quant, has_alt]
+    # Each stack frame: [has_quant: bool, branch_count: int, has_inner_alt: bool]
+    stack: list[list[Any]] = []
+    top_branches = 1
     unbounded_count = 0
     brace_repeat_budget = 0
+    branch_product = 1
+    choice_points = 0
     i = 0
     n = len(py_pat)
     prev_was_quant = False
+
+    def _add_choice(factor: int) -> bool:
+        nonlocal branch_product, choice_points
+        choice_points += 1
+        if choice_points > _SED_MAX_CHOICE_POINTS:
+            return False
+        branch_product *= factor
+        if branch_product > _SED_MAX_BRANCH_PRODUCT:
+            return False
+        return True
+
     while i < n:
         ch = py_pat[i]
         if ch == "\\":
@@ -1986,26 +2141,35 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
                 return (False, 0)
             if len(stack) >= 4:
                 return (False, 0)
-            stack.append([False, False])
+            stack.append([False, 1, False])
             prev_was_quant = False
             i += 1
             continue
         if ch == ")":
             if not stack:
                 return (False, 0)
-            grp_quant, grp_alt = stack.pop()
+            grp_quant, grp_branches, grp_inner_alt = stack.pop()
+            grp_alt = grp_branches > 1
+            if grp_alt and not _add_choice(grp_branches):
+                return (False, 0)
             if stack:
                 stack[-1][0] = stack[-1][0] or grp_quant
-                stack[-1][1] = stack[-1][1] or grp_alt
+                stack[-1][2] = stack[-1][2] or grp_alt or grp_inner_alt
             prev_was_quant = False
             if i + 1 < n and py_pat[i + 1] in "*+?{":
-                if grp_quant or grp_alt:
+                if grp_quant or grp_alt or grp_inner_alt:
                     return (False, 0)
             i += 1
             continue
         if ch == "|":
             if stack:
-                stack[-1][1] = True
+                stack[-1][1] += 1
+                if stack[-1][1] > _SED_MAX_BRANCH_PRODUCT:
+                    return (False, 0)
+            else:
+                top_branches += 1
+                if top_branches > _SED_MAX_BRANCH_PRODUCT:
+                    return (False, 0)
             prev_was_quant = False
             i += 1
             continue
@@ -2016,6 +2180,11 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
             if ch in "*+":
                 unbounded_count += 1
                 if unbounded_count >= 2:
+                    return (False, 0)
+                if not _add_choice(8):
+                    return (False, 0)
+            else:
+                if not _add_choice(2):
                     return (False, 0)
             if stack:
                 stack[-1][0] = True
@@ -2039,10 +2208,14 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
                     unbounded_count += 1
                     if unbounded_count >= 2:
                         return (False, 0)
+                    if not _add_choice(8):
+                        return (False, 0)
                     brace_repeat_budget += lo
                 elif parts[1].isdigit():
                     hi = int(parts[1])
                     if hi < lo or hi > _SED_MAX_BRACE_REPEAT:
+                        return (False, 0)
+                    if hi > lo and not _add_choice(hi - lo + 1):
                         return (False, 0)
                     brace_repeat_budget += hi
                 else:
@@ -2059,6 +2232,8 @@ def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
         prev_was_quant = False
         i += 1
     if in_class or stack:
+        return (False, 0)
+    if top_branches > 1 and not _add_choice(top_branches):
         return (False, 0)
     return (True, unbounded_count)
 
@@ -6334,6 +6509,140 @@ class _SymbolicEvaluator:
                     i += 2
                 else:
                     i += 1
+        elif head == "script":
+            _script_val_flags = frozenset({
+                "-I", "--log-in", "-O", "--log-out", "-B", "--log-io",
+                "-T", "--log-timing", "-o", "--output-limit", "--logging-format",
+            })
+            c_str = ""
+            c_val: AbsVal | None = None
+            while i < n:
+                a = argv[i]
+                if a == "--":
+                    break
+                if a in ("-c", "--command") and i + 1 < n:
+                    c_str = argv[i + 1]
+                    c_val = argv_vals[i + 1]
+                    break
+                if a.startswith("--command="):
+                    c_str = a.split("=", 1)[1]
+                    c_val = argv_vals[i]
+                    break
+                if a in _script_val_flags and i + 1 < n:
+                    i += 2
+                    continue
+                if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
+                    pos = a.find("c", 1)
+                    if all(ch in "aefqrt" for ch in a[1:pos]):
+                        if pos + 1 < len(a):
+                            c_str = a[pos + 1 :]
+                            c_val = argv_vals[i]
+                        elif i + 1 < n:
+                            c_str = argv[i + 1]
+                            c_val = argv_vals[i + 1]
+                        break
+                i += 1
+            if c_val is not None:
+                if c_val.has_hard_taint() or not c_val.known:
+                    self._add_opaque_event("script -c", "tainted_script_c", c_val.taint_sources, layer_id, c_str)
+                elif c_str.strip():
+                    _, out = self.unwrap_script_layer(
+                        c_str, layer_id, ["script -c"], depth + 1, wrap_env
+                    )
+                    return out
+            return AbsVal.concrete("")
+        elif head == "bwrap":
+            _bwrap_3arg = frozenset({"--overlay"})
+            _bwrap_2arg = frozenset({
+                "--bind", "--bind-try", "--dev-bind", "--dev-bind-try",
+                "--ro-bind", "--ro-bind-try", "--bind-fd", "--ro-bind-fd",
+                "--bind-data", "--ro-bind-data", "--file", "--symlink",
+                "--setenv", "--chmod",
+            })
+            _bwrap_1arg = frozenset({
+                "--remount-ro", "--proc", "--dev", "--tmpfs", "--mqueue", "--dir",
+                "--unsetenv", "--lock-file", "--sync-fd", "--userns", "--userns2",
+                "--pidns", "--uid", "--gid", "--hostname", "--chdir", "--args",
+                "--info-fd", "--json-status-fd", "--seccomp", "--add-seccomp-fd",
+                "--exec-label", "--file-label", "--block-fd", "--userns-block-fd",
+                "--cap-add", "--cap-drop", "--perms", "--size", "--overlay-src",
+                "--tmp-overlay", "--ro-overlay", "--argv0",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if "=" in a:
+                    i += 1
+                elif a in _bwrap_3arg:
+                    i += 4
+                elif a in _bwrap_2arg:
+                    i += 3
+                elif a in _bwrap_1arg:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "unshare":
+            _unshare_val_flags = frozenset({
+                "-S", "--setuid", "-G", "--setgid", "-R", "--root", "-w", "--wd",
+                "--propagation", "--map-user", "--map-group", "--map-users",
+                "--map-groups", "--boottime", "--monotonic",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if "=" in a:
+                    i += 1
+                elif a in _unshare_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "chroot":
+            _chroot_val_flags = frozenset({"--userspec", "--groups"})
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if "=" in a:
+                    i += 1
+                elif a in _chroot_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            # First positional argument is NEWROOT; remaining tokens are the wrapped command
+            if i < n:
+                i += 1
+        elif head == "expect":
+            _expect_val_flags = frozenset({"-f", "-b", "-D"})
+            expect_scripts: list[tuple[str, AbsVal]] = []
+            while i < n:
+                a = argv[i]
+                if a == "--":
+                    break
+                if a == "-c" and i + 1 < n:
+                    expect_scripts.append((argv[i + 1], argv_vals[i + 1]))
+                    i += 2
+                    continue
+                if a in _expect_val_flags and i + 1 < n:
+                    i += 2
+                    continue
+                i += 1
+            last_out = AbsVal.concrete("")
+            for c_str, c_val in expect_scripts:
+                if c_val.has_hard_taint() or not c_val.known:
+                    self._add_opaque_event("expect -c", "tainted_expect_c", c_val.taint_sources, layer_id, c_str)
+                    continue
+                extracted_cmds = _extract_expect_shell_cmds(c_str)
+                for sub_cmd in extracted_cmds:
+                    if sub_cmd.strip():
+                        _, last_out = self.unwrap_script_layer(
+                            sub_cmd, layer_id, ["expect -c"], depth + 1, wrap_env
+                        )
+            return last_out
 
         if i >= n:
             return AbsVal.concrete("")
