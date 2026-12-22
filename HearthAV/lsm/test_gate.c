@@ -54,6 +54,7 @@ static void *bpf_map_lookup_elem(void *map, const void *raw);
 #include "gate.bpf.c"
 
 static struct policy rule = {.uid=1200, .loader=42, .core=1, .home="/data/test/", .home_len=11};
+static struct btrfs_layout btrfs_cfg;
 static struct buffer scratch_buf;
 static __u32 seen;
 static struct totals stats;
@@ -85,6 +86,7 @@ static void *bpf_map_lookup_elem(void *map, const void *raw) {
     }
     assert(!*key);
     if (map == &rules) return &rule;
+    if (map == &btrfs_layout) return &btrfs_cfg;
     if (map == &observed) return &seen;
     assert(map == &scratch);
     return &scratch_buf;
@@ -524,13 +526,15 @@ static void hooks(void) {
 }
 
 static void btrfs_and_userns_mounts(void) {
-    // V2-035: Btrfs subvolume anon_dev matches userspace stat.st_dev rather than i_sb->s_dev.
+    // V2-035 / RV-B-03: Btrfs subvolume anon_dev matches userspace stat.st_dev
+    // both via CO-RE fallback and via runtime userspace-populated btrfs_layout offsets.
     struct super_block btrfs_sb = {.s_dev = 10, .s_magic = BTRFS_SUPER_MAGIC};
     struct btrfs_root___hearth subvol_root = {.anon_dev = 77};
     struct btrfs_inode___hearth bi = {
         .root = &subvol_root,
         .vfs_inode = {.i_ino = 55, .i_sb = &btrfs_sb, .i_mode = IFREG},
     };
+    btrfs_cfg = (struct btrfs_layout){0};
     assert(inode_dev_id(&bi.vfs_inode) == 77);
     subvol_root.anon_dev = 0;
     assert(inode_dev_id(&bi.vfs_inode) == 10);
@@ -539,8 +543,32 @@ static void btrfs_and_userns_mounts(void) {
     assert(inode_dev_id(&bi.vfs_inode) == 10);
     btrfs_sb.s_magic = BTRFS_SUPER_MAGIC;
 
-    // V2-036: Non-init userns mount operations are denied for enrolled core users.
-    rule = (struct policy){.uid = 1200, .loader = 42, .core = 1, .home = "/data/test/", .home_len = 11};
+    // RV-B-03: Runtime btrfs_layout offsets (simulating modular Btrfs kernel structs).
+    struct custom_btrfs_root { char pad[72]; __u32 anon_dev; };
+    struct custom_btrfs_inode { char pad1[40]; struct custom_btrfs_root *root; char pad2[88]; struct inode vfs_inode; };
+    struct custom_btrfs_root croot = {.anon_dev = 133};
+    struct custom_btrfs_inode cbi = {
+        .root = &croot,
+        .vfs_inode = {.i_ino = 55, .i_sb = &btrfs_sb, .i_mode = IFREG},
+    };
+    btrfs_cfg = (struct btrfs_layout){
+        .vfs_inode_off = __builtin_offsetof(struct custom_btrfs_inode, vfs_inode),
+        .root_off = __builtin_offsetof(struct custom_btrfs_inode, root),
+        .anon_dev_off = __builtin_offsetof(struct custom_btrfs_root, anon_dev),
+        .valid = 1,
+    };
+    assert(inode_dev_id(&cbi.vfs_inode) == 133);
+    croot.anon_dev = 0;
+    assert(inode_dev_id(&cbi.vfs_inode) == 10);
+    croot.anon_dev = 133;
+    btrfs_cfg = (struct btrfs_layout){0};
+
+    // RV-B-01 & RV-B-02: Child userns mounts and Btrfs subvolume safety.
+    rule = (struct policy){
+        .uid = 1200, .loader = 42, .core = 1,
+        .home = "/home/alice/", .home_len = 12,
+        .home_ino = 1001, .home_dev = 7,
+    };
     struct user_namespace init_uns = {.level = 0};
     struct user_namespace child_uns = {.level = 1};
     struct mnt_namespace init_mns = {.user_ns = &init_uns};
@@ -556,75 +584,158 @@ static void btrfs_and_userns_mounts(void) {
     // Grant bound to Btrfs anon_dev=77 works on Btrfs subvolume.
     rule.grants[0] = (struct grant){.rights = SCOPE_BIT(SSH), .dev = 77, .ino = 55};
     struct inode target_inode = {.i_mode = IFREG, .i_sb = &btrfs_sb};
-    struct file ssh_file = {.f_mode = FMODE_READ, .f_inode = &target_inode, .f_path.dentry = "/data/test/.ssh/id_rsa"};
+    struct file ssh_file = {.f_mode = FMODE_READ, .f_inode = &target_inode, .f_path.dentry = "/home/alice/.ssh/id_rsa"};
     assert(!hearth_open(NULL, &ssh_file, 0));
     rule.grants[0].dev = 10; // s_dev mismatch must deny
     assert(hearth_open(NULL, &ssh_file, 0) == -EACCES);
     rule.grants[0] = (struct grant){0};
 
-    // Init userns mount allowed; child userns mount denied.
-    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0));
-    assert(!hearth_move_mount(NULL, NULL, NULL, 0));
+    // Build anchored dentry hierarchy: / -> home -> alice (home_ino=1001, dev=7) -> ...
+    struct dentry sb_root = {.d_name.name = (unsigned char *)"/"};
+    sb_root.d_parent = &sb_root;
+    struct super_block ext_sb = {.s_dev = 7, .s_root = &sb_root};
+    struct inode root_dir_inode = {.i_ino = 2, .i_uid.val = 0, .i_sb = &ext_sb};
+    struct inode home_inode = {.i_ino = 1001, .i_uid.val = 1200, .i_sb = &ext_sb};
+    struct inode user_dir_inode = {.i_ino = 2001, .i_uid.val = 1200, .i_sb = &ext_sb};
+    struct inode bind_inode = {.i_ino = 3001, .i_mode = IFREG, .i_uid.val = 1200, .i_sb = &ext_sb};
+    sb_root.d_inode = &root_dir_inode;
+    struct dentry home_parent = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"home", .d_inode = &root_dir_inode};
+    struct dentry alice_dir = {.d_parent = &home_parent, .d_name.name = (unsigned char *)"alice", .d_inode = &home_inode};
+    struct dentry ssh_dir = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)".ssh", .d_inode = &user_dir_inode};
+    struct dentry ssh_key = {.d_parent = &ssh_dir, .d_name.name = (unsigned char *)"id_rsa", .d_inode = &bind_inode};
+    struct dentry docs_dir = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)"Documents", .d_inode = &user_dir_inode};
+    struct dentry doc_file = {.d_parent = &docs_dir, .d_name.name = (unsigned char *)"report.txt", .d_inode = &bind_inode};
+    struct dentry dl_dir = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)"Downloads", .d_inode = &user_dir_inode};
+    struct dentry dl_bin = {.d_parent = &dl_dir, .d_name.name = (unsigned char *)"payload", .d_inode = &bind_inode};
+    struct dentry work_dir = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)"work", .d_inode = &user_dir_inode};
+    struct dentry work_file = {.d_parent = &work_dir, .d_name.name = (unsigned char *)"ok.txt", .d_inode = &bind_inode};
+
+    // RV-B-01: Init userns mount allowed; child userns allows tmpfs/proc/fuse/MS_PRIVATE/benign bind,
+    // denies overlay and MS_BIND/MS_MOVE/move_mount of protected scopes (Downloads, .ssh, Documents).
+    assert(!hearth_sb_mount(NULL, NULL, NULL, "overlay", 0, NULL, 0));
     cred.user_ns = &child_uns;
-    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EACCES);
-    assert(hearth_move_mount(NULL, NULL, NULL, 0) == -EACCES);
-    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, -EPERM) == -EPERM);
+    assert(!hearth_sb_mount(NULL, "tmpfs", NULL, "tmpfs", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "proc", NULL, "proc", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "devpts", NULL, "devpts", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "portal", NULL, "fuse.portal", 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, MS_PRIVATE, NULL, 0));
+    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, MS_REMOUNT | MS_BIND, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "/home/alice/work", NULL, NULL, MS_BIND, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "/tmp/.X11-unix", NULL, NULL, MS_BIND, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "/usr/lib64/firefox", NULL, NULL, MS_BIND, NULL, 0));
+    assert(hearth_sb_mount(NULL, "overlay", NULL, "overlay", 0, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "/home/alice/Downloads", NULL, NULL, MS_BIND, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "/home/alice/.ssh", NULL, NULL, MS_BIND, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "/home/alice/Documents", NULL, NULL, MS_MOVE, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "/home/alice/work/../.ssh", NULL, NULL, MS_BIND, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, ".ssh", NULL, NULL, MS_BIND, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "overlay", NULL, "overlay", 0, NULL, -EPERM) == -EPERM);
+    // move_mount: allow tmpfs / work, deny overlay / Downloads / .ssh.
+    struct super_block ovl_sb = {.s_dev = 9, .s_magic = OVERLAYFS_SUPER_MAGIC};
+    struct inode ovl_inode = {.i_ino = 1, .i_sb = &ovl_sb};
+    struct dentry ovl_root = {.d_name.name = (unsigned char *)"/", .d_inode = &ovl_inode};
+    ovl_root.d_parent = &ovl_root;
+    struct super_block tmp_sb = {.s_dev = 8, .s_magic = 0x01021994};
+    struct inode tmp_inode = {.i_ino = 1, .i_sb = &tmp_sb};
+    struct dentry tmp_root = {.d_name.name = (unsigned char *)"/", .d_inode = &tmp_inode};
+    tmp_root.d_parent = &tmp_root;
+    struct path from_tmp = {.dentry = &tmp_root};
+    struct path from_ovl = {.dentry = &ovl_root};
+    struct path from_dl = {.dentry = &dl_dir};
+    struct path from_ssh = {.dentry = &ssh_dir};
+    struct path from_work = {.dentry = &work_dir};
+    assert(!hearth_move_mount(NULL, &from_tmp, NULL, 0));
+    assert(!hearth_move_mount(NULL, &from_work, NULL, 0));
+    assert(hearth_move_mount(NULL, &from_ovl, NULL, 0) == -EACCES);
+    assert(hearth_move_mount(NULL, &from_dl, NULL, 0) == -EACCES);
+    assert(hearth_move_mount(NULL, &from_ssh, NULL, 0) == -EACCES);
     uid = 1201; // non-enrolled UID unaffected
-    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0));
+    assert(!hearth_sb_mount(NULL, "overlay", NULL, "overlay", 0, NULL, 0));
     uid = 1200;
     cred.user_ns = &init_uns;
     nsp.mnt_ns = &child_mns;
-    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, "overlay", NULL, "overlay", 0, NULL, 0) == -EACCES);
+    assert(!hearth_sb_mount(NULL, "tmpfs", NULL, "tmpfs", 0, NULL, 0));
     nsp.mnt_ns = &init_mns;
 
-    // V2-036: Subtree bind mount (mnt_root != s_root) cannot bypass gate via /tmp/exfil.
-    struct dentry sb_root = {.d_name.name = (unsigned char *)"/"};
-    sb_root.d_parent = &sb_root;
-    struct dentry ssh_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)".ssh"};
-    struct dentry ssh_key = {.d_parent = &ssh_dir, .d_name.name = (unsigned char *)"id_rsa"};
-    struct dentry docs_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"Documents"};
-    struct dentry doc_file = {.d_parent = &docs_dir, .d_name.name = (unsigned char *)"report.txt"};
-    struct dentry dl_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"Downloads"};
-    struct dentry dl_bin = {.d_parent = &dl_dir, .d_name.name = (unsigned char *)"payload"};
-    struct super_block ext_sb = {.s_dev = 7, .s_root = &sb_root};
-    struct inode bind_inode = {.i_mode = IFREG, .i_sb = &ext_sb};
-    ssh_dir.d_inode = &bind_inode;
-    docs_dir.d_inode = &bind_inode;
-    dl_dir.d_inode = &bind_inode;
-    struct vfsmount bind_mnt = {.mnt_root = &ssh_dir}; // subtree bind mount: mnt_root != s_root
+    // RV-B-02: Fedora Btrfs subvol=root and subvol=home MUST NOT trigger false positives!
+    struct dentry btrfs_sroot = {.d_name.name = (unsigned char *)"/"};
+    btrfs_sroot.d_parent = &btrfs_sroot;
+    btrfs_sb.s_root = &btrfs_sroot;
+    struct inode subvol_root_inode = {.i_ino = BTRFS_FIRST_FREE_OBJECTID, .i_uid.val = 0, .i_sb = &btrfs_sb};
+    struct inode subvol_home_inode = {.i_ino = BTRFS_FIRST_FREE_OBJECTID, .i_uid.val = 1200, .i_sb = &btrfs_sb};
+    struct dentry subvol_root_d = {.d_parent = &btrfs_sroot, .d_name.name = (unsigned char *)"root", .d_inode = &subvol_root_inode};
+    struct dentry usr_d = {.d_parent = &subvol_root_d, .d_name.name = (unsigned char *)"usr", .d_inode = &root_dir_inode};
+    struct dentry lib64_d = {.d_parent = &usr_d, .d_name.name = (unsigned char *)"lib64", .d_inode = &root_dir_inode};
+    struct dentry ff_d = {.d_parent = &lib64_d, .d_name.name = (unsigned char *)"firefox", .d_inode = &root_dir_inode};
+    struct dentry libxul_d = {.d_parent = &ff_d, .d_name.name = (unsigned char *)"libxul.so"};
+    struct dentry bin_d = {.d_parent = &usr_d, .d_name.name = (unsigned char *)"bin", .d_inode = &root_dir_inode};
+    struct dentry gh_d = {.d_parent = &bin_d, .d_name.name = (unsigned char *)"gh"};
+    struct inode sys_lib_inode = {.i_ino = 4001, .i_mode = IFREG, .i_uid.val = 0, .i_sb = &btrfs_sb};
+    libxul_d.d_inode = &sys_lib_inode;
+    gh_d.d_inode = &sys_lib_inode;
+    struct vfsmount btrfs_root_mnt = {.mnt_root = &subvol_root_d};
+    struct file ff_file = {.f_mode = FMODE_READ, .f_inode = &sys_lib_inode, .f_path = {.mnt = &btrfs_root_mnt, .dentry = &libxul_d}};
+    struct file gh_file = {.f_mode = FMODE_READ, .f_inode = &sys_lib_inode, .f_path = {.mnt = &btrfs_root_mnt, .dentry = &gh_d}};
+    assert(is_subtree_bind(&ff_file.f_path, &sys_lib_inode, 1200) == 0);
+    d_path_override = "/usr/lib64/firefox/libxul.so";
+    assert(!hearth_open(NULL, &ff_file, 0));
+    cred.user_ns = &child_uns;
+    assert(!hearth_open(NULL, &ff_file, 0));
+    d_path_override = "/usr/bin/gh";
+    assert(!hearth_open(NULL, &gh_file, 0));
+    cred.user_ns = &init_uns;
+    assert(!hearth_open(NULL, &gh_file, 0));
+
+    // Fedora Btrfs subvol=home: ~/src/systemd/unit.c and ~/src/Documents/notes.md MUST be ALLOWED!
+    struct dentry subvol_home_d = {.d_parent = &btrfs_sroot, .d_name.name = (unsigned char *)"home", .d_inode = &subvol_home_inode};
+    struct vfsmount btrfs_home_mnt = {.mnt_root = &subvol_home_d};
+    struct dentry src_d = {.d_parent = &alice_dir, .d_name.name = (unsigned char *)"src", .d_inode = &user_dir_inode};
+    struct dentry src_systemd_d = {.d_parent = &src_d, .d_name.name = (unsigned char *)"systemd", .d_inode = &user_dir_inode};
+    struct dentry unit_c = {.d_parent = &src_systemd_d, .d_name.name = (unsigned char *)"unit.c", .d_inode = &bind_inode};
+    struct dentry src_docs_d = {.d_parent = &src_d, .d_name.name = (unsigned char *)"Documents", .d_inode = &user_dir_inode};
+    struct dentry notes_md = {.d_parent = &src_docs_d, .d_name.name = (unsigned char *)"notes.md", .d_inode = &bind_inode};
+    struct file src_unit_file = {.f_mode = FMODE_WRITE, .f_inode = &bind_inode, .f_path = {.mnt = &btrfs_home_mnt, .dentry = &unit_c}};
+    struct file src_notes_file = {.f_mode = FMODE_WRITE, .f_inode = &bind_inode, .f_path = {.mnt = &btrfs_home_mnt, .dentry = &notes_md}};
+    assert(is_subtree_bind(&src_unit_file.f_path, &sys_lib_inode, 1200) == 0);
+    d_path_override = "/home/alice/src/systemd/unit.c";
+    assert(!hearth_open(NULL, &src_unit_file, 0));
+    cred.user_ns = &child_uns;
+    assert(!hearth_open(NULL, &src_unit_file, 0));
+    d_path_override = "/home/alice/src/Documents/notes.md";
+    assert(!hearth_open(NULL, &src_notes_file, 0));
+    cred.user_ns = &init_uns;
+    assert(!hearth_open(NULL, &src_notes_file, 0));
+
+    // User subtree bind mount (mnt_root != s_root, mnt_uid == uid, ino != 256) STILL denies protected scopes!
+    struct vfsmount bind_mnt = {.mnt_root = &ssh_dir};
     struct file bind_file = {
         .f_mode = FMODE_READ,
         .f_inode = &bind_inode,
         .f_path = {.mnt = &bind_mnt, .dentry = &ssh_key},
     };
-    assert(is_subtree_bind(&bind_file.f_path, &bind_inode) == 1);
+    assert(is_subtree_bind(&bind_file.f_path, &bind_inode, 1200) == 1);
     d_path_override = "/tmp/exfil/id_rsa";
-    // Non-interpreter reading bind-mounted .ssh via /tmp/exfil is denied!
     assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
-    // Writing/unlinking bind-mounted Documents via /tmp/exfil is denied!
     bind_mnt.mnt_root = &docs_dir;
     bind_file.f_path.dentry = &doc_file;
     bind_file.f_mode = FMODE_WRITE;
     assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
     struct path bind_docs_dir = {.mnt = &bind_mnt, .dentry = &docs_dir};
     assert(hearth_unlink(NULL, &bind_docs_dir, &doc_file, 0) == -EACCES);
-    // Executing bind-mounted Downloads via /tmp/run is denied!
     bind_mnt.mnt_root = &dl_dir;
     bind_file.f_path.dentry = &dl_bin;
     bind_file.f_mode = FMODE_READ;
     struct linux_binprm bind_bprm = {.file = &bind_file};
     assert(hearth_exec(NULL, &bind_bprm, 0) == -EACCES);
-    // Innocent bind-mounted work file is allowed!
-    struct dentry work_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"work"};
-    struct dentry work_file = {.d_parent = &work_dir, .d_name.name = (unsigned char *)"ok.txt"};
-    work_dir.d_inode = &bind_inode;
+    // Innocent user bind-mounted work file is allowed!
     bind_mnt.mnt_root = &work_dir;
     bind_file.f_path.dentry = &work_file;
     assert(!hearth_open(NULL, &bind_file, 0));
     // Child userns with whole-fs mount (mnt_root == s_root) STILL catches bind-mounted .ssh!
     struct vfsmount root_mnt = {.mnt_root = &sb_root};
     struct path normal_path = {.mnt = &root_mnt, .dentry = &ssh_key};
-    assert(is_subtree_bind(&normal_path, &bind_inode) == 0);
+    assert(is_subtree_bind(&normal_path, &bind_inode, 1200) == 0);
     bind_file.f_path = normal_path;
     cred.user_ns = &child_uns;
     assert(hearth_open(NULL, &bind_file, 0) == -EACCES);

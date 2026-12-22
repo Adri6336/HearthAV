@@ -42,8 +42,29 @@ MAP(zone_dns_allow_map,LRU_HASH,struct dns_key,__u64,32768,BPF_F_RDONLY_PROG);
 STATE(global_policy_epoch,__u64);
 STATE(active_slot_idx,__u32);
 STATE(self_protect_cfg,struct self_cfg);
+STATE(btrfs_layout,struct btrfs_layout);
 MAP(observed,ARRAY,__u32,__u32,1,BPF_F_RDONLY);
 MAP(daemon_start,ARRAY,__u32,__u64,1,BPF_F_RDONLY);
+
+static __always_inline __u32 inode_dev_id(struct inode *inode) {
+    if (!inode) return 0;
+#ifdef __bpf__
+    struct super_block *sb = BPF_CORE_READ(inode, i_sb);
+    if (!sb) return 0;
+    __u32 s_dev = BPF_CORE_READ(sb, s_dev);
+    if (BPF_CORE_READ(sb, s_magic) != BTRFS_SUPER_MAGIC)
+        return s_dev;
+#else
+    struct super_block *sb = inode->i_sb;
+    if (!sb) return 0;
+    __u32 s_dev = sb->s_dev;
+    if (sb->s_magic != BTRFS_SUPER_MAGIC)
+        return s_dev;
+#endif
+    __u32 zero = 0;
+    const struct btrfs_layout *cfg = bpf_map_lookup_elem(&btrfs_layout, &zero);
+    return inode_dev_id_btrfs(inode, cfg, s_dev);
+}
 MAP(sk_verdict_storage,SK_STORAGE,int,struct sk_policy_cache,0,BPF_F_NO_PREALLOC);
 struct send_rate_val {
     __u64 ts;

@@ -53,13 +53,20 @@ fn sections(btf: &[u8]) -> Result<(&[u8], &[u8])> {
     Ok((types, strings))
 }
 
-pub(super) fn module_types() -> Result<File> {
+pub(super) fn module_types_for(module: &str) -> Result<File> {
+    if module.is_empty()
+        || !module
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(bad("invalid kernel module BTF name"));
+    }
     let base = read("/sys/kernel/btf/vmlinux")?;
-    let module = read("/sys/kernel/btf/nf_tables")?;
+    let module_bytes = read(&format!("/sys/kernel/btf/{module}"))?;
     let (t, s) = sections(&base)?;
-    let (mt, ms) = sections(&module)?;
+    let (mt, ms) = sections(&module_bytes)?;
     let mut file = File::from(memfd_create(
-        c"hearth-nft-types",
+        c"hearth-mod-types",
         MFdFlags::MFD_CLOEXEC | MFdFlags::MFD_ALLOW_SEALING,
     )?);
     let tlen = ((t.len() + mt.len()) as u32).to_le_bytes();
@@ -81,6 +88,10 @@ pub(super) fn module_types() -> Result<File> {
         return Err(std::io::Error::last_os_error());
     }
     Ok(file)
+}
+
+pub(super) fn module_types() -> Result<File> {
+    module_types_for("nf_tables")
 }
 
 pub(super) fn enable(obj: &Object) -> Result<()> {

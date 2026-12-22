@@ -51,6 +51,49 @@ static int pin(const char *path, uid_t uid, struct anchor *anchor) {
     return 0;
 }
 
+static int btf_field_offset(const struct btf *btf, const char *sname,
+                            const char *fname, __u32 *out) {
+    int id = btf__find_by_name_kind(btf, sname, BTF_KIND_STRUCT);
+    if (id < 0) return -1;
+    const struct btf_type *t = btf__type_by_id(btf, id);
+    if (!t || !btf_is_struct(t)) return -1;
+    const struct btf_member *m = btf_members(t);
+    int n = btf_vlen(t);
+    int kflag = btf_kflag(t);
+    for (int i = 0; i < n; i++) {
+        const char *name = btf__name_by_offset(btf, m[i].name_off);
+        if (!name || strcmp(name, fname)) continue;
+        __u32 bit_off = kflag ? BTF_MEMBER_BIT_OFFSET(m[i].offset) : m[i].offset;
+        __u32 bit_sz = kflag ? BTF_MEMBER_BITFIELD_SIZE(m[i].offset) : 0;
+        if (bit_sz || (bit_off & 7)) return -1;
+        __u32 byte_off = bit_off >> 3;
+        if (byte_off >= 65536) return -1;
+        *out = byte_off;
+        return 0;
+    }
+    return -1;
+}
+
+static void resolve_btrfs_layout(struct btrfs_layout *out) {
+    memset(out, 0, sizeof(*out));
+    struct btf *vmlinux = btf__load_vmlinux_btf();
+    if (!vmlinux || libbpf_get_error(vmlinux)) return;
+    struct btf *btrfs = btf__parse_split("/sys/kernel/btf/btrfs", vmlinux);
+    const struct btf *src = (btrfs && !libbpf_get_error(btrfs)) ? btrfs : vmlinux;
+    __u32 vfs_off = 0, root_off = 0, anon_off = 0;
+    if (!btf_field_offset(src, "btrfs_inode", "vfs_inode", &vfs_off) &&
+        !btf_field_offset(src, "btrfs_inode", "root", &root_off) &&
+        !btf_field_offset(src, "btrfs_root", "anon_dev", &anon_off) &&
+        vfs_off != root_off) {
+        out->vfs_inode_off = vfs_off;
+        out->root_off = root_off;
+        out->anon_dev_off = anon_off;
+        out->valid = 1;
+    }
+    if (btrfs && !libbpf_get_error(btrfs)) btf__free(btrfs);
+    btf__free(vmlinux);
+}
+
 static int configure(struct bpf_object *obj, __u32 uid) {
     static const struct {
         struct component key;
@@ -109,9 +152,14 @@ static int configure(struct bpf_object *obj, __u32 uid) {
     _Static_assert(sizeof(labels)/sizeof(*labels) <= 128, "component map capacity");
     int target = bpf_object__find_map_fd_by_name(obj, "target");
     int categories = bpf_object__find_map_fd_by_name(obj, "categories");
+    int btrfs_map = bpf_object__find_map_fd_by_name(obj, "btrfs_layout");
     const __u32 key = 0;
-    if (target < 0 || categories < 0 || bpf_map_update_elem(target, &key, &cfg, BPF_ANY) ||
-        bpf_map_freeze(target)) return -1;
+    struct btrfs_layout bl = {0};
+    resolve_btrfs_layout(&bl);
+    if (target < 0 || categories < 0 || btrfs_map < 0 ||
+        bpf_map_update_elem(target, &key, &cfg, BPF_ANY) || bpf_map_freeze(target) ||
+        bpf_map_update_elem(btrfs_map, &key, &bl, BPF_ANY) || bpf_map_freeze(btrfs_map))
+        return -1;
     for (size_t i = 0; i < sizeof(labels)/sizeof(*labels); i++)
         if (bpf_map_update_elem(categories, &labels[i].key, &labels[i].label, BPF_NOEXIST))
             return -1;

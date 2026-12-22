@@ -73,21 +73,61 @@ struct msghdr { void *msg_name; int msg_namelen; };
 #ifndef BTRFS_SUPER_MAGIC
 #define BTRFS_SUPER_MAGIC 0x9123683e
 #endif
+#ifndef BTRFS_FIRST_FREE_OBJECTID
+#define BTRFS_FIRST_FREE_OBJECTID 256ULL
+#endif
+#ifndef OVERLAYFS_SUPER_MAGIC
+#define OVERLAYFS_SUPER_MAGIC 0x794c7630
+#endif
+
+#ifndef HEARTH_BTRFS_LAYOUT_DEFINED
+#define HEARTH_BTRFS_LAYOUT_DEFINED
+struct btrfs_layout {
+    __u32 vfs_inode_off;
+    __u32 root_off;
+    __u32 anon_dev_off;
+    __u32 valid;
+};
+_Static_assert(sizeof(struct btrfs_layout) == 16, "btrfs layout ABI");
+#endif
 
 enum bpf_func_id___hearth {
     BPF_FUNC_loop___hearth = 181,
 };
 
-// Resolve the userspace-visible device ID for an inode. On Btrfs, stat(2)
+// Resolve the userspace-visible device ID for a Btrfs inode. On Btrfs, stat(2)
 // reports BTRFS_I(inode)->root->anon_dev rather than inode->i_sb->s_dev.
-// Falls back cleanly to i_sb->s_dev on non-Btrfs or kernels lacking Btrfs BTF.
-static __always_inline __u32 inode_dev_id(struct inode *inode) {
-    if (!inode) return 0;
+// Prefers userspace-populated BTF offsets (works on modular Btrfs kernels without
+// CO-RE module BTF), falling back to built-in CO-RE or i_sb->s_dev.
+static __always_inline __u32 inode_dev_id_btrfs(struct inode *inode,
+                                                const struct btrfs_layout *cfg,
+                                                __u32 fallback_dev) {
+    if (cfg && cfg->valid) {
+        if (cfg->vfs_inode_off < 65536 &&
+            cfg->root_off < 65536 &&
+            cfg->anon_dev_off < 65536) {
+            struct inode *in_ptr = inode;
+            __u64 inode_addr = 0;
+            if (!bpf_probe_read_kernel(&inode_addr, sizeof(inode_addr), &in_ptr) &&
+                inode_addr > cfg->vfs_inode_off) {
+                __u64 bi_addr = inode_addr - cfg->vfs_inode_off;
+                __u64 root_ptr = 0;
+                if (!bpf_probe_read_kernel(&root_ptr, sizeof(root_ptr),
+                                           (const void *)(unsigned long)(bi_addr + cfg->root_off)) &&
+                    root_ptr) {
+                    __u32 anon = 0;
+                    if (!bpf_probe_read_kernel(&anon, sizeof(anon),
+                                               (const void *)(unsigned long)(root_ptr + cfg->anon_dev_off)) &&
+                        anon) {
+                        return anon;
+                    }
+                }
+            }
+        }
+        return fallback_dev;
+    }
 #ifdef __bpf__
-    struct super_block *sb = BPF_CORE_READ(inode, i_sb);
-    if (!sb) return 0;
-    if (BPF_CORE_READ(sb, s_magic) == BTRFS_SUPER_MAGIC &&
-        bpf_core_field_exists(struct btrfs_inode___hearth, vfs_inode) &&
+    if (bpf_core_field_exists(struct btrfs_inode___hearth, vfs_inode) &&
         bpf_core_field_exists(struct btrfs_inode___hearth, root) &&
         bpf_core_field_exists(struct btrfs_root___hearth, anon_dev)) {
         struct btrfs_inode___hearth *bi =
@@ -95,16 +135,13 @@ static __always_inline __u32 inode_dev_id(struct inode *inode) {
         __u32 anon = BPF_CORE_READ(bi, root, anon_dev);
         if (anon) return anon;
     }
-    return BPF_CORE_READ(sb, s_dev);
 #else
-    struct super_block *sb = inode->i_sb;
-    if (!sb) return 0;
-    if (sb->s_magic == BTRFS_SUPER_MAGIC) {
+    {
         struct btrfs_inode___hearth *bi =
             (struct btrfs_inode___hearth *)((char *)inode -
                 __builtin_offsetof(struct btrfs_inode___hearth, vfs_inode));
         if (bi->root && bi->root->anon_dev) return bi->root->anon_dev;
     }
-    return sb->s_dev;
 #endif
+    return fallback_dev;
 }
