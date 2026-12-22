@@ -1004,7 +1004,7 @@ _MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
 _MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
 _EXEC_CODE_SYNTAX_RE = re.compile(
     r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
-    r"|\b__import__\s*\(|\bexec\s*\(|\beval\s*\("
+    r"|\b__import__\s*\(|\bexec\s*\(\s*[^\s)]|\beval\s*\(\s*[^\s)]"
     r"|\burlopen\b|\brequests\.[A-Za-z_]"
     r"|\bctypes\b|\bsyscall\s*\(|\bsystemd-run\b|\bProxyCommand\b"
     r"|\bLD_PRELOAD\b|\bsubprocess\b|\bos\.walk\b|\bsocket\.socket\b"
