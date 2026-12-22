@@ -237,7 +237,11 @@ class TestV2055DeceptionHardening(unittest.TestCase):
         (fp_proc / "root").mkdir(parents=True)
         (fp_proc / "root" / ".flatpak-info").write_text("[Application]\nname=md.obsidian.Obsidian\n", encoding="utf-8")
         (fp_proc / "mountinfo").write_text(
-            "100 99 8:1 /var/lib/flatpak/app /app ro,nosuid,nodev - ext4 /dev/sda1 ro\n",
+            "100 99 8:1 /var/lib/flatpak/app/md.obsidian.Obsidian/x86_64/stable/active/files /app ro,nosuid,nodev - ext4 /dev/sda1 ro\n",
+            encoding="utf-8",
+        )
+        (fp_proc / "cgroup").write_text(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-md.obsidian.Obsidian-5001.scope\n",
             encoding="utf-8",
         )
         real_bin = self.root / "obsidian_ro_bin"

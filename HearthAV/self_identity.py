@@ -125,6 +125,12 @@ _HEARTHAV_CLI_SUBCOMMANDS = frozenset({
 _SCAN_LEASE_SUBCOMMANDS = frozenset({"scan", "preserve", "self-test", "intake"})
 _SCAN_LEASE_SCRIPTS = frozenset({"hearthav", "preservation.py"})
 
+# Kernel-enforced HearthAV systemd service unit names allowed in /proc/<pid>/cgroup.
+_HEARTHAV_SYSTEMD_UNIT_RE = re.compile(
+    r"^(?:hearthav-(?:desktop|notify|bash-inspector|offline|guard|managed|managed-early)\.service"
+    r"|hearthav-(?:monitor|verify|job|input|protect|sensor|shield)@[A-Za-z0-9._:\\x-]+\.service)$"
+)
+
 # Deterministic managed decoy path patterns (must match deception.provision()).
 _SSH_DECOY_RE = re.compile(r"^id_ed25519_[0-9a-f]{12}$")
 _SYNC_PROFILE_DIR_RE = re.compile(r"^\.sync-profile-[0-9a-f]{12}$")
@@ -552,6 +558,25 @@ def _valid_python_script_args(script_name: str, script_args: list[bytes]) -> boo
     return True
 
 
+def _in_verified_hearthav_cgroup(proc_dir: Path) -> bool:
+    """Return True iff /proc/<pid>/cgroup places the process inside a HearthAV systemd service unit."""
+    try:
+        raw = (proc_dir / "cgroup").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in raw.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        hier, controllers, cg_path = parts
+        if not ((hier == "0" and controllers == "") or "name=systemd" in controllers.split(",")):
+            continue
+        unit = cg_path.rstrip("/").rsplit("/", 1)[-1]
+        if unit and _HEARTHAV_SYSTEMD_UNIT_RE.fullmatch(unit):
+            return True
+    return False
+
+
 def _verify_python_proc(
     proc_dir: Path,
     my_uid: int,
@@ -559,8 +584,16 @@ def _verify_python_proc(
     *,
     require_scan: bool = False,
 ) -> bool:
-    """Verify a Python process runs an isolated, untainted HearthAV entrypoint."""
+    """Verify a Python process runs an isolated, untainted HearthAV entrypoint.
+
+    For live /proc/<pid> non-self, non-tracked-child Python processes (and synthetic fixtures
+    providing a cgroup file), requires kernel-enforced HearthAV systemd unit membership in
+    /proc/<pid>/cgroup so exact-length in-place argv overwrites from `python3 -c` fail closed.
+    """
     is_real_proc = proc_dir.parent == Path("/proc")
+    pid = -1
+    with suppress(ValueError):
+        pid = int(proc_dir.name)
     try:
         raw_cmd = (proc_dir / "cmdline").read_bytes()
     except OSError:
@@ -593,6 +626,11 @@ def _verify_python_proc(
         return False
     if not _proc_stat_comm_valid(proc_dir, script.name):
         return False
+    # Never trust /proc/<pid>/cmdline alone for live non-self, non-tracked-child Python processes:
+    # require verified HearthAV systemd service cgroup (or tracked child registered by HearthAV).
+    if is_real_proc or (proc_dir / "cgroup").exists():
+        if not (_in_verified_hearthav_cgroup(proc_dir) or (pid > 0 and is_tracked_child(pid))):
+            return False
     try:
         resolved = script.resolve(strict=True)
         sst = resolved.lstat()
@@ -868,23 +906,28 @@ def state_directories() -> tuple[Path, ...]:
 
 
 def is_managed_decoy_path(path: Path) -> bool:
-    """Return True iff path matches a deterministic managed decoy location and naming pattern."""
+    """Return True iff path matches a deterministic managed decoy location anchored to passwd home."""
     parts = path.parts
     if not parts:
         return False
     name = path.name
-    # 1. SSH credential decoy: ~/.ssh/id_ed25519_<12 hex>
-    if len(parts) >= 2 and parts[-2] == ".ssh" and _SSH_DECOY_RE.fullmatch(name):
+    if not path.is_absolute():
+        # Relative top-level filename from preservation.Inventory walking ~/Documents.
+        return len(parts) == 1 and bool(_DOC_DECOY_RE.fullmatch(name))
+    home = _passwd_home()
+    if home is None:
+        return False
+    # 1. SSH credential decoy: <passwd_home>/.ssh/id_ed25519_<12 hex>
+    if path.parent == home / ".ssh" and _SSH_DECOY_RE.fullmatch(name):
         return True
-    # 2. Config credential decoy: ~/.local/share/.sync-profile-<12 hex>/credentials.conf
-    if (name == "credentials.conf" and len(parts) >= 3
-            and _SYNC_PROFILE_DIR_RE.fullmatch(parts[-2]) and parts[-3] == "share"):
+    # 2. Config credential decoy: <passwd_home>/.local/share/.sync-profile-<12 hex>/credentials.conf
+    if (name == "credentials.conf"
+            and path.parent.parent == home / ".local" / "share"
+            and _SYNC_PROFILE_DIR_RE.fullmatch(path.parent.name)):
         return True
-    # 3. Document ransomware canary: ~/Documents/(archive|notes)[-_ ]YYYY[-_ ]<4 hex>.pdf
-    #    (Also accepts relative top-level filename from preservation.Inventory inside Documents.)
-    if _DOC_DECOY_RE.fullmatch(name):
-        if len(parts) == 1 or (len(parts) >= 2 and parts[-2] == "Documents"):
-            return True
+    # 3. Document ransomware canary: <passwd_home>/Documents/(archive|notes)[-_ ]YYYY[-_ ]<4 hex>.pdf
+    if path.parent == home / "Documents" and _DOC_DECOY_RE.fullmatch(name):
+        return True
     return False
 
 

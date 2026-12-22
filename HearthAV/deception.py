@@ -1338,9 +1338,9 @@ def _stat_proc_exe(proc_dir: Path, exe: str) -> os.stat_result | None:
         return None
 
 
-def _mountinfo_entries(proc_dir: Path) -> list[tuple[str, set[str], str]]:
-    """Parse bounded /proc/<pid>/mountinfo lines into (mount_point, opts, fstype)."""
-    entries: list[tuple[str, set[str], str]] = []
+def _mountinfo_entries_full(proc_dir: Path) -> list[tuple[str, str, set[str], str]]:
+    """Parse bounded /proc/<pid>/mountinfo lines into (mount_root, mount_point, opts, fstype)."""
+    entries: list[tuple[str, str, set[str], str]] = []
     try:
         with open(proc_dir / "mountinfo", "r", encoding="utf-8", errors="replace") as fh:
             raw = fh.read(524288)
@@ -1354,11 +1354,62 @@ def _mountinfo_entries(proc_dir: Path) -> list[tuple[str, set[str], str]]:
         rcols = right.split()
         if len(lcols) < 6 or not rcols:
             continue
+        mroot = lcols[3].replace("\\040", " ")
         mp = lcols[4].replace("\\040", " ")
         opts = set(lcols[5].split(","))
         fstype = rcols[0]
-        entries.append((mp, opts, fstype))
+        entries.append((mroot, mp, opts, fstype))
     return entries
+
+
+def _mountinfo_entries(proc_dir: Path) -> list[tuple[str, set[str], str]]:
+    """Parse bounded /proc/<pid>/mountinfo lines into (mount_point, opts, fstype)."""
+    return [(mp, opts, fstype) for _mroot, mp, opts, fstype in _mountinfo_entries_full(proc_dir)]
+
+
+def _is_genuine_flatpak_app_root(mount_root: str) -> tuple[bool, bool]:
+    """Return (is_valid_flatpak_root, is_system_flatpak) for a mountinfo column-4 root path."""
+    if not mount_root or not mount_root.startswith("/") or "\x00" in mount_root:
+        return False, False
+    p = Path(mount_root)
+    if ".." in p.parts or p.name != "files":
+        return False, False
+    sys_prefix = "/var/lib/flatpak/app/"
+    if mount_root.startswith(sys_prefix):
+        rel = mount_root[len(sys_prefix):].strip("/")
+        if len(rel.split("/")) >= 3:
+            return True, True
+        return False, False
+    home = self_identity._passwd_home()
+    if home is not None:
+        user_prefixes = [f"{home}/.local/share/flatpak/app/"]
+        if home.name:
+            user_prefixes.append(f"/{home.name}/.local/share/flatpak/app/")
+        for upref in user_prefixes:
+            if mount_root.startswith(upref):
+                rel = mount_root[len(upref):].strip("/")
+                if len(rel.split("/")) >= 3:
+                    return True, False
+    return False, False
+
+
+def _in_flatpak_cgroup(proc_dir: Path) -> bool:
+    """Return True iff /proc/<pid>/cgroup places the process inside a Flatpak systemd scope."""
+    try:
+        raw = (proc_dir / "cgroup").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in raw.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        hier, controllers, cg_path = parts
+        if not ((hier == "0" and controllers == "") or "name=systemd" in controllers.split(",")):
+            continue
+        unit = cg_path.rstrip("/").rsplit("/", 1)[-1]
+        if unit.startswith("app-flatpak-") and unit.endswith((".scope", ".service")):
+            return True
+    return False
 
 
 def _has_root_bwrap_ancestor(proc_dir: Path) -> bool:
@@ -1393,33 +1444,33 @@ def _has_root_bwrap_ancestor(proc_dir: Path) -> bool:
 
 
 def _is_verified_flatpak(proc_dir: Path, exe: str, exe_st: os.stat_result) -> bool:
-    """Verify /app/... process runs inside a Flatpak sandbox with non-writable backing binary."""
+    """Verify /app/... process runs inside a genuine Flatpak sandbox with anchored mount root."""
     if not exe.startswith("/app/"):
         return False
     if not stat.S_ISREG(exe_st.st_mode) or (exe_st.st_mode & 0o002):
         return False
-    mounts = _mountinfo_entries(proc_dir)
-    app_mount_ro = any(
-        (mp == "/app" or exe.startswith(mp.rstrip("/") + "/")) and "ro" in opts
-        for mp, opts, _ft in mounts
-        if mp == "/app" or mp.startswith("/app/")
-    )
-    nonwritable = (
-        (exe_st.st_uid == 0 and not (exe_st.st_mode & 0o022))
-        or not (exe_st.st_mode & 0o222)
-        or app_mount_ro
-    )
-    if not nonwritable:
+    mounts = _mountinfo_entries_full(proc_dir)
+    valid_app_mount = False
+    is_sys_flatpak = False
+    for mroot, mp, opts, _ft in mounts:
+        if (mp == "/app" or (mp.startswith("/app/") and exe.startswith(mp.rstrip("/") + "/"))) and "ro" in opts:
+            ok_root, is_sys = _is_genuine_flatpak_app_root(mroot)
+            if ok_root:
+                valid_app_mount = True
+                is_sys_flatpak = is_sys_flatpak or is_sys
+    if not valid_app_mount:
         return False
     has_flatpak_info = False
     with suppress(OSError):
         fi_st = os.stat(proc_dir / "root" / ".flatpak-info")
         has_flatpak_info = stat.S_ISREG(fi_st.st_mode)
     if not has_flatpak_info:
-        has_flatpak_info = any(mp == "/.flatpak-info" for mp, _opts, _ft in mounts)
-    if has_flatpak_info:
+        has_flatpak_info = any(mp == "/.flatpak-info" for _mroot, mp, _opts, _ft in mounts)
+    if not has_flatpak_info:
+        return False
+    if _in_flatpak_cgroup(proc_dir):
         return True
-    return _has_root_bwrap_ancestor(proc_dir)
+    return is_sys_flatpak and exe_st.st_uid == 0 and not (exe_st.st_mode & 0o022)
 
 
 def _is_verified_appimage_mount(
@@ -1451,8 +1502,8 @@ def _verify_interpreter_wrapper(proc_dir: Path, comm: str, exe_base: str) -> boo
             raw_cmd = fh.read(65536)
     except OSError:
         return False
-    raw_parts = raw_cmd.rstrip(b"\0").split(b"\0")
-    if len(raw_parts) < 2:
+    raw_parts = self_identity._parse_raw_cmdline(raw_cmd)
+    if raw_parts is None or len(raw_parts) < 2:
         return False
     argv = [p.decode("utf-8", errors="surrogateescape") for p in raw_parts]
     is_python = exe_base == "python3" or exe_base.startswith("python3.")
@@ -1546,6 +1597,8 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
         if not _verify_interpreter_wrapper(proc_dir, comm, exe_base):
             return False, exe_base
     if exe.startswith("/app/"):
+        if comm not in INTERACTIVE_GUI_NAMES:
+            return False, exe_base
         return _is_verified_flatpak(proc_dir, exe, st), exe_base
     if exe.startswith("/tmp/.mount_"):
         return _is_verified_appimage_mount(proc_dir, exe, st), exe_base
@@ -1672,7 +1725,10 @@ def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tu
                                             trusted_sys = False
                                             if not _is_interpreter_base(exe_base) and exe:
                                                 if exe.startswith("/app/") and exe_st is not None:
-                                                    trusted_sys = _is_verified_flatpak(proc_dir, exe, exe_st)
+                                                    trusted_sys = (
+                                                        comm in INTERACTIVE_GUI_NAMES
+                                                        and _is_verified_flatpak(proc_dir, exe, exe_st)
+                                                    )
                                                 elif is_appimage:
                                                     trusted_sys = True
                                                 elif exe.startswith(_TRUSTED_EXE_PREFIXES) and exe_st is not None:
@@ -2423,7 +2479,9 @@ class DeceptionManager:
             exe_base = ""
             if comm in BENIGN_READER_NAMES:
                 verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm)
-                if verified:
+                # Never skip CRED_DIR_MARKERS / RECON_TARGETS checks for interpreter processes
+                # verified purely from /proc/<pid>/cmdline.
+                if verified and not _is_interpreter_base(exe_base):
                     continue
             else:
                 try:

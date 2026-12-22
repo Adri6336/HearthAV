@@ -198,6 +198,8 @@ def verify(db):
         expected = first
         last_policy = None
         evidence = {}
+        det_seq = {}
+        res_seq = {}
         for seq, at, action, actor, body, previous, token in db.execute(
                 "SELECT * FROM activity ORDER BY seq LIMIT ?", (MAX_BACKLOG + 100,)):
             expected += 1
@@ -211,11 +213,19 @@ def verify(db):
             last_policy = fields["policy"]
             if action == "detection":
                 evidence[fields["event_id"]] = fields["evidence"]
+                det_seq[fields["event_id"]] = seq
             elif action == "event_pruned":
                 evidence.pop(fields["event_id"], None)
+                det_seq.pop(fields["event_id"], None)
+            elif action in ("dismissed", "quarantined", "response_quarantined"):
+                eid = fields.get("event_id")
+                if type(eid) is int and eid > 0:
+                    res_seq[eid] = seq
         rule = "rule_id" if has_rule_ids(db) else "NULL"
+        event_at = {}
         for row in db.execute(f"SELECT id,at,level,path,reason,sha,safety_key,{rule} FROM events"):
             ident = row[0]
+            event_at[ident] = row[1]
             if ident in evidence and detection_digest(*row) != evidence.pop(ident):
                 return {"valid": False, "issue": "evidence_mismatch", "event_id": ident}
         if evidence:
@@ -224,6 +234,14 @@ def verify(db):
             return {"valid": False, "issue": "head_mismatch"}
         if not valid_policy(db):
             return {"valid": False, "issue": "approval_mismatch"}
+        now_limit = int(time.time()) + 300
+        for d_eid, d_at, _d_action, _d_actor in _dismissed_rows(db):
+            if d_eid not in event_at:
+                return {"valid": False, "issue": "dismissed_orphan", "event_id": d_eid}
+            if type(d_at) is not int or d_at < event_at[d_eid] or d_at > now_limit:
+                return {"valid": False, "issue": "dismissed_future", "event_id": d_eid}
+            if d_eid in det_seq and res_seq.get(d_eid, -1) <= det_seq[d_eid]:
+                return {"valid": False, "issue": "dismissed_order", "event_id": d_eid}
         try:
             pin = guard.local_anchor()
         except ValueError:

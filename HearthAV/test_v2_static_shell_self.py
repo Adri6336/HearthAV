@@ -258,6 +258,7 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
             (state_dir / "decoy-inodes.json").chmod(0o600)
 
             with patch.object(self_identity, "state_directories", return_value=(state_dir,)), \
+                    patch.object(self_identity, "_passwd_home", return_value=home), \
                     patch.object(scanner, "STATE", state_dir):
                 # 1. Broad walk skips ONLY real_decoy & legit_state_file; scans user_doc, dl_evil, state_evil, sibling_evil!
                 seen = {p for p, _ in scanner.walk(home, lambda *_: None)}
