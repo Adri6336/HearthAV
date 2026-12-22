@@ -469,6 +469,14 @@ impl Plane {
             }
             cfg[8..16].copy_from_slice(&start);
         }
+        if let (Some(wall), Some(mode)) = (&mut wall, wall_mode) {
+            // Attach initial XDP links before freezing protected_bpf_objs so
+            // active Ethernet XDP links are protected against unauthorized
+            // BPF_LINK_GET_FD_BY_ID / detach (V2-046).
+            if mode != WallMode::Off {
+                let _ = wall.interfaces.refresh(&obj, mode);
+            }
+        }
         if guard {
             let protect = |kind: u32, id: u32| -> Result<()> {
                 let mut key = [0; 8];
@@ -488,6 +496,11 @@ impl Plane {
                 let info = link.info().map_err(Error::other)?;
                 protect(2, info.id)?;
                 protect(3, info.prog_id)?;
+            }
+            if let Some(wall) = &wall {
+                for id in wall.interfaces.link_ids() {
+                    protect(2, id)?;
+                }
             }
             // Protect every loaded program ID (including wall_xdp and iter/* programs
             // attached outside the initial link vector) before freezing the map.
@@ -983,11 +996,25 @@ impl Plane {
             self.refresh_quarantine_active()
         }
     }
+    fn refresh_zones_active(&self) -> Result<()> {
+        let any = map(&self.obj, "agent_cgroups")?.keys().next().is_some();
+        put(
+            &self.obj,
+            "zones_active",
+            &ZERO,
+            &u32::from(any).to_ne_bytes(),
+        )
+    }
     pub fn bind_zone(&mut self, cgroup: u64, zone: u32) -> Result<()> {
         if !self.lsm || zone == 0 || !self.stubs.contains_key(&zone) {
             return Err(bad("agent zones require LSM"));
         }
-        self.membership("agent_cgroups", cgroup, zone)
+        put(&self.obj, "zones_active", &ZERO, &1u32.to_ne_bytes())?;
+        if let Err(err) = self.membership("agent_cgroups", cgroup, zone) {
+            let _ = self.refresh_zones_active();
+            return Err(err);
+        }
+        Ok(())
     }
     /// A blocked scope must retain its AF_UNIX zone check as well as the
     /// Internet socket quarantine. No DNS listener is necessary to block.
@@ -996,7 +1023,11 @@ impl Plane {
             return Err(bad("invalid external scope"));
         }
         self.quarantine(cgroup, true)?;
-        self.membership("agent_cgroups", cgroup, zone)?;
+        put(&self.obj, "zones_active", &ZERO, &1u32.to_ne_bytes())?;
+        if let Err(err) = self.membership("agent_cgroups", cgroup, zone) {
+            let _ = self.refresh_zones_active();
+            return Err(err);
+        }
         self.verify_external(cgroup, zone, true)
     }
     pub fn verify_external(&self, cgroup: u64, zone: u32, held: bool) -> Result<()> {
@@ -1064,7 +1095,8 @@ impl Plane {
         {
             self.quarantine(cgroup, false)?;
         }
-        self.membership("agent_cgroups", cgroup, 0)
+        self.membership("agent_cgroups", cgroup, 0)?;
+        self.refresh_zones_active()
     }
     /// Rotate the listener only after the previous job has been retired.
     /// Never expose a new scope to an old socket or queued answer.
@@ -1222,7 +1254,16 @@ fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
         const ELF_MACHINE: [u8; 2] = [62, 0]; // EM_X86_64
         #[cfg(target_arch = "aarch64")]
         const ELF_MACHINE: [u8; 2] = [183, 0]; // EM_AARCH64
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        #[cfg(target_arch = "riscv64")]
+        const ELF_MACHINE: [u8; 2] = [243, 0]; // EM_RISCV
+        #[cfg(all(target_arch = "powerpc64", target_endian = "little"))]
+        const ELF_MACHINE: [u8; 2] = [21, 0]; // EM_PPC64 (little-endian)
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            target_arch = "riscv64",
+            all(target_arch = "powerpc64", target_endian = "little")
+        )))]
         compile_error!("Unsupported target architecture for native ELF verification");
         let mut hdr = [0u8; 64];
         file.read_exact_at(&mut hdr, 0)?;
@@ -1901,6 +1942,7 @@ mod tests {
             "zone_dns_allow_map",
             "quarantine_cgroup_map",
             "quarantine_active",
+            "zones_active",
         ] {
             assert!(object.maps().any(|m| m.name() == name));
         }

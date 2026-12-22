@@ -195,7 +195,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 32);
+    __uint(max_entries, 64);
     __uint(map_flags, BPF_F_RDONLY_PROG);
     __type(key, struct component);
     __type(value, __u32);

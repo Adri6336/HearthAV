@@ -74,23 +74,76 @@ impl Anchor {
     }
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum LocalHome<'a> {
+    Found(&'a str),
+    Missing,
+    Ambiguous,
+}
+
 // Match one local account. Concurrent replacement of passwd cannot change
 // the file while it is being read. Duplicate uid entries are ambiguous.
-fn home_for(passwd: &str, uid: u32) -> Option<&str> {
+fn local_home_for(passwd: &str, uid: u32) -> LocalHome<'_> {
     let mut home = None;
     for row in passwd.lines() {
         let mut fields = row.split(':');
         if fields.nth(2).and_then(|v| v.parse::<u32>().ok()) != Some(uid) {
             continue;
         }
-        let path = fields.nth(2)?;
-        fields.next()?;
-        if fields.next().is_some() || home.is_some() || path.len() >= libc::PATH_MAX as usize {
-            return None;
+        let Some(path) = fields.nth(2) else {
+            return LocalHome::Ambiguous;
+        };
+        if fields.next().is_none()
+            || fields.next().is_some()
+            || home.is_some()
+            || path.len() >= libc::PATH_MAX as usize
+        {
+            return LocalHome::Ambiguous;
         }
         home = Some(path);
     }
-    home
+    match home {
+        Some(path) => LocalHome::Found(path),
+        None => LocalHome::Missing,
+    }
+}
+
+#[cfg(test)]
+fn home_for(passwd: &str, uid: u32) -> Option<&str> {
+    match local_home_for(passwd, uid) {
+        LocalHome::Found(path) => Some(path),
+        LocalHome::Missing | LocalHome::Ambiguous => None,
+    }
+}
+
+fn valid_nss_home(path: &str) -> bool {
+    path.starts_with('/')
+        && path != "/"
+        && path.len() < libc::PATH_MAX as usize
+        && !path.as_bytes().contains(&0)
+}
+
+fn nss_home_for(uid: u32) -> Option<String> {
+    let user = nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(uid)).ok()??;
+    if user.uid.as_raw() != uid {
+        return None;
+    }
+    let path = user.dir.to_str()?;
+    valid_nss_home(path).then(|| path.to_owned())
+}
+
+fn resolve_home_with<F>(passwd: &str, uid: u32, nss: F) -> Option<String>
+where
+    F: FnOnce(u32) -> Option<String>,
+{
+    match local_home_for(passwd, uid) {
+        LocalHome::Found(path) => Some(path.to_owned()),
+        LocalHome::Ambiguous => None,
+        // Support NSS-backed accounts (systemd-homed, SSSD/LDAP/AD) when
+        // /etc/passwd has no entry; Anchor::open still validates every path
+        // component's ownership and O_NOFOLLOW invariants before pinning.
+        LocalHome::Missing => nss(uid).filter(|p| valid_nss_home(p)),
+    }
 }
 
 pub struct Anchors {
@@ -129,8 +182,8 @@ impl Anchors {
     pub fn account(&mut self, uid: u32) -> (Settings, Option<String>) {
         let mut slots = [[0u8; 16]; 7];
         slots[1..4].copy_from_slice(&self.system);
-        let home = home_for(&self.passwd, uid).and_then(|path| {
-            let home = Anchor::open(path, uid).ok()?;
+        let home = resolve_home_with(&self.passwd, uid, nss_home_for).and_then(|path| {
+            let home = Anchor::open(&path, uid).ok()?;
             // The final home descriptor needs no search permission. With a
             // private 0700 home the BPF walk still classifies by child name.
             for (name, slot) in [("Documents", 4), ("Downloads", 5)] {
@@ -139,7 +192,7 @@ impl Anchors {
                 }
             }
             home.pin(&mut slots[0], &mut self.pins);
-            Some(path.to_owned())
+            Some(path)
         });
         if let Ok(dir) = Anchor::open(&format!("/srv/hearthav/{uid}/Downloads"), uid) {
             dir.pin(&mut slots[6], &mut self.pins);
@@ -285,6 +338,44 @@ mod tests {
         assert_eq!(home_for(&row.repeat(2), 1000), None);
         assert_eq!(home_for("alex:x:1000:1000::/home/alex", 1000), None);
         assert_eq!(home_for("alex:x:1000:1000::/home/alex::", 1000), None);
+    }
+
+    #[test]
+    fn nss_fallback_runs_only_when_uid_absent_from_passwd() {
+        let row = "alex:x:1000:1000::/home/alex:/bin/sh\n";
+        // Local /etc/passwd takes precedence; NSS is never queried.
+        assert_eq!(
+            resolve_home_with(row, 1000, |_| panic!("unexpected NSS call")),
+            Some("/home/alex".to_owned())
+        );
+        // Duplicate / malformed local UID fails closed; never falls back to NSS.
+        assert_eq!(
+            resolve_home_with(&row.repeat(2), 1000, |_| panic!("unexpected NSS call")),
+            None
+        );
+        assert_eq!(
+            resolve_home_with("alex:x:1000:1000::/home/alex", 1000, |_| {
+                panic!("unexpected NSS call")
+            }),
+            None
+        );
+        // Missing UID falls back to NSS (e.g. systemd-homed / SSSD).
+        assert_eq!(
+            resolve_home_with(row, 60001, |_| Some("/home/homed-user".to_owned())),
+            Some("/home/homed-user".to_owned())
+        );
+        // Reject relative, root, or NUL-containing NSS home paths.
+        for bad_path in ["", "/", "home/relative", "/home/a\0b"] {
+            assert_eq!(
+                resolve_home_with(row, 60001, |_| Some(bad_path.to_owned())),
+                None
+            );
+        }
+        // Live NSS lookup for the current process UID returns a valid absolute path.
+        let cur = nix::unistd::getuid().as_raw();
+        if let Some(dir) = nss_home_for(cur) {
+            assert!(valid_nss_home(&dir));
+        }
     }
 
     #[test]

@@ -138,9 +138,12 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
     if (!sk) return 0;
     struct dns_key k = {.family=sk->__sk_common.skc_family};
     __u64 id = bpf_get_current_cgroup_id();
-    __u32 *z = bpf_map_lookup_elem(&agent_cgroups,&id);
-    struct proc_lineage *p = actor();
-    k.zone = z ? *z : p ? p->zone : 0;
+    __u32 *z = 0;
+    if (zones_are_active()) {
+        z = bpf_map_lookup_elem(&agent_cgroups,&id);
+        struct proc_lineage *p = actor();
+        k.zone = z ? *z : p ? p->zone : 0;
+    }
     int blocked = isolated();
     if (k.family != 2 && k.family != 10) {
         if (blocked) return refuse(kind, ISOLATION);

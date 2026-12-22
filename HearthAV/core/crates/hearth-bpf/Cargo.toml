@@ -13,7 +13,7 @@ hearth-policy = { path = "../hearth-policy" }
 libbpf-rs = { version = "0.26", optional = true }
 libbpf-sys = { version = "1.6", optional = true }
 libc = { version = "0.2", optional = true }
-nix = { version = "0.30", features = ["socket", "uio", "fs"], optional = true }
+nix = { version = "0.30", features = ["socket", "uio", "fs", "user"], optional = true }
 sha2 = { version = "0.10", optional = true }
 
 [dev-dependencies]

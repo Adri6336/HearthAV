@@ -113,6 +113,14 @@ impl Interfaces {
         self.links.len()
     }
 
+    pub(super) fn link_ids(&self) -> Vec<u32> {
+        self.links
+            .values()
+            .filter_map(|(fd, _)| LinkInfo::from_fd(fd.as_fd()).ok().map(|i| i.id))
+            .filter(|&id| id != 0)
+            .collect()
+    }
+
     pub(super) fn refresh(&mut self, obj: &Object, mode: WallMode) -> Result<()> {
         if mode == WallMode::Off {
             self.links.clear();

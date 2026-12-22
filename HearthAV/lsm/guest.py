@@ -38,7 +38,9 @@ def change_protection(path, expected):
     lib.mmap.argtypes = (pointer, size, integer, integer, integer, ctypes.c_long)
     lib.mmap.restype = pointer
     lib.mprotect.argtypes = (pointer, size, integer)
+    lib.mprotect.restype = integer
     lib.munmap.argtypes = (pointer, size)
+    lib.munmap.restype = integer
     with path.open("rb") as stream:
         page = lib.mmap(None, 4096, mmap.PROT_READ, mmap.MAP_PRIVATE, stream.fileno(), 0)
     if page == pointer(-1).value:

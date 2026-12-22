@@ -37,6 +37,7 @@ CONFIG(quarantine_cgroup_map,__u64,__u32,4096);
 CONFIG(quarantine_lineage_map,__u64,__u32,4096);
 STATE(quarantine_active,__u32);
 CONFIG(agent_cgroups,__u64,__u32,4096);
+STATE(zones_active,__u32);
 MAP(zone_dns_allow_map,LRU_HASH,struct dns_key,__u64,32768,BPF_F_RDONLY_PROG);
 STATE(global_policy_epoch,__u64);
 STATE(active_slot_idx,__u32);
