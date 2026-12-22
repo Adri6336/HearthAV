@@ -46,7 +46,7 @@ STATE(btrfs_layout,struct btrfs_layout);
 MAP(observed,ARRAY,__u32,__u32,1,BPF_F_RDONLY);
 MAP(daemon_start,ARRAY,__u32,__u64,1,BPF_F_RDONLY);
 
-static __always_inline __u32 inode_dev_id(struct inode *inode) {
+static __noinline __u32 inode_dev_id(struct inode *inode) {
     if (!inode) return 0;
 #ifdef __bpf__
     struct super_block *sb = BPF_CORE_READ(inode, i_sb);

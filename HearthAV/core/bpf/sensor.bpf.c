@@ -55,7 +55,7 @@ enum rate_class {
     RATE_SYSCALL = 5,
 };
 
-static __always_inline __u32 current_cred_epoch(void) {
+__noinline __u32 current_cred_epoch(void) {
     struct task_struct *task = bpf_get_current_task_btf();
     struct process_key key = {
         task->group_leader->start_boottime,
@@ -66,7 +66,7 @@ static __always_inline __u32 current_cred_epoch(void) {
     return ep ? *ep : 0;
 }
 
-static __always_inline void bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
+__noinline int bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
     struct process_key key = {start, pid, uid};
     __u32 *ep = bpf_map_lookup_elem(&task_cred_epoch, &key);
     if (ep) {
@@ -75,6 +75,7 @@ static __always_inline void bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
         __u32 init = 1;
         bpf_map_update_elem(&task_cred_epoch, &key, &init, BPF_ANY);
     }
+    return 0;
 }
 
 static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now, __u32 limit) {
@@ -96,8 +97,9 @@ static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 n
 
 // Per-task AND per-UID 1-second burst caps for unprivileged rb_telemetry floods
 // (V2-042 / RV-B-11) so neither one task nor a fork-storm under one UID can starve
-// the shared telemetry ring buffer.
-static __always_inline int telemetry_allow(__u32 bucket, __u32 task_limit) {
+// the shared telemetry ring buffer. Global BPF subprogram so the verifier checks
+// it once rather than re-verifying it at every call site.
+__noinline int telemetry_allow(__u32 bucket, __u32 task_limit) {
     __u32 uid = (__u32)bpf_get_current_uid_gid();
     if (uid < 1000) return 1;
     struct task_struct *task = bpf_get_current_task_btf();
@@ -242,45 +244,144 @@ static __noinline int site_file(struct dentry *leaf) {
            label(leaf->d_parent) == PYTHON_SITE;
 }
 
+static __always_inline __u32 label_core(struct dentry *d) {
+    return component_label(BPF_CORE_READ(d, d_name.name), BPF_CORE_READ(d, d_name.len));
+}
+
+enum walk_hit {
+    WALK_NONE = 0,
+    WALK_MOUNT_ROOT,
+    WALK_HOME,
+    WALK_DOCUMENT,
+    WALK_DOWNLOAD,
+    WALK_ETC,
+    WALK_SPOOL,
+    WALK_USR,
+};
+
+struct classify_walk_ctx {
+    struct dentry *top;
+    struct dentry *second;
+    struct dentry *third;
+    struct dentry *fourth;
+    struct dentry *root;
+    const struct settings *cfg;
+    __u32 hit;
+    __u32 steps;
+};
+
+static long classify_walk_step(__u32 idx, void *data) {
+    (void)idx;
+    struct classify_walk_ctx *st = data;
+    struct dentry *top = st->top;
+    if (!top) return 1;
+    if (top == st->root) {
+        st->hit = WALK_MOUNT_ROOT;
+        return 1;
+    }
+    struct dentry *parent = BPF_CORE_READ(top, d_parent);
+    if (!parent || parent == top) return 1;
+    struct inode *node = BPF_CORE_READ(parent, d_inode);
+    if (!node) return 1;
+    __u64 ino = BPF_CORE_READ(node, i_ino);
+    if (!ino) return 1; // Unset optional anchors have inode zero.
+    const struct settings *cfg = st->cfg;
+    // Pre-filter on inode numbers before invoking inode_dev_id() so ordinary
+    // non-anchor walk steps avoid Btrfs metadata reads and verifier branching.
+    int ino_hit = (ino == cfg->home.ino) | (ino == cfg->documents.ino) |
+                  (ino == cfg->downloads.ino) | (ino == cfg->dedicated.ino) |
+                  (ino == cfg->etc.ino) | (ino == cfg->spool.ino) |
+                  (ino == cfg->usr.ino);
+    if (ino_hit) {
+        __u32 dev = inode_dev_id(node);
+        if (anchored_id(ino, dev, &cfg->home) && BPF_CORE_READ(node, i_uid.val) == cfg->uid) {
+            st->hit = WALK_HOME;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->documents)) {
+            st->hit = WALK_DOCUMENT;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->downloads) || anchored_id(ino, dev, &cfg->dedicated)) {
+            st->hit = WALK_DOWNLOAD;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->etc)) {
+            st->hit = WALK_ETC;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->spool)) {
+            st->hit = WALK_SPOOL;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->usr)) {
+            st->hit = WALK_USR;
+            return 1;
+        }
+    }
+    st->fourth = st->third;
+    st->third = st->second;
+    st->second = top;
+    st->top = parent;
+    st->steps++;
+    return 0;
+}
+
 // Ascend to a pinned inode first. An inner name cannot hide Documents,
 // and a similarly named directory in a source tree cannot create an alert.
 static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *mnt,
                                           const struct settings *cfg) {
-    if (!cfg) return OTHER;
-    struct dentry *top = leaf, *second = leaf, *third = leaf, *fourth = leaf;
-    struct dentry *root = mnt ? mnt->mnt_root : 0;
+    if (!cfg || !leaf) return OTHER;
+    struct dentry *leaf_ptr = leaf;
+    struct dentry *top = 0;
+    if (bpf_probe_read_kernel(&top, sizeof(top), &leaf_ptr) || !top) return OTHER;
+    struct dentry *root = mnt ? BPF_CORE_READ(mnt, mnt_root) : 0;
+    struct classify_walk_ctx st = {
+        .top = top,
+        .second = top,
+        .third = top,
+        .fourth = top,
+        .root = root,
+        .cfg = cfg,
+        .hit = WALK_NONE,
+        .steps = 0,
+    };
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(256, classify_walk_step, &st, 0);
+    } else {
 #pragma clang loop unroll(disable)
-    for (int i = 0; i < 256; i++) {
-        if (top == root) return mounted_folder(mnt, cfg);
-        struct dentry *parent = top->d_parent;
-        if (parent == top) break;
-        struct inode *node = parent->d_inode;
-        if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
-        __u64 ino = node->i_ino;
-        __u32 dev = inode_dev_id(node);
-        if (anchored_id(ino, dev, &cfg->home) && node->i_uid.val == cfg->uid) {
-            __u32 first = label(top), next = label(second);
-            if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
-                __u32 local = local_class(label(third), label(fourth));
-                if (local) return local;
-            }
-            // Only the one- and two-component rules require exact depth.
-            int depth = top == leaf ? 1 : second == leaf ? 2 : 3;
-            __u32 category = home_class(first, next, label(leaf), depth);
-            if (category) return category;
-            return site_file(leaf) ? PERSISTENCE : OTHER;
+        for (__u32 i = 0; i < 64; i++) {
+            if (classify_walk_step(i, &st)) break;
         }
-        if (anchored_id(ino, dev, &cfg->documents)) return DOCUMENT;
-        if (anchored_id(ino, dev, &cfg->downloads) || anchored_id(ino, dev, &cfg->dedicated)) return DOWNLOAD;
-        if (anchored_id(ino, dev, &cfg->etc)) return etc_class(label(top), top == leaf);
-        if (anchored_id(ino, dev, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
-        if (anchored_id(ino, dev, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
-        fourth = third;
-        third = second;
-        second = top;
-        top = parent;
     }
-    return OTHER;
+    switch (st.hit) {
+    case WALK_MOUNT_ROOT:
+        return mounted_folder(mnt, cfg);
+    case WALK_HOME: {
+        __u32 first = label_core(st.top), next = label_core(st.second);
+        if (first == LOCAL_DIR && next == SHARE_DIR && st.steps >= 4) {
+            __u32 local = local_class(label_core(st.third), label_core(st.fourth));
+            if (local) return local;
+        }
+        // Only the one- and two-component rules require exact depth.
+        int depth = st.steps == 0 ? 1 : st.steps == 1 ? 2 : 3;
+        __u32 category = home_class(first, next, label(leaf), depth);
+        if (category) return category;
+        return site_file(leaf) ? PERSISTENCE : OTHER;
+    }
+    case WALK_DOCUMENT:
+        return DOCUMENT;
+    case WALK_DOWNLOAD:
+        return DOWNLOAD;
+    case WALK_ETC:
+        return etc_class(label_core(st.top), st.steps == 0);
+    case WALK_SPOOL:
+        return label_core(st.top) == CRON ? PERSISTENCE : OTHER;
+    case WALK_USR:
+        return site_file(leaf) ? PERSISTENCE : OTHER;
+    default:
+        return OTHER;
+    }
 }
 
 static __always_inline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
@@ -502,20 +603,26 @@ int BPF_PROG(on_open, struct file *file) {
     struct inode *inode = file->f_inode;
     if (!cfg || (inode->i_mode & 0170000) != 0100000) return 0;
     unsigned int mode = file->f_mode;
-    int read = mode & 1;                            // FMODE_READ
-    int write = (mode & 2) || (file->f_flags & O_TRUNC); // FMODE_WRITE or truncation
-    if (!read && !write) return 0;
+    // Keep a single verifier path into the 256-component walk. Short-circuit
+    // tests here can make the kernel reverify it for each access mode.
+    unsigned int access = (mode & 3) | (file->f_flags & O_TRUNC);
+    if (!access) return 0;
     __u32 location = classify_with_cfg(file->f_path.dentry, file->f_path.mnt, cfg);
+    int read = access & 1;                  // FMODE_READ
+    int write = access & (2 | O_TRUNC);     // FMODE_WRITE or truncation
     __u32 cat = read_class(location);
+    __u32 dev = inode_dev_id(inode);
     // Defer current() and frame assembly until needed; skip ordinary read-only opens
     // whose inode has no active download-origin hint.
     if (!write && (cat == OTHER || cat == CACHE_DATA)) {
-        struct origin_key okey = {{inode->i_ino, inode_dev_id(inode), inode->i_generation}, cfg->uid, 0};
+        struct origin_key okey = {{inode->i_ino, dev, inode->i_generation}, cfg->uid, 0};
         if (!bpf_map_lookup_elem(&origins, &okey)) return 0;
     }
     struct frame e = {};
     current(&e, OPEN);
-    metadata(&e, inode);
+    e.generation = inode->i_generation;
+    e.ino = inode->i_ino;
+    e.dev = dev;
     e.category = cat;
     provenance(&e, inode, read, write);
     if (e.category == OTHER) return 0;

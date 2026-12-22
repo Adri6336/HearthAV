@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Offline upgrade, rollback, setup choices and coverage checks."""
 from contextlib import contextmanager
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 import json
 import os
+import re
 import signal
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -80,6 +82,100 @@ def _run_private_helper(action, outcome):
 
 
 class CoreTransaction(unittest.TestCase):
+    def test_program_load_error_survives_long_verifier_trace_without_leaking_log_text(self):
+        state = b"InvocationID=" + b"ab"*16 + b"\nResult=exit-code\nExecMainStatus=1\n"
+        for program, code in (("on_open", "E2BIG"), ("on_open", "7"), ("private_name", "PRIVATE")):
+            def query(argv, **kwargs):
+                if argv[0] == "/usr/bin/systemctl":
+                    return state
+                self.assertEqual(argv[0], "/usr/bin/journalctl")
+                grep = re.compile(next(arg.removeprefix("--grep=") for arg in argv if arg.startswith("--grep=")))
+                limit = int(next(arg.split("=")[1] for arg in argv if arg.startswith("--lines=")))
+                self.assertIn("--reverse", argv)
+                self.assertLessEqual(limit, 48)
+                journal = [f"libbpf: prog '{program}': BPF program load failed: -{code}"]
+                journal.extend(["verifier trace /home/private"]*5000)
+                matches = [json.dumps({"MESSAGE": line}) for line in reversed(journal) if grep.search(line)]
+                return "\n".join(matches[:limit]).encode()
+
+            failure = subprocess.CalledProcessError(1, ["systemctl", "start", core.SERVICE])
+            with self.subTest(code=code), patch.object(core, "system", side_effect=failure), \
+                    patch.object(subprocess, "check_output", side_effect=query), \
+                    patch.object(sys, "stderr", new_callable=StringIO) as errors:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    core._start_service(core.SERVICE)
+                output = errors.getvalue()
+                self.assertTrue(output.startswith("Error: hearthd.service failed to start"))
+                self.assertNotIn("private", output.lower())
+                if program == "on_open":
+                    self.assertIn("program=on_open, E2BIG, BPF program exceeds the kernel size "
+                                  "or verifier complexity limit", output)
+                else:
+                    self.assertIn("BPF program load failed", output)
+                    self.assertNotIn("program=", output)
+
+    def test_start_failure_reports_only_safe_invocation_details_before_rollback(self):
+        invocation = "f3"*16
+        state = f"InvocationID={invocation}\nResult=exit-code\nExecMainStatus=1\n"
+        journal = "\n".join(json.dumps({"MESSAGE": message}) for message in [
+            "libbpf: prog 'private': BPF program load failed: Permission denied",
+            "BPF program is too large. Processed 1000001 insn",
+            "Error: Os { code: 13, message: '/home/private/key' }\n\x1b[31m",
+            None, [65, 66],
+        ])
+        failure = subprocess.CalledProcessError(1, ["systemctl", "start", core.SERVICE])
+        with installation(legacy=True) as (previous, ctl), \
+                patch.object(Path, "read_text", return_value="landlock,bpf"), \
+                patch.object(subprocess, "check_output", side_effect=[state.encode(), journal.encode()]) as probe, \
+                patch.object(sys, "stderr", new_callable=StringIO) as errors:
+            core.sys.stdin.buffer = BytesIO(core.sys.stdin.buffer.getvalue() + b"P")
+
+            def system(*args, **kw):
+                if args == ("start", core.SERVICE) and not probe.called:
+                    raise failure
+                if args == ("disable", "--now", core.SERVICE) and kw.get("check") is False:
+                    self.assertEqual(probe.call_count, 2)
+                    self.assertIn("Error: hearthd.service", errors.getvalue())
+                return Mock(returncode=0)
+
+            ctl.side_effect = system
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                core.change("install", 1000, "shadow", "enforce", control=Mock())
+            self.assertIs(caught.exception, failure)
+            self.assertEqual(core.inventory(1000), previous)
+            self.assertIn(call("disable", "--now", core.SERVICE, check=False), ctl.call_args_list)
+            show, journalctl = probe.call_args_list
+            self.assertEqual(show.args[0][:2], ("/usr/bin/systemctl", "show"))
+            self.assertIn(core.SERVICE, show.args[0])
+            self.assertIn("_SYSTEMD_UNIT=hearthd.service", journalctl.args[0])
+            self.assertIn("_SYSTEMD_INVOCATION_ID=" + invocation, journalctl.args[0])
+            for request in (show, journalctl):
+                self.assertLess(request.kwargs["timeout"], 1)
+                self.assertEqual(request.kwargs["stderr"], subprocess.DEVNULL)
+            self.assertEqual(errors.getvalue(), "Error: hearthd.service failed to start "
+                             "(Result=exit-code, ExecMainStatus=1, BPF program is too large, EACCES). "
+                             "Inspect locally with sudo journalctl -b -u hearthd.service -n 50 --no-pager\n")
+
+    def test_start_diagnostics_are_optional_and_never_read_unscoped_logs(self):
+        state = b"InvocationID=" + b"ab"*16 + b"\nResult=signal\nExecMainStatus=9\n"
+        for replies in ([FileNotFoundError()], [subprocess.TimeoutExpired("show", 2)],
+                        [b"InvocationID=--private\nResult=private\nExecMainStatus=9-private"],
+                        [b"InvocationID=" + b"0"*32], [state, FileNotFoundError()],
+                        [state, subprocess.TimeoutExpired("journalctl", 2)], [state, b"malformed\n[]\n"]):
+            failure = subprocess.CalledProcessError(3, ["systemctl", "is-active", core.GATE])
+            with self.subTest(replies=replies), patch.object(core, "system", side_effect=[None, failure]), \
+                    patch.object(subprocess, "check_output", side_effect=replies) as probe, \
+                    patch.object(sys, "stderr", new_callable=StringIO) as errors:
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    core.activate(False, False, gate_active=True)
+                self.assertIs(caught.exception, failure)
+                self.assertEqual(probe.call_count, len(replies))
+                output = errors.getvalue()
+                self.assertTrue(output.startswith("Error: hearth-gate.service failed to start"))
+                self.assertIn("journalctl -b -u hearth-gate.service", output)
+                self.assertNotIn("private", output)
+                self.assertEqual("Result=signal, ExecMainStatus=9" in output, len(replies) == 2)
+
     def test_desktop_can_commit_or_disconnect_before_and_after_activation(self):
         cases = (("install", "abort", False), ("install", "abort", True),
                  ("install", "commit", True), ("remove", "abort", False), ("remove", "commit", False))

@@ -3,14 +3,42 @@
 #include "gate.h"
 
 // Bounded inline comparator compatible with Linux 5.10+ (avoids Linux 5.17+ bpf_strncmp).
+// In BPF builds, compare branchlessly in fixed-width chunks so each literal check
+// contributes a single branch instead of one branch per character.
 static __always_inline int hearth_streq(const char *s, const char *lit, __u32 n) {
 #ifdef __bpf__
+    __u64 diff = 0;
+    __u32 i = 0;
 #pragma clang loop unroll(full)
-#endif
+    for (; i + 8 <= n; i += 8) {
+        __u64 a, b;
+        __builtin_memcpy(&a, s + i, 8);
+        __builtin_memcpy(&b, lit + i, 8);
+        diff |= a ^ b;
+    }
+    if (i + 4 <= n) {
+        __u32 a, b;
+        __builtin_memcpy(&a, s + i, 4);
+        __builtin_memcpy(&b, lit + i, 4);
+        diff |= a ^ b;
+        i += 4;
+    }
+    if (i + 2 <= n) {
+        __u16 a, b;
+        __builtin_memcpy(&a, s + i, 2);
+        __builtin_memcpy(&b, lit + i, 2);
+        diff |= a ^ b;
+        i += 2;
+    }
+    if (i < n)
+        diff |= (__u8)s[i] ^ (__u8)lit[i];
+    return !diff;
+#else
     for (__u32 i = 0; i < n; i++) {
         if (s[i] != lit[i]) return 0;
     }
     return 1;
+#endif
 }
 
 #define STARTS(s, prefix) hearth_streq((s), (prefix), sizeof(prefix) - 1)
@@ -37,14 +65,39 @@ static __always_inline int unsafe_managed_image(__u32 uid, __u32 mode, int writi
     return writing || uid || (mode & 0170022) != 0100000;
 }
 
-static __always_inline int is_quarantine_path(const struct policy *rule, const char *path) {
-    __u32 len = rule->home_len;
-    if (!len || len >= HOME_SIZE) return 0;
+static __always_inline int home_prefix_match(const struct policy *rule, const char *path, __u32 len) {
+#ifdef __bpf__
+    __u64 diff = 0;
+    __u32 i = 0;
+#pragma clang loop unroll(disable)
+    for (; i < HOME_SIZE; i += 8) {
+        if (i + 8 > len) break;
+        __u64 a, b;
+        __builtin_memcpy(&a, path + i, 8);
+        __builtin_memcpy(&b, rule->home + i, 8);
+        diff |= a ^ b;
+    }
+#pragma clang loop unroll(disable)
+    for (__u32 k = 0; k < 8; k++) {
+        __u32 j = i + k;
+        if (j >= len || j >= HOME_SIZE) break;
+        diff |= (__u8)path[j] ^ (__u8)rule->home[j];
+    }
+    return !diff;
+#else
     for (__u32 i = 0; i < HOME_SIZE; i++) {
         if (i >= len) break;
         if (path[i] != rule->home[i]) return 0;
     }
-#ifdef HEARTH_UNIFIED_GATE
+    return 1;
+#endif
+}
+
+static __always_inline int is_quarantine_path(const struct policy *rule, const char *path) {
+    __u32 len = rule->home_len;
+    if (!len || len >= HOME_SIZE) return 0;
+    if (!home_prefix_match(rule, path, len)) return 0;
+#ifdef __bpf__
     len = ((const volatile struct policy *)rule)->home_len;
     if (!len || len >= HOME_SIZE) return 0;
 #endif
@@ -64,13 +117,10 @@ static __always_inline int classify_access(const struct policy *rule, const char
     }
     __u32 len = rule->home_len;
     if (!len || len >= HOME_SIZE) return OTHER;
-    for (__u32 i = 0; i < HOME_SIZE; i++) {
-        if (i >= len) break;
-        if (path[i] != rule->home[i]) return OTHER;
-    }
-#ifdef HEARTH_UNIFIED_GATE
+    if (!home_prefix_match(rule, path, len)) return OTHER;
+#ifdef __bpf__
     // The policy map is immutable. Reload its bounded offset separately
-    // so the verifier can merge the byte-walk states before classifying.
+    // so the verifier can merge the prefix-walk states before classifying.
     len = ((const volatile struct policy *)rule)->home_len;
     if (!len || len >= HOME_SIZE) return OTHER;
 #endif

@@ -356,14 +356,113 @@ def firewall_handle(previous=None):
     return None
 
 
+# Only known program names from core/bpf may appear in a setup log.
+_BPF_PROGRAMS = frozenset("""
+    on_clone on_connect on_exec on_exit_group on_file_truncate on_fork on_inode_rename on_inode_unlink
+    on_old_setattr on_open on_path_rename on_path_truncate on_path_unlink on_sendmsg on_setattr on_syscall
+    hearth_exec hearth_file_truncate hearth_link hearth_mmap hearth_move_mount hearth_mprotect hearth_open
+    hearth_ptrace hearth_rename hearth_rmdir hearth_sb_mount hearth_truncate hearth_unlink
+    guard_bpf3 guard_bpf4 guard_create guard_file_truncate guard_link guard_map guard_open guard_rename
+    guard_rmdir guard_signal guard_symlink guard_trace guard_truncate guard_unlink
+    wall_connect wall_create wall_egress wall_ingress wall_mmap wall_mprotect wall_receive wall_send
+    wall_setuid wall_sockops wall_xdp check_bind check_connect check_send audit_progs audit_tasks
+    close_tcp close_udp cg_bind4 cg_bind6 cg_connect4 cg_connect6 cg_sendmsg4 cg_sendmsg6
+    dns_connect4 dns_connect6 dns_peer4 dns_peer6 dns_recvmsg4 dns_recvmsg6
+    dns_sendmsg4 dns_sendmsg6 hw_verify_task udp_packet udp_session udp_verdict
+""".split())
+
+
+def _startup_probe(*argv):
+    # Keep both probes together below the units' two-second restart delay.
+    try:
+        return subprocess.check_output(argv, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       timeout=0.75).decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _startup_details(unit):
+    """Read the failed invocation before rollback stops or replaces its unit."""
+    state = _startup_probe("/usr/bin/systemctl", "show", "--no-pager",
+                           "--property=InvocationID,Result,ExecMainStatus", unit)
+    fields = dict(line.split("=", 1) for line in state.splitlines() if "=" in line)
+    result = fields.get("Result")
+    if result in ("success", "exit-code", "signal", "core-dump", "timeout", "resources", "watchdog",
+                  "start-limit-hit", "oom-kill", "protocol", "exec-condition"):
+        yield "Result=" + result
+    status = fields.get("ExecMainStatus", "")
+    if re.fullmatch(r"[0-9]{1,3}", status) and int(status) <= 255:
+        yield "ExecMainStatus=" + status
+    invocation = fields.get("InvocationID", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", invocation) or invocation == "0"*32:
+        return
+
+    # The load error can precede thousands of verifier trace lines. Filter
+    # before limiting matches. JSON mode also elides oversized fields.
+    records = _startup_probe("/usr/bin/journalctl", "--boot", "--quiet", "--no-pager",
+                             "--reverse", "--lines=48", "--output=json", "--output-fields=MESSAGE",
+                             "--grep=(?i)^error:|BPF program (load failed|is too large)|failed to load"
+                             "|invalid (access to memory|read from stack)|failed to find valid kernel BTF",
+                             "_SYSTEMD_UNIT=" + unit, "_SYSTEMD_INVOCATION_ID=" + invocation)
+    # Never echo journal text, even from this specific invocation.
+    messages = []
+    for line in records.splitlines():
+        with suppress(ValueError, RecursionError):
+            entry = json.loads(line)
+            if isinstance(entry, dict) and isinstance(entry.get("MESSAGE"), str):
+                messages.append(entry["MESSAGE"])
+    for message in messages:
+        failure = re.search(r"libbpf: prog '([a-z0-9_]{1,32})': "
+                            r"(?:BPF program load failed|failed to load): -([A-Z0-9]{1,20})\b", message)
+        if failure:
+            program, code = failure.groups()
+            if program in _BPF_PROGRAMS:
+                yield "program=" + program
+            if code.isdigit():
+                code = errno.errorcode.get(int(code))
+            if code in errno.errorcode.values():
+                yield code
+            yield ("BPF program exceeds the kernel size or verifier complexity limit"
+                   if code == "E2BIG" else "BPF program load failed")
+            return
+    journal = "\n".join(messages).lower()
+    for reason in ("legacy loader is active", "missing service identity", "untrusted configuration",
+                   "untrusted runtime directory", "no active provider", "unsupported BPF hook",
+                   "unsupported truncate hooks", "daemon identity check failed", "missing kernel map",
+                   "systemd did not retain the kernel generation", "systemd descriptor barrier timed out",
+                   "kernel rejected the atomic avfw update", "BPF program is too large",
+                   "invalid access to memory", "invalid read from stack", "BPF program load failed",
+                   "failed to find valid kernel BTF", "failed to load BPF object",
+                   "operation not permitted", "permission denied", "no space left on device"):
+        if reason.lower() in journal:
+            yield reason
+            break
+    codes = re.findall(r"(?:os error |code: |failed to load: -)([0-9]{1,3})\b", journal)
+    if codes and (name := errno.errorcode.get(int(codes[0]))):
+        yield name
+
+
+def _start_service(unit):
+    try:
+        system("start", unit)
+        system("is-active", "--quiet", unit)
+    except subprocess.SubprocessError:
+        with suppress(OSError, ValueError):
+            details = ", ".join(_startup_details(unit))
+            suffix = f" ({details})" if details else ""
+            print(f"Error: {unit} failed to start{suffix}. "
+                  f"Inspect locally with sudo journalctl -b -u {unit} -n 50 --no-pager",
+                  file=sys.stderr, flush=True)
+        raise
+
+
 def activate(enabled, active, *, gate_active=None):
     if enabled:
         system("enable", SERVICE)
     if active:
         if system("is-failed", "--quiet", SERVICE, check=False).returncode == 0:
             system("reset-failed", SERVICE)
-        system("start", SERVICE)
-        system("is-active", "--quiet", SERVICE)
+        _start_service(SERVICE)
         # hearthd Wants=hearth-gate. A previously stopped Gate must stay
         # stopped even when systemd starts it as a dependency of hearthd.
         if gate_active is False:
@@ -372,8 +471,7 @@ def activate(enabled, active, *, gate_active=None):
             policy = CONFIG/"gate"
             gate_active = policy in SETTINGS and policy.is_file() and policy.stat().st_size
     if gate_active:
-        system("start", GATE)
-        system("is-active", "--quiet", GATE)
+        _start_service(GATE)
 
 
 def _delete_firewall(handle):

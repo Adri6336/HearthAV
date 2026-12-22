@@ -93,7 +93,13 @@ struct {
     __type(value, struct btrfs_layout);
 } btrfs_layout SEC(".maps");
 
-static __always_inline __u32 inode_dev_id(struct inode *inode) {
+#ifdef __bpf__
+#define HEARTH_BPF_GLOBAL __noinline
+#else
+#define HEARTH_BPF_GLOBAL static __noinline
+#endif
+
+static __noinline __u32 inode_dev_id(struct inode *inode) {
     if (!inode) return 0;
 #ifndef HEARTH_GATE_TEST
     struct super_block *sb = BPF_CORE_READ(inode, i_sb);
@@ -238,7 +244,7 @@ struct {
     __type(value, struct buffer);
 } scratch SEC(".maps");
 
-static __always_inline int interpreter(const struct policy *rule, struct buffer *buf) {
+static __noinline int interpreter(const struct policy *rule, struct buffer *buf) {
     struct task_struct *task = bpf_get_current_task_btf();
     struct mm_struct *mm = task->mm;
     if (!mm) return 0;
@@ -296,27 +302,106 @@ static __always_inline int deny(__u32 scope) {
 // For overlong paths also require the walk to reach the task's root mount.
 // No incomplete walk confers trust, even for an approved application.
 enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK, READER_ALIAS };
-static __noinline int ancestry_ex(struct dentry *d, int op, int allow_sb_root) {
-    for (int i = 0; i < 128; i++) {
-        struct component name = {};
-        if (!d || bpf_probe_read_kernel_str(&name, sizeof(name), d->d_name.name) < 1)
-            return UNRESOLVED;
-        const __u32 *zone = bpf_map_lookup_elem(&names, &name);
-        if (zone) {
-            if (op == LINK) return *zone;
-            if ((op == EXECUTE || op == READER_ALIAS) && *zone == DOWNLOADS) return DOWNLOADS;
-            if ((op == READ_OPEN || op == WRITE_OPEN) && *zone != DOWNLOADS &&
-                (op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) return *zone;
-        }
-        struct dentry *parent = d->d_parent;
-        if (parent == d) {
-            if (op == LINK || op == READER_ALIAS || allow_sb_root) return OTHER;
-            struct task_struct *task = bpf_get_current_task_btf();
-            return task->fs && task->fs->root.dentry == d ? OTHER : UNRESOLVED;
-        }
-        d = parent;
+HEARTH_BPF_GLOBAL int gate_classify_scratch(int exec, int writing) {
+    __u32 key = 0;
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
+    const struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!rule || !buf) return UNRESOLVED;
+    return classify(rule, buf->bytes, exec, writing);
+}
+
+struct ancestry_ctx {
+    struct dentry *d;
+    struct dentry *root_dentry;
+    int op;
+    int allow_sb_root;
+    int result;
+};
+
+static long ancestry_step(__u32 idx, void *data) {
+    (void)idx;
+    struct ancestry_ctx *st = data;
+    struct dentry *d = st->d;
+    struct component name = {};
+#ifdef HEARTH_GATE_TEST
+    const unsigned char *dname = d ? d->d_name.name : NULL;
+#else
+    const unsigned char *dname = d ? BPF_CORE_READ(d, d_name.name) : NULL;
+#endif
+    if (!d || !dname || bpf_probe_read_kernel_str(&name, sizeof(name), dname) < 1) {
+        st->result = UNRESOLVED;
+        return 1;
     }
-    return UNRESOLVED;
+    const __u32 *zone = bpf_map_lookup_elem(&names, &name);
+    if (zone) {
+        if (st->op == LINK) {
+            st->result = *zone;
+            return 1;
+        }
+        if ((st->op == EXECUTE || st->op == READER_ALIAS) && *zone == DOWNLOADS) {
+            st->result = DOWNLOADS;
+            return 1;
+        }
+        if ((st->op == READ_OPEN || st->op == WRITE_OPEN) && *zone != DOWNLOADS &&
+            (st->op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) {
+            st->result = *zone;
+            return 1;
+        }
+    }
+#ifdef HEARTH_GATE_TEST
+    struct dentry *parent = d->d_parent;
+#else
+    struct dentry *parent = BPF_CORE_READ(d, d_parent);
+#endif
+    if (!parent) {
+        st->result = UNRESOLVED;
+        return 1;
+    }
+    if (parent == d) {
+        if (st->op == LINK || st->op == READER_ALIAS || st->allow_sb_root) {
+            st->result = OTHER;
+            return 1;
+        }
+        st->result = (st->root_dentry && st->root_dentry == d) ? OTHER : UNRESOLVED;
+        return 1;
+    }
+    st->d = parent;
+    return 0;
+}
+
+static __noinline int ancestry_ex(struct dentry *d, int op, int allow_sb_root) {
+    struct task_struct *task = bpf_get_current_task_btf();
+#ifdef HEARTH_GATE_TEST
+    struct dentry *cur = d;
+    struct dentry *root_dentry = task->fs ? task->fs->root.dentry : NULL;
+#else
+    struct dentry *cur = NULL;
+    struct dentry *d_ptr = d;
+    if (d && bpf_probe_read_kernel(&cur, sizeof(cur), &d_ptr)) return UNRESOLVED;
+    struct dentry *root_dentry = task->fs ? BPF_CORE_READ(task->fs, root.dentry) : NULL;
+#endif
+    struct ancestry_ctx st = {
+        .d = cur,
+        .root_dentry = root_dentry,
+        .op = op,
+        .allow_sb_root = allow_sb_root,
+        .result = UNRESOLVED,
+    };
+#ifdef HEARTH_GATE_TEST
+    for (__u32 i = 0; i < 128; i++) {
+        if (ancestry_step(i, &st)) break;
+    }
+#else
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(128, ancestry_step, &st, 0);
+    } else {
+#pragma clang loop unroll(disable)
+        for (__u32 i = 0; i < 32; i++) {
+            if (ancestry_step(i, &st)) break;
+        }
+    }
+#endif
+    return st.result;
 }
 
 static __always_inline int ancestry(struct dentry *d, int op) {
@@ -326,54 +411,90 @@ static __always_inline int ancestry(struct dentry *d, int op) {
 #define ALIAS_OTHER 0
 #define ALIAS_UNRESOLVED (-1)
 
+struct home_alias_ctx {
+    const struct policy *rule;
+    struct dentry *c0, *c1, *c2, *c3, *c4;
+    int found_home;
+    int reached_root;
+    int failed;
+    int depth;
+};
+
+static long resolve_home_step(__u32 idx, void *data) {
+    struct home_alias_ctx *st = data;
+    struct dentry *c0 = st->c0;
+    if (!c0) {
+        st->failed = 1;
+        return 1;
+    }
+#ifndef HEARTH_GATE_TEST
+    struct dentry *parent = BPF_CORE_READ(c0, d_parent);
+#else
+    struct dentry *parent = c0->d_parent;
+#endif
+    if (!parent) {
+        st->failed = 1;
+        return 1;
+    }
+    if (parent == c0) {
+        st->reached_root = 1;
+        return 1;
+    }
+#ifndef HEARTH_GATE_TEST
+    struct inode *pnode = BPF_CORE_READ(parent, d_inode);
+    __u64 pino = pnode ? BPF_CORE_READ(pnode, i_ino) : 0;
+#else
+    struct inode *pnode = parent->d_inode;
+    __u64 pino = pnode ? pnode->i_ino : 0;
+#endif
+    const struct policy *rule = st->rule;
+    if (pnode && pino == rule->home_ino && inode_dev_id(pnode) == rule->home_dev) {
+        st->found_home = 1;
+        st->depth = (int)idx + 1;
+        return 1;
+    }
+    st->c4 = st->c3;
+    st->c3 = st->c2;
+    st->c2 = st->c1;
+    st->c1 = c0;
+    st->c0 = parent;
+    return 0;
+}
+
 static __noinline int resolve_home_alias(const struct policy *rule, struct dentry *d,
                                          struct buffer *buf) {
     if (!rule || !d || !buf || !rule->home_ino) return ALIAS_UNRESOLVED;
-    struct dentry *c0 = d, *c1 = NULL, *c2 = NULL, *c3 = NULL, *c4 = NULL;
-    int found_home = 0, reached_root = 0, depth = 0;
 #ifndef HEARTH_GATE_TEST
-#pragma clang loop unroll(disable)
-#endif
-    for (int i = 0; i < 128; i++) {
-        if (!c0) return ALIAS_UNRESOLVED;
-#ifndef HEARTH_GATE_TEST
-        struct dentry *parent = BPF_CORE_READ(c0, d_parent);
+    struct dentry *cur = NULL;
+    struct dentry *d_ptr = d;
+    if (bpf_probe_read_kernel(&cur, sizeof(cur), &d_ptr) || !cur) return ALIAS_UNRESOLVED;
 #else
-        struct dentry *parent = c0->d_parent;
+    struct dentry *cur = d;
 #endif
-        if (!parent) return ALIAS_UNRESOLVED;
-        if (parent == c0) {
-            reached_root = 1;
-            break;
-        }
-#ifndef HEARTH_GATE_TEST
-        struct inode *pnode = BPF_CORE_READ(parent, d_inode);
-        __u64 pino = pnode ? BPF_CORE_READ(pnode, i_ino) : 0;
-#else
-        struct inode *pnode = parent->d_inode;
-        __u64 pino = pnode ? pnode->i_ino : 0;
-#endif
-        if (pnode && pino == rule->home_ino && inode_dev_id(pnode) == rule->home_dev) {
-            found_home = 1;
-            depth = i + 1;
-            break;
-        }
-        c4 = c3;
-        c3 = c2;
-        c2 = c1;
-        c1 = c0;
-        c0 = parent;
+    struct home_alias_ctx st = {
+        .rule = rule,
+        .c0 = cur,
+    };
+#ifdef HEARTH_GATE_TEST
+    for (__u32 i = 0; i < 128; i++) {
+        if (resolve_home_step(i, &st)) break;
     }
-    if (!found_home) return reached_root ? ALIAS_OTHER : ALIAS_UNRESOLVED;
+#else
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(128, resolve_home_step, &st, 0);
+    } else {
+#pragma clang loop unroll(disable)
+        for (__u32 i = 0; i < 32; i++) {
+            if (resolve_home_step(i, &st)) break;
+        }
+    }
+#endif
+    if (st.failed) return ALIAS_UNRESOLVED;
+    if (!st.found_home) return st.reached_root ? ALIAS_OTHER : ALIAS_UNRESOLVED;
     __u32 pos = rule->home_len;
     if (!pos || pos >= HOME_SIZE) return ALIAS_UNRESOLVED;
-#ifndef HEARTH_GATE_TEST
-#pragma clang loop unroll(disable)
-#endif
-    for (__u32 j = 0; j < HOME_SIZE; j++) {
-        buf->bytes[j] = rule->home[j];
-    }
-    struct dentry *parts[5] = {c0, c1, c2, c3, c4};
+    __builtin_memcpy(buf->bytes, rule->home, HOME_SIZE);
+    struct dentry *parts[5] = {st.c0, st.c1, st.c2, st.c3, st.c4};
 #ifndef HEARTH_GATE_TEST
 #pragma clang loop unroll(disable)
 #endif
@@ -395,7 +516,7 @@ static __noinline int resolve_home_alias(const struct policy *rule, struct dentr
         if (r < 2 || r > NAME_BYTES) return ALIAS_UNRESOLVED;
         pos += (__u32)(r - 1);
     }
-    if (depth > 5) {
+    if (st.depth > 5) {
         pos &= 0xfff;
         if (pos > PATH_BYTES - 4) return ALIAS_UNRESOLVED;
         buf->bytes[pos++] = '/';
@@ -405,31 +526,27 @@ static __noinline int resolve_home_alias(const struct policy *rule, struct dentr
     return (int)pos;
 }
 
-static __noinline int classify_mount_exec(const struct policy *rule, struct buffer *buf) {
-    return classify(rule, buf->bytes, 1, 0) != OTHER;
-}
-
-static __noinline int classify_mount_write(const struct policy *rule, struct buffer *buf) {
-    return classify(rule, buf->bytes, 0, 1) != OTHER;
-}
-
-static __noinline int mount_source_protected(const struct policy *rule,
-                                             struct buffer *buf, __u32 len) {
+HEARTH_BPF_GLOBAL int gate_mount_source_protected(__u32 len) {
+    __u32 key = 0;
+    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!buf) return 1;
     if (TREE(buf->bytes, "/tmp") || TREE(buf->bytes, "/var/tmp") ||
         TREE(buf->bytes, "/dev/shm"))
         return 0;
-    if (classify_mount_exec(rule, buf) || classify_mount_write(rule, buf)) return 1;
+    if (gate_classify_scratch(1, 0) != OTHER || gate_classify_scratch(0, 1) != OTHER) return 1;
     len &= 0xfff;
     if (!len || len > PATH_BYTES - 4) return 1;
     if (buf->bytes[len - 1] != '/') buf->bytes[len++] = '/';
     buf->bytes[len++] = 'x';
     buf->bytes[len] = '\0';
-    if (classify_mount_exec(rule, buf) || classify_mount_write(rule, buf)) return 1;
+    if (gate_classify_scratch(1, 0) != OTHER || gate_classify_scratch(0, 1) != OTHER) return 1;
     return 0;
 }
 
-static __noinline int noncanonical_mount_path(const struct buffer *buf, __u32 len) {
-    if (!len || len > 512 || buf->bytes[0] != '/') return 1;
+HEARTH_BPF_GLOBAL int gate_noncanonical_mount_path(__u32 len) {
+    __u32 key = 0;
+    const struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!buf || !len || len > 512 || buf->bytes[0] != '/') return 1;
 #ifndef HEARTH_GATE_TEST
 #pragma clang loop unroll(disable)
 #endif
@@ -687,7 +804,7 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     if (n < 1) return (exec || rule->core || interpreter(rule, buf)) ? deny(UNRESOLVED) : 0;
     int alias_checked = 0;
 reclassify_path:;
-    int scope = classify(rule, buf->bytes, exec, writing);
+    int scope = gate_classify_scratch(exec, writing);
     if (scope == OTHER) {
         if (!alias_checked) {
             alias_checked = 1;
@@ -769,8 +886,8 @@ static __always_inline int mutation(const struct path *path, struct dentry *leaf
     }
     int alias_checked = 0;
 reclassify_mut:;
-    int scope = classify(rule, buf->bytes, 0, 1);
-    if (link && (scope != OTHER || classify(rule, buf->bytes, 1, 0) != OTHER))
+    int scope = gate_classify_scratch(0, 1);
+    if (link && (scope != OTHER || gate_classify_scratch(1, 0) != OTHER))
         return deny(HARDLINK);
     if (scope == OTHER) {
         if (!alias_checked) {
@@ -884,8 +1001,8 @@ check_source:;
     long r = bpf_probe_read_kernel_str(buf->bytes, PATH_BYTES - 4, dev_name);
     if (r < 2 || r > PATH_BYTES - 4) return deny(UNRESOLVED);
     __u32 len = (__u32)(r - 1);
-    if (noncanonical_mount_path(buf, len)) return deny(UNRESOLVED);
-    return mount_source_protected(rule, buf, len) ? deny(UNRESOLVED) : 0;
+    if (gate_noncanonical_mount_path(len)) return deny(UNRESOLVED);
+    return gate_mount_source_protected(len) ? deny(UNRESOLVED) : 0;
 }
 
 SEC("?lsm/move_mount")
@@ -913,7 +1030,7 @@ int BPF_PROG(hearth_move_mount, const struct path *from_path,
     if (!buf) return deny(UNRESOLVED);
     int alias = resolve_home_alias(rule, from_d, buf);
     if (alias == ALIAS_UNRESOLVED) return deny(UNRESOLVED);
-    if (alias > 0 && mount_source_protected(rule, buf, (__u32)alias))
+    if (alias > 0 && gate_mount_source_protected((__u32)alias))
         return deny(UNRESOLVED);
     return 0;
 }

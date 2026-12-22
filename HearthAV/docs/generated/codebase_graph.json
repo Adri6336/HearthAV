@@ -5,91 +5,91 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
-        "line": 696,
+        "line": 852,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 705,
+        "line": 861,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 713,
+        "line": 869,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 721,
+        "line": 877,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 729,
+        "line": 885,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 822,
+        "line": 977,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 847,
+        "line": 1002,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 854,
+        "line": 1009,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 861,
+        "line": 1016,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 868,
+        "line": 1023,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 879,
+        "line": 1034,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 893,
+        "line": 1048,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 926,
+        "line": 1081,
         "section": "?lsm/move_mount"
       },
       {
@@ -285,112 +285,112 @@
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_fork",
-        "line": 433,
+        "line": 534,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exec",
-        "line": 450,
+        "line": 551,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 483,
+        "line": 584,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_open",
-        "line": 498,
+        "line": 599,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 568,
+        "line": 675,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 575,
+        "line": 682,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 583,
+        "line": 690,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 590,
+        "line": 697,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 599,
+        "line": 706,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 606,
+        "line": 713,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 620,
+        "line": 727,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 626,
+        "line": 733,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_connect",
-        "line": 717,
+        "line": 824,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 723,
+        "line": 830,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_clone",
-        "line": 731,
+        "line": 838,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/core/bpf/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 776,
+        "line": 883,
         "section": "tp_btf/sys_enter"
       },
       {
@@ -502,210 +502,210 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 217,
+        "line": 269,
         "section": "xdp"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_open",
-        "line": 708,
+        "line": 825,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 715,
+        "line": 832,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 722,
+        "line": 839,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 730,
+        "line": 847,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 738,
+        "line": 855,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 798,
+        "line": 915,
         "section": "lsm/path_truncate"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 820,
+        "line": 937,
         "section": "?lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 827,
+        "line": 944,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 834,
+        "line": 951,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 841,
+        "line": 958,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_link",
-        "line": 851,
+        "line": 968,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 864,
+        "line": 981,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/lsm/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 891,
+        "line": 1008,
         "section": "?lsm/move_mount"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_fork",
-        "line": 355,
+        "line": 458,
         "section": "tp_btf/sched_process_fork"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_exec",
-        "line": 372,
+        "line": 475,
         "section": "tp_btf/sched_process_exec"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_exit_group",
-        "line": 394,
+        "line": 497,
         "section": "tp_btf/sched_process_exit"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_open",
-        "line": 407,
+        "line": 510,
         "section": "fentry/security_file_open"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_path_unlink",
-        "line": 454,
+        "line": 557,
         "section": "fentry/security_path_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_path_rename",
-        "line": 461,
+        "line": 564,
         "section": "fentry/security_path_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_path_truncate",
-        "line": 469,
+        "line": 572,
         "section": "fentry/security_path_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_file_truncate",
-        "line": 476,
+        "line": 579,
         "section": "fentry/security_file_truncate"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_inode_unlink",
-        "line": 485,
+        "line": 588,
         "section": "fentry/security_inode_unlink"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_inode_rename",
-        "line": 492,
+        "line": 595,
         "section": "fentry/security_inode_rename"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_setattr",
-        "line": 506,
+        "line": 609,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_old_setattr",
-        "line": 512,
+        "line": 615,
         "section": "fentry/security_inode_setattr"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_connect",
-        "line": 555,
+        "line": 658,
         "section": "fentry/security_socket_connect"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_sendmsg",
-        "line": 561,
+        "line": 664,
         "section": "fentry/security_socket_sendmsg"
       },
       {
         "family": "fentry",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_clone",
-        "line": 569,
+        "line": 672,
         "section": "fentry/kernel_clone"
       },
       {
         "family": "tp_btf",
         "file": "HearthAV/sensor/sensor.bpf.c",
         "function": "on_syscall",
-        "line": 581,
+        "line": 684,
         "section": "tp_btf/sys_enter"
       }
     ],
@@ -717,12 +717,12 @@
       },
       {
         "file": "HearthAV/core/bpf/gate.bpf.c",
-        "line": 109,
+        "line": 115,
         "name": "denials"
       },
       {
         "file": "HearthAV/core/bpf/gate.bpf.c",
-        "line": 117,
+        "line": 123,
         "name": "names"
       },
       {
@@ -757,27 +757,27 @@
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 218,
+        "line": 224,
         "name": "rules"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 228,
+        "line": 234,
         "name": "observed"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 239,
+        "line": 245,
         "name": "scratch"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 278,
+        "line": 284,
         "name": "denials"
       },
       {
         "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 286,
+        "line": 292,
         "name": "names"
       },
       {
@@ -792,27 +792,27 @@
       },
       {
         "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 126,
+        "line": 130,
         "name": "categories"
       },
       {
         "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 134,
+        "line": 138,
         "name": "drops"
       },
       {
         "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 139,
+        "line": 143,
         "name": "events"
       },
       {
         "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 154,
+        "line": 158,
         "name": "origins"
       },
       {
         "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 161,
+        "line": 165,
         "name": "inputs"
       },
       {
@@ -3974,7 +3974,7 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 908,
+      "loc": 1006,
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,

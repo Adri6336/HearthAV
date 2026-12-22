@@ -74,7 +74,11 @@ struct {
 #define BTRFS_SUPER_MAGIC 0x9123683e
 #endif
 
-static __always_inline __u32 inode_dev_id(struct inode *inode) {
+enum bpf_func_id___hearth {
+    BPF_FUNC_loop___hearth = 181,
+};
+
+static __noinline __u32 inode_dev_id(struct inode *inode) {
     if (!inode) return 0;
     struct super_block *sb = BPF_CORE_READ(inode, i_sb);
     if (!sb) return 0;
@@ -213,10 +217,14 @@ static __noinline int interpreter(struct dentry *d) {
            versioned_interpreter(&name);
 }
 
-static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
+static __always_inline int anchored_id(__u64 ino, __u32 dev, const struct anchor *root) {
     // Combine both differences before branching. Two short-circuit branches
     // per anchor make verification of a 256-component path very expensive.
-    return !((inode->i_ino ^ root->ino) | (inode_dev_id(inode) ^ root->dev));
+    return !((ino ^ root->ino) | (dev ^ root->dev));
+}
+
+static __always_inline __u32 label_core(struct dentry *d) {
+    return component_label(BPF_CORE_READ(d, d_name.name), BPF_CORE_READ(d, d_name.len));
 }
 
 // A bind mount may start midway through a filesystem. At its vfsmount
@@ -252,44 +260,139 @@ static __noinline int site_file(struct dentry *leaf) {
            label(leaf->d_parent) == PYTHON_SITE;
 }
 
+enum walk_hit {
+    WALK_NONE = 0,
+    WALK_MOUNT_ROOT,
+    WALK_HOME,
+    WALK_DOCUMENT,
+    WALK_DOWNLOAD,
+    WALK_ETC,
+    WALK_SPOOL,
+    WALK_USR,
+};
+
+struct classify_walk_ctx {
+    struct dentry *top;
+    struct dentry *second;
+    struct dentry *third;
+    struct dentry *fourth;
+    struct dentry *root;
+    const struct settings *cfg;
+    __u32 hit;
+    __u32 steps;
+};
+
+static long classify_walk_step(__u32 idx, void *data) {
+    (void)idx;
+    struct classify_walk_ctx *st = data;
+    struct dentry *top = st->top;
+    if (!top) return 1;
+    if (top == st->root) {
+        st->hit = WALK_MOUNT_ROOT;
+        return 1;
+    }
+    struct dentry *parent = BPF_CORE_READ(top, d_parent);
+    if (!parent || parent == top) return 1;
+    struct inode *node = BPF_CORE_READ(parent, d_inode);
+    if (!node) return 1;
+    __u64 ino = BPF_CORE_READ(node, i_ino);
+    if (!ino) return 1; // Unset optional anchors have inode zero.
+    const struct settings *cfg = st->cfg;
+    int ino_hit = (ino == cfg->home.ino) | (ino == cfg->documents.ino) |
+                  (ino == cfg->downloads.ino) | (ino == cfg->dedicated.ino) |
+                  (ino == cfg->etc.ino) | (ino == cfg->spool.ino) |
+                  (ino == cfg->usr.ino);
+    if (ino_hit) {
+        __u32 dev = inode_dev_id(node);
+        if (anchored_id(ino, dev, &cfg->home)) {
+            st->hit = WALK_HOME;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->documents)) {
+            st->hit = WALK_DOCUMENT;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->downloads) || anchored_id(ino, dev, &cfg->dedicated)) {
+            st->hit = WALK_DOWNLOAD;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->etc)) {
+            st->hit = WALK_ETC;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->spool)) {
+            st->hit = WALK_SPOOL;
+            return 1;
+        }
+        if (anchored_id(ino, dev, &cfg->usr)) {
+            st->hit = WALK_USR;
+            return 1;
+        }
+    }
+    st->fourth = st->third;
+    st->third = st->second;
+    st->second = top;
+    st->top = parent;
+    st->steps++;
+    return 0;
+}
+
 // Ascend to a pinned inode first. An inner name cannot hide Documents,
 // and a similarly named directory in a source tree cannot create an alert.
 static __noinline __u32 classify(struct dentry *leaf, struct vfsmount *mnt) {
     const __u32 key = 0;
     const struct settings *cfg = bpf_map_lookup_elem(&target, &key);
-    if (!cfg) return OTHER;
-    struct dentry *top = leaf, *second = leaf, *third = leaf, *fourth = leaf;
-    struct dentry *root = mnt ? mnt->mnt_root : 0;
+    if (!cfg || !leaf) return OTHER;
+    struct dentry *leaf_ptr = leaf;
+    struct dentry *top = 0;
+    if (bpf_probe_read_kernel(&top, sizeof(top), &leaf_ptr) || !top) return OTHER;
+    struct dentry *root = mnt ? BPF_CORE_READ(mnt, mnt_root) : 0;
+    struct classify_walk_ctx st = {
+        .top = top,
+        .second = top,
+        .third = top,
+        .fourth = top,
+        .root = root,
+        .cfg = cfg,
+        .hit = WALK_NONE,
+        .steps = 0,
+    };
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(256, classify_walk_step, &st, 0);
+    } else {
 #pragma clang loop unroll(disable)
-    for (int i = 0; i < 256; i++) {
-        if (top == root) return mounted_folder(mnt);
-        struct dentry *parent = top->d_parent;
-        if (parent == top) break;
-        struct inode *node = parent->d_inode;
-        if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
-        if (anchored(node, &cfg->home)) {
-            __u32 first = label(top), next = label(second);
-            if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
-                __u32 local = local_class(label(third), label(fourth));
-                if (local) return local;
-            }
-            // Only the one- and two-component rules require exact depth.
-            int depth = top == leaf ? 1 : second == leaf ? 2 : 3;
-            __u32 category = home_class(first, next, label(leaf), depth);
-            if (category) return category;
-            return site_file(leaf) ? PERSISTENCE : OTHER;
+        for (__u32 i = 0; i < 64; i++) {
+            if (classify_walk_step(i, &st)) break;
         }
-        if (anchored(node, &cfg->documents)) return DOCUMENT;
-        if (anchored(node, &cfg->downloads) || anchored(node, &cfg->dedicated)) return DOWNLOAD;
-        if (anchored(node, &cfg->etc)) return etc_class(label(top), top == leaf);
-        if (anchored(node, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
-        if (anchored(node, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
-        fourth = third;
-        third = second;
-        second = top;
-        top = parent;
     }
-    return OTHER;
+    switch (st.hit) {
+    case WALK_MOUNT_ROOT:
+        return mounted_folder(mnt);
+    case WALK_HOME: {
+        __u32 first = label_core(st.top), next = label_core(st.second);
+        if (first == LOCAL_DIR && next == SHARE_DIR && st.steps >= 4) {
+            __u32 local = local_class(label_core(st.third), label_core(st.fourth));
+            if (local) return local;
+        }
+        // Only the one- and two-component rules require exact depth.
+        int depth = st.steps == 0 ? 1 : st.steps == 1 ? 2 : 3;
+        __u32 category = home_class(first, next, label(leaf), depth);
+        if (category) return category;
+        return site_file(leaf) ? PERSISTENCE : OTHER;
+    }
+    case WALK_DOCUMENT:
+        return DOCUMENT;
+    case WALK_DOWNLOAD:
+        return DOWNLOAD;
+    case WALK_ETC:
+        return etc_class(label_core(st.top), st.steps == 0);
+    case WALK_SPOOL:
+        return label_core(st.top) == CRON ? PERSISTENCE : OTHER;
+    case WALK_USR:
+        return site_file(leaf) ? PERSISTENCE : OTHER;
+    default:
+        return OTHER;
+    }
 }
 
 static __always_inline int recent(__u64 ts, __u64 then, __u64 seconds) {
