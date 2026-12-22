@@ -327,12 +327,22 @@ def plain_step(step):
 
 def _energy_idle_timeout_s():
     """Scale warm sandbox worker idle lifetime to HearthAV's energy preference."""
+    mode = "adaptive"
     try:
         import preferences
-        mode = str(preferences.read().get("energy", "balanced")).lower()
+        data = preferences.private_json(preferences.NAME)
+        if isinstance(data, dict):
+            mode = str(data.get("energy", "adaptive")).lower()
     except Exception:
-        mode = "balanced"
-    return {"efficient": 20.0, "balanced": 60.0, "responsive": 120.0}.get(mode, 60.0)
+        mode = "adaptive"
+    return {
+        "economy": 20.0,
+        "efficient": 20.0,
+        "adaptive": 60.0,
+        "balanced": 60.0,
+        "performance": 120.0,
+        "responsive": 120.0,
+    }.get(mode, 60.0)
 
 
 class WarmBrokerPool:
@@ -350,9 +360,11 @@ class WarmBrokerPool:
         self._lock = threading.Lock()
         self._broker = None
         self._timer = None
+        self._timer_gen = 0
         self._closed = False
 
     def _cancel_timer_locked(self):
+        self._timer_gen += 1
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
@@ -364,13 +376,16 @@ class WarmBrokerPool:
         delay = self._idle_timeout_s if self._idle_timeout_s is not None else _energy_idle_timeout_s()
         if delay <= 0:
             return
-        timer = threading.Timer(delay, self._reap_idle)
+        gen = self._timer_gen
+        timer = threading.Timer(delay, self._reap_idle, args=(gen,))
         timer.daemon = True
         timer.start()
         self._timer = timer
 
-    def _reap_idle(self):
+    def _reap_idle(self, gen=None):
         with self._lock:
+            if gen is not None and gen != self._timer_gen:
+                return
             self._timer = None
             broker, self._broker = self._broker, None
         if broker is not None:
@@ -1123,6 +1138,8 @@ def available():
 
 
 def wayland():
+    import gi
+    gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk
     return "wayland" in type(Gdk.Display.get_default()).__name__.lower()
 
@@ -1419,9 +1436,31 @@ def watch_source(loop, inspector, stopped):
     loop.timeout_add_seconds(2, check)
 
 
+def _wayland_session_env():
+    """Detect whether GTK 3 will use Wayland from environment variables alone.
+
+    Must never import `gi` or `Gdk` so calling it before `gi.require_version('Gtk', '3.0')`
+    neither loads `Gdk 4.0` nor links `libwayland-client` ahead of `libgtk-layer-shell.so.0`.
+    """
+    backend = os.environ.get("GDK_BACKEND", "").strip().lower()
+    if backend:
+        backends = [part.strip() for part in backend.split(",") if part.strip()]
+        if not backends:
+            return False
+        if backends[0] == "wayland":
+            return True
+        if "wayland" not in backends and "*" not in backends:
+            return False
+        if backends[0] == "x11" and os.environ.get("DISPLAY"):
+            return False
+    return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("WAYLAND_SOCKET")) or (
+        os.environ.get("XDG_SESSION_TYPE", "").strip().lower() == "wayland"
+    )
+
+
 def _preload_wayland_layer_shell():
     """Preload libgtk-layer-shell.so.0 with RTLD_GLOBAL before Gtk imports libwayland-client."""
-    if not wayland():
+    if not _wayland_session_env():
         return False
     import ctypes
     try:

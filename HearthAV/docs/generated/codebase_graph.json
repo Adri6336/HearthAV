@@ -1600,7 +1600,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 1490,
+      "loc": 1529,
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 2,
@@ -2077,6 +2077,7 @@
         "test_arrival_review.py",
         "test_audit.py",
         "test_audit_runtime_immune.py",
+        "test_bash_inspector.py",
         "test_behavior_contract.py",
         "test_browser_coverage.py",
         "test_deception.py",
@@ -3616,6 +3617,7 @@
         "test_adaptive_restart.py",
         "test_archive_stores.py",
         "test_audit_runtime_immune.py",
+        "test_bash_inspector.py",
         "test_bash_wayland.py",
         "test_behavior_contract.py",
         "test_browser_coverage.py",
@@ -3702,7 +3704,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 97,
+      "loc": 98,
       "name": "release-sign",
       "path": "HearthAV/release-sign.py",
       "public_classes": 0,
@@ -3710,6 +3712,7 @@
       "runtime_paths": [],
       "so_targets": [
         "HearthAV/libhi_core.so",
+        "HearthAV/libhs_atlas.so",
         "HearthAV/libhs_confinement.so",
         "HearthAV/libhs_lex_core.so"
       ],

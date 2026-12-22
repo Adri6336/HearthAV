@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 from queue import Queue
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -808,6 +810,113 @@ class Sandbox(unittest.TestCase):
         tier, steps = inspector.inspect("echo 'hello\u202eworld'")
         self.assertNotIn("\u202e", str(steps))
         self.assertNotEqual(tier, "T0")
+
+
+class StartupAndPool(unittest.TestCase):
+    def test_preload_and_wayland_never_conflict_with_gtk3(self):
+        root = str(Path(inspector.__file__).resolve().parent)
+        clean_keys = ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE", "GDK_BACKEND", "DISPLAY")
+        base_env = {k: v for k, v in os.environ.items() if k not in clean_keys}
+        for extra, expect_wl in (
+            ({"WAYLAND_DISPLAY": "wayland-0", "XDG_SESSION_TYPE": "wayland"}, True),
+            ({"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"}, False),
+            ({"WAYLAND_DISPLAY": "wayland-0", "GDK_BACKEND": "x11"}, False),
+        ):
+            with self.subTest(env=extra):
+                code = (
+                    "import sys\n"
+                    f"sys.path.insert(0, {root!r})\n"
+                    "import bash_inspector\n"
+                    f"assert bash_inspector._wayland_session_env() is {expect_wl!r}\n"
+                    "bash_inspector._preload_wayland_layer_shell()\n"
+                    "assert 'gi' not in sys.modules\n"
+                    "try:\n"
+                    "    import gi\n"
+                    "except ImportError:\n"
+                    "    raise SystemExit(0)\n"
+                    "gi.require_version('Gtk', '3.0')\n"
+                    "from gi.repository import Gtk, Gdk\n"
+                    "assert Gdk._version == '3.0'\n"
+                    "assert bash_inspector.wayland() is False\n"
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-IB", "-c", code],
+                    env=base_env | extra,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stderr, "")
+
+    def test_wayland_helper_pins_gdk3_before_gtk_import(self):
+        root = str(Path(inspector.__file__).resolve().parent)
+        code = (
+            "import sys\n"
+            f"sys.path.insert(0, {root!r})\n"
+            "import bash_inspector\n"
+            "try:\n"
+            "    import gi\n"
+            "except ImportError:\n"
+            "    raise SystemExit(0)\n"
+            "bash_inspector.wayland()\n"
+            "gi.require_version('Gtk', '3.0')\n"
+            "from gi.repository import Gtk, Gdk\n"
+            "assert Gdk._version == '3.0'\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-IB", "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, "")
+
+    def test_standalone_entrypoint_starts_without_gtk_version_crash(self):
+        script = str(Path(inspector.__file__).resolve())
+        with tempfile.TemporaryDirectory() as home:
+            env = dict(os.environ, HOME=home)
+            proc = subprocess.run(
+                [sys.executable, "-IB", script],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, "")
+
+    def test_energy_idle_timeout_reads_private_json_without_opening_events_log(self):
+        import events
+        import preferences
+
+        for mode, expected in (
+            ("economy", 20.0),
+            ("adaptive", 60.0),
+            ("performance", 120.0),
+            ("efficient", 20.0),
+            ("balanced", 60.0),
+            ("responsive", 120.0),
+            ("unknown-mode", 60.0),
+        ):
+            with self.subTest(mode=mode), \
+                    patch.object(preferences, "private_json", return_value={"energy": mode}), \
+                    patch.object(events, "Log", side_effect=AssertionError("must not open events.Log")):
+                self.assertEqual(inspector._energy_idle_timeout_s(), expected)
+
+    def test_warm_broker_pool_ignores_stale_reap_timer_generation(self):
+        pool = inspector.WarmBrokerPool(idle_timeout_s=0, enable_rust_worker=False)
+        fake_broker = Mock()
+        pool._broker = fake_broker
+        pool._timer_gen = 5
+        pool._reap_idle(gen=4)
+        self.assertIs(pool._broker, fake_broker)
+        fake_broker.close.assert_not_called()
+        pool._reap_idle(gen=5)
+        self.assertIsNone(pool._broker)
+        fake_broker.close.assert_called_once_with()
+        pool.close()
 
 
 if __name__ == "__main__":
