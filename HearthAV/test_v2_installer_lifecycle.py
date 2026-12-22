@@ -1,0 +1,787 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-2.0-only
+"""Offline regression and adversarial tests for Pre-Release Audit V2-001 through V2-018."""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import resource
+import runpy
+import signal
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+import zipfile
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
+sys.path.insert(0, str(ROOT))
+
+import freshclam_status as freshclam
+import installer_tui
+import package
+import portable
+import recovery
+import setup_core
+import setup_desktop as setup
+
+
+def _ar_entry(name, payload):
+    header = (
+        f"{name:<16}"
+        f"{0:<12}"
+        f"{0:<6}"
+        f"{0:<6}"
+        f"{'100644':<8}"
+        f"{len(payload):<10}"
+        f"`\n"
+    ).encode("ascii")
+    assert len(header) == 60
+    pad = b"\n" if len(payload) % 2 else b""
+    return header + payload + pad
+
+
+def _build_tar(entries, mode="w:gz"):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode=mode) as tf:
+        for item in entries:
+            name = item["name"]
+            info = tarfile.TarInfo(name=name)
+            kind = item.get("type", "file")
+            info.uid = item.get("uid", 0)
+            info.gid = item.get("gid", 0)
+            info.uname = "root"
+            info.gname = "root"
+            if kind == "dir":
+                info.type = tarfile.DIRTYPE
+                info.mode = item.get("mode", 0o755)
+                tf.addfile(info)
+            elif kind == "symlink":
+                info.type = tarfile.SYMTYPE
+                info.linkname = item["linkname"]
+                info.mode = 0o777
+                tf.addfile(info)
+            else:
+                data = item.get("data", b"ok\n")
+                info.type = tarfile.REGTYPE
+                info.mode = item.get("mode", 0o644)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def _make_deb(path, pkg="hearthav-offline", arch="amd64", *,
+              extra_control=(), data_entries=None, data_mode="w:gz"):
+    control_txt = (
+        f"Package: {pkg}\n"
+        f"Version: 1.0.0\n"
+        f"Architecture: {arch}\n"
+        f"Maintainer: Test <test@example.invalid>\n"
+        f"Description: Test package\n"
+    ).encode("utf-8")
+    control_items = [{"name": "./control", "data": control_txt}]
+    control_items.extend(extra_control)
+    if data_entries is None:
+        if pkg == "hearthav-offline":
+            data_entries = [
+                {"name": "./usr/lib/hearthav-offline/host.py", "data": b"# ok\n", "mode": 0o644},
+                {"name": "./usr/lib/systemd/system/hearthav-offline.service", "data": b"[Unit]\n", "mode": 0o644},
+            ]
+        else:
+            data_entries = [
+                {"name": "./usr/lib/hearthav-rescue-image/vmlinuz", "data": b"kernel", "mode": 0o644},
+                {"name": "./usr/lib/hearthav-rescue-image/initrd.img", "data": b"initrd", "mode": 0o644},
+            ]
+    control_tar = _build_tar(control_items)
+    data_suffix = {"w:": "", "w:gz": ".gz", "w:xz": ".xz", "w:bz2": ".bz2"}[data_mode]
+    data_tar = _build_tar(data_entries, mode=data_mode)
+    blob = (
+        b"!<arch>\n"
+        + _ar_entry("debian-binary", b"2.0\n")
+        + _ar_entry("control.tar.gz", control_tar)
+        + _ar_entry(f"data.tar{data_suffix}", data_tar)
+    )
+    path.write_bytes(blob)
+    os.chmod(path, 0o600)
+    return len(blob), hashlib.sha256(blob).hexdigest()
+
+
+class TestV2001DebAndCacheVerification(unittest.TestCase):
+    def test_verified_deb_accepts_valid_script_free_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            os.chmod(root, 0o700)
+            off = root / "hearthav-offline.deb"
+            pin = _make_deb(off, pkg="hearthav-offline", arch="amd64", data_mode="w:xz")
+            self.assertEqual(setup._verified_deb(off, "hearthav-offline", pin=pin), off)
+            self.assertEqual(setup._verified_deb(off, "hearthav-offline"), off)
+
+            rsc = root / "hearthav-rescue.deb"
+            rpin = _make_deb(rsc, pkg="hearthav-rescue", arch="amd64", data_mode="w:")
+            self.assertEqual(setup._verified_deb(rsc, "hearthav-rescue", pin=rpin), rsc)
+
+            # Missing required initrd.img in hearthav-rescue must be rejected.
+            rsc_incomplete = root / "hearthav-rescue-incomplete.deb"
+            _make_deb(
+                rsc_incomplete,
+                pkg="hearthav-rescue",
+                data_entries=[{"name": "./usr/lib/hearthav-rescue-image/vmlinuz", "data": b"kernel"}],
+            )
+            self.assertIsNone(setup._verified_deb(rsc_incomplete, "hearthav-rescue"))
+
+            # Verify .zst streaming handles padded tar streams cleanly when /usr/bin/zstd is installed.
+            if setup.executable("/usr/bin/zstd"):
+                raw_tar = _build_tar(
+                    [{"name": "./usr/lib/hearthav-offline/host.py", "data": b"# ok\n", "mode": 0o644}],
+                    mode="w:",
+                ) + b"\x00" * (128 * 1024)
+                zst_blob = subprocess.check_output(["/usr/bin/zstd", "-c"], input=raw_tar)
+                setup._inspect_tar_member(
+                    io.BytesIO(zst_blob), 0, len(zst_blob), ".zst",
+                    lambda tf: setup._validate_data_tar(tf, "hearthav-offline"),
+                )
+
+    def test_verified_deb_rejects_maintainer_scripts_even_when_pinned(self):
+        for script in ("postinst", "preinst", "prerm", "postrm", "triggers", "config"):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                os.chmod(root, 0o700)
+                deb = root / f"evil-{script}.deb"
+                pin = _make_deb(
+                    deb,
+                    pkg="hearthav-rescue",
+                    extra_control=[{"name": f"./{script}", "data": b"#!/bin/sh\nid\n", "mode": 0o755}],
+                )
+                self.assertIsNone(setup._verified_deb(deb, "hearthav-rescue", pin=pin))
+                with deb.open("rb") as fh, self.assertRaises(ValueError):
+                    setup._inspect_deb_archive(fh, pin[0], "hearthav-rescue")
+
+    def test_verified_deb_rejects_escape_paths_symlinks_setuid_and_wrong_pkg(self):
+        cases = [
+            ("outside_prefix", [{"name": "./etc/cron.d/pwn", "data": b"* * * * * root id\n"}]),
+            ("traversal", [{"name": "./usr/lib/hearthav-offline/../../etc/pwn", "data": b"x"}]),
+            ("setuid", [{"name": "./usr/lib/hearthav-offline/suid", "data": b"x", "mode": 0o4755}]),
+            ("bad_symlink", [{"name": "./usr/lib/hearthav-offline/link", "type": "symlink", "linkname": "/etc/shadow"}]),
+            ("empty_payload", []),
+        ]
+        for label, data_entries in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                os.chmod(root, 0o700)
+                deb = root / f"{label}.deb"
+                size, _ = _make_deb(deb, pkg="hearthav-offline", data_entries=data_entries)
+                self.assertIsNone(setup._verified_deb(deb, "hearthav-offline"))
+                with deb.open("rb") as fh, self.assertRaises(ValueError):
+                    setup._inspect_deb_archive(fh, size, "hearthav-offline")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            os.chmod(root, 0o700)
+            wrong = root / "wrong.deb"
+            size, _ = _make_deb(wrong, pkg="totally-other-pkg")
+            self.assertIsNone(setup._verified_deb(wrong, "hearthav-offline"))
+            with wrong.open("rb") as fh, self.assertRaises(ValueError):
+                setup._inspect_deb_archive(fh, size, "hearthav-offline")
+
+    def test_offline_sources_ignores_unpinned_adjacent_deb_in_bundle_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            os.chmod(root, 0o700)
+            _make_deb(root / "HearthAV-Rescue-amd64.deb", pkg="hearthav-rescue")
+            _make_deb(root / "HearthAV-Offline-amd64.deb", pkg="hearthav-offline")
+            archive = root / "HearthAV-Setup.run"
+            archive.write_bytes(b"bundle")
+            with patch.dict(os.environ, {
+                "HEARTHAV_BUNDLE_ARCHIVE": str(archive),
+                "HEARTHAV_BUNDLE_DIR": str(root),
+            }, clear=False), patch.object(setup, "offline_capable", return_value=True), \
+                    patch.object(setup, "OFFLINE_PIN", ()), \
+                    patch.object(setup, "RESCUE_PIN", ()), \
+                    patch.object(setup, "_embedded_rescue_available", return_value=False):
+                info = setup.offline_sources("apt")
+            self.assertIsNotNone(info)
+            self.assertIsNone(info["offline_deb"])
+            self.assertIsNone(info["rescue_deb"])
+            self.assertFalse(info["rescue_embedded"])
+
+    def test_build_setup_check_source_rejects_tampered_preamble_and_member(self):
+        build_setup = runpy.run_path(str(ROOT / "build-setup.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "HearthAV-Setup.run"
+            os.chmod(tmp, 0o700)
+            build_setup["build"](bundle)
+            # Untampered bundle verifies without raising.
+            build_setup["check_source"](bundle)
+
+            # Tamper preamble while preserving trailing ZIP and comment.
+            raw = bundle.read_bytes()
+            tampered_pre = Path(tmp) / "tampered-pre.run"
+            tampered_pre.write_bytes(raw.replace(b"#!/bin/sh", b"#!/bin/sh\n# evil", 1))
+            with self.assertRaisesRegex(SystemExit, "does not match these desktop sources"):
+                build_setup["check_source"](tampered_pre)
+
+            # Tamper setup_desktop.py inside ZIP while preserving exact comment & ENTRY.
+            tampered_zip = Path(tmp) / "tampered-zip.run"
+            zip_start = raw.index(b"PK\x03\x04")
+            buf = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(raw[zip_start:]), "r") as zin:
+                comment = zin.comment
+                with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+                    zout.comment = comment
+                    for info in zin.infolist():
+                        data = zin.read(info.filename)
+                        if info.filename == "setup_desktop.py":
+                            data += b"\n# backdoor\n"
+                        zout.writestr(info, data)
+            tampered_zip.write_bytes(raw[:zip_start] + buf.getvalue())
+            with self.assertRaisesRegex(SystemExit, "does not match these desktop sources"):
+                build_setup["check_source"](tampered_zip)
+
+
+class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
+    def test_grub_parser_handles_quotes_comments_missing_newline_and_precedence(self):
+        # 1. Missing trailing newline + quoted '#' comment
+        orig = 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash # keep"\nGRUB_TIMEOUT=5'
+        status, edited, state, tok = setup._edit_grub_bpf_lsm(orig, "landlock,lockdown,yama,integrity,apparmor,bpf")
+        self.assertEqual(status, "UPDATED")
+        self.assertEqual(state["action"], "added_token")
+        self.assertEqual(state["key"], "GRUB_CMDLINE_LINUX_DEFAULT")
+        self.assertEqual(tok, "lsm=landlock,lockdown,yama,integrity,apparmor,bpf")
+        self.assertIn(tok, edited)
+        self.assertIn("# keep", edited)
+        self.assertIn("GRUB_TIMEOUT=5", edited)
+
+        # Simulate post-install user editing GRUB to add LUKS/resume/GPU params before purge!
+        post_user = edited.replace(
+            f'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash # keep {tok}"',
+            f'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash # keep resume=UUID=abc nvidia-drm.modeset=1 {tok}"',
+        )
+        changed, reverted, grubby_info = setup._revert_grub_bpf_lsm(post_user, state)
+        self.assertTrue(changed)
+        self.assertEqual(grubby_info[0], "remove")
+        self.assertNotIn("lsm=", reverted)
+        self.assertIn("resume=UUID=abc", reverted)
+        self.assertIn("nvidia-drm.modeset=1", reverted)
+
+        # 2. Last-assignment precedence when two lines define GRUB_CMDLINE_LINUX_DEFAULT
+        dup = (
+            'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n'
+            'GRUB_CMDLINE_LINUX_DEFAULT="quiet lsm=lockdown,yama,apparmor"\n'
+        )
+        status2, edited2, state2, _ = setup._edit_grub_bpf_lsm(dup, "lockdown,yama,apparmor,bpf")
+        self.assertEqual(status2, "UPDATED")
+        self.assertEqual(state2["action"], "appended_bpf")
+        lines = edited2.splitlines()
+        self.assertEqual(lines[0], 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"')
+        self.assertIn("lsm=lockdown,yama,apparmor,bpf", lines[1])
+        changed2, reverted2, _ = setup._revert_grub_bpf_lsm(edited2, state2)
+        self.assertTrue(changed2)
+        self.assertIn("lsm=lockdown,yama,apparmor", reverted2.splitlines()[1])
+        self.assertNotIn("bpf", reverted2.splitlines()[1])
+
+        # 3. Existing lsm= in GRUB_CMDLINE_LINUX (not _DEFAULT)
+        fedora = (
+            'GRUB_CMDLINE_LINUX="rhgb quiet lsm=lockdown,yama,selinux"\n'
+            'GRUB_CMDLINE_LINUX_DEFAULT="quiet"\n'
+        )
+        status3, edited3, state3, _ = setup._edit_grub_bpf_lsm(fedora, "lockdown,yama,selinux,bpf")
+        self.assertEqual(status3, "UPDATED")
+        self.assertEqual(state3["key"], "GRUB_CMDLINE_LINUX")
+        self.assertIn("lsm=lockdown,yama,selinux,bpf", edited3.splitlines()[0])
+        self.assertEqual(edited3.splitlines()[1], 'GRUB_CMDLINE_LINUX_DEFAULT="quiet"')
+
+        # 4. Preexisting bpf -> no-op edit and no-op revert
+        pre = 'GRUB_CMDLINE_LINUX_DEFAULT="quiet lsm=landlock,apparmor,bpf"\n'
+        status4, edited4, state4, _ = setup._edit_grub_bpf_lsm(pre, "landlock,apparmor,bpf")
+        self.assertEqual(status4, "ALREADY")
+        self.assertEqual(state4["action"], "preexisting")
+        self.assertEqual(edited4, pre)
+        changed4, reverted4, _ = setup._revert_grub_bpf_lsm(pre, state4)
+        self.assertFalse(changed4)
+        self.assertEqual(reverted4, pre)
+
+    def test_systemd_boot_cmdline_surgical_edit_and_revert(self):
+        orig = "root=UUID=deadbeef rw quiet"
+        status, edited, state, tok = setup._edit_cmdline_bpf_lsm(orig, "landlock,yama,apparmor,bpf")
+        self.assertEqual(status, "UPDATED")
+        self.assertEqual(state["action"], "added_token")
+        self.assertIn(tok, edited)
+        # User appends GPU option later
+        edited_user = edited.strip() + " nvidia-drm.modeset=1\n"
+        changed, reverted = setup._revert_cmdline_bpf_lsm(edited_user, state)
+        self.assertTrue(changed)
+        self.assertNotIn("lsm=", reverted)
+        self.assertIn("root=UUID=deadbeef", reverted)
+        self.assertIn("nvidia-drm.modeset=1", reverted)
+
+        # Preexisting bpf
+        pre = "root=UUID=deadbeef lsm=landlock,bpf quiet\n"
+        st_status, ed_pre, st_pre, _ = setup._edit_cmdline_bpf_lsm(pre, "landlock,bpf")
+        self.assertEqual(st_status, "ALREADY")
+        self.assertEqual(st_pre["action"], "preexisting")
+        ch_pre, rev_pre = setup._revert_cmdline_bpf_lsm(ed_pre, st_pre)
+        self.assertFalse(ch_pre)
+        self.assertEqual(rev_pre, ed_pre)
+
+    def test_install_script_boot_deferral_and_post_reboot_flags(self):
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        # Core build runs before enable_bpf_lsm_boot in installation flow
+        self.assertIn("CORE_BUILT=1", script)
+        self.assertIn("sudo -n test -f /boot/grub2/grub.cfg", script)
+        self.assertIn("--update-bls-cmdline", script)
+        self.assertIn("PREEXISTING", script)
+        self.assertIn("/etc/kernel/cmdline", script)
+        self.assertNotIn("cp /etc/default/grub.hearthav.bak /etc/default/grub", script)
+        # Post-reboot activation carries OPT_WATCH, EFFECTIVE_GATE, skips Rescue reinstall,
+        # unlinks $FINISH/$SELF ONLY after activation succeeds under set -euo pipefail,
+        # and prints manual completion command for headless/WM users.
+        self.assertIn("--no-autostart", script)
+        self.assertIn("--no-offline --no-rescue", script)
+        self.assertIn("EFFECTIVE_GATE", script)
+        self.assertIn('# Remove the one-shot trigger ONLY after activation succeeds cleanly.', script)
+        self.assertIn('rm -f -- "\\$FINISH" "\\$SELF"', script)
+        self.assertIn('bash \\"$AUTOSTART_SCRIPT\\"', script)
+
+
+class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
+    def test_offline_service_readwritepaths_and_mounts(self):
+        svc = (ROOT / "offline_boot" / "hearthav-offline.service").read_text(encoding="utf-8")
+        self.assertIn("RequiresMountsFor=/var/lib", svc)
+        self.assertIn("ReadWritePaths=/var/lib/hearthav-offline -/boot/efi -/efi -/boot", svc)
+
+    def test_rescue_build_supports_deb_only_and_checks_disk_space(self):
+        assemble = (ROOT / "rescue" / "assemble.sh").read_text(encoding="utf-8")
+        build_rescue = (ROOT / "build-rescue.py").read_text(encoding="utf-8")
+        self.assertIn("--deb-only", assemble)
+        self.assertIn("--deb-only", build_rescue)
+        self.assertIn("disk_usage", build_rescue)
+
+    def test_tui_cmd_run_low_cpu_on_early_eof_and_private_log_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_file = root / "state.json"
+            state_file.write_text(json.dumps({
+                "title": "Test",
+                "steps": [{"title": "Wait", "status": "pending", "detail": ""}],
+            }), encoding="utf-8")
+            xdg_state = root / "xdg_state"
+            args = SimpleNamespace(
+                state=str(state_file),
+                step=0,
+                headline="Running",
+                detail="eof-test",
+                pct_start=10,
+                pct_end=50,
+                verbose=False,
+                force_color=False,
+                ascii=True,
+                command=[
+                    sys.executable, "-c",
+                    "import os, time; os.close(1); os.close(2); time.sleep(0.55)",
+                ],
+            )
+            with patch.dict(os.environ, {"XDG_STATE_HOME": str(xdg_state)}, clear=False), \
+                    patch.object(sys, "stdout", io.StringIO()):
+                cpu_before = (
+                    resource.getrusage(resource.RUSAGE_SELF).ru_utime
+                    + resource.getrusage(resource.RUSAGE_SELF).ru_stime
+                )
+                t0 = time.monotonic()
+                rc = installer_tui.cmd_run(args)
+                wall = time.monotonic() - t0
+                cpu_used = (
+                    resource.getrusage(resource.RUSAGE_SELF).ru_utime
+                    + resource.getrusage(resource.RUSAGE_SELF).ru_stime
+                ) - cpu_before
+            self.assertEqual(rc, 0)
+            self.assertGreaterEqual(wall, 0.45)
+            # Pre-fix busy-spin burned ~0.55s (100%) CPU; fixed wait() uses < 0.15s CPU.
+            self.assertLess(cpu_used, 0.15)
+            priv_log = xdg_state / "hearthav-desktop" / "install.log"
+            self.assertTrue(priv_log.is_file())
+            self.assertEqual(stat.S_IMODE(priv_log.lstat().st_mode), 0o600)
+
+    def test_tui_cmd_run_sigterm_reaps_child_process_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state_file = root / "state.json"
+            pid_file = root / "child.pid"
+            log_file = root / "tui.log"
+            state_file.write_text(json.dumps({
+                "title": "Test",
+                "log_path": str(log_file),
+                "steps": [{"title": "Sleep", "status": "pending", "detail": ""}],
+            }), encoding="utf-8")
+            proc = subprocess.Popen(
+                [
+                    sys.executable, "-B", str(ROOT / "installer_tui.py"), "run",
+                    "--state", str(state_file), "--step", "0", "--ascii", "--",
+                    sys.executable, "-c",
+                    f"import os, pathlib, time; pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(30)",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            deadline = time.monotonic() + 5.0
+            while not pid_file.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(pid_file.exists(), "Child did not start in time")
+            child_pid = int(pid_file.read_text().strip())
+            proc.send_signal(signal.SIGTERM)
+            proc.wait(timeout=5)
+            time.sleep(0.2)
+            alive = True
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                alive = False
+            self.assertFalse(alive, f"Child process {child_pid} orphaned after SIGTERM")
+
+    def test_cleanup_user_bpf_autostart_and_cross_version_remove(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "xdg_cfg"
+            cache = Path(tmp) / "xdg_cache"
+            desk = cfg / "autostart" / "hearthav-activate-bpf-lsm.desktop"
+            sh = cache / "hearthav-installer" / "activate-bpf-lsm.sh"
+            desk.parent.mkdir(parents=True)
+            sh.parent.mkdir(parents=True)
+            desk.write_text("[Desktop Entry]\n")
+            sh.write_text("#!/bin/sh\n")
+            with patch.dict(os.environ, {
+                "XDG_CONFIG_HOME": str(cfg),
+                "XDG_CACHE_HOME": str(cache),
+            }, clear=False), patch.object(Path, "home", return_value=Path(tmp)):
+                setup._cleanup_user_bpf_autostart()
+            self.assertFalse(desk.exists())
+            self.assertFalse(sh.exists())
+
+        inst_src = (ROOT / "installer.py").read_text(encoding="utf-8")
+        self.assertIn("require(installed is not None and not args.sha256", inst_src)
+        self.assertNotIn("installed == guard.RELEASE", inst_src)
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        self.assertIn("BUILD_WORK_DIR", script)
+        self.assertIn("rescue_tree_hash", script)
+        self.assertIn("has_root_hearthav_components", script)
+        self.assertIn("sudo -k", script)
+
+
+class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
+    def test_all_c11_build_scripts_and_check_source_undef_fortify_source(self):
+        targets = (
+            "build.sh", "build-hearthshell.sh", "build-immune.sh", "lsm/build-desk.sh",
+            "sandbox/build.sh", "build-shield.sh", "build-bpf.sh", "exec-gate/build.sh",
+            "python-policy/build.sh", "python-policy/build-site.sh",
+            "build-offline-reader.sh", "check-source.py",
+        )
+        for rel in targets:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            with self.subTest(file=rel):
+                self.assertIn("-U_FORTIFY_SOURCE", text)
+                self.assertIn("-D_FORTIFY_SOURCE=2", text)
+                self.assertLess(text.index("-U_FORTIFY_SOURCE"), text.index("-D_FORTIFY_SOURCE=2"))
+
+    def test_landlock_abi_1_and_2_accepted_across_portable_recovery_and_c_sources(self):
+        base_info = dict(
+            machine="x86_64", architecture="amd64", python="3.12.0",
+            python_compatible=True, sqlite="3.45.0", sqlite_compatible=True,
+        )
+        for abi in (1, 2, 3, 5):
+            with self.subTest(abi=abi):
+                self.assertIsNone(portable.platform_problem({**base_info, "landlock_abi": abi}))
+        for bad_abi in (0, None):
+            with self.subTest(bad_abi=bad_abi):
+                problem = portable.platform_problem({**base_info, "landlock_abi": bad_abi})
+                self.assertIsNotNone(problem)
+                self.assertIn("Landlock", problem)
+
+        sandbox_c = (ROOT / "sandbox" / "sandbox.c").read_text(encoding="utf-8")
+        shield_c = (ROOT / "shield.c").read_text(encoding="utf-8")
+        self.assertIn("abi < 1", sandbox_c)
+        self.assertIn("abi >= 2", sandbox_c)
+        self.assertIn("abi >= 3", sandbox_c)
+        self.assertIn("abi<1", shield_c)
+        self.assertIn("abi>=2", shield_c)
+        self.assertIn("abi>=3", shield_c)
+
+    def test_lsm_desk_and_build_core_and_install_script_multi_distro(self):
+        desk_c = (ROOT / "lsm" / "desk.c").read_text(encoding="utf-8")
+        build_desk = (ROOT / "lsm" / "build-desk.sh").read_text(encoding="utf-8")
+        self.assertIn("HEARTH_PY_STDLIB", desk_c)
+        self.assertIn("HEARTH_PY_DYNLOAD", desk_c)
+        self.assertIn("HEARTH_PY_SITE", desk_c)
+        self.assertIn("trusted_dir_chain", desk_c)
+        self.assertIn("sysconfig.get_path", build_desk)
+        self.assertIn("/usr/lib64/", build_desk)
+
+        build_core = (ROOT / "build-core.py").read_text(encoding="utf-8")
+        self.assertIn("aarch64", build_core)
+        self.assertIn("arm64", build_core)
+
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        for token in (
+            "/run/ostree-booted",
+            "python3.12-devel",
+            "IS_RHEL_FAMILY",
+            "rpm -q --whatprovides curl",
+            'RUST_TARGET="${ARCH}-unknown-linux-gnu"',
+            'ARCH != "x86_64" && $ARCH != "aarch64"',
+        ):
+            self.assertIn(token, script)
+
+    def test_setup_core_lib64_and_selinux_semanage_fcontext(self):
+        # 1. Non-symlink /usr/lib64 included in build_package_index() default deep_roots
+        sc_src = (ROOT / "setup_core.py").read_text(encoding="utf-8")
+        self.assertIn('not os.path.islink("/usr/lib64") and dir_trusted("/usr/lib64")', sc_src)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            os.chmod(root, 0o755)
+            lib64 = root / "lib64"
+            lib64.mkdir(mode=0o755)
+            os.chmod(lib64, 0o755)
+            elf = lib64 / "helper-bin"
+            elf.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            os.chmod(elf, 0o755)
+            so_lib = lib64 / "libdemo.so"
+            so_lib.write_bytes(b"\x7fELF" + b"\x00" * 60)
+            os.chmod(so_lib, 0o755)
+            idx = setup_core.build_package_index(
+                roots=((), (str(lib64),)),
+                owner_uid=os.getuid(),
+            ).decode("utf-8")
+            self.assertIn(str(elf), idx)
+            self.assertNotIn(str(so_lib), idx)
+
+        # 2. SELinux install registers persistent semanage fcontext before restorecon -RF,
+        # and uninstall deletes the fcontext rule.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            cfg_dir = root / "cfg"
+            bin_dir.mkdir()
+            cfg_dir.mkdir()
+            staged = bin_dir / "tmpbin"
+            staged.write_bytes(b"bin")
+            dest = bin_dir / "hearth-core"
+            cmds = []
+            def fake_cmd(*args, **kwargs):
+                cmds.append(args)
+                return Mock(returncode=0)
+            def fake_which(name, path=None):
+                return f"/usr/sbin/{name}" if name in ("semanage", "restorecon") else None
+            with patch.object(setup_core, "BIN", bin_dir), \
+                    patch.object(setup_core, "CONFIG", cfg_dir), \
+                    patch.object(setup_core, "FILES", ()), \
+                    patch.object(setup_core, "SETTINGS", ()), \
+                    patch.object(setup_core, "RECEIPT", root / "receipt"), \
+                    patch.object(setup_core, "package_index_path", return_value=root / "package.index"), \
+                    patch.object(setup_core, "command", side_effect=fake_cmd), \
+                    patch.object(setup_core, "system"), \
+                    patch.object(setup_core.shutil, "which", side_effect=fake_which), \
+                    patch.object(Path, "is_file", return_value=True):
+                setup_core.publish_ready({dest: staged})
+                self.assertTrue(any(c[:4] == ("/usr/sbin/semanage", "fcontext", "-a", "-t") for c in cmds))
+                self.assertTrue(any(c[:2] == ("/usr/sbin/restorecon", "-RF") for c in cmds))
+                cmds.clear()
+                dest.unlink()
+                setup_core.publish_ready({})
+                self.assertTrue(any(c[:3] == ("/usr/sbin/semanage", "fcontext", "-d") for c in cmds))
+
+    def test_v2016_session_package_hook_and_rescue_service(self):
+        # 1. apparmor/hearthav-session accepts CPython 3.10..3.14 and rejects 3.9 / mismatched minor
+        sess = runpy.run_path(str(ROOT / "apparmor" / "hearthav-session"))
+        sess_globals = sess["command_path"].__globals__
+        for minor in (10, 12, 13, 14):
+            fake_sys = SimpleNamespace(implementation=SimpleNamespace(cache_tag=f"cpython-3{minor}"))
+            with patch.dict(sess_globals, sys=fake_sys):
+                self.assertEqual(sess["command_path"]("/usr/bin/python3"), "/usr/lib/hearthav-session/bin/python3")
+                self.assertEqual(sess["command_path"](f"/usr/bin/python3.{minor}"), "/usr/lib/hearthav-session/bin/python3")
+                wrong = f"/usr/bin/python3.{minor + 1}"
+                with patch("shutil.which", return_value=wrong), patch("os.path.samefile", return_value=False), \
+                        self.assertRaisesRegex(ValueError, "unsupported system Python"):
+                    sess["command_path"](wrong)
+        old_sys = SimpleNamespace(implementation=SimpleNamespace(cache_tag="cpython-39"))
+        with patch.dict(sess_globals, sys=old_sys), self.assertRaisesRegex(ValueError, "3.10"):
+            sess["command_path"]("/usr/bin/python3")
+
+        # 2. package.py accepts Python >= 3.10 without 3.13 cap and resolves libclamav* dynamically
+        self.assertEqual(package.MIN_PYTHON, (3, 10))
+        self.assertEqual(package.python_bounds((3, 14, 0)), ("3.14", "3.15"))
+        with patch.object(package.Path, "is_file", return_value=True), \
+                patch.object(package.subprocess, "check_output", return_value="libclamav11t64\tinstalled\n"):
+            self.assertEqual(package.clamav_runtime_package(), "libclamav11t64")
+
+        # 3. offline_boot/hook picks newest when both .cvd and .cld exist (runs real embedded hook code!)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = root / "clamav"
+            out_dir = root / "out"
+            db.mkdir()
+            out_dir.mkdir()
+            # daily: .cld newer than .cvd -> .cld selected
+            (db / "daily.cvd").write_bytes(b"old-cvd")
+            (db / "daily.cld").write_bytes(b"new-cld")
+            os.utime(db / "daily.cvd", (1000, 1000))
+            os.utime(db / "daily.cld", (2000, 2000))
+            # main: .cvd newer than .cld -> .cvd selected
+            (db / "main.cvd").write_bytes(b"new-main-cvd")
+            (db / "main.cld").write_bytes(b"old-main-cld")
+            os.utime(db / "main.cvd", (3000, 3000))
+            os.utime(db / "main.cld", (1500, 1500))
+            # bytecode: equal mtime -> .cld tiebreaker wins
+            (db / "bytecode.cvd").write_bytes(b"eq-cvd")
+            (db / "bytecode.cld").write_bytes(b"eq-cld")
+            os.utime(db / "bytecode.cvd", (4000, 4000))
+            os.utime(db / "bytecode.cld", (4000, 4000))
+
+            hook_src = (ROOT / "offline_boot" / "hook").read_text(encoding="utf-8")
+            self.assertIn("max(matches)[2]", hook_src)
+            marker = '/usr/bin/python3 -IBS - "$DESTDIR/var/lib/clamav" <<\'PY\'\n'
+            self.assertIn(marker, hook_src)
+            py_block = hook_src.split(marker, 1)[1].split("\nPY\n", 1)[0]
+            py_test = py_block.replace('pathlib.Path("/var/lib/clamav")', f"pathlib.Path({str(db)!r})")
+            subprocess.run([sys.executable, "-IBS", "-c", py_test, str(out_dir)], check=True)
+            copied = sorted(p.name for p in out_dir.iterdir())
+            self.assertEqual(copied, ["bytecode.cld", "daily.cld", "main.cvd"])
+
+        # 4. rescue/hearth-rescue.service sets PrivateNetwork=yes
+        rescue_svc = (ROOT / "rescue" / "hearth-rescue.service").read_text(encoding="utf-8")
+        self.assertIn("PrivateNetwork=yes", rescue_svc)
+
+
+class TestV2010AndV2014AndV2017FreshclamUnlockTimeshift(unittest.TestCase):
+    def test_v2010_opensuse_unit_names_and_debian13_timer_only_fresh_host(self):
+        # 1. openSUSE read_units() populates actual unit name on Unit.name and update_plan() uses it
+        not_found = "\n\n".join(
+            f"Id={u}\nLoadState=not-found\nUnitFileState=\nActiveState=inactive"
+            for u in freshclam.UNITS
+        )
+        suse_disabled = (
+            f"Id={freshclam.SUSE_UPDATER}\nLoadState=loaded\nUnitFileState=disabled\nActiveState=inactive\n\n"
+            f"Id={freshclam.SUSE_TIMER}\nLoadState=loaded\nUnitFileState=disabled\nActiveState=inactive\n"
+        )
+        def fake_run(cmd, **_kwargs):
+            if freshclam.SUSE_UPDATER in cmd:
+                return Mock(returncode=0, stdout=suse_disabled)
+            return Mock(returncode=0, stdout=not_found)
+
+        with patch.object(freshclam.platform, "freedesktop_os_release", return_value={"ID": "opensuse-tumbleweed"}), \
+                patch.object(freshclam.subprocess, "run", side_effect=fake_run):
+            units = freshclam.read_units()
+        self.assertEqual(units[freshclam.UPDATER].name, "freshclam.service")
+        self.assertEqual(units[freshclam.TIMER].name, "freshclam.timer")
+        with patch.object(setup, "read_units", return_value=units):
+            self.assertEqual(setup.update_plan(), [[setup.SYSTEMCTL, "enable", "--now", "freshclam.service"]])
+
+        # 2. Debian 13 timer-only fresh host (missing DBs) triggers ONCE instead of raising ValueError
+        deb13_timer = {
+            freshclam.UPDATER: freshclam.Unit(False, False, available=True, name=freshclam.UPDATER),
+            freshclam.TIMER: freshclam.Unit(True, True, available=True, name=freshclam.TIMER),
+            freshclam.ONCE: freshclam.Unit(False, False, available=True, name=freshclam.ONCE),
+        }
+        with patch.object(setup, "read_units", return_value=deb13_timer), \
+                patch.object(setup.guard, "definitions", return_value=["daily_database_missing", "main_database_missing"]):
+            self.assertEqual(setup.update_plan(), [[setup.SYSTEMCTL, "start", freshclam.ONCE]])
+
+        # Stale DB (not missing) under timer-only still raises ValueError for review
+        with patch.object(setup, "read_units", return_value=deb13_timer), \
+                patch.object(setup.guard, "definitions", return_value=["daily_database_age"]), \
+                self.assertRaisesRegex(ValueError, "scheduled"):
+            setup.update_plan()
+
+    def test_v2014_unlock_ui_monitor_geometry_and_map_focus(self):
+        from rescue import unlock_ui
+        geo = SimpleNamespace(x=10, y=20, width=1920, height=1080)
+        mon = Mock(get_geometry=Mock(return_value=geo))
+        display = Mock(get_primary_monitor=Mock(return_value=mon))
+        self.assertEqual(unlock_ui._monitor_geometry(display, None), (10, 20, 1920, 1080))
+        # Fallback when primary monitor is None -> monitor 0
+        display_fallback = Mock(
+            get_primary_monitor=Mock(return_value=None),
+            get_n_monitors=Mock(return_value=1),
+            get_monitor=Mock(return_value=mon),
+        )
+        self.assertEqual(unlock_ui._monitor_geometry(display_fallback, None), (10, 20, 1920, 1080))
+        # Screen fallback & default fallback
+        screen = Mock(get_width=Mock(return_value=1366), get_height=Mock(return_value=768))
+        self.assertEqual(unlock_ui._monitor_geometry(None, screen), (0, 0, 1366, 768))
+        self.assertEqual(unlock_ui._monitor_geometry(None, None), (0, 0, 1280, 720))
+
+        # Verify UnlockDialog connects map-event and performs explicit resize/move + seat grab
+        src = (ROOT / "rescue" / "unlock_ui.py").read_text(encoding="utf-8")
+        self.assertIn('connect("map-event", self._on_map)', src)
+        self.assertIn("self.win.resize(width, height)", src)
+        self.assertIn("self.win.move(x, y)", src)
+        self.assertIn("SeatCapabilities.KEYBOARD", src)
+
+    def test_v2017_timeshift_skip_records_explicit_gap_and_opt_in_scans_snapshots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snap_dir = root / "timeshift" / "snapshots"
+            snap_dir.mkdir(parents=True)
+            hidden = snap_dir / "payload.bin"
+            hidden.write_bytes(b"hidden-in-snapshot")
+            normal = root / "etc" / "good.conf"
+            normal.parent.mkdir(parents=True)
+            normal.write_bytes(b"normal-file")
+
+            # Simulate root-owned canonical Timeshift directory even in unprivileged test
+            orig_check = recovery.is_timeshift_snapshot_key
+            def fake_ts(key, st):
+                return key in recovery.TIMESHIFT_SNAPSHOT_KEYS and stat.S_ISDIR(st.st_mode)
+
+            seen_default = []
+            def scan_default(_fd, key):
+                seen_default.append(key)
+                return ("a" * 64, [])
+
+            fd = os.open(root, recovery.DIR)
+            try:
+                dev = os.fstat(fd).st_dev
+                with patch.object(recovery, "is_timeshift_snapshot_key", side_effect=fake_ts):
+                    w_default = recovery.Walk(scan_default)
+                    w_default.walk(fd, "root", dev)
+            finally:
+                os.close(fd)
+
+            self.assertEqual(w_default.skipped_snapshots, 1)
+            self.assertEqual(w_default.skipped_snapshot_paths, ["root/timeshift/snapshots"])
+            self.assertEqual(w_default.d["gaps"], 1)
+            self.assertEqual(w_default.d["first_gaps"][0]["path"], "root/timeshift/snapshots")
+            self.assertIn("Skipped Timeshift snapshot", w_default.d["first_gaps"][0]["reason"])
+            self.assertNotIn("root/timeshift/snapshots/payload.bin", seen_default)
+
+            # With opt-in (skip_timeshift_snapshots=False), snapshots are inspected in full!
+            seen_full = []
+            def scan_full(_fd, key):
+                seen_full.append(key)
+                return ("b" * 64, [])
+
+            fd2 = os.open(root, recovery.DIR)
+            try:
+                dev2 = os.fstat(fd2).st_dev
+                with patch.object(recovery, "is_timeshift_snapshot_key", side_effect=fake_ts):
+                    w_full = recovery.Walk(scan_full, skip_timeshift_snapshots=False)
+                    w_full.walk(fd2, "root", dev2)
+            finally:
+                os.close(fd2)
+
+            self.assertEqual(w_full.skipped_snapshots, 0)
+            self.assertEqual(w_full.skipped_snapshot_paths, [])
+            self.assertEqual(w_full.d["gaps"], 0)
+            self.assertIn("root/timeshift/snapshots/payload.bin", seen_full)
+
+            # CLI flag parses cleanly
+            parsed = recovery.parse(["--device", "/dev/sda1", "--include-timeshift-snapshots"])
+            self.assertTrue(parsed.include_timeshift_snapshots)
+            self.assertEqual(orig_check("root/usr/bin", os.stat(root)), False)
+
+
+if __name__ == "__main__":
+    unittest.main()

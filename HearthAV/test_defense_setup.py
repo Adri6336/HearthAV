@@ -45,6 +45,7 @@ def installation(legacy=False):
                 patch.object(core.pwd, "getpwuid", return_value=user), \
                 patch.object(core.pwd, "getpwnam", side_effect=KeyError), \
                 patch.object(core, "command"), patch.object(core, "firewall_handle", return_value=None), \
+                patch.object(core, "build_package_index", return_value=b"ownership-v1 dpkg\n1 2 3 4 /usr/bin/true\n"), \
                 patch.object(core.sys, "stdin", SimpleNamespace(buffer=BytesIO(b"".join(new.values())))), \
                 patch.object(core, "system", return_value=Mock(returncode=0)) as systemctl:
             previous = {p: ("old "+p.name).encode() for p in (*files, *settings)
@@ -89,7 +90,8 @@ class Upgrade(unittest.TestCase):
             current = core.inventory(1000)
             self.assertEqual(current[core.CONFIG/"gate"], b"1000 enforce /home/alex/Downloads\n")
             self.assertIn(call("start", core.GATE), ctl.call_args_list)
-            self.assertEqual(len(current), len(old)+3)
+            self.assertIn(core.package_index_path(), current)
+            self.assertEqual(len(current), len(old) + 4)
             (core.CONFIG/"wall").write_bytes(b"autonomous\n")
             with self.assertRaisesRegex(ValueError, "changed"):
                 core.inventory(1000)
@@ -115,6 +117,7 @@ class Upgrade(unittest.TestCase):
                 core.change("install", 1000, "shadow", "enforce")
             self.assertEqual(core.inventory(1000), old)
             self.assertFalse((core.SYSTEM/core.GATE).exists())
+            self.assertFalse(core.package_index_path().exists())
             self.assertEqual(core.defense_modes(1000), ("off", "off"))
 
     def test_off_and_removal_do_not_leave_marks_configured(self):

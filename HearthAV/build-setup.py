@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Build the single-file installer from the desktop and a verified unified core stage."""
 import argparse
+import ast
 import hashlib
 import io
 import os
 from pathlib import Path
+import re
+import stat
 import sys
 import zipfile
 
@@ -117,10 +120,82 @@ def source_id(contents):
     return b"HearthAV-desktop-v1 " + digest.hexdigest().encode()
 
 
+def _extract_pin_literal(source_bytes, var_name):
+    match = re.search(rf"^{var_name} = ([^\n#]+)".encode("ascii"), source_bytes, re.MULTILINE)
+    if not match:
+        return None
+    try:
+        return ast.literal_eval(match.group(1).strip().decode("ascii"))
+    except (SyntaxError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def _hash_zip_member(archive, name):
+    h = hashlib.sha256()
+    size = 0
+    with archive.open(name, "r") as stream:
+        while chunk := stream.read(1024 * 1024):
+            size += len(chunk)
+            h.update(chunk)
+    return (size, h.hexdigest())
+
+
 def check_source(bundle):
     try:
-        with zipfile.ZipFile(bundle) as archive:
-            if archive.comment == source_id(desktop_sources()):
+        bundle_path = Path(bundle)
+        st = bundle_path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise ValueError("Bundle is not a regular single-link file")
+        contents = desktop_sources()
+        expected_comment = source_id(contents)
+        with bundle_path.open("rb") as raw:
+            preamble = raw.read(len(ENTRY))
+            if preamble != ENTRY:
+                raise ValueError("Bundle shell preamble mismatch")
+            raw.seek(0)
+            with zipfile.ZipFile(raw) as archive:
+                if archive.comment != expected_comment:
+                    raise ValueError("Bundle comment mismatch")
+                infos = archive.infolist()
+                if not infos or min(i.header_offset for i in infos) != len(ENTRY):
+                    raise ValueError("Unexpected data between preamble and ZIP archive")
+                names = set(archive.namelist())
+                if len(names) != len(infos):
+                    raise ValueError("Duplicate ZIP entries in bundle")
+                allowed_extra = {"core.bin", "offline.deb", "rescue.deb"}
+                if not set(contents).issubset(names) or not (names - set(contents)).issubset(allowed_extra):
+                    raise ValueError("Unexpected ZIP member set in bundle")
+                # Check desktop source files byte-for-byte, accounting only for pinned literals.
+                for name, expected_body in contents.items():
+                    actual_body = archive.read(name)
+                    if name == "setup_core.py" and "core.bin" in names:
+                        pins = _extract_pin_literal(actual_body, "PINS")
+                        if not isinstance(pins, tuple) or len(pins) != len(core.FILES):
+                            raise ValueError("Invalid core pins in bundle")
+                        rebuilt = expected_body.replace(b"PINS = ()", b"PINS = " + repr(pins).encode("ascii"), 1)
+                        if actual_body != rebuilt:
+                            raise ValueError("setup_core.py tampered in bundle")
+                        with archive.open("core.bin", "r") as cstream:
+                            core.decode(cstream, pins)
+                    elif name == "setup_desktop.py" and ("offline.deb" in names or "rescue.deb" in names):
+                        rebuilt = expected_body
+                        if "offline.deb" in names:
+                            opin = _extract_pin_literal(actual_body, "OFFLINE_PIN")
+                            if opin != _hash_zip_member(archive, "offline.deb"):
+                                raise ValueError("offline.deb pin mismatch in bundle")
+                            rebuilt = rebuilt.replace(
+                                b"OFFLINE_PIN = ()", b"OFFLINE_PIN = " + repr(opin).encode("ascii"), 1)
+                        if "rescue.deb" in names:
+                            rpin = _extract_pin_literal(actual_body, "RESCUE_PIN")
+                            if rpin != _hash_zip_member(archive, "rescue.deb"):
+                                raise ValueError("rescue.deb pin mismatch in bundle")
+                            rebuilt = rebuilt.replace(
+                                b"RESCUE_PIN = ()", b"RESCUE_PIN = " + repr(rpin).encode("ascii"), 1)
+                        if actual_body != rebuilt:
+                            raise ValueError("setup_desktop.py tampered in bundle")
+                    else:
+                        if actual_body != expected_body:
+                            raise ValueError(f"{name} tampered in bundle")
                 return
     except (OSError, ValueError, zipfile.BadZipFile):
         pass

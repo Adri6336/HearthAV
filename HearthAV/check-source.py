@@ -75,10 +75,10 @@ def main():
         run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
         if args.core:
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                "-D_FORTIFY_SOURCE=2", "lsm/test_gate.c", "-o", "test-lsm")
+                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "lsm/test_gate.c", "-o", "test-lsm")
             run("./test-lsm")
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                "-D_FORTIFY_SOURCE=2", ROOT/"lsm/test_managed.c", "-o", "test-managed")
+                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", ROOT/"lsm/test_managed.c", "-o", "test-managed")
             run("./test-managed")
             run(sys.executable, "-IB", "lsm/test_desk.py")
             run(sys.executable, "-IBS", "sandbox/test_sandbox.py")
@@ -86,7 +86,8 @@ def main():
             run(sys.executable, "-IBS", "apparmor/test_session.py")
             run(sys.executable, "-IB", "python-policy/test_launcher.py")
         if args.system_gate:
-            run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-D_FORTIFY_SOURCE=2",
+            run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2",
                 "exec-gate/test_gate.c", "-o", "test-gate")
             run("./test-gate")
             run("./exec-gate/build.sh", work/"hearth-exec-gate")

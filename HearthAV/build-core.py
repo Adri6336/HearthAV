@@ -5,16 +5,20 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
+DEB_ARCH = {"x86_64": "amd64", "aarch64": "arm64", "ppc64le": "ppc64el", "riscv64": "riscv64"}.get(
+    platform.machine(), "amd64"
+)
 VERSION = "0.1.0~rc1"
-DEB = f"hearthav-core_{VERSION}_amd64.deb"
+DEB = f"hearthav-core_{VERSION}_{DEB_ARCH}.deb"
 UNIFIED_VERSION = "0.2.0~dev6.4"
-UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_amd64.deb"
+UNIFIED_DEB = f"hearthav-core_{UNIFIED_VERSION}_{DEB_ARCH}.deb"
 
 
 def unified_stage(dest, lib, units, commands):
@@ -88,7 +92,7 @@ def package(root, unified=False):
     """Build a script-free development package with host-derived library dependencies."""
     debian = root.parent
     (debian/"control").write_text("Source: hearthav-core\nSection: utils\n\n"
-                                  "Package: hearthav-core\nArchitecture: amd64\n")
+                                  f"Package: hearthav-core\nArchitecture: {DEB_ARCH}\n")
     control = root/"DEBIAN"
     control.mkdir()
     control.chmod(0o755)
@@ -99,7 +103,7 @@ def package(root, unified=False):
         raise ValueError("Unexpected shared library dependencies")
     (control/"control").write_text(f"""Package: hearthav-core
 Version: {UNIFIED_VERSION if unified else VERSION}
-Architecture: amd64
+Architecture: {DEB_ARCH}
 Section: utils
 Priority: optional
 Maintainer: HearthAV maintainers <noreply@users.noreply.github.com>

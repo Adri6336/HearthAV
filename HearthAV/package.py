@@ -23,10 +23,46 @@ import guard
 ARCH = {"x86_64":"amd64", "aarch64":"arm64", "riscv64":"riscv64", "ppc64le":"ppc64el"}.get(platform.machine())
 if not ARCH:
     raise RuntimeError("Unsupported build architecture")
-SUPPORTED_PYTHON = ((3, 10), (3, 11), (3, 12), (3, 13))
-SUPPORTED_TAGS = tuple(f"cpython-{maj}{minor}" for maj, minor in SUPPORTED_PYTHON)
+MIN_PYTHON = (3, 10)
 PY_MINOR = f"{sys.version_info.major}.{sys.version_info.minor}"
-LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info[:2] in SUPPORTED_PYTHON else "libpython3"
+LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info >= MIN_PYTHON else "libpython3"
+
+
+def clamav_runtime_package():
+    """Derive the installed libclamav runtime package name dynamically (e.g., libclamav12/libclamav11)."""
+    multiarch = getattr(sys.implementation, "_multiarch", f"{platform.machine()}-linux-gnu")
+    lib_candidates = []
+    for base in (Path(f"/usr/lib/{multiarch}"), Path("/usr/lib64"), Path("/usr/lib")):
+        if base.is_dir():
+            lib_candidates.extend(sorted(base.glob("libclamav.so.[0-9]*")))
+    if Path("/usr/bin/dpkg-query").is_file():
+        for lib in lib_candidates:
+            try:
+                out = subprocess.check_output(
+                    ["/usr/bin/dpkg-query", "-S", str(lib)],
+                    stderr=subprocess.DEVNULL, text=True, timeout=5,
+                )
+                for line in out.splitlines():
+                    pkg = line.split(":", 1)[0].strip()
+                    if re.fullmatch(r"libclamav[0-9]+(?:t64)?", pkg):
+                        return pkg
+            except (OSError, subprocess.SubprocessError):
+                continue
+        try:
+            out = subprocess.check_output(
+                ["/usr/bin/dpkg-query", "-W", "-f=${Package}\t${db:Status-Status}\n", "libclamav[0-9]*"],
+                stderr=subprocess.DEVNULL, text=True, timeout=5,
+            )
+            found = []
+            for line in out.splitlines():
+                pkg, _, st = line.partition("\t")
+                if st == "installed" and re.fullmatch(r"libclamav[0-9]+(?:t64)?", pkg):
+                    found.append(pkg)
+            if found:
+                return sorted(found)[-1]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return "libclamav12"
 
 
 def clamav_floor(version=None):
@@ -98,9 +134,10 @@ def format_depends(dependencies, *, bytecode=False, version_info=None):
 
 
 CLAMAV_MIN = clamav_floor()
+CLAMAV_PKG = clamav_runtime_package()
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
-                "libclamav12":CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
+                CLAMAV_PKG:CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
 if guard.LSM:
     DEPENDENCIES.update({"libelf1":"", "zlib1g":"", LIBPYTHON:""})
 if guard.SESSION:
@@ -144,7 +181,8 @@ def files():
         raise ValueError("LSM package selection changed during the build")
     if guard.BYTECODE:
         tag = sys.implementation.cache_tag
-        if tag not in SUPPORTED_TAGS or any(not name.endswith(f".{tag}.pyc") for name in guard.BYTECODE):
+        if (sys.version_info < MIN_PYTHON or not tag or not re.fullmatch(r"cpython-3[0-9]+", tag)
+                or any(not name.endswith(f".{tag}.pyc") for name in guard.BYTECODE)):
             raise ValueError(f"The optional launchers and cache paths require CPython {PY_MINOR}")
     data = {}
     for path, src in guard.SOURCES.items():

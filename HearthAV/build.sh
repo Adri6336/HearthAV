@@ -15,7 +15,7 @@ if [ "${HEARTH_OFFLINE_BUILD:-}" = 1 ]; then set -- -DHEARTH_OFFLINE "$@"; fi
 if [ "${HEARTH_VERBOSE:-}" = 1 ]; then
   echo "[build] Compiling native scanner worker (engine.c -> hearth-engine)..."
 fi
-cc -std=c11 -O2 -pthread -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+cc -std=c11 -O2 -pthread -Wall -Wextra -Werror -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 \
   -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$@" engine.c "$lib" -o "$out"
 chmod 0755 "$out"
 if [ "${HEARTH_OFFLINE_BUILD:-}" != 1 ]; then

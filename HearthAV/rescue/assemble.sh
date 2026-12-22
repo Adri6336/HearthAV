@@ -44,6 +44,12 @@ Description: HearthAV Rescue Debian Live image for one-time UEFI startup
  A private live kernel, graphical scanner, First Light cues and offline definitions.
 EOF
 dpkg-deb -Znone --build package /out/HearthAV-Rescue-amd64.deb
+if [ "${3:-}" = "--deb-only" ]; then
+    cd /out
+    sha256sum HearthAV-Rescue-amd64.deb >RESCUE-SHA256SUMS
+    chown "$1:$2" HearthAV-Rescue-amd64.deb RESCUE-SHA256SUMS
+    exit 0
+fi
 marker=$(sha256sum "$dest/initrd.img" | cut -d' ' -f1)
 touch "$marker"
 cat >grub.cfg <<EOF
