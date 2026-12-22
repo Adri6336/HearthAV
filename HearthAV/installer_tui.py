@@ -3,7 +3,7 @@
 """HearthAV source installer. A terminal counterpart to the GTK setup wizard."""
 import argparse
 import collections
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, suppress
 import fcntl
 import json
 import os
@@ -676,14 +676,18 @@ def cmd_run(args):
     returncode = 1
     proc = None
     sel = None
-    prev_sigterm = None
+    previous_signals = {}
+    stopping = None
+    cancelled = 0
 
-    def _on_sigterm(_signum, _frame):
-        raise SystemExit(143)
+    def _cancel(signum, _frame):
+        nonlocal cancelled
+        cancelled = cancelled or 128 + signum
 
     try:
         with log as log_file:
-            prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+            for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                previous_signals[sig] = signal.signal(sig, _cancel)
             log_file.write(f"\n=== [{time.strftime('%H:%M:%S')}] Step {step_idx + 1}: {' '.join(cmd)} ===\n")
             log_file.flush()
 
@@ -739,6 +743,18 @@ def cmd_run(args):
 
             eof = False
             while not eof or proc.poll() is None:
+                if cancelled and stopping is None:
+                    # Keep draining the log during rollback. A second signal or a
+                    # full output pipe must not interrupt restoration of an upgrade.
+                    state["headline"] = "Cancelling setup and restoring changes…"
+                    stopping = time.monotonic()
+                    try:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                elif stopping is not None and time.monotonic() - stopping > 180:
+                    _ingest_line("Automatic rollback timed out. Check the installation log.")
+                    break
                 if not eof:
                     events = sel.select(timeout=0.14)
                     for _key, _mask in events:
@@ -786,7 +802,7 @@ def cmd_run(args):
                     last_draw = now
             if buf:
                 _ingest_line(buf.decode("utf-8", "replace"))
-            returncode = proc.wait()
+            returncode = cancelled or proc.wait()
     finally:
         if proc is not None and proc.poll() is None:
             try:
@@ -796,7 +812,9 @@ def cmd_run(args):
             except OSError:
                 proc.terminate()
             try:
-                proc.wait(timeout=2.0)
+                # The terminal or log may have failed before the loop could
+                # request cancellation. Drain child output while it rolls back.
+                proc.communicate(timeout=180 if stopping is None else 2)
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -818,8 +836,8 @@ def cmd_run(args):
                 proc.stdout.close()
             except OSError:
                 pass
-        if prev_sigterm is not None:
-            signal.signal(signal.SIGTERM, prev_sigterm)
+        for sig, handler in previous_signals.items():
+            signal.signal(sig, handler)
         if interactive:
             sys.stdout.write("\x1b[?25h")  # restore cursor
             sys.stdout.flush()
@@ -1319,3 +1337,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)
         raise SystemExit(130) from None
+    except (OSError, ValueError) as exc:
+        with suppress(OSError):
+            print(_clean(f"Installer stopped: {exc}", True), file=sys.stderr)
+        raise SystemExit(1) from None

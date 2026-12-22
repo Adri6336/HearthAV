@@ -1335,15 +1335,15 @@
     "abi_static_asserts": 29,
     "bpf_hooks": 101,
     "python_docstrings": {
-      "mod_doc": 88,
-      "mod_total": 88,
-      "pub_cls_doc": 55,
-      "pub_cls_total": 162,
-      "pub_fn_doc": 444,
-      "pub_fn_total": 1546
+      "mod_doc": 89,
+      "mod_total": 89,
+      "pub_cls_doc": 56,
+      "pub_cls_total": 163,
+      "pub_fn_doc": 449,
+      "pub_fn_total": 1571
     },
-    "python_modules": 88,
-    "python_tests": 105,
+    "python_modules": 89,
+    "python_tests": 107,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -1777,7 +1777,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 368,
+      "loc": 385,
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -2120,10 +2120,11 @@
       "has_typed_ffi": false,
       "imported_by": [
         "installer",
-        "setup_desktop"
+        "setup_desktop",
+        "setup_rollback"
       ],
       "imports": [],
-      "loc": 99,
+      "loc": 101,
       "name": "freshclam_status",
       "path": "HearthAV/freshclam_status.py",
       "public_classes": 1,
@@ -3136,7 +3137,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1321,
+      "loc": 1343,
       "name": "installer_tui",
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
@@ -3723,11 +3724,11 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 180,
+      "loc": 300,
       "name": "rescue_iso",
       "path": "HearthAV/rescue_iso.py",
       "public_classes": 0,
-      "public_functions": 2,
+      "public_functions": 5,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Store the ISO boot layout once and recreate verified USB media during setup.",
@@ -3973,11 +3974,11 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 654,
+      "loc": 908,
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
-      "public_functions": 27,
+      "public_functions": 37,
       "runtime_paths": [
         "/run/hearthav-desktop.lock",
         "/run/hearthd",
@@ -4016,15 +4017,16 @@
         "scanner",
         "setup_apt",
         "setup_core",
+        "setup_rollback",
         "setup_ui",
         "steam",
         "voices"
       ],
-      "loc": 2919,
+      "loc": 3186,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
-      "public_functions": 71,
+      "public_functions": 79,
       "runtime_paths": [
         "/run/hearthd",
         "/run/ostree-booted",
@@ -4049,6 +4051,28 @@
         "test_steam_review.py",
         "test_v2_installer_lifecycle.py",
         "test_v2_reverify_py.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
+    "setup_rollback": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [
+        "freshclam_status"
+      ],
+      "loc": 132,
+      "name": "setup_rollback",
+      "path": "HearthAV/setup_rollback.py",
+      "public_classes": 1,
+      "public_functions": 4,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Compensating actions for the source and desktop installers. Run as the desktop user.",
+      "tests": [
+        "test_install_rollback.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4606,6 +4630,7 @@
         "notify",
         "offline_ui",
         "setup_apt",
+        "setup_rollback",
         "setup_core",
         "setup_desktop",
         "setup_ui",

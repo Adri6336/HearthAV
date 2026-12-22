@@ -32,7 +32,9 @@ On supported x86-64 APT desktops with UEFI and systemd-boot, installing Rescue a
 
 On APT systems, `--check` shows the distribution source file that setup will use. Setup skips third-party repository files and leaves system-wide APT settings unchanged. On Pop!_OS it looks for `/etc/apt/sources.list.d/system.sources` first. If setup cannot identify a supported archive, check that the distribution sources are enabled and separate from third-party entries. Custom mirror domains may be unsupported.
 
-For a failed build or install, check the first error and the log path in the final message. The default log is `~/.local/state/hearthav-desktop/install.log`.
+**If setup fails or you cancel**, wait for cleanup to finish. Setup tries to restore the previous app, shortcuts, core, monitor settings and Rescue ISO. It checks the selected services before committing an update. Boot configuration and the reusable build cache wait until those checks pass. A failed Unified Core build stops setup so an update cannot silently switch you to the file scanner.
+
+Check the first error and any recovery instructions in the final message. The default log is `~/.local/state/hearthav-desktop/install.log`. Setup preserves files changed by someone else and reports any recovery folder. Shared Linux packages, updates to existing Rescue packages, service accounts, threat definitions, build caches and security history may remain. A power loss or forced kill can interrupt recovery.
 
 ### Or use the pre-built guided installer from GitHub Releases
 

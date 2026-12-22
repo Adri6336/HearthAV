@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Store the ISO boot layout once and recreate verified USB media during setup."""
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager, suppress
+from contextvars import ContextVar
 import fcntl
 import gzip
 import hashlib
@@ -11,6 +12,7 @@ import os
 from pathlib import Path
 import stat
 import struct
+import sys
 import tempfile
 import zlib
 
@@ -25,6 +27,7 @@ MAGIC = b"HAVISO01"
 MAX_LAYOUT = 8 * 1024**2
 MAX_IMAGE = 1024**3
 CHUNK = 1024**2
+_publication = ContextVar("rescue_publication", default=None)
 
 
 @contextmanager
@@ -110,16 +113,118 @@ def _assemble(output, pieces, expected):
         raise ValueError("Rescue ISO failed SHA-256 verification. Reinstall the matching Rescue package.")
 
 
-def _read_existing(path, *, checksum=False):
+def _identity(st):
+    return st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size
+
+
+def _identity_at(path):
     try:
-        with _input(path, 128 if checksum else MAX_IMAGE, private=True) as stream:
-            return stream.read(129) if checksum else _stream(stream)
+        return _identity(path.lstat())
     except FileNotFoundError:
         return None
 
 
+def _read_existing(path, *, checksum=False):
+    try:
+        with _input(path, 128 if checksum else MAX_IMAGE, private=True) as stream:
+            before = _identity(os.fstat(stream.fileno()))
+            value = stream.read(129) if checksum else _stream(stream)
+            if _identity(os.fstat(stream.fileno())) != before:
+                raise ValueError(f"Rescue file changed while reading {path}")
+            return value, before
+    except FileNotFoundError:
+        return None, None
+
+
+@contextmanager
+def publication():
+    """Keep successful exports reversible until the surrounding setup commits."""
+    parent = _publication.get()
+    with ExitStack() as changes:
+        token = _publication.set(changes)
+        try:
+            yield changes
+        finally:
+            _publication.reset(token)
+        if parent is not None:
+            parent.enter_context(changes.pop_all())
+
+
+@contextmanager
+def _publish_pair(folder, directory, files):
+    # Rename existing files on the same filesystem. Never copy a large ISO or
+    # put the only surviving original in an auto-deleted temporary directory.
+    backup = Path(tempfile.mkdtemp(dir=folder, prefix=".previous-"))
+    private = backup.lstat()
+    originals = {}
+    published = {}
+
+    def unchanged_dirs():
+        return os.path.samestat(folder.lstat(), directory) and os.path.samestat(backup.lstat(), private)
+
+    try:
+        for source, target, before in files:
+            if not unchanged_dirs() or _identity_at(target) != before:
+                raise ValueError(f"Rescue destination changed during setup: {target}")
+            # An interrupt can arrive as rename returns. Record which moves
+            # actually happened, even when the call raises.
+            if before is not None:
+                old = backup / target.name
+                try:
+                    target.rename(old)
+                finally:
+                    moved = _identity_at(old)
+                    if moved and moved[:2] == before[:2]:
+                        originals[target] = moved
+                        published[target] = None
+                if target not in originals:
+                    raise ValueError(f"Rescue backup changed during setup: {old}")
+            staged = source.lstat()
+            try:
+                source.replace(target)
+            finally:
+                moved = _identity_at(target)
+                if moved and moved[:2] == (staged.st_dev, staged.st_ino):
+                    published[target] = moved
+            if not published.get(target):
+                raise ValueError(f"Rescue destination changed during setup: {target}")
+        yield
+    except BaseException:
+        for target, installed in reversed(published.items()):
+            old = backup / target.name
+            try:
+                if not unchanged_dirs() or _identity_at(target) != installed:
+                    raise ValueError(f"Rescue destination changed after setup: {target}")
+                if target in originals:
+                    if _identity_at(old) != originals[target]:
+                        raise ValueError(f"Rescue backup changed after setup: {old}")
+                    old.rename(target)
+                else:
+                    target.unlink()
+            except (OSError, ValueError) as exc:
+                location = f" Previous file: {old}" if target in originals else ""
+                with suppress(OSError):
+                    print(f"Could not restore {target}: {exc}.{location}", file=sys.stderr)
+        raise
+    else:
+        for target, before in originals.items():
+            old = backup / target.name
+            with suppress(OSError):
+                if unchanged_dirs() and _identity_at(old) == before:
+                    old.unlink()
+    finally:
+        with suppress(OSError):
+            if unchanged_dirs():
+                backup.rmdir()
+
+
 def export(*, verify_only=False, expected_sha=None):
     """Publish a verified ISO and checksum as the desktop user. Preserve unrelated files."""
+    with publication() as changes:
+        return _export(changes, verify_only, expected_sha)
+
+
+def _export(changes, verify_only, expected_sha):
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise ValueError("Create the Rescue ISO as the desktop user.")
     expected, pieces = _layout()
@@ -129,15 +234,28 @@ def export(*, verify_only=False, expected_sha=None):
     target = folder / ISO
     checksum = folder / (ISO + ".sha256")
     if not verify_only:
-        folder.mkdir(mode=0o700, exist_ok=True)
+        try:
+            folder.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        else:
+            created = folder.lstat()
+
+            def remove_empty(error, *_):
+                if error:
+                    with suppress(OSError):
+                        if os.path.samestat(folder.lstat(), created):
+                            folder.rmdir()
+
+            changes.push(remove_empty)
     fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         st = os.fstat(fd)
         if st.st_uid != os.getuid() or st.st_mode & 0o022:
             raise ValueError(f"Use a directory owned and writable only by you at {folder}")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        current = _read_existing(target)
-        saved = _read_existing(checksum, checksum=True)
+        current, image_id = _read_existing(target)
+        saved, checksum_id = _read_existing(checksum, checksum=True)
         line = f"{expected}  {ISO}\n".encode("ascii")
         if current == expected and saved == line:
             return target
@@ -149,6 +267,7 @@ def export(*, verify_only=False, expected_sha=None):
                       or any(c not in b"0123456789abcdef" for c in saved[:64])):
             raise ValueError(f"Move the unrecognized checksum {checksum} aside before retrying.")
         with tempfile.TemporaryDirectory(dir=folder, prefix=".build-") as work:
+            files = []
             sha = Path(work) / checksum.name
             sha.write_bytes(line)
             sha.chmod(0o600)
@@ -157,8 +276,9 @@ def export(*, verify_only=False, expected_sha=None):
                 with tmp.open("x+b") as output:
                     os.fchmod(output.fileno(), 0o600)
                     _assemble(output, pieces, expected)
-                tmp.replace(target)
-            sha.replace(checksum)
+                files.append((tmp, target, image_id))
+            files.append((sha, checksum, checksum_id))
+            changes.enter_context(_publish_pair(folder, st, files))
         return target
     finally:
         os.close(fd)

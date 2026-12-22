@@ -25,6 +25,7 @@ class Unit:
     available: bool = True
     activating: bool = False
     name: str = ""
+    runtime: bool = False
 
 
 def _query_units(unit_names, *, oneshot_names=()):
@@ -62,7 +63,8 @@ def _query_units(unit_names, *, oneshot_names=()):
         running = active in ("active", "reloading") or is_activating
         if not running and active not in ("inactive", "failed"):
             raise ValueError(PROBLEM)
-        states[name] = Unit(file in ENABLED_FILE_STATES, running, activating=is_activating, name=name)
+        states[name] = Unit(file in ENABLED_FILE_STATES, running, activating=is_activating,
+                            name=name, runtime=file == "enabled-runtime")
     if states.keys() != set(unit_names):
         raise ValueError(PROBLEM)
     return states, loads

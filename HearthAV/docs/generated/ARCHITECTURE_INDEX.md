@@ -23,12 +23,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **88** (88,900 LOC) / **105** test suites |
+| Root Python Modules (non-test / test) | **89** (89,714 LOC) / **107** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,237 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **101** `SEC(...)` hooks / **29** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **88/88** (100%) / **28.7%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **89/89** (100%) / **28.6%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -66,7 +66,7 @@ flowchart LR
     desktop_ux -->|1 py imports| hearth_immune
     desktop_ux -->|4 py imports| monitoring_response
     desktop_ux -->|2 py imports| offline_boot_rescue
-    desktop_ux -->|3 py imports| scanning_engines
+    desktop_ux -->|4 py imports| scanning_engines
     hearth_immune -->|1 py imports| audit_policy_integrity
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response

@@ -91,12 +91,13 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../desktop.py) | 3932 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`installer_tui.py`](../../installer_tui.py) | 1321 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui.py`](../../installer_tui.py) | 1343 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 23 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 2 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_core.py`](../../setup_core.py) | 654 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 2919 | 1 | 16 | `subproc` | 14 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_rollback.py`](../../setup_rollback.py) | 132 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
+| [`setup_core.py`](../../setup_core.py) | 908 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 3186 | 1 | 17 | `subproc` | 14 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 517 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -111,7 +112,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`freshclam_status.py`](../../freshclam_status.py) | 99 | 2 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
+| [`freshclam_status.py`](../../freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
 | [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 9 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
 | [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
 | [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4413 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
@@ -292,7 +293,7 @@ flowchart LR
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
 | [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 7 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
-| [`rescue_iso.py`](../../rescue_iso.py) | 180 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
+| [`rescue_iso.py`](../../rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
 
@@ -316,7 +317,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 368 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`build-setup.py`](../../build-setup.py) | 385 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../check-source.py) | 104 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |

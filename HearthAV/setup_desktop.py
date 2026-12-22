@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Install, update or remove HearthAV for your desktop account."""
 import argparse
-from contextlib import suppress
+from contextlib import contextmanager, nullcontext, suppress
 import errno
 import fcntl
 import hashlib
@@ -16,6 +16,7 @@ import platform
 import re
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -36,6 +37,7 @@ import portable
 import rescue_iso
 import steam
 import setup_apt
+import setup_rollback
 import setup_core as core
 import voices
 from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
@@ -368,6 +370,7 @@ class Guide:
 
 _ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _ACTIVE_GUIDE = threading.local()
+_INTERRUPTED = threading.Event()
 _REAL_SUBPROCESS_RUN = subprocess.run
 _REAL_SUBPROCESS_CHECK_OUTPUT = subprocess.check_output
 
@@ -392,10 +395,40 @@ def _guide_log(guide, text):
             print_status(clean)
 
 
-def _check_cancelled(guide):
+def _cancelled(guide):
+    if getattr(_ACTIVE_GUIDE, "recovering", False):
+        return False
     cancelled = getattr(guide, "cancelled", None)
-    if isinstance(cancelled, threading.Event) and cancelled.is_set():
+    return _INTERRUPTED.is_set() or isinstance(cancelled, threading.Event) and cancelled.is_set()
+
+
+def _check_cancelled(guide):
+    if _cancelled(guide):
         raise ValueError("Setup was cancelled.")
+
+
+@contextmanager
+def _rollback(error):
+    """Let every undo run, even if the user cancelled or another undo failed."""
+    previous = getattr(_ACTIVE_GUIDE, "current", None)
+    recovering = getattr(_ACTIVE_GUIDE, "recovering", False)
+    _ACTIVE_GUIDE.recovering = True
+    _ACTIVE_GUIDE.current = None
+    failures = []
+
+    def undo(label, action, *args, **kwargs):
+        try:
+            action(*args, **kwargs)
+        except (Exception, KeyboardInterrupt) as exc:
+            failures.append(f"{label} ({exc or type(exc).__name__})")
+
+    try:
+        yield undo
+    finally:
+        _ACTIVE_GUIDE.current = previous
+        _ACTIVE_GUIDE.recovering = recovering
+    if failures:
+        raise ValueError(f"{error} Automatic rollback was incomplete. Check " + ", ".join(failures)) from error
 
 
 def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
@@ -420,9 +453,8 @@ def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
                 fcntl.fcntl(fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
                 buf = bytearray()
                 eof = False
-                while not eof:
-                    cancelled = getattr(active, "cancelled", None)
-                    if isinstance(cancelled, threading.Event) and cancelled.is_set():
+                while not eof or proc.poll() is None:
+                    if _cancelled(active):
                         proc.terminate()
                         try:
                             proc.wait(timeout=3)
@@ -435,6 +467,9 @@ def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
                         proc.kill()
                         proc.wait()
                         raise subprocess.TimeoutExpired(args, timeout)
+                    if eof:
+                        time.sleep(min(0.1, remaining))
+                        continue
                     try:
                         ready, _, _ = select.select([fd], [], [], min(0.25, remaining))
                     except InterruptedError:
@@ -458,7 +493,7 @@ def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
                             continue
                         if not chunk:
                             eof = True
-                            break
+                            continue
                     for b in chunk:
                         if b in (10, 13):  # \n or \r
                             if buf:
@@ -657,6 +692,26 @@ def _authorization(guide):
     if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":
         return ["/usr/bin/sudo", "-n", "--"]
     return ["/usr/bin/sudo", "--"]
+
+
+@contextmanager
+def native_transaction(guide, commands):
+    # The source wrapper starts some of these services before it builds the
+    # bundle. It owns the earlier snapshot and still has its sudo ticket.
+    if not commands or os.environ.get("HEARTH_SOURCE_INSTALL") == "1":
+        yield
+        return
+    before = setup_rollback.services()
+    try:
+        yield
+    except BaseException as exc:
+        warnings = []
+        setup_rollback.restore_services(before, _authorization(guide), warnings.append)
+        if any(command[0] != SYSTEMCTL for command in commands):
+            warnings.append("Distribution package updates and threat databases may remain.")
+        if warnings:
+            raise ValueError(f"{exc} " + " ".join(warnings)) from exc
+        raise
 
 
 def prepare_native(guide, commands):
@@ -899,7 +954,7 @@ def apply_protection(guide, options, *, launch_inspector=True):
     profile = options.protection
     enabled = False
     if profile is not None:
-        guide.step("Saving your protection choices…", 93)
+        guide.step("Saving your protection choices…", 98)
         approved = str(profile.root) if profile.pause or profile.quarantine else None
         try:
             subprocess.run([PYTHON, "-IBS", "-c", APPLY, str(APP)],
@@ -1529,6 +1584,35 @@ def _build_local_offline_deb(guide, work):
     return _verified_deb(built, "hearthav-offline", guide=guide)
 
 
+@contextmanager
+def companion_transaction(guide, options):
+    changes = setup_rollback.Companions()
+    options._companion_changes = changes
+    try:
+        with rescue_iso.publication():
+            yield
+    except BaseException as exc:
+        warnings = []
+        changes.restore(_authorization(guide), warnings.append)
+        if warnings:
+            raise ValueError(f"{exc} " + " ".join(warnings)) from exc
+        raise
+    finally:
+        del options._companion_changes
+
+
+def install_rescue_only(offline, rescue):
+    """Use the same validation, package rollback and ISO handling as full setup."""
+    guide = Guide(terminal=True)
+    guide.stream_output = True
+    options = Options(offline=True, rescue=True)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: _INTERRUPTED.set())
+    with companion_transaction(guide, options):
+        install_offline_companions(guide, None, options, {"offline_deb": Path(offline), "rescue_deb": Path(rescue)})
+        _check_cancelled(guide)
+
+
 def install_offline_companions(guide, work, options, info):
     """Install HearthAV Debian Live Offline Recovery (Rescue + host companion) in one apt transaction.
 
@@ -1559,6 +1643,8 @@ def install_offline_companions(guide, work, options, info):
             if deb != staged_offline:
                 shutil.copyfile(deb, staged_offline)
                 staged_offline.chmod(0o644)
+                if not _verified_deb(staged_offline, "hearthav-offline", guide=guide):
+                    raise ValueError("Staged HearthAV Offline package failed verification.")
                 used_prebuilt_offline = True
             debs.append(str(staged_offline))
         rescue_staged = None
@@ -1589,17 +1675,23 @@ def install_offline_companions(guide, work, options, info):
         debs.append(str(rescue_staged))
         guide.step("Installing HearthAV Debian Live Offline Recovery…", 91)
         install = [*_authorization(guide), *setup_apt.command(), "-y", "--no-remove", "--reinstall", "install"]
+        changes = getattr(options, "_companion_changes", None)
+        if changes is not None:
+            changes.prepare(debs)
         try:
             run(install + debs,
                 "Couldn’t install HearthAV Debian Live Offline Recovery.", guide=guide)
         except ValueError:
             # If a prebuilt offline.deb had a distro libclamav ABI mismatch, rebuild natively and retry once.
+            _check_cancelled(guide)
             if used_prebuilt_offline and info.get("can_build_offline"):
                 _guide_log(guide, "Prebuilt offline package did not match this distro's libclamav; rebuilding natively…")
                 rebuilt = _build_local_offline_deb(guide, deb_dir)
                 if rebuilt is None:
                     raise ValueError("Couldn’t rebuild a verified HearthAV-Offline-amd64.deb for this distro.")
                 retry_debs = [str(rebuilt), str(rescue_staged)]
+                if changes is not None:
+                    changes.prepare(retry_debs)
                 run(install + retry_debs,
                     "Couldn’t install HearthAV Debian Live Offline Recovery after native rebuild.", guide=guide)
             else:
@@ -1607,11 +1699,14 @@ def install_offline_companions(guide, work, options, info):
         missing_artifacts = [str(p) for p in (RESCUE_KERNEL, RESCUE_IMAGE, OFFLINE_HELPER) if not p.is_file()]
         if missing_artifacts:
             raise ValueError("Missing installed Rescue files: " + ", ".join(missing_artifacts))
+        if changes is not None:
+            run([SYSTEMCTL, "cat", "hearthav-offline.service"],
+                "Missing hearthav-offline.service after installing Rescue.", timeout=15, guide=guide)
     guide.step("Creating and verifying the bootable Rescue ISO…", 92)
     try:
         image = rescue_iso.export(expected_sha=expected_sha)
     except (OSError, ValueError) as exc:
-        raise ValueError(f"Rescue packages installed, but the USB ISO could not be saved. {exc}") from exc
+        raise ValueError(f"The Rescue USB ISO could not be saved. {exc}") from exc
     _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
     options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
 
@@ -1878,7 +1973,7 @@ def wall_options():
                              if uncertain else None)
 
 
-def admin_core(guide, enable, wall="off", gate="off", start=True):
+def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False):
     if enable == "start":
         action = "start"
         guide.step("Starting the Unified protection core…", 95)
@@ -1897,12 +1992,14 @@ def admin_core(guide, enable, wall="off", gate="off", start=True):
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")
     elif action == "install":
-        extra = [] if start else ["--no-start"]
+        extra = [] if start or transactional else ["--no-start"]
         args = auth + [PYTHON, "-IBS", "-c", script, "install", str(os.getuid()), wall, gate, *extra]
         source_path = PAYLOAD
     else:
         args = auth + [PYTHON, "-IBS", "-c", script, "remove", str(os.getuid()), wall, gate]
         source_path = Path("/dev/null")
+    if transactional:
+        return core.begin_transaction(args, source_path)
     with source_path.open("rb") as stream:
         if getattr(guide, "stream_output", False) is True and subprocess.run is _REAL_SUBPROCESS_RUN:
             result = subprocess.run(args, cwd="/", stdin=stream, stdout=subprocess.PIPE,
@@ -1948,6 +2045,8 @@ def _supports_two_phase_core(fn):
 
 def _wait_core_runtime(guide, timeout=5.0):
     """Wait briefly for hearthd to create /run/hearthd/uid-<uid> before starting the monitor."""
+    run([SYSTEMCTL, "is-active", "--quiet", "hearthd.service"],
+        "The unified core didn’t start. Check hearthd.service.")
     base = Path("/run/hearthd")
     if not base.is_dir():
         return
@@ -1964,7 +2063,28 @@ def launcher_path():
     return Path.home() / ".local/bin/hearthav"
 
 
-def manage_launcher(enable):
+def _install_dir(folder, created):
+    """Record only directories we actually create, including missing parents."""
+    check_folder(folder)
+    if os.path.lexists(folder):
+        return
+    _install_dir(folder.parent, created)
+    folder.mkdir()
+    if created is not None:
+        created.append((folder, identity(folder.lstat())[:2]))
+
+
+def _remove_empty_dir(folder, original):
+    check_folder(folder)
+    try:
+        if identity(folder.lstat())[:2] == original:
+            folder.rmdir()
+    except OSError as exc:
+        if exc.errno not in (errno.ENOENT, errno.ENOTEMPTY):
+            raise
+
+
+def manage_launcher(enable, *, folders=None):
     """Create or remove ~/.local/bin/hearthav pointing safely to APP/hearthav."""
     link = launcher_path()
     expected_target = str(APP / "hearthav")
@@ -1974,14 +2094,9 @@ def manage_launcher(enable):
             if link.is_symlink() and os.readlink(link) == expected_target:
                 return False
             return False  # Never clobber an unrelated launcher or system link.
-        link.parent.mkdir(parents=True, exist_ok=True)
-        temp = link.with_name(f".hearthav-bin-{os.getpid()}-{os.urandom(6).hex()}")
-        try:
-            temp.symlink_to(expected_target)
-            os.replace(temp, link)
-        except BaseException:
-            temp.unlink(missing_ok=True)
-            raise
+        _install_dir(link.parent, folders)
+        # symlink(2) is already atomic and refuses a concurrently created entry.
+        link.symlink_to(expected_target)
         return True
     if not os.path.lexists(link):
         return False
@@ -2023,20 +2138,25 @@ def write_new_entry(path, data, *, executable=False):
             raise
 
 
-def watch_state_matches(*, enabled):
-    """Evidence for restoring an interrupted stop, never authority to replace a file."""
+def watch_state():
+    """Remember sign-in enablement and current activity independently."""
     try:
         reply = subprocess.check_output(
             [SYSTEMCTL, "--user", "--no-pager", "show", "--all", "-p",
              "Id,LoadState,UnitFileState,ActiveState,FragmentPath,DropInPaths", UNIT],
             timeout=5, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
-        return False
-    expected = {b"Id=" + UNIT.encode(), b"LoadState=loaded", b"FragmentPath=" + os.fsencode(unit_path()),
-                b"DropInPaths=", b"UnitFileState=enabled" if enabled else b"UnitFileState=disabled",
-                b"ActiveState=active" if enabled else b"ActiveState=inactive"}
+        return None
     fields = reply.splitlines()
-    return len(fields) == len(expected) and set(fields) == expected
+    common = {b"Id=" + UNIT.encode(), b"LoadState=loaded",
+              b"FragmentPath=" + os.fsencode(unit_path()), b"DropInPaths="}
+    if len(fields) == 6 and common.issubset(fields):
+        enabled = b"UnitFileState=enabled" in fields
+        active = b"ActiveState=active" in fields
+        if ((enabled or b"UnitFileState=disabled" in fields) and
+                (active or b"ActiveState=inactive" in fields or b"ActiveState=failed" in fields)):
+            return enabled, active
+    return None
 
 
 def running_watch():
@@ -2062,6 +2182,7 @@ def enable_watch(problem):
     run([SYSTEMCTL, "--user", "enable", "--now", UNIT], problem)
     _guide_log(None, f"Waiting for {UNIT} to load ClamAV signatures and reach Monitoring phase…")
     for sec in range(120):
+        _check_cancelled(getattr(_ACTIVE_GUIDE, "current", None))
         data = running_watch()
         if data:
             _guide_log(None, f"Background monitor active (PID {data['pid']}, "
@@ -2073,22 +2194,57 @@ def enable_watch(problem):
     raise ValueError("Background checks didn’t start. Close any running copy of HearthAV and try again.")
 
 
-def watch(enable, *, version=None):
+def _resume_watch(state, problem):
+    enabled, active = state
+    if enabled and active:
+        enable_watch(problem)
+    elif enabled:
+        run([SYSTEMCTL, "--user", "enable", UNIT], problem)
+    elif active:
+        run([SYSTEMCTL, "--user", "start", UNIT], problem)
+
+
+def _stop_new_watch(created, *, activated=True):
+    if option_identity(unit_path(), (WATCH,)) != created:
+        raise ValueError("The new service file changed. Review it before continuing.")
+    if activated:
+        watch(False)
+    else:
+        # No enable or start was attempted. A broken service manager must not
+        # prevent removing our file or restoring the previous service file.
+        unit_path().unlink()
+        run([SYSTEMCTL, "--user", "daemon-reload"], "Check the background service manager.")
+
+
+def watch(enable, *, version=None, state=(True, True), folders=None):
     unit = unit_path()
     problem = "Couldn’t change background checks. Check Advanced and run setup again from your desktop."
     if version is not None and version not in WATCH_VERSIONS:
         raise ValueError("Unknown background service version.")
     if enable:
-        check_folder(unit.parent)
-        unit.parent.mkdir(parents=True, exist_ok=True)
+        _install_dir(unit.parent, folders)
         write_new_entry(unit, (WATCH if version is None else version).encode())
-        _guide_log(None, f"Installed systemd user service: {unit}")
-        run([SYSTEMCTL, "--user", "daemon-reload"], problem)
-        enable_watch(problem)
+        created = identity(unit.lstat())
+        activating = False
+        try:
+            _guide_log(None, f"Installed systemd user service: {unit}")
+            run([SYSTEMCTL, "--user", "daemon-reload"], problem)
+            activating = True
+            _resume_watch(state, problem)
+            if version is None:
+                run([SYSTEMCTL, "--user", "is-active", "--quiet", UNIT], problem)
+        except BaseException as exc:
+            if version is None:
+                with _rollback(exc) as undo:
+                    undo("the new background service", _stop_new_watch, created, activated=activating)
+            raise
+        return created
     elif version is not None or os.path.lexists(unit):
         expected = WATCH_VERSIONS if version is None else (version,)
         original = option_identity(unit, expected)
-        was_running = version is not None and watch_state_matches(enabled=True)
+        previous = watch_state() if version is not None else None
+        if version is not None and previous is None:
+            raise ValueError("Couldn’t verify the background service state. Check it before continuing.")
         if option_identity(unit, expected) != original:
             raise ValueError("The background service changed. Review it before continuing.")
         try:
@@ -2099,18 +2255,23 @@ def watch(enable, *, version=None):
         except BaseException as exc:
             # --now can fail after changing both states. Never recreate a file
             # that disappeared independently or start a service on partial evidence.
-            if (was_running and watch_state_matches(enabled=False) and os.path.lexists(unit)
+            if (previous is not None and watch_state() == (False, False) and os.path.lexists(unit)
                     and option_identity(unit, expected) == original):
-                enable_watch("Couldn’t restore background checks. Check Advanced and run setup again.")
-                raise ValueError("The service change failed. The previous background checks restarted.") from exc
+                with _rollback(exc) as undo:
+                    undo("previous background checks", _resume_watch, previous,
+                         "Couldn’t restore background checks. Check Advanced and run setup again.")
+                if previous == (True, True):
+                    raise ValueError("The service change failed. The previous background checks restarted.") from exc
             raise
         try:
             run([SYSTEMCTL, "--user", "daemon-reload"], problem)
-        except BaseException:
+        except BaseException as exc:
             # Here setup itself removed the exact file. Restore its previous bytes.
             if version is not None and not os.path.lexists(unit):
-                watch(True, version=version)
+                with _rollback(exc) as undo:
+                    undo("previous background checks", watch, True, version=version, state=previous)
             raise
+        return previous
 
 
 def icon_is_steam():
@@ -2131,8 +2292,12 @@ def suspend_watch():
     if not os.path.lexists(unit_path()):
         raise ValueError("The background service changed. Review it before continuing.")
     _, previous = option_snapshot(unit_path(), WATCH_VERSIONS)
-    watch(False, version=previous)
-    return previous
+    return previous, watch(False, version=previous)
+
+
+def restore_watch(snapshot):
+    version, state = snapshot
+    watch(True, version=version, state=state)
 
 
 def check_monitor_idle():
@@ -2153,64 +2318,83 @@ def change_icon(enable, steam_os):
         icon.unlink()
 
 
+def _app_contents(folder):
+    return {path.relative_to(folder): identity(path.lstat()) for path in folder.rglob("*")}
+
+
 def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
-            previous_watch=None, watch_suspended=False, run_post_steps=False):
-    _harden_umask()
+            previous_watch=None, watch_suspended=False, run_post_steps=False, folders=None):
     old = work/"previous"
     entry = work/"shortcut"
-    entry.write_bytes(shortcut(steam_os).encode("utf-8"))
-    installed = installed_files()
-    previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
-    published = None
-    old_steam = before.desktop and icon_is_steam()
-    icon_removed = icon_added = False
-    launcher_added = False
-    core_staged = False
+    published = icon_added = launcher_added = installed_watch = None
+    app_published = icon_removed = False
+    core_tx = None
     state = Path.home() / ".local/state/hearthav-desktop"
     created = set()
 
-    def rollback():
-        if not app.exists() and APP.exists():
-            APP.rename(app)
+    def restore_app():
+        if app_published and os.path.lexists(APP):
+            if identity(APP.lstat())[:2] != app_id:
+                raise ValueError(f"The app folder was replaced. Review {APP}.")
+            # Keep concurrent edits outside the staging tree's automatic cleanup.
+            APP.rename(app if _app_contents(APP) == staged else work/"changed")
         if old.exists():
             old.rename(APP)
-        if created:
-            import deception
-            deception.cleanup(state, only=created)
-        if launcher_added:
-            manage_launcher(False)
-        if icon_added:
-            change_icon(False, steam_os)
-        if icon_removed:
-            change_icon(True, old_steam)
-        if published is not None:
-            if option_identity(SHORTCUT, (shortcut(steam_os),)) != published:
-                raise ValueError("The application shortcut changed. Review it before continuing.")
-            if previous is None:
-                SHORTCUT.unlink()
-            else:
-                entry.write_bytes(previous)
-                entry.replace(SHORTCUT)
 
-    if before.watch and not watch_suspended:
-        previous_watch = suspend_watch()
+    def restore_menu():
+        if option_identity(SHORTCUT, (shortcut(steam_os),)) != published:
+            raise ValueError("The application shortcut changed. Review it before continuing.")
+        if previous is None:
+            SHORTCUT.unlink()
+        else:
+            write_new_entry(entry, previous)
+            entry.chmod(previous_mode)
+            entry.replace(SHORTCUT)
+
+    def undo_launcher():
+        if identity(launcher_path().lstat()) != launcher_added or not manage_launcher(False):
+            raise ValueError("The command-line launcher changed. Review it before continuing.")
+
+    def undo_icon():
+        if identity(desktop_path().lstat()) != icon_added:
+            raise ValueError("The desktop shortcut changed. Review it before continuing.")
+        change_icon(False, steam_os)
+
     try:
+        _check_cancelled(guide)
+        _harden_umask()
+        entry.write_bytes(shortcut(steam_os).encode("utf-8"))
+        installed = installed_files()
+        previous = guard.read_file(SHORTCUT, 16384) if SHORTCUT in installed else None
+        if previous is not None:
+            previous_mode = SHORTCUT.lstat().st_mode & 0o777
+        old_steam = before.desktop and icon_is_steam()
+        if before.watch and not watch_suspended:
+            previous_watch = suspend_watch()
         check_monitor_idle()
         if before.watch and not watch_suspended and installed_files() != installed:
             raise ValueError("The app changed during setup. Review the app folder before retrying.")
         # Phase 1: Stage & swap user files, shortcuts, CLI launcher, and decoys while monitors are stopped.
+        _clean_pycache(app)
+        app_id = identity(app.lstat())[:2]
+        staged = _app_contents(app)
         if installed:
             APP.rename(old)
         app.rename(APP)
-        _clean_pycache(APP)
+        app_published = True
         _guide_log(guide, f"Installed desktop application to {APP}")
-        entry.replace(SHORTCUT)
-        _guide_log(guide, f"Installed application menu shortcut to {SHORTCUT}")
+        if previous is None:
+            write_new_entry(SHORTCUT, shortcut(steam_os).encode())
+        else:
+            if identity(SHORTCUT.lstat()) != installed[SHORTCUT]:
+                raise ValueError("The application shortcut changed. Review it before continuing.")
+            entry.replace(SHORTCUT)
         published = identity(SHORTCUT.lstat())
+        _guide_log(guide, f"Installed application menu shortcut to {SHORTCUT}")
         if not steam_os:
             try:
-                launcher_added = manage_launcher(True)
-                if launcher_added:
+                if manage_launcher(True, folders=folders):
+                    launcher_added = identity(launcher_path().lstat())
                     _guide_log(guide, f"Installed CLI launcher symlink: {launcher_path()}")
             except (OSError, ValueError) as exc:
                 _guide_log(guide, f"Note: could not create ~/.local/bin/hearthav launcher: {exc}")
@@ -2228,74 +2412,110 @@ def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
             icon_removed = True
         if after.desktop and (not before.desktop or old_steam != steam_os):
             change_icon(True, steam_os)
-            icon_added = True
+            icon_added = identity(desktop_path().lstat())
             _guide_log(guide, f"Added desktop shortcut: {desktop_path()}")
 
-        # Phase 2: Stage & enable Unified Core (--no-start) + generate /etc/hearthd/package.index
-        # (or remove core if transitioning to scanner-only).
+        # Keep the privileged transaction open through companion and monitor checks.
+        _check_cancelled(guide)
         two_phase_core = _supports_two_phase_core(admin_core)
-        if after.unified:
+        if admin_core is _REAL_ADMIN_CORE and (after.unified or before.unified):
+            core_tx = admin_core(guide, after.unified, after.wall, after.gate, False, transactional=True)
+        elif after.unified:
             if two_phase_core:
                 admin_core(guide, True, after.wall, after.gate, False)
             else:
                 admin_core(guide, True, after.wall, after.gate)
-            core_staged = True
         elif before.unified:
             admin_core(guide, False)
 
-        # Phase 3: Install Offline Recovery Companions (Debian Live Rescue + host companion)
-        # before any live monitor starts.
         if run_post_steps and not steam_os and offline_info and (after.offline or after.rescue):
+            _check_cancelled(guide)
             install_offline_companions(guide, work, after, offline_info)
 
-        # Phase 4: Persist protection profile, GNOME bridge, and HearthImmune baseline
-        # before live monitors start.
-        inspector_enabled = False
-        if run_post_steps and not steam_os:
-            inspector_enabled = apply_protection(guide, after, launch_inspector=False) is True
-
-        # Phase 5: NOW start live services in dependency order:
-        # hearthd + hearth-gate -> wait for /run/hearthd/uid-<uid> -> hearthav-desktop.service -> bash_inspector.
+        _check_cancelled(guide)
         if after.unified and two_phase_core:
-            admin_core(guide, "start")
+            if core_tx is not None:
+                guide.step("Starting the Unified protection core…", 94)
+                core_tx.start()
+            else:
+                admin_core(guide, "start")
             _wait_core_runtime(guide)
         if after.watch:
-            guide.step("Starting background checks for your account…", 97)
-            watch(True)
-        if inspector_enabled:
-            launch_bash_inspector(after)
-    except BaseException:
-        # Restore the app before the temporary staging directory disappears,
-        # even when systemd cannot stop the replacement monitor.
-        try:
-            if after.watch and unit_path().exists():
-                watch(False)
-        finally:
-            if core_staged and not before.unified:
-                with suppress(BaseException):
-                    admin_core(guide, False)
-            try:
-                rollback()
-            finally:
-                if previous_watch is not None and not os.path.lexists(unit_path()):
-                    watch(True, version=previous_watch)
+            _check_cancelled(guide)
+            guide.step("Starting background checks for your account…", 96)
+            installed_watch = watch(True, folders=folders)
+        _check_cancelled(guide)
+        if core_tx is not None:
+            core_tx.commit()
+    except BaseException as exc:
+        with _rollback(exc) as undo:
+            if installed_watch is not None:
+                undo("the new background service", _stop_new_watch, installed_watch)
+            if core_tx is not None:
+                undo("the unified core", core_tx.rollback)
+            undo("the app", restore_app)
+            if created:
+                undo("intrusion traps", deception.cleanup, state, only=created)
+            if launcher_added is not None:
+                undo("the launcher", undo_launcher)
+            if icon_added is not None:
+                undo("the new desktop shortcut", undo_icon)
+            if icon_removed:
+                undo("the previous desktop shortcut", change_icon, True, old_steam)
+            if published is not None:
+                undo("the application menu", restore_menu)
+            if previous_watch is not None:
+                # A failed restore may leave an unrelated app at the old ExecStart path.
+                if not old.exists():
+                    undo("previous background checks", restore_watch, previous_watch)
         raise
+
+    # The locked .desktop-install marker keeps automatic response disabled.
+    # Only write audited preferences, autostart and GNOME settings after all
+    # mandatory checks pass. Never rewind a user's activity history on failure.
+    if run_post_steps and not steam_os:
+        try:
+            if apply_protection(guide, after, launch_inspector=False) is True:
+                launch_bash_inspector(after)
+        except (Exception, KeyboardInterrupt) as exc:
+            after.warnings.append(f"Check Protection and the Bash inspector. {exc}")
+
+
+@contextmanager
+def _staging_area(options):
+    """Never delete the only copy of an earlier install or concurrent edits."""
+    work = Path(tempfile.mkdtemp(dir=APP.parent, prefix=".hearthav-"))
+    try:
+        yield work
+    except BaseException as exc:
+        if any(os.path.lexists(work/name) for name in ("previous", "changed")):
+            raise ValueError(f"{exc} Files were preserved for recovery in {work}.") from exc
+        with _rollback(exc) as undo:
+            undo(f"the staging folder {work}", shutil.rmtree, work)
+        raise
+    else:
+        try:
+            shutil.rmtree(work)
+        except OSError:
+            options.warnings.append(f"Setup finished. Check the temporary folder {work}.")
 
 
 def install(guide, kind, commands, before, after, offline_info=None):
     _harden_umask()
-    APP.parent.mkdir(parents=True, exist_ok=True)
-    SHORTCUT.parent.mkdir(parents=True, exist_ok=True)
-    # Quiesce any running background monitor BEFORE prepare_native(), build.sh, and test_engine()
-    # to free ~1.5 GiB RAM (preventing LOW_SCAN_MEMORY) and eliminate mid-install self-alerts.
+    folders = []
     previous_watch = None
-    if before.watch:
-        guide.step("Pausing existing background checks before updating…", 10)
-        previous_watch = suspend_watch()
     handed_to_publish = False
     try:
-        with tempfile.TemporaryDirectory(dir=APP.parent, prefix=".hearthav-") as tmp:
-            work = Path(tmp)
+        _check_cancelled(guide)
+        _install_dir(APP.parent, folders)
+        _install_dir(SHORTCUT.parent, folders)
+        # Pause monitoring before the build and scanner self-test to free memory.
+        if before.watch:
+            guide.step("Pausing existing background checks before updating…", 10)
+            previous_watch = suspend_watch()
+        native = native_transaction(guide, commands) if kind != "steam" else nullcontext()
+        with _staging_area(after) as work, native:
+            _check_cancelled(guide)
             app = work/"new"
             portable.stage(app)
             (app/MARKER).write_text(STAMP)
@@ -2322,17 +2542,22 @@ def install(guide, kind, commands, before, after, offline_info=None):
 
             # Hold the marker lock through two-phase commit -> activate so any other
             # monitor instance sees alert-only mode until final choices are committed.
-            with (app / MARKER).open("rb") as marker:
+            companions = companion_transaction(guide, after) if kind != "steam" else nullcontext()
+            with companions, (app / MARKER).open("rb") as marker:
                 fcntl.flock(marker, fcntl.LOCK_EX)
                 handed_to_publish = True
                 publish(guide, work, app, kind == "steam", before, after,
                         offline_info=offline_info, previous_watch=previous_watch,
-                        watch_suspended=bool(before.watch), run_post_steps=True)
-            guide.step("Setup complete.", 100)
-    except BaseException:
-        if not handed_to_publish and previous_watch is not None and not os.path.lexists(unit_path()):
-            watch(True, version=previous_watch)
+                        watch_suspended=bool(before.watch), run_post_steps=True, folders=folders)
+    except BaseException as exc:
+        with _rollback(exc) as undo:
+            if not handed_to_publish and previous_watch is not None:
+                undo("previous background checks", restore_watch, previous_watch)
+            for path, original in reversed(folders):
+                undo(str(path), _remove_empty_dir, path, original)
         raise
+    with suppress(OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        guide.step("Setup complete.", 100)
 
 
 _CLEANUP_ESP_PY = r"""
@@ -2524,13 +2749,12 @@ def remove(guide, before):
         if before.unified:
             admin_core(guide, False)
         recheck()
-    except BaseException:
-        try:
+    except BaseException as exc:
+        with _rollback(exc) as undo:
             if previous_watch is not None:
-                watch(True, version=previous_watch)
-        finally:
+                undo("previous background checks", restore_watch, previous_watch)
             if had_startup:
-                bash_inspector.preview_startup(APP, True)
+                undo("Bash inspector startup", bash_inspector.preview_startup, APP, True)
         raise
     if before.desktop:
         change_icon(False, edition)
@@ -2642,18 +2866,38 @@ def completion(options):
     return text, bool(warnings)
 
 
+def _source_result(options):
+    """Report the choices actually committed by the GUI to the source installer."""
+    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
+        return
+    path = Path(os.environ.get("HEARTH_RESULT", ""))
+    if not path.is_absolute():
+        return
+    profile = options.protection
+    fields = (options.unified, options.watch, options.rescue, options.desktop,
+              profile and profile.enhanced, profile and profile.inspector,
+              profile and profile.quarantine, profile and profile.pause,
+              profile and profile.immune_heal, options.gate == "enforce")
+    try:
+        write_new_entry(path, (" ".join(str(int(bool(flag))) for flag in fields) + "\n").encode())
+    except (OSError, ValueError) as exc:
+        options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
+
+
 def main(guide, args):
     _harden_umask()
+    cancelled = 130 if os.environ.get("HEARTH_SOURCE_INSTALL") == "1" else None
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise ValueError("Open setup as your regular desktop user, without sudo.")
     installed = existing()
     before = current_options(installed)
     if installed and not before.watch and not args.check:
         check_monitor_idle()
-    if installed and guide.ui and not args.check and not args.remove:
+    if (installed and guide.ui and not args.check and not args.remove
+            and os.environ.get("HEARTH_SOURCE_INSTALL") != "1"):
         chosen = guide.maintenance()
         if not chosen:
-            return
+            return cancelled
         args.remove = chosen == "remove"
     if args.remove:
         return remove(guide, before)
@@ -2742,11 +2986,11 @@ def main(guide, args):
     if graphical:
         if not guide.configure(name, steam_os, available, options, can_pin, installed, before.unified,
                                advice=advice, wall_support=wall_support, offline_info=off_info):
-            return
+            return cancelled
     elif guide.ui and available:
         selected = guide.edition(options)
         if selected is None:
-            return
+            return cancelled
         if options.protection and selected.watch != options.watch:
             if not selected.watch:
                 options.protection.enhanced = options.protection.inspector = False
@@ -2823,11 +3067,20 @@ def main(guide, args):
     if auto_accept and not graphical:
         print_status(text)
     elif not graphical and not guide.message(text, action="Update HearthAV" if installed else "Install HearthAV"):
-        return
+        return cancelled
     if off_info and (options.offline or options.rescue):
         install(guide, kind, plans, before, options, offline_info=off_info)
     else:
         install(guide, kind, plans, before, options)
+    _source_result(options)
+    try:
+        return _report_completion(guide, options, installed, steam_os)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        with suppress(OSError):
+            print_status(f"HearthAV was installed. Couldn’t display the final status ({exc}).", error=True)
+
+
+def _report_completion(guide, options, installed, steam_os):
     success, attention = completion(options)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
                      fresh_install=not installed and not attention) and guide.ui:
@@ -2838,9 +3091,13 @@ def main(guide, args):
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as exc:
             detail = f" (Linux error {exc.errno})" if exc.errno else ""
+            # A source installer must not undo a committed update solely because
+            # the optional desktop launch failed. Keep standalone exit semantics.
+            standalone = os.environ.get("HEARTH_SOURCE_INSTALL") != "1"
             guide.message(f"HearthAV was installed, but the app couldn’t open{detail}. "
-                          "Try opening HearthAV from your applications menu.", error=True, attention=True)
-            return 1
+                          "Try opening HearthAV from your applications menu.", error=standalone, attention=True)
+            if standalone:
+                return 1
 
 
 def execute(guide, args):
@@ -2855,6 +3112,8 @@ def execute(guide, args):
         elif not args.remove:
             message += "\nLinux may keep packages or updates already installed."
         guide.message(message, error=True)
+        if _cancelled(guide) or isinstance(exc, KeyboardInterrupt):
+            return 130
         return 1
     except Exception as exc:
         _guide_log(guide, f"Unexpected setup error ({type(exc).__name__}): {exc}")
@@ -2901,7 +3160,15 @@ if __name__ == "__main__":
     parser.add_argument("-y", "--yes", action="store_true",
                         help="accept the installation plan without prompting (only with --terminal)")
     args = parser.parse_args()
+    if not args.check and not args.remove:
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            if sig == signal.SIGINT and args.terminal and not args.yes:
+                # Let Ctrl+C interrupt an interactive input() prompt.
+                continue
+            signal.signal(sig, lambda *_: _INTERRUPTED.set())
     guide = Guide(args.terminal or args.check)
+    if args.terminal and args.yes and os.environ.get("HEARTH_SOURCE_INSTALL") == "1":
+        guide.stream_output = True
     if not (args.terminal or args.check) and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         try:
             import setup_ui

@@ -71,6 +71,7 @@
         "notify",
         "offline_ui",
         "setup_apt",
+        "setup_rollback",
         "setup_core",
         "setup_desktop",
         "setup_ui",

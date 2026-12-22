@@ -483,7 +483,7 @@ class Install(unittest.TestCase):
                         patch.object(setup, "apply_protection"),
                         patch.object(setup, "read_units", return_value=services(setup.UPDATER)),
                         patch.object(setup.guard, "definitions", return_value=[]),
-                        patch.object(setup, "watch_state_matches", return_value=False),
+                        patch.object(setup, "watch_state", return_value=(True, True)),
                         patch.object(setup.subprocess, "run", side_effect=AssertionError("Unexpected process"))):
             context.start()
             self.addCleanup(context.stop)
@@ -512,6 +512,33 @@ class Install(unittest.TestCase):
         self.assertIn(setup.guard.RELEASE, out.getvalue())
         self.assertIn("No changes made", out.getvalue())
         self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_source_gui_reports_only_committed_choices_and_skips_removal(self):
+        result = self.home / "result"
+        self.guide.ui = self.guide.wizard = True
+        self.guide.configure.return_value = False
+        with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_RESULT=str(result)), \
+                patch.object(setup, "existing", return_value=True), patch.object(setup, "install") as install, \
+                patch.object(setup, "completion", return_value=("Installed", False)), \
+                patch.object(setup.subprocess, "Popen", side_effect=OSError("launch failed")):
+            self.assertEqual(setup.execute(self.guide, self.args), 130)
+            self.guide.maintenance.assert_not_called()
+            self.assertFalse(result.exists())
+            install.assert_not_called()
+            self.guide.configure.return_value = True
+
+            def commit(guide, kind, plans, before, options):
+                options.desktop = options.watch = True
+                options.protection = None
+
+            install.side_effect = commit
+            self.assertEqual(setup.execute(self.guide, self.args), 0)
+            self.assertEqual(result.read_text(), "0 1 0 1 0 0 0 0 0 0\n")
+            self.assertIn("couldn’t open", self.guide.message.call_args.args[0])
+            options = setup.Options(unified=True)
+            setup._source_result(options)
+            self.assertTrue(options.warnings)
+            self.assertEqual(result.read_text(), "0 1 0 1 0 0 0 0 0 0\n")
 
     def test_unavailable_wall_mode_stops_before_package_or_service_work(self):
         setup.supported.return_value = True
@@ -785,23 +812,26 @@ class Install(unittest.TestCase):
             setup.watch(True)
             self.assertEqual(pause.call_count, 4)
 
+    def test_failed_first_reload_does_not_leave_or_disable_an_unstarted_unit(self):
+        with patch.object(setup, "run", side_effect=ValueError("manager unavailable")) as run, \
+                self.assertRaisesRegex(ValueError, "manager unavailable"):
+            setup.watch(True)
+        self.assertFalse(setup.unit_path().exists())
+        self.assertEqual([c.args[0][2] for c in run.call_args_list], ["daemon-reload", "daemon-reload"])
+
     def test_rollback_restores_app_even_if_new_unit_cannot_stop(self):
         self.install_manual()
         (self.app/"desktop.py").write_text("old version")
         self.args.unified = True
         setup.supported.return_value = True
 
-        def toggle(enable):
-            if enable:
-                path = setup.unit_path()
-                path.parent.mkdir(parents=True)
-                path.write_text(setup.WATCH)
-                raise ValueError("activation failure")
-            raise ValueError("shutdown failure")
+        def run(command, problem):
+            if "disable" in command:
+                raise ValueError("shutdown failure")
 
-        with patch.object(setup, "run"), patch.object(setup, "admin_core"), \
-                patch.object(setup, "watch", side_effect=toggle), \
-                self.assertRaisesRegex(ValueError, "shutdown failure"):
+        with patch.object(setup, "run", side_effect=run), patch.object(setup, "admin_core"), \
+                patch.object(setup, "enable_watch", side_effect=ValueError("activation failure")), \
+                self.assertRaisesRegex(ValueError, "activation failure.*shutdown failure"):
             setup.main(self.guide, self.args)
         self.assertEqual((self.app/"desktop.py").read_text(), "old version")
         self.assertTrue(setup.existing())
@@ -1034,13 +1064,7 @@ class Install(unittest.TestCase):
             self.entry.write_text("local edits")
             raise ValueError("declined")
 
-        def toggle(enabled, *, version=None):
-            if enabled:
-                unit.write_text(setup.WATCH if version is None else version)
-            else:
-                unit.unlink()
-
-        with patch.object(setup, "run"), patch.object(setup, "watch", side_effect=toggle), \
+        with patch.object(setup, "run"), patch.object(setup, "enable_watch"), \
                 patch.object(setup, "admin_core", side_effect=decline), self.assertRaises(ValueError):
             setup.main(self.guide, self.args)
         self.assertEqual(self.entry.read_text(), "local edits")
@@ -1247,6 +1271,104 @@ class LifecycleHardening(unittest.TestCase):
             ctx.start()
             self.addCleanup(ctx.stop)
 
+    @staticmethod
+    def stage_fixture(app):
+        app.mkdir()
+        (app / "hearthav").write_text("installed")
+
+    def test_cancel_at_publication_restores_exact_monitor_despite_cancel_event(self):
+        unit = setup.unit_path()
+        unit.parent.mkdir(parents=True)
+        self.guide.cancelled = setup.threading.Event()
+        for enabled, active in product((False, True), repeat=2):
+            unit.write_text(setup.WATCH_VERSIONS[1])
+            self.guide.cancelled.clear()
+            commands = []
+
+            def execute(command, **kwargs):
+                if setup.CHECK in command:
+                    self.guide.cancelled.set()
+                elif command[0] == setup.SYSTEMCTL:
+                    commands.append(command[2:])
+                return Mock(returncode=0)
+
+            with self.subTest(enabled=enabled, active=active), \
+                    patch.object(setup._ACTIVE_GUIDE, "current", self.guide, create=True), \
+                    patch.object(setup, "watch_state", return_value=(enabled, active)), \
+                    patch.object(setup, "running_watch", return_value=dict(pid=1, signatures=2, database=3)), \
+                    patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                    patch.object(setup, "prepare_native"), patch.object(subprocess, "run", side_effect=execute), \
+                    self.assertRaisesRegex(ValueError, "cancelled"):
+                setup.install(self.guide, "apt", [], setup.Options(watch=True), setup.Options())
+            self.assertEqual(unit.read_text(), setup.WATCH_VERSIONS[1])
+            expected = [["disable", "--now", setup.UNIT], ["daemon-reload"], ["daemon-reload"]]
+            if enabled or active:
+                expected.append(["enable", "--now", setup.UNIT] if enabled and active
+                                else ["enable" if enabled else "start", setup.UNIT])
+            self.assertEqual(commands, expected)
+            self.assertFalse(self.app.exists() or self.entry.exists())
+            self.assertFalse((self.home / ".local").exists())
+
+    def test_failed_activation_reverts_core_and_desktop_before_saving_user_settings(self):
+        self.app.mkdir(parents=True)
+        (self.app / setup.MARKER).write_text(setup.STAMP)
+        (self.app / "hearthav").write_text("previous app")
+        self.entry.parent.mkdir()
+        self.entry.write_text(setup.shortcut(True))
+        self.entry.chmod(0o640)
+        for failed in ("hearthd.service", setup.UNIT, "commit"):
+            transaction = Mock()
+
+            def run(command, *args, **kwargs):
+                if "is-active" in command and failed in command:
+                    raise ValueError("inactive service")
+
+            if failed == "commit":
+                transaction.commit.side_effect = ValueError("commit failure")
+            with self.subTest(failed=failed), patch.object(setup.core, "begin_transaction", return_value=transaction), \
+                    patch.object(setup, "run", side_effect=run), patch.object(setup, "prepare_native"), \
+                    patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                    patch.object(setup, "enable_watch"), patch.object(setup, "apply_protection") as apply, \
+                    patch("deception.provision"), self.assertRaisesRegex(ValueError, "inactive service|commit failure"):
+                setup.install(self.guide, "apt", [], setup.Options(unified=True),
+                              setup.Options(unified=True, watch=True))
+            transaction.start.assert_called_once()
+            transaction.rollback.assert_called_once()
+            apply.assert_not_called()
+            self.assertEqual((self.app / "hearthav").read_text(), "previous app")
+            self.assertEqual(self.entry.read_text(), setup.shortcut(True))
+            self.assertEqual(self.entry.stat().st_mode & 0o777, 0o640)
+            self.assertFalse(os.path.lexists(setup.launcher_path()) or setup.unit_path().exists())
+            self.assertFalse(setup.launcher_path().parent.exists() or (self.home / ".config").exists())
+
+    def test_concurrent_additions_are_preserved_without_skipping_remaining_undo(self):
+        self.app.mkdir(parents=True)
+        (self.app / setup.MARKER).write_text(setup.STAMP)
+        (self.app / "hearthav").write_text("previous app")
+        setup.desktop_path().parent.mkdir()
+
+        def failure(*args, **kwargs):
+            (self.app / "my notes").write_text("personal")
+            setup.desktop_path().write_text("edited")
+            unit = setup.unit_path()
+            unit.parent.mkdir(parents=True)
+            unit.write_text(setup.WATCH)
+            raise ValueError("declined")
+
+        with patch.object(setup, "run") as run, patch.object(setup, "prepare_native"), \
+                patch.object(setup.portable, "stage", side_effect=self.stage_fixture), \
+                patch.object(setup.core, "begin_transaction", side_effect=failure), patch("deception.provision"), \
+                self.assertRaisesRegex(ValueError, "declined.*shortcut.*preserved for recovery"):
+            setup.install(self.guide, "apt", [], setup.Options(),
+                          setup.Options(unified=True, desktop=True, watch=True))
+        self.assertEqual((self.app / "hearthav").read_text(), "previous app")
+        self.assertEqual(setup.desktop_path().read_text(), "edited")
+        self.assertEqual(setup.unit_path().read_text(), setup.WATCH)
+        self.assertFalse(any("disable" in c.args[0] for c in run.call_args_list))
+        self.assertFalse(self.entry.exists() or os.path.lexists(setup.launcher_path()))
+        changed, = self.app.parent.glob(".hearthav-*/changed/my notes")
+        self.assertEqual(changed.read_text(), "personal")
+
     def test_two_phase_commit_activate_ordering_and_early_quiesce(self):
         unit = setup.unit_path()
         unit.parent.mkdir(parents=True)
@@ -1313,10 +1435,10 @@ class LifecycleHardening(unittest.TestCase):
             "test_engine",
             "admin_core:install:start=False",
             "install_offline_companions",
-            "apply_protection:launch=False",
             "admin_core:start",
             "wait_core_runtime",
             "watch:True",
+            "apply_protection:launch=False",
             "launch_bash_inspector",
         ])
         # Safe ~/.local/bin/hearthav symlink was created and points to APP/hearthav.
@@ -1369,6 +1491,17 @@ class LifecycleHardening(unittest.TestCase):
             setup.run([sys.executable, "-c", "import time; time.sleep(10)"],
                       "Command failed", timeout=10, guide=guide)
         self.assertLess(time.monotonic() - started, 3.0)
+
+    def test_interrupt_also_stops_a_command_that_closed_its_output(self):
+        import threading
+        guide = Mock(stream_output=True, log=lambda *_: None)
+        self.addCleanup(setup._INTERRUPTED.clear)
+        timer = threading.Timer(0.2, setup._INTERRUPTED.set)
+        timer.start()
+        self.addCleanup(timer.cancel)
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            setup.run([sys.executable, "-c", "import os,time; os.close(1); os.close(2); time.sleep(5)"],
+                      "Command failed", timeout=2, guide=guide)
 
     def test_freshclam_once_active_waits_instead_of_aborting(self):
         busy = {
@@ -1605,10 +1738,10 @@ class LifecycleHardening(unittest.TestCase):
         self.assertIn("OPT_IMMUNE=0", script)
         # Mandatory unified Rescue + --reinstall + no barebones
         self.assertIn("OPT_OFFLINE=$OPT_RESCUE", script)
-        self.assertIn("--reinstall", script)
+        self.assertIn("setup_desktop.install_rescue_only(", script)
         self.assertIn("--offline --rescue", script)
-        # Quiesce before Step 1
-        self.assertIn("quiesce_existing_services", script)
+        # The desktop transaction owns suspension after the source bundle builds.
+        self.assertNotIn("quiesce_existing_services", script)
         # Uninstall fixes H-1 & H-9
         self.assertIn("setup_core.py\" remove", script)
         self.assertIn("bash-inspector@hearthav.local", script)

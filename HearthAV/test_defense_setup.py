@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 import json
 import os
+import signal
+import sys
 import tempfile
 import unittest
 
@@ -58,6 +60,156 @@ def installation(legacy=False):
             for p, value in previous.items():
                 p.write_bytes(value)
             yield previous, systemctl
+
+
+def _run_private_helper(action, outcome):
+    """Exercise the actual pipe and signal protocol with a private fake system."""
+    pipe = sys.stdin
+    with installation(legacy=True) as (previous, ctl), patch.object(core.sys, "stdin", pipe), \
+            patch.object(Path, "read_text", return_value="landlock,bpf"):
+        core._serve(action, 1000, "shadow", "enforce")
+        current = core.inventory(1000)
+        if outcome == "abort":
+            if current != previous or call("start", core.SERVICE) not in ctl.call_args_list:
+                raise AssertionError("Old core files and service were not restored")
+        elif action == "remove":
+            if current:
+                raise AssertionError("Core removal was not committed")
+        elif not current or current == previous or call("start", core.GATE) not in ctl.call_args_list:
+            raise AssertionError("Core update was not activated")
+
+
+class CoreTransaction(unittest.TestCase):
+    def test_desktop_can_commit_or_disconnect_before_and_after_activation(self):
+        cases = (("install", "abort", False), ("install", "abort", True),
+                 ("install", "commit", True), ("remove", "abort", False), ("remove", "commit", False))
+        for action, outcome, start in cases:
+            with self.subTest(action=action, outcome=outcome, start=start):
+                tx = self._begin(action, outcome)
+                if start:
+                    tx.start()
+                if outcome == "commit":
+                    tx.commit()
+                else:
+                    tx.rollback()
+                tx.rollback()  # Duplicate cleanup must not perform another change.
+
+    def _begin(self, action, outcome):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/"payload"
+            with installation():
+                source.write_bytes(core.sys.stdin.buffer.getvalue() if action == "install" else b"")
+            args = [sys.executable, "-IBS", "-c",
+                    "import sys\nsys.path.insert(0, sys.argv[1])\n"
+                    "from test_defense_setup import _run_private_helper\n"
+                    "_run_private_helper(sys.argv[2], sys.argv[3])",
+                    str(Path(__file__).resolve().parent), action, outcome]
+            tx = core.begin_transaction(args, source)
+            self.addCleanup(tx.rollback)
+            return tx
+
+    def test_signal_during_desktop_work_restores_the_previous_core(self):
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            with self.subTest(sig=sig):
+                tx = self._begin("install", "abort")
+                tx.start()
+                tx.proc.send_signal(sig)
+                self.assertEqual(tx.proc.wait(timeout=10), 0)
+                tx.rollback()
+
+    def test_invalid_decision_or_failed_gate_restores_legacy_files_and_stops_gate(self):
+        for fail_activation in (False, True):
+            with self.subTest(activation=fail_activation), installation(legacy=True) as (previous, ctl), \
+                    patch.object(Path, "read_text", return_value="landlock,bpf"):
+                core.sys.stdin.buffer = BytesIO(core.sys.stdin.buffer.getvalue() + b"P")
+                control = Mock()
+                if fail_activation:
+                    def system(*args, **kw):
+                        if args == ("is-active", "--quiet", core.GATE):
+                            raise OSError("Gate failed")
+                        return Mock(returncode=0)
+                    ctl.side_effect = system
+                else:
+                    control.decision.side_effect = ValueError("Invalid decision")
+                with self.assertRaisesRegex((OSError, ValueError), "Gate failed|Invalid decision"):
+                    core.change("install", 1000, "shadow", "enforce", control=control)
+                self.assertEqual(core.inventory(1000), previous)
+                self.assertIn(call("stop", core.GATE, check=False), ctl.call_args_list)
+
+    def test_fresh_abort_after_activation_removes_files_and_verified_firewall(self):
+        with installation() as (previous, ctl), patch.object(Path, "read_text", return_value="landlock,bpf"), \
+                patch.object(core, "_nft_path", return_value="/usr/sbin/nft"):
+            core.change("remove", 1000)
+            ctl.reset_mock()
+            core.sys.stdin.buffer = BytesIO(core.sys.stdin.buffer.getvalue() + b"P")
+            control = Mock()
+            control.decision.side_effect = [None, core._Aborted()]
+            core.firewall_handle.side_effect = [None, "17"]
+            exists = os.path.lexists
+            with patch.object(os.path, "lexists", side_effect=lambda p: Path(p).is_relative_to(core.BIN.parent)
+                              and exists(p)), self.assertRaises(core._Aborted):
+                core.change("install", 1000, "shadow", "enforce", control=control)
+            self.assertFalse(core.CONFIG.exists() or core.BIN.exists() or any(p.exists() for p in previous))
+            self.assertIn(call("stop", core.GATE, check=False), ctl.call_args_list)
+            self.assertIn(call("/usr/sbin/nft", "delete", "table", "inet", "handle", "17"),
+                          core.command.call_args_list)
+
+    def test_modified_backup_is_never_promoted_to_system_files(self):
+        with installation() as (previous, ctl), patch.object(Path, "read_text", return_value="landlock,bpf"):
+            core.sys.stdin.buffer = BytesIO(core.sys.stdin.buffer.getvalue() + b"P")
+            def edit(*_):
+                backup = next(core.BIN.glob(".hearthav-*"))
+                backup.write_bytes(b"foreign binary")
+                raise core._Aborted
+            with self.assertRaises(core._Conflict):
+                core.change("install", 1000, control=Mock(decision=edit))
+            self.assertTrue(all(p.read_bytes() == ("test " + p.name).encode() for p in core.PROGRAMS))
+            self.assertNotIn(call("start", core.SERVICE), ctl.call_args_list)
+
+    def test_prior_gate_and_daemon_states_are_independent(self):
+        for active, gate in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(active=active, gate=gate), installation() as (previous, ctl):
+                core.sys.stdin.buffer = BytesIO(b"P")
+                def state(*args, **kwargs):
+                    if args[:2] == ("is-active", "--quiet") and kwargs.get("check") is False:
+                        return Mock(returncode=0 if {core.SERVICE: active, core.GATE: gate}[args[-1]] else 3)
+                    return Mock(returncode=0)
+                ctl.side_effect = state
+                control = Mock()
+                control.decision.side_effect = core._Aborted
+                with self.assertRaises(core._Aborted):
+                    core.change("remove", 1000, control=control)
+                self.assertEqual(core.inventory(1000), previous)
+                self.assertEqual(call("start", core.SERVICE) in ctl.call_args_list, active)
+                self.assertEqual(call("start", core.GATE) in ctl.call_args_list, gate)
+                if active and not gate:
+                    self.assertEqual(ctl.call_args_list[-1], call("stop", core.GATE))
+
+    def test_gate_stop_failure_is_reported_after_other_restorations(self):
+        with installation(legacy=True) as (previous, ctl), patch.object(
+                Path, "read_text", return_value="landlock,bpf"):
+            core.sys.stdin.buffer = BytesIO(core.sys.stdin.buffer.getvalue() + b"P")
+            control = Mock()
+            control.decision.side_effect = [None, core._Aborted()]
+            ctl.side_effect = lambda *args, **kw: Mock(returncode=int(args == ("stop", core.GATE)))
+            with self.assertRaisesRegex(core._RollbackError, "hearth-gate"):
+                core.change("install", 1000, "shadow", "enforce", control=control)
+            self.assertEqual(core.inventory(1000), previous)
+            self.assertIn(call("start", core.SERVICE), ctl.call_args_list)
+
+    def test_concurrent_admin_changes_are_never_restored_over(self):
+        for action in ("remove", "install"):
+            with self.subTest(action=action), installation() as (previous, ctl), \
+                    patch.object(Path, "read_text", return_value="landlock,bpf"):
+                data = core.sys.stdin.buffer.getvalue() if action == "install" else b""
+                core.sys.stdin.buffer = BytesIO(data + b"P")
+                def edit(*_):
+                    core.PROGRAMS[0].write_bytes(b"independent change")
+                    raise core._Aborted
+                with self.assertRaises(core._Conflict):
+                    core.change(action, 1000, control=Mock(decision=edit))
+                self.assertEqual(core.PROGRAMS[0].read_bytes(), b"independent change")
+                self.assertNotIn(call("start", core.SERVICE), ctl.call_args_list)
 
 
 class Upgrade(unittest.TestCase):

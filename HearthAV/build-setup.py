@@ -52,7 +52,13 @@ if ! PY=$(find_python); then
     exit 1
 fi
 exec "$PY" -IB -c '
-import os, pathlib, stat, subprocess, sys, tempfile, zipfile
+import os, pathlib, signal, stat, subprocess, sys, tempfile, zipfile
+cancelled = False
+def stop(signum, frame):
+    global cancelled
+    cancelled = True
+for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    signal.signal(signum, stop)
 bundle = str(pathlib.Path(sys.argv[1]).resolve())
 env = dict(os.environ, HEARTHAV_BUNDLE_DIR=str(pathlib.Path(bundle).parent), HEARTHAV_BUNDLE_ARCHIVE=bundle)
 base = None
@@ -78,10 +84,21 @@ with tempfile.TemporaryDirectory(prefix=prefix, dir=base) as work:
     os.chmod(work, 0o700)
     with zipfile.ZipFile(bundle) as archive:
         for info in archive.infolist():
+            if cancelled:
+                sys.exit(130)
             if info.filename == "rescue.deb":
                 continue
             archive.extract(info, work)
-    sys.exit(subprocess.call([sys.executable, "-IB", work + "/setup_desktop.py", *sys.argv[2:]], env=env))
+    # Keep the extracted setup files available until the child has unwound
+    # the installation, even when its whole process group receives a signal.
+    with subprocess.Popen([sys.executable, "-IB", work + "/setup_desktop.py", *sys.argv[2:]], env=env) as child:
+        while not cancelled:
+            try:
+                sys.exit(child.wait(timeout=0.25))
+            except subprocess.TimeoutExpired:
+                pass
+        child.terminate()
+        sys.exit(child.wait())
 ' "$0" "$@"
 """
 
@@ -102,7 +119,7 @@ OFFLINE_BUILD_FILES = (
 
 
 def desktop_sources():
-    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "steam.py",
+    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py", "steam.py",
                                   "freshclam_status.py", "rescue_iso.py", "system/orbit.wav"}
     if all((portable.ROOT / name).is_file() for name in OFFLINE_BUILD_FILES):
         files |= set(OFFLINE_BUILD_FILES)

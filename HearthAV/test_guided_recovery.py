@@ -74,7 +74,7 @@ class GuidedRecovery(unittest.TestCase):
             enter(patch.multiple(deception, provision=Mock(), cleanup=Mock()))
             enter(patch.dict(sys.modules, {"bash_inspector": Mock()}))
             enter(patch.object(subprocess, "run", side_effect=self.reply))
-            enter(patch.object(subprocess, "check_output", side_effect=lambda *a, **k: b"52" if self.running else b"0"))
+            enter(patch.object(subprocess, "check_output", side_effect=self.user_service))
             self.launch = enter(patch.object(subprocess, "Popen", side_effect=AssertionError("Unexpected launch")))
             enter(patch.object(time, "sleep", side_effect=AssertionError("Unexpected wait")))
             if installed:
@@ -113,6 +113,15 @@ class GuidedRecovery(unittest.TestCase):
         if self.failure == "core":
             raise ValueError("fixture core failure")
         self.core = enable
+
+    def user_service(self, args, **kwargs):
+        self.assertEqual(args[:2], [setup.SYSTEMCTL, "--user"])
+        if "MainPID" in args:
+            return b"52" if self.running else b"0"
+        self.assertIn("show", args)
+        return (f"Id={setup.UNIT}\nLoadState=loaded\nFragmentPath={self.unit}\nDropInPaths=\n"
+                f"UnitFileState={'enabled' if self.running else 'disabled'}\n"
+                f"ActiveState={'active' if self.running else 'inactive'}\n").encode()
 
     def reply(self, args, **kwargs):
         # No command from these scenarios may reach the host.
@@ -156,13 +165,26 @@ class GuidedRecovery(unittest.TestCase):
                     self.missing.clear()
             else:
                 self.assertEqual(cmd[0], setup.SYSTEMCTL)
+                if self.failure == "packages":
+                    self.assertIn(cmd[1:], (["stop", setup.TIMER], ["disable", setup.TIMER],
+                                            ["disable", setup.ONCE]))
+                    if cmd[1:] == ["disable", setup.ONCE]:
+                        self.competing = False
+                    return SimpleNamespace(returncode=0)
                 if self.failure == "updater":
                     raise subprocess.CalledProcessError(1, cmd)
+                if self.failure in ("scanner", "core") and cmd[1:] in (
+                        ["enable", setup.TIMER], ["start", setup.TIMER], ["enable", setup.ONCE]):
+                    if cmd[1:] == ["enable", setup.ONCE]:
+                        self.competing = True
+                    return SimpleNamespace(returncode=0)
                 self.assertEqual(cmd, ([setup.SYSTEMCTL, "disable", "--now", setup.TIMER, setup.ONCE]
                                        if self.competing else [setup.SYSTEMCTL, "start", setup.UPDATER]))
                 self.competing = False
         elif args[:2] == [setup.SYSTEMCTL, "--user"]:
-            if args[2] != "daemon-reload":
+            if args[2] == "is-active":
+                self.assertTrue(self.running)
+            elif args[2] != "daemon-reload":
                 self.running = args[2] == "enable"
                 self.monitor_report(**({} if self.running else {"phase": "Stopped", "pid": 0}))
         elif args[0] == setup.steam.PODMAN:
@@ -208,6 +230,9 @@ class GuidedRecovery(unittest.TestCase):
                     self.assertEqual(self.missing, {dev})
                     self.previous_intact()
                     if kind == "apt":
+                        self.assertFalse(self.competing)
+                        # A competing scheduler may appear again between attempts.
+                        self.competing = True
                         self.failure = "updater"
                         code, text = self.perform()
                         self.assertEqual(code, 1)
@@ -218,7 +243,7 @@ class GuidedRecovery(unittest.TestCase):
                     code, text = self.perform()
                     self.assertEqual(code, 1)
                     self.assertIn("scanner test failed", text)
-                    self.assertFalse(self.competing)
+                    self.assertEqual(self.competing, kind == "apt")
                     self.assertFalse(self.missing)
                     self.previous_intact()
                     self.failure = "core"
@@ -227,6 +252,7 @@ class GuidedRecovery(unittest.TestCase):
                     self.failure = None
                     code, text = self.perform()
                     self.assertEqual(code, 0)
+                    self.assertFalse(self.competing)
                     self.assertIn("passed its test", text)
                     self.assertEqual(setup.current_options(setup.existing()), self.initial)
                     self.assertEqual(self.unit.read_bytes(), setup.WATCH.encode())
@@ -484,7 +510,8 @@ class GuidedRecovery(unittest.TestCase):
                         self.assertNotIn("restarted", text)
                     else:
                         self.assertNotIn("enable", attempts)
-                        self.assertEqual(self.running, case == "before")
+                        # An unverified initial state must not stop any service.
+                        self.assertEqual(self.running, case in ("before", "unknown-before", "other-unit", "drop-in"))
                         self.assertNotIn("restarted", text)
 
     def test_terminal_completion_checks_current_coverage_after_core_step(self):

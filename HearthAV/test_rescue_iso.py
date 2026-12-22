@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise installer ISO creation with synthetic boot files and a private home."""
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
 import gzip
 import hashlib
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -143,6 +144,119 @@ class RescueISO(unittest.TestCase):
             rescue_iso.export()
         self.assertEqual(self.output.read_bytes(), data)
         self.assertEqual(self.checksum.read_bytes(), before)
+
+    def _fail_checksum(self):
+        replace = Path.replace
+
+        def fail(source, target):
+            if target == self.checksum:
+                raise OSError("checksum rename failed")
+            return replace(source, target)
+
+        with patch.object(Path, "replace", fail), self.assertRaisesRegex(OSError, "checksum rename failed"):
+            rescue_iso.export()
+
+    def test_failed_checksum_publish_removes_only_new_outputs(self):
+        data = self.pack()
+        self._fail_checksum()
+        self.assertFalse(self.output.parent.exists())
+        self.output.parent.mkdir(mode=0o700)
+        self._fail_checksum()
+        self.assertEqual(list(self.output.parent.iterdir()), [])
+        self.assert_export(data)
+
+    def test_failed_checksum_upgrade_restores_both_originals(self):
+        old = self.pack()
+        self.assert_export(old)
+        before = self.checksum.read_bytes()
+        self.layout.unlink()
+        new = self.pack(gap=b"new version")
+        self._fail_checksum()
+        self.assertEqual(self.output.read_bytes(), old)
+        self.assertEqual(self.checksum.read_bytes(), before)
+        self.assertCountEqual(self.output.parent.iterdir(), (self.output, self.checksum))
+        self.assert_export(new)
+
+    def test_interrupt_as_rename_returns_restores_both_originals(self):
+        old = self.pack()
+        self.assert_export(old)
+        before = self.checksum.read_bytes()
+        self.layout.unlink()
+        self.pack(gap=b"new version")
+        for method in ("rename", "replace"):
+            move = getattr(Path, method)
+
+            def interrupt(source, target):
+                result = move(source, target)
+                if source == self.checksum or (method == "replace" and target == self.checksum):
+                    raise KeyboardInterrupt
+                return result
+
+            with self.subTest(method=method), patch.object(Path, method, interrupt), \
+                    self.assertRaises(KeyboardInterrupt):
+                rescue_iso.export()
+            self.assertEqual(self.output.read_bytes(), old)
+            self.assertEqual(self.checksum.read_bytes(), before)
+            self.assertCountEqual(self.output.parent.iterdir(), (self.output, self.checksum))
+
+    def test_cancel_after_export_restores_pair_and_success_discards_backups(self):
+        old = self.pack()
+        self.assert_export(old)
+        before = self.checksum.read_bytes()
+        self.layout.unlink()
+        new = self.pack(gap=b"upgrade")
+        with self.assertRaises(KeyboardInterrupt), rescue_iso.publication():
+            self.assert_export(new)
+            self.assertEqual(rescue_iso.export(verify_only=True), self.output)
+            raise KeyboardInterrupt
+        self.assertEqual(self.output.read_bytes(), old)
+        self.assertEqual(self.checksum.read_bytes(), before)
+        self.assertCountEqual(self.output.parent.iterdir(), (self.output, self.checksum))
+        with rescue_iso.publication():
+            self.assert_export(new)
+        self.assertCountEqual(self.output.parent.iterdir(), (self.output, self.checksum))
+        self.assertEqual(rescue_iso.export(verify_only=True), self.output)
+
+    def test_later_failure_leaves_user_files_in_new_folder(self):
+        data = self.pack()
+        other = self.output.parent / "notes"
+        with self.assertRaisesRegex(ValueError, "service failed"), rescue_iso.publication():
+            self.assert_export(data)
+            other.write_bytes(b"preserve")
+            raise ValueError("service failed")
+        self.assertEqual(list(self.output.parent.iterdir()), [other])
+        self.assertEqual(other.read_bytes(), b"preserve")
+
+    def test_rollback_does_not_overwrite_changed_files_or_discard_original(self):
+        old = self.pack()
+        self.assert_export(old)
+        self.layout.unlink()
+        new = self.pack(gap=b"upgrade")
+        log = io.StringIO()
+        with redirect_stderr(log), self.assertRaisesRegex(ValueError, "failed"), rescue_iso.publication():
+            self.assert_export(new)
+            self.output.write_bytes(b"preserve")
+            raise ValueError("failed")
+        self.assertEqual(self.output.read_bytes(), b"preserve")
+        backup, = self.output.parent.glob(".previous-*")
+        self.assertEqual((backup / self.output.name).read_bytes(), old)
+        self.assertIn(str(backup), log.getvalue())
+
+    def test_backup_directory_replaced_by_symlink_cannot_redirect_cleanup(self):
+        self.assert_export(self.pack())
+        self.layout.unlink()
+        new = self.pack(gap=b"upgrade")
+        other = self.root / "unrelated"
+        other.mkdir()
+        unrelated = other / self.output.name
+        unrelated.write_bytes(b"preserve")
+        with rescue_iso.publication():
+            self.assert_export(new)
+            backup, = self.output.parent.glob(".previous-*")
+            backup.rename(self.root / "moved")
+            backup.symlink_to(other)
+        self.assertEqual(unrelated.read_bytes(), b"preserve")
+        self.assertTrue(backup.is_symlink())
 
     def test_unmanaged_or_modified_image_is_never_overwritten(self):
         self.pack()

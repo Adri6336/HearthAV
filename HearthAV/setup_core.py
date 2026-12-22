@@ -2,9 +2,10 @@
 """One isolated administrator transaction for the desktop edition of the unified core.
 
 The builder pins the binary payload here. The privileged process runs in / with
-Python -IBS, reads only those bytes from stdin and never imports the desktop.
+Python -IBS, reads pinned bytes and fixed one-byte decisions from stdin and
+never imports the desktop.
 """
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack, contextmanager, suppress
 import errno
 import fcntl
 import hashlib
@@ -13,7 +14,9 @@ import os
 from pathlib import Path
 import pwd
 import re
+import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -36,6 +39,8 @@ FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", SYSTEM/GAT
 SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall", CONFIG/"wall", CONFIG/"gate")
 PINS = ()  # filled by build-setup.py
 SPACE_EXIT = os.EX_CANTCREAT
+CONFLICT_EXIT = os.EX_TEMPFAIL
+ROLLBACK_EXIT = os.EX_SOFTWARE
 MAX_INDEX_ENTRIES = 16384
 MAX_INDEX_BYTES = 4 * 1024 * 1024
 _SAFE_INDEX_PATH = re.compile(r"^/[A-Za-z0-9_+./-]+$")
@@ -50,7 +55,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def decode(stream, pins):
+def decode(stream, pins, *, terminator=b""):
     if len(pins) != len(FILES):
         raise ValueError("Missing unified core")
     result = {}
@@ -61,7 +66,7 @@ def decode(stream, pins):
         if len(data) != size or digest(data) != expected:
             raise ValueError("Damaged core file")
         result[path] = data
-    if stream.read(1):
+    if stream.read(1) != terminator:
         raise ValueError("Unexpected core data")
     return result
 
@@ -248,13 +253,14 @@ def package_index_path():
     return CONFIG / "package.index"
 
 
-def inventory(uid):
+def inventory(uid, *, staged=()):
     previous = {}
     installed = layout(uid)
     pkg_index = package_index_path()
     for folder in (BIN, CONFIG):
         if os.path.lexists(folder):
             allowed = {p for p in (*installed, RECEIPT) if p.parent == folder}
+            allowed.update(p for p in staged if p.parent == folder)
             if installed and folder == CONFIG and os.path.lexists(pkg_index):
                 allowed.add(pkg_index)
             if not installed or set(folder.iterdir()) != allowed:
@@ -350,7 +356,7 @@ def firewall_handle(previous=None):
     return None
 
 
-def activate(enabled, active):
+def activate(enabled, active, *, gate_active=None):
     if enabled:
         system("enable", SERVICE)
     if active:
@@ -358,10 +364,24 @@ def activate(enabled, active):
             system("reset-failed", SERVICE)
         system("start", SERVICE)
         system("is-active", "--quiet", SERVICE)
-        policy = CONFIG/"gate"
-        if policy in SETTINGS and policy.is_file() and policy.stat().st_size:
-            system("start", GATE)
-            system("is-active", "--quiet", GATE)
+        # hearthd Wants=hearth-gate. A previously stopped Gate must stay
+        # stopped even when systemd starts it as a dependency of hearthd.
+        if gate_active is False:
+            system("stop", GATE)
+        elif gate_active is None:
+            policy = CONFIG/"gate"
+            gate_active = policy in SETTINGS and policy.is_file() and policy.stat().st_size
+    if gate_active:
+        system("start", GATE)
+        system("is-active", "--quiet", GATE)
+
+
+def _delete_firewall(handle):
+    if handle:
+        nft = _nft_path()
+        if not nft:
+            raise ValueError("Missing nftables command to remove HearthAV firewall table")
+        command(nft, "delete", "table", "inet", "handle", handle)
 
 
 def discard_staged(ready):
@@ -377,7 +397,7 @@ def stage(files, cleanup):
     ready = {}
     cleanup.callback(discard_staged, ready)
     for path, data in files.items():
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".hearthav-", delete=False) as tmp:
             ready[path] = Path(tmp.name)
             if tmp.write(data) != len(data):
                 raise OSError(errno.EIO, "Incomplete core write")
@@ -390,7 +410,7 @@ def stage(files, cleanup):
     return ready
 
 
-def publish_ready(files, *, enabled=True, active=True):
+def publish_ready(files, *, enabled=True, active=True, gate_active=None):
     selinux_present = Path("/sys/fs/selinux/enforce").is_file()
     semanage = shutil.which("semanage", path=SYSTEM_PATH) if selinux_present else None
     bin_pattern = f"{BIN}(/.*)?"
@@ -429,16 +449,16 @@ def publish_ready(files, *, enabled=True, active=True):
             command(semanage, "fcontext", "-d", bin_pattern, check=False)
     system("daemon-reload")
     if files:
-        activate(enabled, active)
+        activate(enabled, active, gate_active=gate_active)
 
 
-def publish(files, *, enabled=True, active=True):
+def publish(files, *, enabled=True, active=True, gate_active=None):
     """Removal needs no spare allocation. Only its rollback may need to restage."""
     with ExitStack() as cleanup:
         if files:
             for folder in (BIN, CONFIG):
                 folder.mkdir(mode=0o755, exist_ok=True)
-        publish_ready(stage(files, cleanup), enabled=enabled, active=active)
+        publish_ready(stage(files, cleanup), enabled=enabled, active=active, gate_active=gate_active)
 
 
 def archive_state():
@@ -494,13 +514,185 @@ def defense_modes(uid):
     raise ValueError("This core has custom protection settings. Ask its administrator.")
 
 
-def change(action, uid, wall="off", gate="off", *, start=True):
-    if action not in ("install", "remove", "start") or not desktop_account(uid):
-        raise ValueError("Unsupported desktop account")
+def _wait_for(pipe, events, seconds):
+    poll = select.poll()
+    poll.register(pipe, events)
+    if not poll.poll(seconds * 1000):
+        raise TimeoutError("Timed out waiting for unified core setup.")
+
+
+class _CoreTransaction:
+    """Desktop end of a single authorization. Closing stdin aborts the change."""
+    def __init__(self, args):
+        self.proc = subprocess.Popen([*args, "--transaction"], cwd="/", stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, bufsize=0)
+
+    def send(self, data):
+        data = memoryview(data)
+        while data:
+            _wait_for(self.proc.stdin, select.POLLOUT, 600)
+            count = os.write(self.proc.stdin.fileno(), data)
+            data = data[count:]
+
+    def expect(self, reply):
+        _wait_for(self.proc.stdout, select.POLLIN, 600)
+        if self.proc.stdout.read(1) != reply:
+            raise ValueError("The unified core helper stopped unexpectedly.")
+
+    def start(self):
+        try:
+            self.send(b"S")
+            self.expect(b"S")
+        except BaseException:
+            self.rollback()
+            raise
+
+    def commit(self):
+        try:
+            self.send(b"C")
+            self.expect(b"C")
+        finally:
+            self._finish()
+
+    def rollback(self):
+        if not self.proc.stdin.closed:
+            self._finish()
+
+    def _finish(self):
+        self.proc.stdin.close()
+        try:
+            code = self.proc.wait(timeout=600)
+        except subprocess.TimeoutExpired:
+            raise ValueError("Unified core cleanup is taking too long. Check hearthd and hearth-gate "
+                             "before retrying.") from None
+        finally:
+            self.proc.stdout.close()
+        if code == SPACE_EXIT:
+            raise ValueError("The unified core ran out of disk space or reached its quota. "
+                             "Check available space, then run setup again.")
+        if code == CONFLICT_EXIT:
+            raise ValueError("Unified core files changed during setup. Automatic rollback stopped "
+                             "to preserve those changes. Ask an administrator to review the service.")
+        if code == ROLLBACK_EXIT:
+            raise ValueError("The unified core could not be fully restored. Ask an administrator "
+                             "to check the core files, hearthd and hearth-gate before retrying.")
+        if code:
+            raise ValueError("Unified core setup failed. Check administrator approval and the "
+                             "hearthd service before retrying.")
+
+
+def begin_transaction(args, source_path):
+    """Keep the lock and verified rollback files until desktop setup finishes."""
+    tx = _CoreTransaction(args)
+    try:
+        os.set_blocking(tx.proc.stdin.fileno(), False)
+        with source_path.open("rb") as source:
+            while data := source.read(1024 * 1024):
+                tx.send(data)
+        tx.send(b"P")
+        tx.expect(b"P")
+        return tx
+    except BaseException:
+        tx.rollback()
+        raise
+
+
+class _Aborted(Exception):
+    """The desktop closed its pipe before committing."""
+
+
+class _Conflict(ValueError):
+    """Another administrator changed a protected path during the transaction."""
+
+
+class _RollbackError(ValueError):
+    """At least one restoration action failed."""
+
+
+@contextmanager
+def _restoring(original):
+    failures = []
+    try:
+        yield failures
+    except Exception as exc:
+        raise _RollbackError(f"{original}. Could not restore the unified core: {exc}") from exc
+    if failures:
+        raise _RollbackError(f"{original}. Could not stop {', '.join(failures)} during rollback") from original
+
+
+class _Control:
+    """Defer signals to safe boundaries, including during rollback renames."""
+    def __init__(self, output):
+        self.output = output
+        self.cancelled = False
+
+    def cancel(self, *_):
+        self.cancelled = True
+
+    def decision(self, step, expected):
+        self.output.write(step)
+        poll = select.poll()
+        poll.register(sys.stdin.buffer, select.POLLIN)
+        for _ in range(3600):
+            if self.cancelled:
+                raise _Aborted
+            if poll.poll(1000):
+                response = sys.stdin.buffer.read(1)
+                if self.cancelled or not response:
+                    raise _Aborted
+                if response != expected:
+                    raise ValueError("Unexpected core setup command")
+                return
+        raise TimeoutError("Timed out waiting for desktop setup.")
+
+
+def _check_overrides():
     for unit in (SERVICE, "hearth-recovery.service", GATE):
         for base in (Path("/etc/systemd/system"), Path("/run/systemd/system")):
             if os.path.lexists(base/unit) or os.path.lexists(base/(unit+".d")):
                 raise ValueError("Existing service override")
+
+
+def _verify_current(uid, expected, rollback, original):
+    try:
+        _check_overrides()
+        if inventory(uid, staged=rollback.values()) != expected:
+            raise ValueError("Unexpected core inventory")
+        for path, backup in rollback.items():
+            fd = os.open(backup, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+            with os.fdopen(fd, "rb") as stream:
+                info = os.fstat(fd)
+                data = original[path]
+                mode = 0o755 if path in PROGRAMS else 0o644
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid or stat.S_IMODE(info.st_mode) != mode
+                        or info.st_nlink != 1 or info.st_size != len(data)
+                        or stream.read(len(data) + 1) != data):
+                    raise ValueError("Unexpected core backup")
+    except (ValueError, OSError) as exc:
+        raise _Conflict("Unified core files changed during setup. Check them before retrying.") from exc
+
+
+def _start(files):
+    pkg_path = package_index_path()
+    pkg_index = build_package_index()
+    if pkg_index is not None:
+        with ExitStack() as cleanup:
+            staged_idx = stage({pkg_path: pkg_index}, cleanup)
+            os.replace(staged_idx[pkg_path], pkg_path)
+            staged_idx[pkg_path] = None
+            files[pkg_path] = pkg_index
+        restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
+        if restorecon:
+            command(restorecon, pkg_path, check=False)
+    activate(True, True)
+
+
+def change(action, uid, wall="off", gate="off", *, start=True, control=None):
+    if action not in ("install", "remove", "start") or not desktop_account(uid):
+        raise ValueError("Unsupported desktop account")
+    if control is not None and action == "start":
+        raise ValueError("Unexpected core transaction")
+    _check_overrides()
     previous = inventory(uid)
     identities = set()
     for name, description in (("hearthd", "HearthAV protection service"),
@@ -517,17 +709,7 @@ def change(action, uid, wall="off", gate="off", *, start=True):
     if action == "start":
         if not previous:
             raise ValueError("Unified core is not installed")
-        pkg_path = package_index_path()
-        pkg_index = build_package_index()
-        if pkg_index is not None:
-            with ExitStack() as cleanup:
-                staged_idx = stage({pkg_path: pkg_index}, cleanup)
-                os.replace(staged_idx[pkg_path], pkg_path)
-                staged_idx[pkg_path] = None
-            restorecon = shutil.which("restorecon", path=SYSTEM_PATH)
-            if restorecon:
-                command(restorecon, pkg_path, check=False)
-        activate(True, True)
+        _start(previous)
         return
     if not previous:
         if (action == "remove" or os.path.lexists(STATE) or os.path.lexists("/run/hearthd")
@@ -535,7 +717,7 @@ def change(action, uid, wall="off", gate="off", *, start=True):
             raise ValueError("Another installation or firewall exists")
     files = {}
     if action == "install":
-        files = decode(sys.stdin.buffer, PINS)
+        files = decode(sys.stdin.buffer, PINS, terminator=b"P" if control is not None else b"")
         modes = Path("/sys/kernel/security/lsm").read_text().strip().split(",")
         files[CONFIG/"kernel"] = b"lsm\n" if "bpf" in modes else b"cgroup\n"
         files[CONFIG/"enroll"] = f"{uid}\n".encode()
@@ -556,11 +738,24 @@ def change(action, uid, wall="off", gate="off", *, start=True):
         pkg_index = build_package_index()
         if pkg_index is not None:
             files[pkg_path] = pkg_index
+        if control is not None:
+            start = False
         if start and files == previous and not system("is-active", "--quiet", SERVICE, check=False).returncode:
             activate(True, True)
             return
     if not files:
-        return switch(files, previous, publish)
+        if control is not None and sys.stdin.buffer.read(1) != b"P":
+            raise ValueError("Missing core transaction header")
+
+        def confirm_removal():
+            # Hold the original files and firewall in place until the desktop
+            # can commit. Aborting only requires restoring the service state.
+            try:
+                control.decision(b"P", b"C")
+            finally:
+                _verify_current(uid, previous, {}, previous)
+
+        return switch(files, previous, publish, before_remove=confirm_removal if control is not None else None)
 
     # Space can run out at any file or during writeback. Keep the service
     # running and the previous paths intact until both sets are on disk.
@@ -573,11 +768,35 @@ def change(action, uid, wall="off", gate="off", *, start=True):
                     created.append(folder)
             replacement = stage(files, cleanup)
             rollback = stage(previous, cleanup)
+            activating = False
 
-            def apply_staged(target_files, *, enabled=True, active=None):
-                publish_ready(target_files, enabled=enabled, active=(start if active is None else active))
+            def apply_staged(target_files, *, enabled=True, active=None, gate_active=None):
+                nonlocal activating
+                publish_ready(target_files, enabled=enabled, active=(start if active is None else active),
+                              gate_active=gate_active)
+                if control is None or target_files is not replacement:
+                    return
+                # A missing initial index leaves any existing one in place.
+                if pkg_path in previous:
+                    files.setdefault(pkg_path, previous[pkg_path])
+                try:
+                    control.decision(b"P", b"S")
+                    _verify_current(uid, files, rollback, previous)
+                    activating = True
+                    _start(files)
+                    control.decision(b"S", b"C")
+                finally:
+                    if pkg_path in files:
+                        replacement[pkg_path] = None
+                    _verify_current(uid, files, rollback, previous)
 
-            switch(replacement, rollback, apply_staged)
+            def undo_fresh_firewall():
+                # No firewall was present at the initial inventory. Only the
+                # receipt-verified current CLI can identify a table to remove.
+                if activating:
+                    _delete_firewall(firewall_handle(files))
+
+            switch(replacement, rollback, apply_staged, undo_fresh=undo_fresh_firewall)
     except BaseException:
         for folder in reversed(created):
             # Never traverse the folder or remove an independent entry.
@@ -586,52 +805,78 @@ def change(action, uid, wall="off", gate="off", *, start=True):
         raise
 
 
-def switch(files, previous, apply):
-    enabled = active = False
+def switch(files, previous, apply, *, before_remove=None, undo_fresh=None):
+    restore = {}
     if previous:
-        enabled = system("is-enabled", "--quiet", SERVICE, check=False).returncode == 0
-        active = system("is-active", "--quiet", SERVICE, check=False).returncode == 0
+        restore["enabled"] = system("is-enabled", "--quiet", SERVICE, check=False).returncode == 0
+        restore["active"] = system("is-active", "--quiet", SERVICE, check=False).returncode == 0
+        if SYSTEM/GATE in previous:
+            restore["gate_active"] = system("is-active", "--quiet", GATE, check=False).returncode == 0
         try:
             system("disable", "--now", SERVICE)
             if SYSTEM/GATE in previous:
                 system("stop", GATE)
             system("stop", "hearth-recovery.service")
-        except BaseException:
+            if before_remove is not None:
+                before_remove()
+        except _Conflict:
+            raise
+        except BaseException as exc:
             # The previous files are still in place. Undo just the service changes.
-            activate(enabled, active)
+            with _restoring(exc):
+                activate(**restore)
             raise
     try:
         handle = firewall_handle(previous) if not files else None
         apply(files)
         if not files:
-            if handle:
-                nft = _nft_path()
-                if not nft:
-                    raise ValueError("Missing nftables command to remove HearthAV firewall table")
-                command(nft, "delete", "table", "inet", "handle", handle)
+            _delete_firewall(handle)
             archive_state()
-    except BaseException:
-        # Even check=False can raise on a timeout or a missing executable.
-        # Attempt both stops and always reach file restoration.
-        for args in (("disable", "--now", SERVICE), ("stop", "hearth-recovery.service")):
-            with suppress(OSError, subprocess.SubprocessError):
-                system(*args, check=False)
-        if previous:
-            # Rollback to an older receipt must also remove each newly
-            # published component whose name was absent in that generation.
+    except _Conflict:
+        # Do not overwrite a later administrator change with either generation.
+        raise
+    except BaseException as exc:
+        with _restoring(exc) as failures, ExitStack() as cleanup:
+            # Even check=False can raise on a timeout or a missing executable.
+            # Attempt every stop and always reach file restoration.
+            stops = [("disable", "--now", SERVICE), ("stop", "hearth-recovery.service")]
+            if SYSTEM/GATE in files:
+                stops.insert(1, ("stop", GATE))
+            for args in stops:
+                try:
+                    unit = SYSTEM/args[-1]
+                    if system(*args, check=False).returncode and unit in files and files[unit] is None:
+                        failures.append(args[-1])
+                except (OSError, subprocess.SubprocessError):
+                    failures.append(args[-1])
+            if previous:
+                cleanup.callback(apply, previous, **restore)
+            else:
+                cleanup.callback(archive_state)
+                cleanup.callback(system, "daemon-reload")
+            # Remove only completed renames that did not exist in the old
+            # generation. Attempt restoration even if one unlink fails.
             for path, tmp in files.items():
                 if tmp is None and path not in previous:
-                    path.unlink(missing_ok=True)
-            apply(previous, enabled=enabled, active=active)
-        else:
-            # Fresh install. Only undo the renames we actually completed.
-            # The outer context still owns the remaining files and directories.
-            for path, tmp in files.items():
-                if tmp is None:
-                    path.unlink(missing_ok=True)
-            system("daemon-reload")
-            archive_state()
+                    cleanup.callback(path.unlink, missing_ok=True)
+            if not previous and undo_fresh is not None:
+                undo_fresh()
         raise
+
+
+def _serve(action, uid, *args):
+    # Only protocol replies use stdout. Child utilities retain their normal
+    # diagnostics without sharing the control pipe.
+    with os.fdopen(os.dup(1), "wb", buffering=0) as output:
+        os.dup2(2, 1)
+        control = _Control(output)
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, control.cancel)
+        try:
+            change(action, uid, *args, control=control)
+        except _Aborted:
+            return  # EOF or signal before commit. switch() has rolled back.
+        output.write(b"C")
 
 
 if __name__ == "__main__":
@@ -645,10 +890,19 @@ if __name__ == "__main__":
     try:
         lock = os.open("/run/hearthav-desktop.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        cli_args = [a for a in sys.argv[3:] if a != "--no-start"]
+        cli_args = [a for a in sys.argv[3:] if a not in ("--no-start", "--transaction")]
         start_now = "--no-start" not in sys.argv[3:]
-        change(sys.argv[1], uid, *cli_args, start=start_now)
+        if "--transaction" in sys.argv[3:]:
+            _serve(sys.argv[1], uid, *cli_args)
+        else:
+            change(sys.argv[1], uid, *cli_args, start=start_now)
+    except _Conflict:
+        sys.exit(CONFLICT_EXIT)
+    except _RollbackError:
+        sys.exit(ROLLBACK_EXIT)
     except OSError as exc:
-        if exc.errno not in (errno.ENOSPC, errno.EDQUOT):
-            raise
-        sys.exit(SPACE_EXIT)
+        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+            sys.exit(SPACE_EXIT)
+        sys.exit(f"Unified core setup failed: {exc}")
+    except (ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"Unified core setup failed: {exc}")
