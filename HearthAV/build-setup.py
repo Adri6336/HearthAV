@@ -99,7 +99,7 @@ OFFLINE_BUILD_FILES = (
 
 def desktop_sources():
     files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "steam.py",
-                                  "freshclam_status.py", "system/orbit.wav"}
+                                  "freshclam_status.py", "rescue_iso.py", "system/orbit.wav"}
     if all((portable.ROOT / name).is_file() for name in OFFLINE_BUILD_FILES):
         files |= set(OFFLINE_BUILD_FILES)
     return {name: (portable.ROOT/name).read_bytes() for name in files}

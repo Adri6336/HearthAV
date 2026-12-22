@@ -287,7 +287,8 @@ class UnlockDialog:
                 rc = unlock_attempt(self.cryptsetup_bin, self.device, self.mapper_name, passphrase)
             except (OSError, subprocess.SubprocessError):
                 rc = 2
-            GLib.idle_add(self.done, rc)
+            # Deliver completion even when the progress animation never idles.
+            GLib.idle_add(self.done, rc, priority=GLib.PRIORITY_DEFAULT)
 
         try:
             threading.Thread(target=work, daemon=True).start()

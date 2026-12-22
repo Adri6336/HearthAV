@@ -12,7 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import offline_report as reports
 from offline_boot import host, premount
@@ -102,6 +102,7 @@ class Entry(unittest.TestCase):
             self.assertIn("initrd /EFI/hearthav-offline.img\n", config)
             options = config.split("options ", 1)[1].split()
             self.assertIn("boot=live", options)
+            self.assertIn("nonetworking", options)
             self.assertIn("nopersistence", options)
             self.assertEqual(live.boot(options), (REQUEST, PART, CERT))
 
@@ -277,9 +278,9 @@ class RescueRuntimeAndBuild(unittest.TestCase):
             session.scan("/dev/nvme0n1p3", "auto")
         inspect_mock.assert_called_once_with("/dev/nvme0n1p3", "auto")
 
-    def test_rescue_app_zero_monitor_and_error_event_handling(self):
+    def load_rescue_app(self, name="app.py"):
         import importlib.util
-        app_path = Path(__file__).resolve().parent / "rescue" / "app.py"
+        app_path = Path(__file__).resolve().parent / "rescue" / name
         spec = importlib.util.spec_from_file_location("rescue_app_fixture", app_path)
         mod = importlib.util.module_from_spec(spec)
         repo = Mock()
@@ -288,8 +289,34 @@ class RescueRuntimeAndBuild(unittest.TestCase):
         with patch.dict(sys.modules, {"gi": Mock(repository=repo), "gi.repository": repo,
                                       "alloy": Mock(), "voices": Mock()}):
             spec.loader.exec_module(mod)
+        return mod
+
+    def test_unlock_completion_does_not_wait_for_an_idle_display(self):
+        mod = self.load_rescue_app("unlock_ui.py")
+        dialog = Mock(busy=False)
+        dialog.entry.get_text.return_value = "fixture"
+        with patch.object(mod, "unlock_attempt", return_value=0), \
+                patch.object(mod.threading, "Thread") as thread:
+            mod.UnlockDialog.submit(dialog)
+            thread.call_args.kwargs["target"]()
+        mod.GLib.idle_add.assert_called_once_with(dialog.done, 0, priority=mod.GLib.PRIORITY_DEFAULT)
+
+    def test_broker_events_do_not_wait_for_an_idle_display(self):
+        mod = self.load_rescue_app()
+        app = mod.Rescue.__new__(mod.Rescue)
+        stream = io.BytesIO(b'{"event":"starting"}\n{"event":"result"}\n')
+        with patch.object(sys, "stdin", SimpleNamespace(buffer=stream)):
+            app.listen()
+        self.assertEqual(mod.GLib.idle_add.call_args_list, [
+            call(app.event, {"event": "starting"}, priority=mod.GLib.PRIORITY_DEFAULT),
+            call(app.event, {"event": "result"}, priority=mod.GLib.PRIORITY_DEFAULT),
+            call(mod.Gtk.main_quit, priority=mod.GLib.PRIORITY_DEFAULT),
+        ])
+
+    def test_rescue_app_zero_monitor_and_error_event_handling(self):
+        mod = self.load_rescue_app()
         # Verify zero-monitor guard in source and error event behavior on Rescue instance.
-        src = app_path.read_text(encoding="utf-8")
+        src = Path(mod.__file__).read_text(encoding="utf-8")
         self.assertIn("monitor.get_geometry().width if monitor is not None else 1280", src)
         app = mod.Rescue.__new__(mod.Rescue)
         app.busy = True

@@ -466,6 +466,9 @@ class Install(unittest.TestCase):
                         patch.multiple(setup, APP=self.app, SHORTCUT=self.entry),
                         patch.object(steam, "DATABASE", self.app.parent/"hearthav-definitions"),
                         patch.object(setup, "preflight", return_value=("apt", "Test Linux")),
+                        # This desktop fixture must not discover the host's EFI variables
+                        # or probe real release packages beside the checkout.
+                        patch.object(setup, "offline_capable", return_value=False),
                         patch.object(setup.portable, "runtime_snapshot",
                                      return_value=dict(proc_self_fd=True, seccomp_mode=2, memory={
                                          "available_mib": 4096, "visible_cgroup_max_mib": None})),
@@ -485,6 +488,15 @@ class Install(unittest.TestCase):
         # Establish an app without a sign-in service for the rollback fixtures.
         with patch.object(setup, "run"), patch.object(self.args, "scanner_only", True, create=True):
             setup.main(self.guide, self.args)
+
+    def test_explicit_no_rescue_skips_discovery_and_export(self):
+        with patch.object(setup, "offline_sources") as sources, patch.object(setup.rescue_iso, "export") as export, \
+                patch.object(self.args, "rescue", False, create=True), patch.object(setup, "install") as install:
+            setup.main(self.guide, self.args)
+            install.assert_called_once()
+            self.assertFalse(install.call_args.args[-1].rescue)
+            sources.assert_not_called()
+            export.assert_not_called()
 
     def test_cancel_and_check_do_not_write_files(self):
         self.guide.message.return_value = False
@@ -1382,6 +1394,16 @@ class LifecycleHardening(unittest.TestCase):
             offline = work / "HearthAV-Offline-amd64.deb"
             offline.write_bytes(b"!<arch>\nfake-offline\n")
             offline.chmod(0o644)
+            package = work / "installed"
+            package.mkdir()
+            original = work / "original.iso"
+            original.write_bytes(b"prefix-initrd-gap-kernel-boot")
+            original.chmod(0o644)
+            digest = hashlib.sha256(original.read_bytes()).hexdigest()
+            for name, data in (("initrd.img", b"initrd"), ("vmlinuz", b"kernel"), ("host.py", b"")):
+                (package / name).write_bytes(data)
+                (package / name).chmod(0o644)
+            setup.rescue_iso.pack(package, original)
 
             # Barebones (offline=True, rescue=False) must fail loudly.
             bare = setup.Options()
@@ -1392,6 +1414,8 @@ class LifecycleHardening(unittest.TestCase):
 
             # dist-all-in-one search finds HearthAV-Rescue-amd64.deb.
             def fake_dpkg(cmd, **kw):
+                if cmd[-1] == "HearthAV-ISO-SHA256":
+                    return digest + "\n"
                 return "hearthav-rescue\tamd64\n" if "Rescue" in cmd[-1] else "hearthav-offline\tamd64\n"
 
             with patch.object(setup, "offline_capable", return_value=True), \
@@ -1417,13 +1441,34 @@ class LifecycleHardening(unittest.TestCase):
                 self.assertEqual(parent.stat().st_mode & 0o777, 0o755)
 
             with patch.object(setup, "run", side_effect=fake_run), \
+                    patch.dict(os.environ, HOME=str(work)), \
+                    patch.object(setup.rescue_iso, "IMAGE_ROOT", package), \
+                    patch.multiple(setup, RESCUE_KERNEL=package / "vmlinuz", RESCUE_IMAGE=package / "initrd.img",
+                                   OFFLINE_HELPER=package / "host.py"), \
                     patch.object(setup.setup_apt, "command", return_value=APT), \
                     patch.object(setup, "executable", return_value=True), \
                     patch.object(setup.subprocess, "check_output", side_effect=fake_dpkg):
                 setup.install_offline_companions(self.guide, work, opts, info)
+                result = setup.rescue_iso.export(verify_only=True)
+                self.assertEqual(result.read_bytes(), original.read_bytes())
+                self.assertIn(str(result), " ".join(opts.notes))
             self.assertEqual(len(recorded_cmds), 1)
             self.assertIn("--reinstall", recorded_cmds[0])
             self.assertIn("Dir::Etc::sourceparts=-", recorded_cmds[0])
+
+    def test_rescue_disabled_or_legacy_does_not_install_or_export(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(setup, "run") as run, \
+                patch.object(setup.rescue_iso, "export") as export, \
+                patch.object(setup, "_extract_embedded_rescue", return_value=Path(tmp) / "rescue.deb"), \
+                patch.object(setup, "_rescue_digest", return_value=None):
+            opts = setup.Options()
+            info = {"rescue_embedded": True}
+            setup.install_offline_companions(self.guide, Path(tmp), opts, info)
+            opts.offline = opts.rescue = True
+            with self.assertRaisesRegex(ValueError, "--rebuild"):
+                setup.install_offline_companions(self.guide, Path(tmp), opts, info)
+            run.assert_not_called()
+            export.assert_not_called()
 
     def test_setup_core_package_index_format_and_no_start_then_start(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -412,11 +412,8 @@ class Wizard:
                     rescue_check.set_active(bool(options.rescue or options.offline))
                     self.body.add(rescue_check)
                     self.body.add(label(
-                        "Included inside this installer — installs the graphical Debian Live Rescue "
-                        "image and pre-OS boot integration with HearthAV-styled disk unlock."
-                        if offline_info.get("rescue_embedded") else
-                        "Installs the graphical Debian Live Rescue image and pre-OS boot integration "
-                        "with HearthAV-styled disk unlock.", "sub"))
+                        "Installs the graphical offline scanner and saves a verified bootable ISO "
+                        "in ~/HearthAV-Rescue/. Setup leaves USB drives untouched.", "sub"))
             pin = Gtk.CheckButton(label="Add a shortcut in ~/Desktop")
             pin.set_active(options.desktop)
             if can_pin:

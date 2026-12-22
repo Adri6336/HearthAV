@@ -14,12 +14,20 @@ repo_root=$(cd "$(dirname -- "$0")" && pwd)
 rescue_deb=""
 if [[ -n $rescue_arg && $rescue_arg != --with-rescue ]]; then
     rescue_deb=$(realpath -e -- "$rescue_arg")
-elif [[ -z $rescue_arg ]]; then
-    if [[ -f "$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb" ]]; then
-        rescue_deb="$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb"
-    elif [[ -f "$repo_root/HearthAV-Rescue-amd64.deb" && ! -L "$repo_root/HearthAV-Rescue-amd64.deb" ]]; then
-        rescue_deb="$repo_root/HearthAV-Rescue-amd64.deb"
+    if [[ ! $(dpkg-deb -f "$rescue_deb" HearthAV-ISO-SHA256) =~ ^[0-9a-f]{64}$ ]]; then
+        echo "Rescue package lacks the ISO layout. Use --with-rescue to build it." >&2
+        exit 1
     fi
+elif [[ -z $rescue_arg ]]; then
+    for candidate in "$repo_root/dist-all-in-one/auto-iso/HearthAV-Rescue-amd64.deb" \
+                     "$repo_root/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
+                     "$repo_root/HearthAV-Rescue-amd64.deb"; do
+        if [[ -f $candidate && ! -L $candidate ]] &&
+            [[ $(dpkg-deb -f "$candidate" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
+            rescue_deb="$candidate"
+            break
+        fi
+    done
 fi
 cd "$repo_root"
 mkdir -m 700 -- "$out"

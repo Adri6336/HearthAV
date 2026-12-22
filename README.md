@@ -27,6 +27,8 @@ cd HearthAV
 - Full Uninstall (purge all history, quarantine, caches, and revert BPF LSM boot entry): `./install-hearthav.sh --purge`
 - Faster install without the Debian Live Rescue image (no Docker needed): `./install-hearthav.sh --no-rescue`
 
+On supported x86-64 APT desktops with UEFI and systemd-boot, installing Rescue also creates **`~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso`** and its SHA-256 checksum. This works with the source installer and the current all-in-one installer. Setup leaves USB drives untouched. [Verify and use the bootable USB image](HearthAV/RESCUE.md#automatic-iso-creation).
+
 On APT systems, `--check` shows the distribution source file that setup will use. Setup skips third-party repository files and leaves system-wide APT settings unchanged. On Pop!_OS it looks for `/etc/apt/sources.list.d/system.sources` first. If setup cannot identify a supported archive, check that the distribution sources are enabled and separate from third-party entries. Custom mirror domains may be unsupported.
 
 For a failed build or install, check the first error and the log path in the final message. The default log is `~/.local/state/hearthav-desktop/install.log`.
@@ -100,7 +102,7 @@ The installed inspector can work across apps with the main window closed on X11 
 
 **First Light** is the default voice for the Ar Lorg Dóchais desktop. Open **Protection → Notification sounds** to preview 21 cues, change banks or choose **Silent**. [See the sound controls](HearthAV/HearthAV-Sounds.png).
 
-**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. Rescue images are distributed unsigned without a Secure Boot trust chain; see [HearthAV Rescue](HearthAV/RESCUE.md) and the [encrypted Pop!_OS retest and findings](HearthAV/docs/archive/vm-tests/VM-RESCUE-RETEST.md).
+**[HearthAV Rescue](HearthAV/RESCUE.md)** is the graphical Debian Live scanner. Start it from a UEFI USB drive or choose **Offline scan → Prepare Rescue…** with the companion and live image packages installed. Choose one Linux volume, unlock LUKS when prompted and review the read-only scan. Desktop launches can return an encrypted report. The compact Linux image includes offline definitions. [Build or reassemble the ISO for GitHub](HearthAV/RESCUE.md#distribute-rescue-on-github). Rescue images are unsigned and have no Secure Boot trust chain. See the [encrypted Pop!_OS retest and findings](HearthAV/docs/archive/vm-tests/VM-RESCUE-RETEST.md).
 
 **Offline scan** can start a one-time, read-only check of the ext4 system volume from a supported Linux desktop. It needs the offline companion from the same build on a compatible systemd-boot machine. [Check compatibility and follow the startup guide](HearthAV/OFFLINE-STARTUP.md) before preparing a scan. After startup, open **Offline scan** to see findings, gaps and the saved report. [See the encrypted Pop!_OS VM test and screenshots](HearthAV/docs/archive/vm-tests/VM-OFFLINE.md).
 
@@ -146,7 +148,7 @@ Pre-built installers, packages, and signed checksums (`SHA256SUMS`, `SHA256SUMS.
 | Download (on [GitHub Releases](https://github.com/Adri6336/HearthAV/releases)) | Contents |
 | --- | --- |
 | `HearthAV-Setup-AllInOne-with-Rescue.run` | Complete single-package guided installer with Desktop, Unified core, Offline boot scanner, and embedded Debian Live Rescue. |
-| `HearthAV-Setup.run` | Lightweight guided desktop installer with Desktop, Unified core, and Offline boot scanner (without the 448 MiB Debian Live Rescue image). |
+| `HearthAV-Setup.run` | Guided installer with Desktop, Unified core and Offline boot scanner. The Rescue image is optional at build time. |
 | `HearthAV-linux-x86_64.tar.gz` | Includes setup, source, native helpers, the offline companion and the desktop Debian package. Use the [system installer](HearthAV/README.md#installation-and-rebuild) for single-account system installation. |
 | `HearthAV-Offline-amd64.deb` | Adds optional [one-time startup scanning](HearthAV/OFFLINE-STARTUP.md) on compatible systems. |
 | `HearthAV-offline-tools-x86_64.iso` | Use alongside a [trusted recovery OS](HearthAV/RECOVERY.md). This data image cannot boot a computer. |

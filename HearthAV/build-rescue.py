@@ -8,11 +8,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
 LIVE = ROOT / "rescue"
-BASE = "hearthav-debian-live:local"
+BASE = "hearthav-debian-live:compact"
 CLAMAV_CERT = Path("/etc/clamav/certs/clamav.crt")
 
 
@@ -44,7 +45,7 @@ def stage(target, definitions, core=None):
     (app / "sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):
         shutil.copyfile(ROOT / "system" / name, target / "assets" / name)
-    for name in ("build.sh", "engine.c"):
+    for name in ("build.sh", "engine.c", "rescue_iso.py"):
         shutil.copyfile(ROOT / name, target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
         shutil.copyfile(LIVE / name, target / name)
@@ -63,7 +64,7 @@ def stage(target, definitions, core=None):
         shutil.copyfile(CLAMAV_CERT, certs / "clamav.crt")
 
 
-def build(dest, definitions, refresh=False, core=None):
+def build(dest, definitions, refresh=False, core=None, github_parts=False):
     if not os.getuid() or os.getuid() != os.geteuid():
         raise ValueError("Use a regular account with Docker access.")
     dest.mkdir(parents=True, exist_ok=True)
@@ -86,6 +87,30 @@ def build(dest, definitions, refresh=False, core=None):
         subprocess.run(["docker", "run", "--rm", "--network=none",
                         "-v", f"{kit}:/input:ro", "-v", f"{dest.resolve()}:/out", BASE,
                         str(os.getuid()), str(os.getgid())], check=True)
+    iso = dest / "HearthAV-Rescue-amd64.iso"
+    print(f"Rescue ISO: {iso.stat().st_size / 1024**2:.1f} MiB ({iso})", flush=True)
+    if github_parts:
+        folder = dest / "github"
+        subprocess.run([sys.executable, "-IB", LIVE / "parts.py", "split", iso, folder],
+                       check=True)
+        digest = (folder / "manifest.txt").read_text(encoding="ascii").splitlines()[0].split()[2]
+        with (folder / "README.txt").open("x", encoding="ascii") as readme:
+            readme.write(f"""HearthAV Rescue for x86-64 UEFI
+
+Download this entire folder. Only the reassembled ISO is bootable.
+From this folder on Linux, use a new output path and a trusted copy of HearthAV.
+
+    python3 -IB /path/to/HearthAV/rescue/parts.py join . {iso.name}
+
+If you have only this folder, run these commands in Bash instead.
+
+    (set -C && cat part-*.bin > {iso.name}) &&
+        echo '{digest}  {iso.name}' | sha256sum -c -
+
+Stop on any error. Compare the ISO hash with a separately trusted checksum.
+Write the complete verified ISO to a spare USB drive using a raw image writer.
+This unsigned build requires Secure Boot off.
+""")
 
 
 if __name__ == "__main__":
@@ -94,5 +119,7 @@ if __name__ == "__main__":
     parser.add_argument("--definitions", type=Path, default=Path("/var/lib/clamav"))
     parser.add_argument("--core", type=Path, help="verified unified core build directory used by setup")
     parser.add_argument("--refresh", action="store_true", help="Rebuild the Debian base and refresh packages")
+    parser.add_argument("--github-parts", action="store_true",
+                        help="Also split the ISO into verified 24 MiB parts under DIRECTORY/github")
     args = parser.parse_args()
-    build(args.directory, args.definitions, args.refresh, args.core)
+    build(args.directory, args.definitions, args.refresh, args.core, args.github_parts)

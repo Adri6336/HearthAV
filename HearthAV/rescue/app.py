@@ -424,9 +424,11 @@ class Rescue:
         self.stop.set_sensitive(False)
 
     def listen(self):
+        # On a slow framebuffer, the progress animation can keep GTK busy
+        # indefinitely. Dispatch broker messages at normal event priority.
         for line in sys.stdin.buffer:
-            GLib.idle_add(self.event, json.loads(line))
-        GLib.idle_add(Gtk.main_quit)
+            GLib.idle_add(self.event, json.loads(line), priority=GLib.PRIORITY_DEFAULT)
+        GLib.idle_add(Gtk.main_quit, priority=GLib.PRIORITY_DEFAULT)
 
     def event(self, data):
         event = data["event"]

@@ -96,8 +96,8 @@ flowchart LR
 | [`offline_ui.py`](../../offline_ui.py) | 792 | 1 | 3 | `subproc` | 1 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_core.py`](../../setup_core.py) | 633 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 2119 | 0 | 15 | `subproc` | 12 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_ui.py`](../../setup_ui.py) | 520 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 2135 | 0 | 16 | `subproc` | 12 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_ui.py`](../../setup_ui.py) | 517 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
 
@@ -268,7 +268,7 @@ flowchart LR
 ## 10. Offline Startup, Cross-View Forensics & Rescue Live (`offline_boot_rescue`)
 
 - **Privilege Tier:** `privileged-kernel`
-- **Purpose:** Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, and Debian Live Rescue image builder/UI.
+- **Purpose:** Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).
 - **Subdirectories:** [`HearthAV/offline_boot`](../../offline_boot), [`HearthAV/rescue`](../../rescue)
 - **Root C/H Files:** [`HearthAV/offline-reader.c`](../../offline-reader.c)
 - **Systemd Units:** [`offline_boot/hearthav-offline.service`](../../offline_boot/hearthav-offline.service), [`rescue/hearth-rescue.service`](../../rescue/hearth-rescue.service)
@@ -278,11 +278,12 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-offline.py`](../../build-offline.py) | 149 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../build-rescue.py) | 98 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-rescue.py`](../../build-rescue.py) | 125 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
 | [`recovery.py`](../../recovery.py) | 1067 | 1 | 1 | `FFI` `subproc` | 6 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`rescue_iso.py`](../../rescue_iso.py) | 180 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
 

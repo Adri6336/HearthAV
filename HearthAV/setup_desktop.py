@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT))
 import guard
 from guard import check_folder
 import portable
+import rescue_iso
 import steam
 import setup_apt
 import setup_core as core
@@ -486,9 +487,6 @@ def run(args, problem, *, timeout=1200, cwd="/", guide=None, env=None):
             subprocess.run(args, **kwargs)
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(problem) from exc
-
-
-_REAL_RUN = run
 
 
 def missing(kind, unified=False):
@@ -1050,6 +1048,18 @@ def _embedded_rescue_available():
         return False
 
 
+def _rescue_digest(path):
+    """Older Rescue packages have no ISO layout. Reject them before invoking APT."""
+    try:
+        digest = subprocess.check_output(
+            ["/usr/bin/dpkg-deb", "-f", str(path), "HearthAV-ISO-SHA256"],
+            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return digest if re.fullmatch("[0-9a-f]{64}", digest) else None
+
+
 def _extract_embedded_rescue(guide, dest):
     """Stream rescue.deb out of the single-file bundle while verifying its exact SHA-256 pin."""
     archive_path = os.environ.get("HEARTHAV_BUNDLE_ARCHIVE")
@@ -1090,9 +1100,9 @@ def offline_sources(kind):
                 search_dirs.append(p)
                 aio = p / "dist-all-in-one"
                 if aio.is_dir():
-                    search_dirs.append(aio)
+                    search_dirs.extend((aio / "auto-iso", aio))
     for base in (ROOT, ROOT.parent):
-        for candidate in (base, base / "dist-all-in-one"):
+        for candidate in (base, base / "dist-all-in-one/auto-iso", base / "dist-all-in-one"):
             if candidate.is_dir() and candidate not in search_dirs:
                 search_dirs.append(candidate)
     offline_deb = None
@@ -1109,7 +1119,7 @@ def offline_sources(kind):
     if not rescue_embedded:
         for folder in search_dirs:
             found = _verified_deb(folder / "HearthAV-Rescue-amd64.deb", "hearthav-rescue")
-            if found:
+            if found and _rescue_digest(found):
                 rescue_deb = found
                 break
     can_build = (ROOT / "build-offline.py").is_file() and (ROOT / "offline_boot").is_dir()
@@ -1189,6 +1199,10 @@ def install_offline_companions(guide, work, options, info):
                 "HearthAV Debian Live Rescue image (HearthAV-Rescue-amd64.deb) is missing or failed verification. "
                 "Barebones offline recovery is disabled; run ./install-hearthav.sh or ./install-hearthav.sh --install-rescue."
             )
+        expected_sha = _rescue_digest(rescue_staged)
+        if not expected_sha:
+            raise ValueError("This Rescue package cannot create the USB ISO. "
+                             "Run ./install-hearthav.sh --rebuild to update it.")
         debs.append(str(rescue_staged))
         guide.step("Installing HearthAV Debian Live Offline Recovery…", 91)
         install = [*_authorization(guide), *setup_apt.command(), "-y", "--no-remove", "--reinstall", "install"]
@@ -1207,14 +1221,16 @@ def install_offline_companions(guide, work, options, info):
                     "Couldn’t install HearthAV Debian Live Offline Recovery after native rebuild.", guide=guide)
             else:
                 raise
-        if subprocess.run is _REAL_SUBPROCESS_RUN and run is _REAL_RUN:
-            missing_artifacts = [str(p) for p in (RESCUE_KERNEL, RESCUE_IMAGE, OFFLINE_HELPER) if not p.is_file()]
-            if missing_artifacts:
-                raise ValueError(
-                    "Debian Live Offline Recovery installation is incomplete; missing: "
-                    + ", ".join(missing_artifacts)
-                )
-        options.notes.append("Debian Live Offline Recovery (HearthAV Rescue) installed and verified.")
+        missing_artifacts = [str(p) for p in (RESCUE_KERNEL, RESCUE_IMAGE, OFFLINE_HELPER) if not p.is_file()]
+        if missing_artifacts:
+            raise ValueError("Missing installed Rescue files: " + ", ".join(missing_artifacts))
+    guide.step("Creating and verifying the bootable Rescue ISO…", 92)
+    try:
+        image = rescue_iso.export(expected_sha=expected_sha)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Rescue packages installed, but the USB ISO could not be saved. {exc}") from exc
+    _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
+    options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
 
 
 def wall_options():
@@ -1911,18 +1927,18 @@ def main(guide, args):
             notes.append(note)
     advice = "\n".join(notes) or None
     wall_support = wall_options() if available else None
-    off_info = offline_sources(kind)
     off_flag = getattr(args, "offline", None)
     resc_flag = getattr(args, "rescue", None)
+    off_info = None if off_flag is False or resc_flag is False else offline_sources(kind)
     if not steam_os:
         if off_flag is True and resc_flag is False:
             raise ValueError("Barebones offline recovery without Debian Live Rescue is not supported. "
                              "Enable --rescue or pass --no-offline.")
-        if off_info:
+        if off_flag is False or resc_flag is False:
+            options.offline = options.rescue = False
+        elif off_info:
             has_rescue = bool(off_info["rescue_deb"] or off_info.get("rescue_embedded"))
-            if off_flag is False or resc_flag is False:
-                options.offline = options.rescue = False
-            elif off_flag is True or resc_flag is True:
+            if off_flag is True or resc_flag is True:
                 if not has_rescue:
                     raise ValueError(
                         "Debian Live Rescue image (HearthAV-Rescue-amd64.deb) is required for offline recovery. "
@@ -2001,7 +2017,7 @@ def main(guide, args):
         if plans or before.unified or options.unified or options.offline or options.rescue:
             details += "\n" + approval_route(preview=args.check, graphical=bool(guide.ui))
         if options.offline or options.rescue:
-            details += "\nDebian Live Offline Recovery (HearthAV Rescue) · Included and installed automatically."
+            details += "\nHearthAV Rescue installs automatically and saves a bootable ISO in ~/HearthAV-Rescue/."
         if packages:
             details += "\nSoftware to install, plus any required extras\n" + ", ".join(packages) + "."
     text = (f"HearthAV {guard.RELEASE} for {name}\n\n"

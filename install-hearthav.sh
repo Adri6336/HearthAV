@@ -58,7 +58,8 @@ systems), plus Uninstall and Full Uninstall (Purge All Records).
 Actions:
   (default)          Open interactive options menu (press Enter to install).
   --install-rescue   Build and install the Debian Live Rescue graphical offline
-                     scanner image (and Offline Boot Scanner companion) now.
+                     scanner and companion. All Rescue installs automatically
+                     save a verified USB ISO and checksum in ~/HearthAV-Rescue/.
   --uninstall        Uninstall HearthAV app, services, core, and companions
                      (keeps your scan history & quarantine safe).
   --purge,           Full Uninstall: remove HearthAV AND permanently purge all
@@ -140,7 +141,7 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/setup_apt.py" ||
-      ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$TUI_PY" ]]; then
+      ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -467,12 +468,15 @@ recompute_plan() {
     fi
 
     LOCAL_RESCUE_DEB=""
-    if [[ $FORCE_REBUILD -eq 0 ]]; then
+    if [[ $FORCE_REBUILD -eq 0 && $OPT_RESCUE -eq 1 ]]; then
         for candidate in \
+            "$REPO_ROOT/dist-all-in-one/auto-iso/HearthAV-Rescue-amd64.deb" \
             "$REPO_ROOT/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
             "$REPO_ROOT/HearthAV-Rescue-amd64.deb" \
             "$CACHE_DIR/HearthAV-Rescue-amd64.deb"; do
-            if [[ -f $candidate && ! -L $candidate && -s $candidate ]]; then
+            # Older cached packages lack the boot layout. Rebuild those automatically.
+            if [[ -f $candidate && ! -L $candidate && -s $candidate ]] &&
+                [[ $(/usr/bin/dpkg-deb -f "$candidate" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
                 LOCAL_RESCUE_DEB=$candidate
                 break
             fi
@@ -544,7 +548,7 @@ core_tree_hash() {
 import hashlib, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 h = hashlib.sha256()
-for script_name in ("build-rescue.py", "build-offline.py", "build-setup.py", "build-core.py"):
+for script_name in ("build-rescue.py", "rescue_iso.py", "build-offline.py", "build-setup.py", "build-core.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -738,7 +742,7 @@ elif mode == "install-rescue":
         {"title": "Docker & ClamAV threat databases",      "detail": "docker.io & FreshClam (3/3)", "status": "pending"},
         {"title": "Ensure Offline Boot Scanner companion", "detail": "hearthav-offline prerequisite", "status": "pending"},
         {"title": "Build Debian Live Rescue image",        "detail": "isolated Docker build (~5 min)", "status": "pending"},
-        {"title": "Install & verify Debian Live Rescue",   "detail": "/usr/lib/hearthav-rescue-image/initrd.img", "status": "pending"},
+        {"title": "Install Rescue and create USB ISO",     "detail": "~/HearthAV-Rescue/", "status": "pending"},
     ]
     headline = "Building and installing HearthAV Debian Live Rescue…"
 else:
@@ -1388,12 +1392,18 @@ run_install_rescue_only() {
     APT_DEB_STAGE=$(mktemp -d /tmp/hearthav-apt-debs.XXXXXXXX)
     install -m 0644 -- "$off_deb" "$rescue_deb" "$APT_DEB_STAGE/"
     chmod 0755 "$APT_DEB_STAGE"
-    tui_run --step 3 --pct-start 82 --pct-end 98 \
+    local expected_sha
+    expected_sha=$(/usr/bin/dpkg-deb -f "$APT_DEB_STAGE/${rescue_deb##*/}" HearthAV-ISO-SHA256)
+    [[ $expected_sha =~ ^[0-9a-f]{64}$ ]] || fail "Missing Rescue ISO layout. Retry with --install-rescue --rebuild."
+    tui_run --step 3 --pct-start 82 --pct-end 94 \
         --headline "Installing HearthAV Rescue (Debian Live) package…" \
         -- /usr/bin/sudo -n -- /usr/bin/env DEBIAN_FRONTEND=noninteractive "${APT_GET[@]}" \
             -y --no-remove --reinstall install "$APT_DEB_STAGE/${off_deb##*/}" "$APT_DEB_STAGE/${rescue_deb##*/}"
 
     if [[ -f /usr/lib/hearthav-rescue-image/vmlinuz && -f /usr/lib/hearthav-rescue-image/initrd.img && -f /usr/lib/hearthav-offline/host.py ]]; then
+        tui_run --step 3 --pct-start 94 --pct-end 99 \
+            --headline "Creating and verifying the bootable Rescue ISO…" \
+            -- /usr/bin/python3 -IB "$HEARTH_DIR/rescue_iso.py" --expect "$expected_sha"
         if [[ $WAS_ACTIVE_HEARTHD -eq 1 ]]; then
             sudo -n systemctl start hearthd.service >>"$LOG_FILE" 2>&1 || true
         fi
@@ -1410,7 +1420,7 @@ print(json.dumps({
     "title": "Debian Live Rescue Installed & Verified",
     "tone": "ok",
     "lines": [
-        "Verified /usr/lib/hearthav-rescue-image/{vmlinuz,initrd.img} and /usr/lib/hearthav-offline/host.py.",
+        "Verified USB image saved to ~/HearthAV-Rescue/HearthAV-Rescue-amd64.iso with its SHA-256 checksum.",
         "Open HearthAV -> Offline scan and click Refresh to select Debian Live Graphical Scan.",
         "Note: Disable Secure Boot in UEFI firmware if your laptop has Secure Boot enabled.",
     ]
@@ -1456,7 +1466,7 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
     if [[ $OPT_RESCUE -eq 0 && $CAN_OFFLINE -eq 1 ]]; then
         CHECK_LINES+=("Debian Live Offline Recovery: skipped by --no-rescue (barebones recovery is disabled)")
     elif [[ $OPT_RESCUE -eq 1 ]]; then
-        CHECK_LINES+=("Debian Live Offline Recovery (HearthAV Rescue): mandatory — will be built/installed and verified.")
+        CHECK_LINES+=("HearthAV Rescue will be installed and a bootable ISO saved in ~/HearthAV-Rescue/.")
     fi
     CHECK_LINES+=("Preview complete (--check). No changes were made to your computer.")
     CALLOUT_JSON=$(/usr/bin/python3 -c '
@@ -1749,6 +1759,8 @@ if [[ $OPT_RESCUE -eq 1 ]]; then
     [[ -f /usr/lib/hearthav-rescue-image/vmlinuz ]] || VERIFY_FAILURES+=("missing /usr/lib/hearthav-rescue-image/vmlinuz")
     [[ -f /usr/lib/hearthav-rescue-image/initrd.img ]] || VERIFY_FAILURES+=("missing /usr/lib/hearthav-rescue-image/initrd.img")
     [[ -f /usr/lib/hearthav-offline/host.py ]] || VERIFY_FAILURES+=("missing /usr/lib/hearthav-offline/host.py")
+    /usr/bin/python3 -IB "$HEARTH_DIR/rescue_iso.py" --verify >>"$LOG_FILE" 2>&1 || \
+        VERIFY_FAILURES+=("missing or mismatched ISO or checksum in ~/HearthAV-Rescue/")
     systemctl cat hearthav-offline.service >/dev/null 2>&1 || VERIFY_FAILURES+=("missing hearthav-offline.service unit")
 fi
 if [[ $OPT_WATCH -eq 1 ]]; then
@@ -1803,7 +1815,7 @@ if [[ $OPT_WATCH -eq 0 ]]; then
     DONE_LINES+=("Background checks are off. Start scans manually in HearthAV.")
 fi
 if [[ $OPT_RESCUE -eq 1 ]]; then
-    DONE_LINES+=("Debian Live Rescue verified: /usr/lib/hearthav-rescue-image/{vmlinuz,initrd.img}")
+    DONE_LINES+=("Verified Rescue ISO and checksum saved in ~/HearthAV-Rescue/ (HearthAV-Rescue-amd64.iso).")
 fi
 DONE_LINES+=("Uninstall with ./install-hearthav.sh --uninstall")
 if [[ $OPT_INSPECTOR -eq 1 && ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]]; then

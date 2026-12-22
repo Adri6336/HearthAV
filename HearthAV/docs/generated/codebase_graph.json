@@ -1251,15 +1251,15 @@
     "abi_static_asserts": 22,
     "bpf_hooks": 97,
     "python_docstrings": {
-      "mod_doc": 78,
-      "mod_total": 78,
+      "mod_doc": 79,
+      "mod_total": 79,
       "pub_cls_doc": 50,
       "pub_cls_total": 147,
-      "pub_fn_doc": 390,
-      "pub_fn_total": 1450
+      "pub_fn_doc": 392,
+      "pub_fn_total": 1452
     },
-    "python_modules": 78,
-    "python_tests": 97,
+    "python_modules": 79,
+    "python_tests": 99,
     "rust_docstrings": {
       "pub_doc": 653,
       "pub_total": 1355,
@@ -1658,7 +1658,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 98,
+      "loc": 125,
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
       "public_classes": 0,
@@ -3311,6 +3311,26 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "rescue_iso": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [],
+      "loc": 180,
+      "name": "rescue_iso",
+      "path": "HearthAV/rescue_iso.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Store the ISO boot layout once and recreate verified USB media during setup.",
+      "tests": [
+        "test_rescue_iso.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "response": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -3576,6 +3596,7 @@
         "guard",
         "portable",
         "preferences",
+        "rescue_iso",
         "scanner",
         "setup_apt",
         "setup_core",
@@ -3583,7 +3604,7 @@
         "steam",
         "voices"
       ],
-      "loc": 2119,
+      "loc": 2135,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
@@ -3623,7 +3644,7 @@
         "guard",
         "voices"
       ],
-      "loc": 520,
+      "loc": 517,
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
@@ -4410,14 +4431,15 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, and Debian Live Rescue image builder/UI.",
+      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
         "crossview_snap",
         "offline",
         "offline_report",
-        "recovery"
+        "recovery",
+        "rescue_iso"
       ],
       "rust_bins": [
         "hearthboot-guardian"

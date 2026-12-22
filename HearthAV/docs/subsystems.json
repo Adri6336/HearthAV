@@ -314,14 +314,15 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, and Debian Live Rescue image builder/UI.",
+      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
         "crossview_snap",
         "offline",
         "offline_report",
-        "recovery"
+        "recovery",
+        "rescue_iso"
       ],
       "rust_crates": [
         "hearth-crossview",
