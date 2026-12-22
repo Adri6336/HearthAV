@@ -668,3 +668,137 @@ fn test_v2_051_four_gpt_bypasses_and_4kn_support() -> Result<(), Box<dyn std::er
 
     Ok(())
 }
+
+#[test]
+fn test_rv_b_13_three_gpt_hidden_regions_detected_and_carved()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Region 1: 4Kn (4096B sector) LBA 0 MBR trailing bytes [512..4096)
+    {
+        let entries = vec![0u8; 128 * 128];
+        let mut img = build_custom_gpt_disk(4096, 256, 92, 128, 128, &entries, None);
+        let payload = b"\x7fELF_4KN_LBA0_TRAILING_STAGE1!!";
+        if let Some(dst) = img.get_mut(512..512 + payload.len()) {
+            dst.copy_from_slice(payload);
+        }
+        let p = temp_path("rv_b_13_lba0_trail.img");
+        std::fs::write(&p, &img)?;
+        let rep = scan_image(&p)?;
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(rep.verdict, Verdict::Findings);
+        assert!(
+            rep.indicators
+                .contains(&"BOOT_MBR_LBA0_TRAILING_NONZERO".to_string()),
+            "4Kn LBA 0 trailing [512..4096) must fire BOOT_MBR_LBA0_TRAILING_NONZERO: {:?}",
+            rep.indicators
+        );
+        assert!(
+            rep.carved_payloads
+                .iter()
+                .any(|c| c.label == "mbr_lba0_trailing_bytes" && c.bytes.starts_with(payload)),
+            "4Kn LBA 0 trailing payload must be carved"
+        );
+    }
+
+    // Region 2 & Region 3: Shifted pri.partition_entry_lba (> 2), shifted backup GPT header
+    // (alternate_lba < total_lbas - 1), AND gap between backup entries and backup header!
+    {
+        let sector_size = 512usize;
+        let total_lbas = 2048u64;
+        let num_entries = 128u32;
+        let entry_size = 128u32;
+        let entries = vec![0u8; (num_entries * entry_size) as usize];
+        let entries_crc = crc32(&entries);
+        let ent_secs = (entries.len() as u64).div_ceil(sector_size as u64); // 32
+
+        let pri_ent_lba = 20u64; // Leaves LBA 2..19 as pre-GPT-entries gap!
+        let bak_lba = total_lbas - 32; // Leaves LBA (total_lbas-31)..(total_lbas-1) post-backup gap!
+        let bak_ent_lba = bak_lba - ent_secs - 16; // Leaves 16 LBAs between backup entries and backup header!
+
+        let mut img = vec![0u8; (total_lbas as usize) * sector_size];
+        if let Some(p0) = img.get_mut(446..462) {
+            if let Some(slot) = p0.get_mut(4) {
+                *slot = 0xEE;
+            }
+            write_u32_le(p0, 8, 1);
+            write_u32_le(p0, 12, (total_lbas - 1) as u32);
+        }
+        if let Some(sig) = img.get_mut(510..512) {
+            sig.copy_from_slice(&[0x55, 0xAA]);
+        }
+
+        let write_slice = |buf: &mut [u8], lba: u64, data: &[u8]| {
+            let off = (lba as usize) * sector_size;
+            if let Some(dst) = buf.get_mut(off..off + data.len()) {
+                dst.copy_from_slice(data);
+            }
+        };
+        write_slice(&mut img, pri_ent_lba, &entries);
+        write_slice(&mut img, bak_ent_lba, &entries);
+
+        let make_hdr = |my_lba: u64, alt_lba: u64, ent_lba: u64| {
+            let mut hdr = vec![0u8; sector_size];
+            if let Some(sig) = hdr.get_mut(0..8) {
+                sig.copy_from_slice(b"EFI PART");
+            }
+            write_u32_le(&mut hdr, 8, 0x0001_0000);
+            write_u32_le(&mut hdr, 12, 92);
+            write_u64_le(&mut hdr, 24, my_lba);
+            write_u64_le(&mut hdr, 32, alt_lba);
+            write_u64_le(&mut hdr, 40, pri_ent_lba + ent_secs);
+            write_u64_le(&mut hdr, 48, bak_ent_lba - 1);
+            if let Some(dg) = hdr.get_mut(56..72) {
+                dg.fill(0x42);
+            }
+            write_u64_le(&mut hdr, 72, ent_lba);
+            write_u32_le(&mut hdr, 80, num_entries);
+            write_u32_le(&mut hdr, 84, entry_size);
+            write_u32_le(&mut hdr, 88, entries_crc);
+            let crc = crc32(hdr.get(..92).unwrap_or_default());
+            write_u32_le(&mut hdr, 16, crc);
+            hdr
+        };
+        write_slice(&mut img, 1, &make_hdr(1, bak_lba, pri_ent_lba));
+        write_slice(&mut img, bak_lba, &make_hdr(bak_lba, 1, bak_ent_lba));
+
+        // Inject hidden payloads in all 3 newly covered gaps:
+        let pre_payload = b"\x7fELF_PRE_GPT_ENTRIES_LBA5_STAGE!";
+        let mid_bak_payload = b"\x7fELF_BAK_ENTRIES_TO_HDR_GAP_STG!";
+        let post_bak_payload = b"\x7fELF_POST_BACKUP_GPT_TAIL_STAGE!";
+        write_slice(&mut img, 5, pre_payload);
+        write_slice(&mut img, bak_ent_lba + ent_secs + 4, mid_bak_payload);
+        write_slice(&mut img, bak_lba + 8, post_bak_payload);
+
+        let p = temp_path("rv_b_13_shifted_gpt.img");
+        std::fs::write(&p, &img)?;
+        let rep = scan_image(&p)?;
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(rep.verdict, Verdict::Findings);
+        assert!(
+            rep.indicators
+                .contains(&"BOOT_PRE_GPT_ENTRIES_GAP_NONZERO".to_string()),
+            "pre-GPT-entries gap [2..19] must fire BOOT_PRE_GPT_ENTRIES_GAP_NONZERO: {:?}",
+            rep.indicators
+        );
+        assert!(
+            rep.indicators
+                .contains(&"BOOT_POST_BACKUP_GPT_GAP_NONZERO".to_string()),
+            "post-backup GPT gap must fire BOOT_POST_BACKUP_GPT_GAP_NONZERO: {:?}",
+            rep.indicators
+        );
+        for expected in [pre_payload.as_slice(), mid_bak_payload.as_slice(), post_bak_payload.as_slice()] {
+            assert!(
+                rep.carved_payloads
+                    .iter()
+                    .any(|c| c.bytes.starts_with(expected)),
+                "expected carved payload starting with {:?}, carved labels: {:?}",
+                std::str::from_utf8(expected),
+                rep.carved_payloads
+                    .iter()
+                    .map(|c| c.label.as_str())
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    Ok(())
+}

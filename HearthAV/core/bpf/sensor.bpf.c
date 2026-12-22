@@ -51,6 +51,8 @@ enum rate_class {
     RATE_MEM = 1,
     RATE_FILE = 2,
     RATE_SENSITIVE_FILE = 3,
+    RATE_CONNECT = 4,
+    RATE_SYSCALL = 5,
 };
 
 static __always_inline __u32 current_cred_epoch(void) {
@@ -75,13 +77,8 @@ static __always_inline void bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
     }
 }
 
-// Per-task 1-second burst cap for rb_telemetry floods (V2-042).
-// Returns 1 if the telemetry frame may be emitted, 0 if capped.
-static __always_inline int telemetry_allow(__u32 bucket, __u32 limit) {
-    struct task_struct *task = bpf_get_current_task_btf();
-    struct rate_key key = {task->group_leader->start_boottime, (__u32)task->tgid, bucket};
-    __u64 now = bpf_ktime_get_ns();
-    struct rate_bucket *b = bpf_map_lookup_elem(&telemetry_rate, &key);
+static __always_inline int rate_bucket_allow(void *map, const void *key, __u64 now, __u32 limit) {
+    struct rate_bucket *b = bpf_map_lookup_elem(map, key);
     if (b) {
         if (now >= b->win_ts && now - b->win_ts < 1000000000ULL) {
             if (b->count >= limit) return 0;
@@ -93,8 +90,23 @@ static __always_inline int telemetry_allow(__u32 bucket, __u32 limit) {
         return 1;
     }
     struct rate_bucket init = {.win_ts = now, .count = 1};
-    bpf_map_update_elem(&telemetry_rate, &key, &init, BPF_ANY);
+    bpf_map_update_elem(map, key, &init, BPF_ANY);
     return 1;
+}
+
+// Per-task AND per-UID 1-second burst caps for unprivileged rb_telemetry floods
+// (V2-042 / RV-B-11) so neither one task nor a fork-storm under one UID can starve
+// the shared telemetry ring buffer.
+static __always_inline int telemetry_allow(__u32 bucket, __u32 task_limit) {
+    __u32 uid = (__u32)bpf_get_current_uid_gid();
+    if (uid < 1000) return 1;
+    struct task_struct *task = bpf_get_current_task_btf();
+    __u64 now = bpf_ktime_get_ns();
+    struct rate_key tkey = {task->group_leader->start_boottime, (__u32)task->tgid, bucket};
+    if (!rate_bucket_allow(&telemetry_rate, &tkey, now, task_limit)) return 0;
+    __u32 uid_limit = task_limit <= 32 ? 128 : 256;
+    struct uid_rate_key ukey = {uid, bucket};
+    return rate_bucket_allow(&uid_telemetry_rate, &ukey, now, uid_limit);
 }
 
 // The process cache is advisory. A dedicated cgroup binding is authoritative
@@ -151,7 +163,10 @@ static __noinline int emit(struct frame *e) {
         count = bpf_map_lookup_elem(&drops, &key);
     }
     if (count) e->dropped = *count;
-    long rc = e->reason && e->reason != SHADOW ?
+    // Route denials and privileged/root audit events (uid < 1000) to rb_priority
+    // so unprivileged rb_telemetry floods can never cause HOST_AUDIT_DROPS (RV-B-11).
+    int priority = (e->reason && e->reason != SHADOW) || e->uid < 1000;
+    long rc = priority ?
         bpf_ringbuf_output(&rb_priority,e,sizeof(*e),0) :
         bpf_ringbuf_output(&rb_telemetry,e,sizeof(*e),0);
     if (rc && count) {
@@ -649,7 +664,9 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     // SENDMSG after a credential read (cred_epoch) or task switch (tgid).
     // Throttle repeated same-peer SENDMSG to >= 1s and cap distinct-peer loops
     // to 64/sec per task so UDP/QUIC floods cannot overflow rb_telemetry (V2-042).
-    if (kind == SENDMSG) {
+    if (kind == CONNECT) {
+        if (!telemetry_allow(RATE_CONNECT, 64)) return 0;
+    } else if (kind == SENDMSG) {
         __u64 sk_key = (__u64)(unsigned long)sk;
         __u64 now = bpf_ktime_get_ns();
         __u32 tgid = (__u32)(bpf_get_current_pid_tgid() >> 32);
@@ -714,7 +731,7 @@ int BPF_PROG(on_sendmsg, struct socket *sock, struct msghdr *msg) {
 SEC("fentry/kernel_clone")
 int BPF_PROG(on_clone, struct kernel_clone_args *args) {
     (void)ctx;
-    if ((args->flags & CLONE_NEWUSER) && monitored()) {
+    if ((args->flags & CLONE_NEWUSER) && monitored() && telemetry_allow(RATE_SYSCALL, 32)) {
         struct frame e = {};
         current(&e, USERNS);
         emit(&e);
@@ -873,12 +890,16 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     return 0;
 #endif
     if (kind == NUM_KINDS) return 0;
-    if (monitored() ||
-        ((kind == MEMFD || kind == PTRACE || kind == VM_WRITEV ||
-          kind == MODULE || kind == IO_URING) && privileged_audit())) {
-        if ((kind == MPROTECT || kind == ANON_EXEC || kind == RWX) &&
-            !telemetry_allow(RATE_MEM, 16))
-            return 0;
+    if (monitored()) {
+        __u32 bucket = (kind == MPROTECT || kind == ANON_EXEC || kind == RWX)
+            ? RATE_MEM : RATE_SYSCALL;
+        __u32 limit = bucket == RATE_MEM ? 16 : 32;
+        if (!telemetry_allow(bucket, limit)) return 0;
+        struct frame e = {};
+        current(&e, kind);
+        emit(&e);
+    } else if ((kind == MEMFD || kind == PTRACE || kind == VM_WRITEV ||
+                kind == MODULE || kind == IO_URING) && privileged_audit()) {
         struct frame e = {};
         current(&e, kind);
         emit(&e);

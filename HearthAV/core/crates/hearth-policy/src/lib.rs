@@ -269,11 +269,22 @@ impl Policy {
             if rule.port == Some(0) || rule.cidr.is_none() && rule.port.is_none() {
                 return Err("Provide a network or a nonzero port for each rule".into());
             }
-            if rule.cidr.is_some_and(|c| c.prefix() == 0) {
-                return Err(
-                    "Prefix-0 networks (0.0.0.0/0, ::/0) are not allowed in rules; omit cidr instead"
-                        .into(),
-                );
+            if let Some(cidr) = rule.cidr {
+                if cidr.prefix() == 0 {
+                    return Err(
+                        "Prefix-0 networks (0.0.0.0/0, ::/0) are not allowed in rules; omit cidr instead"
+                            .into(),
+                    );
+                }
+                if rule.action == Action::Allow {
+                    let min_prefix = if cidr.addr().is_ipv4() { 8 } else { 16 };
+                    if cidr.prefix() < min_prefix {
+                        return Err(
+                            "Allow rule network is too broad; minimum prefix is /8 (IPv4) or /16 (IPv6)"
+                                .into(),
+                        );
+                    }
+                }
             }
         }
         Ok(())
@@ -352,34 +363,52 @@ impl Policy {
         Self::canonical(next)
     }
 
-    /// IP-only maps cannot express per-service (port) exceptions for a specific CIDR.
-    /// Carve only explicit portless (`port.is_none()`) CIDR-scoped outbound allowances
-    /// that are not shadowed by an earlier covering deny; never weaken the eBPF C2
-    /// blocklist for port-specific or CIDR-less allow rules.
+    /// IP-only maps cannot express per-service (port) or single-protocol exceptions
+    /// for a specific CIDR. Carve a CIDR out of the protocol-agnostic eBPF C2
+    /// blocklist ONLY when explicit portless (`port.is_none()`) CIDR-scoped outbound
+    /// allowances cover BOTH TCP and UDP without being shadowed by any earlier
+    /// outbound deny on either protocol.
     pub fn bpf_outbound(&self) -> Result<Vec<Cidr>, String> {
         if self.profile().log_only() {
             return Ok(Vec::new());
         }
-        let mut exclusions = Vec::new();
-        let mut earlier_denies: Vec<&Rule> = Vec::new();
+        let mut tcp_denies = Vec::new();
+        let mut udp_denies = Vec::new();
+        let mut deny_all_tcp = false;
+        let mut deny_all_udp = false;
+        let mut tcp_allows = Vec::new();
+        let mut udp_allows = Vec::new();
         for rule in self.rules() {
-            if rule.direction != Direction::Out || rule.port.is_some() {
+            if rule.direction != Direction::Out {
                 continue;
             }
-            match rule.action {
-                Action::Deny => earlier_denies.push(rule),
-                Action::Allow => {
+            match (rule.action, rule.protocol) {
+                (Action::Deny, Protocol::Tcp) => match rule.cidr {
+                    Some(c) => tcp_denies.push(c),
+                    None => deny_all_tcp = true,
+                },
+                (Action::Deny, Protocol::Udp) => match rule.cidr {
+                    Some(c) => udp_denies.push(c),
+                    None => deny_all_udp = true,
+                },
+                (Action::Allow, Protocol::Tcp) if rule.port.is_none() && !deny_all_tcp => {
                     if let Some(cidr) = rule.cidr {
-                        let shadowed = earlier_denies.iter().any(|d| {
-                            d.protocol == rule.protocol
-                                && d.cidr.is_none_or(|cover| {
-                                    cover.prefix() <= cidr.prefix() && cover.contains(cidr.addr())
-                                })
-                        });
-                        if !shadowed {
-                            exclusions.push(cidr);
-                        }
+                        tcp_allows.extend(carve(&[cidr], &tcp_denies)?);
                     }
+                }
+                (Action::Allow, Protocol::Udp) if rule.port.is_none() && !deny_all_udp => {
+                    if let Some(cidr) = rule.cidr {
+                        udp_allows.extend(carve(&[cidr], &udp_denies)?);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut exclusions = Vec::new();
+        for &t in &tcp_allows {
+            for &u in &udp_allows {
+                if let Some(both) = cidr_overlap(t, u) {
+                    exclusions.push(both);
                 }
             }
         }
@@ -481,6 +510,19 @@ impl Policy {
         Ok(())
     }
 }
+fn cidr_overlap(a: Cidr, b: Cidr) -> Option<Cidr> {
+    if a.addr().is_ipv4() != b.addr().is_ipv4() {
+        return None;
+    }
+    if a.prefix() <= b.prefix() && a.contains(b.addr()) {
+        Some(b)
+    } else if b.prefix() <= a.prefix() && b.contains(a.addr()) {
+        Some(a)
+    } else {
+        None
+    }
+}
+
 fn hit(prefixes: &[Cidr], ip: IpAddr) -> bool {
     let pos = prefixes.partition_point(|c| c.addr() <= ip);
     prefixes

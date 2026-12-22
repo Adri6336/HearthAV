@@ -69,6 +69,8 @@ impl Worker {
         // supervisor notifications, or the daemon's control socket.
         unsafe {
             command.pre_exec(move || {
+                let cap_header = [0x2008_0522u32, 0];
+                let cap_empty = [0u32; 6];
                 if libc::syscall(
                     libc::SYS_close_range,
                     3u32,
@@ -76,6 +78,13 @@ impl Worker {
                     libc::CLOSE_RANGE_CLOEXEC,
                 ) != 0
                     || libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0
+                    || libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
+                    || libc::syscall(
+                        libc::SYS_capset,
+                        cap_header.as_ptr(),
+                        cap_empty.as_ptr(),
+                    ) != 0
+                    || libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) != 0
                 {
                     return Err(io::Error::last_os_error());
                 }
@@ -171,9 +180,26 @@ impl Watch {
         self.metrics.counters.entry(uid).or_default()
     }
 
-    fn accept(&mut self, index: usize, request: Request) -> Result<()> {
+    /// Returns `Ok(true)` if the execution was inside the group's enrolled roots
+    /// (queued, excluded, or incomplete), or `Ok(false)` if a mount/filesystem-scoped
+    /// event lay outside enrolled roots and was immediately fast-allowed (`FAN_ALLOW`).
+    fn accept(&mut self, index: usize, request: Request) -> Result<bool> {
         let group = self.groups.get(index).ok_or("invalid gate group")?;
         let uid = group.uid;
+        if group.mount_scoped {
+            match request.in_roots(&group.roots) {
+                Ok(true) => {}
+                Ok(false) => {
+                    request.answer(group, false)?;
+                    return Ok(false);
+                }
+                Err(_) => {
+                    request.answer(group, false)?;
+                    self.count(uid).incomplete += 1;
+                    return Ok(true);
+                }
+            }
+        }
         let (stamp, pid) = match (Stamp::read(&request.file), request.actor(uid)) {
             (Ok(stamp), Ok(Some(pid))) if stamp.uid == uid => (stamp, pid),
             (Ok(_), Ok(_)) => {
@@ -181,12 +207,12 @@ impl Watch {
                 // request to the scanner. PID 1 and set-ID callers bypass too.
                 request.answer(group, false)?;
                 self.count(uid).excluded += 1;
-                return Ok(());
+                return Ok(true);
             }
             _ => {
                 request.answer(group, false)?;
                 self.count(uid).incomplete += 1;
-                return Ok(());
+                return Ok(true);
             }
         };
         // Do NOT skip >16 MiB executables with FAN_ALLOW + excluded (V2-039):
@@ -197,7 +223,7 @@ impl Watch {
                 self.count(uid).overflows += 1;
             }
             self.count(uid).incomplete += 1;
-            return Ok(());
+            return Ok(true);
         }
         self.serial = self
             .serial
@@ -216,7 +242,7 @@ impl Watch {
             stamp,
             request,
         });
-        Ok(())
+        Ok(true)
     }
 
     fn telemetry_for(&self, uid: u32) -> bool {
@@ -326,6 +352,7 @@ impl Watch {
             }
         }
         self.lost_findings.insert(uid);
+        self.metrics.degraded_uids.insert(uid);
         self.count(uid).overflows += 1;
     }
 
@@ -390,6 +417,11 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         .keys()
         .map(|&uid| (uid, Counters::default()))
         .collect();
+    // Launch the confined worker BEFORE installing FAN_MARK_FILESYSTEM/FAN_MARK_MOUNT
+    // so execve("/usr/lib/hearthav-core/hearth-scan-worker") can never deadlock when
+    // /home resides on the root filesystem. Worker::launch() drops all capabilities
+    // and sets PR_SET_NO_NEW_PRIVS + PR_SET_DUMPABLE=0 in pre_exec.
+    let mut worker = Worker::launch().map_err(|e| format!("HearthGate worker launch: {e}"))?;
     let (mut monitor, groups, startup_degraded) =
         scope::prepare(&cfg).map_err(|e| format!("HearthGate directory enrollment: {e}"))?;
     let mut state = Watch {
@@ -400,6 +432,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         metrics: Snapshot {
             counters,
             telemetry: healthy,
+            degraded_uids: startup_degraded.clone(),
             ..Default::default()
         },
         queue: VecDeque::new(),
@@ -408,7 +441,6 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
     for uid in startup_degraded {
         state.count(uid).overflows += 1;
     }
-    let mut worker = Worker::launch().map_err(|e| format!("HearthGate worker launch: {e}"))?;
     let mut last_pulse = Instant::now();
     let mut last_publish = Instant::now();
     let mut fds = Vec::with_capacity(3 + state.groups.len());
@@ -515,14 +547,22 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
                 let Some(&index) = active_indices.get(pos) else {
                     continue;
                 };
-                state.expire()?;
-                if let Some(item) = state
-                    .groups
-                    .get(index)
-                    .ok_or("missing gate group")?
-                    .read()?
-                {
-                    state.accept(index, item)?;
+                // Drain consecutive out-of-scope mount/filesystem events quickly so
+                // system binary executions on shared mounts are answered in <5 us
+                // without waiting for extra poll iterations.
+                for _ in 0..32 {
+                    state.expire()?;
+                    let Some(item) = state
+                        .groups
+                        .get(index)
+                        .ok_or("missing gate group")?
+                        .read()?
+                    else {
+                        break;
+                    };
+                    if state.accept(index, item)? {
+                        break;
+                    }
                 }
             }
         }
@@ -563,6 +603,8 @@ mod tests {
             uid: 1200,
             mode: Mode::Enforce,
             fd: Some(fd),
+            mount_scoped: false,
+            roots: Vec::new(),
         };
         let state = Watch {
             parent,
@@ -689,6 +731,8 @@ mod tests {
                 uid,
                 mode: Mode::Enforce,
                 fd: Some(fd),
+                mount_scoped: false,
+                roots: Vec::new(),
             }],
             policy: policy::Policy::default(),
             lost_findings: BTreeSet::new(),
@@ -778,6 +822,104 @@ mod tests {
 
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&big);
+        Ok(())
+    }
+
+    #[test]
+    fn rv_b_07_and_08_mount_scoped_filters_post_startup_subdirs_and_degrade_marks_snapshot()
+    -> Result<()> {
+        // SAFETY: Linux UID/PID queries have no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let pid = std::process::id();
+        if !(1000..60000).contains(&uid) || pid <= 1 {
+            return Ok(());
+        }
+        let base = std::env::temp_dir().join(format!("hearth-gate-rvb07-{pid}-{}", now()));
+        let watched_root = base.join("Downloads");
+        let sibling_dir = base.join("Downloads2");
+        let deep_post_startup = watched_root.join("new1/new2/new3/new4/new5");
+        fs::create_dir_all(&watched_root)?;
+        fs::create_dir_all(&sibling_dir)?;
+
+        let (parent, _other) = ipc::gate::channel()?;
+        nonblocking(&parent)?;
+        let (fd, replies) = ipc::gate::channel()?;
+        nonblocking(&replies)?;
+
+        let canonical_root = fs::canonicalize(&watched_root)?
+            .to_string_lossy()
+            .into_owned();
+        let mut state = Watch {
+            parent,
+            groups: vec![Group {
+                uid,
+                mode: Mode::Enforce,
+                fd: Some(fd),
+                mount_scoped: true,
+                roots: vec![canonical_root],
+            }],
+            policy: policy::Policy::default(),
+            lost_findings: BTreeSet::new(),
+            metrics: Snapshot {
+                warm: true,
+                telemetry: true,
+                ..Default::default()
+            },
+            queue: VecDeque::new(),
+            serial: 0,
+        };
+
+        // Create deeply nested subdirectory AFTER Watch startup!
+        fs::create_dir_all(&deep_post_startup)?;
+        let inside_file = deep_post_startup.join("drop.bin");
+        let sibling_file = sibling_dir.join("benign.bin");
+        fs::write(&inside_file, b"#!/bin/sh\necho hi\n")?;
+        fs::write(&sibling_file, b"#!/bin/sh\necho ok\n")?;
+
+        // 1. Out-of-scope sibling prefix is fast-allowed without queueing or incrementing excluded.
+        let handled_outside = state.accept(
+            0,
+            Request {
+                file: fs::File::open(&sibling_file)?,
+                opened: Instant::now(),
+                tid: pid as i32,
+            },
+        )?;
+        assert!(!handled_outside);
+        assert!(state.queue.is_empty());
+        assert_eq!(state.count(uid).excluded, 0);
+        let (reply_out, _) = ipc::receive(&replies, false)?;
+        assert_eq!(
+            reply_out.get(4..),
+            Some(libc::FAN_ALLOW.to_ne_bytes().as_slice())
+        );
+
+        // 2. Post-startup 5-level nested subdirectory file IS caught and queued for scanning!
+        let handled_inside = state.accept(
+            0,
+            Request {
+                file: fs::File::open(&inside_file)?,
+                opened: Instant::now(),
+                tid: pid as i32,
+            },
+        )?;
+        assert!(handled_inside);
+        assert_eq!(state.queue.len(), 1);
+
+        // 3. RV-B-08: degrade_uid permanently marks uid in Snapshot.degraded_uids,
+        //    releases queued waits, and closes group.fd.
+        let mut monitor = scope::test_empty_monitor()?;
+        state.degrade_uid(uid, &mut monitor);
+        assert!(state.metrics.degraded_uids.contains(&uid));
+        assert!(state.groups.first().is_some_and(|g| g.fd.is_none()));
+        assert!(state.queue.is_empty());
+        let (reply_rel, _) = ipc::receive(&replies, false)?;
+        assert_eq!(
+            reply_rel.get(4..),
+            Some(libc::FAN_ALLOW.to_ne_bytes().as_slice())
+        );
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }

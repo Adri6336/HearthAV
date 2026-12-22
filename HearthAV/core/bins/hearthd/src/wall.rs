@@ -331,6 +331,18 @@ impl Wall {
         self.uid_degraded_at(uid, Instant::now())
     }
 
+    // Never let self-induced per-UID telemetry drops downgrade Autonomous/Strict
+    // enforcement for high-confidence MEMFD/AGENT/DOWNLOAD actors; only suppress
+    // uncorroborated heuristics on degraded UIDs (RV-B-11).
+    fn uid_enforcement_suppressed_at(&self, d: &Decision, at: Instant) -> bool {
+        const TAINTED: u32 = hearth_abi::MEMFD | hearth_abi::AGENT | hearth_abi::DOWNLOAD;
+        self.uid_degraded_at(d.uid, at) && d.zone_id == 0 && (d.taint_flags & TAINTED) == 0
+    }
+
+    fn uid_enforcement_suppressed(&self, d: &Decision) -> bool {
+        self.uid_enforcement_suppressed_at(d, Instant::now())
+    }
+
     fn check_counters(&mut self, current: Option<DropCounters>, now_at: Instant) -> bool {
         self.uid_degraded_until.retain(|_, until| *until > now_at);
         let Some(current) = current else {
@@ -705,7 +717,7 @@ impl Host {
     fn respond(&mut self, d: &Decision) -> Result<Level> {
         if d.level <= Level::Observe
             || self.wall.problem().is_some()
-            || self.wall.uid_degraded(d.uid)
+            || self.wall.uid_enforcement_suppressed(d)
             || self.degraded
             || self.syncing
             || self.pending.is_some()
@@ -728,7 +740,7 @@ impl Host {
             self.sync_wall()?;
             return Ok(Level::Observe);
         }
-        if self.wall.uid_degraded(d.uid) {
+        if self.wall.uid_enforcement_suppressed(d) {
             return Ok(Level::Observe);
         }
         if !self.wall.pins_current(p) {
@@ -754,7 +766,7 @@ impl Host {
                         self.sync_wall()?;
                         return Ok(Level::Observe);
                     }
-                    if self.wall.uid_degraded(d.uid) {
+                    if self.wall.uid_enforcement_suppressed(d) {
                         return Ok(Level::Observe);
                     }
                     if !recent(d.ts, now()) {

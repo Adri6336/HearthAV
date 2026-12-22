@@ -6,7 +6,10 @@ use std::{
     ffi::{CStr, CString},
     fs::File,
     mem::size_of,
-    os::{fd::FromRawFd, unix::fs::OpenOptionsExt},
+    os::{
+        fd::FromRawFd,
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    },
 };
 
 const MAX_SUBDIR_DEPTH: usize = 4;
@@ -17,6 +20,24 @@ pub(super) struct Group {
     pub uid: u32,
     pub mode: Mode,
     pub fd: Option<OwnedFd>,
+    pub mount_scoped: bool,
+    pub roots: Vec<String>,
+}
+
+pub(super) fn path_under_roots(path: &Path, roots: &[String]) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    roots.iter().any(|root| {
+        let rb = root.as_bytes();
+        bytes.starts_with(rb) && matches!(bytes.get(rb.len()), None | Some(b'/'))
+    })
+}
+
+fn canonical_dir_path(dir: &File, fallback: &str) -> String {
+    fs::read_link(format!("/proc/self/fd/{}", dir.as_raw_fd()))
+        .ok()
+        .and_then(|p| p.into_os_string().into_string().ok())
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or_else(|| fallback.to_owned())
 }
 
 struct WatchTarget {
@@ -322,8 +343,44 @@ fn collect_subdirs(
     }
 }
 
+fn open_fanotify_group() -> io::Result<OwnedFd> {
+    // SAFETY: content permission events supply ordinary read-only FDs.
+    owned(unsafe {
+        libc::fanotify_init(
+            libc::FAN_CLASS_CONTENT
+                | libc::FAN_REPORT_TID
+                | libc::FAN_NONBLOCK
+                | libc::FAN_CLOEXEC,
+            (libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_LARGEFILE) as _,
+        )
+    })
+}
+
+fn try_mark_scope_roots(fd: &OwnedFd, root_dirs: &[File], scope_flag: u32) -> io::Result<()> {
+    for directory in root_dirs {
+        // SAFETY: a null pathname binds the filesystem/mount mark to the pinned root's
+        // underlying superblock (FAN_MARK_FILESYSTEM) or mount (FAN_MARK_MOUNT).
+        if unsafe {
+            libc::fanotify_mark(
+                fd.as_raw_fd(),
+                libc::FAN_MARK_ADD | scope_flag,
+                libc::FAN_OPEN_EXEC_PERM,
+                directory.as_raw_fd(),
+                std::ptr::null(),
+            )
+        } < 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 /// Isolate per-UID enrollment errors so one unprivileged user's tampered or
 /// missing directory never disables HearthGate for other users on the host.
+/// Uses `FAN_MARK_FILESYSTEM` (falling back to `FAN_MARK_MOUNT`, then per-directory
+/// `FAN_MARK_ONLYDIR`) so subdirectories created after startup at any depth are
+/// covered without needing post-drop `fanotify_mark` calls (RV-B-07).
 /// Fail open on any fatal error: closing a fanotify group releases pending waits.
 pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<u32>)> {
     // SAFETY: only constant inotify flags and no pointers.
@@ -335,14 +392,16 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
     let mut degraded = BTreeSet::new();
     let mut remaining_host = MAX_TOTAL_DIRS;
     for (&uid, account) in &config.accounts {
-        let mut directories = Vec::new();
+        let mut root_dirs = Vec::new();
+        let mut roots = BTreeSet::new();
         let mut uid_failed = false;
         for path in &account.paths {
             match pin(path, uid, &mut monitor) {
                 Ok(dir) => {
                     remaining_host = remaining_host.saturating_sub(1);
-                    collect_subdirs(&dir, uid, &mut monitor, &mut directories, &mut remaining_host);
-                    directories.push(dir);
+                    roots.insert(path.clone());
+                    roots.insert(canonical_dir_path(&dir, path));
+                    root_dirs.push(dir);
                 }
                 Err(err) => {
                     eprintln!("HearthGate scope degraded for uid {uid}: {err}");
@@ -355,45 +414,80 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
             monitor.drop_uid(uid);
             degraded.insert(uid);
         } else {
-            pins.push((uid, account.mode, directories));
+            pins.push((uid, account.mode, root_dirs, roots.into_iter().collect::<Vec<_>>()));
         }
     }
     let mut groups = Vec::new();
-    for (uid, mode, directories) in pins {
-        // SAFETY: content permission events supply ordinary read-only FDs.
-        let fd = owned(unsafe {
-            libc::fanotify_init(
-                libc::FAN_CLASS_CONTENT
-                    | libc::FAN_REPORT_TID
-                    | libc::FAN_NONBLOCK
-                    | libc::FAN_CLOEXEC,
-                (libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_LARGEFILE) as _,
-            )
-        })?;
-        let mut marked_ok = true;
-        for directory in directories {
-            // SAFETY: a null pathname binds the mark to the pinned directory.
-            if unsafe {
-                libc::fanotify_mark(
-                    fd.as_raw_fd(),
-                    libc::FAN_MARK_ADD | libc::FAN_MARK_ONLYDIR,
-                    libc::FAN_OPEN_EXEC_PERM | libc::FAN_EVENT_ON_CHILD,
-                    directory.as_raw_fd(),
-                    std::ptr::null(),
-                )
-            } < 0
-            {
-                let err = io::Error::last_os_error();
-                eprintln!("HearthGate fanotify mark degraded for uid {uid}: {err}");
-                marked_ok = false;
-                break;
+    for (uid, mode, root_dirs, roots) in pins {
+        let mut group_fd = None;
+        let mut mount_scoped = false;
+        let mut fallback_needed = false;
+
+        // Prefer FAN_MARK_FILESYSTEM (works across ProtectHome=read-only / ProtectSystem=strict
+        // private mount namespaces), then FAN_MARK_MOUNT, so every subdirectory created after
+        // startup is covered with zero post-drop fanotify_mark calls (RV-B-07).
+        for scope_flag in [libc::FAN_MARK_FILESYSTEM, libc::FAN_MARK_MOUNT] {
+            let fd = open_fanotify_group()?;
+            match try_mark_scope_roots(&fd, &root_dirs, scope_flag) {
+                Ok(()) => {
+                    group_fd = Some(fd);
+                    mount_scoped = true;
+                    break;
+                }
+                Err(err)
+                    if matches!(
+                        err.raw_os_error(),
+                        Some(libc::EPERM | libc::EINVAL | libc::EOPNOTSUPP)
+                    ) =>
+                {
+                    fallback_needed = true;
+                }
+                Err(err) => {
+                    eprintln!("HearthGate fanotify scope mark degraded for uid {uid}: {err}");
+                    fallback_needed = false;
+                    break;
+                }
             }
         }
-        if marked_ok {
+
+        if group_fd.is_none() && fallback_needed {
+            let fd = open_fanotify_group()?;
+            let mut directories = Vec::new();
+            for dir in &root_dirs {
+                collect_subdirs(dir, uid, &mut monitor, &mut directories, &mut remaining_host);
+            }
+            directories.extend(root_dirs);
+            let mut marked_ok = true;
+            for directory in directories {
+                // SAFETY: a null pathname binds the mark to the pinned directory.
+                if unsafe {
+                    libc::fanotify_mark(
+                        fd.as_raw_fd(),
+                        libc::FAN_MARK_ADD | libc::FAN_MARK_ONLYDIR,
+                        libc::FAN_OPEN_EXEC_PERM | libc::FAN_EVENT_ON_CHILD,
+                        directory.as_raw_fd(),
+                        std::ptr::null(),
+                    )
+                } < 0
+                {
+                    let err = io::Error::last_os_error();
+                    eprintln!("HearthGate fanotify mark degraded for uid {uid}: {err}");
+                    marked_ok = false;
+                    break;
+                }
+            }
+            if marked_ok {
+                group_fd = Some(fd);
+            }
+        }
+
+        if let Some(fd) = group_fd {
             groups.push(Group {
                 uid,
                 mode,
                 fd: Some(fd),
+                mount_scoped,
+                roots,
             });
         } else {
             monitor.drop_uid(uid);
@@ -646,6 +740,11 @@ pub(super) struct Request {
 }
 
 impl Request {
+    pub(super) fn in_roots(&self, roots: &[String]) -> io::Result<bool> {
+        let path = fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd()))?;
+        Ok(path_under_roots(&path, roots))
+    }
+
     pub(super) fn actor(&self, uid: u32) -> io::Result<Option<u32>> {
         if self.tid <= 1 {
             return Ok(None);
@@ -717,6 +816,15 @@ impl Group {
             tid: m.pid,
         }))
     }
+}
+
+#[cfg(test)]
+pub(super) fn test_empty_monitor() -> Result<Monitor> {
+    // SAFETY: only constant inotify flags and no pointers.
+    Ok(Monitor {
+        fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
+        targets: BTreeMap::new(),
+    })
 }
 
 #[test]
@@ -831,5 +939,39 @@ mod v2_tests {
         assert!(revalidated.contains(&uid));
         let _ = fs::remove_dir_all(&base);
         Ok(())
+    }
+
+    #[test]
+    fn rv_b_07_path_under_roots_matches_nested_subdirs_and_rejects_sibling_prefixes() {
+        let roots = vec![
+            "/home/alice/Downloads".to_owned(),
+            "/var/home/alice/Desktop".to_owned(),
+        ];
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/payload.bin"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/new_sub/a/b/c/d/e/deep.bin"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/sub/evil (deleted)"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/var/home/alice/Desktop/drop/run.sh"),
+            &roots
+        ));
+        // Sibling prefix and system paths MUST NOT match!
+        assert!(!path_under_roots(
+            Path::new("/home/alice/Downloads2/payload.bin"),
+            &roots
+        ));
+        assert!(!path_under_roots(
+            Path::new("/home/alice/Documents/file"),
+            &roots
+        ));
+        assert!(!path_under_roots(Path::new("/usr/bin/ls"), &roots));
     }
 }

@@ -230,7 +230,9 @@ static __always_inline int check_socket(struct socket *s, void *name, int len, _
         s->type == 2 && sk->sk_protocol == 17 && epoch)
         remember_udp(&k,host,sk->__sk_common.skc_num,*epoch);
     int emit_event = 1;
-    if (kind == SENDMSG && !reason && cache) {
+    if (kind == CONNECT && !reason) {
+        if (!telemetry_allow(RATE_CONNECT, 64)) emit_event = 0;
+    } else if (kind == SENDMSG && !reason && cache) {
         __u64 now = bpf_ktime_get_ns();
         __u32 tgid = (__u32)(bpf_get_current_pid_tgid() >> 32);
         __u32 cred_epoch = current_cred_epoch();

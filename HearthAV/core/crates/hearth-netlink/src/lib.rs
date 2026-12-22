@@ -634,9 +634,9 @@ impl Firewall {
             self.refresh_snapshot(Some(profile));
             return Ok(Some("fw.feed_expired"));
         }
-        if let Some(genid) = self.app_genid.take() {
-            self.watcher.note_owned_genid(Some(genid));
-        }
+        // Drain pending netlink notifications and ENOBUFS tamper verification BEFORE
+        // advancing last_clean_genid for an app_grants() batch so our own update can
+        // never mask an attacker's genid jump across an ENOBUFS window (RV-B-14).
         if self.watcher.changed(self.snapshot.as_ref())? && self.current().is_some() {
             if self.pending() {
                 self.revert(true)?;
@@ -646,6 +646,9 @@ impl Firewall {
                 self.refresh_snapshot(profile);
             }
             return Ok(Some("fw.tamper"));
+        }
+        if let Some(genid) = self.app_genid.take() {
+            self.watcher.note_owned_genid(Some(genid));
         }
         if std::mem::take(&mut self.review) {
             return Ok(self.network.review(true));

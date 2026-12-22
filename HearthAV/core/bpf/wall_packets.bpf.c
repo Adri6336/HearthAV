@@ -142,18 +142,18 @@ static __always_inline __u32 hw_capture(struct __sk_buff *skb, const struct hw_h
 }
 
 static __noinline void hw_publish(struct __sk_buff *skb, struct hw_header *h,
-                                  struct hw_dir *dir, __u32 offset) {
+                                  struct hw_dir *dir, __u32 offset, int metadata_only) {
     __u64 packets = __sync_fetch_and_add(&dir->packets,1);
     __u64 consumed = __sync_fetch_and_add(&dir->bytes,h->payload_len);
     // Keep small flows and handshake fragments at full resolution. For
     // bulk traffic keep periodic metadata without flooding the reactor.
     if (packets >= 64 && h->ts - dir->sampled_at < 100000000ULL &&
-        (h->protocol != 6 || dir->kind == HW_NONE || consumed >= HW_CAPTURE)) return;
+        (metadata_only || h->protocol != 6 || dir->kind == HW_NONE || consumed >= HW_CAPTURE)) return;
     dir->sampled_at = h->ts;
     __u32 key = 0;
     struct hw_record *record = bpf_map_lookup_elem(&hw_scratch,&key);
     if (!record) { HW_COUNT(dropped); return; }
-    __u64 size = hw_capture(skb,h,dir,offset,consumed);
+    __u64 size = metadata_only ? 0 : hw_capture(skb,h,dir,offset,consumed);
     barrier_var(size);
     if (size > HW_CAPTURE) size = 0;
     if (size && bpf_skb_load_bytes(skb,offset,record->payload,size)) {
@@ -225,6 +225,10 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         for (int i = 0; i < 15; i++) nonzero |= h.remote[i];
         if (!nonzero) return 1;
     }
+    // Retain sampling under the socket's original tainted identity even across
+    // cross-lineage execve (id->shared > 1) so fork()+execve(/bin/sh) cannot
+    // blind HearthWall on MEMFD/AGENT/DOWNLOAD actors (RV-B-05).
+    int tainted_owner = (h.taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN)) != 0;
     if (frag_state == 1) {
         id->frag_port = h.port;
         id->frag_local_port = h.local_port;
@@ -233,23 +237,30 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
             h.protocol = (__u8)sk->protocol;
             if (h.protocol != 6 && h.protocol != 17) return 1;
         }
+        int unconnected_udp = (h.protocol == 17 && !sk->dst_port);
         h.port = sk->dst_port ? bpf_ntohs(sk->dst_port) : id->frag_port;
         h.local_port = sk->src_port ? (__u16)sk->src_port : id->frag_local_port;
         const struct hw_rule *r = hw_policy(id,revision,cookie);
-        int matched = r && (h.port ?
-            hw_target(r,h.family,h.protocol,h.port,h.remote) :
-            hw_target_ip(r,h.family,h.protocol,h.remote));
+        // For unconnected UDP sockets (sk->dst_port == 0), match trailing fragments
+        // against hw_target_ip() so concurrent sends to another peer cannot overwrite
+        // id->frag_port and evade active HW_DENY/HW_THROTTLE rules (RV-B-12).
+        int matched = r && ((unconnected_udp || !h.port) ?
+            hw_target_ip(r,h.family,h.protocol,h.remote) :
+            hw_target(r,h.family,h.protocol,h.port,h.remote));
         int action = matched ? r->action : 0;
         if (action == HW_DENY) {
             HW_COUNT(denied);
             return 0;
         }
-        __u16 flow_port = h.port ? h.port : (matched ? r->port : 0);
+        __u16 flow_port = (unconnected_udp && matched && r->port)
+            ? r->port
+            : (h.port ? h.port : (matched ? r->port : 0));
         if (flow_port) {
+            h.port = flow_port;
             struct hw_peer fkey = {.cookie=cookie,.port=flow_port,.protocol=h.protocol,.family=h.family};
             __builtin_memcpy(fkey.remote,h.remote,16);
             struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&fkey);
-            if ((!flow || flow->revision != revision) && !ingress && action == HW_THROTTLE) {
+            if ((!flow || flow->revision != revision) && !ingress) {
                 struct hw_flow initial = {.revision=revision,.owner_start=h.start,.uid=h.uid};
                 bpf_map_update_elem(&hw_flows,&fkey,&initial,BPF_ANY);
                 flow = bpf_map_lookup_elem(&hw_flows,&fkey);
@@ -260,8 +271,14 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
                     return 0;
                 }
                 struct hw_dir *dir = ingress ? &flow->rx : &flow->tx;
-                __sync_fetch_and_add(&dir->packets,1);
-                __sync_fetch_and_add(&dir->bytes,h.payload_len);
+                if ((id->shared <= 1 || tainted_owner) && h.local_port) {
+                    // Publish metadata-only sample (captured=0, payload_len=h.payload_len)
+                    // so userspace observes full fragmented UDP exfiltration volume (RV-B-12).
+                    hw_publish(skb,&h,dir,offset,1);
+                } else {
+                    __sync_fetch_and_add(&dir->packets,1);
+                    __sync_fetch_and_add(&dir->bytes,h.payload_len);
+                }
             }
         }
         return 1;
@@ -274,10 +291,10 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         HW_COUNT(denied);
         return 0;
     }
-    // Cross-lineage shared sockets (id->shared > 1) never emit attributed
-    // samples, while same-lineage shared sockets (e.g. fork) keep sampling.
-    // Active HW_DENY and HW_THROTTLE verdicts always enforce on every packet.
-    if (id->shared > 1) {
+    // Cross-lineage shared sockets (id->shared > 1) suppress attributed samples
+    // only for untainted owners; tainted owners (MEMFD/AGENT/DOWNLOAD) retain
+    // sampling under their original tainted identity (RV-B-05).
+    if (id->shared > 1 && !tainted_owner) {
         if (!ingress && action == HW_THROTTLE && (h.payload_len || h.protocol != 6)) {
             struct hw_flow *flow = bpf_map_lookup_elem(&hw_flows,&key);
             if (!flow || flow->revision != revision) {
@@ -306,7 +323,7 @@ static __always_inline int hw_packet(struct __sk_buff *skb, int ingress) {
         HW_COUNT(throttled);
         return 0;
     }
-    hw_publish(skb,&h,ingress ? &flow->rx : &flow->tx,offset);
+    hw_publish(skb,&h,ingress ? &flow->rx : &flow->tx,offset,0);
     return 1;
 }
 SEC("cgroup_skb/egress")
@@ -318,7 +335,8 @@ SEC("sockops")
 int wall_sockops(struct bpf_sock_ops *ops) {
     if (!(hw_revision() & 3) || !ops->sk) return 1;
     struct hw_identity *id = bpf_sk_storage_get(&hw_identity,ops->sk,0,0);
-    if (!id || id->shared > 1) return 1;
+    if (!id || (id->shared > 1 && !(id->taint_flags & (MEMFD_ORIGIN | AGENT_LINEAGE | DOWNLOAD_ORIGIN))))
+        return 1;
     if (ops->op == BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB) {
         HW_COUNT(established);
         bpf_sock_ops_cb_flags_set(ops,ops->bpf_sock_ops_cb_flags | BPF_SOCK_OPS_RETRANS_CB_FLAG);

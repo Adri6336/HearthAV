@@ -77,6 +77,11 @@ static int legacy(const char *user, struct policy *p) {
     int n = snprintf(p->home, sizeof(p->home), "/home/%s/", user);
     if (n < 1 || n >= (int)sizeof(p->home)) return -1;
     p->home_len = n;
+    struct stat hst;
+    if (!stat(home, &hst) && S_ISDIR(hst.st_mode) && hst.st_uid == entry->pw_uid) {
+        p->home_ino = hst.st_ino;
+        p->home_dev = (major(hst.st_dev) << 20) | minor(hst.st_dev);
+    }
     return readers(p);
 }
 
@@ -154,6 +159,8 @@ static int set_home(const char *uid, struct policy *p) {
     if (invalid) { fputs("Invalid home owner\n", stderr); return -1; }
     p->home_len = n;
     p->uid = id;
+    p->home_ino = st.st_ino;
+    p->home_dev = (major(st.st_dev) << 20) | minor(st.st_dev);
     return 0;
 }
 

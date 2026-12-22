@@ -50,6 +50,7 @@ pub struct Decision {
     pub cgroup: u64,
     pub lineage: u64,
     pub zone_id: u32,
+    pub taint_flags: u32,
     pub cookie: u64,
     pub target: Option<WallTarget>,
     pub level: Level,

@@ -435,8 +435,10 @@ impl Changes {
             let own = pid == Some(&tid.to_be_bytes());
             if own {
                 self.pending = None;
-                if let Some(id) = genid {
-                    self.last_clean_genid = Some(id);
+                if !self.changed && !self.overflow {
+                    if let Some(id) = genid {
+                        self.last_clean_genid = Some(id);
+                    }
                 }
             } else if self.pending.take().is_some() {
                 self.changed = true;
@@ -453,8 +455,10 @@ impl Changes {
     }
 
     pub(crate) fn note_owned_genid(&mut self, genid: Option<u32>) {
-        if let Some(id) = genid {
-            self.last_clean_genid = Some(id);
+        if !self.changed && !self.overflow {
+            if let Some(id) = genid {
+                self.last_clean_genid = Some(id);
+            }
         }
     }
 

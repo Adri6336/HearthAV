@@ -8,6 +8,17 @@ struct anchor {
     __u32 dev, reserved;
 };
 
+#ifndef HEARTH_BTRFS_LAYOUT_DEFINED
+#define HEARTH_BTRFS_LAYOUT_DEFINED
+struct btrfs_layout {
+    __u32 vfs_inode_off;
+    __u32 root_off;
+    __u32 anon_dev_off;
+    __u32 valid;
+};
+_Static_assert(sizeof(struct btrfs_layout) == 16, "btrfs layout ABI");
+#endif
+
 struct settings {
     struct anchor home, etc, spool, usr;
     struct anchor documents, downloads, dedicated;

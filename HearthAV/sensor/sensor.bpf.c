@@ -28,6 +28,8 @@ struct inode {
     unsigned int i_generation;
     struct { unsigned int val; } i_uid;
 };
+struct btrfs_root___hearth { unsigned int anon_dev; };
+struct btrfs_inode___hearth { struct btrfs_root___hearth *root; struct inode vfs_inode; };
 struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; };
 struct linux_binprm { struct file *file; };
 struct signal_struct { struct { int counter; } live; };
@@ -59,6 +61,61 @@ struct {
     __type(key, __u32);
     __type(value, struct settings);
 } target SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __uint(map_flags, BPF_F_RDONLY_PROG);
+    __type(key, __u32);
+    __type(value, struct btrfs_layout);
+} btrfs_layout SEC(".maps");
+
+#ifndef BTRFS_SUPER_MAGIC
+#define BTRFS_SUPER_MAGIC 0x9123683e
+#endif
+
+static __always_inline __u32 inode_dev_id(struct inode *inode) {
+    if (!inode) return 0;
+    struct super_block *sb = BPF_CORE_READ(inode, i_sb);
+    if (!sb) return 0;
+    __u32 s_dev = BPF_CORE_READ(sb, s_dev);
+    if (BPF_CORE_READ(sb, s_magic) != BTRFS_SUPER_MAGIC) return s_dev;
+    __u32 zero = 0;
+    const struct btrfs_layout *cfg = bpf_map_lookup_elem(&btrfs_layout, &zero);
+    if (cfg && cfg->valid) {
+        if (cfg->vfs_inode_off < 65536 &&
+            cfg->root_off < 65536 &&
+            cfg->anon_dev_off < 65536) {
+            struct inode *in_ptr = inode;
+            __u64 inode_addr = 0;
+            if (!bpf_probe_read_kernel(&inode_addr, sizeof(inode_addr), &in_ptr) &&
+                inode_addr > cfg->vfs_inode_off) {
+                __u64 bi_addr = inode_addr - cfg->vfs_inode_off;
+                __u64 root_ptr = 0;
+                if (!bpf_probe_read_kernel(&root_ptr, sizeof(root_ptr),
+                                           (const void *)(unsigned long)(bi_addr + cfg->root_off)) &&
+                    root_ptr) {
+                    __u32 anon = 0;
+                    if (!bpf_probe_read_kernel(&anon, sizeof(anon),
+                                               (const void *)(unsigned long)(root_ptr + cfg->anon_dev_off)) &&
+                        anon) {
+                        return anon;
+                    }
+                }
+            }
+        }
+        return s_dev;
+    }
+    if (bpf_core_field_exists(struct btrfs_inode___hearth, vfs_inode) &&
+        bpf_core_field_exists(struct btrfs_inode___hearth, root) &&
+        bpf_core_field_exists(struct btrfs_root___hearth, anon_dev)) {
+        struct btrfs_inode___hearth *bi =
+            (void *)inode - bpf_core_field_offset(struct btrfs_inode___hearth, vfs_inode);
+        __u32 anon = BPF_CORE_READ(bi, root, anon_dev);
+        if (anon) return anon;
+    }
+    return s_dev;
+}
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
@@ -159,7 +216,7 @@ static __noinline int interpreter(struct dentry *d) {
 static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
     // Combine both differences before branching. Two short-circuit branches
     // per anchor make verification of a 256-component path very expensive.
-    return !((inode->i_ino ^ root->ino) | (inode->i_sb->s_dev ^ root->dev));
+    return !((inode->i_ino ^ root->ino) | (inode_dev_id(inode) ^ root->dev));
 }
 
 // A bind mount may start midway through a filesystem. At its vfsmount
@@ -177,7 +234,7 @@ static __noinline __u32 mounted_folder(struct vfsmount *vfs) {
     struct dentry *parent = BPF_CORE_READ(top, d_parent);
     struct inode *node = BPF_CORE_READ(parent, d_inode);
     if (BPF_CORE_READ(node, i_ino) == cfg->home.ino &&
-        BPF_CORE_READ(node, i_sb, s_dev) == cfg->home.dev) {
+        inode_dev_id(node) == cfg->home.dev) {
         __u32 tag = component_label(BPF_CORE_READ(top, d_name.name),
                                     BPF_CORE_READ(top, d_name.len));
         if (tag == DOCS) return DOCUMENT;
@@ -255,7 +312,7 @@ static __noinline int origin_writer(struct event *e) {
 
 static __always_inline void metadata(struct event *e, struct inode *inode) {
     e->ino = inode->i_ino;
-    e->dev = inode->i_sb->s_dev;
+    e->dev = inode_dev_id(inode);
 }
 
 // Ordinary writes by a downloader or soon after a tainted read update a
