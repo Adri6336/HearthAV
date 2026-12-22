@@ -475,35 +475,41 @@ impl Wall {
         frame: &[u8; 128],
         clients: &BTreeMap<u32, Desktop>,
         pipeline: &mut Pipeline,
-    ) -> Hints {
+    ) -> (Hints, Option<Option<hearth_fusion::packages::Image>>) {
         if self.engine.is_none() {
-            return Hints::default();
+            return (Hints::default(), None);
         }
         let Ok(e) = Event::parse(frame) else {
             self.lost();
-            return Hints::default();
+            return (Hints::default(), None);
         };
         if e.kind == Kind::Heartbeat || !clients.contains_key(&e.uid) {
-            return Hints::default();
+            return (Hints::default(), None);
         }
         if e.kind == Kind::Loss {
             self.degrade_uid_at(e.uid, Instant::now());
-            return Hints::default();
+            return (Hints::default(), None);
         }
         if e.ts < self.since {
-            return Hints::default();
+            return (Hints::default(), None);
         }
         if let Some(engine) = &mut self.engine {
             self.correlation.event(&e);
-            if e.kind == Kind::Exec {
-                if let Some(path) = pipeline.package_path(e.ts, e.dev, e.ino) {
-                    engine.exec_provenance(&e, path);
-                }
-            }
+            let resolved_package =
+                if e.kind == Kind::Exec && e.reason == hearth_abi::Reason::None {
+                    if let Some((image, path)) = pipeline.resolve_package(e.ts, e.dev, e.ino) {
+                        engine.exec_provenance(&e, path);
+                        Some(Some(image))
+                    } else {
+                        Some(None)
+                    }
+                } else {
+                    None
+                };
             engine.event(&e);
-            return engine.hints(&e);
+            return (engine.hints(&e), resolved_package);
         }
-        Hints::default()
+        (Hints::default(), None)
     }
 }
 

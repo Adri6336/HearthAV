@@ -1435,7 +1435,6 @@ pub(super) fn run() -> Result<()> {
         let timeout = readiness::timeout(
             background,
             active
-                || !host.zones.is_empty()
                 || host.clients.values().any(|d| d.v3.pending())
                 || control.pending()
                 || feed.pending(),
@@ -1509,11 +1508,13 @@ pub(super) fn run() -> Result<()> {
                 pipeline.suspend_learning();
             }
             let (ephemeral_exec, network_burst) = behavior.observe(&frame);
-            let wall_hints = host.wall.frame(&frame, &host.clients, &mut pipeline);
+            let (wall_hints, resolved_package) =
+                host.wall.frame(&frame, &host.clients, &mut pipeline);
             let context = hearth_fusion::Context {
                 hour_bucket: hour,
                 ephemeral_exec,
                 network_burst,
+                resolved_package,
                 ..Default::default()
             };
             let result = pipeline.feed_with_context(&frame, context);
