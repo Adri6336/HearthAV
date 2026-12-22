@@ -269,6 +269,23 @@ impl Policy {
             if rule.port == Some(0) || rule.cidr.is_none() && rule.port.is_none() {
                 return Err("Provide a network or a nonzero port for each rule".into());
             }
+            if let Some(cidr) = rule.cidr {
+                if cidr.prefix() == 0 {
+                    return Err(
+                        "Prefix-0 networks (0.0.0.0/0, ::/0) are not allowed in rules; omit cidr instead"
+                            .into(),
+                    );
+                }
+                if rule.action == Action::Allow {
+                    let min_prefix = if cidr.addr().is_ipv4() { 8 } else { 16 };
+                    if cidr.prefix() < min_prefix {
+                        return Err(
+                            "Allow rule network is too broad; minimum prefix is /8 (IPv4) or /16 (IPv6)"
+                                .into(),
+                        );
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -346,18 +363,52 @@ impl Policy {
         Self::canonical(next)
     }
 
-    /// IP-only maps cannot express per-service exceptions for a specific CIDR.
-    /// Carve only explicit CIDR-scoped outbound allowances; never drop the
-    /// eBPF C2 blocklist for a CIDR-less port allow rule.
+    /// IP-only maps cannot express per-service (port) or single-protocol exceptions
+    /// for a specific CIDR. Carve a CIDR out of the protocol-agnostic eBPF C2
+    /// blocklist ONLY when explicit portless (`port.is_none()`) CIDR-scoped outbound
+    /// allowances cover BOTH TCP and UDP without being shadowed by any earlier
+    /// outbound deny on either protocol.
     pub fn bpf_outbound(&self) -> Result<Vec<Cidr>, String> {
         if self.profile().log_only() {
             return Ok(Vec::new());
         }
-        let mut exclusions = Vec::new();
+        let mut tcp_denies = Vec::new();
+        let mut udp_denies = Vec::new();
+        let mut deny_all_tcp = false;
+        let mut deny_all_udp = false;
+        let mut tcp_allows = Vec::new();
+        let mut udp_allows = Vec::new();
         for rule in self.rules() {
-            if rule.direction == Direction::Out && rule.action == Action::Allow {
-                if let Some(cidr) = rule.cidr {
-                    exclusions.push(cidr);
+            if rule.direction != Direction::Out {
+                continue;
+            }
+            match (rule.action, rule.protocol) {
+                (Action::Deny, Protocol::Tcp) => match rule.cidr {
+                    Some(c) => tcp_denies.push(c),
+                    None => deny_all_tcp = true,
+                },
+                (Action::Deny, Protocol::Udp) => match rule.cidr {
+                    Some(c) => udp_denies.push(c),
+                    None => deny_all_udp = true,
+                },
+                (Action::Allow, Protocol::Tcp) if rule.port.is_none() && !deny_all_tcp => {
+                    if let Some(cidr) = rule.cidr {
+                        tcp_allows.extend(carve(&[cidr], &tcp_denies)?);
+                    }
+                }
+                (Action::Allow, Protocol::Udp) if rule.port.is_none() && !deny_all_udp => {
+                    if let Some(cidr) = rule.cidr {
+                        udp_allows.extend(carve(&[cidr], &udp_denies)?);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut exclusions = Vec::new();
+        for &t in &tcp_allows {
+            for &u in &udp_allows {
+                if let Some(both) = cidr_overlap(t, u) {
+                    exclusions.push(both);
                 }
             }
         }
@@ -390,19 +441,6 @@ impl Policy {
             .map(|rule| rule.action)
     }
 
-    fn explicit_scoped(&self, flow: Flow, require_cidr: bool) -> Option<Action> {
-        self.rules()
-            .iter()
-            .find(|r| {
-                r.direction == flow.direction
-                    && r.cidr.is_some() == require_cidr
-                    && r.protocol == flow.protocol
-                    && r.port.is_none_or(|p| p == flow.port)
-                    && r.cidr.is_none_or(|c| c.contains(flow.peer))
-            })
-            .map(|rule| rule.action)
-    }
-
     /// Simulate a new connection (including a reconnection after a dropped session).
     /// Quarantine and the default-deny agent gate are always outside shadow mode.
     pub fn decide(&self, flow: Flow, quarantined: bool, agent: bool) -> Action {
@@ -413,24 +451,46 @@ impl Policy {
         if flow.peer.is_loopback() || self.profile().log_only() {
             return Allow;
         }
-        if flow.direction == Direction::Out {
-            // Only explicit CIDR-scoped outbound rules may override C2 threat feeds.
-            if let Some(action) = self.explicit_scoped(flow, true) {
-                return action;
-            }
-            if hit(self.outbound(), flow.peer) {
-                return Deny;
-            }
-            if let Some(action) = self.explicit_scoped(flow, false) {
-                return action;
-            }
+        let feed_hit = if flow.direction == Direction::Out {
+            hit(self.outbound(), flow.peer)
         } else {
-            if let Some(action) = self.explicit(flow) {
-                return action;
+            hit(self.outbound(), flow.peer) || hit(self.inbound(), flow.peer)
+        };
+        // Strict first-match precedence with threat-feed enforcement:
+        // - An earlier Deny always takes precedence over any later Allow (even CIDR-scoped).
+        // - Only explicit CIDR-scoped Allow rules (prefix > 0) may override threat feeds.
+        // - CIDR-less Allow rules evaluate AFTER threat feeds (@c2_*/@inbound*).
+        let mut deferred_allow = false;
+        for rule in self.rules() {
+            if rule.direction != flow.direction
+                || rule.protocol != flow.protocol
+                || rule.port.is_some_and(|p| p != flow.port)
+                || rule.cidr.is_some_and(|c| !c.contains(flow.peer))
+            {
+                continue;
             }
-            if hit(self.outbound(), flow.peer) || hit(self.inbound(), flow.peer) {
-                return Deny;
+            match (rule.action, rule.cidr.is_some()) {
+                (Deny, _) => {
+                    return if deferred_allow && !feed_hit {
+                        Allow
+                    } else {
+                        Deny
+                    };
+                }
+                (Allow, true) => return Allow,
+                (Allow, false) => {
+                    if !feed_hit {
+                        return Allow;
+                    }
+                    deferred_allow = true;
+                }
             }
+        }
+        if feed_hit {
+            return Deny;
+        }
+        if deferred_allow {
+            return Allow;
         }
         if flow.direction == Direction::In || self.profile().restricts_output() {
             Deny
@@ -450,6 +510,19 @@ impl Policy {
         Ok(())
     }
 }
+fn cidr_overlap(a: Cidr, b: Cidr) -> Option<Cidr> {
+    if a.addr().is_ipv4() != b.addr().is_ipv4() {
+        return None;
+    }
+    if a.prefix() <= b.prefix() && a.contains(b.addr()) {
+        Some(b)
+    } else if b.prefix() <= a.prefix() && b.contains(a.addr()) {
+        Some(a)
+    } else {
+        None
+    }
+}
+
 fn hit(prefixes: &[Cidr], ip: IpAddr) -> bool {
     let pos = prefixes.partition_point(|c| c.addr() <= ip);
     prefixes

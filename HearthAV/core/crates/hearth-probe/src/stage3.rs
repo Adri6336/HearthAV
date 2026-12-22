@@ -29,7 +29,8 @@ const MAX_OVERLAY_SAMPLE_BYTES: usize = 65536;
 const MIN_OVERLAY_BYTES: usize = 16384;
 const MAX_RODATA_XOR_BYTES: usize = 65536;
 const MAX_CUSTOM_SEC_BYTES: usize = 262144;
-const MAX_BYTECODE_SCAN_BYTES: usize = 512 * 1024;
+const MAX_BYTECODE_SCAN_BYTES: usize = 2 * 1024 * 1024;
+const BYTECODE_TAIL_WINDOW_BYTES: usize = 256 * 1024;
 const MAX_MARSHAL_NODES: usize = 16384;
 const MAX_MARSHAL_DEPTH: usize = 32;
 const MAX_WASM_SECTIONS: usize = 256;
@@ -400,6 +401,74 @@ fn extract_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8
         }
     }
     runs
+}
+
+fn extract_unique_ascii_runs(buf: &[u8], min_len: usize, max_runs: usize) -> Vec<Vec<u8>> {
+    let mut runs = Vec::new();
+    let mut seen: HashSet<Vec<u8>> = HashSet::new();
+    let mut i = 0usize;
+    let n = buf.len();
+    while i < n && runs.len() < max_runs {
+        if at(buf, i).is_some_and(|b| (0x20..=0x7E).contains(&b)) {
+            let start = i;
+            while i < n && at(buf, i).is_some_and(|b| (0x20..=0x7E).contains(&b)) {
+                i += 1;
+            }
+            let total_len = i - start;
+            if total_len >= min_len {
+                let head_end = start.saturating_add(total_len.min(256));
+                if let Some(run) = buf.get(start..head_end) {
+                    let v = run.to_vec();
+                    if seen.insert(v.clone()) {
+                        runs.push(v);
+                    }
+                }
+                if total_len > 256 && runs.len() < max_runs {
+                    let tail_start = i.saturating_sub(256);
+                    if let Some(tail_run) = buf.get(tail_start..i) {
+                        let v = tail_run.to_vec();
+                        if seen.insert(v.clone()) {
+                            runs.push(v);
+                        }
+                    }
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    runs
+}
+
+fn push_bytecode_size_capped(coverage_gaps: &mut Vec<String>) {
+    if !coverage_gaps.iter().any(|g| g == "bytecode:size_capped") {
+        coverage_gaps.push("bytecode:size_capped".to_string());
+    }
+}
+
+fn append_tail_bytecode_runs(
+    data: &[u8],
+    head_cap: usize,
+    out: &mut Vec<String>,
+    coverage_gaps: &mut Vec<String>,
+) {
+    if data.len() <= head_cap {
+        return;
+    }
+    push_bytecode_size_capped(coverage_gaps);
+    let tail_start = data
+        .len()
+        .saturating_sub(BYTECODE_TAIL_WINDOW_BYTES)
+        .max(head_cap);
+    if let Some(tail_slice) = data.get(tail_start..) {
+        let mut seen: HashSet<String> = out.iter().cloned().collect();
+        for r in extract_unique_ascii_runs(tail_slice, 4, 1024) {
+            let s = String::from_utf8_lossy(&r).into_owned();
+            if seen.insert(s.clone()) {
+                out.push(s);
+            }
+        }
+    }
 }
 
 fn read_cstr(buf: &[u8], offset: usize, max_len: usize) -> String {
@@ -2344,15 +2413,17 @@ fn analyze_ebpf(
     sections: &HashMap<String, (u32, u64, usize, usize)>,
     signals: &mut Vec<(String, f64, String, String)>,
     recovered_views: &mut Vec<(String, Vec<u8>)>,
+    coverage_gaps: &mut Vec<String>,
 ) {
     let scan_buf = data
         .get(..data.len().min(MAX_BYTECODE_SCAN_BYTES))
         .unwrap_or(data);
-    let runs = extract_ascii_runs(scan_buf, 3, 1024);
+    let runs = extract_unique_ascii_runs(scan_buf, 3, 1024);
     let mut parts: Vec<String> = sections.keys().cloned().collect();
     for r in runs {
         parts.push(String::from_utf8_lossy(&r).into_owned());
     }
+    append_tail_bytecode_runs(data, MAX_BYTECODE_SCAN_BYTES, &mut parts, coverage_gaps);
     let combined = parts.join("\n");
     let low = combined.to_ascii_lowercase();
     if !combined.is_empty() {
@@ -2895,7 +2966,14 @@ fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
 
     // Handle EM_BPF immediately
     if e_machine == EM_BPF {
-        analyze_ebpf(data, le, &sections, &mut signals, &mut recovered_views);
+        analyze_ebpf(
+            data,
+            le,
+            &sections,
+            &mut signals,
+            &mut recovered_views,
+            &mut coverage_gaps,
+        );
         return Stage3Result {
             format: "ebpf".to_string(),
             signals,
@@ -4036,13 +4114,28 @@ impl<'a> PycWalker<'a> {
                 let Some(ln) = self.read_u32() else {
                     return false;
                 };
-                if ln > 65536 {
+                if ln > self.data.len().saturating_sub(self.pos) {
                     return false;
                 }
-                let Some(slice) = self.data.get(self.pos..self.pos.saturating_add(ln)) else {
+                let start = self.pos;
+                self.pos += ln;
+                if ln > 65536 {
+                    // Sample head and tail of oversized string constants rather than aborting traversal.
+                    if let Some(head) = self.data.get(start..start.saturating_add(1024)) {
+                        for r in extract_unique_ascii_runs(head, 4, 32) {
+                            self.strings.push(String::from_utf8_lossy(&r).into_owned());
+                        }
+                    }
+                    if let Some(tail) = self.data.get(self.pos.saturating_sub(1024)..self.pos) {
+                        for r in extract_unique_ascii_runs(tail, 4, 32) {
+                            self.strings.push(String::from_utf8_lossy(&r).into_owned());
+                        }
+                    }
+                    return true;
+                }
+                let Some(slice) = self.data.get(start..self.pos) else {
                     return false;
                 };
-                self.pos += ln;
                 if tag != 0x73 {
                     if !slice.is_empty() {
                         self.strings.push(String::from_utf8_lossy(slice).into_owned());
@@ -4117,6 +4210,7 @@ impl<'a> PycWalker<'a> {
 fn analyze_pyc(data: &[u8]) -> Stage3Result {
     let magic_num = r_u16(data, 0, true).unwrap_or(0);
     let body_off = if magic_num >= 3390 { 16 } else { 12 };
+    let mut coverage_gaps = Vec::new();
     let scan = data
         .get(..data.len().min(MAX_BYTECODE_SCAN_BYTES))
         .unwrap_or(data);
@@ -4126,17 +4220,43 @@ fn analyze_pyc(data: &[u8]) -> Stage3Result {
         nodes: 0,
         strings: Vec::new(),
     };
-    walker.visit(0);
+    let walk_ok = walker.visit(0);
+    if walker.nodes >= MAX_MARSHAL_NODES {
+        push_bytecode_size_capped(&mut coverage_gaps);
+    }
 
-    if walker.strings.len() < 3 && body_off < scan.len() {
+    if (!walk_ok || walker.pos < scan.len() || walker.strings.len() < 3) && body_off < scan.len() {
         let mut seen: HashSet<String> = walker.strings.iter().cloned().collect();
-        for r in extract_ascii_runs(scan.get(body_off..).unwrap_or(&[]), 4, 1024) {
+        let fallback_start = if walker.strings.len() < 3 {
+            body_off
+        } else {
+            walker.pos.max(body_off)
+        };
+        for r in extract_unique_ascii_runs(scan.get(fallback_start..).unwrap_or(&[]), 4, 1024) {
             let s = String::from_utf8_lossy(&r).into_owned();
             if seen.insert(s.clone()) {
                 walker.strings.push(s);
             }
         }
+        let tail_lo = scan
+            .len()
+            .saturating_sub(BYTECODE_TAIL_WINDOW_BYTES)
+            .max(body_off);
+        if tail_lo > fallback_start {
+            for r in extract_unique_ascii_runs(scan.get(tail_lo..).unwrap_or(&[]), 4, 1024) {
+                let s = String::from_utf8_lossy(&r).into_owned();
+                if seen.insert(s.clone()) {
+                    walker.strings.push(s);
+                }
+            }
+        }
     }
+    append_tail_bytecode_runs(
+        data,
+        MAX_BYTECODE_SCAN_BYTES,
+        &mut walker.strings,
+        &mut coverage_gaps,
+    );
 
     let joined = walker.strings.join("\n").into_bytes();
     let mut recovered_views = Vec::new();
@@ -4241,7 +4361,7 @@ fn analyze_pyc(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
-        coverage_gaps: Vec::new(),
+        coverage_gaps,
     }
 }
 
@@ -4271,6 +4391,7 @@ fn analyze_wasm(data: &[u8]) -> Stage3Result {
     let mut pos = 8usize;
     let mut secs = 0usize;
     let mut extracted: Vec<String> = Vec::new();
+    let mut coverage_gaps: Vec<String> = Vec::new();
 
     while pos < n && secs < MAX_WASM_SECTIONS {
         let Some(sec_id) = at(data, pos) else {
@@ -4392,6 +4513,15 @@ fn analyze_wasm(data: &[u8]) -> Stage3Result {
             _ => {}
         }
     }
+    if secs >= MAX_WASM_SECTIONS && pos < n {
+        push_bytecode_size_capped(&mut coverage_gaps);
+    }
+    append_tail_bytecode_runs(
+        data,
+        MAX_BYTECODE_SCAN_BYTES,
+        &mut extracted,
+        &mut coverage_gaps,
+    );
 
     let joined = extracted.join("\n").into_bytes();
     let mut recovered_views = Vec::new();
@@ -4449,7 +4579,7 @@ fn analyze_wasm(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
-        coverage_gaps: Vec::new(),
+        coverage_gaps,
     }
 }
 
@@ -4457,6 +4587,10 @@ fn analyze_jvm_class(data: &[u8]) -> Stage3Result {
     let cp_count = r_u16(data, 8, false).unwrap_or(0) as usize;
     let n = data.len().min(MAX_BYTECODE_SCAN_BYTES);
     let mut pos = 10usize;
+    let mut coverage_gaps = Vec::new();
+    if cp_count > MAX_JVM_CP_ENTRIES {
+        push_bytecode_size_capped(&mut coverage_gaps);
+    }
 
     let mut utf8_pool: HashMap<usize, String> = HashMap::new();
     let mut class_refs: HashMap<usize, usize> = HashMap::new();
@@ -4521,6 +4655,12 @@ fn analyze_jvm_class(data: &[u8]) -> Stage3Result {
             all_strings.push(format!("{c}.{m}"));
         }
     }
+    append_tail_bytecode_runs(
+        data,
+        MAX_BYTECODE_SCAN_BYTES,
+        &mut all_strings,
+        &mut coverage_gaps,
+    );
 
     let joined = all_strings.join("\n").into_bytes();
     let mut recovered_views = Vec::new();
@@ -4565,16 +4705,26 @@ fn analyze_jvm_class(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
-        coverage_gaps: Vec::new(),
+        coverage_gaps,
     }
 }
 
 fn analyze_lua_bc(data: &[u8]) -> Stage3Result {
+    let mut coverage_gaps = Vec::new();
     let body = data
         .get(4.min(data.len())..data.len().min(MAX_BYTECODE_SCAN_BYTES))
         .unwrap_or(&[]);
-    let runs = extract_ascii_runs(body, 4, 1024);
-    let joined = runs.join(&b'\n');
+    let mut parts: Vec<String> = extract_unique_ascii_runs(body, 4, 1024)
+        .into_iter()
+        .map(|r| String::from_utf8_lossy(&r).into_owned())
+        .collect();
+    append_tail_bytecode_runs(
+        data,
+        MAX_BYTECODE_SCAN_BYTES,
+        &mut parts,
+        &mut coverage_gaps,
+    );
+    let joined = parts.join("\n").into_bytes();
     let mut recovered_views = Vec::new();
     if !joined.is_empty() {
         recovered_views.push(("lua_bc_strings".to_string(), joined.clone()));
@@ -4628,7 +4778,7 @@ fn analyze_lua_bc(data: &[u8]) -> Stage3Result {
         signals,
         recovered_views,
         syscalls: Vec::new(),
-        coverage_gaps: Vec::new(),
+        coverage_gaps,
     }
 }
 

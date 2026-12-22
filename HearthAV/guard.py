@@ -1137,6 +1137,50 @@ def core_units(enabled, runtime):
     return sorted(names.items()), issues
 
 
+FRESHCLAM_UNITS = (
+    "clamav-freshclam.service",
+    "clamav-freshclam-once.timer",
+    "freshclam.service",
+    "freshclam.timer",
+)
+UPDATE_ENABLED_STATES = frozenset(("enabled", "enabled-runtime", "alias", "generated"))
+UPDATE_STATIC_STATES = frozenset(("static", "indirect"))
+
+
+def _update_unit_gaps():
+    """Inspect FreshClam daemon/timer units across Debian/Ubuntu, Fedora/Arch, and openSUSE."""
+    any_active = False
+    any_enabled = False
+    for candidate in FRESHCLAM_UNITS:
+        check = subprocess.run(
+            ["/usr/bin/systemctl", "--system", "--no-pager", "--full", "show",
+             "-p", "LoadState,ActiveState,SubState,UnitFileState,FragmentPath,DropInPaths,"
+                   "NeedDaemonReload,StatusText,DynamicUser," + OPTIONAL_PROPERTIES,
+             candidate],
+            env={"PATH": "/usr/bin:/bin", "LANG": "C"}, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, timeout=4, check=True,
+        )
+        props = dict(line.split("=", 1) for line in check.stdout.splitlines() if "=" in line)
+        load = props.get("LoadState", "")
+        if load not in ("", "loaded"):
+            continue
+        active = (props.get("ActiveState") in ("active", "activating", "reloading")
+                  and props.get("SubState") != "auto-restart")
+        file_state = props.get("UnitFileState", "")
+        enabled = (file_state in UPDATE_ENABLED_STATES
+                   or (active and file_state in UPDATE_STATIC_STATES))
+        if active and enabled:
+            return []
+        any_active = any_active or active
+        any_enabled = any_enabled or enabled
+    issues = []
+    if not any_active:
+        issues.append("updates_inactive")
+    if not any_enabled or (any_active and any_enabled):
+        issues.append("updates_not_enabled")
+    return issues
+
+
 def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=Path("/run")):
     """Query the effective system units from PID 1. Never run a command found in a unit."""
     names = [("hearthav-guard.service", "guard"), ("clamav-freshclam.service", "updates")]
@@ -1185,6 +1229,12 @@ def units(observations=None, *, inputs=None, lsm=None, execution=None, runtime=P
             gaps.append("managed_roster_mismatch")
     limit = 18 if not roster else 4+MAX_ACCOUNTS*(1+len(OPTIONAL))
     for unit, role in names[:limit]:
+        if role == "updates":
+            try:
+                gaps.extend(_update_unit_gaps())
+            except (OSError, subprocess.SubprocessError, ValueError):
+                gaps.append("updates_check_failed")
+            continue
         if role == "lsm" and lsm is not None:
             lsm["state"] = "unconfirmed"
         if role == "input" and inputs is not None:
@@ -1491,7 +1541,14 @@ CORE = (
     "usr/lib/sudo/sudoers.so", "usr/lib64/sudo/sudoers.so", "usr/libexec/sudo/sudoers.so",
     "usr/lib/polkit-1/polkitd", "usr/libexec/polkit-1/polkitd",
     "usr/lib/systemd/boot/efi/systemd-bootx64.efi",
+    "usr/lib/systemd/boot/efi/systemd-bootaa64.efi",
+    "usr/lib/systemd/boot/efi/systemd-bootriscv64.efi",
     "etc/freshclam.conf", "etc/clamav/freshclam.conf",
+)
+_BOOT_PREFIXES = (
+    "vmlinuz", "vmlinux", "Image",
+    "initrd.img", "initrd-", "initramfs-",
+    "config-", "System.map-",
 )
 _MERGED_LIB_TARGETS = {
     "lib": ("usr/lib", "/usr/lib"),
@@ -1540,7 +1597,7 @@ def system_files(root, cache, owner=0):
             for i, entry in enumerate(it):
                 if i >= 512:
                     raise ValueError()
-                if entry.name.startswith(("vmlinuz", "initrd.img", "config-", "System.map-")):
+                if entry.name.startswith(_BOOT_PREFIXES):
                     names.append("boot/"+entry.name)
     except (OSError, ValueError):
         gaps.append("boot_inventory")

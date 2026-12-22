@@ -22,38 +22,57 @@ from hearthshell_sandbox import DEFAULT_RUST_WORKER_BIN, HearthShellSandboxBroke
 # A clipboard is mostly *not* code. Look only for short command prefixes or
 # shell syntax here. All parsing and translation live in the confined worker.
 COMMANDS = frozenset("""
-alias apt apt-cache apt-get apt-key apt-mark arch awk base64 bash basename bat bg
-bun cargo cat cd chgrp chmod chown chroot chsh clear cmake command cp crontab curl
-cut dash date dd df diff dig dirname disown dmesg dnf docker dpkg dpkg-deb du
-echo env eval exec exit export fd file find firewall-cmd flatpak free gcc g++ git
-apk aria2c brew builtin composer declare doas fetch flock ftp gem gnome-terminal
-hash local mkfifo pnpm printenv readonly shopt ssh-add strings trap unalias unshare xxd
-go gpg grep groupadd gunzip gzip head history host hostname hostnamectl id ifconfig
-install ip iptables journalctl jq kill killall ksh kubectl less ln locate ls lsblk
-lscpu lsmod lsof lspci make man md5sum mkdir mktemp mount mv nano nc netcat nft
-nice node nohup npm npx openssl pacman passwd perl pg_dump pgrep php ping pip pip3
-pkexec pkill podman popd printf ps pushd pwd python python3 read readlink realpath
-reboot rg rm rmdir rpm rsync ruby sed setfacl sh sha256sum shellcheck shred shutdown
-sleep snap socat sort source split ssh ssh-keygen scp sftp ss stat su sudo systemctl
-tail tar tee time timeout tmux top touch tr tree truncate ufw umount uname uniq
-unset unzip useradd usermod vi vim watch wc wget which whoami xargs xdg-open
-yarn yes yum zip zsh zypper
+: [ alias apt apt-cache apt-get apt-key apt-mark arch awk axel base64 bash basename bat bg
+bun busybox bwrap cargo cat cd chgrp chmod chown chroot chrt chsh clear cmake command coproc
+cp crontab curl cut dash date dd deno df diff dig dirname disown dmesg dnf docker dpkg dpkg-deb
+du echo env eval exec exit expect export false fd file find firewall-cmd flatpak free gawk gcc
+g++ gdb git apk aria2c brew builtin composer declare doas fetch flock ftp gem gnome-terminal
+hash ionice let local ltrace lua luajit lwp-download mawk mkfifo nawk nodejs numactl nsenter
+pnpm printenv pwsh readonly renice script setsid shopt ssh-add stdbuf strace strings systemd-run
+taskset tclsh test trap true typeset unalias unshare xxd go gpg grep groupadd gunzip gzip head
+history host hostname hostnamectl id ifconfig install ip iptables journalctl jq kill killall
+ksh kubectl less ln locate ls lsblk lscpu lsmod lsof lspci make man md5sum mkdir mktemp mount
+mv nano nc netcat nft nice node nohup npm npx openssl pacman passwd perl pg_dump pgrep php ping
+pip pip3 pkexec pkill podman popd printf ps pushd pwd python python2 python3 read readlink
+realpath reboot rg rm rmdir rpm rsync ruby sed setfacl sh sha256sum shellcheck shred shutdown
+sleep snap socat sort source split ssh ssh-keygen scp sftp ss stat su sudo systemctl tail tar
+tee time timeout tmux top touch tr tree truncate ufw umount uname uniq unset unzip useradd
+usermod vi vim watch wc wget which whoami xargs xdg-open yarn yes yum zip zsh zypper
 """.split())
 # Common English words need extra evidence. Avoid triggering on prose like
 # "make sure to ..." or "install the update".
 AMBIGUOUS = frozenset("""
-alias arch bat bg cat clear cut date diff exit file find free go head history host id install
-less make man nice read sleep sort source split tail time top touch tree watch yes zip
+alias arch bat bg cat clear cut date diff exit expect false file find free go head history host
+id install less let make man nice read script sleep sort source split tail test time top touch
+tree true watch yes zip
 """.split())
+_VERSIONED_INTERP = re.compile(
+    r"^(?:python[23](?:\.\d+)?|lua(?:\d+(?:\.\d+)?|jit)?|ruby\d+(?:\.\d+)?|php\d+(?:\.\d+)?|perl\d+(?:\.\d+)*)$"
+)
+_BRACE_EXP_CMD = re.compile(r"^(?:[^\s{};|&()]*\{[^}\s,\"']+,[^}\s]+\}[^\s;|]*)")
+_EMPTY_ENV_ASSIGN = re.compile(r"^[A-Za-z_]\w*=[ \t]+")
+_ZSH_PROCSUB = re.compile(r"(?:^|[\s;|&(])=\([^\s)]")
+_IFS_SEP = re.compile(r"\$\{IFS(?:[^}\s]*)\}|\$IFS(?![A-Za-z0-9_])")
+_LEADING_KW = re.compile(r"^(?:if|elif|while|until)[ \t]+")
+_LEADING_TIME = re.compile(r"^time(?:[ \t]+-p)?[ \t]+")
+_MULTILINE_COMPOUND = re.compile(
+    r"(?m)(?:^[ \t]*(?:if|elif)[ \t]+\S[^\n]*\n[ \t]*then(?:\s|$|;)"
+    r"|^[ \t]*(?:while|until)[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*select[ \t]+[A-Za-z_]\w*[ \t]+in[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*for[ \t]+(?:[A-Za-z_]\w*(?:[ \t]+in[ \t]+\S[^\n]*)?|\(\([^\n]*\)\))[ \t]*\n[ \t]*do(?:\s|$|;)"
+    r"|^[ \t]*function[ \t]+[A-Za-z_][\w.-]*(?:[ \t]*\(\s*\))?[ \t]*\n[ \t]*\{)"
+)
 SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
-    r"|for\s+\w+\s+in\s|case\s+\S+\s+in\b|(?:function\s+)?\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
-    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s]*[*?\[][^/\s]*/?)+(?:\s|$|[<>;|&])"
+    r"|for\s+(?:\w+\s+in\b|[A-Za-z_]\w*\s*;\s*do\b|\(\()"
+    r"|select\s+[A-Za-z_]\w*\s+in\b.+;\s*do\b"
+    r"|case\s+\S+\s+in\b|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
+    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
     r"|[\w/.~-]+\.sh(?:\s|$)"
     r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
 )
-SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w+-]+)(?=\s|$|[;|])")
-COMMAND = re.compile(r"([\w.+-]+)(?=\s|[<>;|&()]|$)")
+SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w.+:-]+|\[)(?=\s|$|[;|])")
+COMMAND = re.compile(r"([\w.+:-]+|\[)(?=\s|[<>;|&()]|$)")
 LEADING_REDIR = re.compile(
     r"^(?:[0-9]{0,2}(?:<<<\s*\S+|(?:<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*))\s+)+"
 )
@@ -124,9 +143,18 @@ def _extract_first_shell_word(line):
         if ch == "$" and i + 1 < n and line[i + 1] == "{":
             end = line.find("}", i + 2)
             if end != -1:
+                body = line[i + 2 : end]
+                if body == "IFS" or body.startswith(("IFS:", "IFS%", "IFS#", "IFS/")):
+                    i = end + 1
+                    break
                 quoted = True
                 i = end + 1
                 continue
+        if ch == "$" and line.startswith("$IFS", i):
+            after = i + 4
+            if after >= n or not (line[after].isalnum() or line[after] == "_"):
+                i = after
+                break
         if ch == "$" and i + 1 < n and line[i + 1] in "@*":
             quoted = True
             i += 2
@@ -154,30 +182,60 @@ def _extract_first_shell_word(line):
     return word, line[i:].strip(), quoted
 
 
+def _is_known_command(word):
+    return word in COMMANDS or bool(_VERSIONED_INTERP.match(word))
+
+
+def _line_has_inline_shell_subst(line):
+    return ("$(" in line or "<(" in line or ">(" in line or "`" in line
+            or ("=(" in line and bool(_ZSH_PROCSUB.search(line))))
+
+
 def _line_looks_like_bash(raw_line):
     line = raw_line.lstrip()
     if not line.isascii():
         line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
     if not line or (line.startswith("#") and not line.startswith("#!")):
         return False
-    if SHELL_START.match(line):
+    if "$IFS" in line or "${IFS" in line:
+        line = _IFS_SEP.sub(" ", line).lstrip()
+        if not line:
+            return False
+    if _line_has_inline_shell_subst(line):
+        return True
+    if SHELL_START.match(line) or _BRACE_EXP_CMD.match(line):
         return True
     line = line.removeprefix("$ ").lstrip()
-    # Unwrap leading subshell `(`, brace group `{`, pipeline negation `!`, and leading redirections
-    for _ in range(4):
+    # Unwrap arbitrary nesting of leading subshell `(`, brace group `{`, pipeline
+    # negation `!`, compound keywords (`if`/`elif`/`while`/`until`/`time`),
+    # leading redirections, and empty prefix env assignments (O(n) linear).
+    unwrapped_kw = False
+    while line:
         prev = line
         if line.startswith(("(", "{")):
+            if _BRACE_EXP_CMD.match(line):
+                return True
             line = line[1:].lstrip()
         elif line.startswith("!") and len(line) > 1 and line[1] in " \t":
             line = line[1:].lstrip()
-        m_redir = LEADING_REDIR.match(line)
-        if m_redir:
-            line = line[m_redir.end():].lstrip()
+        else:
+            m_kw = _LEADING_KW.match(line) or _LEADING_TIME.match(line)
+            if m_kw:
+                unwrapped_kw = True
+                line = line[m_kw.end():].lstrip()
+                continue
+            m_env = _EMPTY_ENV_ASSIGN.match(line)
+            if m_env:
+                line = line[m_env.end():].lstrip()
+            else:
+                m_redir = LEADING_REDIR.match(line)
+                if m_redir:
+                    line = line[m_redir.end():].lstrip()
         if line == prev:
             break
     if not line:
         return False
-    if SHELL_START.match(line):
+    if SHELL_START.match(line) or _BRACE_EXP_CMD.match(line):
         return True
     match = COMMAND.match(line)
     if match:
@@ -193,14 +251,24 @@ def _line_looks_like_bash(raw_line):
                 return True
             word, args = dq_word, dq_args
     if word:
-        if word in COMMANDS and (word not in AMBIGUOUS or not args or " " not in args
-                                 or args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&"))
-                                 or (word == "go" and args.split()[0] in ("build", "run", "install", "test"))
-                                 or any(x in args for x in (" |", " &&", " >", " <", "|", ";", "}"))):
-            return True
+        if _is_known_command(word):
+            if word not in AMBIGUOUS:
+                return True
+            shell_args = (
+                args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&", "<", ">"))
+                or (word == "go" and bool(args) and args.split()[0] in ("build", "run", "install", "test"))
+                or any(x in args for x in (" |", " &&", " ||", " >", " <", "|", ";", "}", "="))
+            )
+            if shell_args:
+                return True
+            if unwrapped_kw:
+                if not args and word in ("true", "false", ":"):
+                    return True
+            elif not args or " " not in args:
+                return True
         if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
             return True
-    if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(line)):
+    if any(_is_known_command(m[1]) for m in SHELL_CHAIN.finditer(line)):
         return True
     return False
 
@@ -231,11 +299,18 @@ def looks_like_bash(text):
             return True
     # Collapse POSIX backslash-newline line continuations before line-by-line inspection.
     joined = normalized.replace("\\\n", "")
+    if "\n" in joined:
+        norm_ml = _IFS_SEP.sub(" ", joined) if ("$IFS" in joined or "${IFS" in joined) else joined
+        if _MULTILINE_COMPOUND.search(norm_ml):
+            return True
     for raw_line in joined.split("\n"):
         if len(raw_line) > 2048:
+            stripped_head = raw_line[:64].lstrip()
+            if (not stripped_head.startswith("#") or stripped_head.startswith("#!")) and _line_has_inline_shell_subst(raw_line):
+                return True
             if _line_looks_like_bash(raw_line[:2048]) or _line_looks_like_bash(raw_line[-2048:]):
                 return True
-            if any(m[1] in COMMANDS for m in SHELL_CHAIN.finditer(raw_line)):
+            if any(_is_known_command(m[1]) for m in SHELL_CHAIN.finditer(raw_line)):
                 return True
         elif _line_looks_like_bash(raw_line):
             return True
@@ -884,9 +959,22 @@ def watch_source(loop, inspector, stopped):
     loop.timeout_add_seconds(2, check)
 
 
+def _preload_wayland_layer_shell():
+    """Preload libgtk-layer-shell.so.0 with RTLD_GLOBAL before Gtk imports libwayland-client."""
+    if not wayland():
+        return False
+    import ctypes
+    try:
+        ctypes.CDLL("libgtk-layer-shell.so.0", mode=ctypes.RTLD_GLOBAL)
+        return True
+    except OSError:
+        return False
+
+
 def run():
     import preferences
     import scanner
+    _preload_wayland_layer_shell()
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib

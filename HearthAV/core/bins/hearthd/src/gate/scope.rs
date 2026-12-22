@@ -1,23 +1,50 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! The only bootstrap privilege is for opening and marking a bounded set
-//! of local directories. No directory permission mark is recursive.
+//! of local directories (and bounded subdirectories up to depth 4).
 use super::*;
 use std::{
     ffi::{CStr, CString},
     fs::File,
     mem::size_of,
-    os::{fd::FromRawFd, unix::fs::OpenOptionsExt},
+    os::{
+        fd::FromRawFd,
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    },
 };
+
+const MAX_SUBDIR_DEPTH: usize = 4;
+const MAX_DIRS_PER_UID: usize = 64;
+const MAX_TOTAL_DIRS: usize = 256;
 
 pub(super) struct Group {
     pub uid: u32,
     pub mode: Mode,
-    pub fd: OwnedFd,
+    pub fd: Option<OwnedFd>,
+    pub mount_scoped: bool,
+    pub roots: Vec<String>,
+}
+
+pub(super) fn path_under_roots(path: &Path, roots: &[String]) -> bool {
+    let bytes = path.as_os_str().as_bytes();
+    roots.iter().any(|root| {
+        let rb = root.as_bytes();
+        bytes.starts_with(rb) && matches!(bytes.get(rb.len()), None | Some(b'/'))
+    })
+}
+
+fn canonical_dir_path(dir: &File, fallback: &str) -> String {
+    fs::read_link(format!("/proc/self/fd/{}", dir.as_raw_fd()))
+        .ok()
+        .and_then(|p| p.into_os_string().into_string().ok())
+        .filter(|s| s.starts_with('/'))
+        .unwrap_or_else(|| fallback.to_owned())
 }
 
 struct WatchTarget {
     dir: File,
     uid: u32,
+    is_root: bool,
+    path: Option<String>,
 }
 
 pub(super) struct Monitor {
@@ -30,10 +57,17 @@ impl Monitor {
         &self.fd
     }
 
-    fn watch(&mut self, dir: &File, uid: u32) -> Result<()> {
+    fn watch(
+        &mut self,
+        dir: &File,
+        uid: u32,
+        is_root: bool,
+        path_str: Option<String>,
+    ) -> Result<()> {
         let path = CString::new(format!("/proc/self/fd/{}", dir.as_raw_fd()))?;
         let mask = libc::IN_MOVE_SELF
             | libc::IN_DELETE_SELF
+            | libc::IN_DELETE
             | libc::IN_UNMOUNT
             | libc::IN_ONLYDIR
             | libc::IN_ATTRIB;
@@ -43,22 +77,42 @@ impl Monitor {
             return Err(io::Error::last_os_error().into());
         }
         check_dir_metadata(dir, uid)?;
-        match self.targets.get(&wd) {
+        match self.targets.get_mut(&wd) {
             Some(existing) if existing.uid != uid => {
                 return Err("conflicting gate directory owner".into());
             }
-            Some(_) => {}
+            Some(existing) => {
+                existing.is_root |= is_root;
+                if existing.path.is_none() {
+                    existing.path = path_str;
+                }
+            }
             None => {
                 self.targets.insert(
                     wd,
                     WatchTarget {
                         dir: dir.try_clone()?,
                         uid,
+                        is_root,
+                        path: path_str,
                     },
                 );
             }
         }
         Ok(())
+    }
+
+    pub(super) fn drop_uid(&mut self, uid: u32) {
+        let stale: Vec<i32> = self
+            .targets
+            .iter()
+            .filter_map(|(&wd, t)| (t.uid == uid).then_some(wd))
+            .collect();
+        for wd in stale {
+            // SAFETY: valid inotify descriptor and active watch descriptor.
+            let _ = unsafe { libc::inotify_rm_watch(self.fd.as_raw_fd(), wd) };
+            self.targets.remove(&wd);
+        }
     }
 }
 
@@ -199,7 +253,7 @@ fn pin(path: &str, uid: u32, monitor: &mut Monitor) -> Result<File> {
                 libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
             )
             .open("/home")?;
-        monitor.watch(&home, 0)?;
+        monitor.watch(&home, 0, true, Some("/home".into()))?;
         (home, rest)
     } else if let Some(rest) = path.strip_prefix("/var/home/") {
         let var = fs::OpenOptions::new()
@@ -208,18 +262,21 @@ fn pin(path: &str, uid: u32, monitor: &mut Monitor) -> Result<File> {
                 libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
             )
             .open("/var")?;
-        monitor.watch(&var, 0)?;
+        monitor.watch(&var, 0, true, Some("/var".into()))?;
         let home = open_child_dir(&var, "home", false)?;
-        monitor.watch(&home, 0)?;
+        monitor.watch(&home, 0, true, Some("/var/home".into()))?;
         (home, rest)
     } else {
         return Err("not in home".into());
     };
-    for (depth, name) in rest.split('/').enumerate() {
+    let parts: Vec<&str> = rest.split('/').collect();
+    let last = parts.len().saturating_sub(1);
+    for (depth, name) in parts.iter().enumerate() {
         // A separately mounted home is fine, but never follow nested mounts
         // into FUSE, remote storage, or a view of unrelated system trees.
         directory = open_child_dir(&directory, name, depth > 0)?;
-        monitor.watch(&directory, uid)?;
+        let expected_path = (depth == last).then(|| path.to_owned());
+        monitor.watch(&directory, uid, true, expected_path)?;
     }
     let pinned = directory.metadata()?;
     let named = fs::symlink_metadata(path)?;
@@ -229,53 +286,216 @@ fn pin(path: &str, uid: u32, monitor: &mut Monitor) -> Result<File> {
     Ok(directory)
 }
 
-/// Fail open on any enrollment error. Closing a fanotify group releases
-/// all permission requests, including those still queued by the kernel.
-pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>)> {
+/// Bounded recursive subdirectory discovery under a pinned gate root so
+/// 1-level (and up to 4-level) subdirectories cannot evade fanotify marks.
+/// Never follows symlinks or crosses mount boundaries (`RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV`).
+fn collect_subdirs(
+    root: &File,
+    uid: u32,
+    monitor: &mut Monitor,
+    out: &mut Vec<File>,
+    remaining_host: &mut usize,
+) {
+    let Ok(start) = root.try_clone() else {
+        return;
+    };
+    let mut queue = VecDeque::from([(start, 0usize)]);
+    while let Some((dir, depth)) = queue.pop_front() {
+        if depth >= MAX_SUBDIR_DEPTH || out.len() >= MAX_DIRS_PER_UID || *remaining_host == 0 {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(format!("/proc/self/fd/{}", dir.as_raw_fd())) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if out.len() >= MAX_DIRS_PER_UID || *remaining_host == 0 {
+                break;
+            }
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if !ft.is_dir() {
+                continue;
+            }
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if matches!(name.as_str(), "" | "." | "..") {
+                continue;
+            }
+            let Ok(sub) = open_child_dir(&dir, &name, true) else {
+                continue;
+            };
+            if check_dir_metadata(&sub, uid).is_err() {
+                continue;
+            }
+            if monitor.watch(&sub, uid, false, None).is_err() {
+                continue;
+            }
+            *remaining_host -= 1;
+            if depth + 1 < MAX_SUBDIR_DEPTH {
+                if let Ok(next) = sub.try_clone() {
+                    queue.push_back((next, depth + 1));
+                }
+            }
+            out.push(sub);
+        }
+    }
+}
+
+fn open_fanotify_group() -> io::Result<OwnedFd> {
+    // SAFETY: content permission events supply ordinary read-only FDs.
+    owned(unsafe {
+        libc::fanotify_init(
+            libc::FAN_CLASS_CONTENT
+                | libc::FAN_REPORT_TID
+                | libc::FAN_NONBLOCK
+                | libc::FAN_CLOEXEC,
+            (libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_LARGEFILE) as _,
+        )
+    })
+}
+
+fn try_mark_scope_roots(fd: &OwnedFd, root_dirs: &[File], scope_flag: u32) -> io::Result<()> {
+    for directory in root_dirs {
+        // SAFETY: a null pathname binds the filesystem/mount mark to the pinned root's
+        // underlying superblock (FAN_MARK_FILESYSTEM) or mount (FAN_MARK_MOUNT).
+        if unsafe {
+            libc::fanotify_mark(
+                fd.as_raw_fd(),
+                libc::FAN_MARK_ADD | scope_flag,
+                libc::FAN_OPEN_EXEC_PERM,
+                directory.as_raw_fd(),
+                std::ptr::null(),
+            )
+        } < 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+/// Isolate per-UID enrollment errors so one unprivileged user's tampered or
+/// missing directory never disables HearthGate for other users on the host.
+/// Uses `FAN_MARK_FILESYSTEM` (falling back to `FAN_MARK_MOUNT`, then per-directory
+/// `FAN_MARK_ONLYDIR`) so subdirectories created after startup at any depth are
+/// covered without needing post-drop `fanotify_mark` calls (RV-B-07).
+/// Fail open on any fatal error: closing a fanotify group releases pending waits.
+pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<u32>)> {
     // SAFETY: only constant inotify flags and no pointers.
     let mut monitor = Monitor {
         fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
         targets: BTreeMap::new(),
     };
     let mut pins = Vec::new();
+    let mut degraded = BTreeSet::new();
+    let mut remaining_host = MAX_TOTAL_DIRS;
     for (&uid, account) in &config.accounts {
-        let mut directories = Vec::new();
+        let mut root_dirs = Vec::new();
+        let mut roots = BTreeSet::new();
+        let mut uid_failed = false;
         for path in &account.paths {
-            directories.push(
-                pin(path, uid, &mut monitor)
-                    .map_err(|e| format!("pin gate directory for {uid}: {e}"))?,
-            );
-        }
-        pins.push((uid, account.mode, directories));
-    }
-    let mut groups = Vec::new();
-    for (uid, mode, directories) in pins {
-        // SAFETY: content permission events supply ordinary read-only FDs.
-        let fd = owned(unsafe {
-            libc::fanotify_init(
-                libc::FAN_CLASS_CONTENT
-                    | libc::FAN_REPORT_TID
-                    | libc::FAN_NONBLOCK
-                    | libc::FAN_CLOEXEC,
-                (libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC | libc::O_LARGEFILE) as _,
-            )
-        })?;
-        for directory in directories {
-            // SAFETY: a null pathname binds the mark to the pinned directory.
-            if unsafe {
-                libc::fanotify_mark(
-                    fd.as_raw_fd(),
-                    libc::FAN_MARK_ADD | libc::FAN_MARK_ONLYDIR,
-                    libc::FAN_OPEN_EXEC_PERM | libc::FAN_EVENT_ON_CHILD,
-                    directory.as_raw_fd(),
-                    std::ptr::null(),
-                )
-            } < 0
-            {
-                return Err(io::Error::last_os_error().into());
+            match pin(path, uid, &mut monitor) {
+                Ok(dir) => {
+                    remaining_host = remaining_host.saturating_sub(1);
+                    roots.insert(path.clone());
+                    roots.insert(canonical_dir_path(&dir, path));
+                    root_dirs.push(dir);
+                }
+                Err(err) => {
+                    eprintln!("HearthGate scope degraded for uid {uid}: {err}");
+                    uid_failed = true;
+                    break;
+                }
             }
         }
-        groups.push(Group { uid, mode, fd });
+        if uid_failed {
+            monitor.drop_uid(uid);
+            degraded.insert(uid);
+        } else {
+            pins.push((uid, account.mode, root_dirs, roots.into_iter().collect::<Vec<_>>()));
+        }
+    }
+    let mut groups = Vec::new();
+    for (uid, mode, root_dirs, roots) in pins {
+        let mut group_fd = None;
+        let mut mount_scoped = false;
+        let mut fallback_needed = false;
+
+        // Prefer FAN_MARK_FILESYSTEM (works across ProtectHome=read-only / ProtectSystem=strict
+        // private mount namespaces), then FAN_MARK_MOUNT, so every subdirectory created after
+        // startup is covered with zero post-drop fanotify_mark calls (RV-B-07).
+        for scope_flag in [libc::FAN_MARK_FILESYSTEM, libc::FAN_MARK_MOUNT] {
+            let fd = open_fanotify_group()?;
+            match try_mark_scope_roots(&fd, &root_dirs, scope_flag) {
+                Ok(()) => {
+                    group_fd = Some(fd);
+                    mount_scoped = true;
+                    break;
+                }
+                Err(err)
+                    if matches!(
+                        err.raw_os_error(),
+                        Some(libc::EPERM | libc::EINVAL | libc::EOPNOTSUPP)
+                    ) =>
+                {
+                    fallback_needed = true;
+                }
+                Err(err) => {
+                    eprintln!("HearthGate fanotify scope mark degraded for uid {uid}: {err}");
+                    fallback_needed = false;
+                    break;
+                }
+            }
+        }
+
+        if group_fd.is_none() && fallback_needed {
+            let fd = open_fanotify_group()?;
+            let mut directories = Vec::new();
+            for dir in &root_dirs {
+                collect_subdirs(dir, uid, &mut monitor, &mut directories, &mut remaining_host);
+            }
+            directories.extend(root_dirs);
+            let mut marked_ok = true;
+            for directory in directories {
+                // SAFETY: a null pathname binds the mark to the pinned directory.
+                if unsafe {
+                    libc::fanotify_mark(
+                        fd.as_raw_fd(),
+                        libc::FAN_MARK_ADD | libc::FAN_MARK_ONLYDIR,
+                        libc::FAN_OPEN_EXEC_PERM | libc::FAN_EVENT_ON_CHILD,
+                        directory.as_raw_fd(),
+                        std::ptr::null(),
+                    )
+                } < 0
+                {
+                    let err = io::Error::last_os_error();
+                    eprintln!("HearthGate fanotify mark degraded for uid {uid}: {err}");
+                    marked_ok = false;
+                    break;
+                }
+            }
+            if marked_ok {
+                group_fd = Some(fd);
+            }
+        }
+
+        if let Some(fd) = group_fd {
+            groups.push(Group {
+                uid,
+                mode,
+                fd: Some(fd),
+                mount_scoped,
+                roots,
+            });
+        } else {
+            monitor.drop_uid(uid);
+            degraded.insert(uid);
+        }
+    }
+    if groups.is_empty() {
+        return Err("no valid gate scopes could be enrolled".into());
     }
     // SAFETY: Linux V3 capset takes one two-word header and two triples
     // for the empty effective, inheritable and permitted capability sets.
@@ -289,21 +509,75 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>)> {
     } {
         return Err(io::Error::last_os_error().into());
     }
-    Ok((monitor, groups))
+    Ok((monitor, groups, degraded))
 }
 
-/// Renaming an ancestor does not remove a fanotify mark. Tear down and
-/// re-enroll on a move, delete, ignored watch, unmount or queue overflow.
-/// On IN_ATTRIB of a watched directory itself, revalidate metadata via the
-/// pinned descriptor instead of killing hearth-gate.service on benign updates.
-pub(super) fn stable(monitor: &Monitor) -> Result<()> {
+fn verify_target(target: &WatchTarget) -> bool {
+    if check_dir_metadata(&target.dir, target.uid).is_err() {
+        return false;
+    }
+    let Ok(pinned) = target.dir.metadata() else {
+        return false;
+    };
+    if pinned.nlink() == 0 {
+        return false;
+    }
+    if let Some(path) = &target.path {
+        let Ok(named) = fs::symlink_metadata(path) else {
+            return false;
+        };
+        if (pinned.dev(), pinned.ino()) != (named.dev(), named.ino()) {
+            return false;
+        }
+    }
+    true
+}
+
+fn revalidate_all_targets(monitor: &mut Monitor) -> Result<BTreeSet<u32>> {
+    let mut degraded = BTreeSet::new();
+    let mut prune_wds = Vec::new();
+    for (&wd, target) in &monitor.targets {
+        if target.uid == 0 {
+            if !verify_target(target) {
+                return Err("system gate ancestor changed during inotify overflow".into());
+            }
+            continue;
+        }
+        if target.is_root {
+            if !verify_target(target) {
+                degraded.insert(target.uid);
+            }
+        } else {
+            let deleted = !target.dir.metadata().is_ok_and(|m| m.nlink() > 0);
+            if deleted {
+                prune_wds.push(wd);
+            } else if check_dir_metadata(&target.dir, target.uid).is_err() {
+                degraded.insert(target.uid);
+            }
+        }
+    }
+    for wd in prune_wds {
+        // SAFETY: valid inotify descriptor and watch descriptor.
+        let _ = unsafe { libc::inotify_rm_watch(monitor.fd.as_raw_fd(), wd) };
+        monitor.targets.remove(&wd);
+    }
+    Ok(degraded)
+}
+
+/// Isolate per-UID inotify anomalies (moved/deleted/world-writable scope) instead
+/// of killing hearth-gate.service host-wide and tripping StartLimitBurst=5.
+/// Handle IN_Q_OVERFLOW by re-verifying all pinned descriptors in-place.
+pub(super) fn stable(monitor: &mut Monitor) -> Result<BTreeSet<u32>> {
     let mut buf = [0u8; 4096];
     // SAFETY: the kernel writes at most this initialized buffer.
     let n = unsafe { libc::read(monitor.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
     if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::WouldBlock {
-        return Ok(());
+        return Ok(BTreeSet::new());
     }
     let mut records = buf.get(..usize::try_from(n)?).ok_or("inotify framing")?;
+    let mut degraded = BTreeSet::new();
+    let mut overflowed = false;
+    let mut child_dir_deleted = false;
     while !records.is_empty() {
         let (header, rest) = records
             .split_at_checked(size_of::<libc::inotify_event>())
@@ -315,20 +589,93 @@ pub(super) fn stable(monitor: &Monitor) -> Result<()> {
                 .cast::<libc::inotify_event>()
                 .read_unaligned()
         };
+        if event.mask & libc::IN_Q_OVERFLOW != 0 {
+            overflowed = true;
+            records = rest.get(event.len as usize..).ok_or("inotify body")?;
+            continue;
+        }
+        if event.mask & libc::IN_DELETE != 0 {
+            // Regular file deletions inside a watched directory are benign.
+            // Subdirectory deletions cannot fire IN_DELETE_SELF while WatchTarget
+            // pins the child fd, so check for unlinked targets after draining.
+            if event.mask & libc::IN_ISDIR != 0 {
+                child_dir_deleted = true;
+            }
+            records = rest.get(event.len as usize..).ok_or("inotify body")?;
+            continue;
+        }
         if event.mask & !(libc::IN_ATTRIB | libc::IN_ISDIR) != 0 {
-            return Err("gate directory moved, changed, or no longer watched".into());
+            if let Some(target) = monitor.targets.get(&event.wd) {
+                let uid = target.uid;
+                let is_root = target.is_root;
+                if uid == 0 {
+                    return Err("system gate directory moved, changed, or unmounted".into());
+                }
+                if !is_root
+                    && event.mask & (libc::IN_DELETE_SELF | libc::IN_IGNORED | libc::IN_MOVE_SELF)
+                        != 0
+                {
+                    // Normal user deletion/move of a subdirectory under a watched root.
+                    let _ = unsafe { libc::inotify_rm_watch(monitor.fd.as_raw_fd(), event.wd) };
+                    monitor.targets.remove(&event.wd);
+                } else {
+                    degraded.insert(uid);
+                }
+            }
+            records = rest.get(event.len as usize..).ok_or("inotify body")?;
+            continue;
         }
         if event.len == 0 {
-            let target = monitor
-                .targets
-                .get(&event.wd)
-                .ok_or("unknown gate watch descriptor")?;
-            check_dir_metadata(&target.dir, target.uid)?;
+            if let Some(target) = monitor.targets.get(&event.wd) {
+                let uid = target.uid;
+                let is_root = target.is_root;
+                let unlinked = !target.dir.metadata().is_ok_and(|m| m.nlink() > 0);
+                if unlinked {
+                    if uid == 0 {
+                        return Err("system gate directory unlinked".into());
+                    }
+                    if !is_root {
+                        // Release the watch and pinned fd so deleted user subdirs do not leak fds.
+                        let _ = unsafe { libc::inotify_rm_watch(monitor.fd.as_raw_fd(), event.wd) };
+                        monitor.targets.remove(&event.wd);
+                    } else {
+                        degraded.insert(uid);
+                    }
+                } else if check_dir_metadata(&target.dir, uid).is_err() {
+                    if uid == 0 {
+                        return Err("system gate directory metadata became unsafe".into());
+                    }
+                    degraded.insert(uid);
+                }
+            }
         }
         // Ignore chmod/attrib of an individual child (not the watched directory).
         records = rest.get(event.len as usize..).ok_or("inotify body")?;
     }
-    Ok(())
+    if child_dir_deleted {
+        let mut prune_wds = Vec::new();
+        for (&wd, target) in &monitor.targets {
+            if !target.dir.metadata().is_ok_and(|m| m.nlink() > 0) {
+                if target.uid == 0 {
+                    return Err("system gate directory removed".into());
+                }
+                if target.is_root {
+                    degraded.insert(target.uid);
+                } else {
+                    prune_wds.push(wd);
+                }
+            }
+        }
+        for wd in prune_wds {
+            // SAFETY: valid inotify descriptor and active watch descriptor.
+            let _ = unsafe { libc::inotify_rm_watch(monitor.fd.as_raw_fd(), wd) };
+            monitor.targets.remove(&wd);
+        }
+    }
+    if overflowed {
+        degraded.extend(revalidate_all_targets(monitor)?);
+    }
+    Ok(degraded)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -393,6 +740,11 @@ pub(super) struct Request {
 }
 
 impl Request {
+    pub(super) fn in_roots(&self, roots: &[String]) -> io::Result<bool> {
+        let path = fs::read_link(format!("/proc/self/fd/{}", self.file.as_raw_fd()))?;
+        Ok(path_under_roots(&path, roots))
+    }
+
     pub(super) fn actor(&self, uid: u32) -> io::Result<Option<u32>> {
         if self.tid <= 1 {
             return Ok(None);
@@ -405,6 +757,9 @@ impl Request {
     }
 
     pub(super) fn answer(self, group: &Group, deny: bool) -> io::Result<bool> {
+        let Some(group_fd) = group.fd.as_ref() else {
+            return Ok(false);
+        };
         let reply = libc::fanotify_response {
             fd: self.file.as_raw_fd(),
             response: if deny {
@@ -415,7 +770,7 @@ impl Request {
         };
         let size = size_of::<libc::fanotify_response>();
         // SAFETY: this UAPI type is two initialized four-byte words.
-        let written = unsafe { libc::write(group.fd.as_raw_fd(), (&raw const reply).cast(), size) };
+        let written = unsafe { libc::write(group_fd.as_raw_fd(), (&raw const reply).cast(), size) };
         if written != size as isize {
             let e = io::Error::last_os_error();
             // A cancelled exec no longer needs a permission decision.
@@ -430,12 +785,15 @@ impl Request {
 
 impl Group {
     pub(super) fn read(&self) -> Result<Option<Request>> {
+        let Some(group_fd) = self.fd.as_ref() else {
+            return Ok(None);
+        };
         let mut header = std::mem::MaybeUninit::<libc::fanotify_event_metadata>::uninit();
         let size = size_of::<libc::fanotify_event_metadata>();
         let opened = Instant::now();
         // SAFETY: the fanotify group emits one fixed-size metadata record
         // per execution request. No supplemental flags are enabled.
-        let n = unsafe { libc::read(self.fd.as_raw_fd(), header.as_mut_ptr().cast(), size) };
+        let n = unsafe { libc::read(group_fd.as_raw_fd(), header.as_mut_ptr().cast(), size) };
         if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::WouldBlock {
             return Ok(None);
         }
@@ -460,6 +818,15 @@ impl Group {
     }
 }
 
+#[cfg(test)]
+pub(super) fn test_empty_monitor() -> Result<Monitor> {
+    // SAFETY: only constant inotify flags and no pointers.
+    Ok(Monitor {
+        fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
+        targets: BTreeMap::new(),
+    })
+}
+
 #[test]
 fn system_and_setid_callers_are_excluded() {
     let status = b"Name:\tfixture\nTgid:\t17\nPid:\t18\nUid:\t1000\t1000\t1000\t1000\n";
@@ -478,4 +845,133 @@ fn system_and_setid_callers_are_excluded() {
         enrolled_actor(b"Tgid: 2\nPid: 2\nUid: 1000 0 0 1000\n", 1000, 2),
         None
     );
+}
+
+#[cfg(test)]
+mod v2_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn v2_039_collect_subdirs_discovers_nested_dirs_and_skips_symlinks() -> Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "hearth-gate-subdirs-{}-{}",
+            std::process::id(),
+            now()
+        ));
+        fs::create_dir_all(base.join("a/b/c/d/too-deep"))?;
+        std::os::unix::fs::symlink(base.join("a"), base.join("sym-a"))?;
+        // Ensure owner-only permissions (0700) so check_dir_metadata succeeds on any umask.
+        for rel in ["", "a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/too-deep"] {
+            let p = if rel.is_empty() {
+                base.clone()
+            } else {
+                base.join(rel)
+            };
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o700))?;
+        }
+        // SAFETY: geteuid has no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let root_file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(&base)?;
+        let mut monitor = Monitor {
+            fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
+            targets: BTreeMap::new(),
+        };
+        let mut discovered = Vec::new();
+        let mut budget = MAX_TOTAL_DIRS;
+        collect_subdirs(&root_file, uid, &mut monitor, &mut discovered, &mut budget);
+        // Should find a, a/b, a/b/c, a/b/c/d (depth 1..=4), NOT too-deep (depth 5) or sym-a.
+        assert_eq!(discovered.len(), 4);
+        assert_eq!(monitor.targets.len(), 4);
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn v2_040_stable_isolates_per_uid_scope_tampering_and_revalidates_in_place() -> Result<()> {
+        let base = std::env::temp_dir().join(format!(
+            "hearth-gate-isolate-{}-{}",
+            std::process::id(),
+            now()
+        ));
+        let root_a = base.join("root-a");
+        let sub_a = root_a.join("sub");
+        let root_b = base.join("root-b");
+        fs::create_dir_all(&sub_a)?;
+        fs::create_dir_all(&root_b)?;
+        for p in [&base, &root_a, &sub_a, &root_b] {
+            fs::set_permissions(p, fs::Permissions::from_mode(0o700))?;
+        }
+        // SAFETY: geteuid has no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let open_dir = |p: &Path| -> io::Result<File> {
+            fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+                .open(p)
+        };
+        let mut monitor = Monitor {
+            fd: owned(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) })?,
+            targets: BTreeMap::new(),
+        };
+        monitor.watch(&open_dir(&root_a)?, uid, true, Some(root_a.to_string_lossy().into_owned()))?;
+        monitor.watch(&open_dir(&sub_a)?, uid, false, None)?;
+        monitor.watch(&open_dir(&root_b)?, uid, true, Some(root_b.to_string_lossy().into_owned()))?;
+        assert_eq!(monitor.targets.len(), 3);
+
+        // 1. Deleting a discovered subdirectory must NOT degrade uid or crash hearth-gate.
+        fs::remove_dir(&sub_a)?;
+        let degraded = stable(&mut monitor)?;
+        assert!(degraded.is_empty());
+        assert_eq!(monitor.targets.len(), 2);
+
+        // 2. Moving a root scope degrades ONLY that uid without returning Err!
+        let moved = base.join("moved-a");
+        fs::rename(&root_a, &moved)?;
+        let degraded = stable(&mut monitor)?;
+        assert!(degraded.contains(&uid));
+
+        // 3. Revalidation catches moved root_a while root_b remains intact.
+        let revalidated = revalidate_all_targets(&mut monitor)?;
+        assert!(revalidated.contains(&uid));
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn rv_b_07_path_under_roots_matches_nested_subdirs_and_rejects_sibling_prefixes() {
+        let roots = vec![
+            "/home/alice/Downloads".to_owned(),
+            "/var/home/alice/Desktop".to_owned(),
+        ];
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/payload.bin"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/new_sub/a/b/c/d/e/deep.bin"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/home/alice/Downloads/sub/evil (deleted)"),
+            &roots
+        ));
+        assert!(path_under_roots(
+            Path::new("/var/home/alice/Desktop/drop/run.sh"),
+            &roots
+        ));
+        // Sibling prefix and system paths MUST NOT match!
+        assert!(!path_under_roots(
+            Path::new("/home/alice/Downloads2/payload.bin"),
+            &roots
+        ));
+        assert!(!path_under_roots(
+            Path::new("/home/alice/Documents/file"),
+            &roots
+        ));
+        assert!(!path_under_roots(Path::new("/usr/bin/ls"), &roots));
+    }
 }

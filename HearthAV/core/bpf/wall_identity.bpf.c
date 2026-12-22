@@ -14,7 +14,7 @@ static __always_inline void hw_mark(__u64 flag) {
         (__u32)bpf_get_current_uid_gid()};
     if (!bpf_map_update_elem(&hw_taints,&key,&flag,BPF_NOEXIST)) return;
     __u64 *seen = bpf_map_lookup_elem(&hw_taints,&key);
-    if (seen) __sync_fetch_and_or(seen,flag);
+    if (seen && (*seen & flag) != flag) __sync_fetch_and_or(seen,flag);
 }
 
 SEC("lsm/mmap_file")
@@ -47,14 +47,20 @@ int BPF_PROG(wall_setuid,struct cred *next,const struct cred *old,int flags,int 
 SEC("lsm/file_receive")
 int BPF_PROG(wall_receive,struct file *file,int ret) {
     (void)ctx;
-    if (ret || (file->f_inode->i_mode & 0170000) != 0140000 ||
+    if (ret || !(hw_revision() & 3) || !monitored() ||
+        (file->f_inode->i_mode & 0170000) != 0140000 ||
         file->f_inode->i_sb->s_magic != SOCKFS_MAGIC) return ret;
-    // Restrict this signal to Internet sockets. Normal file sharing and
-    // compositor communication over Unix sockets do not count.
+    // Stamp HW_FD_RECEIVED on the received socket only (never permanently onto
+    // per-task hw_taints, which would allow SCM_RIGHTS self-poisoning).
     struct socket *sock = file->private_data;
     struct sock *sk = BPF_CORE_READ(sock,sk);
+    if (!sk) return ret;
     __u16 family = BPF_CORE_READ(sk,__sk_common.skc_family);
-    if (family == 2 || family == 10) hw_mark(HW_FD_RECEIVED);
+    if (family == 2 || family == 10) {
+        __u64 sk_key = (__u64)(unsigned long)sk;
+        __u64 ts = bpf_ktime_get_boot_ns();
+        bpf_map_update_elem(&hw_received_sk,&sk_key,&ts,BPF_ANY);
+    }
     return ret;
 }
 
@@ -108,6 +114,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
     const struct cred *cred = task->real_cred;
     int changed = cred->euid.val != uid || cred->fsuid.val != uid;
     if (changed) hw_mark(HW_CREDENTIALS);
+    __u32 exe_dev = exe ? inode_dev_id(exe) : 0;
     if (!id) {
         // A connected send on an accepted server socket is not evidence
         // that this process initiated the connection. A named TCP send
@@ -116,7 +123,7 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
             changed || !exe || uid != sk->sk_uid.val || !monitored()) return 0;
         struct hw_identity initial = {.uid=uid, .pid=task->tgid,
             .start=task->group_leader->start_boottime, .cgroup=cg,
-            .exe={exe->i_ino,exe->i_sb->s_dev,exe->i_generation}};
+            .exe={exe->i_ino,exe_dev,exe->i_generation}};
         initial.lineage = initial.start ^ ((__u64)initial.pid << 32);
         struct proc_lineage *actor_id = actor();
         if (actor_id && actor_id->uid == uid) {
@@ -129,19 +136,36 @@ static __always_inline int hw_socket(struct socket *sock, const void *name, int 
             return 0;
         }
     }
+    // Apply any pending per-socket SCM_RIGHTS receipt mark to this socket only.
+    __u64 sk_key = (__u64)(unsigned long)sk;
+    if (bpf_map_lookup_elem(&hw_received_sk,&sk_key)) {
+        bpf_map_delete_elem(&hw_received_sk,&sk_key);
+        if ((id->taint_flags & HW_FD_RECEIVED) != HW_FD_RECEIVED)
+            __sync_fetch_and_or(&id->taint_flags,HW_FD_RECEIVED);
+    }
     int mismatch = changed || !exe || id->uid != uid || uid != sk->sk_uid.val || id->cgroup != cg ||
         id->pid != (__u32)task->tgid || id->start != task->group_leader->start_boottime ||
-        id->exe.ino != exe->i_ino || id->exe.dev != exe->i_sb->s_dev ||
+        id->exe.ino != exe->i_ino || id->exe.dev != exe_dev ||
         id->exe.generation != exe->i_generation;
     if (mismatch) {
+        struct proc_lineage *cur_actor = actor();
+        int same_lineage = !changed && exe && id->uid == uid && uid == sk->sk_uid.val &&
+            id->cgroup == cg && id->exe.ino == exe->i_ino && id->exe.dev == exe_dev &&
+            id->exe.generation == exe->i_generation &&
+            cur_actor && cur_actor->uid == uid && cur_actor->root == id->lineage;
         if (!id->shared) HW_COUNT(shared);
-        id->shared = 1;
+        if (same_lineage && id->shared != 2) {
+            id->shared = 1;
+        } else {
+            id->shared = 2;
+        }
     }
-    // Sharing suppresses identity mutation, never active enforcement.
-    // Evaluate policy for both the original owner and current task identity.
-    if (!id->shared) {
+    // Sharing suppresses cross-lineage identity mutation, never active enforcement.
+    // Guard atomic OR with read-check to avoid cache-line contention (B3-11).
+    if (id->shared <= 1) {
         __u32 tags = hw_tags(task,exe,uid);
-        if (tags) __sync_fetch_and_or(&id->taint_flags,tags);
+        if (tags && (id->taint_flags & tags) != tags)
+            __sync_fetch_and_or(&id->taint_flags,tags);
     }
     const struct hw_rule *rule = hw_policy(id,revision,id->cookie);
     if (rule && rule->action == HW_DENY && hw_destination(sk,name,len,rule)) {

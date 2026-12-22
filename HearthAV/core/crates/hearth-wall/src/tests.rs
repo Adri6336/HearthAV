@@ -280,14 +280,23 @@ fn socket_only_taints_are_context_not_permission() {
     wall.sample(&s);
     assert_eq!(wall.stats().invalid, 1);
     s.remote = sample().remote;
-    for flags in [WALL_CREDENTIALS, WALL_IO_WORKER, WALL_FD_RECEIVED] {
+    // WALL_CREDENTIALS still prevents automatic enforcement due to credential boundary ambiguity.
+    s.ts += 61 * SECOND;
+    s.taint_flags = WALL_CREDENTIALS | MEMFD;
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.proposed, Level::Sever);
+    assert_eq!(d.level, Level::Observe);
+    assert!(d.target.is_none());
+    // Attacker-triggerable WALL_IO_WORKER and WALL_FD_RECEIVED cannot downgrade high-risk actors.
+    for flags in [WALL_IO_WORKER, WALL_FD_RECEIVED] {
         s.ts += 61 * SECOND;
         s.taint_flags = flags | MEMFD;
         wall.sample(&s);
         let d = wall.pop().unwrap();
         assert_eq!(d.proposed, Level::Sever);
-        assert_eq!(d.level, Level::Observe);
-        assert!(d.target.is_none());
+        assert_eq!(d.level, Level::Sever);
+        assert!(d.target.is_some());
     }
 }
 
@@ -309,6 +318,22 @@ fn forked_or_migrated_subjects_and_future_events_do_not_elevate_responses() {
     s.pid = child.pid;
     s.start = child.start;
     wall.sample(&s);
+    // Same-UID, same-cgroup fork preserves image attribution so fork() without exec()
+    // cannot evade HearthWall enforcement.
+    assert_eq!(wall.pop().unwrap().level, Level::Sever);
+    // Migrating to a different cgroup clears inherited exec_cgroup attribution.
+    let mut migrated = child;
+    migrated.pid += 1;
+    migrated.start += 1;
+    migrated.cgroup += 1;
+    migrated.ts += 1;
+    wall.event(&migrated);
+    let mut ms = s.clone();
+    ms.pid = migrated.pid;
+    ms.start = migrated.start;
+    ms.cgroup = migrated.cgroup;
+    ms.ts += 61 * SECOND;
+    wall.sample(&ms);
     assert_eq!(wall.pop().unwrap().level, Level::Observe);
     child.kind = Kind::Exec;
     child.ts += 1;
@@ -493,4 +518,115 @@ fn jit_memory_activity_does_not_strip_verified_browser_role() {
     wall.event(&conn);
     let d = wall.pop().unwrap();
     assert!(d.factors.contains(&"wall.memory_activity"));
+}
+
+#[test]
+fn v2_037_scm_rights_fork_and_io_uring_do_not_downgrade_enforcement() {
+    use hearth_abi::{WALL_FD_RECEIVED, WALL_IO_WORKER};
+
+    // 1. SCM_RIGHTS (WALL_FD_RECEIVED) and io_uring (WALL_IO_WORKER) must not downgrade
+    //    Autonomous/Strict enforcement on MEMFD/AGENT/DOWNLOAD actors.
+    for (mode, risk_flag, zone_id, expected) in [
+        (Mode::Autonomous, MEMFD, 0, Level::Sever),
+        (Mode::Strict, MEMFD | AGENT, 9, Level::Freeze),
+        (Mode::Strict, DOWNLOAD, 0, Level::Throttle),
+    ] {
+        for attacker_flag in [WALL_FD_RECEIVED, WALL_IO_WORKER] {
+            let mut wall = Engine::new(mode);
+            wall.event(&event(Kind::Exec, Class::Other));
+            wall.event(&event(Kind::Open, Class::Credential));
+            let mut s = sample();
+            s.zone_id = zone_id;
+            s.taint_flags = risk_flag | attacker_flag;
+            wall.sample(&s);
+            let d = wall.pop().unwrap();
+            assert_eq!(d.level, expected, "mode={mode:?} risk={risk_flag} flag={attacker_flag}");
+            assert!(d.target.is_some());
+        }
+    }
+
+    // 2. fork() without exec() in the same UID + cgroup preserves image_since, exec_cgroup,
+    //    and direct_sensitive so Strict mode still reaches Level::Freeze and Level::Throttle.
+    let mut wall = Engine::new(Mode::Strict);
+    let parent = event(Kind::Exec, Class::MemfdExec);
+    wall.event(&parent);
+    let mut cred = event(Kind::Open, Class::Credential);
+    cred.ts = parent.ts + 1;
+    wall.event(&cred);
+    let mut child = event(Kind::Fork, Class::Other);
+    child.ppid = parent.pid;
+    child.pstart = parent.start;
+    child.pid = parent.pid + 10;
+    child.start = parent.start + 10;
+    child.ts = parent.ts + 2;
+    wall.event(&child);
+    let mut s = sample();
+    s.pid = child.pid;
+    s.start = child.start;
+    s.zone_id = 12;
+    s.taint_flags = MEMFD | AGENT;
+    wall.sample(&s);
+    let d = wall.pop().unwrap();
+    assert_eq!(d.level, Level::Freeze);
+    assert!(d.target.is_some());
+
+    // Download + credential in parent followed by fork() still reaches Throttle in Strict mode.
+    let mut wall_dl = Engine::new(Mode::Strict);
+    let dl_parent = event(Kind::Exec, Class::Download);
+    wall_dl.event(&dl_parent);
+    let mut dl_cred = event(Kind::Open, Class::Credential);
+    dl_cred.ts = dl_parent.ts + 1;
+    wall_dl.event(&dl_cred);
+    let mut dl_child = event(Kind::Fork, Class::Other);
+    dl_child.ppid = dl_parent.pid;
+    dl_child.pstart = dl_parent.start;
+    dl_child.pid = dl_parent.pid + 10;
+    dl_child.start = dl_parent.start + 10;
+    dl_child.ts = dl_parent.ts + 2;
+    wall_dl.event(&dl_child);
+    let mut ds = sample();
+    ds.pid = dl_child.pid;
+    ds.start = dl_child.start;
+    ds.taint_flags = DOWNLOAD;
+    wall_dl.sample(&ds);
+    let dd = wall_dl.pop().unwrap();
+    assert_eq!(dd.level, Level::Throttle);
+    assert!(dd.target.is_some());
+}
+
+#[test]
+fn rv_b_12_metadata_only_udp_fragment_samples_accumulate_volumetric_egress() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let exec = event(Kind::Exec, Class::Download);
+    wall.event(&exec);
+    let mut cred = event(Kind::Open, Class::Credential);
+    cred.ts = exec.ts + 1;
+    wall.event(&cred);
+
+    let mut saw_asymmetric = false;
+    // Simulate fragmented UDP exfiltration: fragment 1 + metadata-only trailing fragments
+    // (captured=0 -> empty payload vec, payload_len=1480).
+    for i in 0..200u64 {
+        let mut s = sample();
+        s.ts = exec.ts + 10_000 + i * 1_000_000;
+        s.remote = Ipv4Addr::new(198, 51, 100, 10).into();
+        s.protocol = 17;
+        s.seq = 0;
+        s.tcp_flags = 0;
+        s.port = 4444;
+        s.taint_flags = DOWNLOAD;
+        s.payload_len = 1480;
+        s.payload = Vec::new();
+        wall.sample(&s);
+        while let Some(d) = wall.pop() {
+            assert_ne!(d.taint_flags & DOWNLOAD, 0);
+            if d.factors.contains(&"wall.asymmetric_egress") {
+                saw_asymmetric = true;
+            }
+        }
+    }
+    assert!(
+        saw_asymmetric,
+        "metadata-only trailing UDP fragment samples must trigger asymmetric egress"
+    );
 }

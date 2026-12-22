@@ -386,7 +386,7 @@ class TestAud030And040SystemdAndFfi(unittest.TestCase):
         self.assertEqual(set(svc["CapabilityBoundingSet"].split()),
                          {"CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_FOWNER"})
         self.assertEqual(svc["ProtectSystem"], "strict")
-        self.assertEqual(svc["ReadWritePaths"], "/var/lib/hearthav-offline -/boot/efi")
+        self.assertEqual(svc["ReadWritePaths"], "/var/lib/hearthav-offline -/boot/efi -/efi -/boot")
         for key in ("PrivateDevices", "ProtectKernelTunables", "ProtectKernelModules",
                     "ProtectKernelLogs", "ProtectControlGroups", "RestrictNamespaces",
                     "RestrictSUIDSGID", "LockPersonality"):

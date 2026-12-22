@@ -111,6 +111,7 @@ fn executable(path: &str) -> Option<Image> {
     }
     let (prefix, rel) = [
         ("/usr/lib/", "/usr/lib"),
+        ("/usr/lib64/", "/usr/lib64"),
         ("/usr/libexec/", "/usr/libexec"),
         ("/usr/share/", "/usr/share"),
         ("/opt/", "/opt"),
@@ -154,11 +155,18 @@ pub fn inventory_row(path: &str) -> Option<String> {
 type Entries = HashMap<(u32, u64), (Image, String, u64)>;
 type Reload = JoinHandle<io::Result<(Image, Entries)>>;
 
+const VERIFY_TTL: u64 = 5 * SECOND;
+const MAX_VERIFY_CACHE: usize = 512;
+
 #[derive(Default)]
 pub(crate) struct PackageIndex {
     path: PathBuf,
     stamp: Option<Image>,
     entries: Entries,
+    /// Short-TTL cache of `(image, index_stamp, verified_at_ts)` keyed by
+    /// `(dev, ino)` so repeated EXECs of the same binary do not re-stat/open
+    /// on every event. Cleared immediately on any index stamp change/reload.
+    verified: HashMap<(u32, u64), (Image, Image, u64)>,
     pending: Option<Reload>,
     last_check: u64,
 }
@@ -248,6 +256,7 @@ impl PackageIndex {
     /// inventory is being verified. No family waits on a full inventory scan.
     fn refresh(&mut self, ts: u64) -> Option<()> {
         if self.pending.as_ref().is_some_and(JoinHandle::is_finished) {
+            self.verified.clear();
             let (identity, entries) = self.pending.take()?.join().ok()?.ok()?;
             if stamp(&self.path).ok()? != identity {
                 return None;
@@ -263,6 +272,7 @@ impl PackageIndex {
             let current = stamp(&self.path).ok();
             if current != self.stamp {
                 self.stamp = None;
+                self.verified.clear();
                 let entries = std::mem::take(&mut self.entries);
                 if current.is_some() {
                     let path = self.path.clone();
@@ -277,22 +287,52 @@ impl PackageIndex {
         Some(())
     }
 
-    pub fn lookup(&mut self, ts: u64, dev: u32, ino: u64) -> Option<Image> {
+    fn cache_fresh(&self, dev: u32, ino: u64, image: Image, expected: Image, ts: u64) -> bool {
+        self.verified.get(&(dev, ino)).is_some_and(
+            |&(cached_image, cached_stamp, cached_ts)| {
+                cached_image == image
+                    && cached_stamp == expected
+                    && ts >= cached_ts
+                    && ts.saturating_sub(cached_ts) < VERIFY_TTL
+            },
+        )
+    }
+
+    /// Resolve and verify package provenance once per `(dev, ino)` with a
+    /// bounded short-TTL cache invalidated immediately on any index refresh.
+    pub fn resolve(&mut self, ts: u64, dev: u32, ino: u64) -> Option<(Image, &str)> {
         if self.path.as_os_str().is_empty() {
             return None;
         }
         self.refresh(ts)?;
+        let expected = self.stamp?;
         let (image, path, _) = self.entries.get(&(dev, ino))?;
-        (executable(path) == Some(*image)).then_some(*image)
+        let image = *image;
+        if !self.cache_fresh(dev, ino, image, expected, ts) {
+            if executable(path) != Some(image) || stamp(&self.path).ok() != Some(expected) {
+                self.verified.remove(&(dev, ino));
+                return None;
+            }
+            if self.verified.len() >= MAX_VERIFY_CACHE && !self.verified.contains_key(&(dev, ino)) {
+                self.verified
+                    .retain(|_, &mut (_, _, t)| ts >= t && ts.saturating_sub(t) < VERIFY_TTL);
+                if self.verified.len() >= MAX_VERIFY_CACHE {
+                    self.verified.clear();
+                }
+            }
+            self.verified.insert((dev, ino), (image, expected, ts));
+        }
+        let (_, path, _) = self.entries.get(&(dev, ino))?;
+        Some((image, path.as_str()))
+    }
+
+    pub fn lookup(&mut self, ts: u64, dev: u32, ino: u64) -> Option<Image> {
+        self.resolve(ts, dev, ino).map(|(image, _)| image)
     }
     /// Return the inventory name only for an unchanged image and index.
     /// The sensor's comm field and /proc paths are never trust inputs.
     pub fn verified_path(&mut self, ts: u64, dev: u32, ino: u64) -> Option<&str> {
-        self.refresh(ts)?;
-        let expected = self.stamp?;
-        let (image, path, _) = self.entries.get(&(dev, ino))?;
-        (executable(path) == Some(*image) && stamp(&self.path).ok() == Some(expected))
-            .then_some(path.as_str())
+        self.resolve(ts, dev, ino).map(|(_, path)| path)
     }
     pub fn in_grace(&self, ts: u64, image: Option<Image>) -> bool {
         image.is_some_and(|id| {
@@ -306,11 +346,17 @@ impl PackageIndex {
         let Some((current, path, grace)) = self.entries.get(&(image.dev, image.ino)) else {
             return 0.;
         };
-        if *current != image
-            || executable(path) != Some(image)
-            || self
-                .stamp
-                .is_none_or(|expected| stamp(&self.path).ok() != Some(expected))
+        if *current != image {
+            return 0.;
+        }
+        let cached = self
+            .stamp
+            .is_some_and(|expected| self.cache_fresh(image.dev, image.ino, image, expected, ts));
+        if !cached
+            && (executable(path) != Some(image)
+                || self
+                    .stamp
+                    .is_none_or(|expected| stamp(&self.path).ok() != Some(expected)))
         {
             return 0.;
         }
@@ -334,6 +380,9 @@ mod tests {
             "/usr/bin/.hidden",
             "/usr/bin/a/b",
             "/usr/lib/../etc/shadow",
+            "/usr/lib64/../etc/shadow",
+            "/usr/lib64/foo/libbar.so",
+            "/usr/lib64/foo/libbar.so.1",
             "/opt/.hidden/browser",
             "/usr/lib/foo/libbar.so",
             "/usr/lib/foo/libbar.so.1",
@@ -396,12 +445,24 @@ mod tests {
             assert_eq!(cache.adjustment(1, Some(image)), -2.);
             assert_eq!(cache.adjustment(501, Some(image)), -1.5);
             assert_eq!(cache.verified_path(1, image.dev, image.ino), Some(file));
+            assert!(cache.verified.contains_key(&(image.dev, image.ino)));
+            // Cached resolve succeeds within VERIFY_TTL and returns both image + path.
+            assert_eq!(cache.resolve(2, image.dev, image.ino), Some((image, file)));
+            // Cache expires after VERIFY_TTL and is invalidated immediately on stamp change.
+            assert!(!cache.cache_fresh(
+                image.dev,
+                image.ino,
+                image,
+                cache.stamp.unwrap(),
+                1 + VERIFY_TTL
+            ));
             assert!(cache.verified_path(1, image.dev, image.ino ^ 1).is_none());
             cache.stamp = Some(Image {
                 size: image.size + 1,
                 ..image
             });
             assert!(cache.verified_path(1, image.dev, image.ino).is_none());
+            assert!(!cache.verified.contains_key(&(image.dev, image.ino)));
         }
     }
 

@@ -30,6 +30,8 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=strict
+# Keep home read-only for least-privilege system boot monitoring; monitor._sync_immune()
+# detects ST_RDONLY and confines active immune healing to process containment (freeze_only).
 ProtectHome=read-only
 ReadWritePaths=/home/%i/.local/state/hearthav
 PrivateTmp=yes

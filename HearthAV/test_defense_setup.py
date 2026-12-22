@@ -120,6 +120,7 @@ class Upgrade(unittest.TestCase):
                 core.change("install", 1000, "shadow", "enforce")
             self.assertEqual(core.inventory(1000), old)
             self.assertFalse((core.SYSTEM/core.GATE).exists())
+            self.assertFalse(core.package_index_path().exists())
             self.assertEqual(core.defense_modes(1000), ("off", "off"))
 
     def test_off_and_removal_do_not_leave_marks_configured(self):

@@ -34,7 +34,7 @@ struct sk_policy_cache {
     __u64 last_send_ts;
     __u8 last_peer[16];
     __u16 last_port, last_family;
-    __u32 send_pad;
+    __u32 last_tgid, last_cred_epoch;
 };
 struct v4_key { __u32 bits; __u8 ip[4]; };
 struct v6_key { __u32 bits; __u8 ip[16]; };

@@ -8,7 +8,7 @@ use crate::{anchors::Anchors, labels::LABELS, safemode, wire::*};
 pub use handover::Handover;
 use libbpf_rs::{
     btf::{
-        types::{Func, FuncProto},
+        types::{Composite, Func, FuncProto, MemberAttr, Struct},
         Btf,
     },
     Link, Map, MapCore, MapFlags, MapHandle, MapType, Object, ObjectBuilder, RingBuffer,
@@ -121,6 +121,8 @@ fn prepare(
             "guard_bpf3" => lsm && bpf_arity == 3,
             "guard_file_truncate" => guard && lsm_file_trunc,
             "hearth_file_truncate" => lsm && lsm_file_trunc,
+            "hearth_sb_mount" => lsm && arity("bpf_lsm_sb_mount") == 5,
+            "hearth_move_mount" => lsm && arity("bpf_lsm_move_mount") == 2,
             "udp_packet" | "udp_verdict" => lsm && observe_udp,
             "udp_session" => {
                 lsm && observe_udp
@@ -163,8 +165,87 @@ pub(crate) fn identity(dev: u64, ino: u64) -> Result<[u8; 16]> {
     buf[8..12].copy_from_slice(&dev.to_ne_bytes());
     Ok(buf)
 }
+fn composite_field_byte_offset(
+    btf: &Btf<'_>,
+    comp: Composite<'_>,
+    field: &str,
+    base_bit_off: u32,
+    depth: u8,
+) -> Option<u32> {
+    if depth > 4 {
+        return None;
+    }
+    for member in comp.iter() {
+        let bit_off = match member.attr {
+            MemberAttr::Normal { offset } => base_bit_off.checked_add(offset)?,
+            MemberAttr::BitField { .. } => continue,
+        };
+        match member.name.and_then(|n| n.to_str()) {
+            Some(name) if name == field => {
+                if bit_off % 8 != 0 {
+                    return None;
+                }
+                let byte_off = bit_off / 8;
+                return (byte_off < 65536).then_some(byte_off);
+            }
+            None => {
+                if let Some(nested) = btf
+                    .type_by_id::<Composite>(member.ty)
+                    .and_then(|c| composite_field_byte_offset(btf, c, field, bit_off, depth + 1))
+                {
+                    return Some(nested);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn btrfs_layout_from_btf(btf: &Btf<'_>) -> Option<[u8; 16]> {
+    let bi = btf.type_by_name::<Struct>("btrfs_inode")?;
+    let br = btf.type_by_name::<Struct>("btrfs_root")?;
+    let vfs_inode_off = composite_field_byte_offset(btf, bi.into(), "vfs_inode", 0, 0)?;
+    let root_off = composite_field_byte_offset(btf, bi.into(), "root", 0, 0)?;
+    let anon_dev_off = composite_field_byte_offset(btf, br.into(), "anon_dev", 0, 0)?;
+    if vfs_inode_off == root_off {
+        return None;
+    }
+    let mut out = [0u8; 16];
+    out[..4].copy_from_slice(&vfs_inode_off.to_ne_bytes());
+    out[4..8].copy_from_slice(&root_off.to_ne_bytes());
+    out[8..12].copy_from_slice(&anon_dev_off.to_ne_bytes());
+    out[12..16].copy_from_slice(&1u32.to_ne_bytes());
+    Some(out)
+}
+
+fn resolve_btrfs_layout() -> [u8; 16] {
+    if Path::new("/sys/kernel/btf/btrfs").exists() {
+        if let Ok(merged) = udp::module_types_for("btrfs") {
+            let path = format!("/proc/self/fd/{}", merged.as_raw_fd());
+            if let Ok(btf) = Btf::from_path(&path) {
+                if let Some(cfg) = btrfs_layout_from_btf(&btf) {
+                    return cfg;
+                }
+            }
+        }
+        if let Ok(btf) = Btf::from_path("/sys/kernel/btf/btrfs") {
+            if let Some(cfg) = btrfs_layout_from_btf(&btf) {
+                return cfg;
+            }
+        }
+    }
+    if let Ok(vmlinux) = Btf::from_vmlinux() {
+        if let Some(cfg) = btrfs_layout_from_btf(&vmlinux) {
+            return cfg;
+        }
+    }
+    [0u8; 16]
+}
+
 struct Account {
     home: Option<String>,
+    home_id: [u8; 16],
     lost: u64,
 }
 
@@ -366,13 +447,24 @@ impl Plane {
         let mut users = BTreeMap::new();
         for &uid in uids {
             let (cfg, home) = anchors.account(uid);
-            users.insert(uid, Account { home, lost: 0 });
+            let mut home_id = [0u8; 16];
+            home_id.copy_from_slice(&cfg[..16]);
+            users.insert(
+                uid,
+                Account {
+                    home,
+                    home_id,
+                    lost: 0,
+                },
+            );
             put(&obj, "enrolled_uids", &uid.to_ne_bytes(), &cfg)?;
             put(&obj, "drops", &uid.to_ne_bytes(), &[0; 8])?;
         }
         put(&obj, "drops", &DROP_SEQUENCE.to_ne_bytes(), &[0; 8])?;
         put(&obj, "drops", &HOST_AUDIT_DROPS.to_ne_bytes(), &[0; 8])?;
         let drops = MapHandle::try_from(&map(&obj, "drops")?).map_err(Error::other)?;
+        let btrfs_cfg = resolve_btrfs_layout();
+        put(&obj, "btrfs_layout", &ZERO, &btrfs_cfg)?;
         for &(name, label) in LABELS {
             let mut key = [0; 32];
             key[..name.len()].copy_from_slice(name.as_bytes());
@@ -383,7 +475,13 @@ impl Plane {
             key[..name.len()].copy_from_slice(name.as_bytes());
             put(&obj, "names", &key, &scope.to_ne_bytes())?;
         }
-        for name in ["names", "categories", "drops", "enrolled_uids"] {
+        for name in [
+            "btrfs_layout",
+            "names",
+            "categories",
+            "drops",
+            "enrolled_uids",
+        ] {
             MapHandle::try_from(&map(&obj, name)?)
                 .map_err(Error::other)?
                 .freeze()
@@ -467,6 +565,14 @@ impl Plane {
             }
             cfg[8..16].copy_from_slice(&start);
         }
+        if let (Some(wall), Some(mode)) = (&mut wall, wall_mode) {
+            // Attach initial XDP links before freezing protected_bpf_objs so
+            // active Ethernet XDP links are protected against unauthorized
+            // BPF_LINK_GET_FD_BY_ID / detach (V2-046).
+            if mode != WallMode::Off {
+                let _ = wall.interfaces.refresh(&obj, mode);
+            }
+        }
         if guard {
             let protect = |kind: u32, id: u32| -> Result<()> {
                 let mut key = [0; 8];
@@ -486,6 +592,11 @@ impl Plane {
                 let info = link.info().map_err(Error::other)?;
                 protect(2, info.id)?;
                 protect(3, info.prog_id)?;
+            }
+            if let Some(wall) = &wall {
+                for id in wall.interfaces.link_ids() {
+                    protect(2, id)?;
+                }
             }
             // Protect every loaded program ID (including wall_xdp and iter/* programs
             // attached outside the initial link vector) before freezing the map.
@@ -583,6 +694,33 @@ impl Plane {
         Ok(u64::from_ne_bytes(
             total.try_into().map_err(|_| bad("invalid drop counter"))?,
         ))
+    }
+
+    /// Cumulative telemetry ring-buffer drop counts per enrolled UID plus host
+    /// audit drops. Read after `delivery()` so every increment reflected in
+    /// `DROP_SEQUENCE` is already visible in its owning counter.
+    pub fn uid_drops(&self) -> Result<(BTreeMap<u32, u64>, u64)> {
+        let mut per_uid = BTreeMap::new();
+        for &uid in self.users.keys() {
+            let mut value = [0; 8];
+            if !self
+                .drops
+                .lookup_into(&uid.to_ne_bytes(), &mut value, MapFlags::ANY)
+                .map_err(Error::other)?
+            {
+                return Err(bad("missing per-UID drop counter"));
+            }
+            per_uid.insert(uid, u64::from_ne_bytes(value));
+        }
+        let mut host = [0; 8];
+        if !self
+            .drops
+            .lookup_into(&HOST_AUDIT_DROPS.to_ne_bytes(), &mut host, MapFlags::ANY)
+            .map_err(Error::other)?
+        {
+            return Err(bad("missing host drop counter"));
+        }
+        Ok((per_uid, u64::from_ne_bytes(host)))
     }
 
     pub fn missing_homes(&self) -> Vec<u32> {
@@ -954,11 +1092,25 @@ impl Plane {
             self.refresh_quarantine_active()
         }
     }
+    fn refresh_zones_active(&self) -> Result<()> {
+        let any = map(&self.obj, "agent_cgroups")?.keys().next().is_some();
+        put(
+            &self.obj,
+            "zones_active",
+            &ZERO,
+            &u32::from(any).to_ne_bytes(),
+        )
+    }
     pub fn bind_zone(&mut self, cgroup: u64, zone: u32) -> Result<()> {
         if !self.lsm || zone == 0 || !self.stubs.contains_key(&zone) {
             return Err(bad("agent zones require LSM"));
         }
-        self.membership("agent_cgroups", cgroup, zone)
+        put(&self.obj, "zones_active", &ZERO, &1u32.to_ne_bytes())?;
+        if let Err(err) = self.membership("agent_cgroups", cgroup, zone) {
+            let _ = self.refresh_zones_active();
+            return Err(err);
+        }
+        Ok(())
     }
     /// A blocked scope must retain its AF_UNIX zone check as well as the
     /// Internet socket quarantine. No DNS listener is necessary to block.
@@ -967,7 +1119,11 @@ impl Plane {
             return Err(bad("invalid external scope"));
         }
         self.quarantine(cgroup, true)?;
-        self.membership("agent_cgroups", cgroup, zone)?;
+        put(&self.obj, "zones_active", &ZERO, &1u32.to_ne_bytes())?;
+        if let Err(err) = self.membership("agent_cgroups", cgroup, zone) {
+            let _ = self.refresh_zones_active();
+            return Err(err);
+        }
         self.verify_external(cgroup, zone, true)
     }
     pub fn verify_external(&self, cgroup: u64, zone: u32, held: bool) -> Result<()> {
@@ -1035,7 +1191,8 @@ impl Plane {
         {
             self.quarantine(cgroup, false)?;
         }
-        self.membership("agent_cgroups", cgroup, 0)
+        self.membership("agent_cgroups", cgroup, 0)?;
+        self.refresh_zones_active()
     }
     /// Rotate the listener only after the previous job has been retired.
     /// Never expose a new scope to an old socket or queued answer.
@@ -1193,7 +1350,16 @@ fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
         const ELF_MACHINE: [u8; 2] = [62, 0]; // EM_X86_64
         #[cfg(target_arch = "aarch64")]
         const ELF_MACHINE: [u8; 2] = [183, 0]; // EM_AARCH64
-        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        #[cfg(target_arch = "riscv64")]
+        const ELF_MACHINE: [u8; 2] = [243, 0]; // EM_RISCV
+        #[cfg(all(target_arch = "powerpc64", target_endian = "little"))]
+        const ELF_MACHINE: [u8; 2] = [21, 0]; // EM_PPC64 (little-endian)
+        #[cfg(not(any(
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            target_arch = "riscv64",
+            all(target_arch = "powerpc64", target_endian = "little")
+        )))]
         compile_error!("Unsupported target architecture for native ELF verification");
         let mut hdr = [0u8; 64];
         file.read_exact_at(&mut hdr, 0)?;
@@ -1212,7 +1378,8 @@ fn pin_image(path: &Path, usage: ImageUse) -> Result<([u8; 16], File)> {
 const READER_LIMIT: usize = 8;
 const GRANTS_OFFSET: usize = 144 + READER_LIMIT * 80;
 const RESTORER_OFFSET: usize = GRANTS_OFFSET + 16 * 16;
-const POLICY_SIZE: usize = RESTORER_OFFSET + 16;
+const HOME_ANCHOR_OFFSET: usize = RESTORER_OFFSET + 16;
+const POLICY_SIZE: usize = HOME_ANCHOR_OFFSET + 16;
 const RESTORER: &str = "/usr/lib/hearthav-core/hearth-desk";
 
 struct FileRule {
@@ -1412,11 +1579,15 @@ impl Plane {
         {
             return Err(bad("invalid file protection request"));
         }
-        let home = self
+        let account = self
             .users
             .get(&uid)
-            .and_then(|account| account.home.as_deref())
             .ok_or_else(|| bad("no pinned local home"))?;
+        let home = account
+            .home
+            .as_deref()
+            .ok_or_else(|| bad("no pinned local home"))?;
+        let home_id = account.home_id;
         if !home.starts_with("/home/")
             || home.len() + 1 >= 128
             || home
@@ -1433,6 +1604,7 @@ impl Plane {
         policy[12] = (home.len() + 1) as u8;
         policy[16..16 + home.len()].copy_from_slice(home.as_bytes());
         policy[16 + home.len()] = b'/';
+        policy[HOME_ANCHOR_OFFSET..HOME_ANCHOR_OFFSET + 12].copy_from_slice(&home_id[..12]);
         let mut pinned = Vec::new();
         let mut combined = BTreeMap::new();
         for &(path, scope) in grants {
@@ -1676,6 +1848,7 @@ mod tests {
                         uid,
                         Account {
                             home: None,
+                            home_id: [0; 16],
                             lost: 0,
                         },
                     )
@@ -1702,6 +1875,7 @@ mod tests {
                     uid,
                     Account {
                         home: None,
+                        home_id: [0; 16],
                         lost: 0,
                     },
                 )
@@ -1743,6 +1917,7 @@ mod tests {
             1000,
             Account {
                 home: None,
+                home_id: [0; 16],
                 lost: 0,
             },
         )]);
@@ -1795,6 +1970,7 @@ mod tests {
                     uid,
                     Account {
                         home: None,
+                        home_id: [0; 16],
                         lost: 0,
                     },
                 )
@@ -1827,6 +2003,7 @@ mod tests {
             1000,
             Account {
                 home: None,
+                home_id: [0; 16],
                 lost: 0,
             },
         )]);
@@ -1869,12 +2046,17 @@ mod tests {
             "enrolled_uids",
             "proc_lineage_map",
             "rules",
+            "btrfs_layout",
+            "uid_telemetry_rate",
             "zone_dns_allow_map",
             "quarantine_cgroup_map",
             "quarantine_active",
+            "zones_active",
         ] {
             assert!(object.maps().any(|m| m.name() == name));
         }
+        let btrfs_map = object.maps().find(|m| m.name() == "btrfs_layout").unwrap();
+        assert_eq!(btrfs_map.max_entries(), 1);
         for program in [
             "hearth_open",
             "hearth_file_truncate",
@@ -1949,5 +2131,84 @@ mod tests {
             }
         }
         assert!(identity(0, 0).is_err());
+    }
+
+    #[test]
+    fn extract_btrfs_layout_from_raw_btf_file() -> Result<()> {
+        // Synthesize a minimal valid standalone BTF image containing:
+        //   type 1: int (u32, size 4)
+        //   type 2: struct btrfs_root { anon_dev @ byte 148 }
+        //   type 3: ptr -> type 2
+        //   type 4: struct btrfs_inode { root @ byte 360, vfs_inode @ byte 496 }
+        let mut strings = vec![0u8];
+        let mut add_str = |s: &str| -> u32 {
+            let off = strings.len() as u32;
+            strings.extend_from_slice(s.as_bytes());
+            strings.push(0);
+            off
+        };
+        let s_u32 = add_str("u32");
+        let s_btrfs_root = add_str("btrfs_root");
+        let s_anon_dev = add_str("anon_dev");
+        let s_btrfs_inode = add_str("btrfs_inode");
+        let s_root = add_str("root");
+        let s_vfs_inode = add_str("vfs_inode");
+
+        let mut types = Vec::<u8>::new();
+        let push_u32 = |buf: &mut Vec<u8>, v: u32| buf.extend_from_slice(&v.to_le_bytes());
+
+        // Type 1: BTF_KIND_INT (kind=1)
+        push_u32(&mut types, s_u32);
+        push_u32(&mut types, 1u32 << 24);
+        push_u32(&mut types, 4);
+        push_u32(&mut types, 32); // 32-bit int encoding
+
+        // Type 2: BTF_KIND_STRUCT (kind=4) btrfs_root, 1 member, size 256
+        push_u32(&mut types, s_btrfs_root);
+        push_u32(&mut types, (4u32 << 24) | 1);
+        push_u32(&mut types, 256);
+        push_u32(&mut types, s_anon_dev);
+        push_u32(&mut types, 1); // type u32
+        push_u32(&mut types, 148 * 8); // bit offset
+
+        // Type 3: BTF_KIND_PTR (kind=2) -> type 2
+        push_u32(&mut types, 0);
+        push_u32(&mut types, 2u32 << 24);
+        push_u32(&mut types, 2);
+
+        // Type 4: BTF_KIND_STRUCT (kind=4) btrfs_inode, 2 members, size 1024
+        push_u32(&mut types, s_btrfs_inode);
+        push_u32(&mut types, (4u32 << 24) | 2);
+        push_u32(&mut types, 1024);
+        push_u32(&mut types, s_root);
+        push_u32(&mut types, 3); // ptr to btrfs_root
+        push_u32(&mut types, 360 * 8);
+        push_u32(&mut types, s_vfs_inode);
+        push_u32(&mut types, 1);
+        push_u32(&mut types, 496 * 8);
+
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&0xeb9fu16.to_le_bytes()); // BTF_MAGIC
+        raw.push(1); // version
+        raw.push(0); // flags
+        push_u32(&mut raw, 24); // hdr_len
+        push_u32(&mut raw, 0); // type_off
+        push_u32(&mut raw, types.len() as u32);
+        push_u32(&mut raw, types.len() as u32); // str_off
+        push_u32(&mut raw, strings.len() as u32);
+        raw.extend_from_slice(&types);
+        raw.extend_from_slice(&strings);
+
+        let tmp = std::env::temp_dir().join(format!("hearth-btf-test-{}.btf", std::process::id()));
+        fs::write(&tmp, &raw)?;
+        let parsed = Btf::from_path(&tmp).map_err(Error::other);
+        let _ = fs::remove_file(&tmp);
+        let btf = parsed?;
+        let layout = btrfs_layout_from_btf(&btf).expect("valid btrfs layout");
+        assert_eq!(u32::from_ne_bytes(layout[0..4].try_into().unwrap()), 496);
+        assert_eq!(u32::from_ne_bytes(layout[4..8].try_into().unwrap()), 360);
+        assert_eq!(u32::from_ne_bytes(layout[8..12].try_into().unwrap()), 148);
+        assert_eq!(u32::from_ne_bytes(layout[12..16].try_into().unwrap()), 1);
+        Ok(())
     }
 }

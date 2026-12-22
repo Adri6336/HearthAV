@@ -294,43 +294,206 @@ fn is_printable(b: u8) -> bool {
     (0x20..=0x7E).contains(&b) || matches!(b, 0x09 | 0x0A | 0x0D)
 }
 
+fn utf8_valid_prefix(sample: &[u8]) -> Option<&str> {
+    match std::str::from_utf8(sample) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            // Allow an incomplete multibyte UTF-8 char only at the 2048-byte slice boundary.
+            if e.error_len().is_none() && e.valid_up_to() > 0 {
+                std::str::from_utf8(sample.get(..e.valid_up_to())?).ok()
+            } else {
+                None
+            }
+        }
+    }
+}
+
 fn printable_ratio(buf: &[u8]) -> f64 {
     if buf.is_empty() {
         return 0.0;
     }
     let sample = buf.get(..buf.len().min(2048)).unwrap_or(buf);
+    if let Some(s) = utf8_valid_prefix(sample) {
+        let total = s.len();
+        if total == 0 {
+            return 0.0;
+        }
+        let ok: usize = s
+            .chars()
+            .filter(|&c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+            .map(char::len_utf8)
+            .sum();
+        return ok as f64 / total as f64;
+    }
     let ok = sample.iter().filter(|&&b| is_printable(b)).count();
     ok as f64 / sample.len() as f64
+}
+
+fn is_valid_gif_structure(data: &[u8]) -> bool {
+    if data.len() < 15 || (!data.starts_with(b"GIF89a") && !data.starts_with(b"GIF87a")) {
+        return false;
+    }
+    let (Some(w_b), Some(h_b), Some(&packed)) = (data.get(6..8), data.get(8..10), data.get(10))
+    else {
+        return false;
+    };
+    let (Ok(w_arr), Ok(h_arr)) = (<[u8; 2]>::try_from(w_b), <[u8; 2]>::try_from(h_b)) else {
+        return false;
+    };
+    let width = u16::from_le_bytes(w_arr);
+    let height = u16::from_le_bytes(h_arr);
+    if width == 0 || height == 0 {
+        return false;
+    }
+    let gct_size = if (packed & 0x80) != 0 {
+        3usize << ((packed & 0x07) + 1)
+    } else {
+        0
+    };
+    let introducer_off = 13usize.saturating_add(gct_size);
+    matches!(data.get(introducer_off), Some(0x2C | 0x21)) && data.last() == Some(&0x3B)
 }
 
 fn is_likely_binary_non_script(data: &[u8]) -> bool {
     if data.len() < 16 {
         return false;
     }
-    data.starts_with(b"\x7fELF")
+    // High-confidence binary magics containing non-ASCII bytes.
+    if data.starts_with(b"\x7fELF")
         || data.starts_with(b"\x89PNG\r\n\x1a\n")
         || data.starts_with(b"\xff\xd8\xff")
-        || data.starts_with(b"GIF89a")
-        || data.starts_with(b"GIF87a")
         || data.starts_with(b"PK\x03\x04")
         || data.starts_with(b"\x1f\x8b\x08")
-        || data.starts_with(b"BZh")
         || data.starts_with(b"\xfd7zXZ\x00")
         || data.starts_with(b"\x28\xb5\x2f\xfd")
         || data.starts_with(b"\x00asm\x01\x00\x00\x00")
         || data.starts_with(b"\xca\xfe\xba\xbe")
         || data.starts_with(b"\x1bLua")
-        || data.starts_with(b"OggS")
-        || data.starts_with(b"fLaC")
-        || data.starts_with(b"RIFF")
-        || data.starts_with(b"ID3")
         || data.starts_with(b"SQLite format 3\0")
-        || data.starts_with(b"hsqs")
-        || data.starts_with(b"sqsh")
-        || data.starts_with(b"OTTO")
-        || data.starts_with(b"wOFF")
-        || data.starts_with(b"wOF2")
         || data.starts_with(b"\x00\x01\x00\x00\x00")
+    {
+        return true;
+    }
+
+    // 3-4 ASCII byte container/media/font magics MUST pass both low ASCII printability (< 0.85)
+    // and structural binary header validation so scripts starting with `ID3=1\n`, `RIFF=1\n`, etc.
+    // can never evade Stage 1 deobfuscation.
+    if printable_ratio(data) >= 0.85 {
+        return false;
+    }
+
+    if is_valid_gif_structure(data) {
+        return true;
+    }
+    if data.starts_with(b"BZh")
+        && data.get(3).is_some_and(|&b| (b'1'..=b'9').contains(&b))
+        && (data.get(4..10) == Some(b"\x31\x41\x59\x26\x53\x59".as_slice())
+            || data.get(4..10) == Some(b"\x17\x72\x45\x38\x50\x90".as_slice()))
+    {
+        return true;
+    }
+    // ID3v2: version 2..=4, revision 0, valid flags, 4-byte synchsafe size (> 0, all MSBs 0).
+    if data.starts_with(b"ID3") {
+        if let (Some(&ver), Some(&rev), Some(&flags), Some(sz_bytes)) =
+            (data.get(3), data.get(4), data.get(5), data.get(6..10))
+        {
+            if (2..=4).contains(&ver)
+                && rev == 0
+                && (flags & 0x0F) == 0
+                && sz_bytes.iter().all(|&b| (b & 0x80) == 0)
+            {
+                let sz = ((sz_bytes.first().copied().unwrap_or(0) as usize) << 21)
+                    | ((sz_bytes.get(1).copied().unwrap_or(0) as usize) << 14)
+                    | ((sz_bytes.get(2).copied().unwrap_or(0) as usize) << 7)
+                    | (sz_bytes.get(3).copied().unwrap_or(0) as usize);
+                if sz > 0 && sz.saturating_add(10) <= data.len().saturating_add(4096) {
+                    return true;
+                }
+            }
+        }
+    }
+    // OggS: len >= 27, version == 0, valid header_type bits.
+    if data.starts_with(b"OggS")
+        && data.len() >= 27
+        && data.get(4) == Some(&0)
+        && data.get(5).is_some_and(|&ft| (ft & 0xF8) == 0)
+    {
+        return true;
+    }
+    // RIFF: valid size + 4CC (`WAVE`, `AVI `, `WEBP`).
+    if data.starts_with(b"RIFF") {
+        if let (Some(sz_b), Some(fourcc)) = (data.get(4..8), data.get(8..12)) {
+            if let Ok(arr) = <[u8; 4]>::try_from(sz_b) {
+                let riff_sz = u32::from_le_bytes(arr) as usize;
+                if riff_sz >= 4
+                    && riff_sz.saturating_add(8) <= data.len().saturating_add(4096)
+                    && matches!(fourcc, b"WAVE" | b"AVI " | b"WEBP")
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    // fLaC: len >= 42, first metadata block is STREAMINFO (type 0, length 34).
+    if data.starts_with(b"fLaC")
+        && data.len() >= 42
+        && data.get(4).is_some_and(|&h| (h & 0x7F) == 0)
+        && data.get(5..8) == Some(&[0x00, 0x00, 0x22][..])
+    {
+        return true;
+    }
+    // OTTO: OpenType CFF font table directory.
+    if data.starts_with(b"OTTO") {
+        if let Some(nt_b) = data.get(4..6) {
+            if let Ok(arr) = <[u8; 2]>::try_from(nt_b) {
+                let num_tables = u16::from_be_bytes(arr) as usize;
+                if (1..=128).contains(&num_tables) && 12 + num_tables * 16 <= data.len() {
+                    return true;
+                }
+            }
+        }
+    }
+    // wOFF (WOFF 1.0) and wOF2 (WOFF 2.0).
+    if (data.starts_with(b"wOFF") && data.len() >= 44)
+        || (data.starts_with(b"wOF2") && data.len() >= 48)
+    {
+        let min_len = if data.starts_with(b"wOFF") { 44 } else { 48 };
+        if let (Some(flavor), Some(len_b), Some(nt_b)) =
+            (data.get(4..8), data.get(8..12), data.get(12..14))
+        {
+            if let (Ok(len_arr), Ok(nt_arr)) =
+                (<[u8; 4]>::try_from(len_b), <[u8; 2]>::try_from(nt_b))
+            {
+                let length = u32::from_be_bytes(len_arr) as usize;
+                let num_tables = u16::from_be_bytes(nt_arr) as usize;
+                if matches!(flavor, b"\x00\x01\x00\x00" | b"OTTO" | b"true")
+                    && length >= min_len
+                    && length <= data.len().saturating_add(4096)
+                    && (1..=128).contains(&num_tables)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    // SquashFS 4.0 superblock.
+    if (data.starts_with(b"hsqs") || data.starts_with(b"sqsh"))
+        && crate::stage0::validate_squashfs_superblock(data).is_some()
+    {
+        return true;
+    }
+    // ISO BMFF / MP4 `ftyp` box: box_size in 8..=128 at offset 0..4, `ftyp` at offset 4..8.
+    if data.get(4..8) == Some(b"ftyp".as_slice()) {
+        if let Some(sz_b) = data.get(0..4) {
+            if let Ok(arr) = <[u8; 4]>::try_from(sz_b) {
+                let box_sz = u32::from_be_bytes(arr) as usize;
+                if (8..=128).contains(&box_sz) && box_sz <= data.len() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn fnv1a_64(data: &[u8]) -> u64 {
@@ -460,13 +623,37 @@ fn decode_utf16_be(bytes: &[u8]) -> Vec<u8> {
     s.into_bytes()
 }
 
+fn is_in_comment_only_line(data: &[u8], pos: usize) -> bool {
+    let search_lo = pos.saturating_sub(4096);
+    let line_start = data
+        .get(search_lo..pos)
+        .and_then(|sl| memchr::memrchr(b'\n', sl))
+        .map_or(search_lo, |rel| search_lo + rel + 1);
+    let mut i = line_start;
+    while i < pos && matches!(data.get(i), Some(b' ' | b'\t' | b'\r')) {
+        i += 1;
+    }
+    match data.get(i) {
+        Some(b'#') => data.get(i + 1) != Some(&b'!'),
+        Some(b'/') => data.get(i + 1) == Some(&b'/'),
+        _ => false,
+    }
+}
+
+fn push_stage1_truncated(coverage_gaps: &mut Vec<String>) {
+    if !coverage_gaps.iter().any(|g| g == "stage1:truncated") {
+        coverage_gaps.push("stage1:truncated".to_string());
+    }
+}
+
 // ---------------------------------------------------------------------------
 // (a) Full-File Single-Pass Aho-Corasick Streaming Anchor Windowing
 // ---------------------------------------------------------------------------
-fn build_gapless_windows(data: &[u8]) -> Vec<(String, Vec<u8>)> {
+fn build_gapless_windows(data: &[u8], coverage_gaps: &mut Vec<String>) -> Vec<(String, Vec<u8>)> {
     let n = data.len();
     let scan_limit = n.min(MAX_GAPLESS_SCAN_BYTES);
     let mut views = Vec::with_capacity(4);
+    let mut truncated = scan_limit < n;
 
     let head = data.get(..n.min(GAPLESS_HEAD_TAIL_BYTES)).unwrap_or(data);
     let mid_start = (n / 2).saturating_sub(GAPLESS_HEAD_TAIL_BYTES / 2);
@@ -494,20 +681,26 @@ fn build_gapless_windows(data: &[u8]) -> Vec<(String, Vec<u8>)> {
         if start_pos < skip_until {
             continue;
         }
+        // Ignore comment-only lines so comment flooding cannot exhaust anchor budgets.
+        if is_in_comment_only_line(data, start_pos) {
+            continue;
+        }
         let pid = mat.pattern().as_usize();
         if let Some(hits) = per_pat_hits.get_mut(pid) {
             if *hits >= MAX_ANCHOR_HITS_PER_TOKEN {
+                truncated = true;
                 continue;
             }
             *hits += 1;
+        }
+        if intervals.len() >= 128 {
+            truncated = true;
+            break;
         }
         let s = start_pos.saturating_sub(GAPLESS_CONTEXT_BEFORE);
         let e = start_pos.saturating_add(GAPLESS_CONTEXT_AFTER).min(n);
         intervals.push((s, e));
         skip_until = e.saturating_sub(512);
-        if intervals.len() >= 128 {
-            break;
-        }
     }
 
     if !intervals.is_empty() {
@@ -530,9 +723,13 @@ fn build_gapless_windows(data: &[u8]) -> Vec<(String, Vec<u8>)> {
         for (s, e) in merged {
             let rem = MAX_GAPLESS_MERGED_BYTES.saturating_sub(out.len());
             if rem == 0 {
+                truncated = true;
                 break;
             }
             let take = (e - s).min(rem);
+            if take < (e - s) {
+                truncated = true;
+            }
             if let Some(seg) = data.get(s..s.saturating_add(take)) {
                 if !out.is_empty() {
                     out.push(b'\n');
@@ -543,6 +740,10 @@ fn build_gapless_windows(data: &[u8]) -> Vec<(String, Vec<u8>)> {
         if !out.is_empty() {
             views.push(("gapless_anchors".to_string(), out));
         }
+    }
+
+    if truncated {
+        push_stage1_truncated(coverage_gaps);
     }
 
     views
@@ -3182,7 +3383,7 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
             {
                 coverage_gaps.push("stage1:truncated".to_string());
             }
-            for (vname, vbytes) in build_gapless_windows(data) {
+            for (vname, vbytes) in build_gapless_windows(data, &mut coverage_gaps) {
                 seen_hashes.insert(fnv1a_64(&vbytes));
                 views.push((vname.clone(), vbytes.clone()));
                 queue.push_back((vname, vbytes, 0));

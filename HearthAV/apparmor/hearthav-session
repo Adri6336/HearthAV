@@ -86,11 +86,21 @@ def scope(name, home):
     return profile
 
 
+def _active_cpython_minor():
+    tag = getattr(sys.implementation, "cache_tag", "") or ""
+    match = re.fullmatch(r"cpython-3([0-9]+)", tag)
+    if not match:
+        raise ValueError("session requires system CPython 3.10 or newer")
+    minor = int(match.group(1))
+    require(minor >= 10, "session requires system CPython 3.10 or newer")
+    return minor
+
+
 def command_path(name):
-    # The package pins libpython3.10. Never silently substitute that runtime
-    # for a requested, distinct version of system Python.
-    require(sys.implementation.cache_tag == "cpython-310", "session requires system CPython 3.10")
-    if re.fullmatch(r"(?:(?:/usr)?/bin/)?python3(?:\.10)?", name):
+    # Match only the active packaged system CPython 3.x (>= 3.10). Never silently
+    # substitute that runtime for a requested, distinct version of system Python.
+    minor = _active_cpython_minor()
+    if re.fullmatch(rf"(?:(?:/usr)?/bin/)?python3(?:\.{minor})?", name):
         return str(BIN / "python3")
     command = shutil.which(name, path=PATH)
     require(command, "executable unavailable")

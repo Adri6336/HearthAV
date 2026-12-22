@@ -8,7 +8,7 @@
 struct bpf_map { __u32 id; };
 #pragma clang attribute pop
 struct protected_key { __u32 kind, id; };
-CONFIG(protected_bpf_objs,struct protected_key,__u32,256);
+CONFIG(protected_bpf_objs,struct protected_key,__u32,512);
 CONFIG(protected_disk,struct anchor,__u32,256);
 
 static __always_inline int armed(void) {
@@ -61,7 +61,7 @@ static __always_inline int guard_request(int cmd,union bpf_attr *attr,int ret) {
 // Do not put the mutable ledger or runtime state behind a former daemon PID.
 static __always_inline int protected_inode(struct inode *node) {
     if (!node) return 0;
-    struct anchor key={.ino=node->i_ino,.dev=node->i_sb->s_dev};
+    struct anchor key={.ino=node->i_ino,.dev=inode_dev_id(node)};
     return bpf_map_lookup_elem(&protected_disk,&key)!=0;
 }
 static __always_inline int protected_path(struct dentry *d) {
@@ -71,7 +71,7 @@ static __always_inline int protected_path(struct dentry *d) {
     return parent && protected_inode(parent->d_inode);
 }
 static __always_inline int disk_deny(struct dentry *d,__u32 kind) {
-    return protected_path(d) && armed() ? refuse(kind,SELF_DEFENSE) : 0;
+    return armed() && protected_path(d) ? refuse(kind,SELF_DEFENSE) : 0;
 }
 SEC("lsm/file_open")
 int BPF_PROG(guard_open, struct file *file, int ret) {
@@ -90,7 +90,7 @@ int BPF_PROG(guard_rename, const struct path *from, struct dentry *old,
              const struct path *to,struct dentry *dest,unsigned int flags,int ret) {
     (void)ctx;(void)from;(void)to;(void)flags;
     if (ret) return ret;
-    return (protected_path(old) || protected_path(dest)) && armed() ? refuse(RENAME,SELF_DEFENSE) : 0;
+    return armed() && (protected_path(old) || protected_path(dest)) ? refuse(RENAME,SELF_DEFENSE) : 0;
 }
 SEC("lsm/path_truncate")
 int BPF_PROG(guard_truncate, const struct path *p, int ret) {
@@ -111,19 +111,19 @@ SEC("lsm/path_link")
 int BPF_PROG(guard_link,struct dentry *src,const struct path *dir,struct dentry *dest,int ret) {
     (void)ctx;(void)dir;
     if (ret) return ret;
-    return (protected_path(src) || protected_path(dest)) && armed() ? refuse(WRITE,SELF_DEFENSE) : 0;
+    return armed() && (protected_path(src) || protected_path(dest)) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
 SEC("lsm/inode_create")
 int BPF_PROG(guard_create,struct inode *dir,struct dentry *d,unsigned short mode,int ret) {
     (void)ctx;(void)d;(void)mode;
     if (ret) return ret;
-    return protected_inode(dir) && armed() ? refuse(WRITE,SELF_DEFENSE) : 0;
+    return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
 SEC("lsm/inode_symlink")
 int BPF_PROG(guard_symlink,struct inode *dir,struct dentry *d,const char *old,int ret) {
     (void)ctx;(void)d;(void)old;
     if (ret) return ret;
-    return protected_inode(dir) && armed() ? refuse(WRITE,SELF_DEFENSE) : 0;
+    return armed() && protected_inode(dir) ? refuse(WRITE,SELF_DEFENSE) : 0;
 }
 
 SEC("lsm/bpf")

@@ -102,23 +102,30 @@ static void runtime(int set, const char *path, uint64_t access) {
 
 static void restrict_files(int dir) {
     int abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 3) fail("Landlock ABI 3 or newer required");
-    // Stable UAPI prefixes, also with older build headers. As in engine.c,
-    // restrict newer network and IPC rights when the running kernel has them.
-    struct { uint64_t fs, net, scoped; } rules = {
-        .fs = (1ULL << 15) - 1, .net = abi >= 4 ? 3 : 0, .scoped = abi >= 6 ? 3 : 0
+    if (abi < 1) fail("Landlock ABI 1 or newer required");
+    // Stable UAPI prefixes, supporting ABI 1 (Linux 5.15 LTS), ABI 2 (Linux 6.1 LTS),
+    // and ABI 3+ dynamically, restricting newer network and IPC rights when present.
+    uint64_t fs_mask = (1ULL << 13) - 1;
+    if (abi >= 2) fs_mask |= 1ULL << 13; // LANDLOCK_ACCESS_FS_REFER
+    if (abi >= 3) fs_mask |= 1ULL << 14; // LANDLOCK_ACCESS_FS_TRUNCATE
+    if (abi >= 5) fs_mask |= 1ULL << 15; // LANDLOCK_ACCESS_FS_IOCTL_DEV
+    if (abi >= 9) fs_mask |= 1ULL << 16;
+    struct ll_ruleset_attr { uint64_t fs, net, scoped; } rules = {
+        .fs = fs_mask, .net = abi >= 4 ? 3ULL : 0, .scoped = abi >= 6 ? 3ULL : 0
     };
-    if (abi >= 5) rules.fs |= 1ULL << 15;
-    if (abi >= 9) rules.fs |= 1ULL << 16;
     if (abi >= 10) rules.net |= 3ULL << 2;
-    int set = syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
+    size_t attr_size = abi >= 6 ? sizeof(rules) :
+                       abi >= 4 ? offsetof(struct ll_ruleset_attr, scoped) :
+                                  offsetof(struct ll_ruleset_attr, net);
+    int set = syscall(SYS_landlock_create_ruleset, &rules, attr_size, 0);
     if (set < 0) fail("cannot create Landlock ruleset");
     const uint64_t read = LANDLOCK_ACCESS_FS_READ_FILE, write = LANDLOCK_ACCESS_FS_WRITE_FILE;
     const uint64_t tree = read | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_EXECUTE;
-    // REFER and TRUNCATE from ABI 2/3. Allow moving regular files in the project.
-    grant(set, dir, tree | write | LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE |
+    // REFER (ABI 2) and TRUNCATE (ABI 3) masked dynamically to handled fs_mask.
+    uint64_t proj_access = (tree | write | LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE |
           LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_SYM |
-          (1ULL << 13) | (1ULL << 14));
+          (1ULL << 13) | (1ULL << 14)) & fs_mask;
+    grant(set, dir, proj_access);
     const char *roots[] = {"/bin", "/lib", "/lib64", "/usr/bin", "/usr/lib",
                            "/usr/lib64", "/usr/share", "/usr/include", NULL};
     for (int i = 0; roots[i]; i++) runtime(set, roots[i], tree);

@@ -264,6 +264,7 @@ impl Evidence {
             cgroup: actor.family.cgroup,
             lineage: actor.family.lineage,
             zone_id: actor.zone,
+            taint_flags: actor.flags | packet.map_or(0, |s| s.taint_flags),
             cookie: packet.map_or(0, |s| s.cookie),
             rule: strongest.label,
             factors,

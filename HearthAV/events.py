@@ -498,8 +498,8 @@ class Log:
                     AND path=? AND sha=? AND rule_id=? AND
                     ((? IS NULL AND (safety_key IS NULL OR safety_key LIKE 'event:%')) OR safety_key=?)
                     AND NOT EXISTS (SELECT 1 FROM approvals WHERE key=e.safety_key)
-                    AND NOT EXISTS (SELECT 1 FROM dismissed_events WHERE event_id=e.id)""",
-                    (now-window, level, name, sha, rule_id, value, value)).fetchall()
+                    AND NOT EXISTS (SELECT 1 FROM dismissed_events d WHERE d.event_id=e.id AND d.at>=e.at AND d.at<=?)""",
+                    (now-window, level, name, sha, rule_id, value, value, now + 60)).fetchall()
                 duplicate = any(decisions.PID.sub("", row[0]) == base_reason for row in candidates)
                 if not duplicate:
                     append_event(self.db, now, level, name, reason, sha, value, rule_id=rule_id)
@@ -578,24 +578,50 @@ class Log:
                        check=True, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _resolved_map(self):
-        """Return {event_id: action} for dismissed or quarantined events in the caller's transaction."""
+        """Return {event_id: action} for causally verified dismissed or quarantined events."""
         resolved = {}
+        now_limit = int(time.time()) + 60
+        det_seq = {}
+        res_seq = {}
+        quar_actions = {}
         with suppress(sqlite3.Error):
-            for event_id, action in self.db.execute("SELECT event_id, action FROM dismissed_events"):
-                resolved[event_id] = action
-        with suppress(sqlite3.Error):
-            for action, raw in self.db.execute(
-                    "SELECT action, data FROM activity WHERE action IN ('quarantined','response_quarantined')"):
+            for seq, action, raw in self.db.execute(
+                "SELECT seq, action, data FROM activity "
+                "WHERE action IN ('detection','dismissed','quarantined','response_quarantined') "
+                "ORDER BY seq"
+            ):
                 try:
                     fields = json.loads(raw)
                 except (ValueError, TypeError):
                     continue
-                if isinstance(fields, dict):
-                    eid = fields.get("event_id")
-                    if type(eid) is int and eid > 0:
-                        # Preserve quarantine status over a generic dismissal for UI clarity.
-                        if resolved.get(eid) not in ("quarantined", "response_quarantined"):
-                            resolved[eid] = action
+                if not isinstance(fields, dict):
+                    continue
+                eid = fields.get("event_id")
+                if type(eid) is not int or eid <= 0:
+                    continue
+                if action == "detection":
+                    det_seq[eid] = seq
+                else:
+                    res_seq[eid] = seq
+                    if action in ("quarantined", "response_quarantined"):
+                        quar_actions[eid] = action
+        with suppress(sqlite3.Error):
+            for event_id, action in self.db.execute(
+                """SELECT d.event_id, d.action
+                   FROM dismissed_events d
+                   JOIN events e ON e.id = d.event_id
+                   WHERE d.at >= e.at AND d.at <= ?""",
+                (now_limit,),
+            ):
+                if event_id in det_seq and res_seq.get(event_id, -1) <= det_seq[event_id]:
+                    continue
+                resolved[event_id] = action
+        for eid, action in quar_actions.items():
+            if eid in det_seq and res_seq.get(eid, -1) <= det_seq[eid]:
+                continue
+            # Preserve quarantine status over a generic dismissal for UI clarity.
+            if resolved.get(eid) not in ("quarantined", "response_quarantined"):
+                resolved[eid] = action
         return resolved
 
     def mark_resolved(self, ident, action="dismissed", *, actor="gui"):
@@ -607,24 +633,51 @@ class Log:
         if actor not in ("gui", "cli", "automatic"):
             raise ValueError("Invalid actor.")
         with self.lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            if not self.history_current():
+            if not self.begin_verified()["valid"]:
                 raise ValueError("Activity integrity changed. Check the activity log.")
-            if self.db.execute("SELECT 1 FROM events WHERE id=?", (ident,)).fetchone() is None:
+            row = self.db.execute("SELECT at FROM events WHERE id=?", (ident,)).fetchone()
+            if row is None:
                 raise ValueError("Event no longer available.")
-            now = int(time.time())
+            now = max(int(time.time()), int(row[0] or 0))
             self.db.execute(
                 "INSERT OR REPLACE INTO dismissed_events(event_id,at,action,actor) VALUES(?,?,?,?)",
                 (ident, now, action, actor),
             )
-            if action == "dismissed":
-                ledger.add(self.db, "dismissed", actor, event_id=ident)
+            ledger.add(self.db, "dismissed", actor, event_id=ident)
             self.require_current_history()
         return True
 
     def dismiss(self, ident, *, actor="gui"):
         """Dismiss a finding from active alerts while preserving the audit history."""
         return self.mark_resolved(ident, action="dismissed", actor=actor)
+
+    def dismiss_events(self, idents, *, actor="gui"):
+        """Atomically dismiss multiple events and hash-chain the dismissal state in the ledger."""
+        if actor not in ("gui", "cli", "automatic"):
+            raise ValueError("Invalid actor.")
+        cleaned = sorted({i for i in idents if type(i) is int and i > 0})
+        if not cleaned:
+            return 0
+        with self.lock, self.db:
+            if not self.begin_verified()["valid"]:
+                raise ValueError("Activity integrity changed. Check the activity log.")
+            now = int(time.time())
+            dismissed_ids = []
+            for ident in cleaned:
+                row = self.db.execute("SELECT at FROM events WHERE id=?", (ident,)).fetchone()
+                if row is None:
+                    continue
+                at_val = max(now, int(row[0] or 0))
+                self.db.execute(
+                    "INSERT OR REPLACE INTO dismissed_events(event_id,at,action,actor) VALUES(?,?,?,?)",
+                    (ident, at_val, "dismissed", actor),
+                )
+                dismissed_ids.append(ident)
+            for ident in dismissed_ids:
+                ledger.add(self.db, "dismissed", actor, event_id=ident)
+            if dismissed_ids:
+                self.require_current_history()
+            return len(dismissed_ids)
 
     def mark_quarantined_matches(self, path, sha, *, event_id=None, actor="gui"):
         """Mark the quarantined event and matching open rows for the same (path, sha) as quarantined."""
@@ -636,8 +689,7 @@ class Log:
         if type(event_id) is int and event_id > 0:
             ids.add(event_id)
         with self.lock, self.db:
-            self.db.execute("BEGIN IMMEDIATE")
-            if not self.history_current():
+            if not self.begin_verified()["valid"]:
                 return 0
             if sha:
                 for (eid,) in self.db.execute(
@@ -645,15 +697,21 @@ class Log:
                     (name, sha),
                 ):
                     ids.add(eid)
-            count = 0
+            updated_ids = []
             for eid in sorted(ids):
-                if self.db.execute("SELECT 1 FROM events WHERE id=?", (eid,)).fetchone() is not None:
+                row = self.db.execute("SELECT at FROM events WHERE id=?", (eid,)).fetchone()
+                if row is not None:
+                    at_val = max(now, int(row[0] or 0))
                     self.db.execute(
                         "INSERT OR REPLACE INTO dismissed_events(event_id,at,action,actor) VALUES(?,?,?,?)",
-                        (eid, now, "quarantined", actor),
+                        (eid, at_val, "quarantined", actor),
                     )
-                    count += 1
-            return count
+                    updated_ids.append(eid)
+            for eid in updated_ids:
+                ledger.add(self.db, "dismissed", actor, event_id=eid)
+            if updated_ids:
+                self.require_current_history()
+            return len(updated_ids)
 
     def open_events_for_rule(self, rule_id):
         """Return all unresolved, unapproved event IDs matching a fixed rule ID."""
@@ -675,19 +733,22 @@ class Log:
                     ids.append(ident)
             return ids
 
+    def _attention_counts_tx(self, ignore, resolved):
+        counts = {}
+        for ident, level in self.db.execute("""SELECT id, level FROM events
+            WHERE level IN ('match','review')
+            AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))""", (ignore,)):
+            if ident not in resolved:
+                counts[level] = counts.get(level, 0) + 1
+        return counts
+
     def attention_counts(self):
         """Count retained unresolved alerts with the same approval rules as the Activity table."""
         with self.lock, self.db:
             self.db.execute("BEGIN")
             ignore = not self._can_suppress()
             resolved = {} if ignore else self._resolved_map()
-            counts = {}
-            for ident, level in self.db.execute("""SELECT id, level FROM events
-                WHERE level IN ('match','review')
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))""", (ignore,)):
-                if ident not in resolved:
-                    counts[level] = counts.get(level, 0) + 1
-            return counts
+            return self._attention_counts_tx(ignore, resolved)
 
     def quarantine_history(self, entries):
         """Join only recorded associations. A later file can reuse a previous path."""
@@ -709,67 +770,82 @@ class Log:
                 history[key] = (format_time(at), safe(warning[0]) if warning else "Not recorded")
         return history
 
-    def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False,
-               attention_only=False):
+    def _recent_tx(self, count, include_limits, raw_paths, *, safe_only, with_ids, attention_only,
+                   ignore, resolved):
         query = "SELECT at,level,path,reason,sha,id,safety_key,rule_id FROM events WHERE "
         if safe_only:
             query += "id IN (SELECT event_id FROM approvals)"
         else:
             query += "(? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))"
             if attention_only:
-                query += (" AND level IN ('match','review')"
-                          " AND (? OR NOT EXISTS (SELECT 1 FROM dismissed_events WHERE event_id=events.id))")
-            else:
-                query += (" AND (? OR NOT EXISTS (SELECT 1 FROM dismissed_events"
-                          " WHERE event_id=events.id AND action='dismissed'))")
+                query += " AND level IN ('match','review')"
         if not include_limits:
             query += " AND level != 'limit'"
         query += " ORDER BY id DESC"
-        if not attention_only:
+        if safe_only:
             query += " LIMIT ?"
+            params = (count,)
+        else:
+            params = (ignore,)
+        selected = []
+        for row in self.db.execute(query, params):
+            ident = row[5]
+            if not safe_only and not ignore:
+                res_act = resolved.get(ident)
+                if attention_only and res_act is not None:
+                    continue
+                if not attention_only and res_act == "dismissed":
+                    continue
+            selected.append(row)
+            if len(selected) >= count:
+                break
+        states = (
+            decisions.states_batch(
+                self.db,
+                [(ident, key, level, rule_id, at, name, reason)
+                 for at, level, name, reason, _sha, ident, key, rule_id in selected],
+            )
+            if with_ids else ()
+        )
+        rows = []
+        for idx, (at, level, name, reason, sha, ident, _key, rule_id) in enumerate(selected):
+            path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
+            item = (at, level, path, reason, sha)
+            if with_ids:
+                details = states[idx]
+                # Text-only rows may have a display rule. Their decision
+                # tokens and eligibility must still use the stored ID.
+                details["rule_id"] = _recorded_rule(level, reason, rule_id)
+                res_action = resolved.get(ident)
+                details["quarantined"] = res_action in ("quarantined", "response_quarantined")
+                if res_action:
+                    details["resolved"] = res_action
+                item += (ident, details)
+            rows.append(item)
+        return rows
+
+    def recent(self, count=30, include_limits=True, raw_paths=False, *, safe_only=False, with_ids=False,
+               attention_only=False):
         # The policy check and the rows it can hide must share a reader snapshot.
         with self.lock, self.db:
             self.db.execute("BEGIN")
             ignore = not self._can_suppress()
             resolved = {} if (ignore or safe_only) else self._resolved_map()
-            if safe_only:
-                params = (count,)
-            elif attention_only:
-                params = (ignore, ignore)
-            else:
-                params = (ignore, ignore, count)
-            selected = []
-            for row in self.db.execute(query, params):
-                ident = row[5]
-                if attention_only and ident in resolved:
-                    continue
-                selected.append(row)
-                if len(selected) >= count:
-                    break
-            states = (
-                decisions.states_batch(
-                    self.db,
-                    [(ident, key, level, rule_id, at, name, reason)
-                     for at, level, name, reason, _sha, ident, key, rule_id in selected],
-                )
-                if with_ids else ()
+            return self._recent_tx(
+                count, include_limits, raw_paths, safe_only=safe_only,
+                with_ids=with_ids, attention_only=attention_only,
+                ignore=ignore, resolved=resolved,
             )
-            rows = []
-            for idx, (at, level, name, reason, sha, ident, _key, rule_id) in enumerate(selected):
-                path = os.fsdecode(name) if raw_paths else safe(os.fsdecode(name))
-                item = (at, level, path, reason, sha)
-                if with_ids:
-                    details = states[idx]
-                    # Text-only rows may have a display rule. Their decision
-                    # tokens and eligibility must still use the stored ID.
-                    details["rule_id"] = _recorded_rule(level, reason, rule_id)
-                    res_action = resolved.get(ident)
-                    details["quarantined"] = res_action in ("quarantined", "response_quarantined")
-                    if res_action:
-                        details["resolved"] = res_action
-                    item += (ident, details)
-                rows.append(item)
-            return rows
+
+    def _open_match_rule_tx(self, since, ignore, resolved):
+        for ident, reason, rule_id in self.db.execute("""SELECT id,reason,rule_id FROM events
+            WHERE level='match' AND at>=?
+            AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))
+            ORDER BY at DESC,id DESC""", (int(since), ignore)):
+            if ident in resolved:
+                continue
+            return _recorded_rule("match", reason, rule_id) or "other.match"
+        return None
 
     def open_matches(self, since):
         return self.open_match_rule(since) is not None
@@ -780,14 +856,35 @@ class Log:
             self.db.execute("BEGIN")
             ignore = not self._can_suppress()
             resolved = {} if ignore else self._resolved_map()
-            for ident, reason, rule_id in self.db.execute("""SELECT id,reason,rule_id FROM events
-                WHERE level='match' AND at>=?
-                AND (? OR NOT EXISTS (SELECT 1 FROM approvals WHERE key=events.safety_key))
-                ORDER BY at DESC,id DESC""", (int(since), ignore)):
-                if ident in resolved:
-                    continue
-                return _recorded_rule("match", reason, rule_id) or "other.match"
-            return None
+            return self._open_match_rule_tx(since, ignore, resolved)
+
+    def dashboard_snapshot(self, limit=250, *, include_limits=True, raw_paths=True, safe_only=False,
+                           attention_only=False, load_recent=True, since=0, check_open_match=True):
+        """Fetch dashboard counts, recent rows, latest event, and open match in one read transaction."""
+        with self.lock, self.db:
+            self.db.execute("BEGIN")
+            ignore = not self._can_suppress()
+            resolved = {} if ignore else self._resolved_map()
+            counts = self._attention_counts_tx(ignore, resolved)
+            recent_rows = (
+                self._recent_tx(
+                    limit, include_limits, raw_paths, safe_only=safe_only,
+                    with_ids=True, attention_only=attention_only,
+                    ignore=ignore, resolved={} if safe_only else resolved,
+                )
+                if load_recent else None
+            )
+            latest_rows = self._recent_tx(
+                1, True, False, safe_only=False, with_ids=True, attention_only=False,
+                ignore=ignore, resolved=resolved,
+            )
+            open_match = self._open_match_rule_tx(since, ignore, resolved) if check_open_match else None
+            return {
+                "counts": counts,
+                "recent": recent_rows,
+                "latest": latest_rows,
+                "open_match": open_match,
+            }
 
     def decide(self, ident, token, mark):
         with self.lock:

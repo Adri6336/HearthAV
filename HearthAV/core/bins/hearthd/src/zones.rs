@@ -413,6 +413,9 @@ impl Zone {
     pub(super) fn uid(&self) -> u32 {
         self.uid
     }
+    pub(super) fn wait_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        (self.scope.is_some() && !self.paused).then(|| self.dns.wait_fd())
+    }
     pub(super) fn poll(&self, p: &mut Plane) -> io::Result<hearth_dns::PollStats> {
         if self.scope.is_none() || self.paused {
             return Ok(Default::default());

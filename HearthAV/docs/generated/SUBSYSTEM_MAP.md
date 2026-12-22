@@ -90,13 +90,13 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 3948 | 0 | 16 | `subproc` | 7 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`installer_tui.py`](../../installer_tui.py) | 1204 | 0 | 0 | `subproc` | 2 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
-| [`notify.py`](../../notify.py) | 878 | 4 | 4 | `FFI` `subproc` | 20 | Desktop relay. Independent of scanner modules and its decision API. |
-| [`offline_ui.py`](../../offline_ui.py) | 792 | 1 | 3 | `subproc` | 1 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
+| [`desktop.py`](../../desktop.py) | 4046 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`installer_tui.py`](../../installer_tui.py) | 1258 | 0 | 0 | `subproc` | 3 | HearthAV terminal installer UI — Neofetch sunburst emblem & clean live dashboard. |
+| [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 23 | Desktop relay. Independent of scanner modules and its decision API. |
+| [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 2 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_core.py`](../../setup_core.py) | 633 | 2 | 0 | `subproc` | 4 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 2135 | 0 | 16 | `subproc` | 12 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_core.py`](../../setup_core.py) | 654 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 2919 | 1 | 16 | `subproc` | 14 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 517 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -111,22 +111,22 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`freshclam_status.py`](../../freshclam_status.py) | 98 | 2 | 0 | `subproc` | 6 | Read the distribution's three FreshClam units in one systemctl invocation. |
-| [`hearthprobe.py`](../../hearthprobe.py) | 604 | 3 | 7 | — | 6 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
-| [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 1997 | 1 | 0 | `FFI` | 2 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4375 | 1 | 1 | — | 2 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 2856 | 3 | 0 | — | 4 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
-| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 1884 | 1 | 1 | — | 3 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
+| [`freshclam_status.py`](../../freshclam_status.py) | 99 | 2 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
+| [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 9 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
+| [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
+| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4413 | 1 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
+| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 3054 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2083 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
-| [`inspection.py`](../../inspection.py) | 704 | 6 | 0 | — | 15 | Bounded data transforms and binary checks. Never load the file as code. |
-| [`scanner.py`](../../scanner.py) | 1405 | 21 | 6 | `subproc` | 47 | File access, native scanner lifecycle, and local review rules. |
+| [`inspection.py`](../../inspection.py) | 705 | 6 | 0 | — | 16 | Bounded data transforms and binary checks. Never load the file as code. |
+| [`scanner.py`](../../scanner.py) | 1581 | 21 | 6 | `subproc` | 49 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 1026 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
-| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 19189 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
+| [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 2157 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
+| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 20230 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 4. Session Monitoring, Deception, Web & Containment (`monitoring_response`)
 
@@ -140,13 +140,13 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../behavior.py) | 921 | 1 | 6 | `FFI` | 10 | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`browser.py`](../../browser.py) | 346 | 1 | 3 | — | 3 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../deception.py) | 2341 | 6 | 4 | `FFI` | 14 | Local file and endpoint monitoring with heuristic alerts. |
+| [`behavior.py`](../../behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`browser.py`](../../browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
+| [`deception.py`](../../deception.py) | 2702 | 6 | 4 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
 | [`intake.py`](../../intake.py) | 187 | 1 | 5 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
-| [`monitor.py`](../../monitor.py) | 1647 | 0 | 16 | `subproc` | 26 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
+| [`monitor.py`](../../monitor.py) | 1882 | 0 | 16 | `subproc` | 27 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
-| [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 4 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
+| [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../response.py) | 900 | 2 | 9 | `subproc` | 9 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 0 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
 | [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 11 | Explicit, hash-bound isolation of a single file on the same filesystem. |
@@ -165,15 +165,15 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`bash_drawer.py`](../../bash_drawer.py) | 526 | 1 | 1 | — | 3 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../bash_gnome.py) | 355 | 3 | 3 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../bash_inspector.py) | 942 | 4 | 8 | — | 8 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../bash_inspector.py) | 1030 | 4 | 8 | `FFI` | 10 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
-| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | 6862 | 3 | 1 | — | 2 | Bounded symbolic evaluation and recovery of encoded shell commands. |
+| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | 7568 | 3 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_lex.py`](../../hearthshell_lex.py) | 369 | 4 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
-| [`hearthshell_parser.py`](../../hearthshell_parser.py) | 3295 | 4 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../hearthshell_parser.py) | 3308 | 4 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | 2388 | 1 | 5 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | 1338 | 3 | 0 | `subproc` | 1 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | 514 | 0 | 5 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5491 | 2 | 3 | `FFI` | 1 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5676 | 2 | 3 | — | 3 | Describe effects of recovered commands and assign a risk tier, without running them. |
 
 ## 6. HearthImmune Active Healing & Persistence (`hearth_immune`)
 
@@ -185,12 +185,12 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../hearth_immune.py) | 1471 | 5 | 7 | — | 3 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
-| [`hearth_immune_persist.py`](../../hearth_immune_persist.py) | 1638 | 2 | 2 | — | 1 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
+| [`hearth_immune.py`](../../hearth_immune.py) | 1471 | 5 | 7 | — | 5 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune_persist.py`](../../hearth_immune_persist.py) | 1723 | 2 | 2 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
 | [`hearth_immune_reflex.py`](../../hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
 | [`hearth_immune_shadow.py`](../../hearth_immune_shadow.py) | 884 | 1 | 2 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
-| [`hearth_immune_verify.py`](../../hearth_immune_verify.py) | 724 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
-| [`hi_bindings.py`](../../hi_bindings.py) | 848 | 6 | 0 | `FFI` | 2 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| [`hearth_immune_verify.py`](../../hearth_immune_verify.py) | 754 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
+| [`hi_bindings.py`](../../hi_bindings.py) | 848 | 6 | 0 | `FFI` | 3 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 
 ## 7. Audit Ledger, MCP Server, Preferences & Guard (`audit_policy_integrity`)
 
@@ -204,16 +204,16 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alert_rules.py`](../../alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../audit.py) | 846 | 3 | 13 | — | 21 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`audit.py`](../../audit.py) | 846 | 3 | 13 | — | 22 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 6 | Read redacted advisories and denial counters from the two optional services. |
-| [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 5 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../events.py) | 801 | 14 | 8 | `subproc` | 39 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1896 | 23 | 0 | `subproc` | 37 | Independent integrity checker. No imports from the monitored application. |
+| [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
+| [`events.py`](../../events.py) | 898 | 14 | 8 | `subproc` | 42 | Local user-only event history. Keep content and command lines out of the log. |
+| [`guard.py`](../../guard.py) | 1953 | 23 | 0 | `subproc` | 38 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 554 | 2 | 4 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
-| [`ledger.py`](../../ledger.py) | 237 | 8 | 1 | — | 12 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../preferences.py) | 468 | 8 | 6 | — | 20 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
-| [`self_identity.py`](../../self_identity.py) | 756 | 5 | 0 | — | 3 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`ledger.py`](../../ledger.py) | 275 | 8 | 1 | — | 14 | Transactional activity records. A hash chain makes accidental edits detectable. |
+| [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 21 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
+| [`self_identity.py`](../../self_identity.py) | 1259 | 5 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
 
@@ -234,22 +234,22 @@ flowchart LR
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 1070 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | (no module //! doc) |
+| [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 1114 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | (no module //! doc) |
 | [`hearth-feedd`](../../core/bins/hearth-feedd) | `bin` | 173 | `hearth-feed`, `hearth-ipc`, `hearth-policy` | Fetch one administrator-selected, signed CIDR snapshot. No implicit trust roots |
 | [`hearth-recovery`](../../core/bins/hearth-recovery) | `bin` | 326 | `hearth-netlink` | (no module //! doc) |
-| [`hearthd`](../../core/bins/hearthd) | `bin` | 8205 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | (no module //! doc) |
+| [`hearthd`](../../core/bins/hearthd) | `bin` | 9263 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | (no module //! doc) |
 | [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 755 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
-| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 5773 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
+| [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 6152 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
 | [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 664 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
-| [`hearth-dns`](../../core/crates/hearth-dns) | `crate` | 1514 | `hearth-policy` | One loopback socket pair per admin-created scope. Only reconstruct an exact, |
+| [`hearth-dns`](../../core/crates/hearth-dns) | `crate` | 1715 | `hearth-policy` | One loopback socket pair per admin-created scope. Only reconstruct an exact, |
 | [`hearth-feed`](../../core/crates/hearth-feed) | `crate` | 304 | `hearth-policy` | The signature covers the canonical binary list, its source and expiry. |
-| [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 7561 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
-| [`hearth-ipc`](../../core/crates/hearth-ipc) | `crate` | 700 | — | Bounded local messages. Credential checks precede parsing or descriptor use. |
-| [`hearth-ledger`](../../core/crates/hearth-ledger) | `crate` | 350 | — | Private service WAL, distinct from each desktop's account-owned WAL. |
-| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 5745 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
-| [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1185 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
+| [`hearth-fusion`](../../core/crates/hearth-fusion) | `crate` | 7638 | `hearth-abi` | Local, advisory-only evaluation of a single boot's normalized events. |
+| [`hearth-ipc`](../../core/crates/hearth-ipc) | `crate` | 722 | — | Bounded local messages. Credential checks precede parsing or descriptor use. |
+| [`hearth-ledger`](../../core/crates/hearth-ledger) | `crate` | 360 | — | Private service WAL, distinct from each desktop's account-owned WAL. |
+| [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 6562 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
+| [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1517 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 201 | — | Boot-bound, domain-separated upgrade approval. The signing key stays |
-| [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 5089 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
+| [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 5239 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
 
 ## 9. Legacy Shield, LSM Gate, AppArmor & Sandbox (`legacy_kernel_confinement`)
 
@@ -278,23 +278,23 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-offline.py`](../../build-offline.py) | 149 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../build-rescue.py) | 125 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-rescue.py`](../../build-rescue.py) | 144 | 0 | 0 | `subproc` | 0 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../recovery.py) | 1067 | 1 | 1 | `FFI` `subproc` | 6 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 7 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../rescue_iso.py) | 180 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
 
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
-| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 4499 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
+| [`hearthboot-guardian`](../../core/bins/hearthboot-guardian) | `bin` | 4627 | `hearth-crossview`, `hearth-kernel-forensics`, `hearth-probe`, `hearth-provenance`, `hearth-rawfs`, `hearth-tpm-attest` | CLI entrypoint for `hearthboot-guardian`. |
 | [`hearth-crossview`](../../core/crates/hearth-crossview) | `crate` | 8363 | `hearth-provenance`, `hearth-rawfs` | `hearth-crossview` — Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth |
-| [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 9905 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
+| [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10294 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
 | [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 4339 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
-| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 10018 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
-| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 7279 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
+| [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 10808 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
+| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 7714 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 
 ## 11. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 
@@ -306,11 +306,11 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../build-core.py) | 145 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 202 | 0 | 2 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../check-source.py) | 99 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-setup.py`](../../build-setup.py) | 368 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`check-source.py`](../../check-source.py) | 100 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 2 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
-| [`package.py`](../../package.py) | 301 | 1 | 1 | `subproc` | 4 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../portable.py) | 300 | 4 | 2 | `FFI` `subproc` | 6 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |
+| [`portable.py`](../../portable.py) | 300 | 4 | 2 | `FFI` `subproc` | 7 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../release-sign.py) | 97 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |

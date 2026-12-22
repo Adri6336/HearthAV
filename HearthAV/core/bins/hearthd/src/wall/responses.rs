@@ -124,6 +124,7 @@ mod tests {
             cgroup: 1,
             lineage: 0,
             zone_id: 0,
+            taint_flags: 0,
             cookie: 8,
             target: Some(WallTarget {
                 uid: 1000,

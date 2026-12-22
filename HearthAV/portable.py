@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 import guard
 
-UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 3 or later. Check the running kernel and its security policy. "
+UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 1 or later. Check the running kernel and its security policy. "
                    "Keep security features enabled.")
 
 
@@ -64,8 +64,8 @@ def platform_problem(info, *, require_probe=True):
     abi = info["landlock_abi"]
     if abi is None:
         return UNCONFIRMED_ABI if require_probe else None
-    if abi < 3:
-        return (f"The running kernel reports Landlock ABI {abi}. The scanner needs ABI 3 or later. "
+    if abi < 1:
+        return (f"The running kernel reports Landlock ABI {abi}. The scanner needs ABI 1 or later. "
                 "Choose a supported kernel update from your Linux distributor and restart.")
     return None
 

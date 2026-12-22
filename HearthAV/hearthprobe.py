@@ -565,6 +565,31 @@ def inspect_bytes(path: Path | str, data: bytes, raw_size: int | None = None) ->
     return _map_review_reasons(scan_bytes(path, data, raw_size=raw_size))
 
 
+_SAMPLED_CARRIER_PREFIXES = (
+    b"\x89PNG\r\n\x1a\n",
+    b"\xff\xd8\xff",
+    b"GIF87a",
+    b"GIF89a",
+    b"%PDF-",
+    b"\x7fELF",
+    b"MZ",
+    b"\x00asm\x01\x00\x00\x00",
+    b"\xca\xfe\xba\xbe",
+    b"\x1bLua",
+    b"\x1bLJ",
+)
+
+
+def _is_sampled_carrier(head: bytes) -> bool:
+    if head.startswith(_SAMPLED_CARRIER_PREFIXES):
+        return True
+    if len(head) >= 4 and head[2:4] == b"\r\n":
+        magic_num = int.from_bytes(head[:2], "little")
+        if 3000 <= magic_num <= 3800:
+            return True
+    return False
+
+
 def inspect_fd(
     path: Path | str,
     fd: int,
@@ -584,8 +609,8 @@ def inspect_fd(
         return []
     # This API receives a planned sample. The desktop caller records its
     # script/binary window gap separately and uses only a prefix for other
-    # formats. Report an incomplete recognized archive even at a boundary
-    # where the bytes in hand look like a complete stream.
+    # formats. Report an incomplete recognized archive, polyglot media/PDF
+    # carrier, or bytecode object even when the sample looks well-formed.
     result = scan_bytes(path, content)
     if limits is not None:
         # `elf:malformed_header` is a structural parse warning on an already-buffered
@@ -598,6 +623,8 @@ def inspect_fd(
                 limits.append("file:size_mismatch")
             elif has_archive_header(head):
                 limits.append("archive:sampled")
+            elif _is_sampled_carrier(head):
+                limits.append("file:sampled")
     return _map_review_reasons(result)
 
 

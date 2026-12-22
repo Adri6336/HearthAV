@@ -138,6 +138,8 @@ struct Snapshot {
     warm: bool,
     telemetry: bool,
     counters: BTreeMap<u32, Counters>,
+    #[serde(default)]
+    degraded_uids: BTreeSet<u32>,
     recent: Vec<policy::Recent>,
 }
 
@@ -295,6 +297,7 @@ impl Gate {
 
     fn healthy(&self, uid: u32) -> bool {
         self.active()
+            && !self.stats.degraded_uids.contains(&uid)
             && self.counters_healthy(uid)
             && self.config.accounts.get(&uid).is_some_and(|a| {
                 a.mode == Mode::Shadow
@@ -384,6 +387,7 @@ impl Gate {
     fn disconnect(&mut self) {
         self.peer = None;
         self.stats.warm = false;
+        self.stats.degraded_uids.clear();
         self.last_fault_counters.clear();
         self.unhealthy_until.clear();
     }
@@ -441,6 +445,10 @@ impl Gate {
                 Message::Status(stats) => {
                     let mut ids = BTreeSet::new();
                     if !stats.counters.keys().eq(self.config.accounts.keys())
+                        || !stats
+                            .degraded_uids
+                            .iter()
+                            .all(|uid| self.config.accounts.contains_key(uid))
                         || stats.counters.values().any(|row| !row.valid())
                         || stats.recent.len() > policy::MAX_RECENT
                         || stats.recent.iter().any(|r| {
@@ -690,6 +698,7 @@ mod tests {
                     },
                 ),
             ]),
+            degraded_uids: BTreeSet::new(),
             recent: vec![policy::Recent {
                 id: 9,
                 uid: 1000,
@@ -917,6 +926,7 @@ mod tests {
                     ..Default::default()
                 },
             )]),
+            degraded_uids: BTreeSet::new(),
             recent: Vec::new(),
         };
         ipc::send(
@@ -936,6 +946,75 @@ mod tests {
         )?;
         gate.receive(true, &mut Vec::new())?;
         assert!(gate.healthy(1000));
+        Ok(())
+    }
+
+    #[test]
+    fn rv_b_08_permanently_degraded_uid_never_self_heals_after_recovery_window() -> Result<()> {
+        let (fd, other) = ipc::gate::channel()?;
+        let mut gate = Gate {
+            configured: true,
+            config: Config::parse(
+                "1000 enforce /home/alex/Downloads\n1200 enforce /home/sam/Downloads",
+                &[1000, 1200],
+            )?,
+            peer: Some(Link {
+                fd,
+                authenticated: true,
+                sent: Some((Instant::now(), true)),
+                seen: Instant::now(),
+            }),
+            ..Default::default()
+        };
+        let snapshot = Snapshot {
+            warm: true,
+            telemetry: true,
+            counters: BTreeMap::from([
+                (
+                    1000,
+                    Counters {
+                        overflows: 1,
+                        ..Default::default()
+                    },
+                ),
+                (1200, Counters::default()),
+            ]),
+            degraded_uids: BTreeSet::from([1000]),
+            recent: Vec::new(),
+        };
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(snapshot.clone()))?,
+            None,
+        )?;
+        gate.receive(true, &mut Vec::new())?;
+        assert!(!gate.healthy(1000));
+        assert!(gate.healthy(1200));
+
+        // Even after the 120s recovery window expires and no further overflows occur
+        // (because group.fd is permanently closed), uid 1000 MUST remain unhealthy.
+        gate.unhealthy_until.insert(1000, Instant::now());
+        ipc::send(
+            &other,
+            &serde_json::to_vec(&Message::Status(snapshot))?,
+            None,
+        )?;
+        gate.receive(true, &mut Vec::new())?;
+        assert!(!gate.healthy(1000));
+        assert_eq!(gate.status_for(1000).get("healthy"), Some(&json!(false)));
+        assert!(gate.healthy(1200));
+        assert_eq!(gate.status_for(1200).get("healthy"), Some(&json!(true)));
+
+        // Unknown degraded_uids in Snapshot must be rejected.
+        let bad = Snapshot {
+            warm: true,
+            telemetry: true,
+            counters: BTreeMap::from([(1000, Counters::default()), (1200, Counters::default())]),
+            degraded_uids: BTreeSet::from([9999]),
+            recent: Vec::new(),
+        };
+        ipc::send(&other, &serde_json::to_vec(&Message::Status(bad))?, None)?;
+        assert!(gate.receive(true, &mut Vec::new()).is_err());
         Ok(())
     }
 }

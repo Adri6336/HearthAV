@@ -64,12 +64,21 @@ def stage(target, definitions, core=None):
         shutil.copyfile(CLAMAV_CERT, certs / "clamav.crt")
 
 
-def build(dest, definitions, refresh=False, core=None, github_parts=False):
+def build(dest, definitions, refresh=False, core=None, github_parts=False, deb_only=False):
+    if github_parts and deb_only:
+        raise ValueError("Cannot combine --github-parts with --deb-only.")
     if not os.getuid() or os.getuid() != os.geteuid():
         raise ValueError("Use a regular account with Docker access.")
     dest.mkdir(parents=True, exist_ok=True)
     if any(dest.iterdir()):
         raise ValueError("Choose a new output directory.")
+    min_free_mib = 1200 if deb_only else 2000
+    free_mib = shutil.disk_usage(dest.resolve()).free // (1024 * 1024)
+    if free_mib < min_free_mib:
+        raise ValueError(
+            f"Not enough free space at {dest.resolve()} for Rescue build "
+            f"(need at least {min_free_mib} MiB, only {free_mib} MiB available)."
+        )
     staging_parent = _staging_parent()
     with tempfile.TemporaryDirectory(prefix="stage-", dir=staging_parent) as tmp:
         tmp_path = Path(tmp)
@@ -84,9 +93,16 @@ def build(dest, definitions, refresh=False, core=None, github_parts=False):
             shutil.copyfile(LIVE / name, distro / name)
         subprocess.run(["docker", "build", *(["--pull", "--no-cache"] if refresh else []),
                         "-t", BASE, str(distro)], check=True)
+        run_args = [str(os.getuid()), str(os.getgid())]
+        if deb_only:
+            run_args.append("--deb-only")
         subprocess.run(["docker", "run", "--rm", "--network=none",
                         "-v", f"{kit}:/input:ro", "-v", f"{dest.resolve()}:/out", BASE,
-                        str(os.getuid()), str(os.getgid())], check=True)
+                        *run_args], check=True)
+    if deb_only:
+        deb = dest / "HearthAV-Rescue-amd64.deb"
+        print(f"Rescue DEB: {deb.stat().st_size / 1024**2:.1f} MiB ({deb})", flush=True)
+        return
     iso = dest / "HearthAV-Rescue-amd64.iso"
     print(f"Rescue ISO: {iso.stat().st_size / 1024**2:.1f} MiB ({iso})", flush=True)
     if github_parts:
@@ -121,5 +137,8 @@ if __name__ == "__main__":
     parser.add_argument("--refresh", action="store_true", help="Rebuild the Debian base and refresh packages")
     parser.add_argument("--github-parts", action="store_true",
                         help="Also split the ISO into verified 24 MiB parts under DIRECTORY/github")
+    parser.add_argument("--deb-only", action="store_true",
+                        help="Emit only HearthAV-Rescue-amd64.deb (with embedded ISO layout) without copying the standalone USB ISO to DIRECTORY")
     args = parser.parse_args()
-    build(args.directory, args.definitions, args.refresh, args.core, args.github_parts)
+    build(args.directory, args.definitions, args.refresh, args.core,
+          github_parts=args.github_parts, deb_only=args.deb_only)

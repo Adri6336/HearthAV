@@ -290,6 +290,142 @@ pub fn is_valid_elf_at(data: &[u8], pos: usize) -> bool {
         && (e_phentsize == 0 || e_phentsize == expected_phent)
 }
 
+/// Validate a 2-byte SquashFS 4.0 metadata block header at `off` within `[off, limit)`.
+/// Requires `(hdr & 0x7FFF)` in `1..=8192`, strictly in-bounds of `limit`, and a valid
+/// RFC 1950 zlib header whenever `comp_id == 1` (gzip/zlib) and the block is compressed.
+fn valid_squashfs_meta_block(
+    buf: &[u8],
+    off: u64,
+    limit: u64,
+    comp_id: u16,
+    le: bool,
+) -> Option<u64> {
+    let pos = usize::try_from(off).ok()?;
+    let lim = usize::try_from(limit).ok()?.min(buf.len());
+    let hdr_b: [u8; 2] = buf.get(pos..pos.checked_add(2)?)?.try_into().ok()?;
+    let hdr = if le {
+        u16::from_le_bytes(hdr_b)
+    } else {
+        u16::from_be_bytes(hdr_b)
+    };
+    let uncompressed = (hdr & 0x8000) != 0;
+    let block_len = usize::from(hdr & 0x7FFF);
+    if !(1..=8192).contains(&block_len) {
+        return None;
+    }
+    let end = pos.checked_add(2)?.checked_add(block_len)?;
+    if end > lim {
+        return None;
+    }
+    if comp_id == 1 && !uncompressed {
+        if block_len < 6 {
+            return None;
+        }
+        let cmf = *buf.get(pos + 2)?;
+        let flg = *buf.get(pos + 3)?;
+        let cm = cmf & 0x0F;
+        let cinfo = cmf >> 4;
+        let fdict = (flg & 0x20) != 0;
+        let check = (u16::from(cmf) << 8) | u16::from(flg);
+        if cm != 8 || cinfo > 7 || fdict || check % 31 != 0 {
+            return None;
+        }
+    }
+    Some(end as u64)
+}
+
+/// Validate a SquashFS 4.0 superblock at offset 0 of `buf` and return its declared
+/// `bytes_used` when every structural invariant holds (`inodes > 0`, `bytes_used >= 4096`,
+/// `bytes_used <= buf.len()`, valid compression/block_log, strict table ordering
+/// `96 <= inode_tbl < dir_tbl <= id_tbl < bytes_used`, valid 2-byte metadata block
+/// headers, and a valid `id_tbl` indirect pointer in `[96, id_tbl)`).
+pub(crate) fn validate_squashfs_superblock(buf: &[u8]) -> Option<u64> {
+    if buf.len() < 96 || (!buf.starts_with(b"hsqs") && !buf.starts_with(b"sqsh")) {
+        return None;
+    }
+    let le = buf.starts_with(b"hsqs");
+    let u16_at = |off: usize| -> Option<u16> {
+        let b: [u8; 2] = buf.get(off..off.checked_add(2)?)?.try_into().ok()?;
+        Some(if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
+    };
+    let u32_at = |off: usize| -> Option<u32> {
+        let b: [u8; 4] = buf.get(off..off.checked_add(4)?)?.try_into().ok()?;
+        Some(if le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        })
+    };
+    let u64_at = |off: usize| -> Option<u64> {
+        let b: [u8; 8] = buf.get(off..off.checked_add(8)?)?.try_into().ok()?;
+        Some(if le {
+            u64::from_le_bytes(b)
+        } else {
+            u64::from_be_bytes(b)
+        })
+    };
+    let inodes = u32_at(4)?;
+    let block_size = u32_at(12)?;
+    let comp_id = u16_at(20)?;
+    let block_log = u16_at(22)?;
+    let s_major = u16_at(28)?;
+    let s_minor = u16_at(30)?;
+    let bytes_used = u64_at(40)?;
+    let id_table_start = u64_at(48)?;
+    let xattr_id_table_start = u64_at(56)?;
+    let inode_table_start = u64_at(64)?;
+    let directory_table_start = u64_at(72)?;
+    let fragment_table_start = u64_at(80)?;
+    let export_table_start = u64_at(88)?;
+
+    if inodes == 0
+        || s_major != 4
+        || s_minor != 0
+        || !(1..=6).contains(&comp_id)
+        || !(12..=20).contains(&block_log)
+        || block_size != (1u32 << block_log)
+        || bytes_used < 4096
+        || bytes_used > buf.len() as u64
+    {
+        return None;
+    }
+
+    // Strict SquashFS 4.0 table ordering: 96 <= inode_tbl < dir_tbl <= id_tbl < bytes_used,
+    // with room for at least one 8-byte indirect pointer at id_table_start.
+    let mandatory_ok = inode_table_start >= 96
+        && inode_table_start < directory_table_start
+        && directory_table_start <= id_table_start
+        && id_table_start.checked_add(8).is_some_and(|e| e <= bytes_used);
+    // Optional tables must either be sentinel u64::MAX (absent) or strictly within [96, bytes_used).
+    let opt_ok = |ptr: u64| ptr == u64::MAX || (96..bytes_used).contains(&ptr);
+    if !mandatory_ok
+        || !opt_ok(xattr_id_table_start)
+        || !opt_ok(fragment_table_start)
+        || !opt_ok(export_table_start)
+    {
+        return None;
+    }
+
+    // Verify 2-byte metadata block headers at inode_table_start and directory_table_start.
+    valid_squashfs_meta_block(buf, inode_table_start, directory_table_start, comp_id, le)?;
+    valid_squashfs_meta_block(buf, directory_table_start, bytes_used, comp_id, le)?;
+
+    // Verify id_table_start indirect pointer lies in [96, id_table_start) and points
+    // to a valid metadata block before id_table_start (RV-B-10).
+    let id_off = usize::try_from(id_table_start).ok()?;
+    let id_meta_ptr = u64_at(id_off)?;
+    if !(96..id_table_start).contains(&id_meta_ptr) {
+        return None;
+    }
+    valid_squashfs_meta_block(buf, id_meta_ptr, id_table_start, comp_id, le)?;
+
+    Some(bytes_used)
+}
+
 /// Structurally verify legitimate ELF trailers (SquashFS 4.0, ET_REL module signature, PyInstaller MEI).
 pub(crate) fn is_verified_elf_trailer(data: &[u8], elf_end: usize) -> bool {
     let n = data.len();
@@ -301,36 +437,15 @@ pub(crate) fn is_verified_elf_trailer(data: &[u8], elf_end: usize) -> bool {
         return false;
     };
 
-    // 1. AppImage SquashFS 4.0 superblock (96 bytes at elf_end)
-    if overlay_len >= 96 && (overlay.starts_with(b"hsqs") || overlay.starts_with(b"sqsh")) {
-        let le = overlay.starts_with(b"hsqs");
-        let u16_at = |off: usize| -> Option<u16> {
-            let b: [u8; 2] = overlay.get(off..off + 2)?.try_into().ok()?;
-            Some(if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
-        };
-        let u32_at = |off: usize| -> Option<u32> {
-            let b: [u8; 4] = overlay.get(off..off + 4)?.try_into().ok()?;
-            Some(if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
-        };
-        let u64_at = |off: usize| -> Option<u64> {
-            let b: [u8; 8] = overlay.get(off..off + 8)?.try_into().ok()?;
-            Some(if le { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) })
-        };
-        if let (Some(block_size), Some(comp_id), Some(block_log), Some(s_major), Some(s_minor), Some(bytes_used)) = (
-            u32_at(12),
-            u16_at(20),
-            u16_at(22),
-            u16_at(28),
-            u16_at(30),
-            u64_at(40),
-        ) {
-            if s_major == 4
-                && s_minor == 0
-                && (1..=6).contains(&comp_id)
-                && (12..=20).contains(&block_log)
-                && block_size == (1u32 << block_log)
-                && bytes_used >= 96
-                && bytes_used <= overlay_len as u64
+    // 1. AppImage SquashFS 4.0 superblock (96 bytes at elf_end):
+    // require full structural superblock + metadata validation AND <= 4096 B all-zero
+    // alignment slack past bytes_used (RV-B-10).
+    if let Some(bytes_used) = validate_squashfs_superblock(overlay) {
+        if let Ok(used) = usize::try_from(bytes_used) {
+            if (overlay_len as u64).saturating_sub(bytes_used) <= 4096
+                && overlay
+                    .get(used..)
+                    .is_some_and(|slack| slack.iter().all(|&b| b == 0))
             {
                 return true;
             }
@@ -512,10 +627,8 @@ pub fn is_valid_tar_header(buf: &[u8]) -> bool {
     if hdr.iter().all(|&b| b == 0) {
         return false;
     }
-    let magic = hdr.get(257..263);
-    if magic == Some(b"ustar\x00".as_slice()) || magic == Some(b"ustar ".as_slice()) {
-        return true;
-    }
+    // Always verify the TAR header checksum even when offset 257 contains `ustar`
+    // so text scripts embedding `ustar` at offset 257 cannot spoof a TAR header (RV-B-10).
     tar_checksum_valid(hdr)
 }
 
@@ -3018,6 +3131,67 @@ fn check_outer_masquerades_and_polyglots(
                 // Skip structurally verified PyInstaller MEI CArchive overlays (handled natively by Stage 3 MEI TOC extractor)
                 let is_pyinstaller = is_verified_pyinstaller_mei(data, elf_end);
                 if !is_pyinstaller {
+                    // Carve any non-zero trailing payload appended past a SquashFS 4.0 image
+                    // (including non-zero bytes hidden inside the <= 4096 B alignment slack, RV-B-10).
+                    if let Some(sq_used_u64) = validate_squashfs_superblock(overlay) {
+                        if let Ok(sq_used) = usize::try_from(sq_used_u64) {
+                            if let Some(slack) = overlay.get(sq_used..) {
+                                if let Some(rel_nz) = slack.iter().position(|&b| b != 0) {
+                                    let trail_off = sq_used.saturating_add(rel_nz);
+                                    if let Some(trail) =
+                                        overlay.get(trail_off..).filter(|t| !t.is_empty())
+                                    {
+                                        let abs_off = elf_end.saturating_add(trail_off);
+                                        carved_offsets.insert(abs_off);
+                                        state.add_signal(
+                                            "polyglot.elf_squashfs_trailing_overlay",
+                                            7.5,
+                                            format!(
+                                                "ELF SquashFS trailer carries {} B trailing payload past bytes_used ({sq_used}) at offset {abs_off}",
+                                                trail.len()
+                                            ),
+                                        );
+                                        let vname = format!("{vprefix}!squashfs_trailing@{abs_off}");
+                                        state.add_view(vname.clone(), trail);
+                                        if looks_like_container(trail, "") {
+                                            inspect_recursive(trail, &vname, 1, state);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (overlay.starts_with(b"hsqs") || overlay.starts_with(b"sqsh"))
+                        && overlay.len() > 96
+                    {
+                        // Unverified / forged SquashFS superblock prefix: carve bytes after 96B header
+                        // if they begin with an embedded ELF, script, or container.
+                        if let Some(after_hdr) = overlay.get(96..) {
+                            let abs_off = elf_end.saturating_add(96);
+                            let after_head =
+                                after_hdr.get(..after_hdr.len().min(4096)).unwrap_or(after_hdr);
+                            if is_valid_elf_at(after_hdr, 0)
+                                || after_hdr.starts_with(b"#!")
+                                || memmem::find(after_head, b"<?php").is_some()
+                                || memmem::find(after_head, b"<script").is_some()
+                                || looks_like_container(after_hdr, "")
+                            {
+                                carved_offsets.insert(abs_off);
+                                state.add_signal(
+                                    "polyglot.elf_forged_squashfs_overlay",
+                                    7.5,
+                                    format!(
+                                        "ELF carries forged SquashFS header hiding trailing payload at offset {abs_off}"
+                                    ),
+                                );
+                                let vname = format!("{vprefix}!forged_squashfs@{abs_off}");
+                                state.add_view(vname.clone(), after_hdr);
+                                if looks_like_container(after_hdr, "") {
+                                    inspect_recursive(after_hdr, &vname, 1, state);
+                                }
+                            }
+                        }
+                    }
+
                     let ov_head = ov_scan.get(..ov_scan.len().min(4096)).unwrap_or(ov_scan);
                     if let Some(pk_rel) = memmem::find(ov_scan, b"PK\x03\x04") {
                         let pk_pos = elf_end + pk_rel;

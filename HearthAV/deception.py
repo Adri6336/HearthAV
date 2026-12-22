@@ -125,6 +125,13 @@ ATTRIBUTION_SECONDS = 0.025
 COLD_AGE_SECONDS = 30 * 86400
 MAX_COLD_REAL = 48
 MAX_CANDIDATES = 4096
+MAX_DISARMED_COLD = 4096
+TIMESHIFT_CACHE_TTL_SECONDS = 5.0
+RECON_CYCLE_SECONDS = 10.0
+RECON_ECONOMY_CYCLE_SECONDS = 30.0
+RECON_BATCH_SIZE = 24
+RECON_ECONOMY_BATCH_SIZE = 12
+RECON_TIME_BUDGET_SECONDS = 0.012
 DECAY_TAU_SECONDS = 86400.0        # Time constant for weighted event points
 FAST_WINDOW_SECONDS = 900.0        # 15-minute burst window
 MAJOR_COOLDOWN_SECONDS = 300.0     # Re-alert cooldown unless a new pillar fires
@@ -1257,6 +1264,7 @@ def _check_attribution_time(deadline: float | None) -> None:
 
 # Trusted system binary prefixes for verifying BENIGN_READER_NAMES / INTERACTIVE_GUI_NAMES
 # against kernel-resolved /proc/<pid>/exe (blocks PR_SET_NAME comm spoofing).
+# Note: /app/ (Flatpak) and /tmp/.mount_* (AppImage) are verified explicitly via mountinfo/sandbox checks.
 _TRUSTED_EXE_PREFIXES = (
     "/usr/bin/",
     "/usr/sbin/",
@@ -1269,7 +1277,6 @@ _TRUSTED_EXE_PREFIXES = (
     "/opt/",
     "/snap/",
     "/var/lib/flatpak/",
-    "/app/",
 )
 # Legitimate distro wrapper/launcher comm -> real root-owned binary basename mappings.
 _KNOWN_WRAPPER_EXES: dict[str, tuple[str, ...]] = {
@@ -1285,8 +1292,21 @@ _KNOWN_WRAPPER_EXES: dict[str, tuple[str, ...]] = {
     "deja-dup": ("deja-dup", "duplicity", "python3"),
     "duplicity": ("python3",),
 }
+_INTERPRETER_BASES = frozenset({"python3", "sh", "dash", "bash", "perl", "ruby"})
+_INTERPRETER_WRAPPER_SCRIPTS: dict[str, tuple[str, ...]] = {
+    "duplicity": ("/usr/bin/duplicity", "/bin/duplicity"),
+    "deja-dup": ("/usr/bin/duplicity", "/bin/duplicity", "/usr/bin/deja-dup"),
+    "timeshift-launc": ("/usr/bin/timeshift-launcher", "/bin/timeshift-launcher"),
+    "xdg-open": ("/usr/bin/xdg-open", "/bin/xdg-open"),
+    "libreoffice": (
+        "/usr/bin/libreoffice",
+        "/usr/lib/libreoffice/program/soffice",
+        "/usr/bin/soffice",
+    ),
+}
 _HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor", "hearth-ctl", "hearthd", "hearthav"})
 _HEARTH_EXE_DIR = Path(__file__).resolve().parent
+_TIMESHIFT_CACHE: dict[str, tuple[float, bool]] = {}
 
 
 def _is_hearthav_process(proc_dir: Path) -> bool:
@@ -1294,8 +1314,257 @@ def _is_hearthav_process(proc_dir: Path) -> bool:
     return self_identity.is_hearthav_process(proc_dir)
 
 
+def _is_interpreter_base(exe_base: str) -> bool:
+    return exe_base in _INTERPRETER_BASES or exe_base.startswith("python3.")
+
+
+def _stat_proc_exe(proc_dir: Path, exe: str) -> os.stat_result | None:
+    """Stat /proc/<pid>/exe directly so mount-namespace paths (Flatpak /app/...) resolve."""
+    exe_link = proc_dir / "exe"
+    live_link: str | None = None
+    with suppress(OSError):
+        live_link = os.readlink(exe_link)
+    if live_link == exe:
+        try:
+            return os.stat(exe_link)
+        except OSError:
+            pass
+    try:
+        return os.stat(exe)
+    except OSError:
+        if live_link is not None:
+            with suppress(OSError):
+                return os.stat(exe_link)
+        return None
+
+
+def _mountinfo_entries_full(proc_dir: Path) -> list[tuple[str, str, set[str], str]]:
+    """Parse bounded /proc/<pid>/mountinfo lines into (mount_root, mount_point, opts, fstype)."""
+    entries: list[tuple[str, str, set[str], str]] = []
+    try:
+        with open(proc_dir / "mountinfo", "r", encoding="utf-8", errors="replace") as fh:
+            raw = fh.read(524288)
+    except OSError:
+        return entries
+    for line in raw.splitlines():
+        left, sep, right = line.partition(" - ")
+        if not sep:
+            continue
+        lcols = left.split()
+        rcols = right.split()
+        if len(lcols) < 6 or not rcols:
+            continue
+        mroot = lcols[3].replace("\\040", " ")
+        mp = lcols[4].replace("\\040", " ")
+        opts = set(lcols[5].split(","))
+        fstype = rcols[0]
+        entries.append((mroot, mp, opts, fstype))
+    return entries
+
+
+def _mountinfo_entries(proc_dir: Path) -> list[tuple[str, set[str], str]]:
+    """Parse bounded /proc/<pid>/mountinfo lines into (mount_point, opts, fstype)."""
+    return [(mp, opts, fstype) for _mroot, mp, opts, fstype in _mountinfo_entries_full(proc_dir)]
+
+
+def _is_genuine_flatpak_app_root(mount_root: str) -> tuple[bool, bool]:
+    """Return (is_valid_flatpak_root, is_system_flatpak) for a mountinfo column-4 root path."""
+    if not mount_root or not mount_root.startswith("/") or "\x00" in mount_root:
+        return False, False
+    p = Path(mount_root)
+    if ".." in p.parts or p.name != "files":
+        return False, False
+    sys_prefix = "/var/lib/flatpak/app/"
+    if mount_root.startswith(sys_prefix):
+        rel = mount_root[len(sys_prefix):].strip("/")
+        if len(rel.split("/")) >= 3:
+            return True, True
+        return False, False
+    home = self_identity._passwd_home()
+    if home is not None:
+        user_prefixes = [f"{home}/.local/share/flatpak/app/"]
+        if home.name:
+            user_prefixes.append(f"/{home.name}/.local/share/flatpak/app/")
+        for upref in user_prefixes:
+            if mount_root.startswith(upref):
+                rel = mount_root[len(upref):].strip("/")
+                if len(rel.split("/")) >= 3:
+                    return True, False
+    return False, False
+
+
+def _in_flatpak_cgroup(proc_dir: Path) -> bool:
+    """Return True iff /proc/<pid>/cgroup places the process inside a Flatpak systemd scope."""
+    try:
+        raw = (proc_dir / "cgroup").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in raw.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        hier, controllers, cg_path = parts
+        if not ((hier == "0" and controllers == "") or "name=systemd" in controllers.split(",")):
+            continue
+        unit = cg_path.rstrip("/").rsplit("/", 1)[-1]
+        if unit.startswith("app-flatpak-") and unit.endswith((".scope", ".service")):
+            return True
+    return False
+
+
+def _has_root_bwrap_ancestor(proc_dir: Path) -> bool:
+    """Walk up to 6 parent hops checking for a root-owned bubblewrap sandbox launcher."""
+    proc_root = proc_dir.parent
+    cur = proc_dir
+    for _ in range(6):
+        try:
+            raw_stat = (cur / "stat").read_text(encoding="ascii", errors="ignore")
+        except OSError:
+            return False
+        rparen = raw_stat.rfind(")")
+        if rparen < 0:
+            return False
+        fields = raw_stat[rparen + 2:].split()
+        if len(fields) < 2 or not fields[1].isdecimal():
+            return False
+        ppid = int(fields[1])
+        if ppid <= 1:
+            return False
+        pdir = proc_root / str(ppid)
+        try:
+            pexe = os.readlink(pdir / "exe")
+            if pexe in ("/usr/bin/bwrap", "/bin/bwrap", "/usr/libexec/flatpak-bwrap"):
+                pst = os.stat(pdir / "exe")
+                if stat.S_ISREG(pst.st_mode) and pst.st_uid == 0 and not (pst.st_mode & 0o022):
+                    return True
+        except OSError:
+            pass
+        cur = pdir
+    return False
+
+
+def _is_verified_flatpak(proc_dir: Path, exe: str, exe_st: os.stat_result) -> bool:
+    """Verify /app/... process runs inside a genuine Flatpak sandbox with anchored mount root."""
+    if not exe.startswith("/app/"):
+        return False
+    if not stat.S_ISREG(exe_st.st_mode) or (exe_st.st_mode & 0o002):
+        return False
+    mounts = _mountinfo_entries_full(proc_dir)
+    valid_app_mount = False
+    is_sys_flatpak = False
+    for mroot, mp, opts, _ft in mounts:
+        if (mp == "/app" or (mp.startswith("/app/") and exe.startswith(mp.rstrip("/") + "/"))) and "ro" in opts:
+            ok_root, is_sys = _is_genuine_flatpak_app_root(mroot)
+            if ok_root:
+                valid_app_mount = True
+                is_sys_flatpak = is_sys_flatpak or is_sys
+    if not valid_app_mount:
+        return False
+    has_flatpak_info = False
+    with suppress(OSError):
+        fi_st = os.stat(proc_dir / "root" / ".flatpak-info")
+        has_flatpak_info = stat.S_ISREG(fi_st.st_mode)
+    if not has_flatpak_info:
+        has_flatpak_info = any(mp == "/.flatpak-info" for _mroot, mp, _opts, _ft in mounts)
+    if not has_flatpak_info:
+        return False
+    if _in_flatpak_cgroup(proc_dir):
+        return True
+    return is_sys_flatpak and exe_st.st_uid == 0 and not (exe_st.st_mode & 0o022)
+
+
+def _is_verified_appimage_mount(
+    proc_dir: Path, exe: str, exe_st: os.stat_result | None = None
+) -> bool:
+    """Verify /tmp/.mount_<app>/... is backed by a read-only FUSE mount in mountinfo."""
+    if not exe.startswith("/tmp/.mount_"):
+        return False
+    parts = exe.split("/")
+    if len(parts) < 4 or parts[1] != "tmp" or not parts[2].startswith(".mount_"):
+        return False
+    mount_prefix = f"/tmp/{parts[2]}"
+    if exe_st is not None:
+        if not stat.S_ISREG(exe_st.st_mode) or (exe_st.st_mode & 0o002):
+            return False
+    for mp, opts, fstype in _mountinfo_entries(proc_dir):
+        if mp == mount_prefix and "ro" in opts and fstype.startswith("fuse."):
+            return True
+    return False
+
+
+def _verify_interpreter_wrapper(proc_dir: Path, comm: str, exe_base: str) -> bool:
+    """Verify #! interpreter wrappers execute the exact root-owned packaged script cleanly."""
+    allowed_scripts = _INTERPRETER_WRAPPER_SCRIPTS.get(comm)
+    if not allowed_scripts:
+        return False
+    try:
+        with open(proc_dir / "cmdline", "rb") as fh:
+            raw_cmd = fh.read(65536)
+    except OSError:
+        return False
+    raw_parts = self_identity._parse_raw_cmdline(raw_cmd)
+    if raw_parts is None or len(raw_parts) < 2:
+        return False
+    argv = [p.decode("utf-8", errors="surrogateescape") for p in raw_parts]
+    is_python = exe_base == "python3" or exe_base.startswith("python3.")
+    is_shell = exe_base in ("sh", "dash", "bash")
+    if not (is_python or is_shell):
+        return False
+    safe_flags = {"I", "E", "s", "S", "u", "P", "B", "O"} if is_python else {"e", "u"}
+
+    script_arg: str | None = None
+    for arg in argv[1:]:
+        if not arg:
+            return False
+        if arg == "--":
+            continue
+        if arg.startswith("-"):
+            if len(arg) < 2 or arg.startswith("--") or not set(arg[1:]).issubset(safe_flags):
+                return False
+            continue
+        script_arg = arg
+        break
+    if script_arg is None or script_arg not in allowed_scripts:
+        return False
+
+    try:
+        sst = os.stat(script_arg)
+        resolved = str(Path(script_arg).resolve())
+    except OSError:
+        return False
+    if (
+        not stat.S_ISREG(sst.st_mode)
+        or sst.st_uid != 0
+        or (sst.st_mode & 0o022)
+        or not resolved.startswith(("/usr/", "/bin/", "/lib/"))
+    ):
+        return False
+
+    # Reject environment-based interpreter hijacking (fail closed if environ unreadable).
+    try:
+        with open(proc_dir / "environ", "rb") as fh:
+            raw_env = fh.read(262144)
+    except OSError:
+        return False
+    for item in raw_env.split(b"\0"):
+        if not item:
+            continue
+        key_b, _sep, _val = item.partition(b"=")
+        key = key_b.decode("ascii", errors="ignore")
+        if key in ("LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH"):
+            return False
+        if is_python and key.startswith("PYTHON"):
+            return False
+        if is_shell and (
+            key in ("BASH_ENV", "ENV", "PROMPT_COMMAND", "CDPATH")
+            or key.startswith("BASH_FUNC_")
+        ):
+            return False
+    return True
+
+
 def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = None) -> tuple[bool, str]:
-    """Verify /proc/<pid>/exe matches a claimed benign reader or GUI viewer comm."""
+    """Verify /proc/<pid>/exe matches a claimed benign reader, GUI viewer, or system monitor comm."""
     if self_identity.is_hearthav_process(proc_dir):
         if exe is None:
             with suppress(OSError):
@@ -1310,9 +1579,8 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
         return False, ""
     exe_path = Path(exe)
     exe_base = exe_path.name
-    try:
-        st = os.stat(exe_path)
-    except OSError:
+    st = _stat_proc_exe(proc_dir, exe)
+    if st is None:
         return False, exe_base
     if not stat.S_ISREG(st.st_mode) or (st.st_mode & 0o002):
         return False, exe_base
@@ -1325,6 +1593,15 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
         )
     if not name_matches:
         return False, exe_base
+    if _is_interpreter_base(exe_base):
+        if not _verify_interpreter_wrapper(proc_dir, comm, exe_base):
+            return False, exe_base
+    if exe.startswith("/app/"):
+        if comm not in INTERACTIVE_GUI_NAMES:
+            return False, exe_base
+        return _is_verified_flatpak(proc_dir, exe, st), exe_base
+    if exe.startswith("/tmp/.mount_"):
+        return _is_verified_appimage_mount(proc_dir, exe, st), exe_base
     if exe.startswith(_TRUSTED_EXE_PREFIXES) and st.st_uid == 0 and not (st.st_mode & 0o022):
         return True, exe_base
     if comm in _HEARTH_READER_NAMES and st.st_uid in (0, os.getuid()):
@@ -1336,15 +1613,28 @@ def _verify_proc_exe_matches_comm(proc_dir: Path, comm: str, exe: str | None = N
     return False, exe_base
 
 
-def _timeshift_backup_active() -> bool:
+def _timeshift_backup_active(deadline: float | None = None) -> bool:
     """Detect an active root-owned Timeshift backup session via /run/timeshift/<pid> and /proc/<pid>."""
+    now = time.monotonic()
+    if deadline is not None and now >= deadline:
+        return False
     base = Path("/run/timeshift")
+    cache_key = str(base)
+    cached = _TIMESHIFT_CACHE.get(cache_key)
+    if cached is not None and 0.0 <= (now - cached[0]) < TIMESHIFT_CACHE_TTL_SECONDS:
+        return cached[1]
+    active = False
     try:
         st = base.lstat()
         if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
+            _TIMESHIFT_CACHE[cache_key] = (now, False)
+            return False
+        if deadline is not None and time.monotonic() >= deadline:
             return False
         with os.scandir(base) as it:
             for entry in it:
+                if deadline is not None and time.monotonic() >= deadline:
+                    return False
                 if not entry.name.isdecimal():
                     continue
                 try:
@@ -1357,12 +1647,27 @@ def _timeshift_backup_active() -> bool:
                         continue
                     comm = (proc_dir / "comm").read_text(errors="ignore").strip()
                     if comm in ("timeshift", "timeshift-gtk", "timeshift-launc"):
-                        return True
+                        # Verify executable when readable (root /proc/<pid>/exe may be EACCES from user UID)
+                        exe_ok = True
+                        with suppress(PermissionError):
+                            exe_tgt = os.readlink(proc_dir / "exe")
+                            exe_base = Path(exe_tgt).name
+                            exe_ok = (
+                                exe_tgt.startswith(("/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/"))
+                                and (
+                                    exe_base in ("timeshift", "timeshift-gtk", "timeshift-launcher")
+                                    or (comm == "timeshift-launc" and exe_base in ("bash", "sh", "dash"))
+                                )
+                            )
+                        if exe_ok:
+                            active = True
+                            break
                 except OSError:
                     continue
     except OSError:
-        return False
-    return False
+        active = False
+    _TIMESHIFT_CACHE[cache_key] = (now, active)
+    return active
 
 
 def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tuple[int | None, str, bool]:
@@ -1398,24 +1703,39 @@ def _attribute_open_path(target_path: Path, deadline: float | None = None) -> tu
                                         exe = os.readlink(proc_dir / "exe")
                                     except OSError:
                                         pass
+                                    exe_st = _stat_proc_exe(proc_dir, exe) if exe else None
+                                    is_appimage = bool(
+                                        exe
+                                        and exe.startswith("/tmp/.mount_")
+                                        and _is_verified_appimage_mount(proc_dir, exe, exe_st)
+                                    )
                                     tainted = (
-                                        exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:"))
+                                        (
+                                            exe.startswith(("/tmp/", "/var/tmp/", "/dev/shm/", "/memfd:"))
+                                            and not is_appimage
+                                        )
                                         or "/Downloads/" in exe
                                         or exe.endswith(" (deleted)")
                                     )
                                     if comm in BENIGN_READER_NAMES or comm in INTERACTIVE_GUI_NAMES:
                                         verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm, exe)
                                         if not verified:
-                                            # Only flag as spoofed/tainted when the exe is NOT a
-                                            # root-owned immutable system binary under trusted prefixes.
+                                            # Only avoid poisoning as spoofed/tainted for non-interpreter
+                                            # verified system/Flatpak/AppImage executables.
                                             trusted_sys = False
-                                            if exe and exe.startswith(_TRUSTED_EXE_PREFIXES):
-                                                with suppress(OSError):
-                                                    est = os.stat(exe)
+                                            if not _is_interpreter_base(exe_base) and exe:
+                                                if exe.startswith("/app/") and exe_st is not None:
                                                     trusted_sys = (
-                                                        stat.S_ISREG(est.st_mode)
-                                                        and est.st_uid == 0
-                                                        and not (est.st_mode & 0o022)
+                                                        comm in INTERACTIVE_GUI_NAMES
+                                                        and _is_verified_flatpak(proc_dir, exe, exe_st)
+                                                    )
+                                                elif is_appimage:
+                                                    trusted_sys = True
+                                                elif exe.startswith(_TRUSTED_EXE_PREFIXES) and exe_st is not None:
+                                                    trusted_sys = (
+                                                        stat.S_ISREG(exe_st.st_mode)
+                                                        and exe_st.st_uid == 0
+                                                        and not (exe_st.st_mode & 0o022)
                                                     )
                                             if not trusted_sys:
                                                 tainted = True
@@ -1534,10 +1854,11 @@ class DeceptionManager:
         self.attribution_timeouts = 0
         self.cold_candidates: OrderedDict[str, tuple[int, int, float]] = OrderedDict()
         self.armed_cold: dict[str, dict] = {}
-        self.disarmed_cold: set[str] = set()
+        self.disarmed_cold: OrderedDict[str, None] = OrderedDict()
         self.last_cold_rearm = 0.0
         self.last_recon_check = 0.0
         self.recon_reported: dict[tuple[int, str], float] = {}
+        self._recon_queue: list[tuple[int, str]] = []
 
         self.tcp_sock: socket.socket | None = None
         self.unix_sock: socket.socket | None = None
@@ -1561,6 +1882,15 @@ class DeceptionManager:
         except BaseException:
             self.close()
             raise
+
+    def _disarm_cold_path(self, key: str) -> None:
+        if isinstance(self.disarmed_cold, OrderedDict):
+            self.disarmed_cold[key] = None
+            self.disarmed_cold.move_to_end(key)
+            while len(self.disarmed_cold) > MAX_DISARMED_COLD:
+                self.disarmed_cold.popitem(last=False)
+        else:
+            self.disarmed_cold.add(key)
 
     def _report_watch_gap(self) -> None:
         if not self.watch_gap:
@@ -1895,19 +2225,21 @@ class DeceptionManager:
             and self_identity.has_active_scan_lease(getattr(self, "state_dir", None), allow_grace=True)
         ):
             return
+        # Never exempt BENIGN_READER_NAMES on PILLAR_CREDENTIAL or PILLAR_META_RECON decoys.
         if (
-            pillar != PILLAR_META_RECON
+            pillar == PILLAR_COLD_REAL
             and comm in BENIGN_READER_NAMES
             and not is_mutation
             and not tainted
         ):
             return
         if (
-            pillar in (PILLAR_COLD_REAL, PILLAR_CREDENTIAL)
+            pillar == PILLAR_CREDENTIAL
             and not comm
             and not is_mutation
             and not tainted
-            and _timeshift_backup_active()
+            and not attribution_timed_out
+            and _timeshift_backup_active(deadline)
         ):
             return
 
@@ -1937,7 +2269,7 @@ class DeceptionManager:
             )
             if interactive_human and not decision["major"]:
                 # Normal human opened 1 old file at the desk -> silently disarm & rotate!
-                self.disarmed_cold.add(str(path))
+                self._disarm_cold_path(str(path))
                 self.armed_cold.pop(str(path), None)
                 if self.inotify_fd is not None:
                     _libc.inotify_rm_watch(self.inotify_fd, wd)
@@ -2085,35 +2417,59 @@ class DeceptionManager:
                 )
                 self._emit_signal("deception.active_trap", ACTIVE_TRAP, "Active socket trap", decision, pid)
 
-    def inspect_process_recon(self, now: float) -> None:
+    def inspect_process_recon(
+        self, now: float, *, economy: bool = False, max_pids: int | None = None
+    ) -> None:
         """Detect anti-AV/forensic recon and multi-store credential sweeping in /proc.
 
-        Runs periodically on the monitor thread.
+        Paces /proc fd inspection in bounded batches per tick to avoid main-loop stalls.
         """
-        if (now - self.last_recon_check) < 10.0:
-            return
-        self.last_recon_check = now
+        queue = getattr(self, "_recon_queue", None)
+        if queue is None:
+            queue = []
+            self._recon_queue = queue
         uid = os.getuid()
         my_pid = os.getpid()
-        # Prune old dedup entries
-        for k in [k for k, ts in self.recon_reported.items() if now - ts > 300.0]:
-            del self.recon_reported[k]
-
-        try:
-            with os.scandir("/proc") as proc_it:
-                entries = list(proc_it)
-        except OSError:
-            return
-
-        for entry in entries:
-            if not entry.name.isdecimal():
-                continue
-            pid = int(entry.name)
-            if pid == my_pid:
-                continue
-            proc_dir = Path(entry.path)
+        interval = RECON_ECONOMY_CYCLE_SECONDS if economy else RECON_CYCLE_SECONDS
+        if not queue:
+            if (now - self.last_recon_check) < interval:
+                return
+            self.last_recon_check = now
+            # Prune old dedup entries
+            for k in [k for k, ts in self.recon_reported.items() if now - ts > 300.0]:
+                del self.recon_reported[k]
             try:
-                if entry.stat().st_uid != uid:
+                with os.scandir("/proc") as proc_it:
+                    for entry in proc_it:
+                        if not entry.name.isdecimal():
+                            continue
+                        pid = int(entry.name)
+                        if pid == my_pid:
+                            continue
+                        try:
+                            if entry.stat().st_uid != uid:
+                                continue
+                        except OSError:
+                            continue
+                        queue.append((pid, entry.path))
+            except OSError:
+                return
+
+        batch_limit = (
+            max(1, int(max_pids))
+            if max_pids is not None
+            else (RECON_ECONOMY_BATCH_SIZE if economy else RECON_BATCH_SIZE)
+        )
+        deadline = time.monotonic() + RECON_TIME_BUDGET_SECONDS
+        inspected = 0
+        while queue and inspected < batch_limit:
+            if inspected > 0 and time.monotonic() >= deadline:
+                break
+            pid, proc_path = queue.pop(0)
+            inspected += 1
+            proc_dir = Path(proc_path)
+            try:
+                if proc_dir.stat().st_uid != uid:
                     continue
                 if _is_hearthav_process(proc_dir):
                     continue
@@ -2123,7 +2479,9 @@ class DeceptionManager:
             exe_base = ""
             if comm in BENIGN_READER_NAMES:
                 verified, exe_base = _verify_proc_exe_matches_comm(proc_dir, comm)
-                if verified:
+                # Never skip CRED_DIR_MARKERS / RECON_TARGETS checks for interpreter processes
+                # verified purely from /proc/<pid>/cmdline.
+                if verified and not _is_interpreter_base(exe_base):
                     continue
             else:
                 try:
@@ -2153,7 +2511,7 @@ class DeceptionManager:
             cred_stores = set()
             hit_av_target = False
             try:
-                with os.scandir(Path(entry.path) / "fd") as fd_it:
+                with os.scandir(proc_dir / "fd") as fd_it:
                     for idx, fd_ent in enumerate(fd_it):
                         if idx >= 128:
                             break
@@ -2173,7 +2531,10 @@ class DeceptionManager:
             except OSError:
                 continue
 
-            if hit_av_target or (len(proc_scrapes) >= 8 and comm not in _SYSTEM_MONITOR_NAMES):
+            verified_sysmon = False
+            if comm in _SYSTEM_MONITOR_NAMES:
+                verified_sysmon, _ = _verify_proc_exe_matches_comm(proc_dir, comm)
+            if hit_av_target or (len(proc_scrapes) >= 8 and not verified_sysmon):
                 key = (pid, "meta_fd")
                 if key not in self.recon_reported:
                     self.recon_reported[key] = now

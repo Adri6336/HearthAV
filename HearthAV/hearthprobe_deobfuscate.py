@@ -15,6 +15,7 @@ import hashlib
 import itertools
 import lzma
 import re
+import struct
 import zlib
 from collections import Counter, deque
 from pathlib import Path
@@ -50,6 +51,7 @@ _IS_PRINTABLE = tuple(
     (0x20 <= b <= 0x7E) or b in (0x09, 0x0A, 0x0D) for b in range(256)
 )
 _NON_PRINTABLE_BYTES = bytes(b for b in range(256) if not _IS_PRINTABLE[b])
+_CONTROL_NON_TEXT_BYTES = bytes(b for b in range(0x20) if b not in (0x09, 0x0A, 0x0D)) + b"\x7f"
 _NON_ALPHA_BYTES = bytes(
     b for b in range(256) if not ((0x41 <= b <= 0x5A) or (0x61 <= b <= 0x7A))
 )
@@ -171,7 +173,7 @@ _RE_JS_TPL_INTERP = re.compile(r"\$\{([A-Za-z_$][A-Za-z0-9_$]{0,31})\}")
 
 # Codec token extractors (linear, NO lookbehind/lookahead, bounded lengths)
 _RE_HEX_CALL = re.compile(
-    r"(?:fromhex|hex2bin|pack\(\s*['\"]H\*['\"]\s*,)\s*\(?\s*['\"]([0-9a-fA-F\s]{16,88000})['\"]"
+    r"(?:(?:fromhex|hex2bin)\s*(?:\(\s*)?|pack\(\s*['\"]H\*['\"]\s*,\s*)['\"]([0-9a-fA-F\s]{16,88000})['\"]"
 )
 _RE_DATA_URI_JS_B64 = re.compile(
     r"data:(?:text|application)/javascript(?:;[^,;\"'`\s]{1,40})?;base64,([A-Za-z0-9+/=_-]{16,88000})",
@@ -214,7 +216,134 @@ def _printable_ratio(buf: bytes) -> float:
     if not buf:
         return 0.0
     sample = buf[:2048]
+    if sample.isascii():
+        return len(sample.translate(None, _NON_PRINTABLE_BYTES)) / len(sample)
+    # Valid UTF-8 text without NUL/C0 control bytes must not look like low-printability binary.
+    if len(sample.translate(None, _CONTROL_NON_TEXT_BYTES)) == len(sample):
+        text: str | None = None
+        try:
+            text = sample.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            if len(buf) > 2048 and exc.start >= len(sample) - 3 and exc.start > 0:
+                try:
+                    text = sample[: exc.start].decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    text = None
+        if text:
+            printable = sum(
+                1 for ch in text
+                if ch in "\t\n\r" or (ord(ch) >= 0x20 and not (0x7F <= ord(ch) <= 0x9F))
+            )
+            return printable / len(text)
     return len(sample.translate(None, _NON_PRINTABLE_BYTES)) / len(sample)
+
+
+def _is_valid_tar_header(data: bytes) -> bool:
+    """Validate POSIX/GNU TAR header magic AND 512-byte octal checksum before skipping Stage 1."""
+    if len(data) < 512 or data[257:263] not in (b"ustar\x00", b"ustar "):
+        return False
+    hdr = data[:512]
+    chksum_raw = hdr[148:156].rstrip(b"\x00 ").strip()
+    if not chksum_raw:
+        return False
+    try:
+        expected = int(chksum_raw, 8)
+    except ValueError:
+        return False
+    if expected <= 0:
+        return False
+    actual = sum(hdr[:148]) + 8 * 32 + sum(hdr[156:512])
+    if actual != expected and not hdr.isascii():
+        actual -= 256 * sum(b >= 128 for b in hdr)
+    return actual == expected
+
+
+def _is_valid_gif_header(data: bytes) -> bool:
+    """Structurally validate GIF87a/GIF89a dimensions, color table, and block introducer."""
+    n = len(data)
+    if n < 14 or not data.startswith((b"GIF89a", b"GIF87a")):
+        return False
+    width, height = struct.unpack_from("<HH", data, 6)
+    if width == 0 or height == 0:
+        return False
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        gct_bytes = 3 * (1 << ((packed & 0x07) + 1))
+        pos += gct_bytes
+    if pos >= n:
+        return False
+    intro = data[pos]
+    if intro == 0x21:
+        if pos + 1 >= n or data[pos + 1] not in (0xF9, 0xFE, 0x01, 0xFF):
+            return False
+    elif intro not in (0x2C, 0x3B):
+        return False
+    if n <= 65536 and 0x3B not in data[pos:]:
+        return False
+    return True
+
+
+def _is_valid_squashfs_header(data: bytes) -> bool:
+    """Structurally validate SquashFS 4.0 superblock."""
+    if len(data) < 96 or data[:4] not in (b"hsqs", b"sqsh"):
+        return False
+    endian = "<" if data[:4] == b"hsqs" else ">"
+    inodes = struct.unpack_from(endian + "I", data, 4)[0]
+    block_size = struct.unpack_from(endian + "I", data, 12)[0]
+    comp_id, block_log = struct.unpack_from(endian + "HH", data, 20)
+    no_ids = struct.unpack_from(endian + "H", data, 26)[0]
+    s_major, s_minor = struct.unpack_from(endian + "HH", data, 28)
+    bytes_used = struct.unpack_from(endian + "Q", data, 40)[0]
+    return (
+        s_major == 4
+        and s_minor == 0
+        and inodes > 0
+        and no_ids >= 1
+        and 1 <= comp_id <= 6
+        and 12 <= block_log <= 20
+        and block_size == (1 << block_log)
+        and bytes_used >= 4096
+    )
+
+
+def _is_valid_font_header(data: bytes) -> bool:
+    """Structurally validate OpenType (OTTO) and WOFF/WOFF2 headers."""
+    n = len(data)
+    if data.startswith(b"OTTO"):
+        if n < 28:
+            return False
+        num_tables, search_range, entry_sel, range_shift = struct.unpack_from(">HHHH", data, 4)
+        return (
+            1 <= num_tables <= 64
+            and 12 + num_tables * 16 <= n
+            and entry_sel <= 6
+            and search_range == (1 << entry_sel) * 16
+            and search_range + range_shift == num_tables * 16
+        )
+    if data.startswith(b"wOFF"):
+        if n < 44:
+            return False
+        flavor = data[4:8]
+        length, num_tables, reserved = struct.unpack_from(">IHH", data, 8)
+        return (
+            flavor in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
+            and length >= 44
+            and 1 <= num_tables <= 64
+            and reserved == 0
+        )
+    if data.startswith(b"wOF2"):
+        if n < 48:
+            return False
+        flavor = data[4:8]
+        length, num_tables, reserved = struct.unpack_from(">IHH", data, 8)
+        return (
+            flavor in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
+            and length >= 48
+            and 1 <= num_tables <= 64
+            and reserved == 0
+        )
+    return False
 
 
 def _alpha_ratio(buf: bytes) -> float:
@@ -225,38 +354,85 @@ def _alpha_ratio(buf: bytes) -> float:
 
 
 def _is_likely_binary_non_script(data: bytes) -> bool:
-    """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle."""
+    """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle.
+
+    Requires structural format validation plus low printability (< 0.85) for
+    ASCII-prefix magics so executable scripts beginning with `ID3=1`, `OggS=1`, `RIFF=1`,
+    `GIF89a=1`, `#   ftyp`, or `#` + 256*'A' + `ustar ` can never short-circuit Stage 1.
+    """
     n = len(data)
     if n < 16:
         return False
+    # Unambiguous non-ASCII binary container/executable/bytecode signatures.
     if data.startswith((
         b"\x7fELF", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff",
-        b"GIF89a", b"GIF87a",
         b"PK\x03\x04", b"PK\x05\x06",
-        b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
-        b"!<arch>\n", b"%PDF-",
+        b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
         b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe", b"\x1bLua", b"\x1bLJ",
-        b"OggS", b"fLaC", b"RIFF", b"ID3",
         b"SQLite format 3\x00",
-        b"hsqs", b"sqsh",
-        b"OTTO", b"wOFF", b"wOF2", b"\x00\x01\x00\x00",
+        b"\x00\x01\x00\x00",
         b"\x1a\x45\xdf\xa3",
     )):
         return True
-    # MP4 / MOV / M4A / AVIF / HEIF (ISO Base Media File Format `ftyp` box)
-    if data[4:8] == b"ftyp":
+    # AR (`!<arch>\n`) and PDF (`%PDF-1.x`/`%PDF-2.x`) structural headers (invalid shell/Python).
+    if data.startswith(b"!<arch>\n"):
+        return True
+    if (data.startswith(b"%PDF-") and n >= 8
+            and data[5:6] in b"12" and data[6:7] == b"." and data[7:8].isdigit()):
         return True
     # Python 3 .pyc bytecode (magic 3000..3800 + \r\n)
     if data[2:4] == b"\r\n":
         magic_num = int.from_bytes(data[0:2], "little")
         if 3000 <= magic_num <= 3800:
             return True
-    # POSIX / GNU TAR (`ustar` at offset 257)
-    if n >= 263 and data[257:263] in (b"ustar\x00", b"ustar "):
+    # POSIX / GNU TAR (`ustar` at offset 257 with verified 512-byte octal checksum)
+    if _is_valid_tar_header(data):
         return True
     # Electron .asar archive (Chromium Pickle uint32(4) + JSON {"files":...})
     if n >= 25 and data[:4] == b"\x04\x00\x00\x00" and data[16:25] == b'{"files":':
         return True
+
+    # ASCII-printable prefixes MUST have structural validation AND low printability (< 0.85)
+    # so attacker scripts like `ID3=1\n`, `GIF89a=1 # ééé`, `OggS=1\n`, `RIFF=1\n` never bypass Stage 1.
+    print_ratio = _printable_ratio(data)
+    if print_ratio >= 0.85:
+        return False
+
+    # ID3v2 MP3 tag: version 2..4, rev 0, valid flags, synchsafe size bytes (< 0x80)
+    if data.startswith(b"ID3"):
+        return (
+            data[3] in (2, 3, 4)
+            and data[4] == 0
+            and (data[5] & 0x0F) == 0
+            and all(b < 0x80 for b in data[6:10])
+        )
+    # RIFF container: valid size + known 4CC subtype
+    if data.startswith(b"RIFF"):
+        riff_sz = int.from_bytes(data[4:8], "little")
+        return riff_sz >= 4 and data[8:12] in (b"WAVE", b"AVI ", b"WEBP", b"RMID", b"ACON")
+    # Ogg container: version 0 + valid header type flags
+    if data.startswith(b"OggS"):
+        return data[4] == 0 and (data[5] & 0xF8) == 0
+    # FLAC stream: STREAMINFO metadata block type (0)
+    if data.startswith(b"fLaC"):
+        return (data[4] & 0x7F) == 0
+    # BZip2 stream: level '1'..'9' + block magic 0x314159265359 (or EOS magic)
+    if data.startswith(b"BZh"):
+        return data[3:4] in b"123456789" and data[4:10] in (
+            b"\x31\x41\x59\x26\x53\x59",
+            b"\x17\x72\x45\x38\x50\x90",
+        )
+    # MP4 / MOV / M4A / AVIF / HEIF (`ftyp` box): valid big-endian box size 8..128
+    if data[4:8] == b"ftyp":
+        box_sz = int.from_bytes(data[0:4], "big")
+        return 8 <= box_sz <= 128
+    # GIF, SquashFS, OpenType/WOFF fonts (structurally validated AND print_ratio < 0.85)
+    if data.startswith((b"GIF89a", b"GIF87a")):
+        return _is_valid_gif_header(data)
+    if data.startswith((b"hsqs", b"sqsh")):
+        return _is_valid_squashfs_header(data)
+    if data.startswith((b"OTTO", b"wOFF", b"wOF2")):
+        return _is_valid_font_header(data)
     return False
 
 
@@ -331,16 +507,36 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
     for tok in _ANCHOR_TOKENS:
         pos = 0
         tok_hits = 0
+        skipped_comments = 0
         while pos < scan_limit and tok_hits < MAX_ANCHOR_HITS_PER_TOKEN:
             idx = data.find(tok, pos, scan_limit)
             if idx == -1:
                 break
+            # Ignore comment-only lines (`# ...` excluding `#!`, and `// ...`) so comment
+            # flooding cannot exhaust MAX_ANCHOR_HITS_PER_TOKEN or MAX_GAPLESS_MERGED_BYTES.
+            line_start = data.rfind(b"\n", max(0, idx - 512), idx) + 1
+            prefix_stripped = data[line_start:idx].lstrip(b" \t")
+            is_comment = (
+                (prefix_stripped.startswith(b"#") and not prefix_stripped.startswith(b"#!"))
+                or prefix_stripped.startswith(b"//")
+            )
+            if is_comment and skipped_comments < 512:
+                skipped_comments += 1
+                nl = data.find(b"\n", idx, scan_limit)
+                pos = (nl + 1) if nl != -1 else scan_limit
+                continue
             hits += 1
             tok_hits += 1
             start = max(0, idx - GAPLESS_CONTEXT_BEFORE)
             end = min(n, idx + GAPLESS_CONTEXT_AFTER)
             intervals.append((start, end))
             pos = end  # Jump past this 16 KiB window for O(1) skip on repeated tokens
+        # If this anchor hit its per-token cap and more non-comment occurrences remain,
+        # record truncation honestly so anchor-flooding cannot silently hide late payloads.
+        if tok_hits >= MAX_ANCHOR_HITS_PER_TOKEN and pos < scan_limit:
+            rem_idx = data.find(tok, pos, scan_limit)
+            if rem_idx != -1:
+                truncated = True
 
     if intervals:
         intervals.sort()
@@ -359,8 +555,11 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
         part_idx = 0
         for s, e in merged:
             if total >= MAX_GAPLESS_MERGED_BYTES:
+                truncated = True
                 break
             take = min(e - s, MAX_GAPLESS_MERGED_BYTES - total)
+            if take < (e - s):
+                truncated = True
             piece = data[s : s + take]
             total += take
             if chunk_bytes + len(piece) > GAPLESS_HEAD_TAIL_BYTES and chunks:

@@ -49,6 +49,14 @@ Depends: hearthav-offline (>= 4.1.0~preview7-5)
 Description: HearthAV Rescue Debian Live image for one-time UEFI startup
  A private live kernel, graphical scanner, First Light cues and offline definitions.
 EOF
+# Always build the ISO so rescue_iso.py can pack iso-layout.gz and HearthAV-ISO-SHA256
+# into HearthAV-Rescue-amd64.deb; under --deb-only keep the temporary ISO inside /build
+# and discard it after packing so /out receives only HearthAV-Rescue-amd64.deb.
+if [ "${3:-}" = "--deb-only" ]; then
+    image=/build/HearthAV-Rescue-amd64.iso
+else
+    image=/out/HearthAV-Rescue-amd64.iso
+fi
 marker=$(sha256sum "$dest/initrd.img" | cut -d' ' -f1)
 touch "$marker"
 cat >grub.cfg <<EOF
@@ -83,13 +91,18 @@ echo 'HearthAV Rescue | Debian Live | x86-64 UEFI | Write the whole image to a U
 mv esp.img iso/esp.img
 xorriso -as mkisofs -V HEARTH_RESCUE -iso-level 3 -r -J \
     -efi-boot-part --efi-boot-image -e esp.img -no-emul-boot \
-    -o /out/HearthAV-Rescue-amd64.iso iso
+    -o "$image" iso
 # Let the regular user's installer reconstruct this exact ISO offline using
 # the two files it already installs for systemd-boot.
-image=/out/HearthAV-Rescue-amd64.iso
 python3 -IB /input/rescue_iso.py --pack "$dest" "$image"
 echo "HearthAV-ISO-SHA256: $(sha256sum "$image" | cut -d' ' -f1)" >>package/DEBIAN/control
 dpkg-deb -Znone --build package /out/HearthAV-Rescue-amd64.deb
 cd /out
-sha256sum HearthAV-Rescue-amd64.deb HearthAV-Rescue-amd64.iso >RESCUE-SHA256SUMS
-chown "$1:$2" HearthAV-Rescue-amd64.* RESCUE-SHA256SUMS
+if [ "${3:-}" = "--deb-only" ]; then
+    rm -f "$image"
+    sha256sum HearthAV-Rescue-amd64.deb >RESCUE-SHA256SUMS
+    chown "$1:$2" HearthAV-Rescue-amd64.deb RESCUE-SHA256SUMS
+else
+    sha256sum HearthAV-Rescue-amd64.deb HearthAV-Rescue-amd64.iso >RESCUE-SHA256SUMS
+    chown "$1:$2" HearthAV-Rescue-amd64.* RESCUE-SHA256SUMS
+fi

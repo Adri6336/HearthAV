@@ -2472,6 +2472,120 @@ pub fn warmup() {
     let _ = s2();
 }
 
+fn has_executable_code_syntax(raw_text: &str, strict: bool) -> bool {
+    let low = raw_text.to_ascii_lowercase();
+    const CODE_SUBSTRINGS: &[&str] = &[
+        "ctypes",
+        "syscall(",
+        "libc.syscall",
+        "subprocess",
+        "systemd-run",
+        "proxycommand",
+        "ld_preload=",
+        "ld_audit=",
+        "os.walk(",
+        "os.system(",
+        "os.popen(",
+        "os.exec",
+        "os.dup2(",
+        "socket.socket(",
+        "pty.spawn(",
+        "urllib.request",
+        "requests.post(",
+        "bash_env=",
+        "pythonstartup=",
+        "execstart=",
+        "execstartpre=",
+        "vm.runinthiscontext",
+        "child_process",
+        "file.binwrite",
+        "dir.glob",
+        "marshal.loads",
+        "zlib.decompress",
+    ];
+    if CODE_SUBSTRINGS.iter().any(|&tok| low.contains(tok)) {
+        return true;
+    }
+    if strict
+        && ["syscall", "ld_preload", "ld_audit", "os.walk"]
+            .iter()
+            .any(|&tok| low.contains(tok))
+    {
+        return true;
+    }
+    for line in raw_text.lines() {
+        let t = line.trim_start();
+        let tl = t.to_ascii_lowercase();
+        if tl.starts_with("import ")
+            || (tl.starts_with("from ") && tl.contains(" import "))
+            || tl.starts_with("def ")
+            || tl.starts_with("class ")
+            || tl.starts_with("function ")
+            || tl.starts_with("const ")
+            || tl.starts_with("let ")
+            || tl.starts_with("var ")
+            || tl.starts_with("export ")
+            || tl.starts_with("exec(")
+            || tl.starts_with("eval(")
+            || tl.starts_with("[service]")
+            || tl.starts_with("[desktop entry]")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_high_markdown_prose_density(raw_text: &str) -> bool {
+    let mut non_empty = 0usize;
+    let mut non_heading = 0usize;
+    let mut prose_lines = 0usize;
+    let mut has_subheading = false;
+    let mut list_items = 0usize;
+
+    for line in raw_text.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        non_empty += 1;
+        if t.starts_with("## ") || t.starts_with("### ") {
+            has_subheading = true;
+            continue;
+        }
+        if t.starts_with("# ") {
+            continue;
+        }
+        non_heading += 1;
+        let is_list = t.starts_with("- ")
+            || t.starts_with("* ")
+            || t.as_bytes()
+                .first()
+                .is_some_and(|b| b.is_ascii_digit())
+                && t.contains(". ");
+        if is_list {
+            list_items += 1;
+        }
+        let has_code_ops = t.contains("$(")
+            || t.contains("&&")
+            || t.contains("||")
+            || t.contains(';')
+            || t.contains('=');
+        let alpha_words = t
+            .split_whitespace()
+            .filter(|w| w.bytes().filter(|b| b.is_ascii_alphabetic()).count() >= 2)
+            .count();
+        if !has_code_ops && alpha_words >= 5 {
+            prose_lines += 1;
+        }
+    }
+
+    non_empty >= 3
+        && (has_subheading || list_items >= 2)
+        && non_heading >= 2
+        && prose_lines * 10 >= non_heading * 7
+}
+
 /// General Documentation / Security-Prose FP Disambiguator.
 ///
 /// Suppresses false-positive text-level ACG triggers on non-executable defensive
@@ -2521,17 +2635,32 @@ fn is_defensive_documentation_prose(
         return false;
     }
 
-    // Standard non-executable system documentation manuals:
+    // Standard non-executable system documentation manuals: strictly gated on man/help
+    // extensions (.1..=.9, .man, .txt, .mdoc) AND absence of executable code syntax.
+    let is_man_ext = matches!(
+        ext.as_str(),
+        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "man" | "txt" | "mdoc"
+    );
     // (a) troff/groff man pages (.TH + .SH)
-    let is_troff_man = trimmed.starts_with(".TH ")
+    let is_troff_man = is_man_ext
+        && trimmed.starts_with(".TH ")
         && raw_text.lines().take(40).any(|l| l.starts_with(".SH "));
     // (b) Vim help reference manuals (*<name>.txt*  For Vim version ...)
-    let is_vim_help_manual = raw_text
-        .lines()
-        .next()
-        .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
-    if is_troff_man || is_vim_help_manual {
+    let is_vim_help_manual = is_man_ext
+        && raw_text
+            .lines()
+            .next()
+            .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
+    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(raw_text, true) {
         return true;
+    }
+
+    // Reject any executable code statements; when ext == "" (content-only scan), require
+    // strict absence of executable code syntax AND high Markdown prose density so a
+    // `# Security Audit` comment line can never masquerade as defensive Markdown.
+    let strict_untyped = ext.is_empty();
+    if has_executable_code_syntax(raw_text, strict_untyped) {
+        return false;
     }
 
     // Must exhibit genuine Markdown/reST documentation heading structure (supports content-only mode too!)
@@ -2543,6 +2672,9 @@ fn is_defensive_documentation_prose(
         return false;
     }
     if !has_doc_heading {
+        return false;
+    }
+    if strict_untyped && !has_high_markdown_prose_density(raw_text) {
         return false;
     }
 

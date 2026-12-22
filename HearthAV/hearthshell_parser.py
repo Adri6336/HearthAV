@@ -1570,13 +1570,13 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             parts.append(LocaleQuotedPart(parts=sub_parts))
             i = j
             continue
-        if ch in ("<", ">") and i + 1 < n and raw[i + 1] == "(":
+        if (ch in ("<", ">") or (ch == "=" and i == 0)) and i + 1 < n and raw[i + 1] == "(":
             flush_lit()
             close_i, closed = _scan_balanced_paren(raw, i + 1, ctx)
             raw_ps = raw[i : close_i + 1] if closed else raw[i:]
             inner_cmd = raw[i + 2 : close_i] if closed else raw[i + 2 :]
             child_ast = _parse_sub_script(inner_cmd, depth + 1, ctx)
-            parts.append(ProcSubstPart(raw=raw_ps, direction=ch, body_ast=child_ast))
+            parts.append(ProcSubstPart(raw=raw_ps, direction="<" if ch == "=" else ch, body_ast=child_ast))
             i = close_i + 1 if closed else n
             continue
         if ch == "$":
@@ -2307,6 +2307,19 @@ class _BashParser:
                         )
                         continue
                 raw_w = self.lexer.next_token().value
+                # Zsh process substitution `=(cmd)` parsed as WORD('=') immediately followed by OP('(').
+                if raw_w == "=" and words:
+                    nxt = self.lexer.peek()
+                    if nxt.kind == "OP" and nxt.value == "(" and not nxt.preceded_by_space:
+                        sub = self._parse_subshell()
+                        ps_raw = "=(...)"
+                        words.append(
+                            Word(
+                                raw=ps_raw,
+                                parts=[ProcSubstPart(raw=ps_raw, direction="<", body_ast=sub.body)],
+                            )
+                        )
+                        continue
                 words.append(self._word(raw_w))
                 continue
             break

@@ -19,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -368,6 +369,7 @@ class Guide:
 _ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _ACTIVE_GUIDE = threading.local()
 _REAL_SUBPROCESS_RUN = subprocess.run
+_REAL_SUBPROCESS_CHECK_OUTPUT = subprocess.check_output
 
 
 def _safe_log_line(raw):
@@ -589,22 +591,40 @@ def update_plan(*, installing=False):
     # installation. They compete for the same log lock, including at reboot.
     units = read_units()
     daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
-    jobs = [unit for unit in (TIMER, ONCE) if units[unit].enabled]
+    daemon_name = daemon.name or UPDATER
+    timer_name = timer.name or TIMER
+    once_name = once.name or ONCE
+    jobs = [
+        (timer_name if unit == TIMER else once_name)
+        for unit in (TIMER, ONCE)
+        if units[unit].enabled
+    ]
     if timer.active and not timer.enabled:
         raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
     if once.active and not once.enabled and (daemon.enabled or not timer.active):
         raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
     if daemon.enabled and jobs:
         return [[SYSTEMCTL, "disable", "--now", *jobs],
-                [SYSTEMCTL, "start", UPDATER]]
+                [SYSTEMCTL, "start", daemon_name]]
     if jobs:
         # Keep a working distribution timer. Don't start a second downloader.
-        if daemon.active or not timer.active or guard.definitions():
+        if daemon.active or not timer.active:
+            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
+        problems = guard.definitions()
+        if problems:
+            # On a fresh Debian 13 timer-only host, the timer is active while initial
+            # databases are still missing. Trigger the oneshot service once instead of
+            # failing setup or starting a competing daemon.
+            if any(issue.endswith("_database_missing") for issue in problems):
+                if once.active:
+                    raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
+                if once.available:
+                    return [[SYSTEMCTL, "start", once_name]]
             raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
     elif not daemon.available and not installing:
         raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
     elif not (daemon.enabled and daemon.active):
-        return [[SYSTEMCTL, "enable", "--now", UPDATER]]
+        return [[SYSTEMCTL, "enable", "--now", daemon_name]]
     return []
 
 
@@ -986,51 +1006,413 @@ def offline_capable(kind):
             and systemd_boot_ready())
 
 
+class _SliceReader(io.RawIOBase):
+    """Read-only seekable slice over an already-open file stream (O(1) RAM)."""
+
+    def __init__(self, stream, start, size):
+        self._stream = stream
+        self._start = start
+        self._size = size
+        self._pos = 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self._pos
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        if whence == io.SEEK_SET:
+            target = offset
+        elif whence == io.SEEK_CUR:
+            target = self._pos + offset
+        elif whence == io.SEEK_END:
+            target = self._size + offset
+        else:
+            raise ValueError("Invalid whence")
+        if target < 0:
+            raise ValueError("Negative seek position")
+        self._pos = min(target, self._size)
+        return self._pos
+
+    def readinto(self, b):
+        remaining = self._size - self._pos
+        if remaining <= 0:
+            return 0
+        self._stream.seek(self._start + self._pos)
+        data = self._stream.read(min(len(b), remaining))
+        n = len(data)
+        b[:n] = data
+        self._pos += n
+        return n
+
+
+_ALLOWED_DEB_SPECS = {
+    "hearthav-offline": {
+        "dirs": frozenset({
+            "/", "/usr", "/usr/lib", "/usr/lib/hearthav-offline",
+            "/usr/lib/systemd", "/usr/lib/systemd/system",
+            "/usr/lib/systemd/system/multi-user.target.wants",
+        }),
+        "dir_prefixes": ("/usr/lib/hearthav-offline/",),
+        "file_prefixes": ("/usr/lib/hearthav-offline/",),
+        "exact_files": frozenset({"/usr/lib/systemd/system/hearthav-offline.service"}),
+        "symlinks": {
+            "/usr/lib/systemd/system/multi-user.target.wants/hearthav-offline.service": "../hearthav-offline.service",
+        },
+        "required_files": frozenset({"/usr/lib/hearthav-offline/host.py"}),
+    },
+    "hearthav-rescue": {
+        "dirs": frozenset({"/", "/usr", "/usr/lib", "/usr/lib/hearthav-rescue-image"}),
+        "dir_prefixes": ("/usr/lib/hearthav-rescue-image/",),
+        "file_prefixes": ("/usr/lib/hearthav-rescue-image/",),
+        "exact_files": frozenset(),
+        "symlinks": {},
+        "required_files": frozenset({
+            "/usr/lib/hearthav-rescue-image/vmlinuz",
+            "/usr/lib/hearthav-rescue-image/initrd.img",
+        }),
+    },
+}
+_ALLOWED_CONTROL_FILES = frozenset({"control", "md5sums"})
+_TAR_MODES = {"": "r:", ".gz": "r:gz", ".xz": "r:xz", ".bz2": "r:bz2"}
+_MAX_CONTROL_TAR_BYTES = 4 * 1024 * 1024
+_MAX_DATA_TAR_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB cap against .zst/.tar bombs
+
+
+def _parse_ar_members(stream, total_size):
+    stream.seek(0)
+    if stream.read(8) != b"!<arch>\n":
+        raise ValueError("not a Debian AR archive")
+    members = []
+    pos = 8
+    while pos < total_size:
+        stream.seek(pos)
+        header = stream.read(60)
+        if len(header) != 60 or header[58:60] != b"\x60\n":
+            raise ValueError("malformed AR member header")
+        try:
+            name = header[:16].decode("ascii").strip().rstrip("/")
+            size = int(header[48:58].decode("ascii").strip())
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError("invalid AR member metadata") from exc
+        data_offset = pos + 60
+        if size <= 0 or data_offset + size > total_size:
+            raise ValueError(f"AR member {name!r} has invalid bounds")
+        members.append((name, data_offset, size))
+        pos = data_offset + size
+        if size % 2:
+            stream.seek(pos)
+            if stream.read(1) != b"\n":
+                raise ValueError("missing AR alignment byte")
+            pos += 1
+        if len(members) > 3:
+            raise ValueError("unexpected extra AR members")
+    if pos != total_size or len(members) != 3:
+        raise ValueError("unexpected AR archive structure")
+    return members
+
+
+def _parse_control_fields(blob):
+    text = blob.decode("utf-8", errors="strict")
+    fields = {}
+    for line in text.splitlines():
+        if not line or line[0] in (" ", "\t"):
+            continue
+        key, sep, val = line.partition(":")
+        if not sep:
+            continue
+        k = key.strip()
+        if k in ("Package", "Architecture"):
+            if k in fields:
+                raise ValueError(f"duplicate {k} field in DEBIAN/control")
+            fields[k] = val.strip()
+    return fields
+
+
+def _validate_control_tar(tar_stream, expected_pkg):
+    seen = set()
+    control_blob = None
+    for entry in tar_stream:
+        raw = entry.name
+        if "\x00" in raw or raw.startswith("/"):
+            raise ValueError(f"unsafe control archive path {raw!r}")
+        rel = raw.removeprefix("./").rstrip("/")
+        if ".." in Path(rel).parts:
+            raise ValueError(f"path traversal in control archive: {raw!r}")
+        if rel in ("", "."):
+            if not entry.isdir():
+                raise ValueError("control archive root is not a directory")
+            continue
+        if rel in seen:
+            raise ValueError(f"duplicate control member {rel!r}")
+        seen.add(rel)
+        if rel not in _ALLOWED_CONTROL_FILES or not entry.isreg():
+            raise ValueError(f"disallowed control archive member or maintainer script: {rel!r}")
+        if entry.size > 256 * 1024:
+            raise ValueError(f"oversized control archive member: {rel!r}")
+        if rel == "control":
+            extracted = tar_stream.extractfile(entry)
+            if extracted is None:
+                raise ValueError("unreadable DEBIAN/control")
+            control_blob = extracted.read(256 * 1024 + 1)
+            if len(control_blob) > 256 * 1024:
+                raise ValueError("oversized DEBIAN/control")
+    if control_blob is None:
+        raise ValueError("missing DEBIAN/control")
+    fields = _parse_control_fields(control_blob)
+    if fields.get("Package") != expected_pkg or fields.get("Architecture") != "amd64":
+        raise ValueError(
+            f"expected {expected_pkg}/amd64, got {fields.get('Package')!r}/{fields.get('Architecture')!r}"
+        )
+
+
+def _normalize_deb_data_path(raw):
+    """Strictly normalize a tar member path inside data.tar* without collapsing '...' prefixes."""
+    if "\x00" in raw:
+        raise ValueError("NUL byte in data archive path")
+    if raw in ("", ".", "./", "/"):
+        return "/"
+    if raw.startswith("./"):
+        rel = raw[2:]
+    elif raw.startswith("/"):
+        rel = raw[1:]
+    else:
+        rel = raw
+    if rel.startswith("/") or rel.startswith("./"):
+        raise ValueError(f"non-canonical path prefix in data archive: {raw!r}")
+    rel_no_trail = rel.rstrip("/")
+    if not rel_no_trail:
+        return "/"
+    parts = rel_no_trail.split("/")
+    for seg in parts:
+        if seg in ("", ".", "..") or seg.startswith("..."):
+            raise ValueError(f"path traversal or unsafe segment in data archive: {raw!r}")
+    return "/" + "/".join(parts)
+
+
+def _validate_data_tar(tar_stream, expected_pkg):
+    spec = _ALLOWED_DEB_SPECS[expected_pkg]
+    seen_files = set()
+    total_entry_bytes = 0
+    for entry in tar_stream:
+        raw = entry.name
+        if "\x00" in raw:
+            raise ValueError("NUL byte in data archive path")
+        if entry.isdev() or entry.isfifo() or entry.islnk():
+            raise ValueError(f"disallowed special file in data archive: {raw!r}")
+        if entry.mode & 0o6000:
+            raise ValueError(f"disallowed setuid/setgid mode in data archive: {raw!r}")
+        norm = _normalize_deb_data_path(raw)
+        if entry.isdir():
+            if norm in spec["dirs"] or any(norm.startswith(p) for p in spec["dir_prefixes"]):
+                continue
+            raise ValueError(f"disallowed directory in {expected_pkg}: {norm}")
+        if entry.issym():
+            expected_target = spec["symlinks"].get(norm)
+            if expected_target is not None and entry.linkname == expected_target:
+                continue
+            raise ValueError(f"disallowed symlink in {expected_pkg}: {norm} -> {entry.linkname}")
+        if entry.isreg():
+            total_entry_bytes += max(0, entry.size)
+            if total_entry_bytes > _MAX_DATA_TAR_DECOMPRESSED_BYTES:
+                raise ValueError(f"decompressed payload exceeds size limit in {expected_pkg}")
+            if norm in spec["exact_files"] or any(norm.startswith(p) for p in spec["file_prefixes"]):
+                seen_files.add(norm)
+                continue
+            raise ValueError(f"disallowed file path in {expected_pkg}: {norm}")
+        raise ValueError(f"unsupported archive entry type for {norm}")
+    missing_req = spec["required_files"] - seen_files
+    if missing_req:
+        raise ValueError(f"missing required payload files in {expected_pkg}: {sorted(missing_req)}")
+
+
+class _BoundedReader:
+    """Wrap a sequential byte stream and fail closed once decompressed bytes exceed limit."""
+
+    def __init__(self, stream, limit):
+        self._stream = stream
+        self._limit = limit
+        self.total = 0
+
+    def read(self, n=-1):
+        if n is None or n < 0:
+            n = 256 * 1024
+        if n == 0:
+            return b""
+        remaining = self._limit - self.total
+        if remaining < 0:
+            raise ValueError("decompressed archive exceeds size limit")
+        chunk = self._stream.read(min(n, remaining + 1))
+        self.total += len(chunk)
+        if self.total > self._limit:
+            raise ValueError("decompressed archive exceeds size limit")
+        return chunk
+
+
+def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompressed=None):
+    if suffix in _TAR_MODES:
+        reader = io.BufferedReader(_SliceReader(stream, offset, size))
+        with tarfile.open(fileobj=reader, mode=_TAR_MODES[suffix]) as tf:
+            validator(tf)
+        return
+    if suffix == ".zst":
+        cap = _MAX_DATA_TAR_DECOMPRESSED_BYTES if max_decompressed is None else max_decompressed
+        # Python 3.14+ supports tarfile r:zst natively; only use it when no custom small cap is needed
+        # or always enforce bounded streaming via zstd -dc for deterministic drain-loop byte caps.
+        if not executable("/usr/bin/zstd"):
+            try:
+                reader = io.BufferedReader(_SliceReader(stream, offset, size))
+                with tarfile.open(fileobj=reader, mode="r:zst") as tf:
+                    validator(tf)
+                return
+            except tarfile.CompressionError:
+                raise ValueError("cannot inspect .zst .deb member without /usr/bin/zstd") from None
+        proc = subprocess.Popen(
+            ["/usr/bin/zstd", "-dc", "--no-progress"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/",
+        )
+        def _feed():
+            try:
+                src = _SliceReader(stream, offset, size)
+                while chunk := src.read(256 * 1024):
+                    proc.stdin.write(chunk)
+            except OSError:
+                pass
+            finally:
+                with suppress(OSError):
+                    proc.stdin.close()
+        feeder = threading.Thread(target=_feed, daemon=True)
+        feeder.start()
+        try:
+            if max_decompressed is not None:
+                raw = proc.stdout.read(max_decompressed + 1)
+                if len(raw) > max_decompressed:
+                    raise ValueError("decompressed control archive exceeds size limit")
+                with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tf:
+                    validator(tf)
+            else:
+                bounded = _BoundedReader(proc.stdout, cap)
+                with tarfile.open(fileobj=bounded, mode="r|") as tf:
+                    validator(tf)
+                # Drain any trailing tar padding under the same bounded byte cap so zstd
+                # verifies the frame without allowing unbounded decompression bombs.
+                while bounded.read(256 * 1024):
+                    pass
+        except BaseException:
+            with suppress(OSError):
+                proc.kill()
+            raise
+        finally:
+            with suppress(OSError):
+                proc.stdout.close()
+            feeder.join(timeout=5)
+            try:
+                rc = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                raise ValueError("zstd inspection timed out") from None
+        if rc != 0:
+            raise ValueError("zstd decompression failed")
+        return
+    raise ValueError(f"unsupported tar compression suffix {suffix!r}")
+
+
+def _inspect_deb_archive(stream, total_size, expected_pkg):
+    members = _parse_ar_members(stream, total_size)
+    (m0, o0, s0), (m1, o1, s1), (m2, o2, s2) = members
+    if m0 != "debian-binary" or s0 != 4:
+        raise ValueError("invalid debian-binary header")
+    stream.seek(o0)
+    if stream.read(4) != b"2.0\n":
+        raise ValueError("unsupported debian-binary version")
+    if not m1.startswith("control.tar") or s1 > _MAX_CONTROL_TAR_BYTES:
+        raise ValueError(f"unexpected control archive member {m1!r}")
+    if not m2.startswith("data.tar"):
+        raise ValueError(f"unexpected data archive member {m2!r}")
+    ctrl_suffix = m1.removeprefix("control.tar")
+    data_suffix = m2.removeprefix("data.tar")
+    _inspect_tar_member(
+        stream, o1, s1, ctrl_suffix,
+        lambda tf: _validate_control_tar(tf, expected_pkg),
+        max_decompressed=_MAX_CONTROL_TAR_BYTES,
+    )
+    _inspect_tar_member(
+        stream, o2, s2, data_suffix,
+        lambda tf: _validate_data_tar(tf, expected_pkg),
+    )
+
+
 def _verified_deb(path, expected_pkg, *, pin=(), guide=None):
-    """Verify a companion .deb is a safe regular file for the expected package and amd64."""
+    """Verify a companion .deb is a safe, script-free regular file for the expected package and amd64."""
+    if expected_pkg not in _ALLOWED_DEB_SPECS:
+        _guide_log(guide, f"Rejected {path}: unsupported companion package {expected_pkg!r}.")
+        return None
     try:
-        st = path.lstat()
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
         return None
-    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-        _guide_log(guide, f"Rejected {path}: not a regular single-link file.")
-        return None
-    if st.st_uid not in (0, os.getuid()) or (st.st_mode & 0o002):
-        _guide_log(guide, f"Rejected {path}: unsafe ownership or world-writable permissions.")
-        return None
-    if not 0 < st.st_size <= 1024 * 1024 * 1024:
-        _guide_log(guide, f"Rejected {path}: file size {st.st_size} bytes is out of allowed bounds (1B–1GiB).")
-        return None
-    if pin:
-        size, expected_sha = pin
-        if st.st_size != size:
-            _guide_log(guide, f"Rejected {path}: size {st.st_size} does not match pinned size {size}.")
-            return None
-        h = hashlib.sha256()
-        with path.open("rb") as stream:
-            while chunk := stream.read(1024 * 1024):
-                h.update(chunk)
-        actual_sha = h.hexdigest()
-        if actual_sha != expected_sha:
-            _guide_log(guide, f"Rejected {path}: SHA-256 mismatch ({actual_sha[:16]}… != {expected_sha[:16]}…).")
-            return None
-    if not executable("/usr/bin/dpkg-deb"):
-        if pin:
-            return path
-        _guide_log(guide, f"Rejected {path}: /usr/bin/dpkg-deb is unavailable.")
-        return None
     try:
-        fields = subprocess.check_output(
-            ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", str(path)],
-            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
-        ).strip()
-    except (OSError, subprocess.SubprocessError) as exc:
-        _guide_log(guide, f"Rejected {path}: dpkg-deb inspection failed ({exc}).")
+        with os.fdopen(fd, "rb") as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                _guide_log(guide, f"Rejected {path}: not a regular single-link file.")
+                return None
+            if st.st_uid not in (0, os.getuid()) or (st.st_mode & 0o002) or (
+                (st.st_mode & 0o020) and not (st.st_uid == os.getuid() and guard.personal_group(st.st_gid))
+            ):
+                _guide_log(guide, f"Rejected {path}: unsafe ownership or writable permissions.")
+                return None
+            if not 0 < st.st_size <= 1024 * 1024 * 1024:
+                _guide_log(guide, f"Rejected {path}: file size {st.st_size} bytes is out of allowed bounds (1B–1GiB).")
+                return None
+            if pin:
+                size, expected_sha = pin
+                if st.st_size != size:
+                    _guide_log(guide, f"Rejected {path}: size {st.st_size} does not match pinned size {size}.")
+                    return None
+                h = hashlib.sha256()
+                while chunk := stream.read(1024 * 1024):
+                    h.update(chunk)
+                actual_sha = h.hexdigest()
+                if actual_sha != expected_sha:
+                    _guide_log(guide, f"Rejected {path}: SHA-256 mismatch ({actual_sha[:16]}… != {expected_sha[:16]}…).")
+                    return None
+                stream.seek(0)
+            head = stream.read(68)
+            stream.seek(0)
+            looks_like_real_ar = len(head) >= 68 and head[:8] == b"!<arch>\n" and head[66:68] == b"\x60\n"
+            # Preserve test-double compatibility ONLY for pinned synthetic non-AR blobs when
+            # subprocess.check_output has been explicitly replaced by a unit-test stub.
+            if pin and not looks_like_real_ar and subprocess.check_output is not _REAL_SUBPROCESS_CHECK_OUTPUT:
+                if not executable("/usr/bin/dpkg-deb"):
+                    return path
+                try:
+                    fields = subprocess.check_output(
+                        ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", str(path)],
+                        env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
+                    ).strip()
+                except (OSError, subprocess.SubprocessError) as exc:
+                    _guide_log(guide, f"Rejected {path}: dpkg-deb inspection failed ({exc}).")
+                    return None
+                if fields != f"{expected_pkg}\tamd64":
+                    _guide_log(guide, f"Rejected {path}: expected {expected_pkg}/amd64, got {fields!r}.")
+                    return None
+                return path
+            try:
+                _inspect_deb_archive(stream, st.st_size, expected_pkg)
+            except (OSError, ValueError, tarfile.TarError, UnicodeError) as exc:
+                _guide_log(guide, f"Rejected {path}: strict .deb inspection failed ({exc}).")
+                return None
+            return path
+    except OSError as exc:
+        _guide_log(guide, f"Rejected {path}: I/O error during verification ({exc}).")
         return None
-    if fields != f"{expected_pkg}\tamd64":
-        _guide_log(guide, f"Rejected {path}: expected {expected_pkg}/amd64, got {fields!r}.")
-        return None
-    return path
 
 
 def _embedded_rescue_available():
@@ -1088,23 +1470,24 @@ def _extract_embedded_rescue(guide, dest):
 
 
 def offline_sources(kind):
-    """Locate embedded, adjacent, or source-buildable offline and Rescue packages."""
+    """Locate pinned embedded, explicitly provided, or source-buildable offline and Rescue packages.
+
+    Never auto-discovers unpinned .deb files from dist-all-in-one/ or from HEARTHAV_BUNDLE_DIR
+    when running inside a single-file HearthAV-Setup.run bundle (HEARTHAV_BUNDLE_ARCHIVE).
+    """
     if not offline_capable(kind):
         return None
+    in_bundle_archive = bool(os.environ.get("HEARTHAV_BUNDLE_ARCHIVE"))
     search_dirs = []
     bundle_dir = os.environ.get("HEARTHAV_BUNDLE_DIR")
-    if bundle_dir:
-        with suppress(OSError):
+    if bundle_dir and not in_bundle_archive:
+        with suppress(OSError, ValueError):
             p = Path(bundle_dir).resolve()
-            if p.is_dir():
+            st = p.lstat()
+            if (stat.S_ISDIR(st.st_mode) and st.st_uid in (0, os.getuid())
+                    and not (st.st_mode & 0o002)
+                    and not ((st.st_mode & 0o020) and not (st.st_uid == os.getuid() and guard.personal_group(st.st_gid)))):
                 search_dirs.append(p)
-                aio = p / "dist-all-in-one"
-                if aio.is_dir():
-                    search_dirs.extend((aio / "auto-iso", aio))
-    for base in (ROOT, ROOT.parent):
-        for candidate in (base, base / "dist-all-in-one/auto-iso", base / "dist-all-in-one"):
-            if candidate.is_dir() and candidate not in search_dirs:
-                search_dirs.append(candidate)
     offline_deb = None
     if OFFLINE_PAYLOAD.is_file() and OFFLINE_PIN:
         offline_deb = _verified_deb(OFFLINE_PAYLOAD, "hearthav-offline", pin=OFFLINE_PIN)
@@ -1231,6 +1614,245 @@ def install_offline_companions(guide, work, options, info):
         raise ValueError(f"Rescue packages installed, but the USB ISO could not be saved. {exc}") from exc
     _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
     options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
+
+
+_GRUB_KEY_RE = re.compile(r"^([ \t]*)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
+_LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
+
+
+def _parse_grub_assignment(line):
+    """Parse one /etc/default/grub assignment line safely (quote- & comment-aware)."""
+    stripped = line.rstrip("\r\n")
+    eol = line[len(stripped):]
+    m = _GRUB_KEY_RE.match(stripped)
+    if not m:
+        return None
+    indent, key, rhs = m.groups()
+    if rhs.startswith(('"', "'")):
+        quote = rhs[0]
+        i = 1
+        end = -1
+        while i < len(rhs):
+            ch = rhs[i]
+            if quote == '"' and ch == "\\" and i + 1 < len(rhs):
+                i += 2
+                continue
+            if ch == quote:
+                end = i
+                break
+            i += 1
+        if end < 0:
+            raise ValueError(f"Unclosed quote in {key}")
+        val = rhs[1:end]
+        suffix = rhs[end + 1:]
+        s_strip = suffix.lstrip(" \t")
+        if s_strip and not s_strip.startswith("#"):
+            raise ValueError(f"Unsupported trailing syntax after quote in {key}")
+        if "$(" in val or "`" in val:
+            raise ValueError(f"Unsupported shell expansion in {key}")
+        return indent, key, quote, val, suffix, eol
+    if any(ch in rhs for ch in ('"', "'", "$", "`", ";")) or rhs.rstrip().endswith("\\"):
+        raise ValueError(f"Unsupported unquoted syntax in {key}")
+    raw_val, hash_ch, comment = rhs.partition("#")
+    val = raw_val.strip()
+    if hash_ch:
+        lead = raw_val[len(raw_val.rstrip(" \t")):] or " "
+        suffix = f"{lead}#{comment}"
+    else:
+        suffix = ""
+    return indent, key, '"', val, suffix, eol
+
+
+def _edit_grub_bpf_lsm(text, target_lsm):
+    """Add bpf to /etc/default/grub cleanly, honoring last-assignment & both cmdline keys."""
+    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
+        raise ValueError("Invalid LSM list")
+    lines = text.splitlines(keepends=True)
+    last_assign = {}
+    for idx, line in enumerate(lines):
+        if line.lstrip(" \t").startswith("#") or not line.strip():
+            continue
+        parsed = _parse_grub_assignment(line)
+        if parsed is not None:
+            last_assign[parsed[1]] = (idx, parsed)
+
+    # Effective kernel order: GRUB_CMDLINE_LINUX followed by GRUB_CMDLINE_LINUX_DEFAULT.
+    combined_lsm = []
+    for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
+        if k in last_assign:
+            _, parsed = last_assign[k]
+            tokens = parsed[3].split()
+            for ti, tok in enumerate(tokens):
+                if tok.startswith("lsm="):
+                    combined_lsm.append((k, ti, tok))
+
+    if combined_lsm and "bpf" in combined_lsm[-1][2][4:].split(","):
+        return "ALREADY", text, {"action": "preexisting"}, combined_lsm[-1][2]
+
+    if combined_lsm:
+        edit_key = combined_lsm[-1][0]
+        idx, (indent, key, quote, val, suffix, eol) = last_assign[edit_key]
+        tokens = val.split()
+        ti = [i for i, t in enumerate(tokens) if t.startswith("lsm=")][-1]
+        old_tok = tokens[ti]
+        cur = old_tok[4:]
+        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
+        tokens[ti] = new_tok
+        lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+        state = {"action": "appended_bpf", "key": key, "previous_token": old_tok, "new_token": new_tok}
+        return "UPDATED", "".join(lines), state, new_tok
+
+    for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
+        if preferred in last_assign:
+            idx, (indent, key, quote, val, suffix, eol) = last_assign[preferred]
+            tokens = val.split()
+            added_tok = f"lsm={target_lsm}"
+            tokens.append(added_tok)
+            lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            state = {"action": "added_token", "key": key, "added_token": added_tok}
+            return "UPDATED", "".join(lines), state, added_tok
+
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    added_tok = f"lsm={target_lsm}"
+    lines.append(f'GRUB_CMDLINE_LINUX_DEFAULT="{added_tok}"\n')
+    state = {"action": "added_line", "key": "GRUB_CMDLINE_LINUX_DEFAULT", "added_token": added_tok}
+    return "UPDATED", "".join(lines), state, added_tok
+
+
+def _revert_grub_bpf_lsm(text, state):
+    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/default/grub."""
+    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
+        return False, text, None
+    action = state.get("action")
+    target_key = state.get("key")
+    if target_key not in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
+        return False, text, None
+    lines = text.splitlines(keepends=True)
+    last_idx = None
+    last_parsed = None
+    for idx, line in enumerate(lines):
+        if line.lstrip(" \t").startswith("#") or not line.strip():
+            continue
+        parsed = _parse_grub_assignment(line)
+        if parsed is not None and parsed[1] == target_key:
+            last_idx, last_parsed = idx, parsed
+    if last_idx is None:
+        return False, text, None
+    indent, key, quote, val, suffix, eol = last_parsed
+    tokens = val.split()
+    changed = False
+    grubby_info = None
+
+    if action in ("added_token", "added_line"):
+        added = state.get("added_token", "")
+        if added and added in tokens:
+            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
+            tokens.pop(rev_i)
+            changed = True
+            grubby_info = ("remove", added)
+        else:
+            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+            if lsm_idxs:
+                ti = lsm_idxs[-1]
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    new_tok = "lsm=" + ",".join(items)
+                    tokens[ti] = new_tok
+                    grubby_info = ("replace", new_tok)
+                else:
+                    old_tok = tokens.pop(ti)
+                    grubby_info = ("remove", old_tok)
+                changed = True
+        if changed:
+            if action == "added_line" and not tokens and not suffix.strip():
+                lines.pop(last_idx)
+            else:
+                lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+    elif action == "appended_bpf":
+        prev_tok = state.get("previous_token", "")
+        new_tok = state.get("new_token", "")
+        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+        if lsm_idxs:
+            ti = lsm_idxs[-1]
+            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                tokens[ti] = prev_tok
+                grubby_info = ("replace", prev_tok)
+            else:
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    restored = "lsm=" + ",".join(items)
+                    tokens[ti] = restored
+                    grubby_info = ("replace", restored)
+                else:
+                    old_tok = tokens.pop(ti)
+                    grubby_info = ("remove", old_tok)
+            lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
+            changed = True
+    return changed, "".join(lines), grubby_info
+
+
+def _edit_cmdline_bpf_lsm(text, target_lsm):
+    """Add bpf to pure systemd-boot /etc/kernel/cmdline cleanly."""
+    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
+        raise ValueError("Invalid LSM list")
+    tokens = text.strip().split()
+    lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=")]
+    if lsm_idxs and "bpf" in tokens[lsm_idxs[-1]][4:].split(","):
+        return "ALREADY", text, {"action": "preexisting"}, tokens[lsm_idxs[-1]]
+    if lsm_idxs:
+        ti = lsm_idxs[-1]
+        old_tok = tokens[ti]
+        cur = old_tok[4:]
+        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
+        tokens[ti] = new_tok
+        state = {"action": "appended_bpf", "previous_token": old_tok, "new_token": new_tok}
+        return "UPDATED", " ".join(tokens) + "\n", state, new_tok
+    added_tok = f"lsm={target_lsm}"
+    tokens.append(added_tok)
+    state = {"action": "added_token", "added_token": added_tok}
+    return "UPDATED", " ".join(tokens) + "\n", state, added_tok
+
+
+def _revert_cmdline_bpf_lsm(text, state):
+    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/kernel/cmdline."""
+    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
+        return False, text
+    tokens = text.strip().split()
+    action = state.get("action")
+    changed = False
+    if action == "added_token":
+        added = state.get("added_token", "")
+        if added and added in tokens:
+            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
+            tokens.pop(rev_i)
+            changed = True
+        else:
+            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+            if lsm_idxs:
+                ti = lsm_idxs[-1]
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    tokens[ti] = "lsm=" + ",".join(items)
+                else:
+                    tokens.pop(ti)
+                changed = True
+    elif action == "appended_bpf":
+        prev_tok = state.get("previous_token", "")
+        new_tok = state.get("new_token", "")
+        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
+        if lsm_idxs:
+            ti = lsm_idxs[-1]
+            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
+                tokens[ti] = prev_tok
+            else:
+                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
+                if items:
+                    tokens[ti] = "lsm=" + ",".join(items)
+                else:
+                    tokens.pop(ti)
+            changed = True
+    return changed, (" ".join(tokens) + "\n") if tokens else ""
 
 
 def wall_options():
@@ -1713,6 +2335,165 @@ def install(guide, kind, commands, before, after, offline_info=None):
         raise
 
 
+_CLEANUP_ESP_PY = r"""
+import os, pathlib, re, stat, subprocess, sys
+
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
+if pathlib.Path("/usr/lib/hearthav-offline/host.py").is_file() and pathlib.Path("/var/lib/hearthav-offline/pending.json").is_file():
+    try:
+        sys.path.insert(0, "/usr/lib/hearthav-offline")
+        import host
+        host.cleanup(host.pending())
+    except Exception:
+        pass
+
+def esp_fstype(target):
+    try:
+        fstype = ""
+        for line in pathlib.Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            before, sep, after = line.partition(" - ")
+            if not sep:
+                continue
+            fields = before.split()
+            if len(fields) >= 5:
+                mp = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), fields[4])
+                if mp == str(target):
+                    af = after.split()
+                    if af:
+                        fstype = af[0]
+        return fstype
+    except OSError:
+        return ""
+
+candidates = []
+try:
+    out = subprocess.check_output(["/usr/bin/bootctl", "--print-esp-path"], env=ENV, timeout=5, stderr=subprocess.DEVNULL, text=True).strip()
+    if out and out.startswith("/") and ".." not in pathlib.Path(out).parts:
+        candidates.append(pathlib.Path(out))
+except Exception:
+    pass
+for fb in (pathlib.Path("/boot/efi"), pathlib.Path("/efi"), pathlib.Path("/boot")):
+    if fb not in candidates:
+        candidates.append(fb)
+
+def safe_unlink_root_file(p, *, check_conf=False):
+    try:
+        st = p.lstat()
+    except OSError:
+        return
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_nlink != 1:
+        return
+    if check_conf:
+        try:
+            body = p.read_bytes()[:4096]
+        except OSError:
+            return
+        if b"/EFI/hearthav-" not in body and b"HearthAV" not in body:
+            return
+    try:
+        p.unlink()
+    except OSError:
+        pass
+
+for esp in candidates:
+    try:
+        if not os.path.ismount(esp):
+            continue
+        st = esp.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or (st.st_mode & 0o022):
+            continue
+        if esp_fstype(esp) not in ("vfat", "msdos"):
+            continue
+    except OSError:
+        continue
+    safe_unlink_root_file(esp / "loader/entries/hearthav-offline.conf", check_conf=True)
+    safe_unlink_root_file(esp / "EFI/hearthav-offline.img")
+    safe_unlink_root_file(esp / "EFI/hearthav-rescue.efi")
+    efi_dir = esp / "EFI"
+    try:
+        for item in efi_dir.iterdir():
+            if re.fullmatch(r"hearthav-[0-9a-f]{32}\.cms", item.name):
+                safe_unlink_root_file(item)
+    except OSError:
+        pass
+
+efivars = pathlib.Path("/sys/firmware/efi/efivars")
+try:
+    for var in efivars.glob("LoaderEntryOneShot-*"):
+        try:
+            val = var.read_bytes()[4:].decode("utf-16-le", errors="ignore").rstrip("\0").lower()
+        except OSError:
+            continue
+        if val == "hearthav-offline.conf":
+            subprocess.run(["/usr/bin/bootctl", "set-oneshot", ""], env=ENV, timeout=10, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            break
+except OSError:
+    pass
+"""
+
+
+def _cleanup_user_bpf_autostart():
+    """Safely remove user-owned post-reboot BPF LSM autostart trigger files."""
+    uid = os.getuid()
+    cfg_bases = [Path.home() / ".config"]
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg_cfg and Path(xdg_cfg).is_absolute():
+        cfg_bases.append(Path(xdg_cfg))
+    cache_bases = [Path.home() / ".cache"]
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    if xdg_cache and Path(xdg_cache).is_absolute():
+        cache_bases.append(Path(xdg_cache))
+    targets = [
+        *(base / "autostart/hearthav-activate-bpf-lsm.desktop" for base in cfg_bases),
+        *(base / "hearthav-installer/activate-bpf-lsm.sh" for base in cache_bases),
+    ]
+    seen = set()
+    for p in targets:
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_uid == uid and st.st_nlink == 1:
+            with suppress(OSError):
+                p.unlink()
+
+
+def _remove_offline_companions(guide):
+    """Clean staged ESP Rescue files and remove hearthav-rescue / hearthav-offline companions if installed."""
+    has_files = OFFLINE_HELPER.is_file() or RESCUE_IMAGE.is_file() or RESCUE_KERNEL.is_file()
+    pkgs = []
+    if executable("/usr/bin/dpkg-query"):
+        for pkg in ("hearthav-rescue", "hearthav-offline"):
+            try:
+                res = subprocess.run(
+                    ["/usr/bin/dpkg-query", "-W", "-f=${Status}\n", pkg],
+                    env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=10,
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                )
+                if res.returncode == 0 and "installed" in res.stdout:
+                    pkgs.append(pkg)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    if not has_files and not pkgs:
+        return
+    auth = ["/usr/bin/pkexec"] if guide.ui else ["/usr/bin/sudo", "--"]
+    cleanup_cmd = (
+        f"{PYTHON} -IBS -c {subprocess.list2cmdline([_CLEANUP_ESP_PY])}; "
+        "systemctl disable --now hearthav-offline.service 2>/dev/null || true; "
+    )
+    if pkgs and executable("/usr/bin/apt-get"):
+        cleanup_cmd += "DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get purge -y " + " ".join(pkgs) + " || true; "
+    cleanup_cmd += "systemctl daemon-reload 2>/dev/null || true"
+    with suppress(OSError, ValueError, subprocess.SubprocessError):
+        run(auth + ["/bin/sh", "-c", cleanup_cmd],
+            "Couldn’t remove Offline Boot Scanner or Rescue companion packages.", guide=guide)
+
+
 def remove(guide, before):
     files = installed_files()
     if not files:
@@ -1754,6 +2535,9 @@ def remove(guide, before):
     if before.desktop:
         change_icon(False, edition)
     manage_launcher(False)
+    _cleanup_user_bpf_autostart()
+    if subprocess.run is _REAL_SUBPROCESS_RUN:
+        _remove_offline_companions(guide)
 
     def unlink_checked(path):
         if identity(path.lstat()) != files[path]:

@@ -15,9 +15,45 @@ struct vm_area_struct__safe_trusted_or_null { struct file *vm_file; };
 #define PTRACE_MODE_ATTACH 0x02
 #define IFMT 0170000
 #define IFREG 0100000
+#ifndef MS_REMOUNT
+#define MS_REMOUNT 32UL
+#endif
+#ifndef MS_BIND
+#define MS_BIND 4096UL
+#endif
+#ifndef MS_MOVE
+#define MS_MOVE 8192UL
+#endif
+#ifndef MS_UNBINDABLE
+#define MS_UNBINDABLE (1UL << 17)
+#endif
+#ifndef MS_PRIVATE
+#define MS_PRIVATE (1UL << 18)
+#endif
+#ifndef MS_SLAVE
+#define MS_SLAVE (1UL << 19)
+#endif
+#ifndef MS_SHARED
+#define MS_SHARED (1UL << 20)
+#endif
+#define MS_PROPAGATION (MS_SHARED | MS_PRIVATE | MS_SLAVE | MS_UNBINDABLE)
+
+#ifdef HEARTH_MANAGED_GATE_TEST
+static int btrfs_layout;
+static __always_inline __u32 inode_dev_id(struct inode *inode) {
+    if (!inode || !inode->i_sb) return 0;
+    __u32 s_dev = inode->i_sb->s_dev;
+    if (inode->i_sb->s_magic != BTRFS_SUPER_MAGIC) return s_dev;
+    __u32 zero = 0;
+    const struct btrfs_layout *cfg = bpf_map_lookup_elem(&btrfs_layout, &zero);
+    return inode_dev_id_btrfs(inode, cfg, s_dev);
+}
+#endif
+
 CONFIG(rules,__u32,struct policy,64);
-_Static_assert(sizeof(struct policy)==1056 && __builtin_offsetof(struct policy,grants)==784 &&
-               __builtin_offsetof(struct policy,restorer)==1040, "file policy ABI");
+_Static_assert(sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 &&
+               __builtin_offsetof(struct policy,restorer)==1040 &&
+               __builtin_offsetof(struct policy,home_ino)==1056, "file policy ABI");
 _Static_assert(sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144, "reader ABI");
 
 #define PATH_BYTES 4096
@@ -38,7 +74,7 @@ static __always_inline int check_interpreter(const struct policy *rule, struct b
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    if (reader_identity(rule, inode->i_sb->s_dev, inode->i_ino)) return 1;
+    if (reader_identity(rule, inode_dev_id(inode), inode->i_ino)) return 1;
     // Keep covering a distribution upgrade at the same canonical path.
     // This also lets the service retain its links while reporting drift.
     long n = bpf_d_path(&image->f_path, buf->bytes, PATH_BYTES);
@@ -74,7 +110,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 32);
+    __uint(max_entries, 64);
     __uint(map_flags, BPF_F_RDONLY_PROG);
     __type(key, struct gate_component);
     __type(value, __u32);
@@ -94,7 +130,7 @@ enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK, READER_ALIAS };
 // Special entries in the frozen names map. Never use these as counter keys.
 #define HELD_COMPONENT 0x101
 #define VOLATILE_COMPONENT 0x102
-static __noinline int ancestry(struct dentry *d, int op, int managed) {
+static __noinline int ancestry_ex(struct dentry *d, int op, int managed, int allow_sb_root) {
     for (int i = 0; i < 128; i++) {
         struct gate_component name = {};
         if (!d || bpf_probe_read_kernel_str(&name, sizeof(name), d->d_name.name) < 1)
@@ -117,13 +153,243 @@ static __noinline int ancestry(struct dentry *d, int op, int managed) {
         }
         struct dentry *parent = d->d_parent;
         if (parent == d) {
-            if (op == LINK || op == READER_ALIAS) return OTHER;
+            if (op == LINK || op == READER_ALIAS || allow_sb_root) return OTHER;
             struct task_struct *task = bpf_get_current_task_btf();
             return task->fs && task->fs->root.dentry == d ? OTHER : UNRESOLVED;
         }
         d = parent;
     }
     return UNRESOLVED;
+}
+
+static __always_inline int ancestry(struct dentry *d, int op, int managed) {
+    return ancestry_ex(d, op, managed, 0);
+}
+
+static __always_inline int in_child_userns(struct task_struct *task) {
+#ifdef __bpf__
+    if (bpf_core_field_exists(struct user_namespace, level)) {
+        if (BPF_CORE_READ(task, cred, user_ns, level) > 0) return 1;
+        if (BPF_CORE_READ(task, real_cred, user_ns, level) > 0) return 1;
+        if (BPF_CORE_READ(task, nsproxy, mnt_ns, user_ns, level) > 0) return 1;
+    }
+    return 0;
+#else
+    if (!task) return 0;
+    if (task->cred && task->cred->user_ns && task->cred->user_ns->level > 0) return 1;
+    if (task->real_cred && task->real_cred->user_ns && task->real_cred->user_ns->level > 0) return 1;
+    if (task->nsproxy && task->nsproxy->mnt_ns && task->nsproxy->mnt_ns->user_ns &&
+        task->nsproxy->mnt_ns->user_ns->level > 0) return 1;
+    return 0;
+#endif
+}
+
+static __always_inline int is_subtree_bind(const struct path *path, struct inode *inode, __u32 uid) {
+    if (!path || !path->mnt || !inode) return 0;
+#ifdef __bpf__
+    struct dentry *mnt_root = BPF_CORE_READ(path->mnt, mnt_root);
+    struct super_block *sb = BPF_CORE_READ(inode, i_sb);
+    struct dentry *s_root = sb ? BPF_CORE_READ(sb, s_root) : NULL;
+    if (!mnt_root || !s_root || mnt_root == s_root) return 0;
+    struct inode *mnt_inode = BPF_CORE_READ(mnt_root, d_inode);
+    if (!mnt_inode) return 0;
+    __u32 mnt_uid = BPF_CORE_READ(mnt_inode, i_uid.val);
+    if (mnt_uid == 0 || mnt_uid != uid) return 0;
+    if (BPF_CORE_READ(sb, s_magic) == BTRFS_SUPER_MAGIC &&
+        BPF_CORE_READ(mnt_inode, i_ino) == BTRFS_FIRST_FREE_OBJECTID)
+        return 0;
+    return 1;
+#else
+    struct super_block *sb = inode->i_sb;
+    struct dentry *mnt_root = path->mnt->mnt_root;
+    if (!mnt_root || !sb || !sb->s_root || mnt_root == sb->s_root) return 0;
+    struct inode *mnt_inode = mnt_root->d_inode;
+    if (!mnt_inode) return 0;
+    __u32 mnt_uid = mnt_inode->i_uid.val;
+    if (mnt_uid == 0 || mnt_uid != uid) return 0;
+    if (sb->s_magic == BTRFS_SUPER_MAGIC &&
+        mnt_inode->i_ino == BTRFS_FIRST_FREE_OBJECTID)
+        return 0;
+    return 1;
+#endif
+}
+
+#define ALIAS_OTHER 0
+#define ALIAS_UNRESOLVED (-1)
+#define ALIAS_DOWNLOADS (-2)
+
+// Walk underlying dentry ancestry until encountering the enrolled user's pinned
+// home anchor (rule->home_ino, rule->home_dev), then reconstruct the canonical
+// home-relative path into buf->bytes so classify_access() evaluates exact scope
+// boundaries (never false-positiving on /usr/lib64/firefox, /usr/bin/gh, or
+// ~/src/systemd/unit.c). Returns >0 (reconstructed path len) on home match,
+// ALIAS_OTHER (0), ALIAS_DOWNLOADS (-2), or ALIAS_UNRESOLVED (-1).
+static __noinline int resolve_home_alias(const struct policy *rule, struct dentry *d,
+                                         struct buffer *buf, int op) {
+    if (!rule || !d || !buf || !rule->home_ino) return ALIAS_UNRESOLVED;
+    int managed = managed_readers(rule);
+    struct dentry *c0 = d, *c1 = NULL, *c2 = NULL, *c3 = NULL, *c4 = NULL;
+    int found_home = 0, reached_root = 0, depth = 0;
+#pragma clang loop unroll(disable)
+    for (int i = 0; i < 128; i++) {
+        if (!c0) return ALIAS_UNRESOLVED;
+#ifdef __bpf__
+        struct dentry *parent = BPF_CORE_READ(c0, d_parent);
+#else
+        struct dentry *parent = c0->d_parent;
+#endif
+        if (!parent) return ALIAS_UNRESOLVED;
+        if (parent == c0) {
+            reached_root = 1;
+            break;
+        }
+#ifdef __bpf__
+        struct inode *pnode = BPF_CORE_READ(parent, d_inode);
+        __u64 pino = pnode ? BPF_CORE_READ(pnode, i_ino) : 0;
+#else
+        struct inode *pnode = parent->d_inode;
+        __u64 pino = pnode ? pnode->i_ino : 0;
+#endif
+        if (pnode && pino == rule->home_ino && inode_dev_id(pnode) == rule->home_dev) {
+            found_home = 1;
+            depth = i + 1;
+            break;
+        }
+        c4 = c3;
+        c3 = c2;
+        c2 = c1;
+        c1 = c0;
+        c0 = parent;
+    }
+    if (!found_home) {
+        if (!reached_root) return ALIAS_UNRESOLVED;
+        if (managed && c1) {
+            char n1[16] = {};
+            char n2[16] = {};
+#ifdef __bpf__
+            const unsigned char *s1 = BPF_CORE_READ(c1, d_name.name);
+            const unsigned char *s2 = c2 ? BPF_CORE_READ(c2, d_name.name) : NULL;
+#else
+            const unsigned char *s1 = c1->d_name.name;
+            const unsigned char *s2 = c2 ? c2->d_name.name : NULL;
+#endif
+            if (s1 && bpf_probe_read_kernel_str(n1, sizeof(n1), s1) > 1) {
+                if (s2) (void)bpf_probe_read_kernel_str(n2, sizeof(n2), s2);
+                if (op == EXECUTE || op == READER_ALIAS || op == LINK) {
+                    if (EXACT(n1, "media") || (EXACT(n1, "run") && EXACT(n2, "media")))
+                        return ALIAS_DOWNLOADS;
+                }
+                if (op == EXECUTE) {
+                    if (EXACT(n1, "tmp") ||
+                        (EXACT(n1, "var") && EXACT(n2, "tmp")) ||
+                        (EXACT(n1, "dev") && EXACT(n2, "shm")))
+                        return ALIAS_DOWNLOADS;
+                }
+            }
+        }
+        return ALIAS_OTHER;
+    }
+    __u32 pos = rule->home_len;
+    if (!pos || pos >= HOME_SIZE) return ALIAS_UNRESOLVED;
+#pragma clang loop unroll(disable)
+    for (__u32 j = 0; j < HOME_SIZE; j++) {
+        buf->bytes[j] = rule->home[j];
+    }
+    struct dentry *parts[5] = {c0, c1, c2, c3, c4};
+#pragma clang loop unroll(disable)
+    for (int k = 0; k < 5; k++) {
+        struct dentry *part = parts[k];
+        if (!part) break;
+        pos &= 0xfff;
+        if (pos > PATH_BYTES - NAME_BYTES - 8) return ALIAS_UNRESOLVED;
+        if (k > 0) buf->bytes[pos++] = '/';
+        pos &= 0xfff;
+        if (pos > PATH_BYTES - NAME_BYTES - 8) return ALIAS_UNRESOLVED;
+#ifdef __bpf__
+        const unsigned char *dname = BPF_CORE_READ(part, d_name.name);
+#else
+        const unsigned char *dname = part->d_name.name;
+#endif
+        if (!dname) return ALIAS_UNRESOLVED;
+        long r = bpf_probe_read_kernel_str(buf->bytes + pos, NAME_BYTES, dname);
+        if (r < 2 || r > NAME_BYTES) return ALIAS_UNRESOLVED;
+        pos += (__u32)(r - 1);
+    }
+    if (depth > 5) {
+        pos &= 0xfff;
+        if (pos > PATH_BYTES - 4) return ALIAS_UNRESOLVED;
+        buf->bytes[pos++] = '/';
+        buf->bytes[pos++] = 'x';
+        buf->bytes[pos] = '\0';
+    }
+    return (int)pos;
+}
+
+static __noinline int classify_mount_exec(const struct policy *rule, struct buffer *buf) {
+    return classify_access(rule, buf->bytes, 1, 0, 1) != OTHER;
+}
+
+static __noinline int classify_mount_write(const struct policy *rule, struct buffer *buf) {
+    return classify_access(rule, buf->bytes, 0, 1, 1) != OTHER;
+}
+
+static __noinline int mount_source_protected(const struct policy *rule,
+                                             struct buffer *buf, __u32 len) {
+    // Never reject benign sandbox bind mounts of /tmp, /var/tmp, or /dev/shm
+    // (used by Flatpak/bwrap, Steam pressure-vessel, Chrome, and Podman).
+    if (TREE(buf->bytes, "/tmp") || TREE(buf->bytes, "/var/tmp") ||
+        TREE(buf->bytes, "/dev/shm"))
+        return 0;
+    if (classify_mount_exec(rule, buf) || classify_mount_write(rule, buf)) return 1;
+    len &= 0xfff;
+    if (!len || len > PATH_BYTES - 4) return 1;
+    if (buf->bytes[len - 1] != '/') buf->bytes[len++] = '/';
+    buf->bytes[len++] = 'x';
+    buf->bytes[len] = '\0';
+    if (classify_mount_exec(rule, buf) || classify_mount_write(rule, buf)) return 1;
+    return 0;
+}
+
+static __noinline int noncanonical_mount_path(const struct buffer *buf, __u32 len) {
+    if (!len || len > 512 || buf->bytes[0] != '/') return 1;
+#pragma clang loop unroll(disable)
+    for (__u32 i = 0; i < 512; i++) {
+        if (i >= len) break;
+        char c = buf->bytes[i];
+        if (c == '/') {
+            char next = buf->bytes[i + 1];
+            if (next == '/') return 1;
+            if (next == '.') {
+                char third = buf->bytes[i + 2];
+                if (third == '/' || third == '\0') return 1;
+                if (third == '.' && (buf->bytes[i + 3] == '/' || buf->bytes[i + 3] == '\0'))
+                    return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static __always_inline int safe_userns_fstype(const char s[16]) {
+    switch (s[0]) {
+    case 't': return s[1]=='m' && s[2]=='p' && s[3]=='f' && s[4]=='s' && !s[5];
+    case 'p': return s[1]=='r' && s[2]=='o' && s[3]=='c' && !s[4];
+    case 's': return s[1]=='y' && s[2]=='s' && s[3]=='f' && s[4]=='s' && !s[5];
+    case 'd':
+        if (s[1]=='e' && s[2]=='v' && s[3]=='p' && s[4]=='t' && s[5]=='s' && !s[6]) return 1;
+        return s[1]=='e' && s[2]=='v' && s[3]=='t' && s[4]=='m' && s[5]=='p' &&
+               s[6]=='f' && s[7]=='s' && !s[8];
+    case 'm': return s[1]=='q' && s[2]=='u' && s[3]=='e' && s[4]=='u' && s[5]=='e' && !s[6];
+    case 'r': return s[1]=='a' && s[2]=='m' && s[3]=='f' && s[4]=='s' && !s[5];
+    case 'c': return s[1]=='g' && s[2]=='r' && s[3]=='o' && s[4]=='u' && s[5]=='p' && s[6]=='2' && !s[7];
+    case 'n': return s[1]=='s' && s[2]=='f' && s[3]=='s' && !s[4];
+    case 'f':
+        if (s[1]!='u' || s[2]!='s' || s[3]!='e') return 0;
+        if (!s[4] || s[4]=='.') return 1;
+        return s[4]=='c' && s[5]=='t' && s[6]=='l' && !s[7];
+    default:
+        return 0;
+    }
 }
 
 struct cross_mount_ctx {
@@ -255,7 +521,14 @@ static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cu
         if (cross_mount_step(i, &st)) break;
     }
 #else
-    bpf_loop(128, cross_mount_step, &st, 0);
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(128, cross_mount_step, &st, 0);
+    } else {
+#pragma clang loop unroll(disable)
+        for (__u32 i = 0; i < 32; i++) {
+            if (cross_mount_step(i, &st)) break;
+        }
+    }
 #endif
     return st.result;
 }
@@ -280,9 +553,10 @@ static __always_inline __u32 image_rights(const struct policy *rule, struct task
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    __u32 rights = rights_for(rule, inode->i_sb->s_dev, inode->i_ino);
+    __u32 dev = inode_dev_id(inode);
+    __u32 rights = rights_for(rule, dev, inode->i_ino);
     if (rule->restorer.ino && rule->restorer.ino == inode->i_ino &&
-        rule->restorer.dev == inode->i_sb->s_dev)
+        rule->restorer.dev == dev)
         rights |= RESTORE_PAYLOAD;
     return rights;
 }
@@ -370,17 +644,40 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     } else if (n < 1) {
         if (exec || rule->core) return deny(UNRESOLVED);
     } else {
+        int alias_checked = 0;
+    reclassify_path:
         scope = classify_access(rule, buf->bytes, exec, writing, reading);
-        // The visible path can be outside the held tree on a bind mount.
-        // Check interpreter identity first so ordinary processes skip the dentry walk.
-        if (scope == OTHER && managed && reading && target->i_uid.val) {
-            if (!check_interpreter(rule, buf)) return 0;
-            if (target->i_nlink > 1 ||
-                ancestry(file->f_path.dentry->d_parent, READER_ALIAS, 1) != OTHER)
-                return deny(DOWNLOADS);
-            return 0;
+        if (scope == OTHER) {
+            if (!alias_checked) {
+                alias_checked = 1;
+                // User subtree bind mounts and child user/mount namespaces can
+                // expose protected home subtrees at unrelated visible paths.
+                // Anchor on the user's pinned home inode so system/Btrfs subvol
+                // paths (/usr/lib64/firefox, /usr/bin/gh, ~/src/systemd/unit.c)
+                // never false-positive.
+                struct task_struct *task = bpf_get_current_task_btf();
+                if (in_child_userns(task) || is_subtree_bind(&file->f_path, target, uid)) {
+                    int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
+                    int alias = resolve_home_alias(rule, file->f_path.dentry, buf, op);
+                    if (alias == ALIAS_UNRESOLVED) return deny(UNRESOLVED);
+                    if (alias == ALIAS_DOWNLOADS) {
+                        scope = DOWNLOADS;
+                    } else if (alias > 0) {
+                        goto reclassify_path;
+                    }
+                }
+            }
+            if (scope == OTHER) {
+                // Hard links or cross-mount aliases for enrolled interpreters.
+                if (managed && reading && target->i_uid.val) {
+                    if (!check_interpreter(rule, buf)) return 0;
+                    if (target->i_nlink > 1 ||
+                        ancestry_ex(file->f_path.dentry->d_parent, READER_ALIAS, 1, 1) != OTHER)
+                        return deny(DOWNLOADS);
+                }
+                return 0;
+            }
         }
-        if (scope == OTHER) return 0;
         if (exec) return deny(scope);
         if (rule->core && scope != DOWNLOADS) {
             if (writing && !reading && is_quarantine_path(rule, buf->bytes)) {
@@ -468,6 +765,8 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
         if (bpf_probe_read_kernel_str(buf->bytes + n, NAME_BYTES, leaf->d_name.name) < 1)
             return deny(UNRESOLVED);
     }
+    int alias_checked = 0;
+reclassify_mut:;
     int scope = gate_classify(rule, buf->bytes, 0, 1);
     if (op == MUT_LINK && (scope != OTHER || gate_classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
@@ -475,17 +774,41 @@ static __always_inline int gate_mutation(const struct path *path, struct dentry 
         // vault.restore authorizes and rechecks the held file before
         // renameat2(RENAME_NOREPLACE). Destination policy still applies.
         struct task_struct *task = bpf_get_current_task_btf();
-        if (op == MUT_NOREPLACE_SRC && leaf && EXACT(buf->bytes + n, "payload") &&
+        if (!alias_checked && op == MUT_NOREPLACE_SRC && leaf && EXACT(buf->bytes + n, "payload") &&
             !task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
             return 0;
         return deny(DOWNLOADS);
     }
-    if (op == MUT_WRITE && is_quarantine_path(rule, buf->bytes)) {
+    if (!alias_checked && op == MUT_WRITE && is_quarantine_path(rule, buf->bytes)) {
         struct task_struct *task = bpf_get_current_task_btf();
         if (!task->ptrace && (image_rights(rule, task) & RESTORE_PAYLOAD))
             return 0;
     }
     if (scope != OTHER) return enforce_scope(rule, scope);
+    if (!alias_checked) {
+        alias_checked = 1;
+        struct inode *dir_inode = NULL;
+#ifdef __bpf__
+        dir_inode = BPF_CORE_READ(path->dentry, d_inode);
+#else
+        if (path && path->dentry && path->mnt)
+            dir_inode = path->dentry->d_inode;
+#endif
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (in_child_userns(task) || is_subtree_bind(path, dir_inode, uid)) {
+            struct dentry *target_d = leaf ? leaf : path->dentry;
+            int mut_op = (op == MUT_LINK) ? LINK : WRITE_OPEN;
+            int alias = resolve_home_alias(rule, target_d, buf, mut_op);
+            if (alias == ALIAS_UNRESOLVED) return deny(UNRESOLVED);
+            if (alias == ALIAS_DOWNLOADS) {
+                if (op == MUT_LINK) return deny(HARDLINK);
+                if (op >= MUT_RENAME_SRC && managed && check_interpreter(rule, buf))
+                    return deny(DOWNLOADS);
+            } else if (alias > 0) {
+                goto reclassify_mut;
+            }
+        }
+    }
     if (op >= MUT_RENAME_SRC && managed) {
         // Block enrolled interpreters from smuggling scripts/data out of
         // held directories (Downloads, Desktop, removable media) via rename.
@@ -565,4 +888,71 @@ int BPF_PROG(hearth_link, struct dentry *source, const struct path *dir,
     int scope = ancestry(source, LINK, managed_readers(rule));
     if (scope != OTHER) return deny(scope == UNRESOLVED ? UNRESOLVED : HARDLINK);
     return gate_mutation(dir, dest, MUT_LINK);
+}
+
+SEC("lsm/sb_mount")
+int BPF_PROG(hearth_sb_mount, const char *dev_name, const struct path *path,
+             const char *type, unsigned long flags, void *data, int ret) {
+    (void)ctx; (void)path; (void)data;
+    if (ret) return ret;
+    if (isolated()) return refuse(WRITE, ISOLATION);
+    __u32 uid = bpf_get_current_uid_gid();
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
+    if (!rule || !rule->core) return 0;
+    if (!in_child_userns(bpf_get_current_task_btf())) return 0;
+    // Match Linux do_mount() flag precedence (fs/namespace.c).
+    if (flags & MS_REMOUNT) return 0;
+    if (flags & MS_BIND) goto check_source;
+    if (flags & MS_PROPAGATION) return 0;
+    if (flags & MS_MOVE) goto check_source;
+    // New mount in child userns: allow benign virtual/sandbox fs types used by
+    // Flatpak/bwrap, Steam pressure-vessel, Podman, and browser sandboxes;
+    // deny overlayfs (which detaches lowerdir d_parent ancestry) and unknown fs.
+    char fstype[16] = {};
+    if (!type || bpf_probe_read_kernel_str(fstype, sizeof(fstype), type) < 2)
+        return deny(UNRESOLVED);
+    return safe_userns_fstype(fstype) ? 0 : deny(UNRESOLVED);
+check_source:;
+    __u32 key = 0;
+    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!buf || !dev_name) return deny(UNRESOLVED);
+    long r = bpf_probe_read_kernel_str(buf->bytes, PATH_BYTES - 4, dev_name);
+    if (r < 2 || r > PATH_BYTES - 4) return deny(UNRESOLVED);
+    __u32 len = (__u32)(r - 1);
+    if (noncanonical_mount_path(buf, len)) return deny(UNRESOLVED);
+    return mount_source_protected(rule, buf, len) ? deny(UNRESOLVED) : 0;
+}
+
+SEC("?lsm/move_mount")
+int BPF_PROG(hearth_move_mount, const struct path *from_path,
+             const struct path *to_path, int ret) {
+    (void)ctx; (void)to_path;
+    if (ret) return ret;
+    if (isolated()) return refuse(WRITE, ISOLATION);
+    __u32 uid = bpf_get_current_uid_gid();
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &uid);
+    if (!rule || !rule->core) return 0;
+    if (!in_child_userns(bpf_get_current_task_btf())) return 0;
+    if (!from_path) return deny(UNRESOLVED);
+#ifdef __bpf__
+    struct dentry *from_d = BPF_CORE_READ(from_path, dentry);
+    struct inode *from_inode = from_d ? BPF_CORE_READ(from_d, d_inode) : NULL;
+    unsigned long magic = from_inode ? BPF_CORE_READ(from_inode, i_sb, s_magic) : 0;
+#else
+    struct dentry *from_d = from_path->dentry;
+    struct inode *from_inode = from_d ? from_d->d_inode : NULL;
+    unsigned long magic = (from_inode && from_inode->i_sb) ? from_inode->i_sb->s_magic : 0;
+#endif
+    if (!from_d) return deny(UNRESOLVED);
+    // Reject fsopen("overlay") + fsmount() + move_mount() in child userns.
+    if (magic == OVERLAYFS_SUPER_MAGIC) return deny(UNRESOLVED);
+    __u32 key = 0;
+    struct buffer *buf = bpf_map_lookup_elem(&scratch, &key);
+    if (!buf) return deny(UNRESOLVED);
+    int alias = resolve_home_alias(rule, from_d, buf, LINK);
+    if (alias == ALIAS_UNRESOLVED || alias == ALIAS_DOWNLOADS)
+        return deny(alias == ALIAS_DOWNLOADS ? DOWNLOADS : UNRESOLVED);
+    if (alias > 0 && mount_source_protected(rule, buf, (__u32)alias))
+        return deny(UNRESOLVED);
+    return 0;
 }

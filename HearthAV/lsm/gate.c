@@ -27,6 +27,49 @@ static int drop_privileges(void) {
     return prctl(PR_SET_DUMPABLE, 0);
 }
 
+static int btf_field_offset(const struct btf *btf, const char *sname,
+                            const char *fname, __u32 *out) {
+    int id = btf__find_by_name_kind(btf, sname, BTF_KIND_STRUCT);
+    if (id < 0) return -1;
+    const struct btf_type *t = btf__type_by_id(btf, id);
+    if (!t || !btf_is_struct(t)) return -1;
+    const struct btf_member *m = btf_members(t);
+    int n = btf_vlen(t);
+    int kflag = btf_kflag(t);
+    for (int i = 0; i < n; i++) {
+        const char *name = btf__name_by_offset(btf, m[i].name_off);
+        if (!name || strcmp(name, fname)) continue;
+        __u32 bit_off = kflag ? BTF_MEMBER_BIT_OFFSET(m[i].offset) : m[i].offset;
+        __u32 bit_sz = kflag ? BTF_MEMBER_BITFIELD_SIZE(m[i].offset) : 0;
+        if (bit_sz || (bit_off & 7)) return -1;
+        __u32 byte_off = bit_off >> 3;
+        if (byte_off >= 65536) return -1;
+        *out = byte_off;
+        return 0;
+    }
+    return -1;
+}
+
+static void resolve_btrfs_layout(struct btrfs_layout *out) {
+    memset(out, 0, sizeof(*out));
+    struct btf *vmlinux = btf__load_vmlinux_btf();
+    if (!vmlinux || libbpf_get_error(vmlinux)) return;
+    struct btf *btrfs = btf__parse_split("/sys/kernel/btf/btrfs", vmlinux);
+    const struct btf *src = (btrfs && !libbpf_get_error(btrfs)) ? btrfs : vmlinux;
+    __u32 vfs_off = 0, root_off = 0, anon_off = 0;
+    if (!btf_field_offset(src, "btrfs_inode", "vfs_inode", &vfs_off) &&
+        !btf_field_offset(src, "btrfs_inode", "root", &root_off) &&
+        !btf_field_offset(src, "btrfs_root", "anon_dev", &anon_off) &&
+        vfs_off != root_off) {
+        out->vfs_inode_off = vfs_off;
+        out->root_off = root_off;
+        out->anon_dev_off = anon_off;
+        out->valid = 1;
+    }
+    if (btrfs && !libbpf_get_error(btrfs)) btf__free(btrfs);
+    btf__free(vmlinux);
+}
+
 static int heartbeat(const char *msg) {
     struct sockaddr_un addr = {.sun_family=AF_UNIX, .sun_path="/run/systemd/notify"};
     int fd = socket(AF_UNIX, SOCK_DGRAM|SOCK_CLOEXEC, 0);
@@ -58,7 +101,8 @@ int main(int argc, char **argv) {
     }
     const char *const programs[] = {"hearth_exec", "hearth_mmap", "hearth_open", "hearth_mprotect",
                                     "hearth_ptrace", "hearth_link",
-                                    "hearth_truncate", "hearth_unlink", "hearth_rmdir", "hearth_rename"};
+                                    "hearth_truncate", "hearth_unlink", "hearth_rmdir", "hearth_rename",
+                                    "hearth_sb_mount"};
     const size_t count = sizeof(programs)/sizeof(*programs);
     const size_t active = p.core ? count : 4;
     // Legacy deployments need neither CONFIG_SECURITY_PATH nor mutation hooks.
@@ -67,16 +111,26 @@ int main(int argc, char **argv) {
         if (!prog || bpf_program__set_autoload(prog, false)) return 1;
     }
     struct bpf_program *file_truncate = bpf_object__find_program_by_name(obj, "hearth_file_truncate");
-    int has_file_truncate = 0;
-    if (p.core && file_truncate) {
+    struct bpf_program *move_mount = bpf_object__find_program_by_name(obj, "hearth_move_mount");
+    int has_file_truncate = 0, has_move_mount = 0;
+    if (p.core && (file_truncate || move_mount)) {
         struct btf *vmlinux = btf__load_vmlinux_btf();
         if (vmlinux && !libbpf_get_error(vmlinux)) {
-            if (btf__find_by_name_kind(vmlinux, "bpf_lsm_file_truncate", BTF_KIND_FUNC) > 0) {
+            if (file_truncate &&
+                btf__find_by_name_kind(vmlinux, "bpf_lsm_file_truncate", BTF_KIND_FUNC) > 0) {
                 if (bpf_program__set_autoload(file_truncate, true)) {
                     btf__free(vmlinux);
                     return 1;
                 }
                 has_file_truncate = 1;
+            }
+            if (move_mount &&
+                btf__find_by_name_kind(vmlinux, "bpf_lsm_move_mount", BTF_KIND_FUNC) > 0) {
+                if (bpf_program__set_autoload(move_mount, true)) {
+                    btf__free(vmlinux);
+                    return 1;
+                }
+                has_move_mount = 1;
             }
             btf__free(vmlinux);
         }
@@ -89,6 +143,14 @@ int main(int argc, char **argv) {
     unsigned int key = 0;
     if (rules < 0 || bpf_map_update_elem(rules, &key, &p, BPF_ANY) || bpf_map_freeze(rules)) {
         perror("Cannot freeze policy");
+        return 1;
+    }
+    struct btrfs_layout bl = {0};
+    resolve_btrfs_layout(&bl);
+    int btrfs_map = bpf_object__find_map_fd_by_name(obj, "btrfs_layout");
+    if (btrfs_map < 0 || bpf_map_update_elem(btrfs_map, &key, &bl, BPF_ANY) ||
+        bpf_map_freeze(btrfs_map)) {
+        perror("Cannot freeze Btrfs layout");
         return 1;
     }
     int names = bpf_object__find_map_fd_by_name(obj, "names");
@@ -115,6 +177,13 @@ int main(int argc, char **argv) {
     }
     if (has_file_truncate) {
         struct bpf_link *link = bpf_program__attach_lsm(file_truncate);
+        if (!link || libbpf_get_error(link)) {
+            fputs("Cannot attach LSM\n", stderr);
+            return 1;
+        }
+    }
+    if (has_move_mount) {
+        struct bpf_link *link = bpf_program__attach_lsm(move_mount);
         if (!link || libbpf_get_error(link)) {
             fputs("Cannot attach LSM\n", stderr);
             return 1;

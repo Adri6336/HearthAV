@@ -37,7 +37,8 @@ MAX_OVERLAY_SAMPLE_BYTES = 65536
 MIN_OVERLAY_BYTES = 16384  # 16 KiB
 MAX_RODATA_XOR_BYTES = 65536  # 64 KiB
 MAX_CUSTOM_SEC_BYTES = 262144  # 256 KiB
-MAX_BYTECODE_SCAN_BYTES = 512 * 1024  # 512 KiB
+MAX_BYTECODE_SCAN_BYTES = 2 * 1024 * 1024  # 2 MiB
+MAX_BYTECODE_TAIL_BYTES = 256 * 1024  # 256 KiB tail window when bytecode exceeds cap
 MAX_MARSHAL_NODES = 16384
 MAX_MARSHAL_DEPTH = 32
 MAX_WASM_SECTIONS = 256
@@ -3841,23 +3842,35 @@ _PYC_DECODE_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
 def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
+    limits: list[str] = []
 
     magic_num = struct.unpack_from("<H", data, 0)[0]
     # Header is 16 bytes on Python 3.7+ (12 bytes on 3.3-3.6)
     body_off = 16 if magic_num >= 3390 else 12
+    size_capped = len(data) > MAX_BYTECODE_SCAN_BYTES
+    if size_capped:
+        limits.append("bytecode:size_capped")
     parsed_strings = _walk_pyc_marshal_strings(data, body_off)
 
-    # Always supplement with safe printable ASCII runs if walker terminated early
-    if len(parsed_strings) < 3:
-        fallback_runs = _extract_ascii_runs(
-            data[body_off : min(len(data), MAX_BYTECODE_SCAN_BYTES)], min_len=4, max_runs=1024
-        )
+    # Always supplement with safe printable ASCII runs if walker terminated early or file is size-capped
+    if len(parsed_strings) < 3 or size_capped:
         seen = set(parsed_strings)
-        for r in fallback_runs:
-            s = r.decode("latin1", errors="replace")
-            if s not in seen:
-                parsed_strings.append(s)
-                seen.add(s)
+        if len(parsed_strings) < 3:
+            fallback_runs = _extract_ascii_runs(
+                data[body_off : min(len(data), MAX_BYTECODE_SCAN_BYTES)], min_len=4, max_runs=1024
+            )
+            for r in fallback_runs:
+                s = r.decode("latin1", errors="replace")
+                if s not in seen:
+                    parsed_strings.append(s)
+                    seen.add(s)
+        if size_capped:
+            tail_runs = _extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512)
+            for r in tail_runs:
+                s = r.decode("latin1", errors="replace")
+                if s not in seen:
+                    parsed_strings.append(s)
+                    seen.add(s)
 
     joined = "\n".join(parsed_strings)
     joined_bytes = joined.encode("utf-8", errors="replace")
@@ -3910,6 +3923,7 @@ def _analyze_pyc(path: Path, data: bytes) -> dict[str, Any]:
             "pyc_magic": magic_num,
             "string_count": len(parsed_strings),
         },
+        "limits": limits,
     }
 
 
@@ -3936,6 +3950,7 @@ def _read_uleb128(data: bytes, pos: int) -> tuple[int | None, int]:
 def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
+    limits: list[str] = []
     features: dict[str, Any] = {
         "sections_parsed": 0,
         "malformed_leb128": False,
@@ -3945,6 +3960,9 @@ def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
     }
 
     pos = 8
+    size_capped = len(data) > MAX_BYTECODE_SCAN_BYTES
+    if size_capped:
+        limits.append("bytecode:size_capped")
     n = min(len(data), MAX_BYTECODE_SCAN_BYTES)
     extracted: list[str] = []
 
@@ -4035,6 +4053,10 @@ def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
             for r in _extract_ascii_runs(data[sec_start:sec_end], min_len=4, max_runs=512):
                 extracted.append(r.decode("utf-8", errors="replace"))
 
+    if size_capped:
+        for r in _extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512):
+            extracted.append(r.decode("utf-8", errors="replace"))
+
     joined = "\n".join(extracted).encode("utf-8", errors="replace")
     if joined:
         recovered_views.append(("wasm_strings", joined))
@@ -4070,6 +4092,7 @@ def _analyze_wasm(path: Path, data: bytes) -> dict[str, Any]:
         "signals": signals,
         "recovered_views": recovered_views,
         "features": features,
+        "limits": limits,
     }
 
 
@@ -4084,8 +4107,12 @@ def _is_jvm_class(data: bytes) -> bool:
 def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
+    limits: list[str] = []
 
     minor, major, cp_count = struct.unpack_from(">HHH", data, 4)
+    size_capped = len(data) > MAX_BYTECODE_SCAN_BYTES
+    if size_capped:
+        limits.append("bytecode:size_capped")
     n = min(len(data), MAX_BYTECODE_SCAN_BYTES)
     pos = 10
 
@@ -4150,6 +4177,9 @@ def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
             resolved_edges.append(f"{cls_name}.{m_name}")
 
     all_strings = list(utf8_pool.values()) + resolved_edges
+    if size_capped:
+        for r in _extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512):
+            all_strings.append(r.decode("utf-8", errors="replace"))
     joined = "\n".join(all_strings).encode("utf-8", errors="replace")
     if joined:
         recovered_views.append(("jvm_class_cp", joined))
@@ -4191,15 +4221,22 @@ def _analyze_jvm_class(path: Path, data: bytes) -> dict[str, Any]:
             "cp_utf8_count": len(utf8_pool),
             "resolved_methods": resolved_edges[:64],
         },
+        "limits": limits,
     }
 
 
 def _analyze_lua_bc(path: Path, data: bytes) -> dict[str, Any]:
     signals: list[tuple[str, float, str, str]] = []
     recovered_views: list[tuple[str, bytes]] = []
+    limits: list[str] = []
 
+    size_capped = len(data) > MAX_BYTECODE_SCAN_BYTES
+    if size_capped:
+        limits.append("bytecode:size_capped")
     body = data[4 : min(len(data), MAX_BYTECODE_SCAN_BYTES)]
     runs = _extract_ascii_runs(body, min_len=4, max_runs=1024)
+    if size_capped:
+        runs.extend(_extract_ascii_runs(data[-MAX_BYTECODE_TAIL_BYTES:], min_len=4, max_runs=512))
     joined = b"\n".join(runs)
     if joined:
         recovered_views.append(("lua_bc_strings", joined))
@@ -4235,6 +4272,7 @@ def _analyze_lua_bc(path: Path, data: bytes) -> dict[str, Any]:
             "lua_version_byte": data[4] if len(data) > 4 else 0,
             "string_count": len(runs),
         },
+        "limits": limits,
     }
 
 

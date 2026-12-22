@@ -21,8 +21,30 @@ const struct zone zones[] = {
     {{".git-credentials"}, DEVELOPER}, {{".netrc"}, DEVELOPER}, {{".npmrc"}, DEVELOPER},
     {{".pypirc"}, DEVELOPER}, {{".docker"}, DEVELOPER}, {{"gh"}, DEVELOPER},
     {{".azure"}, CLOUD}, {{"gcloud"}, CLOUD}, {{"systemd"}, STARTUP},
-    {{"dbus-1"}, STARTUP}, {{".claude"}, STARTUP}, {{""}, OTHER}
+    {{"dbus-1"}, STARTUP}, {{".claude"}, STARTUP}, {{"autostart"}, STARTUP},
+    {{".codex"}, STARTUP}, {{".gemini"}, STARTUP},
+    {{".bashrc"}, STARTUP}, {{".profile"}, STARTUP}, {{".bash_profile"}, STARTUP},
+    {{".bash_login"}, STARTUP}, {{".zshrc"}, STARTUP}, {{".zprofile"}, STARTUP},
+    {{".zshenv"}, STARTUP}, {{"config.fish"}, STARTUP},
+    {{""}, OTHER}
 };
+
+#if defined(__x86_64__)
+#define HEARTH_ELF_MACHINE EM_X86_64
+#elif defined(__aarch64__)
+#define HEARTH_ELF_MACHINE EM_AARCH64
+#elif defined(__riscv)
+#define HEARTH_ELF_MACHINE EM_RISCV
+#elif defined(__powerpc64__)
+#define HEARTH_ELF_MACHINE EM_PPC64
+#else
+#error "Unsupported architecture for HearthAV LSM ELF validation"
+#endif
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define HEARTH_ELF_DATA ELFDATA2MSB
+#else
+#define HEARTH_ELF_DATA ELFDATA2LSB
+#endif
 
 static int readers(struct policy *p) {
     const char *const paths[] = {"/usr/bin/python3", "/usr/bin/bash", "/usr/bin/dash"};
@@ -55,6 +77,11 @@ static int legacy(const char *user, struct policy *p) {
     int n = snprintf(p->home, sizeof(p->home), "/home/%s/", user);
     if (n < 1 || n >= (int)sizeof(p->home)) return -1;
     p->home_len = n;
+    struct stat hst;
+    if (!stat(home, &hst) && S_ISDIR(hst.st_mode) && hst.st_uid == entry->pw_uid) {
+        p->home_ino = hst.st_ino;
+        p->home_dev = (major(hst.st_dev) << 20) | minor(hst.st_dev);
+    }
     return readers(p);
 }
 
@@ -103,8 +130,8 @@ static int pin_image(const char *path, struct grant *grant) {
         (st.st_mode & 06022) || !st.st_ino || st.st_nlink != 1 ||
         pread(fd, &elf, sizeof(elf), 0) != sizeof(elf) ||
         memcmp(elf.e_ident, ELFMAG, SELFMAG) || elf.e_ident[EI_CLASS] != ELFCLASS64 ||
-        elf.e_ident[EI_DATA] != ELFDATA2LSB ||
-        elf.e_machine != EM_X86_64 || (elf.e_type != ET_DYN && elf.e_type != ET_EXEC) ||
+        elf.e_ident[EI_DATA] != HEARTH_ELF_DATA ||
+        elf.e_machine != HEARTH_ELF_MACHINE || (elf.e_type != ET_DYN && elf.e_type != ET_EXEC) ||
         !elf.e_entry) {
         close(fd);
         return -1;
@@ -132,6 +159,8 @@ static int set_home(const char *uid, struct policy *p) {
     if (invalid) { fputs("Invalid home owner\n", stderr); return -1; }
     p->home_len = n;
     p->uid = id;
+    p->home_ino = st.st_ino;
+    p->home_dev = (major(st.st_dev) << 20) | minor(st.st_dev);
     return 0;
 }
 

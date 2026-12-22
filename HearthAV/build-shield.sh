@@ -6,7 +6,7 @@ if [ "$(id -u)" = 0 ]; then echo "Use an unprivileged build account." >&2; exit 
 out=$(mktemp ./shield-build.XXXXXXXX)
 trap 'rm -f -- "$out"' EXIT
 cc -std=c11 -O2 -fPIE -pie -Wall -Wextra -Werror -Wformat=2 -Wformat-security \
-   -D_FORTIFY_SOURCE=2 -fstack-protector-strong -Wl,-z,relro,-z,now,-z,noexecstack \
+   -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -fstack-protector-strong -Wl,-z,relro,-z,now,-z,noexecstack \
    -o "$out" shield.c
 chmod 0755 "$out"
 mv -f -- "$out" hearth-shield

@@ -117,6 +117,29 @@ def unlock_attempt(cryptsetup_bin, device, mapper_name, passphrase_bytes):
         _wipe(buf)
 
 
+def _monitor_geometry(display=None, screen=None):
+    """Return (x, y, width, height) for the primary monitor on bare WM-less Xorg :1."""
+    if display is not None:
+        mon = None
+        with suppress(AttributeError, TypeError):
+            mon = display.get_primary_monitor()
+        if mon is None:
+            with suppress(AttributeError, TypeError):
+                if display.get_n_monitors() > 0:
+                    mon = display.get_monitor(0)
+        if mon is not None:
+            with suppress(AttributeError, TypeError):
+                geo = mon.get_geometry()
+                if geo.width > 0 and geo.height > 0:
+                    return int(geo.x), int(geo.y), int(geo.width), int(geo.height)
+    if screen is not None:
+        with suppress(AttributeError, TypeError):
+            w, h = int(screen.get_width()), int(screen.get_height())
+            if w > 0 and h > 0:
+                return 0, 0, w, h
+    return 0, 0, 1280, 720
+
+
 class UnlockDialog:
     def __init__(self, cryptsetup_bin, device, mapper_name, display_name=""):
         self.cryptsetup_bin = cryptsetup_bin
@@ -139,8 +162,12 @@ class UnlockDialog:
         self.win = Gtk.Window(title="HearthAV Rescue — Disk Unlock")
         self.win.set_name("hearth")
         self.win.set_decorated(False)
+        self.win.set_position(Gtk.WindowPosition.NONE)
+        self.win.set_accept_focus(True)
+        self.win.set_focus_on_map(True)
         self.win.connect("delete-event", self.cancel)
         self.win.connect("key-press-event", self.on_key)
+        self.win.connect("map-event", self._on_map)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.win.add(root)
@@ -238,10 +265,54 @@ class UnlockDialog:
         keymap = Gdk.Keymap.get_for_display(display) if display is not None else None
         if keymap is not None:
             keymap.connect("state-changed", self.update_caps)
+        # Bare Xorg :1 intentionally runs without a WM (avoiding root WM keybinding/menu
+        # escapes), where fullscreen() alone is a no-op. Size and position explicitly to the
+        # primary monitor geometry and grab keyboard focus once mapped.
+        x, y, width, height = _monitor_geometry(display, screen)
+        self.win.set_default_size(width, height)
+        self.win.resize(width, height)
+        self.win.move(x, y)
         self.win.fullscreen()
         self.win.show_all()
         self.update_caps()
         self.entry.grab_focus()
+
+    def _grab_keyboard(self):
+        gdk_win = self.win.get_window()
+        display = self.win.get_display()
+        if gdk_win is None or display is None:
+            return False
+        with suppress(AttributeError, TypeError):
+            seat = display.get_default_seat()
+            if seat is not None:
+                seat.grab(gdk_win, Gdk.SeatCapabilities.KEYBOARD, True, None, None, None)
+                return True
+        return False
+
+    def _release_keyboard(self):
+        display = self.win.get_display()
+        if display is None:
+            return
+        with suppress(AttributeError, TypeError):
+            seat = display.get_default_seat()
+            if seat is not None:
+                seat.ungrab()
+
+    def _ensure_focus(self):
+        self.win.present()
+        self._grab_keyboard()
+        self.entry.grab_focus()
+        return False
+
+    def _on_map(self, *_):
+        display = self.win.get_display()
+        screen = self.win.get_screen()
+        x, y, width, height = _monitor_geometry(display, screen)
+        self.win.move(x, y)
+        self.win.resize(width, height)
+        self._ensure_focus()
+        GLib.idle_add(self._ensure_focus)
+        return False
 
     def update_caps(self, *_):
         display = self.win.get_display()
@@ -258,6 +329,7 @@ class UnlockDialog:
     def cancel(self, *_):
         if not self.busy:
             self.code = 1
+            self._release_keyboard()
             Gtk.main_quit()
         return True
 
@@ -301,11 +373,13 @@ class UnlockDialog:
         self.progress.hide()
         if rc == 0:
             self.code = 0
+            self._release_keyboard()
             Gtk.main_quit()
             return False
         self.tries_left -= 1
         if self.tries_left <= 0:
             self.code = 2
+            self._release_keyboard()
             Gtk.main_quit()
             return False
         noun = "attempt" if self.tries_left == 1 else "attempts"
@@ -355,6 +429,8 @@ def main(argv):
     try:
         Gtk.main()
     finally:
+        with suppress(Exception):
+            dialog._release_keyboard()
         if status_file is not None:
             with suppress(OSError):
                 write_status_file(status_file, dialog.code)

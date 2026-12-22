@@ -230,26 +230,34 @@ fn parse_asn1_der_bounded(
     Ok(nodes)
 }
 
+/// Structural ASN.1 DER audit result for a PKCS#7 module signature envelope.
+///
+/// NOTE: Structural parsing alone NEVER performs cryptographic signature verification
+/// against a trusted kernel keyring (`crypto_verified` is always `false` here).
 #[derive(Debug, Clone)]
-struct Pkcs7CheckResult {
-    valid_der: bool,
+struct Pkcs7StructuralResult {
+    structural_der_valid: bool,
     has_signed_data_oid: bool,
     digest_alg: Option<&'static str>,
     digest_checked: bool,
     digest_valid: Option<bool>,
     embedded_certs_count: usize,
+    signer_sig_all_zero: bool,
     error: Option<String>,
 }
 
-impl Pkcs7CheckResult {
+impl Pkcs7StructuralResult {
     fn to_json(&self) -> Value {
         json!({
-            "valid_der": self.valid_der,
+            "valid_der": self.structural_der_valid,
+            "structural_der_valid": self.structural_der_valid,
+            "crypto_verified": false,
             "has_signed_data_oid": self.has_signed_data_oid,
             "digest_alg": self.digest_alg,
             "digest_checked": self.digest_checked,
             "digest_valid": self.digest_valid,
             "embedded_certs_count": self.embedded_certs_count,
+            "signer_sig_all_zero": self.signer_sig_all_zero,
             "error": self.error,
         })
     }
@@ -269,14 +277,21 @@ fn oid_to_hash_alg(oid: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn verify_pkcs7_signature(sig_blob: &[u8], signed_payload: &[u8]) -> Pkcs7CheckResult {
-    let mut res = Pkcs7CheckResult {
-        valid_der: false,
+/// Structurally parse a PKCS#7 ASN.1 DER SignedData envelope and verify any embedded
+/// `messageDigest` attribute against `signed_payload`.
+///
+/// This function does NOT perform asymmetric cryptographic verification against a
+/// trusted X.509 kernel keyring; callers MUST NOT treat structural validity as proof
+/// of module authenticity.
+fn parse_pkcs7_envelope_structure(sig_blob: &[u8], signed_payload: &[u8]) -> Pkcs7StructuralResult {
+    let mut res = Pkcs7StructuralResult {
+        structural_der_valid: false,
         has_signed_data_oid: false,
         digest_alg: None,
         digest_checked: false,
         digest_valid: None,
         embedded_certs_count: 0,
+        signer_sig_all_zero: false,
         error: None,
     };
 
@@ -306,7 +321,7 @@ fn verify_pkcs7_signature(sig_blob: &[u8], signed_payload: &[u8]) -> Pkcs7CheckR
         res.error = Some("outer_sequence_length_mismatch".to_string());
         return res;
     }
-    res.valid_der = true;
+    res.structural_der_valid = true;
 
     let mut children_map: HashMap<usize, Vec<usize>> = HashMap::new();
     for nd in &nodes {
@@ -391,12 +406,13 @@ fn verify_pkcs7_signature(sig_blob: &[u8], signed_payload: &[u8]) -> Pkcs7CheckR
     res.embedded_certs_count = certs_count;
 
     let Some(si_set_idx) = signer_infos_idx else {
-        res.valid_der = false;
+        res.structural_der_valid = false;
         res.error = Some("pkcs7_missing_signer_infos_set".to_string());
         return res;
     };
 
     let mut signer_sig_lens: Vec<usize> = Vec::new();
+    let mut has_nonzero_signer_sig = false;
     let mut msg_digests: Vec<(&'static str, Vec<u8>)> = Vec::new();
 
     if let Some(si_kids) = children_map.get(&si_set_idx) {
@@ -485,16 +501,31 @@ fn verify_pkcs7_signature(sig_blob: &[u8], signed_payload: &[u8]) -> Pkcs7CheckR
             if let Some(&sig_oct_idx) = si_ch.get(idx_cur) {
                 if let Some(so_nd) = nodes.get(sig_oct_idx) {
                     if so_nd.tag == 0x04 {
-                        signer_sig_lens.push(so_nd.val_end.saturating_sub(so_nd.val_start));
+                        let so_bytes = sig_blob.get(so_nd.val_start..so_nd.val_end).unwrap_or(&[]);
+                        signer_sig_lens.push(so_bytes.len());
+                        if so_bytes.len() >= 16 && so_bytes.iter().any(|&b| b != 0) {
+                            has_nonzero_signer_sig = true;
+                        }
                     }
                 }
             }
         }
     }
 
-    if !signer_sig_lens.is_empty() && !signer_sig_lens.iter().any(|&l| l >= 16) {
-        res.valid_der = false;
+    if signer_sig_lens.is_empty() {
+        res.structural_der_valid = false;
+        res.error = Some("pkcs7_missing_signer_signature".to_string());
+        return res;
+    }
+    if !signer_sig_lens.iter().any(|&l| l >= 16) {
+        res.structural_der_valid = false;
         res.error = Some("pkcs7_truncated_signer_signature".to_string());
+        return res;
+    }
+    if !has_nonzero_signer_sig {
+        res.signer_sig_all_zero = true;
+        res.structural_der_valid = false;
+        res.error = Some("pkcs7_zero_dummy_signature".to_string());
         return res;
     }
 
@@ -612,11 +643,29 @@ fn intersect_sorted(universe: &HashSet<String>, table: &[&str]) -> Vec<String> {
 }
 
 /// Deep static offline analyzer for Linux Kernel Modules (`.ko` and compressed `.ko.*`).
+///
+/// Performs structural ASN.1 PKCS#7 inspection without cryptographic keyring verification;
+/// callers with verified package digest (`V_pkg`) or keyring corroboration may use
+/// [`analyze_lkm_bytes_with_trust`].
 pub fn analyze_lkm_bytes(
     raw_input: &[u8],
     display_name: &str,
     expected_release: Option<&str>,
     check_location: bool,
+) -> ForensicReport {
+    analyze_lkm_bytes_with_trust(raw_input, display_name, expected_release, check_location, false)
+}
+
+/// Deep static offline analyzer for Linux Kernel Modules with explicit external trust
+/// corroboration (`corroborated_by_trusted_pkg`: `true` ONLY when the module's exact digest
+/// has been cryptographically verified against a trusted kernel keyring or signed `V_pkg`
+/// package manifest).
+pub fn analyze_lkm_bytes_with_trust(
+    raw_input: &[u8],
+    display_name: &str,
+    expected_release: Option<&str>,
+    check_location: bool,
+    corroborated_by_trusted_pkg: bool,
 ) -> ForensicReport {
     let mut rep = ReportBuilder::new(display_name, "lkm");
     rep.stats
@@ -802,11 +851,18 @@ pub fn analyze_lkm_bytes(
         }
     }
 
-    // 4. Validate Linux Kernel Module Signature Trailer
+    // 4. Validate Linux Kernel Module Signature Trailer (structural envelope vs crypto trust)
     let mut sig_meta = serde_json::Map::new();
     sig_meta.insert("present".to_string(), json!(false));
     sig_meta.insert("valid_structure".to_string(), json!(false));
-    let mut has_valid_sig = false;
+    sig_meta.insert("crypto_verified".to_string(), json!(false));
+    sig_meta.insert(
+        "package_corroborated".to_string(),
+        json!(corroborated_by_trusted_pkg),
+    );
+    let mut has_structural_sig_envelope = false;
+    let mut sig_id_type: Option<u8> = None;
+    let mut sig_len_recorded: Option<u32> = None;
 
     if !data.ends_with(MODULE_SIG_MAGIC) {
         let tgt = rep.target.clone();
@@ -850,6 +906,8 @@ pub fn analyze_lkm_bytes(
             let pad1 = data.get(hdr_off + 6).copied().unwrap_or(0);
             let pad2 = data.get(hdr_off + 7).copied().unwrap_or(0);
             let sig_len = read_u32(&data, hdr_off + 8, false).unwrap_or(0);
+            sig_id_type = Some(id_type);
+            sig_len_recorded = Some(sig_len);
 
             sig_meta.insert("algo".to_string(), json!(algo));
             sig_meta.insert("hash_alg".to_string(), json!(hash_alg));
@@ -909,15 +967,15 @@ pub fn analyze_lkm_bytes(
                 let signed_payload = data.get(..payload_len).unwrap_or(&[]);
 
                 if id_type == 2 {
-                    let v_res = verify_pkcs7_signature(sig_blob, signed_payload);
+                    let v_res = parse_pkcs7_envelope_structure(sig_blob, signed_payload);
                     sig_meta.insert("pkcs7".to_string(), v_res.to_json());
-                    if !v_res.valid_der || !v_res.has_signed_data_oid {
+                    if !v_res.structural_der_valid || !v_res.has_signed_data_oid {
                         rep.add_finding(
                             "LKM_SIGNATURE_CORRUPT_ASN1",
                             Severity::High,
                             "lkm",
                             format!(
-                                "Corrupt or truncated PKCS#7 ASN.1 DER module signature ({})",
+                                "Corrupt, dummy, or truncated PKCS#7 ASN.1 DER module signature ({})",
                                 v_res.error.as_deref().unwrap_or("invalid_der")
                             ),
                             json!({ "sig_len": sig_len, "error": v_res.error }),
@@ -940,7 +998,7 @@ pub fn analyze_lkm_bytes(
                         );
                     } else {
                         sig_meta.insert("valid_structure".to_string(), json!(true));
-                        has_valid_sig = true;
+                        has_structural_sig_envelope = true;
                     }
                 } else {
                     // Legacy id_type (0=PGP, 1=legacy X.509): audit ASN.1 DER & reject fake OIDs (BYP4-02B)
@@ -989,11 +1047,49 @@ pub fn analyze_lkm_bytes(
                         );
                     } else {
                         sig_meta.insert("valid_structure".to_string(), json!(true));
-                        has_valid_sig = true;
+                        has_structural_sig_envelope = true;
                     }
                 }
             }
         }
+    }
+
+    // Structural ASN.1 DER parsing alone NEVER constitutes cryptographic signature verification.
+    // Cryptographic trust requires either keyring verification or verified package digest (V_pkg)
+    // corroboration passed explicitly by the caller.
+    let crypto_sig_verified = has_structural_sig_envelope && corroborated_by_trusted_pkg;
+    sig_meta.insert("crypto_verified".to_string(), json!(crypto_sig_verified));
+    if data.ends_with(MODULE_SIG_MAGIC) && !crypto_sig_verified {
+        let tgt = rep.target.clone();
+        rep.add_gap(
+            "LKM_SIGNATURE_NOT_CRYPTO_VERIFIED",
+            "Module signature trailer was only structurally parsed; cryptographic verification against a trusted kernel keyring or verified package digest (V_pkg) was not performed".to_string(),
+            json!({
+                "path": tgt,
+                "intree": is_intree,
+                "id_type": sig_id_type,
+                "sig_len": sig_len_recorded,
+                "structural_envelope_valid": has_structural_sig_envelope,
+                "crypto_verified": false,
+            }),
+            &["LKM_SIGNATURE_UNVERIFIED"],
+            None,
+        );
+        // Never suppress LKM_UNSIGNED_MODULE solely because an unverified DER trailer is present.
+        rep.add_finding(
+            "LKM_UNSIGNED_MODULE",
+            Severity::Medium,
+            "lkm",
+            "Kernel module lacks a cryptographically verified signature (uncorroborated or invalid signature trailer)".to_string(),
+            json!({
+                "path": tgt,
+                "intree": is_intree,
+                "structural_envelope_valid": has_structural_sig_envelope,
+                "crypto_verified": false,
+            }),
+            &["LKM_SIGNATURE_NOT_CRYPTO_VERIFIED"],
+            None,
+        );
     }
     rep.metadata
         .insert("signature".to_string(), Value::Object(sig_meta));
@@ -1165,7 +1261,10 @@ pub fn analyze_lkm_bytes(
     let stealth_syms = intersect_sorted(&sym_universe, LKM_STEALTH_HIDE_SYMS);
     let net_hits = intersect_sorted(&sym_universe, LKM_NET_COVERT_SYMS);
 
-    let trusted_intree_benign = is_intree && has_valid_sig && !anomalous_loc;
+    // Only treat an in-tree module as trusted when its signature has been cryptographically
+    // verified or corroborated against a verified package digest (V_pkg) — NEVER from
+    // self-declared `intree=Y` + structural ASN.1 DER parsing alone.
+    let trusted_intree_benign = is_intree && crypto_sig_verified && !anomalous_loc;
     let mut active_axes: Vec<&'static str> = Vec::new();
     let push_axis = |axes: &mut Vec<&'static str>, axis: &'static str| {
         if !axes.contains(&axis) {
@@ -1395,7 +1494,8 @@ pub fn analyze_lkm_bytes(
             json!({
                 "active_axes": active_axes,
                 "intree": is_intree,
-                "signed": has_valid_sig,
+                "signed": crypto_sig_verified,
+                "structural_sig_envelope": has_structural_sig_envelope,
             }),
             &[],
             None,

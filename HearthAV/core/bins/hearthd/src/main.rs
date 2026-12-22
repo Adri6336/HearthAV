@@ -41,9 +41,19 @@ fn dns_worker() -> io::Result<()> {
     if ipc::peer(&channel)? != unsafe { libc::getuid() } {
         return Err(io::Error::other("unexpected resolver peer"));
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "riscv64",
+        all(target_arch = "powerpc64", target_endian = "little")
+    )))]
     return Err(io::Error::other("no DNS sandbox for this architecture"));
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(
+        target_arch = "x86_64",
+        target_arch = "aarch64",
+        target_arch = "riscv64",
+        all(target_arch = "powerpc64", target_endian = "little")
+    ))]
     {
         ipc::confine(false)?;
         #[cfg(test)]

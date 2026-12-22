@@ -150,10 +150,51 @@ port = 443"#;
     assert!(p.preflight(&[flow]).is_ok());
     assert!(p.preflight(&[Flow { port: 22, ..flow }]).is_err());
     let blocked = p.bpf_outbound()?;
+    // Port-specific CIDR outbound allow (port = 443) must NOT carve the IP out of
+    // the IP-only eBPF C2 map (otherwise non-443 ports/UDP bypass C2 blocking).
+    // Only protected peers (203.0.113.9) and portless CIDR allows are carved.
+    for n in 0..=255 {
+        let address = format!("203.0.113.{n}").parse()?;
+        assert_eq!(blocked.iter().any(|c| c.contains(address)), n != 9);
+    }
+    // RV-B-04: Single-protocol portless CIDR allow (TCP only) MUST NOT carve the IP
+    // out of the protocol-agnostic IP-only eBPF C2 map (otherwise UDP bypasses C2).
+    let tcp_only = Policy::parse(
+        r#"profile = "strict"
+protected = ["203.0.113.9"]
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "203.0.113.4""#,
+    )?;
+    let blocked_tcp_only = tcp_only.bpf_outbound()?;
+    for n in 0..=255 {
+        let address = format!("203.0.113.{n}").parse()?;
+        assert_eq!(blocked_tcp_only.iter().any(|c| c.contains(address)), n != 9);
+    }
+    // Only when BOTH TCP and UDP portless CIDR allows cover the target is it carved.
+    let both_protos = Policy::parse(
+        r#"profile = "strict"
+protected = ["203.0.113.9"]
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "203.0.113.4"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "203.0.113.4""#,
+    )?;
+    let blocked_both = both_protos.bpf_outbound()?;
     for n in 0..=255 {
         let address = format!("203.0.113.{n}").parse()?;
         assert_eq!(
-            blocked.iter().any(|c| c.contains(address)),
+            blocked_both.iter().any(|c| c.contains(address)),
             n != 4 && n != 9
         );
     }
@@ -270,11 +311,15 @@ port = 443
 cidr = "203.0.113.7""#;
     let p = Policy::parse(source)?;
     let blocked = p.bpf_outbound()?;
-    assert!(!blocked.is_empty(), "CIDR-less outbound allow must not empty bpf_outbound");
+    assert!(
+        !blocked.is_empty(),
+        "CIDR-less outbound allow must not empty bpf_outbound"
+    );
     let c2_ip: std::net::IpAddr = "203.0.113.5".parse()?;
     let allowed_ip: std::net::IpAddr = "203.0.113.7".parse()?;
     assert!(blocked.iter().any(|c| c.contains(c2_ip)));
-    assert!(!blocked.iter().any(|c| c.contains(allowed_ip)));
+    // Port-specific (port=443) CIDR outbound allow must NOT carve 203.0.113.7 from IP-only BPF map.
+    assert!(blocked.iter().any(|c| c.contains(allowed_ip)));
 
     let c2_flow = Flow {
         direction: Direction::Out,
@@ -364,5 +409,219 @@ fn equal_expiry_requires_identical_indicators_in_the_same_tier() -> TestResult {
         assert_eq!(old.with_feed(tier, &changed, 501)?.feed(tier), changed);
         assert_eq!(old.with_feed(!tier, &changed, 500)?.feed(!tier), changed);
     }
+    Ok(())
+}
+
+#[test]
+fn v2_038_prefix0_rejected_inbound_feeds_enforced_and_first_match_preserved() -> TestResult {
+    // 1. Prefix-0 CIDRs (0.0.0.0/0, ::/0) are rejected in all rules.
+    for cidr in ["0.0.0.0/0", "::/0"] {
+        for dir in ["in", "out"] {
+            let text = format!(
+                "profile='strict'\n[[rules]]\ndirection='{dir}'\naction='allow'\nprotocol='tcp'\nport=443\ncidr='{cidr}'"
+            );
+            assert!(
+                Policy::parse(&text).is_err(),
+                "prefix-0 rule {dir} {cidr} must be rejected"
+            );
+        }
+    }
+
+    // 2. CIDR-less inbound port allow evaluates AFTER @c2_* and @inbound* feeds;
+    //    CIDR-scoped inbound allow (prefix > 0) may override feeds.
+    let inbound_policy = Policy::parse(
+        r#"profile = "server"
+inbound = ["198.51.100.0/24"]
+c2 = ["203.0.113.10"]
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.5".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "203.0.113.10".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "192.0.2.50".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+
+    // 3. Strict first-match precedence: an earlier wildcard deny NEVER gets overridden
+    //    by a later CIDR-scoped allow, in either direction.
+    let precedence = Policy::parse(
+        r#"profile = "strict"
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.7"
+[[rules]]
+direction = "in"
+action = "deny"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    assert_eq!(
+        precedence.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "203.0.113.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        precedence.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    Ok(())
+}
+
+#[test]
+fn rv_b_04_rejects_split_world_allow_cidrs_and_single_proto_bpf_carve() -> TestResult {
+    // Overly broad Allow CIDRs (IPv4 < /8, IPv6 < /16) must be rejected so
+    // split-world pairs (0.0.0.0/1 + 128.0.0.0/1 or ::/1 + 8000::/1) cannot
+    // override threat feeds or wipe bpf_outbound().
+    for bad in [
+        "0.0.0.0/1",
+        "128.0.0.0/1",
+        "0.0.0.0/7",
+        "::/1",
+        "8000::/1",
+        "::/15",
+    ] {
+        for dir in ["in", "out"] {
+            let text = format!(
+                "profile='strict'\n[[rules]]\ndirection='{dir}'\naction='allow'\nprotocol='tcp'\ncidr='{bad}'"
+            );
+            assert!(
+                Policy::parse(&text).is_err(),
+                "broad allow {dir} {bad} must be rejected"
+            );
+        }
+    }
+    // Minimum valid prefixes (/8 IPv4, /16 IPv6) are still accepted.
+    for ok in ["10.0.0.0/8", "2001:db8::/32", "2001::/16"] {
+        let text = format!(
+            "profile='strict'\n[[rules]]\ndirection='out'\naction='allow'\nprotocol='tcp'\nport=443\ncidr='{ok}'"
+        );
+        assert!(Policy::parse(&text).is_ok(), "valid allow {ok} rejected");
+    }
+    // Single-protocol (UDP-only) allow must not carve C2; earlier port-specific
+    // deny blocks carving even when TCP+UDP portless allows follow.
+    let udp_only = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.5/32"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "198.51.100.0/24""#,
+    )?;
+    assert_eq!(udp_only.bpf_outbound()?.len(), 1);
+
+    let denied_then_allowed = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.5/32", "198.51.100.6/32"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.5/32"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "198.51.100.0/24"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "198.51.100.0/24""#,
+    )?;
+    let bpf = denied_then_allowed.bpf_outbound()?;
+    let ip5: IpAddr = "198.51.100.5".parse()?;
+    let ip6: IpAddr = "198.51.100.6".parse()?;
+    assert!(bpf.iter().any(|c| c.contains(ip5)));
+    assert!(!bpf.iter().any(|c| c.contains(ip6)));
     Ok(())
 }

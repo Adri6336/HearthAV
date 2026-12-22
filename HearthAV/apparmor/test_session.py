@@ -61,9 +61,15 @@ class Session(unittest.TestCase):
         self.addCleanup(change.stop)
 
     def test_runtime_changed(self):
+        # CPython 3.12+ is supported, while matching only the active minor version.
         session["sys"].implementation.cache_tag = "cpython-312"
-        with self.assertRaisesRegex(ValueError, "system CPython 3.10"):
-            session["command_path"]("/usr/bin/python3")
+        self.assertEqual(session["command_path"]("/usr/bin/python3"), PYTHON)
+        self.assertEqual(session["command_path"]("/usr/bin/python3.12"), PYTHON)
+        # Pre-3.10 and non-CPython runtimes must be rejected.
+        for bad_tag in ("cpython-39", "pypy-310", ""):
+            session["sys"].implementation.cache_tag = bad_tag
+            with self.assertRaisesRegex(ValueError, "system CPython 3.10 or newer"):
+                session["command_path"]("/usr/bin/python3")
 
     def test_account(self):
         for uid, name, accepted in ((999, "alex", False), (1000, "alex", True),

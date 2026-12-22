@@ -13,10 +13,18 @@ case "$1" in /*) ;; *) exit 2 ;; esac
 cd "$(dirname -- "$0")"
 out=$(mktemp -- "$1.build.XXXXXXXX")
 trap 'rm -f -- "$out"' EXIT
-includes=$(env -i PATH="$PATH" /usr/bin/python3.10-config --includes)
+py_cfg=
+for cand in /usr/bin/python3-config /usr/bin/python3.13-config /usr/bin/python3.12-config /usr/bin/python3.11-config /usr/bin/python3.10-config; do
+    if [ -x "$cand" ]; then
+        py_cfg="$cand"
+        break
+    fi
+done
+[ -n "$py_cfg" ] || { echo 'Missing python3-config development tool.' >&2; exit 1; }
+includes=$(env -i PATH="$PATH" "$py_cfg" --includes)
 set -f
 env -i PATH="$PATH" /usr/bin/cc -std=c11 -O2 -fPIC -shared -fvisibility=hidden \
-    -Wall -Wextra -Werror -Wformat=2 -Wformat-security -D_FORTIFY_SOURCE=2 \
+    -Wall -Wextra -Werror -Wformat=2 -Wformat-security -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 \
     -fstack-protector-strong -Wl,-z,relro,-z,now,-z,noexecstack \
     -DHEARTHAV_SYSTEM_SITE $includes -o "$out" launcher.c
 chmod 0644 "$out"

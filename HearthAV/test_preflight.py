@@ -56,17 +56,17 @@ class Preflight(unittest.TestCase):
         self.run = enter(patch.object(subprocess, "run", side_effect=AssertionError("Unexpected process")))
 
     def test_kernel_label_does_not_substitute_for_running_abi(self):
-        for label, abi in (("5.15.0", 4), ("6.8.0", 3), ("6.8.0", 1), ("7.0", 2), ("6.8.0", -1)):
+        for label, abi in (("5.15.0", 4), ("6.8.0", 3), ("6.8.0", 1), ("7.0", 2), ("6.8.0", 0), ("6.8.0", -1)):
             with self.subTest(label=label, abi=abi):
                 self.release.return_value = label
                 self.libc.return_value.syscall.return_value = abi
                 result = portable.report()
                 self.assertEqual(result["kernel"], label)
                 self.assertEqual(result["landlock_abi"], abi if abi > 0 else None)
-                if abi >= 3:
+                if abi >= 1:
                     self.assertEqual(setup.preflight(), ("apt", "ubuntu"))
                 else:
-                    problem = f"reports Landlock ABI {abi}" if abi > 0 else "confirm Landlock ABI"
+                    problem = "confirm Landlock ABI"
                     with self.assertRaisesRegex(ValueError, problem):
                         setup.preflight()
                     self.assertIn(problem, " ".join(result["guidance"]))
@@ -112,15 +112,12 @@ class Preflight(unittest.TestCase):
     def test_package_install_detects_old_abi_before_changes(self):
         with patch.object(installer, "run", return_value=installer.package.ARCH) as query, \
                 patch.object(installer, "version_of", return_value="present"):
-            self.libc.return_value.syscall.return_value = 1
-            with self.assertRaisesRegex(ValueError, "reports Landlock ABI 1"):
-                installer.dependencies()
-            query.assert_not_called()
-            for abi in (-1, 4):
+            for abi in (-1, 1, 2, 4):
                 self.libc.return_value.syscall.return_value = abi
                 with redirect_stderr(io.StringIO()) as output:
                     installer.dependencies()
-                self.assertEqual("confirm Landlock" in output.getvalue(), abi < 0)
+                self.assertEqual("confirm Landlock" in output.getvalue(), abi < 1)
+            self.assertGreaterEqual(query.call_count, 1)
         self.run.assert_not_called()
 
     def test_missing_or_non_executable_manager(self):
@@ -180,7 +177,7 @@ class Preflight(unittest.TestCase):
                     status = setup.execute(setup.Guide(True), args)
                 result = out.getvalue() + err.getvalue()
                 self.assertIn("No changes made.", result)
-                if family == "other" or abi < 3:
+                if family == "other" or abi < 1:
                     self.assertEqual(status, 1)
                     self.run.assert_not_called()
                     continue
@@ -425,7 +422,7 @@ class Preflight(unittest.TestCase):
                 self.assertEqual(self.guided(check=False, wizard=not wizard)[0], 1)
 
     def test_optional_desktop_loader_failure_leaves_cli_diagnostics(self):
-        self.libc.return_value.syscall.return_value = 1
+        self.libc.return_value.syscall.return_value = -1
         gi = Mock(require_version=Mock(side_effect=OSError("fixture loader unavailable")))
         with patch.dict(sys.modules, {"gi": gi}), patch.dict(os.environ, DISPLAY="fixture"), \
                 patch.object(os, "umask"), patch.object(sys, "path", sys.path.copy()), \
@@ -433,11 +430,11 @@ class Preflight(unittest.TestCase):
             sys.modules.pop("setup_ui", None)
             report = portable.report()
             self.assertFalse(report["gtk"])
-            self.assertEqual(report["landlock_abi"], 1)
+            self.assertIsNone(report["landlock_abi"])
             with self.assertRaises(SystemExit) as stopped:
                 runpy.run_path(setup.__file__, run_name="__main__")
             self.assertEqual(stopped.exception.code, 1)
-        self.assertIn("reports Landlock ABI 1", out.getvalue())
+        self.assertIn("confirm Landlock ABI", out.getvalue())
         self.run.assert_not_called()
 
     def test_public_report_distinguishes_worker_and_signature_errors(self):

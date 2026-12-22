@@ -11,6 +11,7 @@ recursion bombs, path traversal, and parser DoS.
 from __future__ import annotations
 
 import bz2
+import ctypes
 import hashlib
 import io
 import lzma
@@ -20,6 +21,115 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
+
+
+class _ZstdInBuffer(ctypes.Structure):
+    _fields_ = [
+        ("src", ctypes.c_void_p),
+        ("size", ctypes.c_size_t),
+        ("pos", ctypes.c_size_t),
+    ]
+
+
+class _ZstdOutBuffer(ctypes.Structure):
+    _fields_ = [
+        ("dst", ctypes.c_void_p),
+        ("size", ctypes.c_size_t),
+        ("pos", ctypes.c_size_t),
+    ]
+
+
+_LIBZSTD_SENTINEL = object()
+_LIBZSTD_CACHE: object = _LIBZSTD_SENTINEL
+
+
+def _load_libzstd():
+    """Load system libzstd.so.1 with strict ctypes argtypes/restype (cached)."""
+    global _LIBZSTD_CACHE
+    if _LIBZSTD_CACHE is not _LIBZSTD_SENTINEL:
+        return _LIBZSTD_CACHE
+    lib = None
+    for soname in ("libzstd.so.1", "libzstd.so"):
+        try:
+            cand = ctypes.CDLL(soname)
+            cand.ZSTD_createDStream.argtypes = ()
+            cand.ZSTD_createDStream.restype = ctypes.c_void_p
+            cand.ZSTD_initDStream.argtypes = (ctypes.c_void_p,)
+            cand.ZSTD_initDStream.restype = ctypes.c_size_t
+            cand.ZSTD_decompressStream.argtypes = (
+                ctypes.c_void_p,
+                ctypes.POINTER(_ZstdOutBuffer),
+                ctypes.POINTER(_ZstdInBuffer),
+            )
+            cand.ZSTD_decompressStream.restype = ctypes.c_size_t
+            cand.ZSTD_freeDStream.argtypes = (ctypes.c_void_p,)
+            cand.ZSTD_freeDStream.restype = ctypes.c_size_t
+            cand.ZSTD_isError.argtypes = (ctypes.c_size_t,)
+            cand.ZSTD_isError.restype = ctypes.c_uint
+            lib = cand
+            break
+        except (OSError, AttributeError):
+            continue
+    _LIBZSTD_CACHE = lib
+    return lib
+
+
+def _decompress_zstd_ctypes(data: bytes, cap: int, state: "_ScanState") -> tuple[bytes | None, bool]:
+    """Bounded streaming Zstandard decompression via libzstd.so.1 (zero disk I/O).
+
+    Returns (decompressed_bytes_or_None, ok). Enforces cap and MAX_COMPRESSION_RATIO.
+    """
+    lib = _load_libzstd()
+    if lib is None:
+        return (None, False)
+    dstream = lib.ZSTD_createDStream()
+    if not dstream:
+        return (None, False)
+    try:
+        rc = lib.ZSTD_initDStream(dstream)
+        if lib.ZSTD_isError(rc):
+            state.add_limit("archive:decode_failed:zstd")
+            return (None, True)
+        in_buf_arr = ctypes.create_string_buffer(data, len(data))
+        in_buf = _ZstdInBuffer(ctypes.addressof(in_buf_arr), len(data), 0)
+        out_chunks: list[bytes] = []
+        produced = 0
+        out_raw = ctypes.create_string_buffer(STREAM_OUT_CHUNK)
+        out_addr = ctypes.addressof(out_raw)
+        steps = 0
+        last_rc = 1
+        while in_buf.pos < in_buf.size and steps < 4096:
+            steps += 1
+            step_lim = min(STREAM_OUT_CHUNK, cap - produced)
+            if step_lim <= 0:
+                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                break
+            out_buf = _ZstdOutBuffer(out_addr, step_lim, 0)
+            prev_in = in_buf.pos
+            last_rc = lib.ZSTD_decompressStream(dstream, ctypes.byref(out_buf), ctypes.byref(in_buf))
+            if lib.ZSTD_isError(last_rc):
+                state.add_limit("archive:decode_failed:zstd")
+                return (None, True)
+            if out_buf.pos > 0:
+                piece = out_raw.raw[: out_buf.pos]
+                out_chunks.append(piece)
+                produced += out_buf.pos
+                state.total_extracted += out_buf.pos
+                consumed = max(1, in_buf.pos)
+                if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / consumed) > MAX_COMPRESSION_RATIO:
+                    state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                    return (b"".join(out_chunks), True)
+            if produced >= cap and (last_rc != 0 or in_buf.pos < in_buf.size):
+                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                break
+            if in_buf.pos == prev_in and out_buf.pos == 0:
+                break
+        if last_rc != 0 and produced < cap:
+            state.add_limit("archive:decode_failed:zstd")
+            return (b"".join(out_chunks) if out_chunks else None, True)
+        return (b"".join(out_chunks), True)
+    finally:
+        lib.ZSTD_freeDStream(dstream)
 
 # ---------------------------------------------------------------------------
 # Hard Anti-DoS Resource Bounds (Per Root Scan)
@@ -184,29 +294,102 @@ def _is_valid_elf_at(data: bytes, pos: int) -> bool:
     )
 
 
-def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:
-    """Structurally verify legitimate ELF trailers (SquashFS 4.0, ET_REL module sig, PyInstaller MEI)."""
+_SQUASHFS_INVALID_TBL = 0xFFFFFFFFFFFFFFFF
+
+
+def _verified_elf_trailer_end(data: bytes, elf_end: int) -> int | None:
+    """Return the verified end offset of a legitimate ELF trailer, or None if unverified.
+
+    For AppImage SquashFS 4.0 trailers, enforces strict structural invariants:
+    inodes > 0, no_ids >= 1, bytes_used >= 4096, valid table offsets < bytes_used,
+    and returns elf_end + bytes_used + 4096 when an unverified tail exists beyond
+    the 4 KiB SquashFS block-alignment slack so trailing payloads are still carved.
+    """
     n = len(data)
     if elf_end <= 0 or elf_end >= n:
-        return False
+        return None
     overlay_len = n - elf_end
 
     # 1. AppImage SquashFS 4.0 superblock (96 bytes at elf_end)
     if overlay_len >= 96 and data[elf_end : elf_end + 4] in (b"hsqs", b"sqsh"):
         sq_endian = "<" if data[elf_end : elf_end + 4] == b"hsqs" else ">"
+        inodes = struct.unpack_from(sq_endian + "I", data, elf_end + 4)[0]
         block_size = struct.unpack_from(sq_endian + "I", data, elf_end + 12)[0]
         comp_id, block_log = struct.unpack_from(sq_endian + "HH", data, elf_end + 20)
+        no_ids = struct.unpack_from(sq_endian + "H", data, elf_end + 26)[0]
         s_major, s_minor = struct.unpack_from(sq_endian + "HH", data, elf_end + 28)
-        bytes_used = struct.unpack_from(sq_endian + "Q", data, elf_end + 40)[0]
+        (
+            bytes_used,
+            id_tbl,
+            xattr_tbl,
+            inode_tbl,
+            dir_tbl,
+            frag_tbl,
+            lookup_tbl,
+        ) = struct.unpack_from(sq_endian + "7Q", data, elf_end + 40)
+
+        def _opt_tbl(off: int) -> bool:
+            return off == _SQUASHFS_INVALID_TBL or (96 <= off < bytes_used)
+
+        def _valid_sq_meta_block(rel_off: int) -> bool:
+            if not (96 <= rel_off and rel_off + 2 < bytes_used):
+                return False
+            abs_off = elf_end + rel_off
+            hdr = struct.unpack_from(sq_endian + "H", data, abs_off)[0]
+            blk_sz = hdr & 0x7FFF
+            uncompressed = bool(hdr & 0x8000)
+            if not (1 <= blk_sz <= 8192) or rel_off + 2 + blk_sz > bytes_used:
+                return False
+            if not uncompressed:
+                if comp_id == 1:
+                    if blk_sz < 6:
+                        return False
+                    cmf, flg = data[abs_off + 2], data[abs_off + 3]
+                    if (cmf & 0x0F) != 8 or (cmf >> 4) > 7 or (((cmf << 8) | flg) % 31) != 0:
+                        return False
+                elif comp_id == 4:
+                    if blk_sz < 12 or data[abs_off + 2 : abs_off + 8] != b"\xfd7zXZ\x00":
+                        return False
+                elif comp_id == 6:
+                    if blk_sz < 8 or data[abs_off + 2 : abs_off + 6] != b"\x28\xb5\x2f\xfd":
+                        return False
+            return True
+
+        def _valid_id_table() -> bool:
+            if id_tbl + 8 > bytes_used:
+                return False
+            id_blk_ptr = struct.unpack_from(sq_endian + "Q", data, elf_end + id_tbl)[0]
+            return 96 <= id_blk_ptr < id_tbl and _valid_sq_meta_block(id_blk_ptr)
+
         if (
             s_major == 4
             and s_minor == 0
+            and inodes > 0
+            and no_ids >= 1
             and 1 <= comp_id <= 6
             and 12 <= block_log <= 20
             and block_size == (1 << block_log)
-            and 96 <= bytes_used <= overlay_len
+            and 4096 <= bytes_used <= overlay_len
+            and 96 <= inode_tbl < dir_tbl <= id_tbl < bytes_used
+            and _opt_tbl(xattr_tbl)
+            and _opt_tbl(frag_tbl)
+            and _opt_tbl(lookup_tbl)
+            and _valid_sq_meta_block(inode_tbl)
+            and _valid_sq_meta_block(dir_tbl)
+            and _valid_id_table()
         ):
-            return True
+            sq_end = elf_end + bytes_used
+            if overlay_len - bytes_used <= 4096:
+                if data[sq_end:n].count(0) == (n - sq_end):
+                    return n
+                # Non-zero trailing slack within 4 KiB window must be carved!
+                return sq_end
+            # Valid SquashFS followed by tail beyond 4 KiB block padding:
+            # skip only verified all-zero 4 KiB alignment padding.
+            pad_end = sq_end + 4096
+            if data[sq_end:pad_end].count(0) == 4096:
+                return pad_end
+            return sq_end
 
     # 2. Linux kernel module signature (ET_REL only, exact EOF magic + struct module_signature + DER)
     mod_magic = b"~Module signature appended~\n"
@@ -225,7 +408,7 @@ def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:
                         and elf_end + sig_len + 12 + len(mod_magic) == n
                         and (id_type != 2 or (signer_len == 0 and key_id_len == 0 and data[elf_end] == 0x30))
                     ):
-                        return True
+                        return n
 
     # 3. PyInstaller CArchive MEI cookie (24 B or 88 B ending at EOF with valid TOC/pkg_len)
     mei_magic = b"MEI\x0c\x0b\x0a\x0b\x0e"
@@ -241,9 +424,14 @@ def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:
                     and toc_pos + toc_len <= pkg_len
                     and 20 <= pyvers <= 400
                 ):
-                    return True
+                    return n
 
-    return False
+    return None
+
+
+def _is_verified_elf_trailer(data: bytes, elf_end: int) -> bool:
+    """Return True iff the entire ELF overlay from elf_end to EOF is a verified trailer."""
+    return _verified_elf_trailer_end(data, elf_end) == len(data)
 
 
 def _is_valid_gzip_at(data: bytes, pos: int) -> bool:
@@ -2244,12 +2432,13 @@ def _check_outer_masquerades_and_polyglots(
     if _is_valid_elf_at(data, 0):
         elf_end = _find_elf_logical_end(data)
         if elf_end is not None and elf_end + 16 <= len(data):
-            overlay = data[elf_end:]
-            is_known_runtime_trailer = _is_verified_elf_trailer(data, elf_end)
-            if not is_known_runtime_trailer:
-                scan_lim = min(len(data), elf_end + MAX_CARVE_SCAN_BYTES)
+            trailer_end = _verified_elf_trailer_end(data, elf_end)
+            scan_start = trailer_end if trailer_end is not None else elf_end
+            if scan_start + 16 <= len(data):
+                overlay = data[scan_start:]
+                scan_lim = min(len(data), scan_start + MAX_CARVE_SCAN_BYTES)
                 # 1) Embedded ZIP (handles arbitrary tail-padding past 66 KiB EOCD window!)
-                search_pos = elf_end
+                search_pos = scan_start
                 pk_probes = 0
                 while search_pos < scan_lim and pk_probes < 8:
                     pk_pos = data.find(b"PK\x03\x04", search_pos, scan_lim)
@@ -2277,11 +2466,11 @@ def _check_outer_masquerades_and_polyglots(
                         )
                     break
 
-                # 2) Embedded TAR after elf_end
+                # 2) Embedded TAR after scan_start
                 if not zip_handled:
                     tar_rel = _find_tar_in_overlay(overlay)
                     if tar_rel is not None:
-                        abs_off = elf_end + tar_rel
+                        abs_off = scan_start + tar_rel
                         carved_offsets.add(abs_off)
                         state.add_signal(
                             "polyglot.elf_embedded_archive_or_script",
@@ -2290,14 +2479,14 @@ def _check_outer_masquerades_and_polyglots(
                         )
                         inspect_tar_bytes(overlay[tar_rel:], f"{vprefix}!elf_polyglot_tar@{abs_off}", 1, state)
 
-                # 3) Embedded compressed stream (GZIP/BZ2/XZ) or active script after elf_end
+                # 3) Embedded compressed stream (GZIP/BZ2/XZ) or active script after scan_start
                 if not carved_offsets:
                     for magic, codec, validator in (
                         (b"\x1f\x8b\x08", "gzip", _is_valid_gzip_at),
                         (b"BZh", "bz2", _is_valid_bz2_at),
                         (b"\xfd7zXZ\x00", "lzma", _is_valid_xz_at),
                     ):
-                        m_pos = data.find(magic, elf_end, min(scan_lim, elf_end + 65536))
+                        m_pos = data.find(magic, scan_start, min(scan_lim, scan_start + 65536))
                         if m_pos != -1 and validator(data, m_pos):
                             sub = data[m_pos : min(len(data), m_pos + MAX_MEMBER_BYTES)]
                             probe_state = _ScanState(
@@ -2325,7 +2514,7 @@ def _check_outer_masquerades_and_polyglots(
                     for smark, sext in ((b"#!/bin/", ".sh"), (b"#!/usr/bin/", ".sh"), (b"<script", ".js"), (b"<?php", ".php")):
                         s_rel = ov_low.find(smark)
                         if s_rel != -1:
-                            abs_off = elf_end + s_rel
+                            abs_off = scan_start + s_rel
                             carved_offsets.add(abs_off)
                             state.add_signal(
                                 "polyglot.elf_embedded_archive_or_script",
@@ -2431,9 +2620,13 @@ def _carve_non_zero_magics(
         elf_end = _find_elf_logical_end(data)
         if elf_end is None or elf_end >= scan_len:
             return
-        carve_start = elf_end
-        if _is_verified_elf_trailer(data, elf_end):
-            return
+        trailer_end = _verified_elf_trailer_end(data, elf_end)
+        if trailer_end is not None:
+            if trailer_end >= scan_len:
+                return
+            carve_start = trailer_end
+        else:
+            carve_start = elf_end
 
     # 1. Embedded ELF at non-zero offsets
     pos = max(4, carve_start)
@@ -2675,10 +2868,14 @@ def _inspect_recursive(
             return
 
     # 2–4b. Standalone Zstandard (`\x28\xb5\x2f\xfd`): decode via Python 3.14+ stdlib
-    # `compression.zstd` or optional `zstandard` package when installed.
-    # For inner `.deb` AR members (`!ar:`), ClamAV natively inspects Zstd layers so
-    # missing Python <3.14 zstd bindings do not flood coverage failures on standard .deb packages.
+    # `compression.zstd`, optional `zstandard` package, or bounded in-memory `libzstd.so.1`.
+    # Always fail-closed with `archive:unsupported_codec:zstd` when no decoder is available
+    # (including inside `.deb` AR members such as `control.tar.zst` / `data.tar.zst`).
     if not zip_handled and data.startswith(b"\x28\xb5\x2f\xfd"):
+        cap = min(MAX_MEMBER_BYTES, state.remaining_bytes)
+        if cap <= 0:
+            state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
+            return
         _stdlib_zstd = None
         _zstd_pkg = None
         try:
@@ -2687,53 +2884,54 @@ def _inspect_recursive(
             try:
                 import zstandard as _zstd_pkg  # type: ignore[import-not-found]
             except Exception:
-                if "!ar:" not in vprefix:
-                    state.add_limit("archive:unsupported_codec:zstd")
-                return
-        cap = min(MAX_MEMBER_BYTES, state.remaining_bytes)
-        if cap <= 0:
-            state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
-            return
-        try:
-            out_chunks: list[bytes] = []
-            produced = 0
-            if _stdlib_zstd is not None:
-                decomp = _stdlib_zstd.ZstdDecompressor()
-                pos_z = 0
-                while pos_z < len(data) and not decomp.eof:
-                    part = decomp.decompress(
-                        data[pos_z : pos_z + STREAM_IN_CHUNK],
-                        max_length=min(STREAM_OUT_CHUNK, cap - produced),
-                    )
-                    pos_z += STREAM_IN_CHUNK
-                    if part:
-                        out_chunks.append(part)
-                        produced += len(part)
-                        state.total_extracted += len(part)
-                    if produced >= cap and not decomp.eof:
-                        state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
-                        break
-            else:
-                dctx = _zstd_pkg.ZstdDecompressor()
-                with dctx.stream_reader(io.BytesIO(data), closefd=False) as reader:
-                    while produced < cap:
-                        part = reader.read(min(STREAM_OUT_CHUNK, cap - produced + 1))
-                        if not part:
-                            break
-                        if produced + len(part) > cap:
-                            take = cap - produced
-                            out_chunks.append(part[:take])
-                            produced += take
-                            state.total_extracted += take
+                pass
+        out: bytes | None = None
+        if _stdlib_zstd is not None or _zstd_pkg is not None:
+            try:
+                out_chunks: list[bytes] = []
+                produced = 0
+                if _stdlib_zstd is not None:
+                    decomp = _stdlib_zstd.ZstdDecompressor()
+                    pos_z = 0
+                    while pos_z < len(data) and not decomp.eof:
+                        part = decomp.decompress(
+                            data[pos_z : pos_z + STREAM_IN_CHUNK],
+                            max_length=min(STREAM_OUT_CHUNK, cap - produced),
+                        )
+                        pos_z += STREAM_IN_CHUNK
+                        if part:
+                            out_chunks.append(part)
+                            produced += len(part)
+                            state.total_extracted += len(part)
+                        if produced >= cap and not decomp.eof:
                             state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
                             break
-                        out_chunks.append(part)
-                        produced += len(part)
-                        state.total_extracted += len(part)
-            out = b"".join(out_chunks)
-        except Exception:
-            state.add_limit("archive:decode_failed:zstd")
-            return
+                else:
+                    dctx = _zstd_pkg.ZstdDecompressor()
+                    with dctx.stream_reader(io.BytesIO(data), closefd=False) as reader:
+                        while produced < cap:
+                            part = reader.read(min(STREAM_OUT_CHUNK, cap - produced + 1))
+                            if not part:
+                                break
+                            if produced + len(part) > cap:
+                                take = cap - produced
+                                out_chunks.append(part[:take])
+                                produced += take
+                                state.total_extracted += take
+                                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                                break
+                            out_chunks.append(part)
+                            produced += len(part)
+                            state.total_extracted += len(part)
+                out = b"".join(out_chunks)
+            except Exception:
+                state.add_limit("archive:decode_failed:zstd")
+                return
+        else:
+            out, had_libzstd = _decompress_zstd_ctypes(data, cap, state)
+            if not had_libzstd:
+                state.add_limit("archive:unsupported_codec:zstd")
+                return
         if out:
             name = f"{vprefix}!zstd"
             if _is_valid_tar_header(out):

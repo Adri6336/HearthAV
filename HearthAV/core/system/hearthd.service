@@ -60,8 +60,11 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 RestrictNamespaces=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
-IPAddressDeny=any
-IPAddressAllow=localhost
+# Zone DNS listeners bind loopback only (127.0.0.54 / ::1), while the confined
+# dns-worker forwards approved queries to the system /etc/resolv.conf upstream
+# (which may be a non-loopback LAN, VPN, or ISP resolver when systemd-resolved
+# is absent). Deny multicast while allowing unicast upstream DNS egress.
+IPAddressDeny=multicast
 SystemCallArchitectures=native
 SystemCallFilter=~@mount @module @swap @reboot @raw-io @obsolete ptrace process_vm_writev
 SystemCallErrorNumber=EPERM

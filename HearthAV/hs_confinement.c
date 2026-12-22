@@ -51,6 +51,12 @@
 #elif defined(__aarch64__)
 #define HS_SECCOMP_SUPPORTED 1
 #define HS_AUDIT_ARCH AUDIT_ARCH_AARCH64
+#elif defined(__riscv) && __riscv_xlen == 64
+#define HS_SECCOMP_SUPPORTED 1
+#define HS_AUDIT_ARCH AUDIT_ARCH_RISCV64
+#elif defined(__powerpc64__) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define HS_SECCOMP_SUPPORTED 1
+#define HS_AUDIT_ARCH AUDIT_ARCH_PPC64LE
 #else
 #define HS_SECCOMP_SUPPORTED 0
 #endif
@@ -465,6 +471,9 @@ size_t hs_build_seccomp_bpf(struct sock_filter *out_prog, size_t max_insns) {
         (uint32_t)SYS_pread64,
         (uint32_t)SYS_pwrite64,
         (uint32_t)SYS_lseek,
+#if defined(__powerpc64__) && defined(SYS__llseek)
+        (uint32_t)SYS__llseek,
+#endif
         (uint32_t)SYS_close,
         (uint32_t)SYS_fstat,
         /* Heap & virtual memory (non-executable mmap/mprotect handled above) */

@@ -32,6 +32,17 @@ struct grant {
     __u32 dev;
     __u32 rights;
 };
+#ifndef HEARTH_BTRFS_LAYOUT_DEFINED
+#define HEARTH_BTRFS_LAYOUT_DEFINED
+struct btrfs_layout {
+    __u32 vfs_inode_off;
+    __u32 root_off;
+    __u32 anon_dev_off;
+    __u32 valid;
+};
+_Static_assert(sizeof(struct btrfs_layout) == 16, "btrfs layout ABI");
+#endif
+
 struct policy {
     __u32 uid;
     __u32 loader;
@@ -43,11 +54,15 @@ struct policy {
 #ifdef HEARTH_UNIFIED_GATE
     struct grant restorer;  // dedicated pinned hearth-desk identity, outside app grants
 #endif
+    __u64 home_ino;
+    __u32 home_dev;
+    __u32 home_reserved;
 };
 
 #ifndef HEARTH_UNIFIED_GATE
-_Static_assert(sizeof(struct policy) == 640 &&
-               __builtin_offsetof(struct policy, grants) == 384, "legacy policy ABI");
+_Static_assert(sizeof(struct policy) == 656 &&
+               __builtin_offsetof(struct policy, grants) == 384 &&
+               __builtin_offsetof(struct policy, home_ino) == 640, "legacy policy ABI");
 #endif
 
 #endif

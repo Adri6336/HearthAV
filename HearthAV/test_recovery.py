@@ -378,8 +378,10 @@ class OfflineVolume(unittest.TestCase):
                     ["", [["match", "x"*1025]]], ["", [["limit", "x"]]*65]):
             with self.assertRaises(ValueError):
                 r.result(doc)
+        for abi in (1, 2, 3):
+            r.greeting(dict(engine="1.5.5", signatures=42, database=1, db_time=2, landlock=abi))
         with self.assertRaises(ValueError):
-            r.greeting(dict(engine="1.5.5", signatures=42, database=1, db_time=2, landlock=1))
+            r.greeting(dict(engine="1.5.5", signatures=42, database=1, db_time=2, landlock=0))
         stats = r.Walk(None)
         for _ in range(300):
             stats.record("gaps", "x", "Error")
