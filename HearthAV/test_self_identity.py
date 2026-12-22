@@ -158,17 +158,20 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             self.assertEqual(base, "python3")
 
     def test_monitor_shadow_record_and_immune_major_do_not_crash(self):
-        """Regression for T3-03 (TypeError) and T3-04 (AttributeError) in monitor.py."""
+        """Regression for V2-054: no broken post-write record_pre_write, esys_guard populated, M5 alerted."""
+        import hearth_immune
         with tempfile.TemporaryDirectory(prefix="hearthav-moncrash-") as tmp:
             docs = Path(tmp) / "Documents"
             docs.mkdir()
             note = docs / "note.txt"
             note.write_text("hello world", encoding="utf-8")
             fake_shadow = Mock()
+            fake_esys = SimpleNamespace(extra_protected_pids=frozenset())
             fake_immune = SimpleNamespace(
                 shadow=fake_shadow,
-                reflex=SimpleNamespace(esys=SimpleNamespace(extra_protected_pids=frozenset())),
-                handle_signal=Mock(return_value=SimpleNamespace(state=None)),
+                esys_guard=fake_esys,
+                reflex=SimpleNamespace(esys_guard=fake_esys),
+                handle_signal=Mock(return_value=SimpleNamespace(status=hearth_immune.HealStatus.ESCALATED_M5)),
             )
             mon = monitor.Monitor.__new__(monitor.Monitor)
             mon.watches = Mock(read=Mock(return_value=[(note, bh.CLOSE_WRITE)]))
@@ -184,20 +187,22 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             mon.reset_at = None
             mon.log = Mock()
             mon.problem = Mock()
-            # Must pass positional pid to record_pre_write without raising TypeError
+            # Post-IN_CLOSE_WRITE must NOT synchronously call record_pre_write on the main loop
             mon.handle()
-            fake_shadow.record_pre_write.assert_called_once()
-            args = fake_shadow.record_pre_write.call_args.args
-            self.assertEqual(args[0], note)
-            self.assertIsInstance(args[1], int)
-            # _dispatch_immune_major must construct hi_bindings.ThreatSignal without AttributeError
+            fake_shadow.record_pre_write.assert_not_called()
+            # _dispatch_immune_major must populate esys_guard and emit immune.escalated_m5 on M5
             with patch.object(self_identity, "is_hearthav_process", return_value=False), \
-                    patch.object(self_identity, "hearthav_sibling_pids", return_value=()):
+                    patch.object(self_identity, "hearthav_sibling_pids", return_value=(11111,)):
                 mon._dispatch_immune_major()
+            self.assertIn(11111, fake_esys.extra_protected_pids)
             fake_immune.handle_signal.assert_called_once()
             sig = fake_immune.handle_signal.call_args.args[0]
             self.assertEqual(sig.pids, (424242,))
             self.assertTrue(sig.canary_tripped)
+            self.assertTrue(any(c.args and c.args[0] == "error" and "M5" in " ".join(map(str, c.args))
+                                for c in mon.log.emit.call_args_list)
+                            or any(c.kwargs.get("rule") == "immune.escalated_m5"
+                                   for c in mon.log.emit.call_args_list))
 
     def test_behavior_appimage_temp_and_etc_permission_denied(self):
         """Benign AppImage /tmp/.mount_ and unprivileged /etc EACCES must not FP."""

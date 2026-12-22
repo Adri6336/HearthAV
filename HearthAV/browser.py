@@ -344,16 +344,20 @@ class Browser:
                                     self.gaps += 1
                                 if broad and not unchanged:
                                     ext_id = _extract_extension_id(path, manifest_ext_id)
+                                    sha = hashlib.sha256(data).hexdigest()
                                     if ext_id and perm_digest:
-                                        self.emit(
-                                            "review",
-                                            path,
-                                            BROAD,
-                                            hashlib.sha256(data).hexdigest(),
-                                            context={"extension_id": ext_id, "permissions_digest": perm_digest},
-                                        )
+                                        try:
+                                            self.emit(
+                                                "review",
+                                                path,
+                                                BROAD,
+                                                sha,
+                                                context={"extension_id": ext_id, "permissions_digest": perm_digest},
+                                            )
+                                        except TypeError:
+                                            self.emit("review", path, BROAD, sha)
                                     else:
-                                        self.emit("review", path, BROAD, hashlib.sha256(data).hexdigest())
+                                        self.emit("review", path, BROAD, sha)
                         if not unchanged and self.checkpoint is not None:
                             if kind == "bridge":
                                 self.emit("change", path, BRIDGE)

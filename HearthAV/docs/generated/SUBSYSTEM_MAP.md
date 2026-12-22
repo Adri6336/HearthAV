@@ -140,7 +140,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
 | [`behavior.py`](../../behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`browser.py`](../../browser.py) | 407 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
+| [`browser.py`](../../browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
 | [`deception.py`](../../deception.py) | 2644 | 6 | 4 | `FFI` | 15 | Local file and endpoint monitoring with heuristic alerts. |
 | [`intake.py`](../../intake.py) | 187 | 1 | 5 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`monitor.py`](../../monitor.py) | 1882 | 0 | 16 | `subproc` | 27 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
@@ -184,7 +184,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../hearth_immune.py) | 1471 | 5 | 7 | — | 4 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune.py`](../../hearth_immune.py) | 1471 | 5 | 7 | — | 5 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
 | [`hearth_immune_persist.py`](../../hearth_immune_persist.py) | 1723 | 2 | 2 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
 | [`hearth_immune_reflex.py`](../../hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
 | [`hearth_immune_shadow.py`](../../hearth_immune_shadow.py) | 884 | 1 | 2 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
@@ -309,6 +309,6 @@ flowchart LR
 | [`check-source.py`](../../check-source.py) | 100 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 2 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
-| [`package.py`](../../package.py) | 339 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |
+| [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../portable.py) | 300 | 4 | 2 | `FFI` `subproc` | 7 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../release-sign.py) | 96 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |

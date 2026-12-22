@@ -28,14 +28,14 @@ PY_MINOR = f"{sys.version_info.major}.{sys.version_info.minor}"
 LIBPYTHON = f"libpython{PY_MINOR}" if sys.version_info >= MIN_PYTHON else "libpython3"
 
 
-def clamav_runtime_package():
+def clamav_runtime_package(allow_subprocess=True):
     """Derive the installed libclamav runtime package name dynamically (e.g., libclamav12/libclamav11)."""
     multiarch = getattr(sys.implementation, "_multiarch", f"{platform.machine()}-linux-gnu")
     lib_candidates = []
     for base in (Path(f"/usr/lib/{multiarch}"), Path("/usr/lib64"), Path("/usr/lib")):
         if base.is_dir():
             lib_candidates.extend(sorted(base.glob("libclamav.so.[0-9]*")))
-    if Path("/usr/bin/dpkg-query").is_file():
+    if allow_subprocess and Path("/usr/bin/dpkg-query").is_file():
         for lib in lib_candidates:
             try:
                 out = subprocess.check_output(
@@ -62,6 +62,19 @@ def clamav_runtime_package():
                 return sorted(found)[-1]
         except (OSError, subprocess.SubprocessError):
             pass
+    dpkg_info = Path("/var/lib/dpkg/info")
+    if dpkg_info.is_dir():
+        found = []
+        for entry in sorted(dpkg_info.glob("libclamav[0-9]*.list")):
+            pkg = entry.name.split(":", 1)[0].removesuffix(".list")
+            if re.fullmatch(r"libclamav[0-9]+(?:t64)?", pkg):
+                found.append(pkg)
+        if found:
+            return sorted(found)[-1]
+    for lib in lib_candidates:
+        match = re.match(r"libclamav\.so\.([0-9]+)$", lib.name)
+        if match:
+            return f"libclamav{match.group(1)}"
     return "libclamav12"
 
 
@@ -134,7 +147,7 @@ def format_depends(dependencies, *, bytecode=False, version_info=None):
 
 
 CLAMAV_MIN = clamav_floor()
-CLAMAV_PKG = clamav_runtime_package()
+CLAMAV_PKG = clamav_runtime_package(allow_subprocess=False)
 PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
                 CLAMAV_PKG:CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}

@@ -1634,7 +1634,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 407,
+      "loc": 411,
       "name": "browser",
       "path": "HearthAV/browser.py",
       "public_classes": 1,
@@ -2241,6 +2241,7 @@
       "tests": [
         "test_audit_runtime_immune.py",
         "test_hearth_immune.py",
+        "test_self_identity.py",
         "test_setup_protection.py",
         "test_v2_runtime_immune.py"
       ],
@@ -3189,12 +3190,14 @@
       "imports": [
         "guard"
       ],
-      "loc": 339,
+      "loc": 352,
       "name": "package",
       "path": "HearthAV/package.py",
       "public_classes": 0,
       "public_functions": 11,
-      "runtime_paths": [],
+      "runtime_paths": [
+        "/var/lib/dpkg/info"
+      ],
       "so_targets": [],
       "summary": "Build an unprivileged, script-free Debian package for one audited inventory.",
       "tests": [
