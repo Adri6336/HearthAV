@@ -171,7 +171,7 @@ _RE_JS_TPL_INTERP = re.compile(r"\$\{([A-Za-z_$][A-Za-z0-9_$]{0,31})\}")
 
 # Codec token extractors (linear, NO lookbehind/lookahead, bounded lengths)
 _RE_HEX_CALL = re.compile(
-    r"(?:fromhex|hex2bin|pack\(\s*['\"]H\*['\"]\s*,)\s*\(?\s*['\"]([0-9a-fA-F\s]{16,88000})['\"]"
+    r"(?:(?:fromhex|hex2bin)\s*(?:\(\s*)?|pack\(\s*['\"]H\*['\"]\s*,\s*)['\"]([0-9a-fA-F\s]{16,88000})['\"]"
 )
 _RE_DATA_URI_JS_B64 = re.compile(
     r"data:(?:text|application)/javascript(?:;[^,;\"'`\s]{1,40})?;base64,([A-Za-z0-9+/=_-]{16,88000})",
@@ -225,26 +225,31 @@ def _alpha_ratio(buf: bytes) -> float:
 
 
 def _is_likely_binary_non_script(data: bytes) -> bool:
-    """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle."""
+    """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle.
+
+    Requires structural format validation plus low ASCII printability (< 0.85) for
+    ASCII-prefix magics so executable scripts beginning with `ID3=1`, `OggS=1`, `RIFF=1`,
+    or `#   ftyp` can never short-circuit Stage 1 deobfuscation.
+    """
     n = len(data)
     if n < 16:
         return False
+    # Unambiguous non-ASCII binary container/executable/bytecode signatures.
     if data.startswith((
         b"\x7fELF", b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff",
-        b"GIF89a", b"GIF87a",
         b"PK\x03\x04", b"PK\x05\x06",
-        b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
-        b"!<arch>\n", b"%PDF-",
+        b"\x1f\x8b\x08", b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd",
         b"\x00asm\x01\x00\x00\x00", b"\xca\xfe\xba\xbe", b"\x1bLua", b"\x1bLJ",
-        b"OggS", b"fLaC", b"RIFF", b"ID3",
         b"SQLite format 3\x00",
-        b"hsqs", b"sqsh",
-        b"OTTO", b"wOFF", b"wOF2", b"\x00\x01\x00\x00",
+        b"\x00\x01\x00\x00",
         b"\x1a\x45\xdf\xa3",
     )):
         return True
-    # MP4 / MOV / M4A / AVIF / HEIF (ISO Base Media File Format `ftyp` box)
-    if data[4:8] == b"ftyp":
+    # AR (`!<arch>\n`) and PDF (`%PDF-1.x`/`%PDF-2.x`) structural headers (invalid shell/Python).
+    if data.startswith(b"!<arch>\n"):
+        return True
+    if (data.startswith(b"%PDF-") and n >= 8
+            and data[5:6] in b"12" and data[6:7] == b"." and data[7:8].isdigit()):
         return True
     # Python 3 .pyc bytecode (magic 3000..3800 + \r\n)
     if data[2:4] == b"\r\n":
@@ -256,6 +261,44 @@ def _is_likely_binary_non_script(data: bytes) -> bool:
         return True
     # Electron .asar archive (Chromium Pickle uint32(4) + JSON {"files":...})
     if n >= 25 and data[:4] == b"\x04\x00\x00\x00" and data[16:25] == b'{"files":':
+        return True
+
+    # ASCII-printable prefixes MUST have structural validation AND low ASCII printability (< 0.85)
+    # so attacker scripts like `ID3=1\n`, `OggS=1\n`, `RIFF=1\n`, `#   ftyp\n` never bypass Stage 1.
+    print_ratio = _printable_ratio(data)
+    if print_ratio >= 0.85:
+        return False
+
+    # ID3v2 MP3 tag: version 2..4, rev 0, valid flags, synchsafe size bytes (< 0x80)
+    if data.startswith(b"ID3"):
+        return (
+            data[3] in (2, 3, 4)
+            and data[4] == 0
+            and (data[5] & 0x0F) == 0
+            and all(b < 0x80 for b in data[6:10])
+        )
+    # RIFF container: valid size + known 4CC subtype
+    if data.startswith(b"RIFF"):
+        riff_sz = int.from_bytes(data[4:8], "little")
+        return riff_sz >= 4 and data[8:12] in (b"WAVE", b"AVI ", b"WEBP", b"RMID", b"ACON")
+    # Ogg container: version 0 + valid header type flags
+    if data.startswith(b"OggS"):
+        return data[4] == 0 and (data[5] & 0xF8) == 0
+    # FLAC stream: STREAMINFO metadata block type (0)
+    if data.startswith(b"fLaC"):
+        return (data[4] & 0x7F) == 0
+    # BZip2 stream: level '1'..'9' + block magic 0x314159265359 (or EOS magic)
+    if data.startswith(b"BZh"):
+        return data[3:4] in b"123456789" and data[4:10] in (
+            b"\x31\x41\x59\x26\x53\x59",
+            b"\x17\x72\x45\x38\x50\x90",
+        )
+    # MP4 / MOV / M4A / AVIF / HEIF (`ftyp` box): valid big-endian box size 8..128
+    if data[4:8] == b"ftyp":
+        box_sz = int.from_bytes(data[0:4], "big")
+        return 8 <= box_sz <= 128
+    # GIF, SquashFS, OpenType/WOFF fonts (already guarded by print_ratio < 0.85 above)
+    if data.startswith((b"GIF89a", b"GIF87a", b"hsqs", b"sqsh", b"OTTO", b"wOFF", b"wOF2")):
         return True
     return False
 
@@ -331,16 +374,36 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
     for tok in _ANCHOR_TOKENS:
         pos = 0
         tok_hits = 0
+        skipped_comments = 0
         while pos < scan_limit and tok_hits < MAX_ANCHOR_HITS_PER_TOKEN:
             idx = data.find(tok, pos, scan_limit)
             if idx == -1:
                 break
+            # Ignore comment-only lines (`# ...` excluding `#!`, and `// ...`) so comment
+            # flooding cannot exhaust MAX_ANCHOR_HITS_PER_TOKEN or MAX_GAPLESS_MERGED_BYTES.
+            line_start = data.rfind(b"\n", max(0, idx - 512), idx) + 1
+            prefix_stripped = data[line_start:idx].lstrip(b" \t")
+            is_comment = (
+                (prefix_stripped.startswith(b"#") and not prefix_stripped.startswith(b"#!"))
+                or prefix_stripped.startswith(b"//")
+            )
+            if is_comment and skipped_comments < 512:
+                skipped_comments += 1
+                nl = data.find(b"\n", idx, scan_limit)
+                pos = (nl + 1) if nl != -1 else scan_limit
+                continue
             hits += 1
             tok_hits += 1
             start = max(0, idx - GAPLESS_CONTEXT_BEFORE)
             end = min(n, idx + GAPLESS_CONTEXT_AFTER)
             intervals.append((start, end))
             pos = end  # Jump past this 16 KiB window for O(1) skip on repeated tokens
+        # If this anchor hit its per-token cap and more non-comment occurrences remain,
+        # record truncation honestly so anchor-flooding cannot silently hide late payloads.
+        if tok_hits >= MAX_ANCHOR_HITS_PER_TOKEN and pos < scan_limit:
+            rem_idx = data.find(tok, pos, scan_limit)
+            if rem_idx != -1:
+                truncated = True
 
     if intervals:
         intervals.sort()
@@ -359,8 +422,11 @@ def _build_gapless_windows(data: bytes) -> tuple[list[tuple[str, bytes]], int, b
         part_idx = 0
         for s, e in merged:
             if total >= MAX_GAPLESS_MERGED_BYTES:
+                truncated = True
                 break
             take = min(e - s, MAX_GAPLESS_MERGED_BYTES - total)
+            if take < (e - s):
+                truncated = True
             piece = data[s : s + take]
             total += take
             if chunk_bytes + len(piece) > GAPLESS_HEAD_TAIL_BYTES and chunks:

@@ -536,20 +536,28 @@ class SelfIdentityAndUXContracts(unittest.TestCase):
             root = Path(td)
             state_dir = root / "state" / "hearthav"
             state_dir.mkdir(parents=True, mode=0o700)
-            target_dir = root / "docs"
+            target_dir = root / "Documents"
             target_dir.mkdir()
-            decoy = target_dir / "trap.txt"
+            decoy = target_dir / "notes_2026_1a2b.pdf"
             normal = target_dir / "real.txt"
             decoy.write_bytes(b"trap content")
             normal.write_bytes(b"normal content")
             dst = decoy.lstat()
+            nst = normal.lstat()
 
             key = b"K" * 32
             key_path = state_dir / "deception.key"
             key_path.write_bytes(key)
             key_path.chmod(0o600)
 
-            data = {"decoys": [{"dev": dst.st_dev, "ino": dst.st_ino, "ctime_ns": dst.st_ctime_ns}], "zombies": []}
+            data = {
+                "decoys": [
+                    {"dev": dst.st_dev, "ino": dst.st_ino, "ctime_ns": dst.st_ctime_ns},
+                    # Even if a non-decoy user file's inode is inserted, it must NEVER be skipped!
+                    {"dev": nst.st_dev, "ino": nst.st_ino, "ctime_ns": nst.st_ctime_ns},
+                ],
+                "zombies": [],
+            }
             body = json.dumps(data, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
             mac = hmac.new(key, body, hashlib.sha256).hexdigest()
             manifest = state_dir / "deception.json"
@@ -561,6 +569,10 @@ class SelfIdentityAndUXContracts(unittest.TestCase):
                 yielded = [p for p, _ in scanner.walk(target_dir, lambda p, m: errors.append((p, m)))]
                 self.assertEqual(yielded, [normal])
                 self.assertEqual(errors, [])
+
+                # Direct single-file scan NEVER skips even a real managed decoy.
+                direct = [p for p, _ in scanner.walk(decoy, lambda p, m: errors.append((p, m)))]
+                self.assertEqual(direct, [decoy])
 
                 # Tampered ctime_ns fails closed -> file is scanned!
                 bad_data = {"decoys": [{"dev": dst.st_dev, "ino": dst.st_ino, "ctime_ns": dst.st_ctime_ns + 1}], "zombies": []}

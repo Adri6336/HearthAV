@@ -154,7 +154,7 @@ _EMBEDDED_INTERPRETERS: frozenset[str] = frozenset(
 )
 
 _REMOTE_FETCH_CMDS: frozenset[str] = frozenset(
-    {"curl", "wget", "fetch", "lwp-download", "aria2c", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "tftp"}
+    {"curl", "wget", "fetch", "lwp-download", "aria2c", "axel", "nc", "ncat", "netcat", "socat", "telnet", "ftp", "tftp"}
 )
 
 _RUNTIME_PROBE_CMDS: frozenset[str] = frozenset(
@@ -169,6 +169,7 @@ _WRAPPER_CMDS: frozenset[str] = frozenset(
     {
         "env", "nohup", "timeout", "sudo", "su", "pkexec", "doas",
         "command", "builtin", "exec", "setsid", "nice", "ionice", "stdbuf", "time",
+        "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
     }
 )
 
@@ -429,6 +430,8 @@ class AbsEnv:
         self.positional_params: list[AbsVal] = []
         self.tainted_files: dict[str, set[str]] = {}
         self.written_files: dict[str, AbsVal] = {}
+        self.fd_written: dict[int, AbsVal] = {}
+        self.fd_tainted: dict[int, set[str]] = {}
         self.shadowed_commands: dict[str, list[dict[str, Any]]] = {}
         self.hashed_commands: dict[str, str] = {}
         self.exported_vars: set[str] = {"PATH", "SHELL", "HOME", "USER"}
@@ -452,9 +455,13 @@ class AbsEnv:
             # POSIX semantics: pipelines/subshells share the filesystem while isolating env vars
             c.tainted_files = self.tainted_files
             c.written_files = self.written_files
+            c.fd_written = self.fd_written
+            c.fd_tainted = self.fd_tainted
         else:
             c.tainted_files = {k: set(v) for k, v in self.tainted_files.items()}
             c.written_files = {k: v.copy() for k, v in self.written_files.items()}
+            c.fd_written = {k: v.copy() for k, v in self.fd_written.items()}
+            c.fd_tainted = {k: set(v) for k, v in self.fd_tainted.items()}
         c.shadowed_commands = {k: list(v) for k, v in self.shadowed_commands.items()}
         c.hashed_commands = dict(self.hashed_commands)
         c.exported_vars = set(self.exported_vars)
@@ -1924,7 +1931,141 @@ def _squeeze_chars(s: str, sq: set[str]) -> str:
     return "".join(out)
 
 
+_SED_MAX_OPS = 16
+_SED_MAX_LINE_LEN = 8192
+_SED_MAX_PAT_LEN = 256
+_SED_MAX_BRACE_REPEAT = 32
+
+
+class _SedBudgetExceeded(Exception):
+    pass
+
+
+def _is_safe_sed_regex(py_pat: str) -> tuple[bool, int]:
+    """Validate that a translated sed regex cannot trigger ReDoS backtracking.
+
+    Returns (is_safe, unbounded_quantifier_count).
+    """
+    if not py_pat or len(py_pat) > _SED_MAX_PAT_LEN:
+        return (False, 0)
+    in_class = False
+    stack: list[list[bool]] = []  # [has_quant, has_alt]
+    unbounded_count = 0
+    brace_repeat_budget = 0
+    i = 0
+    n = len(py_pat)
+    prev_was_quant = False
+    while i < n:
+        ch = py_pat[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return (False, 0)
+            nxt = py_pat[i + 1]
+            # Reject backreferences \1..\9 and named \g
+            if not in_class and (nxt.isdigit() or nxt == "g"):
+                return (False, 0)
+            prev_was_quant = False
+            i += 2
+            continue
+        if in_class:
+            if ch == "]":
+                in_class = False
+            i += 1
+            continue
+        if ch == "[":
+            in_class = True
+            prev_was_quant = False
+            i += 1
+            if i < n and py_pat[i] == "^":
+                i += 1
+            if i < n and py_pat[i] == "]":
+                i += 1
+            continue
+        if ch == "(":
+            if i + 1 < n and py_pat[i + 1] == "?":
+                return (False, 0)
+            if len(stack) >= 4:
+                return (False, 0)
+            stack.append([False, False])
+            prev_was_quant = False
+            i += 1
+            continue
+        if ch == ")":
+            if not stack:
+                return (False, 0)
+            grp_quant, grp_alt = stack.pop()
+            if stack:
+                stack[-1][0] = stack[-1][0] or grp_quant
+                stack[-1][1] = stack[-1][1] or grp_alt
+            prev_was_quant = False
+            if i + 1 < n and py_pat[i + 1] in "*+?{":
+                if grp_quant or grp_alt:
+                    return (False, 0)
+            i += 1
+            continue
+        if ch == "|":
+            if stack:
+                stack[-1][1] = True
+            prev_was_quant = False
+            i += 1
+            continue
+        if ch in "*+?":
+            if prev_was_quant:
+                return (False, 0)
+            prev_was_quant = True
+            if ch in "*+":
+                unbounded_count += 1
+                if unbounded_count >= 2:
+                    return (False, 0)
+            if stack:
+                stack[-1][0] = True
+            i += 1
+            continue
+        if ch == "{":
+            if prev_was_quant:
+                return (False, 0)
+            end = py_pat.find("}", i + 1)
+            if end == -1:
+                return (False, 0)
+            body = py_pat[i + 1 : end]
+            parts = body.split(",")
+            if len(parts) > 2 or not parts[0].isdigit():
+                return (False, 0)
+            lo = int(parts[0])
+            if lo > _SED_MAX_BRACE_REPEAT:
+                return (False, 0)
+            if len(parts) == 2:
+                if parts[1] == "":
+                    unbounded_count += 1
+                    if unbounded_count >= 2:
+                        return (False, 0)
+                    brace_repeat_budget += lo
+                elif parts[1].isdigit():
+                    hi = int(parts[1])
+                    if hi < lo or hi > _SED_MAX_BRACE_REPEAT:
+                        return (False, 0)
+                    brace_repeat_budget += hi
+                else:
+                    return (False, 0)
+            else:
+                brace_repeat_budget += lo
+            if brace_repeat_budget > 64:
+                return (False, 0)
+            if stack:
+                stack[-1][0] = True
+            prev_was_quant = True
+            i = end + 1
+            continue
+        prev_was_quant = False
+        i += 1
+    if in_class or stack:
+        return (False, 0)
+    return (True, unbounded_count)
+
+
 def _emulate_sed(data: str, argv: list[str]) -> str | None:
+    if len(data) > MAX_STRING_LEN:
+        return None
     exprs: list[str] = []
     extended = False
     i = 1
@@ -1984,10 +2125,15 @@ def _emulate_sed(data: str, argv: list[str]) -> str | None:
         if part:
             ops.append(part)
 
+    if len(ops) > _SED_MAX_OPS:
+        return None
+
     lines = data.split("\n")
     trailing_nl = data.endswith("\n")
     if trailing_nl:
         lines = lines[:-1]
+    if any(len(ln) > _SED_MAX_LINE_LEN for ln in lines):
+        return None
 
     for op in ops:
         if len(op) < 4 or op[0] not in ("s", "y"):
@@ -2020,8 +2166,8 @@ def _emulate_sed(data: str, argv: list[str]) -> str | None:
                 lines = [ln.translate(tbl) for ln in lines]
         elif cmd == "s":
             pat, rep = segs[0], segs[1]
-            if len(pat) > 256:
-                continue
+            if len(pat) > _SED_MAX_PAT_LEN or len(rep) > _SED_MAX_LINE_LEN:
+                return None
             re_flags = re.IGNORECASE if ("i" in flags or "I" in flags) else 0
             count = 0 if "g" in flags else 1
             # Convert BRE \( \) to ERE ( ) if not -E/-r
@@ -2029,46 +2175,101 @@ def _emulate_sed(data: str, argv: list[str]) -> str | None:
             if not extended:
                 py_pat = py_pat.replace("(", r"\(").replace(")", r"\)")
                 py_pat = py_pat.replace(r"\\(", "(").replace(r"\\)", ")")
-            # Convert sed & and \1..\9 replacement
-            def _make_rep(m: re.Match[str], r_tpl: str = rep) -> str:
-                out_r: list[str] = []
-                k = 0
-                while k < len(r_tpl):
-                    if r_tpl[k] == "\\" and k + 1 < len(r_tpl):
-                        nxt = r_tpl[k + 1]
-                        if nxt.isdigit():
-                            gi = int(nxt)
-                            if gi <= (m.lastindex or 0):
-                                out_r.append(m.group(gi) or "")
-                            k += 2
-                            continue
-                        if nxt == "n":
-                            out_r.append("\n")
-                        elif nxt == "t":
-                            out_r.append("\t")
-                        else:
-                            out_r.append(nxt)
-                        k += 2
-                        continue
-                    if r_tpl[k] == "&":
-                        out_r.append(m.group(0))
-                        k += 1
-                        continue
-                    out_r.append(r_tpl[k])
-                    k += 1
-                return "".join(out_r)
-
+            safe_re, unbounded_q = _is_safe_sed_regex(py_pat)
+            if not safe_re:
+                return None
+            if unbounded_q > 0 and not py_pat.startswith("^"):
+                if any(len(ln) > 1024 for ln in lines):
+                    return None
             try:
                 cre = re.compile(py_pat, re_flags)
-                lines = [cre.sub(_make_rep, ln, count=count) for ln in lines]
             except re.error:
                 return None
 
-    return "\n".join(lines) + ("\n" if trailing_nl else "")
+            new_lines: list[str] = []
+            total_bytes = 0
+            try:
+                for ln in lines:
+                    base_len = len(ln)
+                    delta = [0]
+
+                    def _make_rep(
+                        m: re.Match[str],
+                        r_tpl: str = rep,
+                        _base: int = base_len,
+                        _delta: list[int] = delta,
+                        _total: int = total_bytes,
+                    ) -> str:
+                        out_r: list[str] = []
+                        rep_len = 0
+                        m_len = m.end() - m.start()
+                        k = 0
+                        while k < len(r_tpl):
+                            if r_tpl[k] == "\\" and k + 1 < len(r_tpl):
+                                nxt = r_tpl[k + 1]
+                                if nxt.isdigit():
+                                    gi = int(nxt)
+                                    if gi <= (m.lastindex or 0):
+                                        piece = m.group(gi) or ""
+                                        rep_len += len(piece)
+                                        if _base + _delta[0] - m_len + rep_len > _SED_MAX_LINE_LEN:
+                                            raise _SedBudgetExceeded
+                                        out_r.append(piece)
+                                    k += 2
+                                    continue
+                                if nxt == "n":
+                                    piece = "\n"
+                                elif nxt == "t":
+                                    piece = "\t"
+                                else:
+                                    piece = nxt
+                                rep_len += 1
+                                if _base + _delta[0] - m_len + rep_len > _SED_MAX_LINE_LEN:
+                                    raise _SedBudgetExceeded
+                                out_r.append(piece)
+                                k += 2
+                                continue
+                            if r_tpl[k] == "&":
+                                piece = m.group(0)
+                                rep_len += len(piece)
+                                if _base + _delta[0] - m_len + rep_len > _SED_MAX_LINE_LEN:
+                                    raise _SedBudgetExceeded
+                                out_r.append(piece)
+                                k += 1
+                                continue
+                            rep_len += 1
+                            if _base + _delta[0] - m_len + rep_len > _SED_MAX_LINE_LEN:
+                                raise _SedBudgetExceeded
+                            out_r.append(r_tpl[k])
+                            k += 1
+                        _delta[0] += rep_len - m_len
+                        if _base + _delta[0] > _SED_MAX_LINE_LEN or _total + _base + _delta[0] > MAX_STRING_LEN:
+                            raise _SedBudgetExceeded
+                        return "".join(out_r)
+
+                    out_ln = cre.sub(_make_rep, ln, count=count)
+                    if len(out_ln) > _SED_MAX_LINE_LEN:
+                        return None
+                    total_bytes += len(out_ln) + 1
+                    if total_bytes > MAX_STRING_LEN:
+                        return None
+                    new_lines.append(out_ln)
+            except (_SedBudgetExceeded, re.error):
+                return None
+            lines = new_lines
+
+        total_after_op = sum(len(ln) + 1 for ln in lines)
+        if total_after_op > MAX_STRING_LEN or any(len(ln) > _SED_MAX_LINE_LEN for ln in lines):
+            return None
+
+    out_text = "\n".join(lines) + ("\n" if trailing_nl else "")
+    return out_text if len(out_text) <= MAX_STRING_LEN else None
 
 
 def _emulate_awk(data: str, argv: list[str]) -> str | None:
     """Emulate common static awk/gawk obfuscation & assembly idioms."""
+    if len(data) > MAX_STRING_LEN:
+        return None
     fs: str | None = None
     prog: str | None = None
     i = 1
@@ -2085,45 +2286,62 @@ def _emulate_awk(data: str, argv: list[str]) -> str | None:
         else:
             prog = a
             break
-    if not prog:
+    if not prog or len(prog) > MAX_STRING_LEN:
         return None
 
     # Pattern 1: BEGIN { printf "%c%c...", 99, 117, 114, 108 } or print sprintf("%c", ...)
     out_chars: list[str] = []
     # Match printf("%c...", nums...) or printf "%c...", nums...
-    m_pf = re.search(r'printf\s*\(?\s*"((?:%c)+)"\s*,\s*([0-9,\s]+)\)?', prog)
+    m_pf = re.search(r'printf\s*(?:\(\s*)?"((?:%c)+)"\s*,\s*([0-9,\s]+)\)?', prog)
     if m_pf:
         nums = [int(x.strip()) for x in m_pf.group(2).split(",") if x.strip().isdigit()]
         if nums:
+            if len(nums) > MAX_STRING_LEN:
+                return None
             return "".join(chr(c & 0xFF) for c in nums)
     # Match repeated sprintf("%c", N) or printf("%c", N)
     chr_calls = re.findall(r'(?:s?printf)\s*\(\s*"%c"\s*,\s*(\d+)\s*\)', prog)
     if chr_calls:
+        if len(chr_calls) > MAX_STRING_LEN:
+            return None
         return "".join(chr(int(c) & 0xFF) for c in chr_calls)
     # Match print "literal" inside BEGIN
-    m_pr = re.search(r'BEGIN\s*\{\s*print\s+"([^"]*)"\s*;?\s*\}', prog)
+    m_pr = re.search(r'BEGIN\s*\{\s*print\s+"([^"]*)"\s*(?:;\s*)?\}', prog)
     if m_pr:
-        return _decode_printf_escapes(m_pr.group(1)) + "\n"
+        out_pr = _decode_printf_escapes(m_pr.group(1)) + "\n"
+        return out_pr if len(out_pr) <= MAX_STRING_LEN else None
     # Match simple field printing: {print $2 $1} or {print $2, $1}
-    m_fld = re.fullmatch(r"\s*\{\s*print\s+([^}]+?)\s*;?\s*\}\s*", prog)
+    m_fld = re.fullmatch(r"\s*\{\s*print\s+([^};]+)(?:;\s*)?\}\s*", prog)
     if m_fld and data:
         expr = m_fld.group(1).strip()
+        parts = re.split(r"\s*,\s*", expr)
+        part_tokens = [re.findall(r'\$\d+|"[^"]*"', p) for p in parts]
         res_lines: list[str] = []
+        total_len = 0
         for ln in data.splitlines():
             flds = ln.split(fs) if fs else ln.split()
-            parts = re.split(r"\s*,\s*", expr)
             rendered_parts: list[str] = []
-            for p in parts:
-                sub_tokens = re.findall(r'\$\d+|"[^"]*"', p)
+            line_len = 0
+            for sub_tokens in part_tokens:
                 buf: list[str] = []
                 for st in sub_tokens:
                     if st.startswith("$"):
                         idx = int(st[1:])
-                        buf.append(ln if idx == 0 else (flds[idx - 1] if 1 <= idx <= len(flds) else ""))
+                        piece = ln if idx == 0 else (flds[idx - 1] if 1 <= idx <= len(flds) else "")
                     elif st.startswith('"') and st.endswith('"'):
-                        buf.append(_decode_printf_escapes(st[1:-1]))
+                        piece = _decode_printf_escapes(st[1:-1])
+                    else:
+                        continue
+                    line_len += len(piece)
+                    if total_len + line_len > MAX_STRING_LEN:
+                        return None
+                    buf.append(piece)
                 rendered_parts.append("".join(buf))
-            res_lines.append(" ".join(rendered_parts))
+            out_ln = " ".join(rendered_parts)
+            total_len += len(out_ln) + 1
+            if total_len > MAX_STRING_LEN:
+                return None
+            res_lines.append(out_ln)
         return "\n".join(res_lines) + ("\n" if data.endswith("\n") else "")
     _ = out_chars
     return None
@@ -2727,20 +2945,20 @@ def _emulate_other_interpreter(lang: str, code: str) -> _InterpResult:
     decoded_str: str | None = None
 
     if lang == "perl":
-        m_b64 = re.search(r'decode_base64\s*\(?\s*[\'"]([A-Za-z0-9+/=\s_-]+)[\'"]\s*\)?', code)
+        m_b64 = re.search(r'decode_base64\s*(?:\(\s*)?[\'"]([A-Za-z0-9+/=\s_-]+)[\'"](?:\s*\))?', code)
         if m_b64:
             b = _safe_b64decode(m_b64.group(1))
             if b is not None:
                 decoded_str = b.decode("utf-8", errors="replace")
                 res.obf_tags.add("OBF_PERL_STATIC_DECODE")
-        m_hex = re.search(r'pack\s*\(?\s*[\'"]H\*[\'"]\s*,\s*[\'"]([0-9A-Fa-f\s]+)[\'"]\s*\)?', code)
+        m_hex = re.search(r'pack\s*(?:\(\s*)?[\'"]H\*[\'"]\s*,\s*[\'"]([0-9A-Fa-f\s]+)[\'"](?:\s*\))?', code)
         if m_hex and decoded_str is None:
             try:
                 decoded_str = bytes.fromhex(re.sub(r"\s+", "", m_hex.group(1))).decode("utf-8", errors="replace")
                 res.obf_tags.add("OBF_PERL_STATIC_DECODE")
             except ValueError:
                 pass
-        m_rev = re.search(r'reverse\s*\(?\s*[\'"]([^\'"]+)[\'"]\s*\)?', code)
+        m_rev = re.search(r'reverse\s*(?:\(\s*)?[\'"]([^\'"]+)[\'"](?:\s*\))?', code)
         if m_rev and decoded_str is None:
             decoded_str = m_rev.group(1)[::-1]
             res.obf_tags.add("OBF_PERL_STATIC_DECODE")
@@ -4570,17 +4788,64 @@ class _SymbolicEvaluator:
         for r in cmd.redirections:
             tval = self._eval_word_single(r.target, cmd_env, layer_id, depth)
             redir_summaries.append({"op": r.operator, "target": tval.text})
-            if r.operator == "<<<":
+            # Track persistent FD bindings opened via `exec N< <(...)` / `exec N<<< ...` / `exec N<&M`.
+            if head == "exec" and r.fd is not None and r.fd >= 0:
+                if r.operator in ("<", "<>"):
+                    if tval.text in env.written_files:
+                        bound = env.written_files[tval.text].copy()
+                        env.fd_written[r.fd] = bound
+                        env.written_files[f"/dev/fd/{r.fd}"] = bound
+                        env.written_files[f"/proc/self/fd/{r.fd}"] = bound
+                    elif tval.text in env.tainted_files:
+                        ts = set(env.tainted_files[tval.text])
+                        env.fd_tainted[r.fd] = ts
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(ts)
+                        env.tainted_files[f"/proc/self/fd/{r.fd}"] = set(ts)
+                    elif tval.has_hard_taint():
+                        ts = set(tval.taint_sources)
+                        env.fd_tainted[r.fd] = ts
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(ts)
+                        env.tainted_files[f"/proc/self/fd/{r.fd}"] = set(ts)
+                elif r.operator == "<<<":
+                    hs_v = tval.copy()
+                    hs_v.text = hs_v.text + "\n"
+                    if hs_v.has_hard_taint():
+                        env.fd_tainted[r.fd] = set(hs_v.taint_sources)
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(hs_v.taint_sources)
+                    else:
+                        env.fd_written[r.fd] = hs_v
+                        env.written_files[f"/dev/fd/{r.fd}"] = hs_v
+                elif r.operator == "<&" and tval.text.isdigit():
+                    src_fd = int(tval.text)
+                    if src_fd in env.fd_written:
+                        env.fd_written[r.fd] = env.fd_written[src_fd].copy()
+                        env.written_files[f"/dev/fd/{r.fd}"] = env.fd_written[src_fd].copy()
+                    elif src_fd in env.fd_tainted:
+                        env.fd_tainted[r.fd] = set(env.fd_tainted[src_fd])
+                        env.tainted_files[f"/dev/fd/{r.fd}"] = set(env.fd_tainted[src_fd])
+            if r.operator == "<<<" and r.fd in (None, 0):
                 # Here-string feeds stdin with trailing newline
                 hs_val = tval.copy()
                 hs_val.text = hs_val.text + "\n"
                 cmd_stdin = hs_val
-            elif r.operator == "<":
+            elif r.operator == "<" and r.fd in (None, 0):
                 if tval.text in env.written_files:
                     cmd_stdin = env.written_files[tval.text].copy()
                 elif tval.text in env.tainted_files:
                     cmd_stdin = AbsVal(
                         text="", known=False, tainted=True, taint_sources=set(env.tainted_files[tval.text])
+                    )
+                elif tval.has_hard_taint():
+                    cmd_stdin = AbsVal(
+                        text="", known=False, tainted=True, taint_sources=set(tval.taint_sources)
+                    )
+            elif r.operator == "<&" and r.fd in (None, 0) and tval.text.isdigit():
+                src_fd = int(tval.text)
+                if src_fd in env.fd_written:
+                    cmd_stdin = env.fd_written[src_fd].copy()
+                elif src_fd in env.fd_tainted:
+                    cmd_stdin = AbsVal(
+                        text="", known=False, tainted=True, taint_sources=set(env.fd_tainted[src_fd])
                     )
             elif r.operator in (">", ">>", ">|", "&>", "&>>"):
                 stdout_redir_target = tval.text
@@ -5985,12 +6250,90 @@ class _SymbolicEvaluator:
                     i += 2
                 else:
                     i += 1
-        elif head in ("command", "builtin", "nohup", "setsid", "exec", "time"):
+        elif head in ("command", "builtin", "nohup", "setsid", "exec", "time", "busybox", "coproc"):
             while i < n and argv[i].startswith("-"):
                 if argv[i] == "--":
                     i += 1
                     break
                 i += 1
+        elif head == "taskset":
+            saw_cpu_list = False
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in ("-c", "--cpu-list", "-p", "--pid") and i + 1 < n:
+                    if a in ("-c", "--cpu-list"):
+                        saw_cpu_list = True
+                    i += 2
+                else:
+                    if a.startswith("--cpu-list=") or (a.startswith("-c") and len(a) > 2):
+                        saw_cpu_list = True
+                    i += 1
+            # Without -c/--cpu-list, first positional token is the CPU affinity bitmask
+            if not saw_cpu_list and i < n and re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]+", argv[i]):
+                i += 1
+        elif head == "chrt":
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in ("-p", "--pid") and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            # Numeric scheduling priority argument precedes the wrapped command
+            if i < n and argv[i].isdigit():
+                i += 1
+        elif head == "numactl":
+            _numa_val_flags = frozenset({
+                "-m", "--membind", "-N", "--cpunodebind", "-C", "--physcpubind",
+                "-i", "--interleave", "-p", "--preferred", "--preferred-many",
+                "--weighted-interleave", "--offset", "--length", "--file",
+                "--shm", "--shmid", "--shmkeyfile",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _numa_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "nsenter":
+            _ns_val_flags = frozenset({
+                "-t", "--target", "-S", "--setuid", "-G", "--setgid",
+                "-r", "--root", "-w", "--wd",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _ns_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+        elif head == "systemd-run":
+            _sr_val_flags = frozenset({
+                "-u", "--unit", "-p", "--property", "-E", "--setenv",
+                "--working-directory", "--uid", "--gid", "--slice", "--description",
+                "--on-active", "--on-boot", "--on-calendar", "--on-startup",
+                "--on-unit-active", "--on-unit-inactive", "--timer-property",
+                "-M", "--machine", "-H", "--host", "--service-type",
+            })
+            while i < n and argv[i].startswith("-"):
+                a = argv[i]
+                if a == "--":
+                    i += 1
+                    break
+                if a in _sr_val_flags and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
 
         if i >= n:
             return AbsVal.concrete("")
@@ -6580,8 +6923,10 @@ class _SymbolicEvaluator:
         urls = [a for a in argv[1:] if a.startswith(("http://", "https://", "ftp://", "tftp://"))]
         src_tag = f"remote_fetch:{head}" + (f":{urls[0]}" if urls else "")
 
-        # RS-06: Track downloaded files (`curl -o/-O`, `wget -O`) in env.tainted_files!
+        # RS-06: Track downloaded files (`curl`, `wget`, `aria2c`, `axel`, `fetch`, `lwp-download`) in env.tainted_files!
         out_path: str | None = None
+        out_dir: str | None = None
+        pos_args: list[str] = []
         i = 1
         while i < len(argv):
             a = argv[i]
@@ -6589,6 +6934,10 @@ class _SymbolicEvaluator:
                 if a in ("-o", "--output") and i + 1 < len(argv):
                     out_path = argv[i + 1]
                     i += 2
+                    continue
+                if a.startswith("--output="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
                     continue
                 if a.startswith("-o") and len(a) > 2:
                     out_path = a[2:]
@@ -6601,11 +6950,59 @@ class _SymbolicEvaluator:
                     out_path = argv[i + 1]
                     i += 2
                     continue
+                if a.startswith("--output-document="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
                 if a.startswith("-O") and len(a) > 2:
                     out_path = a[2:]
                     i += 1
                     continue
+            elif head == "aria2c":
+                if a in ("-o", "--out") and i + 1 < len(argv):
+                    out_path = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--out="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
+                if a.startswith("-o") and len(a) > 2:
+                    out_path = a[2:]
+                    i += 1
+                    continue
+                if a in ("-d", "--dir") and i + 1 < len(argv):
+                    out_dir = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--dir="):
+                    out_dir = a.split("=", 1)[1]
+                    i += 1
+                    continue
+            elif head in ("axel", "fetch"):
+                if a in ("-o", "--output") and i + 1 < len(argv):
+                    out_path = argv[i + 1]
+                    i += 2
+                    continue
+                if a.startswith("--output="):
+                    out_path = a.split("=", 1)[1]
+                    i += 1
+                    continue
+                if a.startswith("-o") and len(a) > 2:
+                    out_path = a[2:]
+                    i += 1
+                    continue
+            elif head == "lwp-download":
+                if not a.startswith("-"):
+                    pos_args.append(a)
             i += 1
+
+        if head == "lwp-download" and len(pos_args) >= 2 and out_path is None:
+            out_path = pos_args[1]
+        if out_path is None and head in ("aria2c", "axel", "fetch", "lwp-download") and urls:
+            out_path = urls[0].rsplit("/", 1)[-1] or None
+        if out_dir and out_path and not out_path.startswith("/"):
+            out_path = f"{out_dir.rstrip('/')}/{out_path}"
 
         if out_path and out_path != "-":
             env.tainted_files.setdefault(out_path, set()).add(src_tag)

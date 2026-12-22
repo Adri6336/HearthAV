@@ -22,6 +22,7 @@ ARCHIVE_STORES = "ZIP lists several types of private credential files. Check tha
 ARCHIVE_NAMES = "Archive names suggest several credential stores or account settings. Check whether you expected this collection."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
+TIMESHIFT_SKIPPED = "Skipped Timeshift snapshot directory. Scan the snapshot directory directly to inspect it."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
 RULES_FAILED = "Static file rules could not finish. Rescan required."
 OBSERVER_FAILED = "Could not finish the local file profile check. Rescan required."

@@ -6,13 +6,16 @@ Python entrypoints, tracked child processes, in-process reads, cross-process
 scan leases, and HMAC-verified managed decoy files. Zero imports from other
 HearthAV runtime modules so every subsystem can share one security contract.
 """
+from collections import OrderedDict
 from contextlib import contextmanager, suppress
+import functools
 import hashlib
 import hmac
 import json
 import os
 from pathlib import Path
 import pwd
+import re
 import stat
 import threading
 import time
@@ -93,17 +96,99 @@ SYSTEM_SKIP_ROOTS = (
 
 _MAX_STATE_BYTES = 262144
 _SELF_READ_TTL = 2.5
+_SELF_READ_MAX = 4096
 _LEASE_MAX_AGE = 3600.0
+_PROC_CACHE_MAX = 512
+_PROC_CACHE_TTL = 2.0
+
+_DESKTOP_MARKER = ".desktop-install"
+_DESKTOP_STAMP = b"HearthAV desktop preview v1\n"
+_DESKTOP_CORE_FILES = ("guard.py", "scanner.py", "self_identity.py", "hearthav")
+
+# Environment variables that can hijack Python or dynamic linker execution.
+_UNSAFE_ENV_KEYS = frozenset({
+    b"PYTHONUSERBASE",
+    b"PYTHONPATH",
+    b"PYTHONSTARTUP",
+    b"PYTHONINSPECT",
+    b"PYTHONHOME",
+    b"LD_PRELOAD",
+    b"LD_AUDIT",
+})
+
+# Allowed CLI subcommands for HearthAV's main CLI and scan-lease holders.
+_HEARTHAV_CLI_SUBCOMMANDS = frozenset({
+    "scan", "status", "gui", "monitor", "self-test", "vault", "settings",
+    "intake", "preserve", "audit", "decoy", "immune", "mcp", "alerts",
+    "quarantine", "restore", "--version", "-h", "--help",
+})
+_SCAN_LEASE_SUBCOMMANDS = frozenset({"scan", "preserve", "self-test", "intake"})
+_SCAN_LEASE_SCRIPTS = frozenset({"hearthav", "preservation.py"})
+
+# Deterministic managed decoy path patterns (must match deception.provision()).
+_SSH_DECOY_RE = re.compile(r"^id_ed25519_[0-9a-f]{12}$")
+_SYNC_PROFILE_DIR_RE = re.compile(r"^\.sync-profile-[0-9a-f]{12}$")
+_DOC_DECOY_RE = re.compile(r"^(?:archive|notes)[-_ ]\d{4}[-_ ][0-9a-f]{4}\.pdf$")
+_MAX_DECOY_BYTES = 65536
+
+# Exact HearthAV private state files safe to skip during broad home scans.
+_STATE_ARTIFACT_NAMES = frozenset({
+    "history.sqlite",
+    "history.sqlite-wal",
+    "history.sqlite-shm",
+    "history.sqlite-journal",
+    "deception.json",
+    "deception.key",
+    "deception.ack",
+    "decoy-inodes.json",
+    "decoy-inodes.key",
+    "status.json",
+    "relay.json",
+    "responder.json",
+    "preferences.json",
+    "startup.json",
+    "baseline-v1.json",
+    "baseline-v1.mac",
+    "baseline-v1.key",
+    "monitor.lock",
+    "bash-inspector.lock",
+})
+_SCAN_LEASE_NAME_RE = re.compile(r"^scan-lease-[1-9][0-9]{0,9}\.json$")
 
 _CHILD_LOCK = threading.Lock()
 # pid -> starttime (field 22 of /proc/<pid>/stat)
 _TRACKED_CHILDREN: dict[int, int] = {}
 
+_PROC_CACHE_LOCK = threading.Lock()
+# (pid, starttime, uid) -> (monotonic_expiry, result)
+_PROC_VERIFY_CACHE: OrderedDict[tuple[int, int, int], tuple[float, bool]] = OrderedDict()
+
 _READ_LOCK = threading.Lock()
 # (dev, ino, ctime_ns) -> active refcount
 _ACTIVE_SELF_READS: dict[tuple[int, int, int], int] = {}
-# (dev, ino, ctime_ns) -> monotonic expiry timestamp
-_RECENT_SELF_READS: dict[tuple[int, int, int], float] = {}
+# (dev, ino, ctime_ns) -> monotonic expiry timestamp (ordered by expiry for O(1) eviction)
+_RECENT_SELF_READS: OrderedDict[tuple[int, int, int], float] = OrderedDict()
+
+_LEASE_LOCK = threading.Lock()
+# resolved_state_dir -> active in-process scan_lease nesting count
+_LOCAL_ACTIVE_LEASES: dict[Path, int] = {}
+# resolved_state_dir -> monotonic timestamp when a verified active lease was last observed
+_LAST_VERIFIED_LEASE_END: dict[Path, float] = {}
+
+_DECOY_CACHE_LOCK = threading.Lock()
+_DECOY_CACHE_TTL = 2.0
+# stamp_key -> (monotonic_expiry, frozenset/dict copy)
+_DECOY_RECORDS_CACHE: tuple[tuple, float, dict[tuple[int, int], int | None]] | None = None
+
+
+def _clear_caches() -> None:
+    """Clear bounded in-memory verification caches (used in deterministic tests)."""
+    global _DECOY_RECORDS_CACHE
+    with _PROC_CACHE_LOCK:
+        _PROC_VERIFY_CACHE.clear()
+    with _DECOY_CACHE_LOCK:
+        _DECOY_RECORDS_CACHE = None
+    _system_root_uids.cache_clear()
 
 
 def _passwd_home(uid: int | None = None) -> Path | None:
@@ -147,6 +232,84 @@ def _dir_chain_safe(directory: Path, allowed_uids: set[int]) -> bool:
     return True
 
 
+def _system_install_active() -> bool:
+    """Return True if a verified root-owned /usr/lib/hearthav system installation exists."""
+    sys_dir = Path("/usr/lib/hearthav")
+    try:
+        st = sys_dir.lstat()
+        if (stat.S_ISDIR(st.st_mode) and st.st_uid in _system_root_uids()
+                and not (st.st_mode & 0o022)
+                and (sys_dir / "hearthav").is_file()
+                and (sys_dir / "guard.py").is_file()):
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def _is_desktop_install_mode() -> bool:
+    """Return True iff THIS process is executing from a verified desktop preview install."""
+    if HERE == Path("/usr/lib/hearthav"):
+        return False
+    marker = HERE / _DESKTOP_MARKER
+    try:
+        st = marker.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_size != len(_DESKTOP_STAMP):
+            return False
+        return marker.read_bytes() == _DESKTOP_STAMP
+    except OSError:
+        return False
+
+
+def _is_verified_desktop_dir(app_dir: Path, uid: int) -> bool:
+    """Verify ~/.local/share/hearthav-desktop has an intact desktop marker and core files.
+
+    Never trusts ~/.local/share/hearthav-desktop when a root-owned system installation
+    (/usr/lib/hearthav) is active unless this process itself runs from that desktop dir.
+    """
+    try:
+        resolved = app_dir.resolve(strict=True)
+    except OSError:
+        return False
+    here_is_this_dir = False
+    with suppress(OSError):
+        here_is_this_dir = (resolved == HERE.resolve(strict=True))
+    if _system_install_active() and not here_is_this_dir:
+        return False
+    if not _dir_chain_safe(resolved, {0, uid}):
+        return False
+    marker = resolved / _DESKTOP_MARKER
+    try:
+        mst = marker.lstat()
+        if (not stat.S_ISREG(mst.st_mode) or mst.st_uid != uid
+                or (mst.st_mode & 0o022) or mst.st_nlink != 1
+                or mst.st_size != len(_DESKTOP_STAMP)):
+            return False
+        with open(marker, "rb") as fh:
+            if fh.read(len(_DESKTOP_STAMP) + 1) != _DESKTOP_STAMP:
+                return False
+    except OSError:
+        return False
+    for fname in _DESKTOP_CORE_FILES:
+        fpath = resolved / fname
+        try:
+            fst = fpath.lstat()
+            if (not stat.S_ISREG(fst.st_mode) or fst.st_uid != uid
+                    or (fst.st_mode & 0o022) or fst.st_size < 64):
+                return False
+        except OSError:
+            return False
+    if not here_is_this_dir:
+        try:
+            my_digest = hashlib.sha256((HERE / "self_identity.py").read_bytes()).digest()
+            cand_digest = hashlib.sha256((resolved / "self_identity.py").read_bytes()).digest()
+            if not hmac.compare_digest(my_digest, cand_digest):
+                return False
+        except OSError:
+            return False
+    return True
+
+
 def _is_verified_hearth_dir(directory: Path, uid: int) -> bool:
     """Return True only for an anchored, non-writable HearthAV installation directory."""
     try:
@@ -164,41 +327,26 @@ def _is_verified_hearth_dir(directory: Path, uid: int) -> bool:
                     Path("/usr/lib/hearthav-core"), Path("/usr/lib/hearthav-lsm")):
         return _dir_chain_safe(resolved, sys_uids)
 
-    # 2. User-installed desktop directory (~/.local/share/hearthav-desktop) or active source checkout (HERE).
-    allowed_roots: list[Path] = []
-    home = _passwd_home(uid)
-    if home is not None:
-        allowed_roots.append(home / ".local" / "share" / "hearthav-desktop")
-        # Also honor HOME when tests run with a temporary HOME override.
-        env_home = os.environ.get("HOME")
-        if env_home and env_home.startswith("/"):
-            env_app = Path(env_home) / ".local" / "share" / "hearthav-desktop"
-            if env_app != allowed_roots[-1]:
-                allowed_roots.append(env_app)
+    # 2. Active source checkout (HERE) containing core HearthAV modules.
     with suppress(OSError):
         here_resolved = HERE.resolve(strict=True)
-        # Only trust HERE if it actually contains HearthAV's core module markers.
-        if (here_resolved / "guard.py").is_file() and (here_resolved / "scanner.py").is_file():
-            allowed_roots.append(here_resolved)
-
-    for candidate in allowed_roots:
-        try:
-            cand_res = candidate.resolve(strict=True)
-        except OSError:
-            continue
-        if resolved == cand_res:
-            # Verify the directory itself is owned by root or uid and not world/group-writable.
-            try:
+        if resolved == here_resolved:
+            if (here_resolved / "guard.py").is_file() and (here_resolved / "scanner.py").is_file():
                 st = resolved.lstat()
-                if (stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid)
-                        and not (st.st_mode & 0o002)):
-                    # For ~/.local/share/hearthav-desktop require safe parent chain (no symlink/world-write).
-                    if home is not None and resolved == (home / ".local" / "share" / "hearthav-desktop"):
-                        return _dir_chain_safe(resolved, {0, uid})
-                    # For repo/source checkout (HERE), ensure not world-writable and owned by root or uid.
-                    return not (st.st_mode & 0o002)
-            except OSError:
-                return False
+                if stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and not (st.st_mode & 0o002):
+                    return True
+            return False
+
+    # 3. User-installed desktop directory (~/.local/share/hearthav-desktop) from passwd home only,
+    #    requiring intact .desktop-install stamp + core files + no active system install.
+    home = _passwd_home(uid)
+    if home is not None:
+        desktop_dir = home / ".local" / "share" / "hearthav-desktop"
+        try:
+            if resolved == desktop_dir.resolve(strict=True):
+                return _is_verified_desktop_dir(resolved, uid)
+        except OSError:
+            pass
     return False
 
 
@@ -258,6 +406,7 @@ def is_tracked_child(pid: int) -> bool:
     return False
 
 
+@functools.lru_cache(maxsize=1)
 def _system_root_uids() -> frozenset[int]:
     """Return trusted system-owner UIDs (0 on host; also 65534 inside mapped user namespaces)."""
     try:
@@ -282,31 +431,50 @@ def _is_trusted_python_exe(exe: str) -> bool:
     return stat.S_ISREG(st.st_mode) and st.st_uid in _system_root_uids() and not (st.st_mode & 0o022)
 
 
-def _extract_python_script(cmdline: list[bytes]) -> Path | None:
-    """Parse Python argv to locate the executed script path, rejecting -c/-m."""
+def _parse_raw_cmdline(raw_cmd: bytes) -> list[bytes] | None:
+    """Parse /proc/<pid>/cmdline strictly, rejecting NUL-padded in-place argv overwrites."""
+    if not raw_cmd or raw_cmd.startswith(b"\x00"):
+        return None
+    # A real execve ends with at most one NUL terminator and has no empty argv gaps.
+    trimmed = raw_cmd[:-1] if raw_cmd.endswith(b"\x00") else raw_cmd
+    if not trimmed or trimmed.endswith(b"\x00") or b"\x00\x00" in trimmed:
+        return None
+    return trimmed.split(b"\x00")
+
+
+def _extract_python_script_with_args(
+    cmdline: list[bytes], *, require_isolated: bool = True
+) -> tuple[Path, list[bytes]] | None:
+    """Parse Python argv to locate (script_path, script_args), requiring -I and rejecting -c/-m/-i."""
     if len(cmdline) < 2:
         return None
+    isolated = False
     i = 1
     while i < len(cmdline):
         arg = cmdline[i]
         if not arg:
-            i += 1
-            continue
+            return None
         if arg == b"--":
             i += 1
             break
-        if arg in (b"-c", b"-m"):
+        if arg in (b"-c", b"-m", b"-i", b"--interactive"):
             return None
         if arg in _PY_VALUE_FLAGS:
             i += 2
             continue
         if arg.startswith(b"-") and len(arg) > 1:
-            # Combined short flags such as -IB or -IBS (reject if c or m embedded).
-            if not arg.startswith(b"--") and (b"c" in arg[1:] or b"m" in arg[1:]):
-                return None
+            if not arg.startswith(b"--"):
+                flags = arg[1:]
+                # Reject -c / -m / -i anywhere in combined short flags.
+                if b"c" in flags or b"m" in flags or b"i" in flags:
+                    return None
+                if b"I" in flags:
+                    isolated = True
             i += 1
             continue
         break
+    if require_isolated and not isolated:
+        return None
     if i >= len(cmdline) or not cmdline[i]:
         return None
     try:
@@ -315,39 +483,135 @@ def _extract_python_script(cmdline: list[bytes]) -> Path | None:
         return None
     if not script_str.startswith("/"):
         return None
-    return Path(script_str)
+    return (Path(script_str), cmdline[i + 1 :])
 
 
-def is_hearthav_process(pid_or_proc: int | Path, *, uid: int | None = None) -> bool:
-    """Cryptographically/path-anchored check for whether a process is a HearthAV component.
+def _extract_python_script(cmdline: list[bytes]) -> Path | None:
+    """Parse Python argv to locate the executed script path, requiring -I and rejecting -c/-m/-i."""
+    parsed = _extract_python_script_with_args(cmdline, require_isolated=True)
+    return parsed[0] if parsed is not None else None
 
-    Never trusts spoofable /proc/<pid>/comm values, unanchored cmdline suffixes,
-    or scripts executing from /tmp, /var/tmp, /dev/shm, or ~/Downloads.
-    """
-    if isinstance(pid_or_proc, int):
-        pid = pid_or_proc
-        if pid == os.getpid() or is_tracked_child(pid):
+
+def _has_unsafe_proc_environ(proc_dir: Path, *, strict: bool) -> bool:
+    """Return True if /proc/<pid>/environ contains Python/linker injection variables or is unreadable."""
+    env_path = proc_dir / "environ"
+    if not strict and not env_path.exists():
+        return False
+    try:
+        raw = env_path.read_bytes()
+    except OSError:
+        return strict
+    if not raw:
+        return False
+    for entry in raw.split(b"\x00"):
+        if not entry:
+            continue
+        key, sep, val = entry.partition(b"=")
+        if not sep:
+            # Corrupted environ (e.g. argv buffer overflow into envp)
             return True
-        proc_dir = Path(f"/proc/{pid}")
-    else:
-        proc_dir = Path(pid_or_proc)
-        try:
-            pid = int(proc_dir.name)
-            if pid == os.getpid() or is_tracked_child(pid):
-                return True
-        except ValueError:
-            pid = -1
+        if key in _UNSAFE_ENV_KEYS and val:
+            return True
+    return False
 
-    my_uid = os.getuid() if uid is None else uid
+
+def _proc_stat_comm_valid(proc_dir: Path, script_name: str) -> bool:
+    """When /proc/<pid>/stat is available, verify kernel comm matches python3 or script name."""
+    stat_path = proc_dir / "stat"
+    if not stat_path.exists():
+        return True
+    try:
+        raw = stat_path.read_bytes()
+    except OSError:
+        return False
+    lparen = raw.find(b"(")
+    rparen = raw.rfind(b")")
+    if lparen < 0 or rparen <= lparen:
+        return False
+    comm = raw[lparen + 1 : rparen].decode("utf-8", errors="replace")
+    if comm.startswith("python3") or comm == script_name[:15]:
+        return True
+    return False
+
+
+def _valid_python_script_args(script_name: str, script_args: list[bytes]) -> bool:
+    """Reject bogus post-script argv padding from in-place argv overwrites."""
+    if script_name == "hearthav":
+        if not script_args:
+            return False
+        try:
+            sub = os.fsdecode(script_args[0])
+        except ValueError:
+            return False
+        return sub in _HEARTHAV_CLI_SUBCOMMANDS
+    if script_name in ("monitor.py", "desktop.py", "notify.py", "hearthshell_sandbox_worker.py"):
+        # Background/UI daemons take at most a few short flags.
+        return len(script_args) <= 4 and all(len(a) <= 64 for a in script_args)
+    if script_name == "bash_inspector.py":
+        return len(script_args) <= 4 and all(a.startswith(b"-") and len(a) <= 32 for a in script_args)
+    return True
+
+
+def _verify_python_proc(
+    proc_dir: Path,
+    my_uid: int,
+    proc_uid: int,
+    *,
+    require_scan: bool = False,
+) -> bool:
+    """Verify a Python process runs an isolated, untainted HearthAV entrypoint."""
+    is_real_proc = proc_dir.parent == Path("/proc")
+    try:
+        raw_cmd = (proc_dir / "cmdline").read_bytes()
+    except OSError:
+        return False
+    cmdline = _parse_raw_cmdline(raw_cmd)
+    if cmdline is None:
+        return False
+    parsed = _extract_python_script_with_args(cmdline, require_isolated=True)
+    if parsed is None:
+        return False
+    script, script_args = parsed
+    if script.name not in PYTHON_ENTRYPOINTS:
+        return False
+    if not _valid_python_script_args(script.name, script_args):
+        return False
+    if require_scan:
+        if script.name not in _SCAN_LEASE_SCRIPTS:
+            return False
+        if script.name == "hearthav":
+            if not script_args:
+                return False
+            try:
+                sub = os.fsdecode(script_args[0])
+            except ValueError:
+                return False
+            if sub not in _SCAN_LEASE_SUBCOMMANDS:
+                return False
+    # Check /proc/<pid>/environ for injection variables (strict on real same-UID /proc).
+    if _has_unsafe_proc_environ(proc_dir, strict=(is_real_proc and proc_uid == my_uid)):
+        return False
+    if not _proc_stat_comm_valid(proc_dir, script.name):
+        return False
+    try:
+        resolved = script.resolve(strict=True)
+        sst = resolved.lstat()
+        if (stat.S_ISREG(sst.st_mode) and sst.st_uid in (0, my_uid)
+                and not (sst.st_mode & 0o002)
+                and resolved.name in PYTHON_ENTRYPOINTS
+                and _is_verified_hearth_dir(resolved.parent, my_uid)):
+            return True
+    except OSError:
+        return False
+    return False
+
+
+def _is_hearthav_process_uncached(proc_dir: Path, my_uid: int) -> bool:
     try:
         pst = proc_dir.lstat()
     except OSError:
         return False
     proc_uid = pst.st_uid
-    if proc_uid not in (0, my_uid):
-        # Allow system HearthAV service accounts (hearthd, hearth-gate, hearthav-verify, etc.)
-        # only when their /proc/<pid>/exe is an exact root-owned SYSTEM_EXECUTABLES binary.
-        pass
 
     try:
         exe = os.readlink(proc_dir / "exe")
@@ -382,26 +646,91 @@ def is_hearthav_process(pid_or_proc: int | Path, *, uid: int | None = None) -> b
         except OSError:
             pass
 
-    # 3. Verified system Python 3 executing an allowlisted HearthAV script in a verified HearthAV dir.
+    # 3. Verified system Python 3 executing an isolated, untainted allowlisted HearthAV script.
     if _is_trusted_python_exe(exe):
-        try:
-            raw_cmd = (proc_dir / "cmdline").read_bytes()
-        except OSError:
-            return False
-        cmdline = [part for part in raw_cmd.split(b"\x00") if part]
-        script = _extract_python_script(cmdline)
-        if script is not None and script.name in PYTHON_ENTRYPOINTS:
-            try:
-                resolved = script.resolve(strict=True)
-                sst = resolved.lstat()
-                if (stat.S_ISREG(sst.st_mode) and sst.st_uid in (0, my_uid)
-                        and not (sst.st_mode & 0o002)
-                        and resolved.name in PYTHON_ENTRYPOINTS
-                        and _is_verified_hearth_dir(resolved.parent, my_uid)):
-                    return True
-            except OSError:
-                return False
+        return _verify_python_proc(proc_dir, my_uid, proc_uid, require_scan=False)
     return False
+
+
+def is_hearthav_process(pid_or_proc: int | Path, *, uid: int | None = None) -> bool:
+    """Cryptographically/path-anchored check for whether a process is a HearthAV component.
+
+    Never trusts spoofable /proc/<pid>/comm values, unanchored cmdline suffixes,
+    non-isolated Python invocations, tainted environments, or scripts executing
+    from /tmp, /var/tmp, /dev/shm, or ~/Downloads.
+    """
+    is_real_proc = False
+    if isinstance(pid_or_proc, int):
+        pid = pid_or_proc
+        if pid == os.getpid() or is_tracked_child(pid):
+            return True
+        proc_dir = Path(f"/proc/{pid}")
+        is_real_proc = True
+    else:
+        proc_dir = Path(pid_or_proc)
+        is_real_proc = proc_dir.parent == Path("/proc")
+        try:
+            pid = int(proc_dir.name)
+            if pid == os.getpid() or is_tracked_child(pid):
+                return True
+        except ValueError:
+            pid = -1
+
+    my_uid = os.getuid() if uid is None else uid
+
+    if is_real_proc and pid > 0:
+        starttime = proc_starttime(pid)
+        if starttime is None:
+            return False
+        cache_key = (pid, starttime, my_uid)
+        now = _monotonic()
+        with _PROC_CACHE_LOCK:
+            cached = _PROC_VERIFY_CACHE.get(cache_key)
+            if cached is not None:
+                exp, val = cached
+                if exp > now:
+                    _PROC_VERIFY_CACHE.move_to_end(cache_key)
+                    return val
+                _PROC_VERIFY_CACHE.pop(cache_key, None)
+        result = _is_hearthav_process_uncached(proc_dir, my_uid)
+        with _PROC_CACHE_LOCK:
+            _PROC_VERIFY_CACHE[cache_key] = (now + _PROC_CACHE_TTL, result)
+            _PROC_VERIFY_CACHE.move_to_end(cache_key)
+            while len(_PROC_VERIFY_CACHE) > _PROC_CACHE_MAX:
+                _PROC_VERIFY_CACHE.popitem(last=False)
+        return result
+
+    return _is_hearthav_process_uncached(proc_dir, my_uid)
+
+
+def is_hearthav_scan_process(pid_or_proc: int | Path, *, uid: int | None = None) -> bool:
+    """Return True iff pid_or_proc is a verified HearthAV scan/preserve/self-test CLI process.
+
+    Explicitly rejects monitor.py, desktop.py, notify.py, bash_inspector.py, and self-PID
+    spoofing so long-lived daemons can never be abused to hold fraudulent scan leases.
+    """
+    if isinstance(pid_or_proc, int):
+        if pid_or_proc == os.getpid() or pid_or_proc <= 0:
+            return False
+        proc_dir = Path(f"/proc/{pid_or_proc}")
+    else:
+        proc_dir = Path(pid_or_proc)
+        try:
+            if int(proc_dir.name) == os.getpid():
+                return False
+        except ValueError:
+            pass
+    my_uid = os.getuid() if uid is None else uid
+    try:
+        pst = proc_dir.lstat()
+        exe = os.readlink(proc_dir / "exe")
+    except OSError:
+        return False
+    if pst.st_uid not in (0, my_uid):
+        return False
+    if not _is_trusted_python_exe(exe):
+        return False
+    return _verify_python_proc(proc_dir, my_uid, pst.st_uid, require_scan=True)
 
 
 def hearthav_sibling_pids() -> tuple[int, ...]:
@@ -456,7 +785,8 @@ def suppress_self_read(path_or_stat):
     try:
         yield
     finally:
-        expiry = _monotonic() + _SELF_READ_TTL
+        now = _monotonic()
+        expiry = now + _SELF_READ_TTL
         with _READ_LOCK:
             count = _ACTIVE_SELF_READS.get(key, 1) - 1
             if count <= 0:
@@ -464,11 +794,14 @@ def suppress_self_read(path_or_stat):
             else:
                 _ACTIVE_SELF_READS[key] = count
             _RECENT_SELF_READS[key] = expiry
-            if len(_RECENT_SELF_READS) > 2048:
-                now = _monotonic()
-                for k, exp in list(_RECENT_SELF_READS.items()):
-                    if exp <= now:
-                        _RECENT_SELF_READS.pop(k, None)
+            _RECENT_SELF_READS.move_to_end(key)
+            # Amortized O(1) front-eviction of expired entries + hard cap at _SELF_READ_MAX.
+            while _RECENT_SELF_READS:
+                _, oldest_exp = next(iter(_RECENT_SELF_READS.items()))
+                if oldest_exp <= now or len(_RECENT_SELF_READS) > _SELF_READ_MAX:
+                    _RECENT_SELF_READS.popitem(last=False)
+                else:
+                    break
 
 
 def is_recent_self_read(dev: int, ino: int, ctime_ns: int | None = None) -> bool:
@@ -476,6 +809,12 @@ def is_recent_self_read(dev: int, ino: int, ctime_ns: int | None = None) -> bool
     d, i = int(dev), int(ino)
     now = _monotonic()
     with _READ_LOCK:
+        while _RECENT_SELF_READS:
+            _, oldest_exp = next(iter(_RECENT_SELF_READS.items()))
+            if oldest_exp <= now:
+                _RECENT_SELF_READS.popitem(last=False)
+            else:
+                break
         if ctime_ns is not None:
             key = (d, i, int(ctime_ns))
             if _ACTIVE_SELF_READS.get(key, 0) > 0:
@@ -523,9 +862,56 @@ def _read_private_file(path: Path, limit: int = _MAX_STATE_BYTES) -> bytes:
 
 
 def state_directories() -> tuple[Path, ...]:
-    """Return all candidate user-private HearthAV state directories."""
+    """Return the active user-private HearthAV state directory (never unused sibling dirs)."""
     base = Path(os.environ.get("XDG_STATE_HOME", "") or (Path.home() / ".local" / "state"))
-    return (base / "hearthav", base / "hearthav-desktop")
+    return (base / ("hearthav-desktop" if _is_desktop_install_mode() else "hearthav"),)
+
+
+def is_managed_decoy_path(path: Path) -> bool:
+    """Return True iff path matches a deterministic managed decoy location and naming pattern."""
+    parts = path.parts
+    if not parts:
+        return False
+    name = path.name
+    # 1. SSH credential decoy: ~/.ssh/id_ed25519_<12 hex>
+    if len(parts) >= 2 and parts[-2] == ".ssh" and _SSH_DECOY_RE.fullmatch(name):
+        return True
+    # 2. Config credential decoy: ~/.local/share/.sync-profile-<12 hex>/credentials.conf
+    if (name == "credentials.conf" and len(parts) >= 3
+            and _SYNC_PROFILE_DIR_RE.fullmatch(parts[-2]) and parts[-3] == "share"):
+        return True
+    # 3. Document ransomware canary: ~/Documents/(archive|notes)[-_ ]YYYY[-_ ]<4 hex>.pdf
+    #    (Also accepts relative top-level filename from preservation.Inventory inside Documents.)
+    if _DOC_DECOY_RE.fullmatch(name):
+        if len(parts) == 1 or (len(parts) >= 2 and parts[-2] == "Documents"):
+            return True
+    return False
+
+
+def is_hearthav_state_artifact(path: Path, state_dirs: tuple[Path, ...] | None = None) -> bool:
+    """Return True iff path is an exact known HearthAV state/WAL/lock file inside an active state dir."""
+    dirs = state_dirs if state_dirs is not None else state_directories()
+    parent = path.parent
+    name = path.name
+    for sdir in dirs:
+        if parent == sdir:
+            if name in _STATE_ARTIFACT_NAMES or _SCAN_LEASE_NAME_RE.fullmatch(name):
+                return True
+    return False
+
+
+def _decoy_state_stamp(dirs: tuple[Path, ...]) -> tuple:
+    """Build a fast lstat stamp tuple covering decoy index/manifest files for instant cache invalidation."""
+    parts = []
+    for sdir in dirs:
+        for fname in ("decoy-inodes.key", "decoy-inodes.json", "monitor.lock", "deception.key", "deception.json"):
+            p = sdir / fname
+            try:
+                st = p.lstat()
+                parts.append((str(p), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode))
+            except OSError:
+                parts.append((str(p), None))
+    return tuple(parts)
 
 
 def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tuple[int, int], int | None]:
@@ -533,11 +919,21 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
 
     Prefers the unwatched, pathless decoy-inodes.json index so cross-process scans never
     open the inotify-watched deception.json / deception.key tripwires.
+    Uses a short 2s TTL cache keyed by lstat stamps so unchanged state avoids redundant
+    HMAC/JSON reads while any file modification invalidates the cache immediately.
     Fail-closed: any missing key, bad permissions, symlink, or invalid HMAC
     yields an empty dict for that state dir so tampered files are ALWAYS scanned.
     """
-    records: dict[tuple[int, int], int | None] = {}
+    global _DECOY_RECORDS_CACHE
     dirs = state_dirs if state_dirs is not None else state_directories()
+    stamp_key = _decoy_state_stamp(dirs)
+    now = _monotonic()
+    with _DECOY_CACHE_LOCK:
+        cached = _DECOY_RECORDS_CACHE
+        if cached is not None and cached[0] == stamp_key and cached[1] > now:
+            return dict(cached[2])
+
+    records: dict[tuple[int, int], int | None] = {}
     for sdir in dirs:
         idx_key_path = sdir / "decoy-inodes.key"
         idx_path = sdir / "decoy-inodes.json"
@@ -604,14 +1000,24 @@ def managed_decoy_records(state_dirs: tuple[Path, ...] | None = None) -> dict[tu
                         records[(dev, ino)] = ctime_ns if type(ctime_ns) is int else None
         except (OSError, ValueError, UnicodeDecodeError, RecursionError):
             continue
+    with _DECOY_CACHE_LOCK:
+        _DECOY_RECORDS_CACHE = (stamp_key, now + _DECOY_CACHE_TTL, dict(records))
     return records
 
 
-def is_managed_decoy_stat(st: os.stat_result, records: dict[tuple[int, int], int | None]) -> bool:
-    """Return True iff stat matches an untouched HMAC-verified managed decoy/zombie."""
+def is_managed_decoy_stat(
+    st: os.stat_result,
+    records: dict[tuple[int, int], int | None],
+    *,
+    path: Path | None = None,
+) -> bool:
+    """Return True iff stat (and optional path) matches an untouched HMAC-verified managed decoy."""
     if not records:
         return False
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1:
+    if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+            or st.st_nlink != 1 or st.st_size > _MAX_DECOY_BYTES):
+        return False
+    if path is not None and not is_managed_decoy_path(path):
         return False
     key = (st.st_dev, st.st_ino)
     if key not in records:
@@ -623,34 +1029,31 @@ def is_managed_decoy_stat(st: os.stat_result, records: dict[tuple[int, int], int
 
 
 def hearthav_skip_roots() -> tuple[Path, ...]:
-    """Return verified HearthAV state and installation directories safe to skip during scans."""
+    """Return verified HearthAV vault/shadow subdirs and installation dirs safe to skip during scans.
+
+    Only skips exact quarantine/immune subdirs of active state directories (never arbitrary files
+    dropped into ~/.local/state/hearthav* or unused sibling state dirs), verified root-owned
+    system install dirs, and verified desktop installs with an intact .desktop-install marker.
+    """
     uid = os.getuid()
     roots: list[Path] = []
-    # Both system-mode and desktop-mode user state dirs (quarantine vault, logs, shadow journal).
+    # Exact quarantine vault and HearthImmune shadow-journal subdirectories of active state dirs.
     for sdir in state_directories():
-        roots.append(sdir)
+        roots.append(sdir / "quarantine")
+        roots.append(sdir / "immune")
     # Root-owned system package & signature directories.
+    sys_uids = _system_root_uids()
     for sroot in SYSTEM_SKIP_ROOTS:
         with suppress(OSError):
             st = sroot.lstat()
-            if stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not (st.st_mode & 0o022):
+            if stat.S_ISDIR(st.st_mode) and st.st_uid in sys_uids and not (st.st_mode & 0o022):
                 roots.append(sroot)
-    # Anchored user-installed desktop application directory.
+    # Verified user-installed desktop application directory (from passwd home only).
     home = _passwd_home(uid)
-    candidates = []
     if home is not None:
-        candidates.append(home / ".local" / "share" / "hearthav-desktop")
-    env_home = os.environ.get("HOME")
-    if env_home and env_home.startswith("/"):
-        env_app = Path(env_home) / ".local" / "share" / "hearthav-desktop"
-        if env_app not in candidates:
-            candidates.append(env_app)
-    for app_dir in candidates:
-        with suppress(OSError):
-            st = app_dir.lstat()
-            if (stat.S_ISDIR(st.st_mode) and st.st_uid == uid and not (st.st_mode & 0o022)
-                    and (app_dir / "guard.py").is_file() and (app_dir / "hearthav").is_file()):
-                roots.append(app_dir)
+        app_dir = home / ".local" / "share" / "hearthav-desktop"
+        if _is_verified_desktop_dir(app_dir, uid):
+            roots.append(app_dir)
     return tuple(roots)
 
 
@@ -668,6 +1071,40 @@ def _write_lease_file(lease_path: Path, payload: bytes) -> bool:
         return True
     except OSError:
         return False
+
+
+def _prune_stale_leases(sdir: Path, now: float) -> None:
+    """Remove expired, orphaned, or obsolete grace scan-lease-*.json files."""
+    try:
+        with os.scandir(sdir) as it:
+            for entry in it:
+                if not _SCAN_LEASE_NAME_RE.fullmatch(entry.name):
+                    continue
+                lpath = Path(entry.path)
+                try:
+                    raw = _read_private_file(lpath, 512)
+                    doc = json.loads(raw.decode("ascii"))
+                    pid = doc.get("pid")
+                    start = doc.get("starttime")
+                    ts = doc.get("ts")
+                    state = doc.get("state", "active")
+                    if (state != "active" or type(pid) is not int or type(start) is not int
+                            or not isinstance(ts, (int, float))
+                            or now - ts > _LEASE_MAX_AGE or proc_starttime(pid) != start):
+                        with suppress(OSError):
+                            lpath.unlink()
+                except (OSError, ValueError, UnicodeDecodeError):
+                    with suppress(OSError):
+                        lpath.unlink()
+    except OSError:
+        pass
+
+
+def _resolve_state_key(sdir: Path) -> Path:
+    try:
+        return sdir.resolve()
+    except OSError:
+        return sdir
 
 
 @contextmanager
@@ -688,40 +1125,55 @@ def scan_lease(state_dir: Path | None = None):
     if start is None:
         yield
         return
-    lease_path = chosen / f"scan-lease-{pid}.json"
     started_ts = time.time()
+    _prune_stale_leases(chosen, started_ts)
+    lease_path = chosen / f"scan-lease-{pid}.json"
     active_payload = json.dumps({"pid": pid, "starttime": start, "ts": started_ts, "state": "active"}).encode("ascii")
     created = _write_lease_file(lease_path, active_payload)
+    skey = _resolve_state_key(chosen)
+    with _LEASE_LOCK:
+        _LOCAL_ACTIVE_LEASES[skey] = _LOCAL_ACTIVE_LEASES.get(skey, 0) + 1
     try:
         yield
     finally:
+        with _LEASE_LOCK:
+            cnt = _LOCAL_ACTIVE_LEASES.get(skey, 1) - 1
+            if cnt <= 0:
+                _LOCAL_ACTIVE_LEASES.pop(skey, None)
+            else:
+                _LOCAL_ACTIVE_LEASES[skey] = cnt
+            _LAST_VERIFIED_LEASE_END[skey] = _monotonic()
         if created:
-            # Leave a short post-scan grace marker so queued kernel inotify events
-            # drained right after a fast scan exits do not trip cold-file traps.
-            grace_payload = json.dumps({
-                "pid": pid,
-                "starttime": start,
-                "ts": started_ts,
-                "ended_at": time.time(),
-                "state": "grace",
-            }).encode("ascii")
-            if not _write_lease_file(lease_path, grace_payload):
-                with suppress(OSError):
-                    lease_path.unlink()
+            with suppress(OSError):
+                lease_path.unlink()
 
 
 def has_active_scan_lease(state_dir: Path | None = None, *, allow_grace: bool = False) -> bool:
-    """Return True iff a verified HearthAV scan process currently holds a valid lease."""
+    """Return True iff a verified HearthAV scan process currently holds a valid lease.
+
+    Never trusts forged self-PID lease files on disk, non-scan HearthAV daemons
+    (monitor.py/desktop.py), or unauthenticated on-disk 'state': 'grace' files.
+    When allow_grace=True, honors only an in-memory monotonic grace window recorded
+    after this process actually verified an active scan lease.
+    """
     sdirs = (state_dir,) if state_dir is not None else state_directories()
     uid = os.getuid()
+    my_pid = os.getpid()
     now = time.time()
+    mono_now = _monotonic()
     for sdir in sdirs:
+        skey = _resolve_state_key(sdir)
+        # In-process legitimate scan_lease() context (never spoofable via disk files).
+        with _LEASE_LOCK:
+            if _LOCAL_ACTIVE_LEASES.get(skey, 0) > 0:
+                _LAST_VERIFIED_LEASE_END[skey] = mono_now
+                return True
         if not sdir.is_dir():
             continue
         try:
             with os.scandir(sdir) as it:
                 for entry in it:
-                    if not (entry.name.startswith("scan-lease-") and entry.name.endswith(".json")):
+                    if not _SCAN_LEASE_NAME_RE.fullmatch(entry.name):
                         continue
                     lpath = Path(entry.path)
                     try:
@@ -734,23 +1186,31 @@ def has_active_scan_lease(state_dir: Path | None = None, *, allow_grace: bool = 
                         if (type(pid) is not int or type(start) is not int
                                 or not isinstance(ts, (int, float))):
                             continue
-                        if state == "grace":
-                            ended_at = doc.get("ended_at")
-                            if not isinstance(ended_at, (int, float)) or now - ended_at > _LEASE_GRACE_AGE or ended_at > now + 2.0:
-                                with suppress(OSError):
-                                    lpath.unlink()
-                                continue
-                            if allow_grace:
-                                return True
-                            continue
-                        if now - ts > _LEASE_MAX_AGE or proc_starttime(pid) != start:
+                        # Never trust unauthenticated disk-based "grace" lease files!
+                        if state != "active":
                             with suppress(OSError):
                                 lpath.unlink()
                             continue
-                        if is_hearthav_process(pid, uid=uid):
+                        # Never trust a disk lease file claiming our own PID!
+                        if pid == my_pid:
+                            continue
+                        if now - ts > _LEASE_MAX_AGE or ts > now + 5.0 or proc_starttime(pid) != start:
+                            with suppress(OSError):
+                                lpath.unlink()
+                            continue
+                        if is_hearthav_scan_process(pid, uid=uid):
+                            with _LEASE_LOCK:
+                                _LAST_VERIFIED_LEASE_END[skey] = mono_now
                             return True
                     except (OSError, ValueError, UnicodeDecodeError):
                         continue
         except OSError:
             continue
+        if allow_grace:
+            with _LEASE_LOCK:
+                last_end = _LAST_VERIFIED_LEASE_END.get(skey)
+                if last_end is not None:
+                    if mono_now - last_end <= _LEASE_GRACE_AGE:
+                        return True
+                    _LAST_VERIFIED_LEASE_END.pop(skey, None)
     return False

@@ -204,7 +204,7 @@ class Inventory:
                     is_dir = entry.is_dir(follow_symlinks=False)
                     if not is_dir and self.decoy_records:
                         lst = entry.stat(follow_symlinks=False)
-                        if self_identity.is_managed_decoy_stat(lst, self.decoy_records):
+                        if self_identity.is_managed_decoy_stat(lst, self.decoy_records, path=Path(key)):
                             continue
                     with readable(root, entry.name, is_dir) as (src, st):
                         if output is None:

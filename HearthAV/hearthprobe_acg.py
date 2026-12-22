@@ -442,7 +442,7 @@ _CTYPES_CDLL_RE = re.compile(r"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0
 _DEV_TCP_RE = re.compile(r"/dev/(?:tcp|udp)/[A-Za-z0-9._:/-]{3,80}")
 _MKFIFO_RE = re.compile(r"\bmkfifo\b")
 _MKFIFO_NET_RE = re.compile(
-    r"\bmkfifo\s+[^\n]{1,60}.{0,220}\b(?:nc|ncat|netcat|telnet|/bin/sh|/bin/bash)\b",
+    r"\bmkfifo[ \t]+\S.{0,280}?(?:\b(?:nc|ncat|netcat|telnet)\b|/bin/(?:ba)?sh\b)",
     re.DOTALL,
 )
 _PTY_SPAWN_RE = re.compile(r"\bpty\.spawn\s{0,4}\(")
@@ -997,9 +997,47 @@ def _markdown_blocks(text: str):
     yield text[start:]
 
 
+_MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
+    ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".man", ".txt", ".mdoc",
+})
+_MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
+_EXEC_CODE_SYNTAX_RE = re.compile(
+    r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
+    r"|\bctypes\b|\bsyscall\s*\(|\bsystemd-run\b|\bProxyCommand\b"
+    r"|\bLD_PRELOAD\b|\bsubprocess\b|\bos\.walk\b|\bsocket\.socket\b"
+    r"|\bmemfd_create\b|\bexecve(?:at)?\b|\bchild_process\b)"
+)
+
+
+def _is_manual_doc_extension(path: Path | None) -> bool:
+    if path is None:
+        return False
+    suffix = path.suffix.lower()
+    return suffix in _MANUAL_DOC_EXTENSIONS or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
+
+
 def _prose_extension(path: Path | None, lang: str) -> bool:
     suffix = path.suffix.lower() if path is not None else ""
     return suffix in (".md", ".markdown", ".rst", ".txt", "") or lang == "markdown"
+
+
+def _has_prose_sensitive_caps(caps_sets: dict[str, set[str]], meta: dict[str, object]) -> bool:
+    """Return True only when extracted capabilities could trigger a prose-suppressible ACG signal."""
+    has_cred = bool(caps_sets.get("CRED_SOURCE"))
+    has_egress = bool(caps_sets.get("EGRESS_SINK"))
+    has_fetch = bool(caps_sets.get("REMOTE_FETCH"))
+    has_exec = bool(caps_sets.get("DYNAMIC_EXEC"))
+    has_obf = bool(caps_sets.get("OBFUSCATION"))
+    return (
+        (has_cred and (has_egress or (has_fetch and has_exec)))
+        or (has_fetch and has_exec)
+        or (has_obf and has_exec)
+        or bool(caps_sets.get("PERSIST_SINK"))
+        or bool(caps_sets.get("DESTRUCTIVE_CRYPTO"))
+        or bool(caps_sets.get("PRIV_MEM_LOADER"))
+        or bool(caps_sets.get("NETWORK_SHELL"))
+        or bool(meta.get("ctypes_direct_syscall"))
+    )
 
 
 def _document_context(
@@ -1010,7 +1048,9 @@ def _document_context(
     if head.startswith("#!"):
         meta["has_shebang"] = True
         return
-    if head.startswith(".TH ") or text.startswith("*"):
+    if _EXEC_CODE_SYNTAX_RE.search(text):
+        meta["has_exec_code_syntax"] = True
+    if _is_manual_doc_extension(path) and (head.startswith(".TH ") or text.startswith("*")):
         lines = text.splitlines()
         if (
             head.startswith(".TH ") and any(line.startswith(".SH ") for line in lines[:40])
@@ -1686,6 +1726,18 @@ def _synthesize_signals(
     # commands, prompt-injection override, decoded obfuscated layers, or concrete URLs)
     # may suppress selected raw script rules. Keep agent-specific reviews independent.
     is_doc_prose_ext = _prose_extension(path, lang)
+    has_exec_syntax = bool(meta.get("has_exec_code_syntax"))
+    suffix_low = path.suffix.lower() if path is not None else ""
+    # Refuse suppression on manual docs or extensionless/ambiguous prose containing executable code syntax.
+    manual_doc_ok = bool(meta.get("is_std_manual_doc")) and not has_exec_syntax
+    prose_doc_ok = (
+        is_doc_prose_ext
+        and not (suffix_low == "" and has_exec_syntax)
+        and (
+            (bool(meta.get("has_doc_headings")) and bool(meta.get("has_doc_defensive_framing")))
+            or (bool(meta.get("has_doc_defensive_framing")) and bool(meta.get("has_doc_inline_backticks")))
+        )
+    )
     suppress_script_rules_for_doc_prose = (
         not meta.get("has_shebang")
         and not meta.get("has_zw")
@@ -1693,16 +1745,7 @@ def _synthesize_signals(
         and not meta.get("has_html_smuggle")
         and not meta.get("has_decoded_stage1_layer")
         and not meta.get("has_weaponized_doc_pipe")
-        and (
-            bool(meta.get("is_std_manual_doc"))
-            or (
-                is_doc_prose_ext
-                and (
-                    (bool(meta.get("has_doc_headings")) and bool(meta.get("has_doc_defensive_framing")))
-                    or (bool(meta.get("has_doc_defensive_framing")) and bool(meta.get("has_doc_inline_backticks")))
-                )
-            )
-        )
+        and (manual_doc_ok or prose_doc_ok)
     )
 
     # 1. Credential Exfiltration (CRED_SOURCE ∧ EGRESS_SINK)
@@ -1960,20 +2003,29 @@ def analyze_script_acg(
         "has_html_smuggle": False,
         "has_decoded_stage1_layer": False,
         "has_shebang": False,
+        "has_exec_code_syntax": False,
         "has_doc_headings": False,
         "has_doc_defensive_framing": False,
         "has_doc_inline_backticks": False,
         "desktop_obf": False,
     }
 
+    has_full_raw = any(vn == "raw" for vn, _ in safe_views)
+    doc_candidates: list[str] = []
     for view_name, view_bytes in safe_views:
         text = _decode_bytes_safe(bytes(view_bytes))
         _extract_view_capabilities(view_name, text, p, lang, caps_sets, meta)
-        # With one view and no capabilities there is no evidence to
-        # contextualize. Invisible characters already preclude prose suppression.
-        if ((caps_sets or len(safe_views) > 1) and not meta["has_zw"]
-                and not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
-            _document_context(text, p, lang, meta, len(safe_views) > 1)
+        if (not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
+            # Avoid redundant 4-view prose scanning on 64-256 KiB files when full `raw` is already present.
+            if has_full_raw and view_name in ("window_head", "window_mid", "window_tail"):
+                continue
+            doc_candidates.append(text)
+
+    # Defer expensive _DOC_PROSE_DEFENSIVE_RE scanning until a prose-sensitive capability actually fired.
+    if doc_candidates and not meta["has_zw"] and _has_prose_sensitive_caps(caps_sets, meta):
+        multi = len(doc_candidates) > 1
+        for text in doc_candidates:
+            _document_context(text, p, lang, meta, multi)
 
     capabilities: dict[str, list[str]] = {
         cap: sorted(tokens)
