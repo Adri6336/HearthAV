@@ -294,13 +294,64 @@ fn is_printable(b: u8) -> bool {
     (0x20..=0x7E).contains(&b) || matches!(b, 0x09 | 0x0A | 0x0D)
 }
 
+fn utf8_valid_prefix(sample: &[u8]) -> Option<&str> {
+    match std::str::from_utf8(sample) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            // Allow an incomplete multibyte UTF-8 char only at the 2048-byte slice boundary.
+            if e.error_len().is_none() && e.valid_up_to() > 0 {
+                std::str::from_utf8(sample.get(..e.valid_up_to())?).ok()
+            } else {
+                None
+            }
+        }
+    }
+}
+
 fn printable_ratio(buf: &[u8]) -> f64 {
     if buf.is_empty() {
         return 0.0;
     }
     let sample = buf.get(..buf.len().min(2048)).unwrap_or(buf);
+    if let Some(s) = utf8_valid_prefix(sample) {
+        let total = s.len();
+        if total == 0 {
+            return 0.0;
+        }
+        let ok: usize = s
+            .chars()
+            .filter(|&c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+            .map(char::len_utf8)
+            .sum();
+        return ok as f64 / total as f64;
+    }
     let ok = sample.iter().filter(|&&b| is_printable(b)).count();
     ok as f64 / sample.len() as f64
+}
+
+fn is_valid_gif_structure(data: &[u8]) -> bool {
+    if data.len() < 15 || (!data.starts_with(b"GIF89a") && !data.starts_with(b"GIF87a")) {
+        return false;
+    }
+    let (Some(w_b), Some(h_b), Some(&packed)) = (data.get(6..8), data.get(8..10), data.get(10))
+    else {
+        return false;
+    };
+    let (Ok(w_arr), Ok(h_arr)) = (<[u8; 2]>::try_from(w_b), <[u8; 2]>::try_from(h_b)) else {
+        return false;
+    };
+    let width = u16::from_le_bytes(w_arr);
+    let height = u16::from_le_bytes(h_arr);
+    if width == 0 || height == 0 {
+        return false;
+    }
+    let gct_size = if (packed & 0x80) != 0 {
+        3usize << ((packed & 0x07) + 1)
+    } else {
+        0
+    };
+    let introducer_off = 13usize.saturating_add(gct_size);
+    matches!(data.get(introducer_off), Some(0x2C | 0x21)) && data.last() == Some(&0x3B)
 }
 
 fn is_likely_binary_non_script(data: &[u8]) -> bool {
@@ -331,7 +382,7 @@ fn is_likely_binary_non_script(data: &[u8]) -> bool {
         return false;
     }
 
-    if data.starts_with(b"GIF89a") || data.starts_with(b"GIF87a") {
+    if is_valid_gif_structure(data) {
         return true;
     }
     if data.starts_with(b"BZh")

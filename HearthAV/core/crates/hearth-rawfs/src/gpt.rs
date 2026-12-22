@@ -198,7 +198,12 @@ fn scan_raw_gap(
                     Value::from(sanitize_text_preview(run_bytes, 64)),
                 );
 
-                let sev = if code == "BOOT_POST_GPT_GAP_NONZERO" {
+                let sev = if matches!(
+                    code,
+                    "BOOT_POST_GPT_GAP_NONZERO"
+                        | "BOOT_PRE_GPT_ENTRIES_GAP_NONZERO"
+                        | "BOOT_POST_BACKUP_GPT_GAP_NONZERO"
+                ) {
                     Severity::Critical
                 } else {
                     Severity::High
@@ -215,7 +220,12 @@ fn scan_raw_gap(
                     &aliases,
                     None,
                 );
-                let carved_src = if code == "BOOT_POST_GPT_GAP_NONZERO" {
+                let carved_src = if matches!(
+                    code,
+                    "BOOT_POST_GPT_GAP_NONZERO"
+                        | "BOOT_PRE_GPT_ENTRIES_GAP_NONZERO"
+                        | "BOOT_POST_BACKUP_GPT_GAP_NONZERO"
+                ) {
                     CarvedSource::PostGptGap
                 } else {
                     CarvedSource::InterPartitionGap
@@ -304,6 +314,52 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
             &[],
             None,
         );
+    }
+
+    // 1b. On 4Kn (sector_size > 512) GPT disks, inspect LBA 0 trailing bytes [512..sec_usize)
+    //     for hidden bootkits/payloads (RV-B-13).
+    if sec_usize > 512 && mbr.len() > 512 {
+        let mbr_trail = mbr.get(512..).unwrap_or_default();
+        let trail_nz = count_nonzero(mbr_trail);
+        if trail_nz > 0 {
+            let sha = sha256_hex(mbr_trail);
+            let mut ev = Map::new();
+            ev.insert("lba".to_string(), Value::from(0u64));
+            ev.insert("sector_size".to_string(), Value::from(sector_size));
+            ev.insert("byte_offset".to_string(), Value::from(512u64));
+            ev.insert("byte_count".to_string(), Value::from(mbr_trail.len() as u64));
+            ev.insert("nonzero_bytes".to_string(), Value::from(trail_nz as u64));
+            ev.insert(
+                "entropy".to_string(),
+                Value::from(round4(shannon_entropy(mbr_trail))),
+            );
+            ev.insert("sha256".to_string(), Value::from(sha.clone()));
+            ev.insert(
+                "preview".to_string(),
+                Value::from(sanitize_text_preview(strip_leading_zeros(mbr_trail), 64)),
+            );
+            ctx.add_finding(
+                "BOOT_MBR_LBA0_TRAILING_NONZERO",
+                Severity::High,
+                "boot_chain",
+                format!(
+                    "Non-zero payload ({trail_nz} bytes) hidden in LBA 0 MBR trailing bytes [512..{})",
+                    mbr.len()
+                ),
+                ev,
+                &["BOOT_GAP_NONZERO"],
+                None,
+            );
+            ctx.add_carved_payload(
+                CarvedSource::GptHeaderReserved,
+                "mbr_lba0_trailing_bytes",
+                None,
+                Some(512),
+                None,
+                sha,
+                mbr_trail,
+            );
+        }
     }
 
     // 2. Parse & validate Primary GPT Header (LBA 1)
@@ -812,6 +868,19 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
         |b| b.partition_entry_lba,
     );
 
+    // 5a. Pre-GPT-entries gap [2 .. pri.partition_entry_lba - 1] when partition_entry_lba > 2 (RV-B-13).
+    if pri.partition_entry_lba > 2 {
+        scan_raw_gap(
+            ctx,
+            reader,
+            2,
+            pri.partition_entry_lba.saturating_sub(1),
+            sector_size,
+            "BOOT_PRE_GPT_ENTRIES_GAP_NONZERO",
+            "pre_gpt_entries_gap",
+        );
+    }
+
     if let Some(first_part) = active_parts.first() {
         if first_part.start_lba > post_gpt_start {
             scan_raw_gap(
@@ -866,6 +935,35 @@ pub fn scan_gpt_disk(ctx: &mut ScanContext, reader: &RawImageReader, sector_size
             sector_size,
             "BOOT_POST_GPT_GAP_NONZERO",
             "post_gpt_gap",
+        );
+    }
+
+    // 5b. Gap between backup GPT entries and backup GPT header, plus any trailing sectors
+    //     past backup GPT header when alternate_lba < total_lbas - 1 (RV-B-13).
+    let bak_entries_end = bak_entries_start
+        .saturating_add(gpt_entries_sectors)
+        .saturating_sub(1);
+    let bak_pre_hdr_start = bak_entries_end.saturating_add(1);
+    if bak_lba > bak_pre_hdr_start {
+        scan_raw_gap(
+            ctx,
+            reader,
+            bak_pre_hdr_start,
+            bak_lba.saturating_sub(1),
+            sector_size,
+            "BOOT_POST_BACKUP_GPT_GAP_NONZERO",
+            "backup_gpt_entries_to_header_gap",
+        );
+    }
+    if bak_lba.saturating_add(1) < total_lbas {
+        scan_raw_gap(
+            ctx,
+            reader,
+            bak_lba.saturating_add(1),
+            total_lbas.saturating_sub(1),
+            sector_size,
+            "BOOT_POST_BACKUP_GPT_GAP_NONZERO",
+            "post_backup_gpt_gap",
         );
     }
 
