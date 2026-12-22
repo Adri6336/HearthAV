@@ -89,6 +89,10 @@ fn confined_worker_responds_to_exact_file_versions() -> Result<(), Box<dyn std::
     assert_eq!(scan(&reader, false)?, Evidence::Incomplete);
     writable.set_len(16 * 1024 * 1024 + 1)?;
     assert_eq!(scan(&reader, false)?, Evidence::Incomplete);
+    // An oversized (>16 MiB) file with a payload at the tail must still trigger a positive verdict.
+    let tail_eicar = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!";
+    writable.write_all_at(tail_eicar, 16 * 1024 * 1024 + 1 - tail_eicar.len() as u64)?;
+    assert_eq!(scan(&reader, false)?, Evidence::TestSignature);
     writable.set_len(4)?;
     assert_eq!(scan(&OwnedFd::from(writable), false)?, Evidence::Incomplete);
     child.kill()?;

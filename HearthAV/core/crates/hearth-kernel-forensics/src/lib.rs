@@ -22,7 +22,9 @@ pub use initramfs::{
     analyze_initramfs_bytes, analyze_initramfs_file, collect_rootfs_modules, is_ko_extension,
     strip_ko_extension,
 };
-pub use lkm::{analyze_lkm_bytes, analyze_lkm_file, is_anomalous_lkm_location};
+pub use lkm::{
+    analyze_lkm_bytes, analyze_lkm_bytes_with_trust, analyze_lkm_file, is_anomalous_lkm_location,
+};
 pub use types::{
     sanitize_bytes_name, sanitize_str, sanitize_text_preview, sha256_hex, shannon_entropy,
     Finding, ForensicReport, Gap, ReportBuilder, Severity, Verdict, ENGINE_NAME, SCHEMA_VERSION,
@@ -935,5 +937,292 @@ mod tests {
         assert!(rep
             .indicators
             .contains(&"INITRAMFS_ROGUE_MODULE".to_string()));
+    }
+
+    fn der_tlv(tag: u8, val: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        let n = val.len();
+        if n < 0x80 {
+            out.push(n as u8);
+        } else if n <= 0xFF {
+            out.push(0x81);
+            out.push(n as u8);
+        } else {
+            out.push(0x82);
+            out.push(((n >> 8) & 0xFF) as u8);
+            out.push((n & 0xFF) as u8);
+        }
+        out.extend_from_slice(val);
+        out
+    }
+
+    /// Construct a minimal ELF64 `ET_REL` kernel module with `.modinfo`, `.rodata`, `.strtab`,
+    /// and a linked `.symtab` containing defined + undefined symbols.
+    fn build_synthetic_lkm_with_symtab(
+        modinfo: &[u8],
+        rodata: &[u8],
+        defined_syms: &[&str],
+        undef_syms: &[&str],
+    ) -> Vec<u8> {
+        let mut strtab = vec![0u8];
+        let mut symtab = vec![0u8; 24]; // STN_UNDEF null entry
+        for &name in defined_syms {
+            let noff = strtab.len() as u32;
+            strtab.extend_from_slice(name.as_bytes());
+            strtab.push(0);
+            let mut sym = [0u8; 24];
+            if let Some(s) = sym.get_mut(0..4) {
+                s.copy_from_slice(&noff.to_le_bytes());
+            }
+            if let Some(s) = sym.get_mut(6..8) {
+                s.copy_from_slice(&1u16.to_le_bytes()); // defined in section 1
+            }
+            symtab.extend_from_slice(&sym);
+        }
+        for &name in undef_syms {
+            let noff = strtab.len() as u32;
+            strtab.extend_from_slice(name.as_bytes());
+            strtab.push(0);
+            let mut sym = [0u8; 24];
+            if let Some(s) = sym.get_mut(0..4) {
+                s.copy_from_slice(&noff.to_le_bytes());
+            }
+            // st_shndx = 0 (SHN_UNDEF)
+            symtab.extend_from_slice(&sym);
+        }
+
+        struct SecSpec<'a> {
+            name: &'a str,
+            sh_type: u32,
+            sh_flags: u64,
+            sh_link: u32,
+            sh_entsize: u64,
+            data: &'a [u8],
+        }
+        // Sections: 0=NULL, 1=.modinfo, 2=.rodata, 3=.strtab, 4=.symtab (sh_link=3), 5=.shstrtab
+        let specs = [
+            SecSpec { name: ".modinfo", sh_type: 1, sh_flags: 0x2, sh_link: 0, sh_entsize: 0, data: modinfo },
+            SecSpec { name: ".rodata", sh_type: 1, sh_flags: 0x2, sh_link: 0, sh_entsize: 0, data: rodata },
+            SecSpec { name: ".strtab", sh_type: 3, sh_flags: 0, sh_link: 0, sh_entsize: 0, data: &strtab },
+            SecSpec { name: ".symtab", sh_type: 2, sh_flags: 0, sh_link: 3, sh_entsize: 24, data: &symtab },
+        ];
+        let mut shstrtab = vec![0u8];
+        let mut name_offs = Vec::new();
+        for sp in &specs {
+            name_offs.push(shstrtab.len() as u32);
+            shstrtab.extend_from_slice(sp.name.as_bytes());
+            shstrtab.push(0);
+        }
+        let shstrtab_name_off = shstrtab.len() as u32;
+        shstrtab.extend_from_slice(b".shstrtab\0");
+
+        let mut buf = vec![0u8; 64];
+        let mut sec_offs = Vec::new();
+        for sp in &specs {
+            while !buf.len().is_multiple_of(8) {
+                buf.push(0);
+            }
+            sec_offs.push(buf.len() as u64);
+            buf.extend_from_slice(sp.data);
+        }
+        while !buf.len().is_multiple_of(8) {
+            buf.push(0);
+        }
+        let shstrtab_off = buf.len() as u64;
+        buf.extend_from_slice(&shstrtab);
+        while !buf.len().is_multiple_of(8) {
+            buf.push(0);
+        }
+        let shoff = buf.len() as u64;
+        let shnum = (specs.len() + 2) as u16;
+        let shstrndx = (specs.len() + 1) as u16;
+
+        // SHT_NULL
+        buf.extend_from_slice(&[0u8; 64]);
+        for (idx, sp) in specs.iter().enumerate() {
+            let mut sh = [0u8; 64];
+            let noff = name_offs.get(idx).copied().unwrap_or(0);
+            let soff = sec_offs.get(idx).copied().unwrap_or(0);
+            if let Some(s) = sh.get_mut(0..4) {
+                s.copy_from_slice(&noff.to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(4..8) {
+                s.copy_from_slice(&sp.sh_type.to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(8..16) {
+                s.copy_from_slice(&sp.sh_flags.to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(24..32) {
+                s.copy_from_slice(&soff.to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(32..40) {
+                s.copy_from_slice(&(sp.data.len() as u64).to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(40..44) {
+                s.copy_from_slice(&sp.sh_link.to_le_bytes());
+            }
+            if let Some(s) = sh.get_mut(56..64) {
+                s.copy_from_slice(&sp.sh_entsize.to_le_bytes());
+            }
+            buf.extend_from_slice(&sh);
+        }
+        // .shstrtab
+        let mut sh = [0u8; 64];
+        if let Some(s) = sh.get_mut(0..4) {
+            s.copy_from_slice(&shstrtab_name_off.to_le_bytes());
+        }
+        if let Some(s) = sh.get_mut(4..8) {
+            s.copy_from_slice(&3u32.to_le_bytes());
+        }
+        if let Some(s) = sh.get_mut(24..32) {
+            s.copy_from_slice(&shstrtab_off.to_le_bytes());
+        }
+        if let Some(s) = sh.get_mut(32..40) {
+            s.copy_from_slice(&(shstrtab.len() as u64).to_le_bytes());
+        }
+        buf.extend_from_slice(&sh);
+
+        // ELF64 Header (ET_REL, EM_X86_64)
+        if let Some(s) = buf.get_mut(0..16) {
+            s.copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        if let Some(s) = buf.get_mut(16..18) {
+            s.copy_from_slice(&ET_REL.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(18..20) {
+            s.copy_from_slice(&62u16.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(20..24) {
+            s.copy_from_slice(&1u32.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(40..48) {
+            s.copy_from_slice(&shoff.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(52..54) {
+            s.copy_from_slice(&64u16.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(58..60) {
+            s.copy_from_slice(&64u16.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(60..62) {
+            s.copy_from_slice(&shnum.to_le_bytes());
+        }
+        if let Some(s) = buf.get_mut(62..64) {
+            s.copy_from_slice(&shstrndx.to_le_bytes());
+        }
+        buf
+    }
+
+    fn build_dummy_pkcs7_der(sig_bytes: &[u8], include_dummy_cert: bool) -> Vec<u8> {
+        let oid_signed_data = der_tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02]);
+        let oid_data = der_tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01]);
+        let oid_sha256 = der_tlv(0x06, &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01]);
+        let alg_id = der_tlv(0x30, &oid_sha256);
+
+        let version = der_tlv(0x02, &[1]);
+        let digest_algs = der_tlv(0x31, &alg_id);
+        let encap_content = der_tlv(0x30, &oid_data);
+
+        // SignerInfo SEQUENCE: version, sid (SEQUENCE {}), digestAlg, sigAlg, signature OCTET STRING
+        let mut si_body = Vec::new();
+        si_body.extend_from_slice(&der_tlv(0x02, &[1]));
+        si_body.extend_from_slice(&der_tlv(0x30, &[]));
+        si_body.extend_from_slice(&alg_id);
+        si_body.extend_from_slice(&alg_id);
+        si_body.extend_from_slice(&der_tlv(0x04, sig_bytes));
+        let signer_infos = der_tlv(0x31, &der_tlv(0x30, &si_body));
+
+        let mut sd_body = Vec::new();
+        sd_body.extend_from_slice(&version);
+        sd_body.extend_from_slice(&digest_algs);
+        sd_body.extend_from_slice(&encap_content);
+        if include_dummy_cert {
+            sd_body.extend_from_slice(&der_tlv(0xA0, &der_tlv(0x30, &[0x02, 0x01, 0x01])));
+        }
+        sd_body.extend_from_slice(&signer_infos);
+
+        let mut ci_body = Vec::new();
+        ci_body.extend_from_slice(&oid_signed_data);
+        ci_body.extend_from_slice(&der_tlv(0xA0, &der_tlv(0x30, &sd_body)));
+        der_tlv(0x30, &ci_body)
+    }
+
+    #[test]
+    fn test_v2_052_structural_only_pkcs7_never_suppresses_rootkit_findings() {
+        let base_ko = build_synthetic_lkm_with_symtab(
+            b"license=GPL\0intree=Y\0vermagic=6.8.0-generic SMP \0name=net_rootkit\0",
+            b"\0tcp4_seq_show\0",
+            &["__this_module"],
+            &[
+                "nf_register_net_hook",
+                "kobject_del",
+                "prepare_kernel_cred",
+            ],
+        );
+        let path = "lib/modules/6.8.0-generic/kernel/net/net_rootkit.ko";
+
+        // Case A: Exact synthetic 90-byte dummy DER trailer ([0u8; 16] sig, 0 certs)
+        let dummy_der_zero = build_dummy_pkcs7_der(&[0u8; 16], false);
+        assert!(
+            (80..=110).contains(&dummy_der_zero.len()),
+            "expected ~90-byte dummy DER, got {} bytes",
+            dummy_der_zero.len()
+        );
+        let mut ko_zero = base_ko.clone();
+        ko_zero.extend_from_slice(&dummy_der_zero);
+        let mut sig_hdr = [0u8; 12];
+        sig_hdr[2] = 2; // PKEY_ID_PKCS7
+        sig_hdr[8..12].copy_from_slice(&(dummy_der_zero.len() as u32).to_be_bytes());
+        ko_zero.extend_from_slice(&sig_hdr);
+        ko_zero.extend_from_slice(b"~Module signature appended~\n");
+
+        let rep_zero = analyze_lkm_bytes(&ko_zero, path, Some("6.8.0-generic"), true);
+        assert_ne!(rep_zero.verdict, Verdict::Clean, "dummy DER rootkit MUST NOT be Clean");
+        assert_eq!(rep_zero.verdict, Verdict::CriticalCompromise);
+        for required in [
+            "LKM_SIGNATURE_NOT_CRYPTO_VERIFIED",
+            "LKM_UNSIGNED_MODULE",
+            "LKM_NETFILTER_HOOK",
+            "LKM_MEMORY_PROTECTION_TAMPER",
+            "LKM_MODULE_HIDING_PRIMITIVES",
+            "LKM_HOOK_TARGET_SYSCALL",
+            "LKM_ROOTKIT_BEHAVIOR_GRAPH",
+        ] {
+            assert!(
+                rep_zero.indicators.contains(&required.to_string()),
+                "missing indicator {required} in {:?}",
+                rep_zero.indicators
+            );
+        }
+
+        // Case B: Structurally valid DER with non-zero signature bytes + dummy embedded cert,
+        // STILL without cryptographic keyring or V_pkg corroboration -> NEVER Clean, NEVER suppresses!
+        let dummy_der_nz = build_dummy_pkcs7_der(&[0xABu8; 32], true);
+        let mut ko_nz = base_ko;
+        ko_nz.extend_from_slice(&dummy_der_nz);
+        let mut sig_hdr2 = [0u8; 12];
+        sig_hdr2[2] = 2;
+        sig_hdr2[8..12].copy_from_slice(&(dummy_der_nz.len() as u32).to_be_bytes());
+        ko_nz.extend_from_slice(&sig_hdr2);
+        ko_nz.extend_from_slice(b"~Module signature appended~\n");
+
+        let rep_nz = analyze_lkm_bytes(&ko_nz, path, Some("6.8.0-generic"), true);
+        assert_ne!(rep_nz.verdict, Verdict::Clean, "unverified DER rootkit MUST NOT be Clean");
+        assert!(rep_nz.gaps_present);
+        for required in [
+            "LKM_SIGNATURE_NOT_CRYPTO_VERIFIED",
+            "LKM_UNSIGNED_MODULE",
+            "LKM_NETFILTER_HOOK",
+            "LKM_MEMORY_PROTECTION_TAMPER",
+            "LKM_MODULE_HIDING_PRIMITIVES",
+            "LKM_HOOK_TARGET_SYSCALL",
+            "LKM_ROOTKIT_BEHAVIOR_GRAPH",
+        ] {
+            assert!(
+                rep_nz.indicators.contains(&required.to_string()),
+                "missing indicator {required} in {:?}",
+                rep_nz.indicators
+            );
+        }
     }
 }

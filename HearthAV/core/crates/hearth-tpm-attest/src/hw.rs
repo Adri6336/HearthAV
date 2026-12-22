@@ -12,16 +12,20 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 
-use crate::tpm2::phase0_latch_digest;
+use crate::tpm2::{ct_eq, phase0_latch_digest, sha256_bytes};
 use crate::types::{TpmError, NV_MIN_VER_INDEX, NV_SCAN_EPOCH_INDEX, PCR_COUNT};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::Path;
 
 /// Standard Linux kernel TPM 2.0 Resource Manager device path.
 pub const DEFAULT_TPM_DEVICE: &str = "/dev/tpmrm0";
+
+/// Required SHA-256 PCR indices sampled during hardware Stage 0 probing.
+pub const REQUIRED_HW_PCRS: [u8; 7] = [0, 2, 7, 8, 9, 11, 14];
 
 const TPM_ST_NO_SESSIONS: u16 = 0x8001;
 const TPM_ST_SESSIONS: u16 = 0x8002;
@@ -35,8 +39,12 @@ const TPM_CC_NV_READ: u32 = 0x0000_014E;
 const TPM_ALG_SHA256: u16 = 0x000B;
 const TPM_RS_PW: u32 = 0x4000_0009;
 const MAX_TPM_RESPONSE_BYTES: usize = 4096;
+const MAX_EINTR_RETRIES: usize = 16;
 
 /// Result of probing a live Linux `/dev/tpmrm0` hardware TPM 2.0 device in Stage 0.
+///
+/// Raw device probing proves hardware liveness and deterministic `PCR 11` latch extension
+/// (`SHA256(pcr11_before || phase0_latch_digest())`), NOT cryptographic baseline enrollment.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareTpmAttestation {
     pub device_path: String,
@@ -46,7 +54,70 @@ pub struct HardwareTpmAttestation {
     pub phase0_latched: bool,
     pub nv_min_ver: Option<u64>,
     pub nv_scan_epoch: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nv_min_ver_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nv_scan_epoch_error: Option<String>,
     pub hw_nonce_hex: String,
+    /// Always `false` for unverified raw hardware probing without an enrolled baseline & quote.
+    #[serde(default)]
+    pub baseline_verified: bool,
+}
+
+/// Extract Linux `major(dev_t)` from an `st_rdev` value.
+#[must_use]
+const fn linux_major(rdev: u64) -> u64 {
+    ((rdev >> 8) & 0x0FFF) | ((rdev >> 32) & !0x0FFF)
+}
+
+/// Returns `true` when a character device's major number or path belongs to a PTY/TTY device
+/// (which an attacker could otherwise supply as a spoofed `/dev/tpmrm0` responder).
+#[must_use]
+fn is_pty_or_tty_device(rdev: u64, path: &Path) -> bool {
+    let major = linux_major(rdev);
+    // Linux PTY/TTY majors: 2 (BSD PTY master), 3 (BSD PTY slave), 4 (VC/serial TTY),
+    // 5 (/dev/tty, /dev/console, /dev/ptmx), 136..=143 (Unix98 PTY slaves /dev/pts/*).
+    if matches!(major, 2 | 3 | 4 | 5 | 136..=143) {
+        return true;
+    }
+    let s = path.to_string_lossy();
+    s.starts_with("/dev/pts/") || s == "/dev/ptmx" || s.starts_with("/dev/tty")
+}
+
+/// Validate that a TPM device path refers directly to a root-owned, non-symlink, non-PTY
+/// character device (`S_ISCHR` && `uid == 0`).
+fn validate_tpm_device_metadata(
+    path: &Path,
+    is_symlink: bool,
+    is_char_device: bool,
+    uid: u32,
+    rdev: u64,
+) -> Result<(), TpmError> {
+    if is_symlink {
+        return Err(TpmError::HardwareIo(format!(
+            "refusing symlink TPM device path '{}'",
+            path.display()
+        )));
+    }
+    if !is_char_device {
+        return Err(TpmError::HardwareIo(format!(
+            "TPM device '{}' is not a character device (S_ISCHR required)",
+            path.display()
+        )));
+    }
+    if uid != 0 {
+        return Err(TpmError::HardwareIo(format!(
+            "TPM device '{}' must be owned by root (uid=0), found uid={uid}",
+            path.display()
+        )));
+    }
+    if is_pty_or_tty_device(rdev, path) {
+        return Err(TpmError::HardwareIo(format!(
+            "refusing PTY/TTY character device '{}' as TPM device",
+            path.display()
+        )));
+    }
+    Ok(())
 }
 
 /// Zero-unsafe TCG TPM 2.0 wire client over any `Read + Write` byte stream.
@@ -56,12 +127,45 @@ pub struct HardwareTpmClient<T: Read + Write> {
 
 impl HardwareTpmClient<File> {
     /// Open a Linux kernel TPM 2.0 Resource Manager device (e.g., `/dev/tpmrm0`).
+    ///
+    /// Enforces non-symlink `S_ISCHR` character device type, root ownership (`uid == 0`),
+    /// non-PTY/TTY device major, and TOCTOU-safe post-open `fstat` identity verification.
     pub fn open_device(path: &Path) -> Result<Self, TpmError> {
+        let lmeta = std::fs::symlink_metadata(path)
+            .map_err(|e| TpmError::HardwareIo(format!("stat {}: {e}", path.display())))?;
+        validate_tpm_device_metadata(
+            path,
+            lmeta.file_type().is_symlink(),
+            lmeta.file_type().is_char_device(),
+            lmeta.uid(),
+            lmeta.rdev(),
+        )?;
+
         let file = OpenOptions::new()
             .read(true)
             .write(true)
             .open(path)
             .map_err(|e| TpmError::HardwareIo(format!("open {}: {e}", path.display())))?;
+
+        let fmeta = file
+            .metadata()
+            .map_err(|e| TpmError::HardwareIo(format!("fstat {}: {e}", path.display())))?;
+        validate_tpm_device_metadata(
+            path,
+            false,
+            fmeta.file_type().is_char_device(),
+            fmeta.uid(),
+            fmeta.rdev(),
+        )?;
+        if fmeta.dev() != lmeta.dev()
+            || fmeta.ino() != lmeta.ino()
+            || fmeta.rdev() != lmeta.rdev()
+        {
+            return Err(TpmError::HardwareIo(format!(
+                "TOCTOU mismatch while opening TPM device '{}'",
+                path.display()
+            )));
+        }
         Ok(Self { transport: file })
     }
 }
@@ -73,28 +177,90 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         Self { transport }
     }
 
-    fn transact(&mut self, cmd: &[u8]) -> Result<Vec<u8>, TpmError> {
-        self.transport
-            .write_all(cmd)
-            .map_err(|e| TpmError::HardwareIo(format!("TPM write failed: {e}")))?;
-        self.transport
-            .flush()
-            .map_err(|e| TpmError::HardwareIo(format!("TPM flush failed: {e}")))?;
+    fn write_all_retry_eintr(&mut self, mut buf: &[u8]) -> Result<(), TpmError> {
+        let mut retries = 0usize;
+        while !buf.is_empty() {
+            match self.transport.write(buf) {
+                Ok(0) => {
+                    return Err(TpmError::HardwareIo(
+                        "TPM write failed: wrote 0 bytes".to_string(),
+                    ));
+                }
+                Ok(n) => {
+                    buf = buf.get(n..).unwrap_or(&[]);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                    retries = retries.saturating_add(1);
+                    if retries > MAX_EINTR_RETRIES {
+                        return Err(TpmError::HardwareIo(format!(
+                            "TPM write interrupted too many times: {e}"
+                        )));
+                    }
+                }
+                Err(e) => {
+                    return Err(TpmError::HardwareIo(format!("TPM write failed: {e}")));
+                }
+            }
+        }
+        retries = 0;
+        loop {
+            match self.transport.flush() {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                    retries = retries.saturating_add(1);
+                    if retries > MAX_EINTR_RETRIES {
+                        return Err(TpmError::HardwareIo(format!(
+                            "TPM flush interrupted too many times: {e}"
+                        )));
+                    }
+                }
+                Err(e) => {
+                    return Err(TpmError::HardwareIo(format!("TPM flush failed: {e}")));
+                }
+            }
+        }
+    }
+
+    fn read_retry_eintr(&mut self, buf: &mut [u8]) -> Result<usize, TpmError> {
+        let mut retries = 0usize;
+        loop {
+            match self.transport.read(buf) {
+                Ok(n) => return Ok(n),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                    retries = retries.saturating_add(1);
+                    if retries > MAX_EINTR_RETRIES {
+                        return Err(TpmError::HardwareIo(format!(
+                            "TPM read interrupted too many times: {e}"
+                        )));
+                    }
+                }
+                Err(e) => {
+                    return Err(TpmError::HardwareIo(format!("TPM read failed: {e}")));
+                }
+            }
+        }
+    }
+
+    fn transact(&mut self, cmd: &[u8], expected_tag: u16) -> Result<Vec<u8>, TpmError> {
+        self.write_all_retry_eintr(cmd)?;
 
         let mut buf = vec![0u8; MAX_TPM_RESPONSE_BYTES];
-        let n = self
-            .transport
-            .read(&mut buf)
-            .map_err(|e| TpmError::HardwareIo(format!("TPM read failed: {e}")))?;
+        let n = self.read_retry_eintr(&mut buf)?;
         if n < 10 {
             return Err(TpmError::HardwareProtocol(format!(
                 "short TPM response header ({n} bytes)"
             )));
         }
         buf.truncate(n);
+        let resp_tag = read_be_u16(&buf, 0)?;
+        if resp_tag != TPM_ST_NO_SESSIONS && resp_tag != TPM_ST_SESSIONS {
+            return Err(TpmError::HardwareProtocol(format!(
+                "invalid TPM response tag 0x{resp_tag:04x}"
+            )));
+        }
         let resp_size = read_be_u32(&buf, 2)? as usize;
         let rc = read_be_u32(&buf, 6)?;
-        if resp_size < 10 || resp_size > MAX_TPM_RESPONSE_BYTES || resp_size > buf.len() {
+        if !(10..=MAX_TPM_RESPONSE_BYTES).contains(&resp_size) || resp_size != buf.len() {
             return Err(TpmError::HardwareProtocol(format!(
                 "invalid TPM response length {resp_size} (received {})",
                 buf.len()
@@ -103,7 +269,11 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         if rc != TPM_RC_SUCCESS {
             return Err(TpmError::HardwareResponseCode(rc));
         }
-        buf.truncate(resp_size);
+        if resp_tag != expected_tag {
+            return Err(TpmError::HardwareProtocol(format!(
+                "unexpected TPM response tag 0x{resp_tag:04x}, expected 0x{expected_tag:04x}"
+            )));
+        }
         Ok(buf)
     }
 
@@ -120,8 +290,15 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         push_be_u32(&mut cmd, TPM_CC_GET_RANDOM);
         push_be_u16(&mut cmd, num_bytes);
 
-        let resp = self.transact(&cmd)?;
+        let resp = self.transact(&cmd, TPM_ST_NO_SESSIONS)?;
         let out_len = usize::from(read_be_u16(&resp, 10)?);
+        let req_len = usize::from(num_bytes);
+        if out_len == 0 || out_len > req_len || 12usize.saturating_add(out_len) != resp.len() {
+            return Err(TpmError::HardwareProtocol(format!(
+                "invalid TPM2_GetRandom payload length {out_len} (requested {req_len}, resp={})",
+                resp.len()
+            )));
+        }
         let payload = resp.get(12..12usize.saturating_add(out_len)).ok_or_else(|| {
             TpmError::HardwareProtocol("truncated TPM2_GetRandom payload".to_string())
         })?;
@@ -157,7 +334,7 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         cmd.push(3); // sizeOfSelect = 3 bytes (24 PCRs)
         cmd.extend_from_slice(&bitmap);
 
-        let resp = self.transact(&cmd)?;
+        let resp = self.transact(&cmd, TPM_ST_NO_SESSIONS)?;
         // Parse: header(10) + pcrUpdateCounter(4) + TPML_PCR_SELECTION + TPML_DIGEST
         let mut off = 14usize;
         let sel_count = read_be_u32(&resp, off)? as usize;
@@ -213,6 +390,20 @@ impl<T: Read + Write> HardwareTpmClient<T> {
             out.insert(pcr_id, arr);
             off = off.saturating_add(32);
         }
+        for &req_idx in &sorted {
+            if !out.contains_key(&req_idx) {
+                return Err(TpmError::HardwareProtocol(format!(
+                    "TPM2_PCR_Read omitted requested SHA-256 PCR {req_idx}"
+                )));
+            }
+        }
+        if out.len() != sorted.len() {
+            return Err(TpmError::HardwareProtocol(format!(
+                "TPM2_PCR_Read returned {} PCRs, expected {}",
+                out.len(),
+                sorted.len()
+            )));
+        }
         Ok(out)
     }
 
@@ -238,7 +429,7 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         push_be_u16(&mut cmd, TPM_ALG_SHA256);
         cmd.extend_from_slice(digest);
 
-        let _resp = self.transact(&cmd)?;
+        let _resp = self.transact(&cmd, TPM_ST_SESSIONS)?;
         Ok(())
     }
 
@@ -259,7 +450,7 @@ impl<T: Read + Write> HardwareTpmClient<T> {
         push_be_u16(&mut cmd, 8); // size
         push_be_u16(&mut cmd, 0); // offset
 
-        let resp = self.transact(&cmd)?;
+        let resp = self.transact(&cmd, TPM_ST_SESSIONS)?;
         // Response with TPM_ST_SESSIONS: header(10) + paramSize(4) + TPM2B_MAX_NV_BUFFER(2 + 8)
         let dlen = usize::from(read_be_u16(&resp, 14)?);
         if dlen < 8 {
@@ -293,8 +484,26 @@ pub fn probe_hardware_tpm_with_client<T: Read + Write>(
     latch_pcr11: bool,
 ) -> Result<HardwareTpmAttestation, TpmError> {
     let nonce = client.get_random(16)?;
-    let pcr_list = [0u8, 2, 7, 8, 9, 11, 14];
-    let before = client.pcr_read_sha256(&pcr_list)?;
+    if nonce.len() != 16 {
+        return Err(TpmError::HardwareProtocol(format!(
+            "TPM2_GetRandom returned {} bytes, expected exactly 16",
+            nonce.len()
+        )));
+    }
+    if nonce.iter().all(|&b| b == 0) {
+        return Err(TpmError::HardwareProtocol(
+            "TPM2_GetRandom returned an all-zero degenerate 16-byte nonce".to_string(),
+        ));
+    }
+
+    let before = client.pcr_read_sha256(&REQUIRED_HW_PCRS)?;
+    for &idx in &REQUIRED_HW_PCRS {
+        if !before.contains_key(&idx) {
+            return Err(TpmError::HardwareProtocol(format!(
+                "TPM did not return required SHA-256 PCR {idx}"
+            )));
+        }
+    }
     let pcr11_before = before
         .get(&11)
         .copied()
@@ -309,18 +518,44 @@ pub fn probe_hardware_tpm_with_client<T: Read + Write>(
         let pcr11_after = reread.get(&11).copied().ok_or_else(|| {
             TpmError::HardwareProtocol("TPM did not return PCR 11 after latch".to_string())
         })?;
-        if pcr11_after == pcr11_before {
-            return Err(TpmError::HardwareProtocol(
-                "PCR 11 value unchanged after TPM2_PCR_Extend latch".to_string(),
-            ));
+        // Exact cryptographic verification: pcr11_after == SHA256(pcr11_before || phase0_latch_digest()).
+        let mut extend_input = [0u8; 64];
+        let (lo, hi) = extend_input.split_at_mut(32);
+        lo.copy_from_slice(&pcr11_before);
+        hi.copy_from_slice(&latch);
+        let expected_pcr11_after = sha256_bytes(&extend_input);
+        if !ct_eq(&pcr11_after, &expected_pcr11_after) {
+            return Err(TpmError::HardwareProtocol(format!(
+                "PCR 11 post-latch digest mismatch: expected {}, got {}",
+                hex::encode(expected_pcr11_after),
+                hex::encode(pcr11_after)
+            )));
         }
         after.insert(11, pcr11_after);
         phase0_latched = true;
     }
 
     let pcr11_after = after.get(&11).copied().unwrap_or(pcr11_before);
-    let nv_min_ver = client.nv_read_u64(NV_MIN_VER_INDEX).ok();
-    let nv_scan_epoch = client.nv_read_u64(NV_SCAN_EPOCH_INDEX).ok();
+
+    // Explicitly surface NV read errors instead of swallowing them silently:
+    // transport/protocol corruption fails closed immediately, while TPM response codes
+    // (such as unprovisioned NV_HANDLE) are surfaced verbatim in `nv_*_error`.
+    let (nv_min_ver, nv_min_ver_error) = match client.nv_read_u64(NV_MIN_VER_INDEX) {
+        Ok(v) => (Some(v), None),
+        Err(TpmError::HardwareResponseCode(rc)) => (
+            None,
+            Some(format!("NV_MIN_VER read failed: TPM_RC 0x{rc:08x}")),
+        ),
+        Err(other) => return Err(other),
+    };
+    let (nv_scan_epoch, nv_scan_epoch_error) = match client.nv_read_u64(NV_SCAN_EPOCH_INDEX) {
+        Ok(v) => (Some(v), None),
+        Err(TpmError::HardwareResponseCode(rc)) => (
+            None,
+            Some(format!("NV_SCAN_EPOCH read failed: TPM_RC 0x{rc:08x}")),
+        ),
+        Err(other) => return Err(other),
+    };
 
     let mut pcr_sha256_hex = BTreeMap::new();
     for (idx, val) in after {
@@ -335,7 +570,10 @@ pub fn probe_hardware_tpm_with_client<T: Read + Write>(
         phase0_latched,
         nv_min_ver,
         nv_scan_epoch,
+        nv_min_ver_error,
+        nv_scan_epoch_error,
         hw_nonce_hex: hex::encode(nonce),
+        baseline_verified: false,
     })
 }
 
@@ -368,6 +606,7 @@ fn read_be_u32(buf: &[u8], off: usize) -> Result<u32, TpmError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::tpm2::sha256_bytes;
@@ -378,6 +617,13 @@ mod tests {
         pcrs: [[u8; 32]; PCR_COUNT],
         nv: BTreeMap<u32, u64>,
         pending_resp: Vec<u8>,
+        /// Optional overrides to inject adversarial TPM hardware/MITM behaviors:
+        override_nonce: Option<Vec<u8>>,
+        omit_pcr: Option<u8>,
+        corrupt_pcr11_extend: bool,
+        override_resp_tag: Option<u16>,
+        inject_eintr_reads: usize,
+        inject_nv_protocol_err: bool,
     }
 
     impl MockWireTpm {
@@ -396,6 +642,12 @@ mod tests {
                 pcrs,
                 nv,
                 pending_resp: Vec::new(),
+                override_nonce: None,
+                omit_pcr: None,
+                corrupt_pcr11_extend: false,
+                override_resp_tag: None,
+                inject_eintr_reads: 0,
+                inject_nv_protocol_err: false,
             }
         }
     }
@@ -407,14 +659,26 @@ mod tests {
             match cc {
                 TPM_CC_GET_RANDOM => {
                     let req = usize::from(read_be_u16(cmd, 10).map_err(|_| io::Error::other("len"))?);
-                    push_be_u16(&mut resp, TPM_ST_NO_SESSIONS);
-                    push_be_u32(&mut resp, (12 + req) as u32);
+                    let payload = self
+                        .override_nonce
+                        .clone()
+                        .unwrap_or_else(|| vec![0xA5u8; req]);
+                    let tag = self.override_resp_tag.unwrap_or(TPM_ST_NO_SESSIONS);
+                    push_be_u16(&mut resp, tag);
+                    push_be_u32(&mut resp, (12 + payload.len()) as u32);
                     push_be_u32(&mut resp, TPM_RC_SUCCESS);
-                    push_be_u16(&mut resp, req as u16);
-                    resp.extend(std::iter::repeat_n(0xA5u8, req));
+                    push_be_u16(&mut resp, payload.len() as u16);
+                    resp.extend_from_slice(&payload);
                 }
                 TPM_CC_PCR_READ => {
-                    let bitmap = cmd.get(17..20).ok_or_else(|| io::Error::other("bitmap"))?;
+                    let mut bitmap = [0u8; 3];
+                    let req_bm = cmd.get(17..20).ok_or_else(|| io::Error::other("bitmap"))?;
+                    bitmap.copy_from_slice(req_bm);
+                    if let Some(omit) = self.omit_pcr {
+                        if let Some(slot) = bitmap.get_mut(usize::from(omit / 8)) {
+                            *slot &= !(1u8 << (omit % 8));
+                        }
+                    }
                     let mut digests: Vec<[u8; 32]> = Vec::new();
                     for idx in 0..PCR_COUNT {
                         let b = bitmap.get(idx / 8).copied().unwrap_or(0);
@@ -429,13 +693,14 @@ mod tests {
                     push_be_u32(&mut body, 1); // selection count
                     push_be_u16(&mut body, TPM_ALG_SHA256);
                     body.push(3);
-                    body.extend_from_slice(bitmap);
+                    body.extend_from_slice(&bitmap);
                     push_be_u32(&mut body, digests.len() as u32);
                     for d in digests {
                         push_be_u16(&mut body, 32);
                         body.extend_from_slice(&d);
                     }
-                    push_be_u16(&mut resp, TPM_ST_NO_SESSIONS);
+                    let tag = self.override_resp_tag.unwrap_or(TPM_ST_NO_SESSIONS);
+                    push_be_u16(&mut resp, tag);
                     push_be_u32(&mut resp, (10 + body.len()) as u32);
                     push_be_u32(&mut resp, TPM_RC_SUCCESS);
                     resp.extend_from_slice(&body);
@@ -444,28 +709,43 @@ mod tests {
                     let pcr_idx = read_be_u32(cmd, 10).map_err(|_| io::Error::other("pcr"))? as usize;
                     let dig = cmd.get(33..65).ok_or_else(|| io::Error::other("dig"))?;
                     if let Some(slot) = self.pcrs.get_mut(pcr_idx) {
-                        let mut inp = Vec::with_capacity(64);
-                        inp.extend_from_slice(slot);
-                        inp.extend_from_slice(dig);
-                        *slot = sha256_bytes(&inp);
+                        if self.corrupt_pcr11_extend && pcr_idx == 11 {
+                            // Spoof a different (but cryptographically wrong) PCR 11 value!
+                            *slot = [0xEEu8; 32];
+                        } else {
+                            let mut inp = Vec::with_capacity(64);
+                            inp.extend_from_slice(slot);
+                            inp.extend_from_slice(dig);
+                            *slot = sha256_bytes(&inp);
+                        }
                     }
-                    push_be_u16(&mut resp, TPM_ST_SESSIONS);
+                    let tag = self.override_resp_tag.unwrap_or(TPM_ST_SESSIONS);
+                    push_be_u16(&mut resp, tag);
                     push_be_u32(&mut resp, 10);
                     push_be_u32(&mut resp, TPM_RC_SUCCESS);
                 }
                 TPM_CC_NV_READ => {
-                    let nv_idx = read_be_u32(cmd, 14).map_err(|_| io::Error::other("nv"))?;
-                    if let Some(&val) = self.nv.get(&nv_idx) {
+                    if self.inject_nv_protocol_err {
+                        // Truncated malformed NV response
                         push_be_u16(&mut resp, TPM_ST_SESSIONS);
-                        push_be_u32(&mut resp, 24);
+                        push_be_u32(&mut resp, 12);
                         push_be_u32(&mut resp, TPM_RC_SUCCESS);
-                        push_be_u32(&mut resp, 10); // paramSize
-                        push_be_u16(&mut resp, 8);
-                        resp.extend_from_slice(&val.to_be_bytes());
+                        push_be_u16(&mut resp, 0);
                     } else {
-                        push_be_u16(&mut resp, TPM_ST_NO_SESSIONS);
-                        push_be_u32(&mut resp, 10);
-                        push_be_u32(&mut resp, 0x0000_018B); // TPM_RC_HANDLE
+                        let nv_idx = read_be_u32(cmd, 14).map_err(|_| io::Error::other("nv"))?;
+                        if let Some(&val) = self.nv.get(&nv_idx) {
+                            let tag = self.override_resp_tag.unwrap_or(TPM_ST_SESSIONS);
+                            push_be_u16(&mut resp, tag);
+                            push_be_u32(&mut resp, 24);
+                            push_be_u32(&mut resp, TPM_RC_SUCCESS);
+                            push_be_u32(&mut resp, 10); // paramSize
+                            push_be_u16(&mut resp, 8);
+                            resp.extend_from_slice(&val.to_be_bytes());
+                        } else {
+                            push_be_u16(&mut resp, TPM_ST_NO_SESSIONS);
+                            push_be_u32(&mut resp, 10);
+                            push_be_u32(&mut resp, 0x0000_018B); // TPM_RC_HANDLE
+                        }
                     }
                 }
                 _ => {
@@ -485,6 +765,10 @@ mod tests {
 
     impl Read for MockWireTpm {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.inject_eintr_reads > 0 {
+                self.inject_eintr_reads -= 1;
+                return Err(io::Error::from(io::ErrorKind::Interrupted));
+            }
             let take = self.pending_resp.len().min(buf.len());
             if let (Some(dst), Some(src)) = (buf.get_mut(..take), self.pending_resp.get(..take)) {
                 dst.copy_from_slice(src);
@@ -500,11 +784,162 @@ mod tests {
         let att = probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true)
             .expect("wire TPM probe should succeed");
         assert!(att.phase0_latched);
+        assert!(!att.baseline_verified);
         assert_ne!(att.pcr11_before_latch_hex, att.pcr11_after_latch_hex);
         assert_eq!(att.nv_min_ver, Some(2));
         assert_eq!(att.nv_scan_epoch, Some(42));
+        assert!(att.nv_min_ver_error.is_none());
+        assert!(att.nv_scan_epoch_error.is_none());
         assert_eq!(att.hw_nonce_hex.len(), 32);
-        assert!(att.pcr_sha256_hex.contains_key(&0));
-        assert!(att.pcr_sha256_hex.contains_key(&7));
+        for &idx in &REQUIRED_HW_PCRS {
+            assert!(att.pcr_sha256_hex.contains_key(&idx));
+        }
+    }
+
+    #[test]
+    fn test_v2_050_open_device_rejects_regular_files_symlinks_ptys_and_non_root() {
+        // 1. Metadata validator unit coverage for every forbidden device class
+        let tpm_rdev = 253u64 << 8; // dynamic char major 253 (typical /dev/tpmrm0)
+        assert!(
+            validate_tpm_device_metadata(Path::new("/dev/tpmrm0"), false, true, 0, tpm_rdev)
+                .is_ok()
+        );
+        // Reject symlink
+        assert!(
+            validate_tpm_device_metadata(Path::new("/dev/tpmrm0"), true, true, 0, tpm_rdev)
+                .is_err()
+        );
+        // Reject regular file / FIFO (not S_ISCHR)
+        assert!(
+            validate_tpm_device_metadata(Path::new("/tmp/fake_tpm"), false, false, 0, 0).is_err()
+        );
+        // Reject non-root owner
+        assert!(
+            validate_tpm_device_metadata(Path::new("/dev/tpmrm0"), false, true, 1000, tpm_rdev)
+                .is_err()
+        );
+        // Reject PTY slave (major 136) and /dev/ptmx (major 5)
+        assert!(
+            validate_tpm_device_metadata(Path::new("/dev/pts/0"), false, true, 0, 136u64 << 8)
+                .is_err()
+        );
+        assert!(
+            validate_tpm_device_metadata(Path::new("/dev/ptmx"), false, true, 0, 5u64 << 8)
+                .is_err()
+        );
+
+        // 2. Real filesystem check: open_device rejects regular file & symlink
+        let tmp = std::env::temp_dir().join(format!(
+            "hearth_tpm_r404_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&tmp);
+        std::fs::write(&tmp, b"fake tpm").unwrap();
+        assert!(HardwareTpmClient::open_device(&tmp).is_err());
+
+        let sym = std::env::temp_dir().join(format!(
+            "hearth_tpm_r404_sym_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&sym);
+        std::os::unix::fs::symlink(&tmp, &sym).unwrap();
+        assert!(HardwareTpmClient::open_device(&sym).is_err());
+
+        let _ = std::fs::remove_file(&sym);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_v2_050_rejects_short_zero_nonce_missing_pcr_spoofed_latch_and_bad_tag() {
+        // 1. Short nonce (< 16 bytes) rejected
+        let mut mock_short = MockWireTpm::new();
+        mock_short.override_nonce = Some(vec![0x11; 8]);
+        let mut client = HardwareTpmClient::new(mock_short);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 2. Zero-byte nonce rejected
+        let mut mock_empty = MockWireTpm::new();
+        mock_empty.override_nonce = Some(Vec::new());
+        let mut client = HardwareTpmClient::new(mock_empty);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 3. All-zero 16-byte degenerate nonce rejected
+        let mut mock_zero = MockWireTpm::new();
+        mock_zero.override_nonce = Some(vec![0u8; 16]);
+        let mut client = HardwareTpmClient::new(mock_zero);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 4. Missing PCR (PCR 7 omitted from TPM2_PCR_Read) rejected
+        let mut mock_missing_pcr = MockWireTpm::new();
+        mock_missing_pcr.omit_pcr = Some(7);
+        let mut client = HardwareTpmClient::new(mock_missing_pcr);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 5. Spoofed PCR 11 extend (different from before, but NOT SHA256(before || latch)) rejected
+        let mut mock_bad_latch = MockWireTpm::new();
+        mock_bad_latch.corrupt_pcr11_extend = true;
+        let mut client = HardwareTpmClient::new(mock_bad_latch);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 6. Wrong TPM response tag rejected
+        let mut mock_bad_tag = MockWireTpm::new();
+        mock_bad_tag.override_resp_tag = Some(0x9999);
+        let mut client = HardwareTpmClient::new(mock_bad_tag);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 7. Mismatched valid tag (TPM_ST_SESSIONS returned for GetRandom expecting NO_SESSIONS) rejected
+        let mut mock_wrong_tag = MockWireTpm::new();
+        mock_wrong_tag.override_resp_tag = Some(TPM_ST_SESSIONS);
+        let mut client = HardwareTpmClient::new(mock_wrong_tag);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
+
+        // 8. EINTR during read retries transparently and succeeds
+        let mut mock_eintr = MockWireTpm::new();
+        mock_eintr.inject_eintr_reads = 2;
+        let mut client = HardwareTpmClient::new(mock_eintr);
+        let att = probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true)
+            .expect("EINTR retries should succeed");
+        assert!(att.phase0_latched);
+
+        // 9. Missing NV indices surface explicit error strings (never silently swallowed)
+        let mut mock_missing_nv = MockWireTpm::new();
+        mock_missing_nv.nv.clear();
+        let mut client = HardwareTpmClient::new(mock_missing_nv);
+        let att_nv = probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true)
+            .expect("unprovisioned NV_RC_HANDLE should surface error fields");
+        assert!(att_nv.nv_min_ver.is_none());
+        assert!(att_nv.nv_scan_epoch.is_none());
+        assert!(att_nv.nv_min_ver_error.as_deref().is_some_and(|e| e.contains("0x0000018b")));
+        assert!(att_nv.nv_scan_epoch_error.as_deref().is_some_and(|e| e.contains("0x0000018b")));
+
+        // 10. Corrupted protocol response on NV_Read fails closed with Err
+        let mut mock_nv_corrupt = MockWireTpm::new();
+        mock_nv_corrupt.inject_nv_protocol_err = true;
+        let mut client = HardwareTpmClient::new(mock_nv_corrupt);
+        assert!(matches!(
+            probe_hardware_tpm_with_client(&mut client, "/dev/tpmrm0", true),
+            Err(TpmError::HardwareProtocol(_))
+        ));
     }
 }
