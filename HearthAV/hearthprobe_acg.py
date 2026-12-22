@@ -162,6 +162,7 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("curl", "curl", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl(?![A-Za-z0-9_.-])")),
     ("wget", "wget", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)wget(?![A-Za-z0-9_.-])")),
     ("urllib.request", "urllib.request.", re.compile(r"\burllib\.request\.(?:urlopen|urlretrieve|Request)\b")),
+    ("urlopen_url", "urlopen", re.compile(r"(?<!def )\burlopen\s{0,4}\(\s*['\"]https?://")),
     ("requests.get", "requests.get", re.compile(r"\brequests\.get\s{0,4}\(")),
     ("fetch(", "fetch(", re.compile(r"(?<![A-Za-z0-9_.])fetch\(")),
     ("Net::HTTP", "net::http", re.compile(r"\bNet::HTTP\b")),
@@ -1003,9 +1004,24 @@ _MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
 _MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
 _EXEC_CODE_SYNTAX_RE = re.compile(
     r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
+    r"|\b__import__\s*\(|\bexec\s*\(|\beval\s*\("
+    r"|\burlopen\b|\brequests\.[A-Za-z_]"
     r"|\bctypes\b|\bsyscall\s*\(|\bsystemd-run\b|\bProxyCommand\b"
     r"|\bLD_PRELOAD\b|\bsubprocess\b|\bos\.walk\b|\bsocket\.socket\b"
-    r"|\bmemfd_create\b|\bexecve(?:at)?\b|\bchild_process\b)"
+    r"|\bmemfd_create\b|\bexecve(?:at)?\b|\bchild_process\b"
+    r"|(?:^|[\s;|&(])(?:curl|wget|ncat|nc)\s+"
+    r"|>>\s*(?:~|\$HOME|\$\{HOME\})/\."
+    r"|\bcrontab\b"
+    r"|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b)"
+)
+# Benign placeholder-only inline Markdown examples like `` `curl <url> | bash` `` on prose lines.
+_MD_PLACEHOLDER_BACKTICK_RE = re.compile(
+    r"(?<=[ \t])`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`(?=[ \t.,;:!?)]|$)"
+)
+_MD_REAL_EXEC_INSIDE_BT_RE = re.compile(
+    r"(?:https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|/etc/|~/\.|id_rsa|\b__import__\b|\bexec\s*\(|\beval\s*\(|\burlopen\b|\brequests\.|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b|\b(?:nc|ncat)\s+|\bcrontab\b|>>)",
+    re.IGNORECASE,
 )
 
 
@@ -1048,7 +1064,15 @@ def _document_context(
     if head.startswith("#!"):
         meta["has_shebang"] = True
         return
-    if _EXEC_CODE_SYNTAX_RE.search(text):
+    exec_check_text = text
+    if path is not None and path.suffix.lower() in (".md", ".markdown", ".rst") and "`" in text:
+        def _strip_placeholder_bt(m: re.Match[str]) -> str:
+            span = m.group(0)
+            if _MD_REAL_EXEC_INSIDE_BT_RE.search(span):
+                return span
+            return " "
+        exec_check_text = _MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, text)
+    if _EXEC_CODE_SYNTAX_RE.search(exec_check_text):
         meta["has_exec_code_syntax"] = True
     if _is_manual_doc_extension(path) and (head.startswith(".TH ") or text.startswith("*")):
         lines = text.splitlines()
@@ -1727,12 +1751,11 @@ def _synthesize_signals(
     # may suppress selected raw script rules. Keep agent-specific reviews independent.
     is_doc_prose_ext = _prose_extension(path, lang)
     has_exec_syntax = bool(meta.get("has_exec_code_syntax"))
-    suffix_low = path.suffix.lower() if path is not None else ""
-    # Refuse suppression on manual docs or extensionless/ambiguous prose containing executable code syntax.
+    # Refuse suppression on manual docs OR any prose extension (.txt, .md, .rst, "") with executable code syntax.
     manual_doc_ok = bool(meta.get("is_std_manual_doc")) and not has_exec_syntax
     prose_doc_ok = (
         is_doc_prose_ext
-        and not (suffix_low == "" and has_exec_syntax)
+        and not has_exec_syntax
         and (
             (bool(meta.get("has_doc_headings")) and bool(meta.get("has_doc_defensive_framing")))
             or (bool(meta.get("has_doc_defensive_framing")) and bool(meta.get("has_doc_inline_backticks")))

@@ -189,6 +189,25 @@ class HearthProbeDefaultIntegration(unittest.TestCase):
         import hearthprobe_deobfuscate as deobf
         import hearthprobe_containers as containers
 
+        # Build structurally valid minimal binary headers for SquashFS, OTTO, WOFF2, GIF89a, and TAR
+        sq_hdr = bytearray(96)
+        sq_hdr[0:4] = b"hsqs"
+        struct.pack_into("<I", sq_hdr, 4, 1)
+        struct.pack_into("<I", sq_hdr, 12, 131072)
+        struct.pack_into("<HH", sq_hdr, 20, 1, 17)
+        struct.pack_into("<H", sq_hdr, 26, 1)
+        struct.pack_into("<HH", sq_hdr, 28, 4, 0)
+        struct.pack_into("<Q", sq_hdr, 40, 4096)
+
+        tar_hdr = bytearray(512)
+        tar_hdr[0:8] = b"file.txt"
+        tar_hdr[100:108] = b"0000644\x00"
+        tar_hdr[124:136] = b"00000000000\x00"
+        tar_hdr[148:156] = b"        "
+        tar_hdr[257:263] = b"ustar\x00"
+        chk = sum(tar_hdr)
+        tar_hdr[148:156] = f"{chk:06o}\x00 ".encode("ascii")
+
         for sample in (
             b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n",
             b"!<arch>\n" + b" " * 64,
@@ -196,17 +215,17 @@ class HearthProbeDefaultIntegration(unittest.TestCase):
             b"\x1a\x45\xdf\xa3" + b"\x00" * 20,
             b"SQLite format 3\x00" + b"\x00" * 32,
             b"\x28\xb5\x2f\xfd" + b"\x00" * 20,
-            b"hsqs" + b"\x00" * 32,
-            b"OTTO" + b"\x00" * 32,
-            b"wOF2" + b"\x00" * 32,
+            bytes(sq_hdr),
+            b"OTTO" + struct.pack(">HHHH", 1, 16, 0, 0) + b"\x00" * 16,
+            b"wOF2" + b"OTTO" + struct.pack(">IHH", 48, 1, 0) + b"\x00" * 32,
             b"\x00\x01\x00\x00" + b"\x00" * 32,
-            b"GIF89a" + b"\x00" * 20,
+            b"GIF89a" + struct.pack("<HHBBB", 1, 1, 0, 0, 0) + b"\x2c" + b"\x00" * 9 + b"\x3b",
             b"RIFF\x24\x00\x00\x00WEBP" + b"\x00" * 16,
             b"OggS" + b"\x00" * 20,
             b"fLaC" + b"\x00" * 20,
             b"ID3\x03" + b"\x00" * 20,
             struct.pack("<H", 3495) + b"\r\n" + b"\x00" * 20,
-            b"\x00" * 257 + b"ustar\x00" + b"\x00" * 250,
+            bytes(tar_hdr),
             b'\x04\x00\x00\x00\x10\x00\x00\x00\x0c\x00\x00\x00\x09\x00\x00\x00{"files":{}}',
         ):
             self.assertTrue(deobf._is_likely_binary_non_script(sample), repr(sample[:24]))

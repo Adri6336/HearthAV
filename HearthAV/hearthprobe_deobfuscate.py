@@ -15,6 +15,7 @@ import hashlib
 import itertools
 import lzma
 import re
+import struct
 import zlib
 from collections import Counter, deque
 from pathlib import Path
@@ -50,6 +51,7 @@ _IS_PRINTABLE = tuple(
     (0x20 <= b <= 0x7E) or b in (0x09, 0x0A, 0x0D) for b in range(256)
 )
 _NON_PRINTABLE_BYTES = bytes(b for b in range(256) if not _IS_PRINTABLE[b])
+_CONTROL_NON_TEXT_BYTES = bytes(b for b in range(0x20) if b not in (0x09, 0x0A, 0x0D)) + b"\x7f"
 _NON_ALPHA_BYTES = bytes(
     b for b in range(256) if not ((0x41 <= b <= 0x5A) or (0x61 <= b <= 0x7A))
 )
@@ -214,7 +216,134 @@ def _printable_ratio(buf: bytes) -> float:
     if not buf:
         return 0.0
     sample = buf[:2048]
+    if sample.isascii():
+        return len(sample.translate(None, _NON_PRINTABLE_BYTES)) / len(sample)
+    # Valid UTF-8 text without NUL/C0 control bytes must not look like low-printability binary.
+    if len(sample.translate(None, _CONTROL_NON_TEXT_BYTES)) == len(sample):
+        text: str | None = None
+        try:
+            text = sample.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            if len(buf) > 2048 and exc.start >= len(sample) - 3 and exc.start > 0:
+                try:
+                    text = sample[: exc.start].decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    text = None
+        if text:
+            printable = sum(
+                1 for ch in text
+                if ch in "\t\n\r" or (ord(ch) >= 0x20 and not (0x7F <= ord(ch) <= 0x9F))
+            )
+            return printable / len(text)
     return len(sample.translate(None, _NON_PRINTABLE_BYTES)) / len(sample)
+
+
+def _is_valid_tar_header(data: bytes) -> bool:
+    """Validate POSIX/GNU TAR header magic AND 512-byte octal checksum before skipping Stage 1."""
+    if len(data) < 512 or data[257:263] not in (b"ustar\x00", b"ustar "):
+        return False
+    hdr = data[:512]
+    chksum_raw = hdr[148:156].rstrip(b"\x00 ").strip()
+    if not chksum_raw:
+        return False
+    try:
+        expected = int(chksum_raw, 8)
+    except ValueError:
+        return False
+    if expected <= 0:
+        return False
+    actual = sum(hdr[:148]) + 8 * 32 + sum(hdr[156:512])
+    if actual != expected and not hdr.isascii():
+        actual -= 256 * sum(b >= 128 for b in hdr)
+    return actual == expected
+
+
+def _is_valid_gif_header(data: bytes) -> bool:
+    """Structurally validate GIF87a/GIF89a dimensions, color table, and block introducer."""
+    n = len(data)
+    if n < 14 or not data.startswith((b"GIF89a", b"GIF87a")):
+        return False
+    width, height = struct.unpack_from("<HH", data, 6)
+    if width == 0 or height == 0:
+        return False
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        gct_bytes = 3 * (1 << ((packed & 0x07) + 1))
+        pos += gct_bytes
+    if pos >= n:
+        return False
+    intro = data[pos]
+    if intro == 0x21:
+        if pos + 1 >= n or data[pos + 1] not in (0xF9, 0xFE, 0x01, 0xFF):
+            return False
+    elif intro not in (0x2C, 0x3B):
+        return False
+    if n <= 65536 and 0x3B not in data[pos:]:
+        return False
+    return True
+
+
+def _is_valid_squashfs_header(data: bytes) -> bool:
+    """Structurally validate SquashFS 4.0 superblock."""
+    if len(data) < 96 or data[:4] not in (b"hsqs", b"sqsh"):
+        return False
+    endian = "<" if data[:4] == b"hsqs" else ">"
+    inodes = struct.unpack_from(endian + "I", data, 4)[0]
+    block_size = struct.unpack_from(endian + "I", data, 12)[0]
+    comp_id, block_log = struct.unpack_from(endian + "HH", data, 20)
+    no_ids = struct.unpack_from(endian + "H", data, 26)[0]
+    s_major, s_minor = struct.unpack_from(endian + "HH", data, 28)
+    bytes_used = struct.unpack_from(endian + "Q", data, 40)[0]
+    return (
+        s_major == 4
+        and s_minor == 0
+        and inodes > 0
+        and no_ids >= 1
+        and 1 <= comp_id <= 6
+        and 12 <= block_log <= 20
+        and block_size == (1 << block_log)
+        and bytes_used >= 4096
+    )
+
+
+def _is_valid_font_header(data: bytes) -> bool:
+    """Structurally validate OpenType (OTTO) and WOFF/WOFF2 headers."""
+    n = len(data)
+    if data.startswith(b"OTTO"):
+        if n < 28:
+            return False
+        num_tables, search_range, entry_sel, range_shift = struct.unpack_from(">HHHH", data, 4)
+        return (
+            1 <= num_tables <= 64
+            and 12 + num_tables * 16 <= n
+            and entry_sel <= 6
+            and search_range == (1 << entry_sel) * 16
+            and search_range + range_shift == num_tables * 16
+        )
+    if data.startswith(b"wOFF"):
+        if n < 44:
+            return False
+        flavor = data[4:8]
+        length, num_tables, reserved = struct.unpack_from(">IHH", data, 8)
+        return (
+            flavor in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
+            and length >= 44
+            and 1 <= num_tables <= 64
+            and reserved == 0
+        )
+    if data.startswith(b"wOF2"):
+        if n < 48:
+            return False
+        flavor = data[4:8]
+        length, num_tables, reserved = struct.unpack_from(">IHH", data, 8)
+        return (
+            flavor in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1")
+            and length >= 48
+            and 1 <= num_tables <= 64
+            and reserved == 0
+        )
+    return False
 
 
 def _alpha_ratio(buf: bytes) -> float:
@@ -227,9 +356,9 @@ def _alpha_ratio(buf: bytes) -> float:
 def _is_likely_binary_non_script(data: bytes) -> bool:
     """Quickly identify pure binary executables/archives/media/fonts that Stage 0/3 handle.
 
-    Requires structural format validation plus low ASCII printability (< 0.85) for
+    Requires structural format validation plus low printability (< 0.85) for
     ASCII-prefix magics so executable scripts beginning with `ID3=1`, `OggS=1`, `RIFF=1`,
-    or `#   ftyp` can never short-circuit Stage 1 deobfuscation.
+    `GIF89a=1`, `#   ftyp`, or `#` + 256*'A' + `ustar ` can never short-circuit Stage 1.
     """
     n = len(data)
     if n < 16:
@@ -256,15 +385,15 @@ def _is_likely_binary_non_script(data: bytes) -> bool:
         magic_num = int.from_bytes(data[0:2], "little")
         if 3000 <= magic_num <= 3800:
             return True
-    # POSIX / GNU TAR (`ustar` at offset 257)
-    if n >= 263 and data[257:263] in (b"ustar\x00", b"ustar "):
+    # POSIX / GNU TAR (`ustar` at offset 257 with verified 512-byte octal checksum)
+    if _is_valid_tar_header(data):
         return True
     # Electron .asar archive (Chromium Pickle uint32(4) + JSON {"files":...})
     if n >= 25 and data[:4] == b"\x04\x00\x00\x00" and data[16:25] == b'{"files":':
         return True
 
-    # ASCII-printable prefixes MUST have structural validation AND low ASCII printability (< 0.85)
-    # so attacker scripts like `ID3=1\n`, `OggS=1\n`, `RIFF=1\n`, `#   ftyp\n` never bypass Stage 1.
+    # ASCII-printable prefixes MUST have structural validation AND low printability (< 0.85)
+    # so attacker scripts like `ID3=1\n`, `GIF89a=1 # ééé`, `OggS=1\n`, `RIFF=1\n` never bypass Stage 1.
     print_ratio = _printable_ratio(data)
     if print_ratio >= 0.85:
         return False
@@ -297,9 +426,13 @@ def _is_likely_binary_non_script(data: bytes) -> bool:
     if data[4:8] == b"ftyp":
         box_sz = int.from_bytes(data[0:4], "big")
         return 8 <= box_sz <= 128
-    # GIF, SquashFS, OpenType/WOFF fonts (already guarded by print_ratio < 0.85 above)
-    if data.startswith((b"GIF89a", b"GIF87a", b"hsqs", b"sqsh", b"OTTO", b"wOFF", b"wOF2")):
-        return True
+    # GIF, SquashFS, OpenType/WOFF fonts (structurally validated AND print_ratio < 0.85)
+    if data.startswith((b"GIF89a", b"GIF87a")):
+        return _is_valid_gif_header(data)
+    if data.startswith((b"hsqs", b"sqsh")):
+        return _is_valid_squashfs_header(data)
+    if data.startswith((b"OTTO", b"wOFF", b"wOF2")):
+        return _is_valid_font_header(data)
     return False
 
 
