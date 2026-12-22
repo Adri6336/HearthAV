@@ -2047,6 +2047,7 @@ mod tests {
             "proc_lineage_map",
             "rules",
             "btrfs_layout",
+            "uid_telemetry_rate",
             "zone_dns_allow_map",
             "quarantine_cgroup_map",
             "quarantine_active",

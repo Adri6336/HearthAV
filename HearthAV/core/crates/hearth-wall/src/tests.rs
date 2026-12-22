@@ -593,3 +593,40 @@ fn v2_037_scm_rights_fork_and_io_uring_do_not_downgrade_enforcement() {
     assert_eq!(dd.level, Level::Throttle);
     assert!(dd.target.is_some());
 }
+
+#[test]
+fn rv_b_12_metadata_only_udp_fragment_samples_accumulate_volumetric_egress() {
+    let mut wall = Engine::new(Mode::Autonomous);
+    let exec = event(Kind::Exec, Class::Download);
+    wall.event(&exec);
+    let mut cred = event(Kind::Open, Class::Credential);
+    cred.ts = exec.ts + 1;
+    wall.event(&cred);
+
+    let mut saw_asymmetric = false;
+    // Simulate fragmented UDP exfiltration: fragment 1 + metadata-only trailing fragments
+    // (captured=0 -> empty payload vec, payload_len=1480).
+    for i in 0..200u64 {
+        let mut s = sample();
+        s.ts = exec.ts + 10_000 + i * 1_000_000;
+        s.remote = Ipv4Addr::new(198, 51, 100, 10).into();
+        s.protocol = 17;
+        s.seq = 0;
+        s.tcp_flags = 0;
+        s.port = 4444;
+        s.taint_flags = DOWNLOAD;
+        s.payload_len = 1480;
+        s.payload = Vec::new();
+        wall.sample(&s);
+        while let Some(d) = wall.pop() {
+            assert_ne!(d.taint_flags & DOWNLOAD, 0);
+            if d.factors.contains(&"wall.asymmetric_egress") {
+                saw_asymmetric = true;
+            }
+        }
+    }
+    assert!(
+        saw_asymmetric,
+        "metadata-only trailing UDP fragment samples must trigger asymmetric egress"
+    );
+}

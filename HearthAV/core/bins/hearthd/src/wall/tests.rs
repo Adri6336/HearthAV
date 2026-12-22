@@ -300,3 +300,43 @@ fn v2_042_per_uid_ring_drops_isolate_offending_uid_without_host_wide_downgrade()
     assert!(!wall.check_counters(Some(host_loss), t2 + Duration::from_secs(1)));
     assert_eq!(wall.problem(), Some("telemetry"));
 }
+
+#[test]
+fn rv_b_11_self_induced_uid_degrade_never_suppresses_tainted_actors() {
+    use hearth_abi::{AGENT, DOWNLOAD, MEMFD};
+    let mut wall = Wall {
+        requested: WallMode::Strict,
+        effective: WallMode::Strict,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Strict)),
+        ..Default::default()
+    };
+    let t0 = Instant::now();
+    wall.degrade_uid_at(1000, t0);
+    assert!(wall.uid_degraded_at(1000, t0));
+    let mk = |taint_flags: u32, zone_id: u32| Decision {
+        uid: 1000,
+        pid: 42,
+        start: 100,
+        ts: 2 * SECOND,
+        cgroup: 10,
+        lineage: 99,
+        zone_id,
+        taint_flags,
+        cookie: 7,
+        target: None,
+        level: Level::Sever,
+        proposed: Level::Sever,
+        rule: "wall.memfd_egress",
+        factors: vec![],
+        score: 85,
+    };
+    // Uncorroborated/untainted heuristics ARE suppressed on a degraded UID.
+    assert!(wall.uid_enforcement_suppressed_at(&mk(0, 0), t0));
+    // High-confidence MEMFD, AGENT, DOWNLOAD, or supervised-zone actors are NEVER
+    // suppressed by self-induced per-UID telemetry drops.
+    assert!(!wall.uid_enforcement_suppressed_at(&mk(MEMFD, 0), t0));
+    assert!(!wall.uid_enforcement_suppressed_at(&mk(AGENT, 0), t0));
+    assert!(!wall.uid_enforcement_suppressed_at(&mk(DOWNLOAD, 0), t0));
+    assert!(!wall.uid_enforcement_suppressed_at(&mk(0, 5), t0));
+}

@@ -76,10 +76,12 @@ TRACK(send_rate_cache,__u64,struct send_rate_val,8192);
 // Per-task credential access epoch incremented on OPEN CREDENTIAL so the first
 // SENDMSG after credential access or a task switch is never deduplicated (V2-042).
 TRACK(task_cred_epoch,struct process_key,__u32,8192);
-// Per-task 1-second telemetry flood caps for high-frequency benign loops (V2-042).
+// Per-task and per-UID 1-second telemetry flood caps for rb_telemetry (V2-042 / RV-B-11).
 struct rate_key { __u64 start; __u32 pid, bucket; };
+struct uid_rate_key { __u32 uid, bucket; };
 struct rate_bucket { __u64 win_ts; __u32 count, pad; };
 TRACK(telemetry_rate,struct rate_key,struct rate_bucket,16384);
+TRACK(uid_telemetry_rate,struct uid_rate_key,struct rate_bucket,1024);
 
 #define LPM(name,k) struct name { __uint(type, BPF_MAP_TYPE_LPM_TRIE); \
     __uint(map_flags, BPF_F_NO_PREALLOC); __uint(max_entries,250000); \
