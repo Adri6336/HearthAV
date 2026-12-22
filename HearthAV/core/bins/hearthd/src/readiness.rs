@@ -96,6 +96,11 @@ impl Ready {
         if let Some(fd) = host.gate.wait_fd() {
             fds.push(watch(fd));
         }
+        for zone in host.zones.values() {
+            if let Some(fd) = zone.wait_fd() {
+                fds.push(watch(fd));
+            }
+        }
         if repeated && !timeout.is_zero() {
             let (local, critical) = fds.split_at_mut(admin);
             wait(critical, timeout.min(FAST))?;

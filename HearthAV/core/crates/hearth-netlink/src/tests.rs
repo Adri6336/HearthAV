@@ -15,10 +15,16 @@ fn managed_firewall_rejects_weak_checkpoints_and_broad_allowances() -> TestResul
         let source = format!("profile='{profile}'\n[[rules]]\naction='allow'\nprotocol='tcp'\n");
         for rule in [
             "direction='in'\nport=22",
-            "direction='in'\nport=22\ncidr='::/0'",
             "direction='out'\ncidr='203.0.113.8'",
         ] {
             assert!(managed_policy(Some(&Policy::parse(&format!("{source}{rule}"))?)).is_err());
+        }
+        // Prefix-0 CIDRs are rejected directly by Policy::parse across all profiles (V2-038).
+        for bad_cidr in ["0.0.0.0/0", "::/0"] {
+            assert!(Policy::parse(&format!(
+                "{source}direction='in'\nport=22\ncidr='{bad_cidr}'"
+            ))
+            .is_err());
         }
         for rule in [
             "direction='out'\nport=53",
@@ -1720,5 +1726,252 @@ cidr = "203.0.113.7""#,
         .ok_or("missing cidrless allow")?;
     assert!(scoped < c2_v4, "scoped outbound allow must precede @c2_4");
     assert!(c2_v4 < cidrless && c2_v6 < cidrless, "@c2 sets must precede CIDR-less outbound allow");
+    Ok(())
+}
+
+#[test]
+fn v2_038_inbound_feeds_precede_cidrless_allow_and_first_match_deny_beats_later_cidr_allow() -> TestResult {
+    // Case 1: Inbound @c2_* and @inbound* precede CIDR-less inbound port allow,
+    // while CIDR-scoped inbound allow (prefix > 0) precedes threat feeds.
+    let inbound_policy = Policy::parse(
+        r#"profile = "server"
+inbound = ["198.51.100.0/24"]
+c2 = ["203.0.113.10"]
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    let rules = preview(&inbound_policy);
+    let early = rules
+        .split_once("chain early_threat_drop")
+        .and_then(|(_, tail)| tail.split_once("chain host_input"))
+        .ok_or("missing early_threat_drop")?
+        .0;
+    let scoped = early
+        .find("ip saddr 198.51.100.7/32 tcp dport 22 return")
+        .ok_or("missing scoped inbound allow")?;
+    let c2_v4 = early
+        .find("ip saddr @c2_4 counter drop")
+        .ok_or("missing early c2_4 drop")?;
+    let inbound_v4 = early
+        .find("ip saddr @inbound4 counter drop")
+        .ok_or("missing early inbound4 drop")?;
+    let inbound_v6 = early
+        .find("ip6 saddr @inbound6 counter drop")
+        .ok_or("missing early inbound6 drop")?;
+    let cidrless = early
+        .find("\n    tcp dport 22 return")
+        .ok_or("missing cidrless inbound return")?;
+    assert!(scoped < c2_v4, "CIDR-scoped inbound allow must precede @c2_4");
+    assert!(
+        c2_v4 < cidrless && inbound_v4 < cidrless && inbound_v6 < cidrless,
+        "@c2_*/@inbound* must precede CIDR-less inbound port allow"
+    );
+
+    // Case 2: Strict first-match precedence: earlier wildcard deny MUST precede
+    // later CIDR-scoped allow in BOTH host_output and early_threat_drop.
+    let precedence = Policy::parse(
+        r#"profile = "strict"
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.7"
+[[rules]]
+direction = "in"
+action = "deny"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    let rendered = preview(&precedence);
+    let output = rendered
+        .split_once("chain host_output")
+        .ok_or("missing host_output")?
+        .1;
+    let out_deny = output
+        .find("\n    tcp dport 443 counter drop")
+        .ok_or("missing wildcard outbound deny")?;
+    let out_allow = output
+        .find("ip daddr 203.0.113.7/32 tcp dport 443 counter accept")
+        .ok_or("missing scoped outbound allow")?;
+    assert!(
+        out_deny < out_allow,
+        "earlier wildcard outbound deny must precede later CIDR-scoped allow"
+    );
+    let early = rendered
+        .split_once("chain early_threat_drop")
+        .and_then(|(_, tail)| tail.split_once("chain host_input"))
+        .ok_or("missing early_threat_drop")?
+        .0;
+    let in_deny = early
+        .find("\n    tcp dport 22 counter drop")
+        .ok_or("missing wildcard inbound deny")?;
+    let in_allow = early
+        .find("ip saddr 198.51.100.7/32 tcp dport 22 return")
+        .ok_or("missing scoped inbound allow")?;
+    assert!(
+        in_deny < in_allow,
+        "earlier wildcard inbound deny must precede later CIDR-scoped allow"
+    );
+    Ok(())
+}
+
+#[test]
+fn v2_043_enobufs_verification_catches_flushed_chains_emptied_sets_and_injected_rules() -> TestResult {
+    use std::collections::BTreeMap;
+
+    let mut base_rules = BTreeMap::new();
+    base_rules.insert("early_threat_drop".to_string(), vec![10, 11, 12]);
+    base_rules.insert("host_input".to_string(), vec![20, 21]);
+    base_rules.insert("host_output".to_string(), vec![30, 31, 32]);
+    let expected = runtime::ExpectedState {
+        profile: Profile::Strict,
+        table_handle: Some(42),
+        genid: Some(100),
+        chain_rules: base_rules.clone(),
+    };
+
+    // Untampered state passes.
+    assert!(runtime::state_intact(
+        &expected,
+        Some(100),
+        Some(42),
+        Some(100),
+        true,
+        true,
+        &base_rules,
+    ));
+
+    // 1. Flushed chain (`nft flush chain inet avfw host_output`): caught!
+    let mut flushed_chain = base_rules.clone();
+    flushed_chain.remove("host_output");
+    assert!(!runtime::state_intact(
+        &expected,
+        Some(100),
+        Some(42),
+        Some(100),
+        true,
+        true,
+        &flushed_chain,
+    ));
+
+    // 2. Injected `accept` rule (`nft insert rule inet avfw host_input accept`): caught!
+    let mut injected = base_rules.clone();
+    injected
+        .get_mut("host_input")
+        .ok_or("missing host_input")?
+        .push(99);
+    assert!(!runtime::state_intact(
+        &expected,
+        Some(100),
+        Some(42),
+        Some(100),
+        true,
+        true,
+        &injected,
+    ));
+
+    // 3. Replaced rule (same count, different handle): caught!
+    let mut replaced = base_rules.clone();
+    replaced.insert("host_input".to_string(), vec![20, 77]);
+    assert!(!runtime::state_intact(
+        &expected,
+        Some(100),
+        Some(42),
+        Some(100),
+        true,
+        true,
+        &replaced,
+    ));
+
+    // 4. Emptied set (`nft flush set inet avfw c2_4`): same chains/sets/rules,
+    //    but genid advanced during ENOBUFS window -> caught!
+    assert!(!runtime::state_intact(
+        &expected,
+        Some(100),
+        Some(42),
+        Some(101),
+        true,
+        true,
+        &base_rules,
+    ));
+
+    // 5. Missing expected genid fails closed.
+    assert!(!runtime::state_intact(
+        &expected,
+        None,
+        Some(42),
+        Some(100),
+        true,
+        true,
+        &base_rules,
+    ));
+
+    // 6. Changes::event tracks NFT_MSG_NEWGEN genid for own and unrelated batches,
+    //    and flags external avfw batches without losing last_clean_genid on ENOBUFS.
+    let make_newgen = |genid: u32, pid: u32| -> Vec<u8> {
+        let mut body = vec![0u8; 4]; // nfgenmsg
+        // NFTA_GEN_ID (type 1, len 8)
+        body.extend(8u16.to_ne_bytes());
+        body.extend(1u16.to_ne_bytes());
+        body.extend(genid.to_be_bytes());
+        // NFTA_GEN_PROC_PID (type 2, len 8)
+        body.extend(8u16.to_ne_bytes());
+        body.extend(2u16.to_ne_bytes());
+        body.extend(pid.to_be_bytes());
+        body
+    };
+    let make_avfw_event = || -> Vec<u8> {
+        let mut body = vec![1u8, 0, 0, 0]; // NFPROTO_INET
+        // NFTA_TABLE_NAME = "avfw\0" (len = 4 + 5 = 9, padded to 12)
+        body.extend(9u16.to_ne_bytes());
+        body.extend(1u16.to_ne_bytes());
+        body.extend_from_slice(b"avfw\0\0\0\0");
+        body
+    };
+    let mut changes = runtime::Changes::default();
+    // SAFETY: gettid has no arguments.
+    let tid = unsafe { libc::gettid() } as u32;
+    changes.event((10 << 8) + 6, &make_avfw_event())?;
+    changes.event((10 << 8) + 15, &make_newgen(55, tid))?;
+    assert!(!changes.take_changed());
+    assert_eq!(changes.last_clean_genid(), Some(55));
+
+    // Unrelated external transaction (no avfw event) advances clean genid without false tamper.
+    changes.event((10 << 8) + 15, &make_newgen(56, tid.wrapping_add(1)))?;
+    assert!(!changes.take_changed());
+    assert_eq!(changes.last_clean_genid(), Some(56));
+
+    // ENOBUFS preserves last_clean_genid so overflow verification detects any genid jump.
+    let enobufs = std::io::Error::from_raw_os_error(libc::ENOBUFS);
+    assert!(changes.on_receive_error(&enobufs)?);
+    assert_eq!(changes.last_clean_genid(), Some(56));
+    assert!(changes.take_overflow());
+
+    // External avfw modification sets changed = true.
+    changes.event((10 << 8) + 6, &make_avfw_event())?;
+    changes.event((10 << 8) + 15, &make_newgen(57, tid.wrapping_add(1)))?;
+    assert!(changes.take_changed());
     Ok(())
 }

@@ -18,7 +18,6 @@ use std::{
 
 const WORKER: &str = "/usr/lib/hearthav-core/hearth-scan-worker";
 const MAX_PENDING: usize = 32;
-const MAX_SCAN_BYTES: u64 = 16 * 1024 * 1024;
 const FAST: Duration = Duration::from_millis(5);
 // Allow single-threaded worker headroom for larger binaries without constant timeouts.
 const LIMIT: Duration = Duration::from_millis(250);
@@ -190,13 +189,8 @@ impl Watch {
                 return Ok(());
             }
         };
-        if stamp.size > MAX_SCAN_BYTES {
-            // Files above the 16 MiB scanner budget are intentionally excluded
-            // rather than recorded as fatal incomplete scan errors.
-            request.answer(group, false)?;
-            self.count(uid).excluded += 1;
-            return Ok(());
-        }
+        // Do NOT skip >16 MiB executables with FAN_ALLOW + excluded (V2-039):
+        // submit the FD to hearth-scan-worker which handles head+tail sampling.
         if !self.metrics.warm || self.queue.len() >= MAX_PENDING {
             request.answer(group, false)?;
             if self.metrics.warm {
@@ -257,15 +251,22 @@ impl Watch {
         } = item;
         let group = self.groups.get(index).ok_or("missing permission group")?;
         let uid = event.uid;
-        // Any missing, mutable or late observation is incomplete, even if
-        // the worker found a match. Never cache a timeout as a clean scan.
-        let unchanged = result.is_some()
-            && request.opened.elapsed() < LIMIT
-            && Stamp::read(&request.file).is_ok_and(|s| s == stamp)
-            && request.actor(uid).is_ok_and(|pid| pid == Some(event.pid));
-        let evidence = result
-            .filter(|_| unchanged && event.ts_ns != 0)
-            .unwrap_or(Evidence::Incomplete);
+        // Never downgrade positive detections (Evidence::High / TestSignature) to
+        // Evidence::Incomplete on post-scan ctime/mtime/mode changes (V2-039 TOCTOU);
+        // only invalidate non-positive verdicts (such as Evidence::Clear) and skip caching.
+        let positive = matches!(
+            result,
+            Some(Evidence::High { .. } | Evidence::TestSignature)
+        );
+        let in_time = request.opened.elapsed() < LIMIT;
+        let actor_ok = request.actor(uid).is_ok_and(|pid| pid == Some(event.pid));
+        let stamp_unchanged = Stamp::read(&request.file).is_ok_and(|s| s == stamp);
+        let valid = result.is_some()
+            && in_time
+            && actor_ok
+            && event.ts_ns != 0
+            && (positive || stamp_unchanged);
+        let evidence = result.filter(|_| valid).unwrap_or(Evidence::Incomplete);
         // The task can exit while the worker is scanning. Do not publish a
         // reversal ID, consume a burst slot or confirm cache state until
         // the kernel has accepted this exact permission reply.
@@ -297,7 +298,35 @@ impl Watch {
             m.reviews += u64::from(!decision.deny);
             self.report(event, decision.tier, decision.deny)?;
         }
-        Ok(if evidence == Evidence::Clear { seq } else { 0 })
+        Ok(if evidence == Evidence::Clear && stamp_unchanged {
+            seq
+        } else {
+            0
+        })
+    }
+
+    fn degrade_uid(&mut self, uid: u32, monitor: &mut scope::Monitor) {
+        monitor.drop_uid(uid);
+        // Release any queued permission waits for this UID before closing its group.
+        let mut remaining = VecDeque::with_capacity(self.queue.len());
+        while let Some(item) = self.queue.pop_front() {
+            if item.event.uid == uid {
+                if let Some(group) = self.groups.get(item.index) {
+                    let _ = item.request.answer(group, false);
+                }
+                self.count(uid).incomplete += 1;
+            } else {
+                remaining.push_back(item);
+            }
+        }
+        self.queue = remaining;
+        for group in &mut self.groups {
+            if group.uid == uid {
+                group.fd = None;
+            }
+        }
+        self.lost_findings.insert(uid);
+        self.count(uid).overflows += 1;
     }
 
     fn complete(&mut self, seq: u64, evidence: Evidence) -> Result<u64> {
@@ -361,13 +390,13 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         .keys()
         .map(|&uid| (uid, Counters::default()))
         .collect();
-    let (monitor, groups) =
+    let (mut monitor, groups, startup_degraded) =
         scope::prepare(&cfg).map_err(|e| format!("HearthGate directory enrollment: {e}"))?;
     let mut state = Watch {
         parent,
         groups,
         policy: policy::Policy::default(),
-        lost_findings: BTreeSet::new(),
+        lost_findings: startup_degraded.clone(),
         metrics: Snapshot {
             counters,
             telemetry: healthy,
@@ -376,10 +405,14 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         queue: VecDeque::new(),
         serial: 0,
     };
+    for uid in startup_degraded {
+        state.count(uid).overflows += 1;
+    }
     let mut worker = Worker::launch().map_err(|e| format!("HearthGate worker launch: {e}"))?;
     let mut last_pulse = Instant::now();
     let mut last_publish = Instant::now();
     let mut fds = Vec::with_capacity(3 + state.groups.len());
+    let mut active_indices = Vec::with_capacity(state.groups.len());
     state.publish()?;
     loop {
         state.expire()?;
@@ -406,12 +439,18 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
             timeout = timeout.min(LIMIT.saturating_sub(item.request.opened.elapsed()));
         }
         fds.clear();
+        active_indices.clear();
         fds.extend([
             watch(monitor.fd()),
             watch(&state.parent),
             watch(&worker.fd),
         ]);
-        fds.extend(state.groups.iter().map(|g| watch(&g.fd)));
+        for (idx, g) in state.groups.iter().enumerate() {
+            if let Some(fd) = g.fd.as_ref() {
+                fds.push(watch(fd));
+                active_indices.push(idx);
+            }
+        }
         // SAFETY: poll updates only revents of the live fd array.
         if unsafe {
             libc::poll(
@@ -432,7 +471,14 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
         };
         check_control(control)?;
         if ready(scope_ready) {
-            scope::stable(&monitor)?;
+            let bad_uids = scope::stable(&mut monitor)?;
+            if !bad_uids.is_empty() {
+                for uid in bad_uids {
+                    state.degrade_uid(uid, &mut monitor);
+                }
+                state.publish()?;
+                last_publish = Instant::now();
+            }
         }
         if ready(control) {
             let (bytes, _) = ipc::receive(&state.parent, false)?;
@@ -464,8 +510,11 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
                 last_publish = Instant::now();
             }
         }
-        for (index, event) in events.iter().enumerate() {
+        for (pos, event) in events.iter().enumerate() {
             if ready(event) {
+                let Some(&index) = active_indices.get(pos) else {
+                    continue;
+                };
                 state.expire()?;
                 if let Some(item) = state
                     .groups
@@ -513,7 +562,7 @@ mod tests {
         let group = Group {
             uid: 1200,
             mode: Mode::Enforce,
-            fd,
+            fd: Some(fd),
         };
         let state = Watch {
             parent,
@@ -613,6 +662,122 @@ mod tests {
                 Some(libc::FAN_ALLOW.to_ne_bytes().as_slice())
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn v2_039_post_scan_stamp_change_keeps_positive_deny_and_invalidates_clear() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        // SAFETY: Linux UID/PID queries have no preconditions.
+        let uid = unsafe { libc::geteuid() };
+        let pid = std::process::id();
+        if !(1000..60000).contains(&uid) || pid <= 1 {
+            return Ok(());
+        }
+        let path = std::env::temp_dir().join(format!("hearth-gate-toctou-{pid}-{}", now()));
+        fs::write(&path, b"payload")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+
+        let (parent, _other) = ipc::gate::channel()?;
+        nonblocking(&parent)?;
+        let (fd, replies) = ipc::gate::channel()?;
+        nonblocking(&replies)?;
+        let mut state = Watch {
+            parent,
+            groups: vec![Group {
+                uid,
+                mode: Mode::Enforce,
+                fd: Some(fd),
+            }],
+            policy: policy::Policy::default(),
+            lost_findings: BTreeSet::new(),
+            metrics: Snapshot {
+                warm: true,
+                telemetry: true,
+                ..Default::default()
+            },
+            queue: VecDeque::new(),
+            serial: 0,
+        };
+
+        let mk_pending = |seq: u64, f: fs::File, stamp: Stamp| Pending {
+            seq,
+            index: 0,
+            event: Review {
+                uid,
+                pid,
+                dev: stamp.dev,
+                ino: stamp.ino,
+                ts_ns: now(),
+            },
+            stamp,
+            request: Request {
+                file: f,
+                opened: Instant::now(),
+                tid: pid as i32,
+            },
+        };
+
+        // 1. Mid-scan chmod must NOT downgrade Evidence::High -> FAN_ALLOW.
+        let f1 = fs::File::open(&path)?;
+        let s1 = Stamp::read(&f1)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+        state.queue.push_back(mk_pending(1, f1, s1));
+        let high = Evidence::High {
+            rule: [7; 32],
+            content: [9; 32],
+            dual: true,
+        };
+        assert_eq!(state.complete(1, high)?, 0);
+        let (bytes, _) = ipc::receive(&replies, false)?;
+        assert_eq!(
+            bytes.get(4..),
+            Some(libc::FAN_DENY.to_ne_bytes().as_slice()),
+            "positive verdict must still FAN_DENY even after chmod/ctime change"
+        );
+        assert_eq!(state.count(uid).denied, 1);
+
+        // 2. Mid-scan chmod MUST invalidate Evidence::Clear (no caching!).
+        let f2 = fs::File::open(&path)?;
+        let s2 = Stamp::read(&f2)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        state.queue.push_back(mk_pending(2, f2, s2));
+        assert_eq!(
+            state.complete(2, Evidence::Clear)?,
+            0,
+            "modified file must never be cached as Clear"
+        );
+        let (bytes2, _) = ipc::receive(&replies, false)?;
+        assert_eq!(
+            bytes2.get(4..),
+            Some(libc::FAN_ALLOW.to_ne_bytes().as_slice())
+        );
+        assert_eq!(state.count(uid).incomplete, 1);
+
+        // 3. >16 MiB file is accepted into the scan queue (not excluded with FAN_ALLOW).
+        let big = std::env::temp_dir().join(format!("hearth-gate-big-{pid}-{}", now()));
+        let f_big = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&big)?;
+        f_big.set_len(17 * 1024 * 1024)?;
+        let f_big_ro = fs::File::open(&big)?;
+        state.accept(
+            0,
+            Request {
+                file: f_big_ro,
+                opened: Instant::now(),
+                tid: pid as i32,
+            },
+        )?;
+        assert_eq!(state.queue.len(), 1, ">16 MiB file must be queued for worker");
+        assert_eq!(state.count(uid).excluded, 0);
+
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&big);
         Ok(())
     }
 }

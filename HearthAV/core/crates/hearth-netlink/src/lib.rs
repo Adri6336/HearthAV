@@ -394,7 +394,8 @@ pub struct Firewall {
     confirmed: Option<Revision>,
     state: State,
     reverted: Option<&'static str>,
-    table_handle: Option<u64>,
+    snapshot: Option<runtime::ExpectedState>,
+    app_genid: std::cell::Cell<Option<u32>>,
 }
 
 impl Firewall {
@@ -435,10 +436,13 @@ impl Firewall {
 
     fn start(path: &Path, managed: bool) -> Result<Self, String> {
         let store = Store::open(path)?;
-        let watcher = runtime::Watcher::open()?;
+        let mut watcher = runtime::Watcher::open()?;
         let network = network::Watch::open();
         let confirmed = store.restore(managed)?;
-        let table_handle = runtime::existing().ok().flatten();
+        let snapshot = confirmed
+            .as_ref()
+            .and_then(|c| runtime::capture_state(c.effective.profile()));
+        watcher.note_owned_genid(snapshot.as_ref().and_then(|s| s.genid));
         // DNS can have changed since confirmation. Keep the user's last
         // rules enforced and surface the conflict even across a restart.
         let review = confirmed
@@ -452,8 +456,15 @@ impl Firewall {
             confirmed,
             state: State::Stable,
             reverted: None,
-            table_handle,
+            snapshot,
+            app_genid: std::cell::Cell::new(None),
         })
+    }
+    fn refresh_snapshot(&mut self, profile: Option<hearth_policy::Profile>) {
+        self.snapshot = profile.and_then(runtime::capture_state);
+        self.watcher
+            .note_owned_genid(self.snapshot.as_ref().and_then(|s| s.genid));
+        self.app_genid.set(None);
     }
     fn revision(&self) -> Option<&Revision> {
         match &self.state {
@@ -513,8 +524,9 @@ impl Firewall {
             self.store.clear()?;
             return Err(err);
         }
-        self.table_handle = runtime::existing().ok().flatten();
+        let profile = candidate.effective.profile();
         self.state = State::Pending(candidate, deadline);
+        self.refresh_snapshot(Some(profile));
         Ok(())
     }
     pub fn confirm(&mut self) -> Result<(), String> {
@@ -582,7 +594,8 @@ impl Firewall {
         } else {
             runtime::restore(self.confirmed.as_ref())?;
         }
-        self.table_handle = runtime::existing().ok().flatten();
+        let profile = self.confirmed.as_ref().map(|r| r.effective.profile());
+        self.refresh_snapshot(profile);
         self.store.clear()?;
         self.state = State::Stable;
         Ok(())
@@ -612,21 +625,25 @@ impl Firewall {
                 self.store.refresh(&next.source)?;
             }
             runtime::install(Some(&next))?;
-            self.table_handle = runtime::existing().ok().flatten();
+            let profile = next.effective.profile();
             if let State::Shadow(current, _) = &mut self.state {
                 *current = next;
             } else {
                 self.confirmed = Some(next);
             }
+            self.refresh_snapshot(Some(profile));
             return Ok(Some("fw.feed_expired"));
         }
-        let expected = self.current().map(|p| (p.profile(), self.table_handle));
-        if self.watcher.changed(expected)? && self.current().is_some() {
+        if let Some(genid) = self.app_genid.take() {
+            self.watcher.note_owned_genid(Some(genid));
+        }
+        if self.watcher.changed(self.snapshot.as_ref())? && self.current().is_some() {
             if self.pending() {
                 self.revert(true)?;
             } else {
                 runtime::rebuild(self.revision())?;
-                self.table_handle = runtime::existing().ok().flatten();
+                let profile = self.current().map(|p| p.profile());
+                self.refresh_snapshot(profile);
             }
             return Ok(Some("fw.tamper"));
         }
@@ -665,7 +682,8 @@ impl Firewall {
             let review =
                 applied.is_err() || revision.inputs.network.check(&revision.effective).is_err();
             if applied == Ok(true) {
-                self.table_handle = runtime::existing().ok().flatten();
+                let profile = self.current().map(|p| p.profile());
+                self.refresh_snapshot(profile);
                 // Sync BPF and app permissions first. Surface a DNS conflict
                 // on the next poll if both events happened together.
                 self.review = review;

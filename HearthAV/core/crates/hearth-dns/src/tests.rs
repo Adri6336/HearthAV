@@ -647,5 +647,103 @@ fn resolv_conf_parser_skips_self_and_selects_non_resolved_upstream() -> std::res
         Some("[2001:db8::53]:53".parse()?)
     );
     assert_eq!(parse_resolv_conf("nameserver 127.0.0.54\n"), None);
+    assert_eq!(
+        parse_resolv_conf_all("nameserver 2001:db8::53\nnameserver 10.0.0.53\nnameserver 10.0.0.53\n"),
+        vec!["[2001:db8::53]:53".parse()?, "10.0.0.53:53".parse()?]
+    );
+    Ok(())
+}
+
+#[test]
+fn ipv6_disabled_allows_ipv4_only_but_eaddrinuse_never_downgrades() -> Result<()> {
+    // EAFNOSUPPORT (97) -> IPv4-only allowed
+    let (v4, v6): (&str, Option<()>) = bind_sockets(
+        || Ok(("v4-ok", 41234)),
+        |_| Err(io::Error::from_raw_os_error(97)),
+    )?;
+    assert_eq!(v4, "v4-ok");
+    assert!(v6.is_none());
+
+    // EADDRNOTAVAIL (99 / AddrNotAvailable) -> IPv4-only allowed
+    let (v4, v6): (&str, Option<()>) = bind_sockets(
+        || Ok(("v4-ok", 41235)),
+        |_| Err(io::Error::from(io::ErrorKind::AddrNotAvailable)),
+    )?;
+    assert_eq!(v4, "v4-ok");
+    assert!(v6.is_none());
+
+    // EADDRINUSE on [::1]:port must NEVER downgrade to IPv4-only; it must retry
+    // and fail closed if no dual-stack port is free.
+    let mut attempts = 0usize;
+    let err = bind_sockets::<_, (), _, _>(
+        || {
+            attempts += 1;
+            Ok(("v4-ok", 42000 + attempts as u16))
+        },
+        |_| Err(io::Error::from(io::ErrorKind::AddrInUse)),
+    );
+    assert!(err.is_err());
+    assert_eq!(attempts, 16);
+
+    // Transient EADDRINUSE succeeds dual-stack on the next port.
+    let mut tries = 0usize;
+    let (v4, v6) = bind_sockets(
+        || {
+            tries += 1;
+            Ok((tries, 43000 + tries as u16))
+        },
+        |port| {
+            if port < 43003 {
+                Err(io::Error::from(io::ErrorKind::AddrInUse))
+            } else {
+                Ok(port)
+            }
+        },
+    )?;
+    assert_eq!(v4, 3);
+    assert_eq!(v6, Some(43003));
+    Ok(())
+}
+
+#[test]
+fn stub_wait_fd_signals_when_reply_is_queued() -> std::result::Result<(), Box<dyn std::error::Error>>
+{
+    let worker: Resolver = Arc::new(|_, _| Ok(vec![1, 0, 0, 0, 30, 93, 184, 216, 34]));
+    let stub = Stub::open(
+        7,
+        &["api.example.org"],
+        || Ok(Duration::from_secs(10)),
+        worker,
+    )?;
+    let port = stub.port()?;
+    let addr: SocketAddr = format!("127.0.0.54:{port}").parse()?;
+    let client = UdpSocket::bind("127.0.0.1:0")?;
+    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    client.send_to(A, addr)?;
+
+    // Wait for notify_rx (exposed via wait_fd) to receive the wakeup byte
+    // emitted by the listener thread when a DNS response is queued.
+    let start = std::time::Instant::now();
+    let mut woke = false;
+    let mut buf = [0u8; 8];
+    while start.elapsed() < Duration::from_secs(2) {
+        if stub.notify_rx.recv(&mut buf).is_ok() {
+            woke = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(woke, "expected Stub::wait_fd() to signal queued response");
+    assert!(stub.wait_fd().as_fd().try_clone_to_owned().is_ok());
+
+    let mut granted = Vec::new();
+    let stats = stub.poll(|ip, _| {
+        granted.push(ip);
+        Ok(())
+    })?;
+    assert_eq!(stats.processed, 1);
+    assert_eq!(granted, vec![IpAddr::from([93, 184, 216, 34])]);
+    // Notification pipe is drained after poll().
+    assert!(stub.notify_rx.recv(&mut buf).is_err());
     Ok(())
 }

@@ -13,7 +13,8 @@
 #pragma clang attribute push(__attribute__((preserve_access_index)), apply_to=record)
 #endif
 struct qstr { const unsigned char *name; };
-struct dentry { struct qstr d_name; struct dentry *d_parent; };
+struct inode;
+struct dentry { struct qstr d_name; struct dentry *d_parent; struct inode *d_inode; };
 struct vfsmount { struct dentry *mnt_root; };
 struct mount {
     struct vfsmount mnt;
@@ -21,20 +22,99 @@ struct mount {
     struct mount *mnt_parent;
 };
 struct path { void *mnt; void *dentry; };
-struct super_block { unsigned int s_dev; };
+struct super_block { unsigned int s_dev; unsigned long s_magic; struct dentry *s_root; };
 typedef struct { unsigned int val; } kuid_t;
 struct inode { unsigned long i_ino; struct super_block *i_sb; unsigned short i_mode; kuid_t i_uid; };
+struct btrfs_root___hearth { unsigned int anon_dev; };
+struct btrfs_inode___hearth { struct btrfs_root___hearth *root; struct inode vfs_inode; };
 struct file { struct path f_path; struct inode *f_inode; unsigned int f_mode, f_flags; };
 struct mm_struct { struct file *exe_file; };
 struct vm_area_struct { struct file *vm_file; };
-struct cred { kuid_t uid; };
+struct user_namespace { int level; };
+struct mnt_namespace { struct user_namespace *user_ns; };
+struct nsproxy { struct mnt_namespace *mnt_ns; };
+struct cred { kuid_t uid; struct user_namespace *user_ns; };
 struct fs_struct { struct path root; };
-struct task_struct { struct mm_struct *mm; struct fs_struct *fs; unsigned int ptrace; const struct cred *real_cred; };
+struct task_struct {
+    struct mm_struct *mm;
+    struct fs_struct *fs;
+    unsigned int ptrace;
+    const struct cred *real_cred;
+    const struct cred *cred;
+    struct nsproxy *nsproxy;
+};
 struct linux_binprm { struct file *file; };
 #ifndef HEARTH_GATE_TEST
 #pragma clang attribute pop
 extern int bpf_path_d_path(const struct path *path, char *buf, unsigned long buf__sz) __ksym __weak;
 #endif
+
+#ifndef BTRFS_SUPER_MAGIC
+#define BTRFS_SUPER_MAGIC 0x9123683e
+#endif
+
+enum bpf_func_id___hearth {
+    BPF_FUNC_loop___hearth = 181,
+};
+
+static __always_inline __u32 inode_dev_id(struct inode *inode) {
+    if (!inode) return 0;
+#ifndef HEARTH_GATE_TEST
+    struct super_block *sb = BPF_CORE_READ(inode, i_sb);
+    if (!sb) return 0;
+    if (BPF_CORE_READ(sb, s_magic) == BTRFS_SUPER_MAGIC &&
+        bpf_core_field_exists(struct btrfs_inode___hearth, vfs_inode) &&
+        bpf_core_field_exists(struct btrfs_inode___hearth, root) &&
+        bpf_core_field_exists(struct btrfs_root___hearth, anon_dev)) {
+        struct btrfs_inode___hearth *bi =
+            (void *)inode - bpf_core_field_offset(struct btrfs_inode___hearth, vfs_inode);
+        __u32 anon = BPF_CORE_READ(bi, root, anon_dev);
+        if (anon) return anon;
+    }
+    return BPF_CORE_READ(sb, s_dev);
+#else
+    struct super_block *sb = inode->i_sb;
+    if (!sb) return 0;
+    if (sb->s_magic == BTRFS_SUPER_MAGIC) {
+        struct btrfs_inode___hearth *bi =
+            (struct btrfs_inode___hearth *)((char *)inode -
+                __builtin_offsetof(struct btrfs_inode___hearth, vfs_inode));
+        if (bi->root && bi->root->anon_dev) return bi->root->anon_dev;
+    }
+    return sb->s_dev;
+#endif
+}
+
+static __always_inline int in_child_userns(struct task_struct *task) {
+#ifndef HEARTH_GATE_TEST
+    if (bpf_core_field_exists(struct user_namespace, level)) {
+        if (BPF_CORE_READ(task, cred, user_ns, level) > 0) return 1;
+        if (BPF_CORE_READ(task, real_cred, user_ns, level) > 0) return 1;
+        if (BPF_CORE_READ(task, nsproxy, mnt_ns, user_ns, level) > 0) return 1;
+    }
+    return 0;
+#else
+    if (!task) return 0;
+    if (task->cred && task->cred->user_ns && task->cred->user_ns->level > 0) return 1;
+    if (task->real_cred && task->real_cred->user_ns && task->real_cred->user_ns->level > 0) return 1;
+    if (task->nsproxy && task->nsproxy->mnt_ns && task->nsproxy->mnt_ns->user_ns &&
+        task->nsproxy->mnt_ns->user_ns->level > 0) return 1;
+    return 0;
+#endif
+}
+
+static __always_inline int is_subtree_bind(const struct path *path, struct inode *inode) {
+    if (!path || !path->mnt || !inode) return 0;
+#ifndef HEARTH_GATE_TEST
+    struct dentry *mnt_root = BPF_CORE_READ((struct vfsmount *)path->mnt, mnt_root);
+    struct dentry *s_root = BPF_CORE_READ(inode, i_sb, s_root);
+    return mnt_root && s_root && mnt_root != s_root;
+#else
+    struct vfsmount *mnt = (struct vfsmount *)path->mnt;
+    struct super_block *sb = inode->i_sb;
+    return mnt->mnt_root && sb && sb->s_root && mnt->mnt_root != sb->s_root;
+#endif
+}
 
 #define FMODE_READ 1
 #define FMODE_WRITE 2
@@ -82,7 +162,7 @@ static __always_inline int interpreter(const struct policy *rule, struct buffer 
     if (!image) return 0;
     struct inode *inode = image->f_inode;
     __u64 ino = inode->i_ino;
-    __u32 dev = inode->i_sb->s_dev;
+    __u32 dev = inode_dev_id(inode);
 #ifndef HEARTH_GATE_TEST
 #pragma unroll
 #endif
@@ -115,7 +195,7 @@ struct {
 
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 32);
+    __uint(max_entries, 64);
     __uint(map_flags, BPF_F_RDONLY_PROG);
     __type(key, struct component);
     __type(value, __u32);
@@ -131,8 +211,8 @@ static __always_inline int deny(__u32 scope) {
 // conservatively including matching components outside the account home.
 // For overlong paths also require the walk to reach the task's root mount.
 // No incomplete walk confers trust, even for an approved application.
-enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK };
-static __noinline int ancestry(struct dentry *d, int op) {
+enum operation { READ_OPEN, WRITE_OPEN, EXECUTE, LINK, READER_ALIAS };
+static __noinline int ancestry_ex(struct dentry *d, int op, int allow_sb_root) {
     for (int i = 0; i < 128; i++) {
         struct component name = {};
         if (!d || bpf_probe_read_kernel_str(&name, sizeof(name), d->d_name.name) < 1)
@@ -140,19 +220,23 @@ static __noinline int ancestry(struct dentry *d, int op) {
         const __u32 *zone = bpf_map_lookup_elem(&names, &name);
         if (zone) {
             if (op == LINK) return *zone;
-            if (op == EXECUTE && *zone == DOWNLOADS) return DOWNLOADS;
-            if (op != EXECUTE && *zone != DOWNLOADS &&
+            if ((op == EXECUTE || op == READER_ALIAS) && *zone == DOWNLOADS) return DOWNLOADS;
+            if ((op == READ_OPEN || op == WRITE_OPEN) && *zone != DOWNLOADS &&
                 (op == WRITE_OPEN || (*zone != DOCUMENTS && *zone != STARTUP))) return *zone;
         }
         struct dentry *parent = d->d_parent;
         if (parent == d) {
-            if (op == LINK) return OTHER;
+            if (op == LINK || op == READER_ALIAS || allow_sb_root) return OTHER;
             struct task_struct *task = bpf_get_current_task_btf();
             return task->fs && task->fs->root.dentry == d ? OTHER : UNRESOLVED;
         }
         d = parent;
     }
     return UNRESOLVED;
+}
+
+static __always_inline int ancestry(struct dentry *d, int op) {
+    return ancestry_ex(d, op, 0);
 }
 
 struct cross_mount_ctx {
@@ -269,7 +353,14 @@ static __noinline int ancestry_cross_mount(struct dentry *d, struct vfsmount *cu
         if (cross_mount_step(i, &st)) break;
     }
 #else
-    bpf_loop(128, cross_mount_step, &st, 0);
+    if (bpf_core_enum_value_exists(enum bpf_func_id___hearth, BPF_FUNC_loop___hearth)) {
+        bpf_loop(128, cross_mount_step, &st, 0);
+    } else {
+#pragma clang loop unroll(disable)
+        for (__u32 i = 0; i < 32; i++) {
+            if (cross_mount_step(i, &st)) break;
+        }
+    }
 #endif
     return st.result;
 }
@@ -292,7 +383,7 @@ static __always_inline __u32 image_rights(const struct policy *rule, struct task
     struct file *image = mm->exe_file;
     if (!image) return 0;
     struct inode *inode = image->f_inode;
-    return rights_for(rule, inode->i_sb->s_dev, inode->i_ino);
+    return rights_for(rule, inode_dev_id(inode), inode->i_ino);
 }
 
 static __always_inline int enforce_scope(const struct policy *rule, int scope) {
@@ -362,7 +453,21 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
     }
     if (n < 1) return (exec || rule->core || interpreter(rule, buf)) ? deny(UNRESOLVED) : 0;
     int scope = classify(rule, buf->bytes, exec, writing);
-    if (scope == OTHER) return 0;
+    if (scope == OTHER) {
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (in_child_userns(task) || is_subtree_bind(&file->f_path, file->f_inode)) {
+            int op = exec ? EXECUTE : writing ? WRITE_OPEN : READ_OPEN;
+            int alias = ancestry_ex((struct dentry *)file->f_path.dentry, op, 1);
+            if (alias == UNRESOLVED) return deny(UNRESOLVED);
+            if (alias != OTHER) {
+                scope = alias;
+            } else if (!exec && !rule->core && (file->f_mode & FMODE_READ) &&
+                       ancestry_ex((struct dentry *)file->f_path.dentry, READER_ALIAS, 1) != OTHER) {
+                scope = DOWNLOADS;
+            }
+        }
+        if (scope == OTHER) return 0;
+    }
     if (exec) return deny(scope);
     if (!rule->core) return interpreter(rule, buf) ? deny(scope) : 0;
     return enforce_scope(rule, scope);
@@ -433,7 +538,26 @@ static __always_inline int mutation(const struct path *path, struct dentry *leaf
     int scope = classify(rule, buf->bytes, 0, 1);
     if (link && (scope != OTHER || classify(rule, buf->bytes, 1, 0) != OTHER))
         return deny(HARDLINK);
-    if (scope == OTHER) return 0;
+    if (scope == OTHER) {
+        struct inode *dir_inode = NULL;
+#ifndef HEARTH_GATE_TEST
+        dir_inode = BPF_CORE_READ((struct dentry *)path->dentry, d_inode);
+#else
+        if (path && path->dentry && path->mnt)
+            dir_inode = ((struct dentry *)path->dentry)->d_inode;
+#endif
+        struct task_struct *task = bpf_get_current_task_btf();
+        if (in_child_userns(task) || is_subtree_bind(path, dir_inode)) {
+            struct dentry *target_d = leaf ? leaf : (struct dentry *)path->dentry;
+            int alias = ancestry_ex(target_d, link ? LINK : WRITE_OPEN, 1);
+            if (alias == UNRESOLVED) return deny(UNRESOLVED);
+            if (alias != OTHER) {
+                if (link) return deny(HARDLINK);
+                return enforce_scope(rule, alias);
+            }
+        }
+        return 0;
+    }
     return enforce_scope(rule, scope);
 }
 
@@ -501,6 +625,30 @@ int BPF_PROG(hearth_link, struct dentry *source, const struct path *dir,
     int scope = ancestry(source, LINK);
     if (scope != OTHER) return deny(scope == UNRESOLVED ? UNRESOLVED : HARDLINK);
     return mutation(dir, dest, 1);
+}
+
+static __always_inline int mount_blocked(void) {
+    __u32 key = 0;
+    const struct policy *rule = bpf_map_lookup_elem(&rules, &key);
+    if (!rule || !rule->core || rule->uid != (__u32)bpf_get_current_uid_gid()) return 0;
+    if (in_child_userns(bpf_get_current_task_btf())) return deny(UNRESOLVED);
+    return 0;
+}
+
+SEC("lsm/sb_mount")
+int BPF_PROG(hearth_sb_mount, const char *dev_name, const struct path *path,
+             const char *type, unsigned long flags, void *data, int ret) {
+    (void)ctx; (void)dev_name; (void)path; (void)type; (void)flags; (void)data;
+    if (ret) return ret;
+    return mount_blocked();
+}
+
+SEC("?lsm/move_mount")
+int BPF_PROG(hearth_move_mount, const struct path *from_path,
+             const struct path *to_path, int ret) {
+    (void)ctx; (void)from_path; (void)to_path;
+    if (ret) return ret;
+    return mount_blocked();
 }
 
 char LICENSE[] SEC("license") = "GPL";

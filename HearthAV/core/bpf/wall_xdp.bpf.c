@@ -55,35 +55,70 @@ static __always_inline int hw_arp(__u32 ifindex, const __u8 *eth, const __u8 *ar
     return HW_PASS;
 }
 
+static __always_inline int hw_zero16(const __u8 *addr) {
+    __u32 nz = 0;
+#pragma unroll
+    for (int i = 0; i < 16; i++) nz |= addr[i];
+    return !nz;
+}
+
 static __always_inline int hw_ndp(__u32 ifindex, const __u8 *eth, const __u8 *ip,
-                                   const __u8 *icmp, const __u8 *end) {
-    if (icmp+16 > end || (icmp[0] != 134 && icmp[0] != 136)) return HW_PASS;
+                                   const __u8 *icmp, const __u8 *ip_end, const __u8 *end) {
+    if (icmp+16 > end || icmp+16 > ip_end) return HW_PASS;
+    __u8 type = icmp[0];
+    if (type != 134 && type != 135 && type != 136 && type != 137) return HW_PASS;
     if (ip[7] != 255 || icmp[1]) return HW_INVALID;
     struct hw_neighbor sender = {.ifindex=ifindex, .family=10};
+    const struct hw_link_addr *pin_eth = 0;
+    const struct hw_link_addr *pin_opt = 0;
     const __u8 *opt;
     __u8 kind;
-    if (icmp[0] == 136) {
-        if (icmp+24 > end) return HW_INVALID;
+    if (type == 136) {
+        if (icmp+24 > end || icmp+24 > ip_end) return HW_INVALID;
         __builtin_memcpy(sender.ip,icmp+8,16);   // NA target
+        pin_eth = hw_pin(&sender);
+        pin_opt = pin_eth;
         opt = icmp+24;
         kind = 2;
-    } else {
+    } else if (type == 134) {
         if (ip[8] != 0xfe || (ip[9] & 0xc0) != 0x80) return HW_INVALID;
         __builtin_memcpy(sender.ip,ip+8,16);     // RA source
+        pin_eth = hw_pin(&sender);
+        pin_opt = pin_eth;
         opt = icmp+16;
         kind = 1;
+    } else if (type == 135) {
+        if (icmp+24 > end || icmp+24 > ip_end) return HW_INVALID;
+        if (hw_zero16(ip+8)) return HW_PASS;     // DAD unspecified source
+        __builtin_memcpy(sender.ip,ip+8,16);     // NS source
+        pin_eth = hw_pin(&sender);
+        pin_opt = pin_eth;
+        opt = icmp+24;
+        kind = 1;
+    } else {
+        // Redirect (137): link-local router source + optional Target Link-Layer Address.
+        if (icmp+40 > end || icmp+40 > ip_end) return HW_INVALID;
+        if (ip[8] != 0xfe || (ip[9] & 0xc0) != 0x80) return HW_INVALID;
+        __builtin_memcpy(sender.ip,ip+8,16);     // Router source
+        pin_eth = hw_pin(&sender);
+        struct hw_neighbor target = {.ifindex=ifindex, .family=10};
+        __builtin_memcpy(target.ip,icmp+8,16);   // Redirect target
+        pin_opt = hw_pin(&target);
+        opt = icmp+40;
+        kind = 2;
     }
-    const struct hw_link_addr *pin = hw_pin(&sender);
-    if (!pin) return HW_PASS;
-    if (hw_diff(pin,eth+6)) return HW_CONFLICT;
+    if (!pin_eth && !pin_opt) return HW_PASS;
+    if (pin_eth && hw_diff(pin_eth,eth+6)) return HW_CONFLICT;
 #pragma clang loop unroll(disable)
-    for (int i=0; i<8; i++) {
-        if (opt+8 > end) break;
+    for (int i=0; i<16; i++) {
+        if (opt+8 > end || opt+8 > ip_end) break;
         if (!opt[1]) return HW_INVALID;
-        if (*opt == kind && (opt[1] != 1 || hw_diff(pin,opt+2))) return HW_CONFLICT;
-        opt += (__u32)opt[1]*8;
+        if (pin_opt && *opt == kind && (opt[1] != 1 || hw_diff(pin_opt,opt+2))) return HW_CONFLICT;
+        __u32 step = (__u32)opt[1]*8;
+        if (opt+step > end || opt+step > ip_end) return HW_INVALID;
+        opt += step;
     }
-    if (opt < end) return HW_INVALID;
+    if (opt < ip_end) return HW_INVALID;
     return HW_PASS;
 }
 
@@ -146,6 +181,7 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         if ((ip[0] >> 4) != 6 || hw_mapped(ip+8) || hw_mapped(ip+24)) return HW_INVALID;
         len = hw_short(ip+4);
         if (!len || ip+40+len > end) return HW_PASS;
+        const __u8 *ip_end = ip+40+len;
         __builtin_memcpy(key.remote,ip+8,16);
         __builtin_memcpy(key.local,ip+24,16);
         key.family = 10;
@@ -162,7 +198,9 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             len -= ext;
             t += ext;
         }
-        if (key.protocol == 58) return hw_ndp(ctx->ingress_ifindex,eth,ip,t,end);
+        // More than 6 chained IPv6 extension headers remaining is evasive/invalid (V2-046).
+        if (key.protocol == 0 || key.protocol == 43 || key.protocol == 60) return HW_INVALID;
+        if (key.protocol == 58) return hw_ndp(ctx->ingress_ifindex,eth,ip,t,ip_end,end);
     } else return HW_PASS;
     if (key.protocol != 6 && key.protocol != 17) return HW_PASS;
     if (t+8 > end || len < 8) return HW_INVALID;

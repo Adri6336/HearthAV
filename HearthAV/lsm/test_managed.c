@@ -29,7 +29,6 @@
 #define bpf_core_field_exists(type,field) 1
 #define bpf_get_current_task_btf() (&current_task)
 #define bpf_get_current_uid_gid() current_uid
-#define bpf_strncmp(s,n,prefix) strncmp((s), (prefix), (n))
 #define bpf_probe_read_kernel(buf,n,p) (memcpy((buf),(p),(n)),0)
 #define isolated() 0
 #define refuse(kind,scope) (-EPERM)
@@ -99,6 +98,7 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         {"Downloads", DOWNLOADS}, {"Desktop", HELD_COMPONENT},
         {"quarantine", HELD_COMPONENT}, {"media", HELD_COMPONENT},
         {"tmp", VOLATILE_COMPONENT}, {"shm", VOLATILE_COMPONENT},
+        {".ssh", SSH}, {".gnupg", GNUPG}, {"Documents", DOCUMENTS},
         {".aws", CLOUD}, {"systemd", GATE_STARTUP},
         {"vivaldi", BROWSER}, {"microsoft-edge", BROWSER}, {".librewolf", BROWSER},
         {"autostart", GATE_STARTUP}, {".codex", GATE_STARTUP}, {".gemini", GATE_STARTUP},
@@ -408,6 +408,11 @@ static void scope_grants(void) {
         {"/home/test/.mcp.json", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.codex/config.toml", GATE_STARTUP, FMODE_WRITE},
         {"/home/test/.gemini/settings.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/decoy-inodes.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/decoy-inodes.key", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/deception.json", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/deception.key", GATE_STARTUP, FMODE_WRITE},
+        {"/home/test/.local/state/hearthav/baseline-v1.key", GATE_STARTUP, FMODE_WRITE},
     };
     program.i_ino = 99;
     for (size_t i = 0; i < sizeof(cases)/sizeof(*cases); i++) {
@@ -435,6 +440,103 @@ static void scope_grants(void) {
     assert(hearth_open(NULL, &data, 0) == -EPERM);
 }
 
+static void btrfs_and_userns_bypass(void) {
+    // V2-035: Btrfs subvolume anon_dev matches stat.st_dev rather than i_sb->s_dev.
+    struct super_block btrfs_sb = {.s_dev = 10, .s_magic = BTRFS_SUPER_MAGIC, .s_root = &root};
+    struct btrfs_root___hearth subvol = {.anon_dev = 91};
+    struct btrfs_inode___hearth bi = {
+        .root = &subvol,
+        .vfs_inode = {.i_ino = 55, .i_sb = &btrfs_sb, .i_mode = 0100755},
+    };
+    assert(inode_dev_id(&bi.vfs_inode) == 91);
+    struct file btrfs_img = {.f_inode = &bi.vfs_inode};
+    struct mm_struct btrfs_mm = {.exe_file = &btrfs_img};
+    struct mm_struct *saved_mm = current_task.mm;
+    current_task.mm = &btrfs_mm;
+    policy = enrolled;
+    policy.grants[0] = (struct grant){.ino = 55, .dev = 91, .rights = SCOPE_BIT(SSH)};
+    path = "/home/test/.ssh/id_rsa";
+    data.f_mode = FMODE_READ;
+    assert(!hearth_open(NULL, &data, 0));
+    policy.grants[0].dev = 10; // s_dev mismatch must fail
+    assert(hearth_open(NULL, &data, 0) == -EPERM);
+    current_task.mm = saved_mm;
+    policy = enrolled;
+
+    // V2-036: Non-init userns mount operations are blocked for enrolled core users.
+    struct user_namespace init_uns = {.level = 0};
+    struct user_namespace child_uns = {.level = 1};
+    struct mnt_namespace init_mns = {.user_ns = &init_uns};
+    struct mnt_namespace child_mns = {.user_ns = &child_uns};
+    struct nsproxy nsp = {.mnt_ns = &init_mns};
+    struct cred cred = {.uid.val = 1000, .user_ns = &init_uns};
+    current_task.cred = &cred;
+    current_task.real_cred = &cred;
+    current_task.nsproxy = &nsp;
+
+    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0));
+    assert(!hearth_move_mount(NULL, NULL, NULL, 0));
+    cred.user_ns = &child_uns;
+    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EPERM);
+    assert(hearth_move_mount(NULL, NULL, NULL, 0) == -EPERM);
+    cred.user_ns = &init_uns;
+    nsp.mnt_ns = &child_mns;
+    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EPERM);
+    nsp.mnt_ns = &init_mns;
+
+    // V2-036: Subtree bind mount (mnt_root != s_root) cannot bypass READ/WRITE/EXEC/UNLINK
+    // even for non-interpreter processes (program.i_ino = 99, image_path = /usr/bin/cat).
+    program.i_ino = 99;
+    image_path = "/usr/bin/cat";
+    struct super_block ext_sb = {.s_dev = 7, .s_root = &root};
+    struct dentry ssh_dir = {.d_parent = &root, .d_name.name = (void *)".ssh"};
+    struct dentry ssh_key = {.d_parent = &ssh_dir, .d_name.name = (void *)"id_rsa"};
+    struct dentry docs_dir = {.d_parent = &root, .d_name.name = (void *)"Documents"};
+    struct dentry doc_leaf = {.d_parent = &docs_dir, .d_name.name = (void *)"secret.doc"};
+    struct dentry dl_dir = {.d_parent = &root, .d_name.name = (void *)"Downloads"};
+    struct dentry dl_bin = {.d_parent = &dl_dir, .d_name.name = (void *)"payload"};
+    struct dentry desk_dir = {.d_parent = &root, .d_name.name = (void *)"Desktop"};
+    struct dentry desk_bin = {.d_parent = &desk_dir, .d_name.name = (void *)"drop"};
+    struct inode bind_inode = {.i_mode = 0100755, .i_uid.val = 0, .i_nlink = 1, .i_sb = &ext_sb};
+    ssh_dir.d_inode = &bind_inode;
+    docs_dir.d_inode = &bind_inode;
+    dl_dir.d_inode = &bind_inode;
+    desk_dir.d_inode = &bind_inode;
+    struct vfsmount bind_mnt = {.mnt_root = &ssh_dir};
+    struct file bind_file = {
+        .f_inode = &bind_inode,
+        .f_path = {.mnt = &bind_mnt, .dentry = &ssh_key},
+        .f_mode = FMODE_READ,
+    };
+    path = "/tmp/exfil/id_rsa";
+    assert(hearth_open(NULL, &bind_file, 0) == -EPERM);
+    bind_mnt.mnt_root = &docs_dir;
+    bind_file.f_path.dentry = &doc_leaf;
+    bind_file.f_mode = FMODE_WRITE;
+    assert(hearth_open(NULL, &bind_file, 0) == -EPERM);
+    struct path bind_docs_path = {.mnt = &bind_mnt, .dentry = &docs_dir};
+    assert(hearth_unlink(NULL, &bind_docs_path, &doc_leaf, 0) == -EPERM);
+    bind_mnt.mnt_root = &dl_dir;
+    bind_file.f_path.dentry = &dl_bin;
+    bind_file.f_mode = FMODE_READ;
+    struct linux_binprm bind_bprm = {.file = &bind_file};
+    assert(hearth_exec(NULL, &bind_bprm, 0) == -EPERM);
+    bind_mnt.mnt_root = &desk_dir;
+    bind_file.f_path.dentry = &desk_bin;
+    assert(hearth_exec(NULL, &bind_bprm, 0) == -EPERM);
+    // Child userns with whole-fs mount (mnt_root == s_root) ALSO catches .ssh read.
+    struct vfsmount whole_mnt = {.mnt_root = &root};
+    bind_file.f_path = (struct path){.mnt = &whole_mnt, .dentry = &ssh_key};
+    cred.user_ns = &child_uns;
+    assert(hearth_open(NULL, &bind_file, 0) == -EPERM);
+    cred.user_ns = &init_uns;
+    current_task.cred = NULL;
+    current_task.real_cred = NULL;
+    current_task.nsproxy = NULL;
+    program.i_ino = 8;
+    image_path = "/usr/bin/alternative";
+}
+
 int main(void) {
     struct mm_struct mm = {.exe_file = &image};
     struct fs_struct fs = {.root.dentry = &root};
@@ -446,6 +548,7 @@ int main(void) {
     temporary_files();
     managed_renames();
     scope_grants();
+    btrfs_and_userns_bypass();
     assert(hits.count[DOWNLOADS] && hits.count[MAPPING] && hits.count[HARDLINK]);
     return 0;
 }

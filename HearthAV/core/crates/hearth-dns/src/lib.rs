@@ -10,6 +10,10 @@ use std::{
     collections::BTreeSet,
     io::{self, Read, Write},
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixDatagram,
+    },
     sync::{
         mpsc::{self, Receiver, SyncSender, TryRecvError},
         Arc, LazyLock, Weak,
@@ -377,8 +381,16 @@ fn approved<'a>(packet: &[u8], allow: &'a BTreeSet<Vec<u8>>) -> Result<&'a [u8]>
     allow.get(&suffix).map(Vec::as_slice).ok_or_else(bad)
 }
 
-fn parse_resolv_conf(contents: &str) -> Option<SocketAddr> {
+fn ipv6_disabled_error(err: &io::Error) -> bool {
+    // Linux asm-generic errno values (x86_64, aarch64, riscv64, powerpc64):
+    // EPROTONOSUPPORT = 93, EAFNOSUPPORT = 97, EADDRNOTAVAIL = 99.
+    err.kind() == io::ErrorKind::AddrNotAvailable
+        || matches!(err.raw_os_error(), Some(93 | 97 | 99))
+}
+
+fn parse_resolv_conf_all(contents: &str) -> Vec<SocketAddr> {
     let stub_self = IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 54));
+    let mut servers = Vec::new();
     for line in contents.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
@@ -397,40 +409,73 @@ fn parse_resolv_conf(contents: &str) -> Option<SocketAddr> {
         if ip.is_unspecified() || ip.is_multicast() || ip == stub_self {
             continue;
         }
-        return Some(SocketAddr::new(ip, 53));
+        let addr = SocketAddr::new(ip, 53);
+        if !servers.contains(&addr) {
+            servers.push(addr);
+        }
+        if servers.len() >= 8 {
+            break;
+        }
     }
-    None
+    servers
 }
 
-fn upstream_nameserver() -> SocketAddr {
+#[cfg(test)]
+fn parse_resolv_conf(contents: &str) -> Option<SocketAddr> {
+    parse_resolv_conf_all(contents).into_iter().next()
+}
+
+fn upstream_nameservers() -> Vec<SocketAddr> {
     let fallback = SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 53)), 53);
     let Ok(file) = std::fs::File::open("/etc/resolv.conf") else {
-        return fallback;
+        return vec![fallback];
     };
     let mut text = String::new();
     if file.take(65536).read_to_string(&mut text).is_err() {
-        return fallback;
+        return vec![fallback];
     }
-    parse_resolv_conf(&text).unwrap_or(fallback)
+    let servers = parse_resolv_conf_all(&text);
+    if servers.is_empty() {
+        vec![fallback]
+    } else {
+        servers
+    }
+}
+
+fn connect_upstream(servers: &[SocketAddr]) -> Result<UdpSocket> {
+    let mut last_err = None;
+    for &upstream in servers {
+        let bind_addr = match upstream {
+            SocketAddr::V4(v4) if v4.ip().is_loopback() => {
+                SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0)
+            }
+            SocketAddr::V4(_) => SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0),
+            SocketAddr::V6(v6) if v6.ip().is_loopback() => {
+                SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::LOCALHOST), 0)
+            }
+            SocketAddr::V6(_) => SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0),
+        };
+        match UdpSocket::bind(bind_addr).and_then(|socket| {
+            socket.connect(upstream)?;
+            Ok(socket)
+        }) {
+            Ok(socket) => return Ok(socket),
+            Err(err) if upstream.is_ipv6() && ipv6_disabled_error(&err) => {
+                last_err = Some(err);
+                continue;
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(bad))
 }
 
 fn resolve(suffix: &[u8], clock: BootClock, worker: &Resolver) -> Result<AnswerSet> {
     let [.., 0, kind @ (1 | 28), 0, 1] = suffix else {
         return Err(bad());
     };
-    let upstream = upstream_nameserver();
-    let bind_addr = match upstream {
-        SocketAddr::V4(v4) if v4.ip().is_loopback() => {
-            SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0)
-        }
-        SocketAddr::V4(_) => SocketAddr::new(IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0),
-        SocketAddr::V6(v6) if v6.ip().is_loopback() => {
-            SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::LOCALHOST), 0)
-        }
-        SocketAddr::V6(_) => SocketAddr::new(IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0),
-    };
-    let socket = UdpSocket::bind(bind_addr)?;
-    socket.connect(upstream)?;
+    let servers = upstream_nameservers();
+    let socket = connect_upstream(&servers)?;
     socket.set_read_timeout(Some(Duration::from_millis(400)))?;
     socket.set_write_timeout(Some(Duration::from_millis(100)))?;
     let mut id = [0; 2];
@@ -468,10 +513,35 @@ struct Response {
     dest: Dest,
     answers: Result<AnswerSet>,
 }
+fn bind_sockets<V4, V6, F, G>(mut bind_v4: F, mut bind_v6: G) -> Result<(V4, Option<V6>)>
+where
+    F: FnMut() -> io::Result<(V4, u16)>,
+    G: FnMut(u16) -> io::Result<V6>,
+{
+    for _ in 0..16 {
+        let Ok((v4, port)) = bind_v4() else {
+            continue;
+        };
+        match bind_v6(port) {
+            Ok(v6) => return Ok((v4, Some(v6))),
+            Err(err) if ipv6_disabled_error(&err) => {
+                // Only fall back to IPv4-only when kernel IPv6 / [::1] itself is
+                // unavailable (e.g. ipv6.disable=1). Never fall back on EADDRINUSE
+                // or EACCES, which could redirect zone IPv6 DNS to an unowned port.
+                return Ok((v4, None));
+            }
+            Err(_) => continue,
+        }
+    }
+    Err(io::Error::other("job resolver unavailable"))
+}
+
 pub struct Stub {
     pub zone: u32,
     udp: UdpSocket,
-    udp6: UdpSocket,
+    udp6: Option<UdpSocket>,
+    notify_tx: UnixDatagram,
+    notify_rx: UnixDatagram,
     queue: Receiver<Response>,
     clock: BootClock,
     _lifetime: Arc<()>,
@@ -483,40 +553,55 @@ impl Stub {
             return Err(bad());
         }
         let allow = templates(names);
-        // Reserve the same ephemeral port for all four sockets before
+        // Reserve the same ephemeral port across active address families before
         // registering a zone. Never redirect a job to an unowned listener.
-        let (udp, tcp, udp6, tcp6) = (0..16)
-            .find_map(|_| {
-                let udp = UdpSocket::bind("127.0.0.54:0").ok()?;
-                let addr = udp.local_addr().ok()?;
-                let addr6 = (std::net::Ipv6Addr::LOCALHOST, addr.port());
-                Some((
-                    udp,
-                    TcpListener::bind(addr).ok()?,
-                    UdpSocket::bind(addr6).ok()?,
-                    TcpListener::bind(addr6).ok()?,
-                ))
-            })
-            .ok_or_else(|| io::Error::other("dual-stack job resolver unavailable"))?;
+        let ((udp, tcp), v6) = bind_sockets(
+            || {
+                let udp = UdpSocket::bind("127.0.0.54:0")?;
+                let addr = udp.local_addr()?;
+                let tcp = TcpListener::bind(addr)?;
+                Ok(((udp, tcp), addr.port()))
+            },
+            |port| {
+                let addr6 = (std::net::Ipv6Addr::LOCALHOST, port);
+                let udp6 = UdpSocket::bind(addr6)?;
+                let tcp6 = TcpListener::bind(addr6)?;
+                Ok((udp6, tcp6))
+            },
+        )?;
         let (sender, queue) = mpsc::sync_channel(BATCH);
+        let (notify_tx, notify_rx) = UnixDatagram::pair()?;
+        notify_tx.set_nonblocking(true)?;
+        notify_rx.set_nonblocking(true)?;
         let lifetime = Arc::new(());
-        for (socket, listener) in [(&udp, tcp), (&udp6, tcp6)] {
+        let spawn_listener = |socket: &UdpSocket, listener: TcpListener| -> Result<()> {
             socket.set_read_timeout(Some(Duration::from_millis(20)))?;
             socket.set_write_timeout(Some(Duration::from_millis(1)))?;
             listener.set_nonblocking(true)?;
             let socket = socket.try_clone()?;
+            let wake = notify_tx.try_clone()?;
             let active = Arc::downgrade(&lifetime);
             let tx = sender.clone();
             let names = allow.clone();
             let worker = worker.clone();
             std::thread::Builder::new()
                 .name("zone-dns".into())
-                .spawn(move || listen(socket, listener, names, tx, active, clock, worker))?;
-        }
+                .spawn(move || listen(socket, listener, names, tx, wake, active, clock, worker))?;
+            Ok(())
+        };
+        spawn_listener(&udp, tcp)?;
+        let udp6 = if let Some((udp6, tcp6)) = v6 {
+            spawn_listener(&udp6, tcp6)?;
+            Some(udp6)
+        } else {
+            None
+        };
         Ok(Self {
             zone,
             udp,
             udp6,
+            notify_tx,
+            notify_rx,
             queue,
             clock,
             _lifetime: lifetime,
@@ -525,15 +610,24 @@ impl Stub {
     pub fn port(&self) -> Result<u16> {
         Ok(self.udp.local_addr()?.port())
     }
+    /// Event-driven readiness descriptor signaled whenever a DNS response is
+    /// queued for grant + reply, eliminating 50 Hz idle polling in hearthd.
+    pub fn wait_fd(&self) -> BorrowedFd<'_> {
+        self.notify_rx.as_fd()
+    }
     /// Drain up to eight queued replies. Report transport errors separately
     /// from refusals so one failed send does not discard the rest of the batch.
     /// The grant callback receives an absolute CLOCK_BOOTTIME deadline.
     pub fn poll(&self, grant: impl FnMut(IpAddr, Duration) -> Result<()>) -> Result<PollStats> {
-        drain(&self.queue, self.clock, grant, |dest, answer| {
+        let mut sink = [0u8; 64];
+        while self.notify_rx.recv(&mut sink).is_ok() {}
+        let stats = drain(&self.queue, self.clock, grant, |dest, answer| {
             match dest {
                 Dest::Udp(addr) => {
                     let socket = if addr.is_ipv6() {
-                        &self.udp6
+                        self.udp6
+                            .as_ref()
+                            .ok_or_else(|| io::Error::from(io::ErrorKind::AddrNotAvailable))?
                     } else {
                         &self.udp
                     };
@@ -549,7 +643,13 @@ impl Stub {
                 }
             }
             Ok(())
-        })
+        })?;
+        // If we drained a full batch, re-arm the wakeup descriptor so the event
+        // loop drains any remaining queued responses immediately on the next cycle.
+        if stats.processed as usize >= BATCH {
+            let _ = self.notify_tx.send(&[1]);
+        }
+        Ok(stats)
     }
 }
 
@@ -622,11 +722,13 @@ fn try_udp_nonblocking(udp: &UdpSocket, buf: &mut [u8]) -> Option<(usize, Dest)>
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn listen(
     udp: UdpSocket,
     tcp: TcpListener,
     allow: BTreeSet<Vec<u8>>,
     tx: SyncSender<Response>,
+    wake: UnixDatagram,
     active: Weak<()>,
     clock: BootClock,
     worker: Resolver,
@@ -676,6 +778,7 @@ fn listen(
         {
             break;
         }
+        let _ = wake.send(&[1]);
     }
 }
 

@@ -165,7 +165,7 @@ fn gate_counts(v: &Value) -> bool {
     denied <= checked
         && reviews <= checked - denied
         && timeouts <= incomplete
-        && (v["healthy"] != true || v["active"] == true && incomplete == 0)
+        && (v["healthy"] != true || v["active"] == true)
 }
 
 fn gate_status(v: &Value) -> bool {
@@ -207,7 +207,6 @@ fn gate_status(v: &Value) -> bool {
         ) || !flags(a)
             || !uid(a)
             || !gate_counts(a)
-            || (a["healthy"] == true && a["overflows"] != 0)
             || !users.insert(a["uid"].as_u64())
             || a["configured"] != true
             || a["active"] != v["active"]
@@ -421,8 +420,10 @@ mod tests {
         assert!(!summary(&status)?.1);
         status[11]["gate"]["timeouts"] = json!(1);
         assert!(summary(&status).is_err());
+        // Post-GATE_RECOVERY_WINDOW recovery keeps cumulative historical incomplete > 0
+        // with healthy == true (V2-041).
         status[11]["gate"]["incomplete"] = json!(1);
-        assert!(summary(&status).is_err());
+        assert!(summary(&status)?.0.contains("HearthGate check and block"));
         status[11]["gate"]["healthy"] = json!(false);
         assert!(summary(&status)?.0.contains("HearthGate incomplete"));
         status[11]["gate"]["denied"] = json!(u64::MAX);
@@ -430,6 +431,49 @@ mod tests {
         status[11]["gate"]["denied"] = json!(0);
         status[11]["gate"]["mode"] = json!("unexpected");
         assert!(summary(&status).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn v2_041_post_recovery_gate_status_accepts_historical_incomplete_and_overflows() -> Result<()> {
+        // Matches hearthd/src/gate.rs Gate::status() after GATE_RECOVERY_WINDOW expires
+        // following transient incomplete scans or overflows.
+        let recovered = json!({
+            "configured": true,
+            "active": true,
+            "healthy": true,
+            "accounts": [{
+                "configured": true,
+                "active": true,
+                "healthy": true,
+                "mode": "enforce",
+                "uid": 1000,
+                "scopes": 1,
+                "checked": 10,
+                "denied": 1,
+                "reviews": 1,
+                "incomplete": 2,
+                "timeouts": 1,
+                "hits": 3,
+                "fast": 8,
+                "excluded": 0,
+                "demoted": 0,
+                "overflows": 1
+            }],
+            "recent": []
+        });
+        let text = recovered.to_string();
+        assert_eq!(validated("gate-status", &text)?, text);
+
+        // Still reject invalid invariants: timeouts > incomplete or healthy when inactive.
+        let mut bad_timeouts = recovered.clone();
+        bad_timeouts["accounts"][0]["timeouts"] = json!(3);
+        assert!(validated("gate-status", &bad_timeouts.to_string()).is_err());
+
+        let mut bad_inactive = recovered;
+        bad_inactive["active"] = json!(false);
+        bad_inactive["accounts"][0]["active"] = json!(false);
+        assert!(validated("gate-status", &bad_inactive.to_string()).is_err());
         Ok(())
     }
 }

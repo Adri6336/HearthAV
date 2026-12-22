@@ -1,8 +1,9 @@
 use crate::Revision;
 use crate::{
     compile::{refresh, render, Layout, MARKER},
-    socket::{attr, messages, request, Socket},
+    socket::{attr, messages, query, request, Socket},
 };
+use std::collections::BTreeMap;
 use std::ffi::{c_char, c_void, CString};
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -216,21 +217,132 @@ fn verify_sets(profile: hearth_policy::Profile) -> Result<bool, String> {
     Ok(!unexpected && seen_core == all_core)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExpectedState {
+    pub profile: hearth_policy::Profile,
+    pub table_handle: Option<u64>,
+    pub genid: Option<u32>,
+    pub chain_rules: BTreeMap<String, Vec<u64>>,
+}
+
+pub(crate) fn current_genid() -> Result<u32, String> {
+    let mut genid = None;
+    query(
+        libc::NETLINK_NETFILTER,
+        SUBSYS + 16, // NFT_MSG_GETGEN
+        &[0, 0, 0, 0],
+        SUBSYS + 15, // NFT_MSG_NEWGEN
+        |body| {
+            let attrs = body.get(4..).ok_or("Missing genmsg header")?;
+            let raw = attr(attrs, 1)?.ok_or("Missing NFTA_GEN_ID")?;
+            genid = Some(u32::from_be_bytes(
+                raw.try_into().map_err(|_| "Bad NFTA_GEN_ID")?,
+            ));
+            Ok(())
+        },
+    )?;
+    genid.ok_or_else(|| "Missing nftables generation ID".into())
+}
+
+pub(crate) fn chain_rules() -> Result<BTreeMap<String, Vec<u64>>, String> {
+    let mut rules: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    request(
+        libc::NETLINK_NETFILTER,
+        SUBSYS + 7, // NFT_MSG_GETRULE
+        &[INET, 0, 0, 0],
+        Some(SUBSYS + 6), // NFT_MSG_NEWRULE
+        |body| {
+            let attrs = body.get(4..).ok_or("Missing rule header")?;
+            if body.first() == Some(&INET) && attr(attrs, 1)? == Some(b"avfw\0") {
+                let chain = attr(attrs, 2)?
+                    .and_then(|s| s.strip_suffix(&[0]))
+                    .ok_or("Missing rule chain name")?;
+                // app_services is dynamically refreshed by Firewall::app_grants(&self)
+                // and covered by genid verification; static policy chains are verified
+                // by exact sorted rule-handle lists.
+                if chain == b"app_services" {
+                    return Ok(());
+                }
+                let handle_raw = attr(attrs, 3)?.ok_or("Missing rule handle")?;
+                let handle = u64::from_be_bytes(
+                    handle_raw.try_into().map_err(|_| "Bad rule handle")?,
+                );
+                rules
+                    .entry(String::from_utf8_lossy(chain).into_owned())
+                    .or_default()
+                    .push(handle);
+            }
+            Ok(())
+        },
+    )?;
+    for handles in rules.values_mut() {
+        handles.sort_unstable();
+    }
+    Ok(rules)
+}
+
+pub(crate) fn capture_state(profile: hearth_policy::Profile) -> Option<ExpectedState> {
+    let table_handle = existing().ok().flatten()?;
+    let genid = current_genid().ok();
+    let chain_rules = chain_rules().ok()?;
+    Some(ExpectedState {
+        profile,
+        table_handle: Some(table_handle),
+        genid,
+        chain_rules,
+    })
+}
+
+pub(crate) fn state_intact(
+    expected: &ExpectedState,
+    expected_genid: Option<u32>,
+    live_handle: Option<u64>,
+    live_genid: Option<u32>,
+    chains_ok: bool,
+    sets_ok: bool,
+    live_rules: &BTreeMap<String, Vec<u64>>,
+) -> bool {
+    let Some(handle) = live_handle else {
+        return false;
+    };
+    if expected.table_handle.is_some_and(|want| want != handle) {
+        return false;
+    }
+    if !chains_ok || !sets_ok {
+        return false;
+    }
+    if live_rules != &expected.chain_rules {
+        return false;
+    }
+    // Any external modification during an ENOBUFS window (including `nft flush set`
+    // which leaves chains, set headers, and rule handles unchanged) advances genid.
+    expected_genid.is_some_and(|want| live_genid == Some(want))
+}
+
 pub(super) fn verify_expected_state(
-    profile: hearth_policy::Profile,
-    expected_handle: Option<u64>,
+    expected: &ExpectedState,
+    expected_genid: Option<u32>,
 ) -> Result<bool, String> {
-    let Some(handle) = existing()? else {
+    let live_handle = existing()?;
+    let Some(handle) = live_handle else {
         return Ok(false);
     };
-    if expected_handle.is_some_and(|want| want != handle) {
-        return Ok(false);
-    }
-    let chains_ok = match layout(Some(profile)) {
-        Ok(Some(l)) => l.matches(profile),
+    let chains_ok = match layout(Some(expected.profile)) {
+        Ok(Some(l)) => l.matches(expected.profile),
         _ => false,
     };
-    if !chains_ok || !verify_sets(profile)? {
+    let sets_ok = verify_sets(expected.profile)?;
+    let live_rules = chain_rules()?;
+    let live_genid = current_genid().ok();
+    if !state_intact(
+        expected,
+        expected_genid,
+        Some(handle),
+        live_genid,
+        chains_ok,
+        sets_ok,
+        &live_rules,
+    ) {
         return Ok(false);
     }
     Ok(existing()? == Some(handle))
@@ -303,22 +415,35 @@ pub(crate) struct Changes {
     pending: Option<Instant>,
     changed: bool,
     overflow: bool,
+    last_clean_genid: Option<u32>,
 }
 impl Changes {
-    fn event(&mut self, kind: u16, body: &[u8]) -> Result<(), String> {
+    pub(crate) fn event(&mut self, kind: u16, body: &[u8]) -> Result<(), String> {
         if kind >> 8 != 10 {
             return Ok(());
         }
         let attrs = body.get(4..).ok_or("Truncated nftables event")?;
-        // NFT_MSG_NEWGEN terminates the batch and records the originating PID.
+        // NFT_MSG_NEWGEN terminates the batch and records the generation ID and PID.
         // Do not confuse a netlink port ID with process identity.
         if kind == SUBSYS + 15 {
-            if self.pending.take().is_some() {
-                let pid = attr(attrs, 2)?;
-                // SAFETY: Linux records the submitting thread ID. gettid has no arguments.
-                let tid = unsafe { libc::gettid() };
-                if pid != Some(&tid.to_be_bytes()) {
-                    self.changed = true;
+            let genid = attr(attrs, 1)?
+                .and_then(|raw| raw.try_into().ok())
+                .map(u32::from_be_bytes);
+            let pid = attr(attrs, 2)?;
+            // SAFETY: Linux records the submitting thread ID. gettid has no arguments.
+            let tid = unsafe { libc::gettid() };
+            let own = pid == Some(&tid.to_be_bytes());
+            if own {
+                self.pending = None;
+                if let Some(id) = genid {
+                    self.last_clean_genid = Some(id);
+                }
+            } else if self.pending.take().is_some() {
+                self.changed = true;
+            } else if !self.changed && !self.overflow {
+                // Cleanly observed batch touching only unrelated tables: avfw is intact at genid.
+                if let Some(id) = genid {
+                    self.last_clean_genid = Some(id);
                 }
             }
         } else if body.first() == Some(&INET) && attr(attrs, 1)? == Some(b"avfw\0") {
@@ -327,11 +452,21 @@ impl Changes {
         Ok(())
     }
 
+    pub(crate) fn note_owned_genid(&mut self, genid: Option<u32>) {
+        if let Some(id) = genid {
+            self.last_clean_genid = Some(id);
+        }
+    }
+
+    pub(crate) fn last_clean_genid(&self) -> Option<u32> {
+        self.last_clean_genid
+    }
+
     pub(crate) fn on_receive_error(&mut self, err: &io::Error) -> Result<bool, String> {
         match err.raw_os_error() {
             // Netlink multicast buffer overflow: the kernel dropped one or more
             // notifications. Mark overflow so Watcher re-queries live inet avfw
-            // chains and sets before declaring fw.tamper.
+            // generation ID, chains, sets, and exact rule handles before deciding.
             Some(libc::ENOBUFS) => {
                 self.pending = None;
                 self.overflow = true;
@@ -420,10 +555,10 @@ impl Watcher {
             buffer: vec![0; 65536],
         })
     }
-    pub fn changed(
-        &mut self,
-        expected: Option<(hearth_policy::Profile, Option<u64>)>,
-    ) -> Result<bool, String> {
+    pub fn note_owned_genid(&mut self, genid: Option<u32>) {
+        self.changes.note_owned_genid(genid);
+    }
+    pub fn changed(&mut self, expected: Option<&ExpectedState>) -> Result<bool, String> {
         // A busy machine must still check its rollback deadline every loop.
         for _ in 0..512 {
             match receive_event(self.socket.as_fd(), &mut self.buffer) {
@@ -449,11 +584,13 @@ impl Watcher {
             return Ok(true);
         }
         if overflow {
-            let Some((profile, handle)) = expected else {
+            let Some(snapshot) = expected else {
                 return Ok(false);
             };
-            // Re-query inet avfw chains and sets before declaring fw.tamper.
-            return Ok(!verify_expected_state(profile, handle).unwrap_or(false));
+            let genid = self.changes.last_clean_genid().or(snapshot.genid);
+            // Re-query inet avfw genid, chains, sets, and exact rule handles before
+            // deciding whether ENOBUFS masked a flush, set clear, or injected rule.
+            return Ok(!verify_expected_state(snapshot, genid).unwrap_or(false));
         }
         Ok(false)
     }

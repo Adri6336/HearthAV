@@ -40,7 +40,6 @@ static int path_kfunc = 1;
 #define __uint(name, value) int name
 #define __type(name, type) type name
 #define BPF_PROG(name, ...) name(void *ctx, __VA_ARGS__)
-#define bpf_strncmp(a, size, b) strncmp((a), (b), (size))
 static int probe_failed;
 #define bpf_probe_read_kernel(buf, size, src) (probe_failed ? -EFAULT : (memcpy((buf), (src), (size)), 0))
 static __u64 uid = 1200, pid = 12;
@@ -67,7 +66,9 @@ static long bpf_probe_read_kernel_str(void *buf, unsigned size, const void *str)
     return n;
 }
 
+static const char *d_path_override;
 static long bpf_d_path(const struct path *source, char *buf, unsigned size) {
+    if (d_path_override) return bpf_probe_read_kernel_str(buf, size, d_path_override);
     return bpf_probe_read_kernel_str(buf, size, source->dentry);
 }
 
@@ -285,6 +286,11 @@ static void scoped_paths(void) {
         {".local/state", OTHER, STARTUP},
         {".local/state/hearthav", OTHER, STARTUP},
         {".local/state/hearthav/quarantine", OTHER, STARTUP},
+        {".local/state/hearthav/decoy-inodes.json", OTHER, STARTUP},
+        {".local/state/hearthav/decoy-inodes.key", OTHER, STARTUP},
+        {".local/state/hearthav/deception.json", OTHER, STARTUP},
+        {".local/state/hearthav/deception.key", OTHER, STARTUP},
+        {".local/state/hearthav/baseline-v1.key", OTHER, STARTUP},
         {".claude", OTHER, STARTUP},
         {".cursor", OTHER, STARTUP},
         {".azure-other/session", OTHER, OTHER},
@@ -517,9 +523,119 @@ static void hooks(void) {
     assert(hearth_exec(NULL, &bprm, 0) == -EACCES);
 }
 
+static void btrfs_and_userns_mounts(void) {
+    // V2-035: Btrfs subvolume anon_dev matches userspace stat.st_dev rather than i_sb->s_dev.
+    struct super_block btrfs_sb = {.s_dev = 10, .s_magic = BTRFS_SUPER_MAGIC};
+    struct btrfs_root___hearth subvol_root = {.anon_dev = 77};
+    struct btrfs_inode___hearth bi = {
+        .root = &subvol_root,
+        .vfs_inode = {.i_ino = 55, .i_sb = &btrfs_sb, .i_mode = IFREG},
+    };
+    assert(inode_dev_id(&bi.vfs_inode) == 77);
+    subvol_root.anon_dev = 0;
+    assert(inode_dev_id(&bi.vfs_inode) == 10);
+    subvol_root.anon_dev = 77;
+    btrfs_sb.s_magic = 0xef53; // EXT4
+    assert(inode_dev_id(&bi.vfs_inode) == 10);
+    btrfs_sb.s_magic = BTRFS_SUPER_MAGIC;
+
+    // V2-036: Non-init userns mount operations are denied for enrolled core users.
+    rule = (struct policy){.uid = 1200, .loader = 42, .core = 1, .home = "/data/test/", .home_len = 11};
+    struct user_namespace init_uns = {.level = 0};
+    struct user_namespace child_uns = {.level = 1};
+    struct mnt_namespace init_mns = {.user_ns = &init_uns};
+    struct mnt_namespace child_mns = {.user_ns = &child_uns};
+    struct nsproxy nsp = {.mnt_ns = &init_mns};
+    struct cred cred = {.uid.val = 1200, .user_ns = &init_uns};
+    struct file img = {.f_inode = &bi.vfs_inode, .f_path.dentry = "/usr/bin/cat"};
+    struct mm_struct mm = {.exe_file = &img};
+    struct task_struct task = {.mm = &mm, .real_cred = &cred, .cred = &cred, .nsproxy = &nsp};
+    task_ptr = &task;
+    uid = 1200;
+
+    // Grant bound to Btrfs anon_dev=77 works on Btrfs subvolume.
+    rule.grants[0] = (struct grant){.rights = SCOPE_BIT(SSH), .dev = 77, .ino = 55};
+    struct inode target_inode = {.i_mode = IFREG, .i_sb = &btrfs_sb};
+    struct file ssh_file = {.f_mode = FMODE_READ, .f_inode = &target_inode, .f_path.dentry = "/data/test/.ssh/id_rsa"};
+    assert(!hearth_open(NULL, &ssh_file, 0));
+    rule.grants[0].dev = 10; // s_dev mismatch must deny
+    assert(hearth_open(NULL, &ssh_file, 0) == -EACCES);
+    rule.grants[0] = (struct grant){0};
+
+    // Init userns mount allowed; child userns mount denied.
+    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0));
+    assert(!hearth_move_mount(NULL, NULL, NULL, 0));
+    cred.user_ns = &child_uns;
+    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EACCES);
+    assert(hearth_move_mount(NULL, NULL, NULL, 0) == -EACCES);
+    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, -EPERM) == -EPERM);
+    uid = 1201; // non-enrolled UID unaffected
+    assert(!hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0));
+    uid = 1200;
+    cred.user_ns = &init_uns;
+    nsp.mnt_ns = &child_mns;
+    assert(hearth_sb_mount(NULL, NULL, NULL, NULL, 0, NULL, 0) == -EACCES);
+    nsp.mnt_ns = &init_mns;
+
+    // V2-036: Subtree bind mount (mnt_root != s_root) cannot bypass gate via /tmp/exfil.
+    struct dentry sb_root = {.d_name.name = (unsigned char *)"/"};
+    sb_root.d_parent = &sb_root;
+    struct dentry ssh_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)".ssh"};
+    struct dentry ssh_key = {.d_parent = &ssh_dir, .d_name.name = (unsigned char *)"id_rsa"};
+    struct dentry docs_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"Documents"};
+    struct dentry doc_file = {.d_parent = &docs_dir, .d_name.name = (unsigned char *)"report.txt"};
+    struct dentry dl_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"Downloads"};
+    struct dentry dl_bin = {.d_parent = &dl_dir, .d_name.name = (unsigned char *)"payload"};
+    struct super_block ext_sb = {.s_dev = 7, .s_root = &sb_root};
+    struct inode bind_inode = {.i_mode = IFREG, .i_sb = &ext_sb};
+    ssh_dir.d_inode = &bind_inode;
+    docs_dir.d_inode = &bind_inode;
+    dl_dir.d_inode = &bind_inode;
+    struct vfsmount bind_mnt = {.mnt_root = &ssh_dir}; // subtree bind mount: mnt_root != s_root
+    struct file bind_file = {
+        .f_mode = FMODE_READ,
+        .f_inode = &bind_inode,
+        .f_path = {.mnt = &bind_mnt, .dentry = &ssh_key},
+    };
+    assert(is_subtree_bind(&bind_file.f_path, &bind_inode) == 1);
+    d_path_override = "/tmp/exfil/id_rsa";
+    // Non-interpreter reading bind-mounted .ssh via /tmp/exfil is denied!
+    assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
+    // Writing/unlinking bind-mounted Documents via /tmp/exfil is denied!
+    bind_mnt.mnt_root = &docs_dir;
+    bind_file.f_path.dentry = &doc_file;
+    bind_file.f_mode = FMODE_WRITE;
+    assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
+    struct path bind_docs_dir = {.mnt = &bind_mnt, .dentry = &docs_dir};
+    assert(hearth_unlink(NULL, &bind_docs_dir, &doc_file, 0) == -EACCES);
+    // Executing bind-mounted Downloads via /tmp/run is denied!
+    bind_mnt.mnt_root = &dl_dir;
+    bind_file.f_path.dentry = &dl_bin;
+    bind_file.f_mode = FMODE_READ;
+    struct linux_binprm bind_bprm = {.file = &bind_file};
+    assert(hearth_exec(NULL, &bind_bprm, 0) == -EACCES);
+    // Innocent bind-mounted work file is allowed!
+    struct dentry work_dir = {.d_parent = &sb_root, .d_name.name = (unsigned char *)"work"};
+    struct dentry work_file = {.d_parent = &work_dir, .d_name.name = (unsigned char *)"ok.txt"};
+    work_dir.d_inode = &bind_inode;
+    bind_mnt.mnt_root = &work_dir;
+    bind_file.f_path.dentry = &work_file;
+    assert(!hearth_open(NULL, &bind_file, 0));
+    // Child userns with whole-fs mount (mnt_root == s_root) STILL catches bind-mounted .ssh!
+    struct vfsmount root_mnt = {.mnt_root = &sb_root};
+    struct path normal_path = {.mnt = &root_mnt, .dentry = &ssh_key};
+    assert(is_subtree_bind(&normal_path, &bind_inode) == 0);
+    bind_file.f_path = normal_path;
+    cred.user_ns = &child_uns;
+    assert(hearth_open(NULL, &bind_file, 0) == -EACCES);
+    cred.user_ns = &init_uns;
+    d_path_override = NULL;
+}
+
 int main(void) {
     grants();
     scoped_paths();
     hooks();
+    btrfs_and_userns_mounts();
     puts("LSM offline policy and loader configuration tests passed.");
 }

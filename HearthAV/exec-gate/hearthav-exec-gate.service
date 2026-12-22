@@ -18,6 +18,8 @@ TimeoutStartSec=5s
 TimeoutStopSec=1s
 Restart=on-failure
 RestartSec=10s
+KillMode=control-group
+OOMPolicy=kill
 # The mount must be the one visible to desktop applications. Do not add
 # filesystem namespacing. The binary drops setup capability before readiness.
 CapabilityBoundingSet=CAP_SYS_ADMIN
@@ -28,13 +30,20 @@ MemoryMax=24M
 LimitCORE=0
 LimitNOFILE=256
 TasksMax=1
+PrivateNetwork=yes
+IPAddressDeny=any
+DevicePolicy=closed
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
+RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX
 SystemCallArchitectures=native
-SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring bpf io_uring_setup io_uring_enter io_uring_register
+SystemCallFilter=~@mount @module @swap @reboot @raw-io @debug @obsolete @resources @keyring @clock @cpu-emulation bpf io_uring_setup io_uring_enter io_uring_register pidfd_getfd
 SystemCallErrorNumber=EPERM
 SyslogIdentifier=hearthav-exec-gate
 

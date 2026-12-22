@@ -53,6 +53,10 @@ pub struct Context {
     pub ephemeral_exec: bool,
     pub tls_mismatch: bool,
     pub network_burst: bool,
+    /// Optional pre-resolved package image from a single per-EXEC provenance
+    /// lookup shared with HearthWall (`Some(None)` means already checked and
+    /// unverified; `None` means not yet resolved).
+    pub resolved_package: Option<Option<packages::Image>>,
 }
 
 pub struct Pipeline {
@@ -172,6 +176,16 @@ impl Pipeline {
     pub fn package_path(&mut self, ts: u64, dev: u32, ino: u64) -> Option<&str> {
         self.packages.verified_path(ts, dev, ino)
     }
+    /// Resolve both the verified package image and canonical inventory path once
+    /// per EXEC so HearthWall and Fusion share a single provenance check.
+    pub fn resolve_package(
+        &mut self,
+        ts: u64,
+        dev: u32,
+        ino: u64,
+    ) -> Option<(packages::Image, &str)> {
+        self.packages.resolve(ts, dev, ino)
+    }
     pub fn feed(&mut self, frame: &[u8]) -> Result<Vec<Card>, &'static str> {
         self.feed_with_context(frame, Context::default())
     }
@@ -251,7 +265,9 @@ impl Pipeline {
         let known = self.graph.lookup(&e, &mut l);
         let source = rules::provenance(&e, &mut proc, &mut l, known);
         if e.kind == Kind::Exec && e.reason == Reason::None {
-            proc.package = self.packages.lookup(e.ts, e.dev, e.ino);
+            proc.package = context
+                .resolved_package
+                .unwrap_or_else(|| self.packages.lookup(e.ts, e.dev, e.ino));
             proc.ephemeral = context.ephemeral_exec || known || e.class == Class::Download;
         }
 

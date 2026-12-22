@@ -150,10 +150,28 @@ port = 443"#;
     assert!(p.preflight(&[flow]).is_ok());
     assert!(p.preflight(&[Flow { port: 22, ..flow }]).is_err());
     let blocked = p.bpf_outbound()?;
+    // Port-specific CIDR outbound allow (port = 443) must NOT carve the IP out of
+    // the IP-only eBPF C2 map (otherwise non-443 ports/UDP bypass C2 blocking).
+    // Only protected peers (203.0.113.9) and portless CIDR allows are carved.
+    for n in 0..=255 {
+        let address = format!("203.0.113.{n}").parse()?;
+        assert_eq!(blocked.iter().any(|c| c.contains(address)), n != 9);
+    }
+    let portless = Policy::parse(
+        r#"profile = "strict"
+protected = ["203.0.113.9"]
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "203.0.113.4""#,
+    )?;
+    let blocked_portless = portless.bpf_outbound()?;
     for n in 0..=255 {
         let address = format!("203.0.113.{n}").parse()?;
         assert_eq!(
-            blocked.iter().any(|c| c.contains(address)),
+            blocked_portless.iter().any(|c| c.contains(address)),
             n != 4 && n != 9
         );
     }
@@ -270,11 +288,15 @@ port = 443
 cidr = "203.0.113.7""#;
     let p = Policy::parse(source)?;
     let blocked = p.bpf_outbound()?;
-    assert!(!blocked.is_empty(), "CIDR-less outbound allow must not empty bpf_outbound");
+    assert!(
+        !blocked.is_empty(),
+        "CIDR-less outbound allow must not empty bpf_outbound"
+    );
     let c2_ip: std::net::IpAddr = "203.0.113.5".parse()?;
     let allowed_ip: std::net::IpAddr = "203.0.113.7".parse()?;
     assert!(blocked.iter().any(|c| c.contains(c2_ip)));
-    assert!(!blocked.iter().any(|c| c.contains(allowed_ip)));
+    // Port-specific (port=443) CIDR outbound allow must NOT carve 203.0.113.7 from IP-only BPF map.
+    assert!(blocked.iter().any(|c| c.contains(allowed_ip)));
 
     let c2_flow = Flow {
         direction: Direction::Out,
@@ -364,5 +386,148 @@ fn equal_expiry_requires_identical_indicators_in_the_same_tier() -> TestResult {
         assert_eq!(old.with_feed(tier, &changed, 501)?.feed(tier), changed);
         assert_eq!(old.with_feed(!tier, &changed, 500)?.feed(!tier), changed);
     }
+    Ok(())
+}
+
+#[test]
+fn v2_038_prefix0_rejected_inbound_feeds_enforced_and_first_match_preserved() -> TestResult {
+    // 1. Prefix-0 CIDRs (0.0.0.0/0, ::/0) are rejected in all rules.
+    for cidr in ["0.0.0.0/0", "::/0"] {
+        for dir in ["in", "out"] {
+            let text = format!(
+                "profile='strict'\n[[rules]]\ndirection='{dir}'\naction='allow'\nprotocol='tcp'\nport=443\ncidr='{cidr}'"
+            );
+            assert!(
+                Policy::parse(&text).is_err(),
+                "prefix-0 rule {dir} {cidr} must be rejected"
+            );
+        }
+    }
+
+    // 2. CIDR-less inbound port allow evaluates AFTER @c2_* and @inbound* feeds;
+    //    CIDR-scoped inbound allow (prefix > 0) may override feeds.
+    let inbound_policy = Policy::parse(
+        r#"profile = "server"
+inbound = ["198.51.100.0/24"]
+c2 = ["203.0.113.10"]
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.5".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "203.0.113.10".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+    assert_eq!(
+        inbound_policy.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "192.0.2.50".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+
+    // 3. Strict first-match precedence: an earlier wildcard deny NEVER gets overridden
+    //    by a later CIDR-scoped allow, in either direction.
+    let precedence = Policy::parse(
+        r#"profile = "strict"
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "203.0.113.7"
+[[rules]]
+direction = "in"
+action = "deny"
+protocol = "tcp"
+port = 22
+[[rules]]
+direction = "in"
+action = "allow"
+protocol = "tcp"
+port = 22
+cidr = "198.51.100.7""#,
+    )?;
+    assert_eq!(
+        precedence.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "203.0.113.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        precedence.decide(
+            Flow {
+                direction: Direction::In,
+                protocol: Protocol::Tcp,
+                port: 22,
+                peer: "198.51.100.7".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
     Ok(())
 }

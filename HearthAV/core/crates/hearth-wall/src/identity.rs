@@ -3,8 +3,8 @@
 //! evidence across fork/exec, but never promote a process based on its name.
 use crate::{recent, scope::Role, slots::Slots, Stats};
 use hearth_abi::{
-    Class, Event, Kind, Reason, WallSample, DOWNLOAD, INTERPRETER, MEMFD, SECOND, WALL_CREDENTIALS,
-    WALL_FD_RECEIVED, WALL_IO_WORKER,
+    Class, Event, Kind, Reason, WallSample, AGENT, DOWNLOAD, INTERPRETER, MEMFD, SECOND,
+    WALL_CREDENTIALS, WALL_FD_RECEIVED, WALL_IO_WORKER,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -205,9 +205,13 @@ impl Identity {
             parent
                 .map(|mut p| {
                     // Carry family context and package exemptions across forks.
-                    // Require a direct exec before responses on the child.
-                    p.image_since = 0;
-                    p.exec_cgroup = 0;
+                    // Preserve image attribution and direct_sensitive when a forked child
+                    // stays in the same UID and cgroup so fork() without exec() cannot
+                    // strip HearthWall enforcement; clear attribution on cgroup migration.
+                    if e.kind != Kind::Fork || p.exec_cgroup == 0 || p.exec_cgroup != e.cgroup {
+                        p.image_since = 0;
+                        p.exec_cgroup = 0;
+                    }
                     p
                 })
                 .unwrap_or(Process {
@@ -316,10 +320,18 @@ impl Identity {
         } else {
             s.lineage
         };
-        // A borrowed descriptor, worker or changed credential does not
-        // establish a sufficiently precise sender for action or graph hints.
-        actor.attributed = s.taint_flags & (WALL_CREDENTIALS | WALL_IO_WORKER | WALL_FD_RECEIVED)
-            == 0
+        // A credential boundary change disqualifies direct enforcement.
+        // Attacker-triggerable SCM_RIGHTS receipt or io_uring worker flags must
+        // NEVER downgrade enforcement on actors already carrying high-confidence
+        // risk taints (MEMFD, AGENT, DOWNLOAD).
+        let high_risk = s.taint_flags & (MEMFD | AGENT | DOWNLOAD) != 0
+            || process.is_some_and(|p| p.flags & (MEMFD | AGENT | DOWNLOAD) != 0);
+        let disq = if high_risk {
+            WALL_CREDENTIALS
+        } else {
+            WALL_CREDENTIALS | WALL_IO_WORKER | WALL_FD_RECEIVED
+        };
+        actor.attributed = s.taint_flags & disq == 0
             && process.is_some_and(|p| p.image_since != 0 && p.exec_cgroup == s.cgroup)
             && s.cgroup != 0
             && s.pid > 1

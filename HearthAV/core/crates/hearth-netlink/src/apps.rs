@@ -92,7 +92,11 @@ impl Firewall {
         if runtime::existing()? != Some(handle) {
             return Err("Firewall changed during grant update".into());
         }
-        runtime::transact(&update)
+        runtime::transact(&update)?;
+        if let Ok(genid) = runtime::current_genid() {
+            self.app_genid.set(Some(genid));
+        }
+        Ok(())
     }
 }
 #[test]

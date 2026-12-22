@@ -46,6 +46,57 @@ static __always_inline void current(struct frame *e, __u32 kind) {
     process(e, kind, task, task->real_parent);
 }
 
+enum rate_class {
+    RATE_SEND = 0,
+    RATE_MEM = 1,
+    RATE_FILE = 2,
+    RATE_SENSITIVE_FILE = 3,
+};
+
+static __always_inline __u32 current_cred_epoch(void) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct process_key key = {
+        task->group_leader->start_boottime,
+        (__u32)task->tgid,
+        (__u32)bpf_get_current_uid_gid(),
+    };
+    __u32 *ep = bpf_map_lookup_elem(&task_cred_epoch, &key);
+    return ep ? *ep : 0;
+}
+
+static __always_inline void bump_cred_epoch(__u64 start, __u32 pid, __u32 uid) {
+    struct process_key key = {start, pid, uid};
+    __u32 *ep = bpf_map_lookup_elem(&task_cred_epoch, &key);
+    if (ep) {
+        __sync_fetch_and_add(ep, 1);
+    } else {
+        __u32 init = 1;
+        bpf_map_update_elem(&task_cred_epoch, &key, &init, BPF_ANY);
+    }
+}
+
+// Per-task 1-second burst cap for rb_telemetry floods (V2-042).
+// Returns 1 if the telemetry frame may be emitted, 0 if capped.
+static __always_inline int telemetry_allow(__u32 bucket, __u32 limit) {
+    struct task_struct *task = bpf_get_current_task_btf();
+    struct rate_key key = {task->group_leader->start_boottime, (__u32)task->tgid, bucket};
+    __u64 now = bpf_ktime_get_ns();
+    struct rate_bucket *b = bpf_map_lookup_elem(&telemetry_rate, &key);
+    if (b) {
+        if (now >= b->win_ts && now - b->win_ts < 1000000000ULL) {
+            if (b->count >= limit) return 0;
+            __sync_fetch_and_add(&b->count, 1);
+            return 1;
+        }
+        b->win_ts = now;
+        b->count = 1;
+        return 1;
+    }
+    struct rate_bucket init = {.win_ts = now, .count = 1};
+    bpf_map_update_elem(&telemetry_rate, &key, &init, BPF_ANY);
+    return 1;
+}
+
 // The process cache is advisory. A dedicated cgroup binding is authoritative
 // even after LRU eviction. Never inherit a recycled PID or a different UID.
 static __always_inline void enrich(struct frame *e) {
@@ -138,10 +189,10 @@ static __noinline int interpreter(struct dentry *d) {
            versioned_interpreter(&name);
 }
 
-static __always_inline int anchored(struct inode *inode, const struct anchor *root) {
+static __always_inline int anchored_id(__u64 ino, __u32 dev, const struct anchor *root) {
     // Combine both differences before branching. Two short-circuit branches
     // per anchor make verification of a 256-component path very expensive.
-    return !((inode->i_ino ^ root->ino) | (inode->i_sb->s_dev ^ root->dev));
+    return !((ino ^ root->ino) | (dev ^ root->dev));
 }
 
 // A bind mount may start midway through a filesystem. At its vfsmount
@@ -157,7 +208,7 @@ static __noinline __u32 mounted_folder(struct vfsmount *vfs, const struct settin
     struct dentry *parent = BPF_CORE_READ(top, d_parent);
     struct inode *node = BPF_CORE_READ(parent, d_inode);
     if (BPF_CORE_READ(node, i_ino) == cfg->home.ino &&
-        BPF_CORE_READ(node, i_sb, s_dev) == cfg->home.dev &&
+        inode_dev_id(node) == cfg->home.dev &&
         BPF_CORE_READ(node, i_uid.val) == cfg->uid) {
         __u32 tag = component_label(BPF_CORE_READ(top, d_name.name),
                                     BPF_CORE_READ(top, d_name.len));
@@ -190,7 +241,9 @@ static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *
         if (parent == top) break;
         struct inode *node = parent->d_inode;
         if (!node || !node->i_ino) break; // Unset optional anchors have inode zero.
-        if (anchored(node, &cfg->home) && node->i_uid.val == cfg->uid) {
+        __u64 ino = node->i_ino;
+        __u32 dev = inode_dev_id(node);
+        if (anchored_id(ino, dev, &cfg->home) && node->i_uid.val == cfg->uid) {
             __u32 first = label(top), next = label(second);
             if (first == LOCAL_DIR && next == SHARE_DIR && fourth != leaf) {
                 __u32 local = local_class(label(third), label(fourth));
@@ -202,11 +255,11 @@ static __noinline __u32 classify_with_cfg(struct dentry *leaf, struct vfsmount *
             if (category) return category;
             return site_file(leaf) ? PERSISTENCE : OTHER;
         }
-        if (anchored(node, &cfg->documents)) return DOCUMENT;
-        if (anchored(node, &cfg->downloads) || anchored(node, &cfg->dedicated)) return DOWNLOAD;
-        if (anchored(node, &cfg->etc)) return etc_class(label(top), top == leaf);
-        if (anchored(node, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
-        if (anchored(node, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
+        if (anchored_id(ino, dev, &cfg->documents)) return DOCUMENT;
+        if (anchored_id(ino, dev, &cfg->downloads) || anchored_id(ino, dev, &cfg->dedicated)) return DOWNLOAD;
+        if (anchored_id(ino, dev, &cfg->etc)) return etc_class(label(top), top == leaf);
+        if (anchored_id(ino, dev, &cfg->spool)) return label(top) == CRON ? PERSISTENCE : OTHER;
+        if (anchored_id(ino, dev, &cfg->usr)) return site_file(leaf) ? PERSISTENCE : OTHER;
         fourth = third;
         third = second;
         second = top;
@@ -240,7 +293,7 @@ static __noinline int origin_writer(struct frame *e) {
 static __always_inline void metadata(struct frame *e, struct inode *inode) {
     e->generation = inode->i_generation;
     e->ino = inode->i_ino;
-    e->dev = inode->i_sb->s_dev;
+    e->dev = inode_dev_id(inode);
 }
 
 // Ordinary writes by a downloader or soon after a tainted read update a
@@ -421,6 +474,7 @@ int BPF_PROG(on_exit_group, struct task_struct *task) {
         process(&e, EXIT, task, task->real_parent);
         struct process_key key = {e.start, e.pid, e.uid};
         bpf_map_delete_elem(&inputs, &key);
+        bpf_map_delete_elem(&task_cred_epoch, &key);
         emit(&e);
     }
     return 0;
@@ -441,7 +495,7 @@ int BPF_PROG(on_open, struct file *file) {
     // Defer current() and frame assembly until needed; skip ordinary read-only opens
     // whose inode has no active download-origin hint.
     if (!write && (cat == OTHER || cat == CACHE_DATA)) {
-        struct origin_key okey = {{inode->i_ino, inode->i_sb->s_dev, inode->i_generation}, cfg->uid, 0};
+        struct origin_key okey = {{inode->i_ino, inode_dev_id(inode), inode->i_generation}, cfg->uid, 0};
         if (!bpf_map_lookup_elem(&origins, &okey)) return 0;
     }
     struct frame e = {};
@@ -450,13 +504,23 @@ int BPF_PROG(on_open, struct file *file) {
     e.category = cat;
     provenance(&e, inode, read, write);
     if (e.category == OTHER) return 0;
-    if (read) emit(&e);
+    if (read) {
+        if (e.category == CREDENTIAL) {
+            bump_cred_epoch(e.start, e.pid, e.uid);
+            if (telemetry_allow(RATE_SENSITIVE_FILE, 32)) emit(&e);
+        } else if (telemetry_allow(RATE_FILE, 64)) {
+            emit(&e);
+        }
+    }
     if (write) {
         // A moved download opened read-write in Documents still counts
         // toward the write burst as well as the origin of the read.
         if (location != OTHER && location != CACHE_DATA) e.category = change_class(location);
         e.kind = WRITE;
-        emit(&e);
+        __u32 bucket = (e.category == PERSISTENCE || e.category == SENSITIVE_PERSISTENCE ||
+                        e.category == CREDENTIAL) ? RATE_SENSITIVE_FILE : RATE_FILE;
+        __u32 limit = bucket == RATE_SENSITIVE_FILE ? 32 : 64;
+        if (telemetry_allow(bucket, limit)) emit(&e);
     }
     return 0;
 }
@@ -470,7 +534,10 @@ static __noinline void mutation(struct dentry *d, struct inode *inode, __u32 kin
     metadata(&e, inode);
     e.category = category;
     if (kind == RENAME && category == DOWNLOAD) provenance(&e, inode, 0, 1);
-    emit(&e);
+    __u32 bucket = (category == PERSISTENCE || category == SENSITIVE_PERSISTENCE ||
+                    category == CREDENTIAL) ? RATE_SENSITIVE_FILE : RATE_FILE;
+    __u32 limit = bucket == RATE_SENSITIVE_FILE ? 32 : 64;
+    if (telemetry_allow(bucket, limit)) emit(&e);
 }
 
 static __always_inline void rename_entries(struct dentry *old, struct dentry *dest,
@@ -578,25 +645,43 @@ static __always_inline int network(struct socket *sock, void *name, int len, __u
     __u16 host_port = bpf_ntohs(port);
     int category = socket_class(family == 10, a, host_port, sock->type == 1);
     if (!category) return 0;
-    // Emit immediately on CONNECT and on first/new-peer SENDMSG; throttle repeated
-    // SENDMSG frames on the same socket and peer to >= 1s intervals so high-rate
-    // UDP/QUIC/WebRTC loops cannot overflow rb_telemetry.
+    // Emit immediately on CONNECT, on first/new-peer SENDMSG, and on the first
+    // SENDMSG after a credential read (cred_epoch) or task switch (tgid).
+    // Throttle repeated same-peer SENDMSG to >= 1s and cap distinct-peer loops
+    // to 64/sec per task so UDP/QUIC floods cannot overflow rb_telemetry (V2-042).
     if (kind == SENDMSG) {
         __u64 sk_key = (__u64)(unsigned long)sk;
         __u64 now = bpf_ktime_get_ns();
+        __u32 tgid = (__u32)(bpf_get_current_pid_tgid() >> 32);
+        __u32 cred_epoch = current_cred_epoch();
+        int cred_advanced = 0;
         struct send_rate_val *prev = bpf_map_lookup_elem(&send_rate_cache, &sk_key);
         if (prev) {
-            __u32 diff = (prev->family ^ family) | (prev->port ^ host_port);
+            cred_advanced = prev->cred_epoch != cred_epoch || prev->tgid != tgid;
+            __u32 diff = (prev->family ^ family) | (prev->port ^ host_port) |
+                         (prev->tgid ^ tgid) | (prev->cred_epoch ^ cred_epoch);
 #pragma unroll
             for (int i = 0; i < 16; i++) diff |= prev->peer[i] ^ a[i];
             if (!diff && prev->ts && now >= prev->ts && now - prev->ts < 1000000000ULL)
                 return 0;
+            if (!cred_advanced && !telemetry_allow(RATE_SEND, 64))
+                return 0;
             prev->ts = now;
             prev->family = family;
             prev->port = host_port;
+            prev->tgid = tgid;
+            prev->cred_epoch = cred_epoch;
             __builtin_memcpy(prev->peer, a, 16);
         } else {
-            struct send_rate_val init = {.ts = now, .port = host_port, .family = family};
+            if (!telemetry_allow(RATE_SEND, 64))
+                return 0;
+            struct send_rate_val init = {
+                .ts = now,
+                .port = host_port,
+                .family = family,
+                .tgid = tgid,
+                .cred_epoch = cred_epoch,
+            };
             __builtin_memcpy(init.peer, a, 16);
             bpf_map_update_elem(&send_rate_cache, &sk_key, &init, BPF_ANY);
         }
@@ -726,8 +811,8 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
         case __NR_finit_module: kind = MODULE; break;
 #ifdef __NR_bpf
         case __NR_bpf:
-            if (regs->di != BPF_PROG_LOAD) return 0;
-            if (systemd_cgroup_bpf_load((const void *)(unsigned long)regs->si, regs->dx))
+            if ((__u32)regs->di != BPF_PROG_LOAD) return 0;
+            if (systemd_cgroup_bpf_load((const void *)(unsigned long)regs->si, (__u32)regs->dx))
                 return 0;
             kind = MODULE;
             break;
@@ -761,9 +846,9 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     case 105:                                // __NR_init_module
     case 273: kind = MODULE; break;          // __NR_finit_module
     case 280:                                // __NR_bpf
-        if (PT_REGS_PARM1(regs) != BPF_PROG_LOAD) return 0;
+        if ((__u32)PT_REGS_PARM1(regs) != BPF_PROG_LOAD) return 0;
         if (systemd_cgroup_bpf_load((const void *)(unsigned long)PT_REGS_PARM2(regs),
-                                    PT_REGS_PARM3(regs)))
+                                    (__u32)PT_REGS_PARM3(regs)))
             return 0;
         kind = MODULE;
         break;
@@ -791,6 +876,9 @@ int BPF_PROG(on_syscall, struct pt_regs *regs, long id) {
     if (monitored() ||
         ((kind == MEMFD || kind == PTRACE || kind == VM_WRITEV ||
           kind == MODULE || kind == IO_URING) && privileged_audit())) {
+        if ((kind == MPROTECT || kind == ANON_EXEC || kind == RWX) &&
+            !telemetry_allow(RATE_MEM, 16))
+            return 0;
         struct frame e = {};
         current(&e, kind);
         emit(&e);

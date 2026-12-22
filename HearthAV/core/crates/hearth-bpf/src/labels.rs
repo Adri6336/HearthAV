@@ -126,4 +126,12 @@ pub const NAMES: &[(&str, u32)] = &[
     ("autostart", 8),        // STARTUP
     (".codex", 8),           // STARTUP
     (".gemini", 8),          // STARTUP
+    (".bashrc", 8),          // STARTUP
+    (".profile", 8),         // STARTUP
+    (".bash_profile", 8),    // STARTUP
+    (".bash_login", 8),      // STARTUP
+    (".zshrc", 8),           // STARTUP
+    (".zprofile", 8),        // STARTUP
+    (".zshenv", 8),          // STARTUP
+    ("config.fish", 8),      // STARTUP
 ];
