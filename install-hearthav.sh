@@ -349,6 +349,9 @@ if [[ -r /sys/kernel/security/lsm ]]; then
     LIVE_LSMS=$(tr -d '\n' < /sys/kernel/security/lsm)
     if [[ ",$LIVE_LSMS," == *",bpf,"* ]]; then
         BPF_LSM_STATE="active"
+        if [[ $LIVE_LSMS =~ ^[a-z0-9_]+(,[a-z0-9_]+)*$ ]]; then
+            TARGET_LSM="$LIVE_LSMS"
+        fi
     elif [[ $LIVE_LSMS =~ ^[a-z0-9_]+(,[a-z0-9_]+)*$ ]]; then
         BPF_LSM_STATE="inactive"
         TARGET_LSM="${LIVE_LSMS},bpf"
@@ -819,6 +822,7 @@ BEST_WALL="off"
 WALL_SUMMARY=""
 WALL_TONE="ok"
 WILL_ACTIVATE_BPF_LSM=0
+ENSURE_BPF_LSM_PERSISTED=0
 MISSING_PKGS=()
 LOCAL_RESCUE_DEB=""
 USE_CACHED_BUNDLE=0
@@ -847,6 +851,7 @@ recompute_plan() {
     WALL_SUMMARY="Off"
     WALL_TONE="dim"
     WILL_ACTIVATE_BPF_LSM=0
+    ENSURE_BPF_LSM_PERSISTED=0
     if [[ $OPT_UNIFIED -eq 1 && $OPT_BPF_LSM -eq 1 ]]; then
         if [[ $BPF_LSM_STATE == "inactive" ]]; then
             BEST_WALL="off"
@@ -862,10 +867,16 @@ recompute_plan() {
             BEST_WALL="shadow"
             WALL_SUMMARY="Observe mode (shadow · SELinux enforcing)"
             WALL_TONE="ok"
+            if [[ $BPF_LSM_STATE == "active" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
+                ENSURE_BPF_LSM_PERSISTED=1
+            fi
         else
             BEST_WALL="autonomous"
             WALL_SUMMARY="Autonomous (BPF LSM active)"
             WALL_TONE="ok"
+            if [[ $BPF_LSM_STATE == "active" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
+                ENSURE_BPF_LSM_PERSISTED=1
+            fi
         fi
     elif [[ $OPT_UNIFIED -eq 0 ]]; then
         WALL_SUMMARY="Off (Unified Core unselected)"
@@ -1353,17 +1364,61 @@ def stage(path, text, original=None):
 
 def record(path, text):
     # Never replace an earlier install's undo record, even a dangling symlink.
+    # Allow an exact idempotent match so re-running after an interrupted edit succeeds safely.
+    if os.path.lexists(path):
+        if read(path) == text:
+            return False
+        raise FileExistsError(f"Refusing to overwrite existing boot state record: {path}")
     tmp = stage(path, text)
     try:
         os.link(tmp, path)
     finally:
         tmp.unlink()
+    return True
+
+def _read_esp_entry(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        st = os.fstat(stream.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_nlink != 1 or st.st_size > 65536:
+            raise ValueError(f"Unsafe ESP boot entry: {path}")
+        return stream.read().decode("utf-8", errors="strict")
+
+def _kernelstub_esp_has_bpf(cfg_data):
+    """Verify managed systemd-boot *-current.conf entries on the ESP include lsm=...,bpf."""
+    user = cfg_data.get("user") if isinstance(cfg_data, dict) else None
+    if not isinstance(user, dict) or not user.get("setup_loader"):
+        return True
+    esp_raw = user.get("esp_path")
+    if not isinstance(esp_raw, str) or not esp_raw.startswith("/") or ".." in Path(esp_raw).parts:
+        return True
+    entries_dir = Path(esp_raw) / "loader" / "entries"
+    if not entries_dir.is_dir():
+        return True
+    current_entries = sorted(entries_dir.glob("*-current.conf"))
+    if not current_entries:
+        return True
+    verified = False
+    for entry in current_entries:
+        try:
+            text = _read_esp_entry(entry)
+        except (OSError, ValueError):
+            return False
+        for line in text.splitlines():
+            if line.startswith("options "):
+                tokens = line[8:].split()
+                if any(t.startswith("lsm=") and "bpf" in t[4:].split(",") for t in tokens):
+                    verified = True
+                else:
+                    return False
+    return verified
 
 def kernelstub():
     cfg = Path("/etc/kernelstub/configuration")
     marker = Path("/etc/kernelstub/hearthav-lsm.prev")
-    def option():
-        opts = json.loads(read(cfg))["user"]["kernel_options"]
+    def load_cfg():
+        return json.loads(read(cfg))
+    def option(data=None):
+        opts = (load_cfg() if data is None else data)["user"]["kernel_options"]
         if not isinstance(opts, list) or not all(isinstance(s, str) for s in opts):
             raise ValueError("Invalid kernelstub options")
         options = [s for s in opts if s.startswith("lsm=")]
@@ -1373,12 +1428,21 @@ def kernelstub():
 
     if not enable and not marker.exists():
         return
-    old = option()
+    cfg_data = load_cfg()
+    old = option(cfg_data)
+    created_marker = False
     if enable:
         if "bpf" in old[4:].split(","):
-            return print("ALREADY")
+            if _kernelstub_esp_has_bpf(cfg_data):
+                return print("ALREADY")
+            # Configuration already includes bpf, but the ESP loader entry is stale.
+            run("kernelstub")
+            os.sync()
+            if not _kernelstub_esp_has_bpf(load_cfg()):
+                raise ValueError("kernelstub did not sync BPF LSM to the EFI boot entry")
+            return print("UPDATED", old, old, sep="\t")
         new = old + ",bpf" if old else "lsm=" + target_lsm
-        record(marker, (old or "ADD") + "\n" + new + "\n")
+        created_marker = record(marker, (old or "ADD") + "\n" + new + "\n")
     else:
         previous, *expected = read(marker).splitlines()
         if previous == "PREEXISTING":
@@ -1398,14 +1462,20 @@ def kernelstub():
             run("kernelstub", "-d", old)
         if new:
             run("kernelstub", "-a", new)
+        os.sync()
+        if enable:
+            after = load_cfg()
+            if option(after) != new or not _kernelstub_esp_has_bpf(after):
+                raise ValueError("kernelstub did not persist BPF LSM to configuration and EFI boot entry")
     except BaseException:
         # kernelstub may have changed its JSON even when an EFI update failed.
         if new and option() == new:
             run("kernelstub", "-d", new)
         if old and not option():
             run("kernelstub", "-a", old)
-        if enable and option() == old:
-            marker.unlink()
+        os.sync()
+        if enable and created_marker and option() == old:
+            marker.unlink(missing_ok=True)
         raise
     if enable:
         print("UPDATED", new, old, sep="\t")
@@ -1467,9 +1537,10 @@ def boot_file():
     # A same-directory link keeps the exact old inode available even on ENOSPC.
     previous = backup if grub and enable else config.with_name(config.name + ".hearthav.restore")
     tmp = stage(config, updated, config)
+    created_marker = False
     try:
         if enable:
-            record(marker, json.dumps(state, sort_keys=True) + "\n")
+            created_marker = record(marker, json.dumps(state, sort_keys=True) + "\n")
         linked = False
         try:
             if read(config) != original:
@@ -1479,18 +1550,20 @@ def boot_file():
             try:
                 tmp.replace(config)
                 regenerate(*change)
+                os.sync()
             except BaseException:
                 if previous.samefile(config):
                     previous.unlink()
                 elif read(config) == updated:
                     previous.replace(config)
                     regenerate(*restore)
+                    os.sync()
                 else:
                     raise ValueError(f"Boot configuration changed; original kept at {previous}")
                 raise
         except BaseException:
-            if enable and (not linked or not os.path.lexists(previous)):
-                marker.unlink()
+            if enable and created_marker and (not linked or not os.path.lexists(previous)):
+                marker.unlink(missing_ok=True)
             raise
         if not (grub and enable):
             previous.unlink()
@@ -1512,8 +1585,9 @@ PYEOF
 
 enable_bpf_lsm_boot() {
     BPF_LSM_CONFIGURED_NOW=0
+    BPF_LSM_UPDATED_NOW=0
     BPF_LSM_UNDO_CMD=""
-    [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && -n $TARGET_LSM ]] || return 0
+    [[ ( $WILL_ACTIVATE_BPF_LSM -eq 1 || $ENSURE_BPF_LSM_PERSISTED -eq 1 ) && -n $TARGET_LSM ]] || return 0
     local result status option previous
     if ! result=$(_change_bpf_lsm_boot enable); then
         tui_update --activity "Warning: could not configure BPF LSM in $BOOTLOADER. Check $LOG_FILE before rebooting."
@@ -1522,12 +1596,13 @@ enable_bpf_lsm_boot() {
     IFS=$'\t' read -r status option previous <<< "$result"
     if [[ $status == ALREADY ]]; then
         BPF_LSM_CONFIGURED_NOW=1
-        tui_update --activity "BPF LSM already configured in $BOOTLOADER (activates on reboot)."
+        tui_update --activity "BPF LSM already configured in $BOOTLOADER (persists across reboots)."
     elif [[ $status == UPDATED ]]; then
         BPF_LSM_CONFIGURED_NOW=1
+        BPF_LSM_UPDATED_NOW=1
         if [[ $BOOTLOADER == kernelstub ]]; then
             BPF_LSM_UNDO_CMD="sudo kernelstub -d \"$option\""
-            if [[ -n $previous ]]; then
+            if [[ -n $previous && $previous != "$option" ]]; then
                 BPF_LSM_UNDO_CMD+=" && sudo kernelstub -a \"$previous\""
             fi
         else
@@ -2549,6 +2624,15 @@ if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 && $CORE_BUILT -eq 1 ]]; then
     else
         post_install_warning "BPF LSM activation did not finish. Check $LOG_FILE before retrying."
     fi
+elif [[ $ENSURE_BPF_LSM_PERSISTED -eq 1 && $CORE_BUILT -eq 1 ]]; then
+    enable_bpf_lsm_boot || true
+    if [[ $BPF_LSM_CONFIGURED_NOW -ne 1 ]]; then
+        post_install_warning "BPF LSM is active now, but could not be verified in $BOOTLOADER for future reboots. Check $LOG_FILE before rebooting."
+    elif [[ $BPF_LSM_UPDATED_NOW -eq 1 ]]; then
+        DONE_LINES+=("Re-persisted BPF LSM in $BOOTLOADER so protection survives reboots.")
+        [[ -n $BPF_LSM_UNDO_CMD ]] && DONE_LINES+=("Revert boot setting anytime: $BPF_LSM_UNDO_CMD")
+    fi
+    DONE_LINES+=("Open HearthAV from Applications or run 'hearthav gui'.")
 else
     DONE_LINES+=("Open HearthAV from Applications or run 'hearthav gui'.")
 fi

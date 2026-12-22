@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import runpy
 import signal
@@ -348,6 +349,144 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
         self.assertIn('# Remove the one-shot trigger ONLY after activation succeeds cleanly.', script)
         self.assertIn('rm -f -- "\\$FINISH" "\\$SELF"', script)
         self.assertIn('bash \\"$AUTOSTART_SCRIPT\\"', script)
+        # Active BPF LSM still populates TARGET_LSM and verifies/re-persists bootloader config
+        # (prevents --purge without reboot -> reinstall -> reboot from dropping lsm=...,bpf).
+        self.assertIn("ENSURE_BPF_LSM_PERSISTED=1", script)
+        self.assertIn('TARGET_LSM="$LIVE_LSMS"', script)
+        self.assertIn("_kernelstub_esp_has_bpf", script)
+        self.assertIn("os.sync()", script)
+        res = subprocess.run(["/bin/bash", "-n", str(REPO / "install-hearthav.sh")], capture_output=True)
+        self.assertEqual(res.returncode, 0, res.stderr.decode(errors="replace"))
+
+    def test_kernelstub_bpf_lsm_persistence_verifies_esp_sync_and_fails_closed_on_noop(self):
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        m = re.search(
+            r'_change_bpf_lsm_boot\(\) \{.*?<<\'PYEOF\'\n(.*?)\nPYEOF',
+            script,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(m)
+        py_body = m.group(1)
+        lsm_list = "lockdown,capability,landlock,yama,apparmor,ima,evm,bpf"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kdir = root / "kernelstub"
+            kdir.mkdir(mode=0o755)
+            esp = root / "efi"
+            entries = esp / "loader" / "entries"
+            entries.mkdir(parents=True, mode=0o755)
+            cfg_path = kdir / "configuration"
+            marker_path = kdir / "hearthav-lsm.prev"
+            entry_path = entries / "Pop_OS-current.conf"
+
+            # Redirect hardcoded /etc/kernelstub/* paths in extracted helper to temp dir.
+            adapted = py_body.replace(
+                'Path("/etc/kernelstub/configuration")', repr(str(cfg_path)).join(("Path(", ")"))
+            ).replace(
+                'Path("/etc/kernelstub/hearthav-lsm.prev")', repr(str(marker_path)).join(("Path(", ")"))
+            )
+            helper_py = root / "helper.py"
+            helper_py.write_text(adapted, encoding="utf-8")
+
+            def write_state(opts, entry_opts):
+                cfg_path.write_text(json.dumps({
+                    "user": {
+                        "kernel_options": opts,
+                        "esp_path": str(esp),
+                        "setup_loader": True,
+                    }
+                }), encoding="utf-8")
+                cfg_path.chmod(0o644)
+                entry_path.write_text(
+                    f"title Pop!_OS\nlinux /EFI/Pop/vmlinuz.efi\ninitrd /EFI/Pop/initrd.img\noptions {entry_opts}\n",
+                    encoding="utf-8",
+                )
+                entry_path.chmod(0o644)
+
+            def run_helper(action, fake_mode="normal"):
+                # Stub kernelstub binary inside a private bin dir.
+                bin_dir = root / "bin"
+                bin_dir.mkdir(exist_ok=True)
+                ks = bin_dir / "kernelstub"
+                ks.write_text(
+                    f"#!{sys.executable}\n"
+                    "import json, pathlib, sys\n"
+                    f"cfg = pathlib.Path({str(cfg_path)!r})\n"
+                    f"entry = pathlib.Path({str(entry_path)!r})\n"
+                    f"mode = {fake_mode!r}\n"
+                    "args = sys.argv[1:]\n"
+                    "data = json.loads(cfg.read_text())\n"
+                    "opts = list(data['user']['kernel_options'])\n"
+                    "if mode == 'noop':\n"
+                    "    sys.exit(0)\n"
+                    "if len(args) == 2 and args[0] == '-d':\n"
+                    "    opts = [o for o in opts if o != args[1]]\n"
+                    "elif len(args) == 2 and args[0] == '-a':\n"
+                    "    if args[1] not in opts:\n"
+                    "        opts.append(args[1])\n"
+                    "data['user']['kernel_options'] = opts\n"
+                    "cfg.write_text(json.dumps(data))\n"
+                    "if mode != 'skip_esp':\n"
+                    "    entry.write_text('title Pop\\noptions root=UUID=1 ro ' + ' '.join(opts) + '\\n')\n",
+                    encoding="utf-8",
+                )
+                ks.chmod(0o755)
+                # Inject fake bin_dir onto PATH inside the helper by wrapping os.environ['PATH'].
+                runner = (
+                    "import os, runpy, sys\n"
+                    "orig_setitem = os.environ.__class__.__setitem__\n"
+                    "real_run = __import__('subprocess').run\n"
+                    f"KS = {str(ks)!r}\n"
+                    "def patched_run(argv, *a, **kw):\n"
+                    "    argv = list(argv)\n"
+                    "    if argv and argv[0] == 'kernelstub':\n"
+                    "        argv[0] = KS\n"
+                    "    return real_run(argv, *a, **kw)\n"
+                    "__import__('subprocess').run = patched_run\n"
+                    f"sys.argv = ['helper.py', {str(ROOT)!r}, 'kernelstub', {lsm_list!r}, '6.12.0', '', {action!r}]\n"
+                    f"runpy.run_path({str(helper_py)!r}, run_name='__main__')\n"
+                )
+                return subprocess.run([sys.executable, "-IB", "-c", runner], capture_output=True, text=True)
+
+            # 1. Re-persists lsm=...,bpf when active in live kernel but absent from kernelstub (e.g. post --purge).
+            write_state(["quiet", "splash"], "root=UUID=1 ro quiet splash")
+            res = run_helper("enable")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue(res.stdout.startswith("UPDATED\tlsm=" + lsm_list))
+            self.assertTrue(marker_path.is_file())
+            self.assertIn(f"lsm={lsm_list}", entry_path.read_text(encoding="utf-8"))
+
+            # 2. Already configured and ESP entry synced -> ALREADY no-op.
+            res2 = run_helper("enable")
+            self.assertEqual(res2.returncode, 0, res2.stderr)
+            self.assertEqual(res2.stdout.strip(), "ALREADY")
+
+            # 3. Configuration has bpf, but ESP entry is stale -> regenerates ESP and reports UPDATED.
+            entry_path.write_text("title Pop\noptions root=UUID=1 ro quiet splash\n", encoding="utf-8")
+            res3 = run_helper("enable")
+            self.assertEqual(res3.returncode, 0, res3.stderr)
+            self.assertTrue(res3.stdout.startswith("UPDATED\tlsm=" + lsm_list))
+            self.assertIn(f"lsm={lsm_list}", entry_path.read_text(encoding="utf-8"))
+
+            # 4. Revert (--purge) cleanly removes lsm=...,bpf and marker.
+            res4 = run_helper("revert")
+            self.assertEqual(res4.returncode, 0, res4.stderr)
+            self.assertFalse(marker_path.exists())
+            self.assertNotIn("bpf", entry_path.read_text(encoding="utf-8"))
+
+            # 5. Silent kernelstub exit(0) no-op fails closed and cleans up the newly created marker.
+            write_state(["quiet", "splash"], "root=UUID=1 ro quiet splash")
+            res5 = run_helper("enable", fake_mode="noop")
+            self.assertNotEqual(res5.returncode, 0)
+            self.assertFalse(marker_path.exists())
+
+            # 6. Conflicting pre-existing undo marker is never overwritten.
+            marker_path.write_text("ADD\nlsm=other,bpf\n", encoding="utf-8")
+            marker_path.chmod(0o644)
+            res6 = run_helper("enable")
+            self.assertNotEqual(res6.returncode, 0)
+            self.assertEqual(marker_path.read_text(encoding="utf-8"), "ADD\nlsm=other,bpf\n")
 
 
 class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):

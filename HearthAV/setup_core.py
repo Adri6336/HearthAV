@@ -428,7 +428,8 @@ def _startup_details(unit):
     journal = "\n".join(messages).lower()
     for reason in ("legacy loader is active", "missing service identity", "untrusted configuration",
                    "untrusted runtime directory", "no active provider", "unsupported BPF hook",
-                   "unsupported truncate hooks", "daemon identity check failed", "missing kernel map",
+                   "unsupported truncate hooks", "open, mmap and socket hooks not all observed",
+                   "daemon identity check failed", "missing kernel map",
                    "systemd did not retain the kernel generation", "systemd descriptor barrier timed out",
                    "kernel rejected the atomic avfw update", "BPF program is too large",
                    "invalid access to memory", "invalid read from stack", "BPF program load failed",

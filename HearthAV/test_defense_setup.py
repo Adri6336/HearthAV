@@ -156,6 +156,14 @@ class CoreTransaction(unittest.TestCase):
                              "(Result=exit-code, ExecMainStatus=1, BPF program is too large, EACCES). "
                              "Inspect locally with sudo journalctl -b -u hearthd.service -n 50 --no-pager\n")
 
+        # Also recognize BPF LSM hook probe failure safely without echoing raw paths.
+        probe_journal = json.dumps({"MESSAGE": 'Error: Custom { kind: InvalidInput, error: "open, mmap and socket hooks not all observed" }'})
+        with patch.object(subprocess, "check_output", side_effect=[state.encode(), probe_journal.encode()]):
+            self.assertEqual(
+                list(core._startup_details(core.SERVICE)),
+                ["Result=exit-code", "ExecMainStatus=1", "open, mmap and socket hooks not all observed"],
+            )
+
     def test_start_diagnostics_are_optional_and_never_read_unscoped_logs(self):
         state = b"InvocationID=" + b"ab"*16 + b"\nResult=signal\nExecMainStatus=9\n"
         for replies in ([FileNotFoundError()], [subprocess.TimeoutExpired("show", 2)],
