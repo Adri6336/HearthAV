@@ -157,7 +157,9 @@ port = 443"#;
         let address = format!("203.0.113.{n}").parse()?;
         assert_eq!(blocked.iter().any(|c| c.contains(address)), n != 9);
     }
-    let portless = Policy::parse(
+    // RV-B-04: Single-protocol portless CIDR allow (TCP only) MUST NOT carve the IP
+    // out of the protocol-agnostic IP-only eBPF C2 map (otherwise UDP bypasses C2).
+    let tcp_only = Policy::parse(
         r#"profile = "strict"
 protected = ["203.0.113.9"]
 c2 = ["203.0.113.0/24"]
@@ -167,11 +169,32 @@ action = "allow"
 protocol = "tcp"
 cidr = "203.0.113.4""#,
     )?;
-    let blocked_portless = portless.bpf_outbound()?;
+    let blocked_tcp_only = tcp_only.bpf_outbound()?;
+    for n in 0..=255 {
+        let address = format!("203.0.113.{n}").parse()?;
+        assert_eq!(blocked_tcp_only.iter().any(|c| c.contains(address)), n != 9);
+    }
+    // Only when BOTH TCP and UDP portless CIDR allows cover the target is it carved.
+    let both_protos = Policy::parse(
+        r#"profile = "strict"
+protected = ["203.0.113.9"]
+c2 = ["203.0.113.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "203.0.113.4"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "203.0.113.4""#,
+    )?;
+    let blocked_both = both_protos.bpf_outbound()?;
     for n in 0..=255 {
         let address = format!("203.0.113.{n}").parse()?;
         assert_eq!(
-            blocked_portless.iter().any(|c| c.contains(address)),
+            blocked_both.iter().any(|c| c.contains(address)),
             n != 4 && n != 9
         );
     }
@@ -529,5 +552,76 @@ cidr = "198.51.100.7""#,
         ),
         Action::Deny
     );
+    Ok(())
+}
+
+#[test]
+fn rv_b_04_rejects_split_world_allow_cidrs_and_single_proto_bpf_carve() -> TestResult {
+    // Overly broad Allow CIDRs (IPv4 < /8, IPv6 < /16) must be rejected so
+    // split-world pairs (0.0.0.0/1 + 128.0.0.0/1 or ::/1 + 8000::/1) cannot
+    // override threat feeds or wipe bpf_outbound().
+    for bad in [
+        "0.0.0.0/1",
+        "128.0.0.0/1",
+        "0.0.0.0/7",
+        "::/1",
+        "8000::/1",
+        "::/15",
+    ] {
+        for dir in ["in", "out"] {
+            let text = format!(
+                "profile='strict'\n[[rules]]\ndirection='{dir}'\naction='allow'\nprotocol='tcp'\ncidr='{bad}'"
+            );
+            assert!(
+                Policy::parse(&text).is_err(),
+                "broad allow {dir} {bad} must be rejected"
+            );
+        }
+    }
+    // Minimum valid prefixes (/8 IPv4, /16 IPv6) are still accepted.
+    for ok in ["10.0.0.0/8", "2001:db8::/32", "2001::/16"] {
+        let text = format!(
+            "profile='strict'\n[[rules]]\ndirection='out'\naction='allow'\nprotocol='tcp'\nport=443\ncidr='{ok}'"
+        );
+        assert!(Policy::parse(&text).is_ok(), "valid allow {ok} rejected");
+    }
+    // Single-protocol (UDP-only) allow must not carve C2; earlier port-specific
+    // deny blocks carving even when TCP+UDP portless allows follow.
+    let udp_only = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.5/32"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "198.51.100.0/24""#,
+    )?;
+    assert_eq!(udp_only.bpf_outbound()?.len(), 1);
+
+    let denied_then_allowed = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.5/32", "198.51.100.6/32"]
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.5/32"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+cidr = "198.51.100.0/24"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "udp"
+cidr = "198.51.100.0/24""#,
+    )?;
+    let bpf = denied_then_allowed.bpf_outbound()?;
+    let ip5: IpAddr = "198.51.100.5".parse()?;
+    let ip6: IpAddr = "198.51.100.6".parse()?;
+    assert!(bpf.iter().any(|c| c.contains(ip5)));
+    assert!(!bpf.iter().any(|c| c.contains(ip6)));
     Ok(())
 }

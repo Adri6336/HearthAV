@@ -1975,3 +1975,178 @@ fn v2_043_enobufs_verification_catches_flushed_chains_emptied_sets_and_injected_
     assert!(changes.take_changed());
     Ok(())
 }
+
+#[test]
+fn rv_b_06_three_rule_shadowed_deny_never_splits_decide_and_nft() -> TestResult {
+    use hearth_policy::{Action, Direction, Flow, Protocol};
+
+    // Exact 3-rule split-brain regression:
+    //   1: allow out tcp 443
+    //   2: deny out tcp 443 198.51.100.0/24
+    //   3: allow out tcp 443 198.51.100.5/32
+    //   c2 = ["198.51.100.5/32"]
+    let policy = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.5/32"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.0/24"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.5/32""#,
+    )?;
+    // Policy::decide() denies 198.51.100.5:443 (in C2) and allows non-C2 198.51.100.9:443.
+    assert_eq!(
+        policy.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "198.51.100.5".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        policy.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "198.51.100.9".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+    let rendered = preview(&policy);
+    let output = rendered
+        .split_once("chain host_output")
+        .and_then(|(_, tail)| tail.split_once("chain host_forward"))
+        .ok_or("missing host_output")?
+        .0;
+    let (pre_c2, post_c2) = output
+        .split_once("ip daddr @c2_4 counter drop")
+        .ok_or("missing @c2_4 drop")?;
+    // Rule 3 (198.51.100.5/32) is covered by Rule 2 (198.51.100.0/24) and MUST NOT
+    // be emitted ahead of @c2_4, so nftables drops 198.51.100.5:443 via @c2_4!
+    assert!(
+        !pre_c2.contains("198.51.100.5"),
+        "covered CIDR allow must not precede @c2_4:\n{pre_c2}"
+    );
+    // Non-C2 198.51.100.9:443 is NOT prematurely dropped before @c2_4 and reaches Rule 1!
+    assert!(
+        !pre_c2.contains("198.51.100.0/24"),
+        "shadowed deny must not break non-C2 traffic ahead of Rule 1:\n{pre_c2}"
+    );
+    assert!(post_c2.contains("tcp dport 443 counter accept"));
+
+    // Partial overlap: deny /25 before allow /24 carves out /25, emitting only .128/25 pre-feed.
+    let partial = Policy::parse(
+        r#"profile = "strict"
+c2 = ["198.51.100.0/24"]
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+[[rules]]
+direction = "out"
+action = "deny"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.0/25"
+[[rules]]
+direction = "out"
+action = "allow"
+protocol = "tcp"
+port = 443
+cidr = "198.51.100.0/24""#,
+    )?;
+    assert_eq!(
+        partial.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "198.51.100.5".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Deny
+    );
+    assert_eq!(
+        partial.decide(
+            Flow {
+                direction: Direction::Out,
+                protocol: Protocol::Tcp,
+                port: 443,
+                peer: "198.51.100.200".parse()?,
+            },
+            false,
+            false
+        ),
+        Action::Allow
+    );
+    let p_rendered = preview(&partial);
+    let p_out = p_rendered
+        .split_once("chain host_output")
+        .and_then(|(_, tail)| tail.split_once("chain host_forward"))
+        .ok_or("missing host_output")?
+        .0;
+    let (p_pre, _) = p_out
+        .split_once("ip daddr @c2_4 counter drop")
+        .ok_or("missing @c2_4")?;
+    assert!(!p_pre.contains("198.51.100.0/24"));
+    assert!(p_pre.contains("ip daddr 198.51.100.128/25 tcp dport 443 counter accept"));
+    Ok(())
+}
+
+#[test]
+fn rv_b_14_own_newgen_after_enobufs_never_masks_tamper() -> TestResult {
+    let make_newgen = |genid: u32, pid: u32| -> Vec<u8> {
+        let mut body = vec![0u8; 4];
+        body.extend(8u16.to_ne_bytes());
+        body.extend(1u16.to_ne_bytes());
+        body.extend(genid.to_be_bytes());
+        body.extend(8u16.to_ne_bytes());
+        body.extend(2u16.to_ne_bytes());
+        body.extend(pid.to_be_bytes());
+        body
+    };
+    let mut changes = runtime::Changes::default();
+    // SAFETY: gettid has no arguments.
+    let tid = unsafe { libc::gettid() } as u32;
+    changes.event((10 << 8) + 15, &make_newgen(100, tid))?;
+    assert_eq!(changes.last_clean_genid(), Some(100));
+
+    // ENOBUFS drops an external tamper (genid 100 -> 101).
+    let enobufs = std::io::Error::from_raw_os_error(libc::ENOBUFS);
+    assert!(changes.on_receive_error(&enobufs)?);
+    // An own batch (e.g. app_grants, genid 101 -> 102) arriving before overflow is drained
+    // MUST NOT advance last_clean_genid past 100!
+    changes.event((10 << 8) + 15, &make_newgen(102, tid))?;
+    assert_eq!(changes.last_clean_genid(), Some(100));
+    changes.note_owned_genid(Some(102));
+    assert_eq!(changes.last_clean_genid(), Some(100));
+    assert!(changes.take_overflow());
+    // After overflow is consumed and verified clean, note_owned_genid works again.
+    changes.note_owned_genid(Some(102));
+    assert_eq!(changes.last_clean_genid(), Some(102));
+    Ok(())
+}
