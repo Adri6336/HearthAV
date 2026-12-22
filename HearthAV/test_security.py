@@ -164,7 +164,8 @@ class Packaging(Fixture):
         ann = {el.attrib["key"]: el.text for el in action.findall("annotate")}
         self.assertEqual(ann["org.freedesktop.policykit.exec.path"], "/usr/bin/hearth-ctl")
         self.assertEqual(ann["org.freedesktop.policykit.exec.allow_gui"], "false")
-        self.assertEqual(package.SUPPORTED_TAGS, ("cpython-310", "cpython-311", "cpython-312", "cpython-313"))
+        self.assertEqual(package.MIN_PYTHON, (3, 10))
+        self.assertEqual(package.python_bounds((3, 14, 0)), ("3.14", "3.15"))
 
     def test_symlinked_home_allowed_but_state_symlinks_rejected(self):
         import scanner
