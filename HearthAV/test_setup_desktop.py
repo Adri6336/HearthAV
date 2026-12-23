@@ -628,6 +628,100 @@ class Install(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "HearthGate needs an existing ~/Downloads directory"):
             setup.main(self.guide, self.args)
 
+    def test_finish_activation_focused_prompt_cancel_130_and_core_only_update(self):
+        downloads = self.home / "Downloads"
+        downloads.mkdir(mode=0o755)
+        downloads.chmod(0o755)
+        setup.supported.return_value = True
+        prior = setup.Options(True, True, False, "off", "enforce")
+        setup.current_options.return_value = prior
+        self.args.finish_activation = True
+        self.args.unified = True
+        self.args.wall = "autonomous"
+        self.args.gate = "enforce"
+        self.guide.ui = self.guide.wizard = True
+        self.guide.confirm_activation = Mock(return_value=False)
+
+        # 1. Dismissing "Remind me later" returns exit code 130 without touching maintenance/configure/core.
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup, "_core_already_activated", return_value=False), \
+                patch.object(setup, "suspend_watch") as suspend, \
+                patch.object(setup, "admin_core") as admin, \
+                patch.object(setup, "install") as full_install:
+            self.assertEqual(setup.execute(self.guide, self.args), 130)
+            self.guide.maintenance.assert_not_called()
+            self.guide.configure.assert_not_called()
+            self.guide.confirm_activation.assert_called_once_with("Automatic limits", "Check and block (~/Downloads)", note=None)
+            suspend.assert_not_called()
+            admin.assert_not_called()
+            full_install.assert_not_called()
+
+        # 2. Accepting performs core-only activation (pausing/resuming monitor) without full reinstall.
+        self.guide.confirm_activation.reset_mock()
+        self.guide.confirm_activation.return_value = True
+        self.guide.message.return_value = False
+        live = dict(
+            mode="lsm", partial=False, control=True,
+            wall=dict(configured=True, active=True, healthy=True, mode="autonomous"),
+            gate=dict(configured=True, active=True, healthy=True, mode="enforce"),
+        )
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup, "_core_already_activated", return_value=False), \
+                patch.object(setup, "suspend_watch", return_value=("v1", (True, True))) as suspend, \
+                patch.object(setup, "restore_watch") as restore, \
+                patch.object(setup, "admin_core") as admin, \
+                patch.object(setup, "_wait_core_runtime") as wait_rt, \
+                patch.object(setup, "install") as full_install, \
+                patch.object(setup, "background_warning", return_value=None), \
+                patch("core_alerts.current_status", return_value=live):
+            self.assertEqual(setup.execute(self.guide, self.args), 0)
+            suspend.assert_called_once_with()
+            admin.assert_called_once_with(self.guide, True, "autonomous", "enforce")
+            wait_rt.assert_called_once_with(self.guide)
+            restore.assert_called_once_with(("v1", (True, True)))
+            full_install.assert_not_called()
+            self.assertTrue(self.guide.message.call_args.args[0].startswith("BPF LSM protection is active."))
+
+        # 3. Failed admin_core still restores the suspended background monitor.
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup, "_core_already_activated", return_value=False), \
+                patch.object(setup, "suspend_watch", return_value=("v1", (True, True))), \
+                patch.object(setup, "restore_watch") as restore, \
+                patch.object(setup, "admin_core", side_effect=ValueError("auth cancelled")):
+            self.assertEqual(setup.execute(self.guide, self.args), 1)
+            restore.assert_called_once_with(("v1", (True, True)))
+
+        # 4. Already-active BPF LSM + matching defenses exits 0 silently without prompting.
+        self.guide.confirm_activation.reset_mock()
+        self.guide.message.reset_mock()
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup, "_core_already_activated", return_value=True), \
+                patch.object(setup, "admin_core") as admin:
+            self.assertEqual(setup.execute(self.guide, self.args), 0)
+            self.guide.confirm_activation.assert_not_called()
+            self.guide.message.assert_not_called()
+            admin.assert_not_called()
+
+        # 5. Terminal cancel also returns 130 so the autostart trigger is preserved.
+        self.guide.ui = self.guide.wizard = False
+        self.guide.message.return_value = False
+        self.args.terminal = True
+        with patch.object(setup, "existing", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                patch.object(setup, "_core_already_activated", return_value=False), \
+                patch.object(setup, "admin_core") as admin:
+            self.assertEqual(setup.execute(self.guide, self.args), 130)
+            admin.assert_not_called()
+
+        # 6. Missing unified install fails cleanly instead of launching a fresh install.
+        with patch.object(setup, "existing", return_value=False):
+            with self.assertRaisesRegex(ValueError, "isn’t installed"):
+                setup.main(self.guide, self.args)
+
     def test_unavailable_wall_mode_stops_before_package_or_service_work(self):
         setup.supported.return_value = True
         self.args.wall = "shadow"

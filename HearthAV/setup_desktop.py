@@ -2817,9 +2817,10 @@ def background_warning():
     return None
 
 
-def completion(options):
+def completion(options, *, activation_only=False):
     """Installation has committed. Separate that result from current service observations."""
-    text = "HearthAV was installed. The scanner passed its test."
+    text = ("BPF LSM protection is active." if activation_only
+            else "HearthAV was installed. The scanner passed its test.")
     warnings = list(options.warnings)
     if options.unified:
         import core_alerts
@@ -2905,13 +2906,122 @@ def _source_result(options):
         options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
 
 
+def _core_already_activated(before, wall, gate):
+    """Return True when hearthd is already live in BPF LSM mode with the requested defenses."""
+    if not before.unified or before.wall != wall or before.gate != gate:
+        return False
+    try:
+        fd = os.open(core.CONFIG / "kernel", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            if stream.read(16) != b"lsm\n":
+                return False
+    except OSError:
+        return False
+    import core_alerts
+    status = core_alerts.current_status()
+    if status.get("mode") != "lsm" or status.get("partial") is not False:
+        return False
+    for key, selected in (("wall", wall), ("gate", gate)):
+        if selected == "off":
+            continue
+        report = status.get(key) or {}
+        if not report.get("active") or not report.get("healthy"):
+            return False
+        if key == "wall" and selected == "autonomous" and report.get("mode") not in ("autonomous", "shadow"):
+            return False
+        if key != "wall" and report.get("mode") != selected:
+            return False
+    return True
+
+
+def finish_post_reboot_activation(guide, args, installed, before):
+    """Focused one-step core update after rebooting with BPF LSM active."""
+    if not installed or not before.unified:
+        raise ValueError("HearthAV unified protection isn’t installed for this account. "
+                         "Run ./install-hearthav.sh to install it.")
+    kind, _ = preflight()
+    if not supported(kind):
+        raise ValueError("This computer or installer can’t run the unified core.")
+    wall = getattr(args, "wall", None) or before.wall
+    gate_arg = getattr(args, "gate", None)
+    gate = before.gate if gate_arg is None else gate_arg
+    allowed, wall_note = wall_options()
+    if wall != "off" and wall not in allowed:
+        raise ValueError(wall_note or "This kernel cannot enable the requested HearthWall mode.")
+    if gate != "off" and not gate_dir_eligible():
+        raise ValueError("HearthGate needs an existing ~/Downloads directory. Your home and Downloads "
+                         "must be owned by you, without links or shared write permissions.")
+    if _core_already_activated(before, wall, gate):
+        _guide_log(guide, "BPF LSM and selected HearthAV defenses are already active.")
+        return 0
+    wall_labels = {
+        "off": "Off",
+        "shadow": "Observe only",
+        "autonomous": "Automatic limits",
+    }
+    gate_labels = {
+        "off": "Off",
+        "shadow": "Observe only (~/Downloads)",
+        "enforce": "Check and block (~/Downloads)",
+    }
+    wall_label = wall_labels.get(wall, wall)
+    gate_label = gate_labels.get(gate, gate)
+    auto_accept = bool(getattr(args, "yes", False) and getattr(args, "terminal", False))
+    if getattr(guide, "wizard", False) is True and callable(getattr(guide, "confirm_activation", None)):
+        if not guide.confirm_activation(wall_label, gate_label, note=wall_note):
+            return 130
+    else:
+        prompt = (
+            "Finish enabling BPF LSM & HearthWall\n\n"
+            "Your computer restarted with BPF LSM active. Enable full kernel protection now — "
+            "your installed HearthAV app, threat database, and preferences stay unchanged.\n\n"
+            f"Kernel mode · Full BPF LSM\n"
+            f"HearthWall · {wall_label}\n"
+            f"HearthGate · {gate_label}\n\n"
+            + (f"{wall_note}\n\n" if wall_note else "")
+            + approval_route(preview=False, graphical=bool(guide.ui))
+        )
+        if auto_accept:
+            print_status(prompt)
+        elif not guide.message(prompt, action="Enable protection"):
+            return 130
+    options = Options(True, before.watch, before.desktop, wall, gate)
+    previous_watch = None
+    if before.watch:
+        guide.step("Pausing background monitor during core activation…", 20)
+        previous_watch = suspend_watch()
+    try:
+        _check_cancelled(guide)
+        guide.step("Switching HearthAV unified core to BPF LSM…", 50)
+        admin_core(guide, True, options.wall, options.gate)
+        guide.step("Verifying kernel LSM and HearthWall status…", 85)
+        _wait_core_runtime(guide)
+    except BaseException as exc:
+        if previous_watch is not None:
+            with _rollback(exc) as undo:
+                undo("previous background checks", restore_watch, previous_watch)
+        raise
+    if previous_watch is not None:
+        guide.step("Resuming background checks…", 95)
+        restore_watch(previous_watch)
+    try:
+        return _report_completion(guide, options, True, False, activation_only=True)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        with suppress(OSError):
+            print_status(f"BPF LSM protection was enabled. Couldn’t display the final status ({exc}).", error=True)
+        return 0
+
+
 def main(guide, args):
     _harden_umask()
-    cancelled = 130 if os.environ.get("HEARTH_SOURCE_INSTALL") == "1" else None
+    finish_activation = bool(getattr(args, "finish_activation", False))
+    cancelled = 130 if (os.environ.get("HEARTH_SOURCE_INSTALL") == "1" or finish_activation) else None
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise ValueError("Open setup as your regular desktop user, without sudo.")
     installed = existing()
     before = current_options(installed)
+    if finish_activation:
+        return finish_post_reboot_activation(guide, args, installed, before)
     if installed and not before.watch and not args.check:
         check_monitor_idle()
     if (installed and guide.ui and not args.check and not args.remove
@@ -3095,8 +3205,8 @@ def main(guide, args):
             print_status(f"HearthAV was installed. Couldn’t display the final status ({exc}).", error=True)
 
 
-def _report_completion(guide, options, installed, steam_os):
-    success, attention = completion(options)
+def _report_completion(guide, options, installed, steam_os, *, activation_only=False):
+    success, attention = completion(options, activation_only=activation_only)
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
                      fresh_install=not installed and not attention) and guide.ui:
         launch = ([PYTHON, "-IB", APP/"steam.py"] if steam_os else
@@ -3108,7 +3218,7 @@ def _report_completion(guide, options, installed, steam_os):
             detail = f" (Linux error {exc.errno})" if exc.errno else ""
             # A source installer must not undo a committed update solely because
             # the optional desktop launch failed. Keep standalone exit semantics.
-            standalone = os.environ.get("HEARTH_SOURCE_INSTALL") != "1"
+            standalone = os.environ.get("HEARTH_SOURCE_INSTALL") != "1" and not activation_only
             guide.message(f"HearthAV was installed, but the app couldn’t open{detail}. "
                           "Try opening HearthAV from your applications menu.", error=standalone, attention=True)
             if standalone:
@@ -3153,6 +3263,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="preview the plan without making changes")
     mode.add_argument("--remove", action="store_true", help="remove this account’s desktop installation")
+    mode.add_argument("--finish-activation", action="store_true",
+                      help="finish enabling BPF LSM and HearthWall after rebooting")
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
     edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")

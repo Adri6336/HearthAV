@@ -1718,6 +1718,10 @@ PY_BIN=$q_py
 EXPECTED_SHA="$bundle_sha"
 OPT_IMMUNE=$OPT_IMMUNE
 EXTRA_ARGS=($quoted_args)
+if [[ ! -d "\$APP_DIR" && ! -f /etc/hearthd/desktop.json ]]; then
+    rm -f -- "\$FINISH" "\$SELF"
+    exit 0
+fi
 if [[ ! -f "\$BUNDLE" || -L "\$BUNDLE" || ! -O "\$BUNDLE" ]]; then
     exit 1
 fi
@@ -1730,9 +1734,9 @@ if [[ -r /sys/fs/selinux/enforce ]] && [[ \$(tr -d '\n' < /sys/fs/selinux/enforc
     wall_mode="shadow"
 fi
 if [[ -t 0 && -t 1 && -z "\${DISPLAY:-}" && -z "\${WAYLAND_DISPLAY:-}" ]]; then
-    /bin/sh "\$BUNDLE" --terminal --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+    /bin/sh "\$BUNDLE" --terminal --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
 else
-    /bin/sh "\$BUNDLE" --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+    /bin/sh "\$BUNDLE" --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
 fi
 if [[ \$OPT_IMMUNE -eq 1 && -f "\$APP_DIR/hearth_immune.py" ]]; then
     "\$PY_BIN" -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true

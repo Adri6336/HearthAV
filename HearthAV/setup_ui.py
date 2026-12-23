@@ -30,14 +30,15 @@ def column(space=10):
 class Wizard:
     ui = wizard = stream_output = True
 
-    def __init__(self):
+    def __init__(self, *, title="HearthAV setup", progress_title="Setting up HearthAV"):
         sheet = Gtk.CssProvider()
         sheet.load_from_data(CSS)
         screen = Gdk.Screen.get_default()
         if screen is not None:
             Gtk.StyleContext.add_provider_for_screen(screen, sheet,
                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.window = Gtk.Window(title="HearthAV setup")
+        self.window = Gtk.Window(title=title)
+        self.progress_title = progress_title
         self.window.set_name("setup")
         self.window.set_default_size(760, 420)
         self.window.set_position(Gtk.WindowPosition.CENTER_ALWAYS)
@@ -171,7 +172,7 @@ class Wizard:
 
     def busy(self, text, percent=None):
         if not self.progress:
-            self.page("Setting up HearthAV", "PROGRESS")
+            self.page(self.progress_title, "PROGRESS")
             self.detail = label(text, "smallhead", 58)
             self.body.add(self.detail)
             self.progress = Gtk.ProgressBar()
@@ -261,6 +262,30 @@ class Wizard:
             self.button("Remove…", "remove", "remove")
             self.button("Cancel", None)
         return self.ask(draw)
+
+    def confirm_activation(self, wall_label, gate_label, *, note=None):
+        def draw():
+            self.page("Finish enabling BPF LSM & HearthWall", "FINISH ACTIVATION")
+            self.body.add(label(
+                "Your computer restarted with BPF LSM active. Enable full kernel protection "
+                "now — your installed HearthAV app, threat database, and preferences stay unchanged."
+            ))
+            if note:
+                self.body.add(label(note, "hint"))
+            summary = (
+                f"Kernel mode · Full BPF LSM\n"
+                f"HearthWall · {wall_label}\n"
+                f"HearthGate · {gate_label}"
+            )
+            self.body.add(label(summary, "smallhead"))
+            self.body.add(label("Linux will ask for your administrator password once.", "hint"))
+            self.button("Enable protection", True, "primary")
+            self.button("Remind me later", False)
+        result = self.ask(draw)
+        if result:
+            self.progress_title = "Activating BPF LSM & HearthWall"
+            self.step("Enabling BPF LSM & HearthWall…", 10)
+        return bool(result)
 
     def configure(self, name, steam, available, options, can_pin, installed, had_core, *,
                   advice=None, wall_support=None, offline_info=None):
@@ -494,7 +519,11 @@ class Wizard:
 
 
 def launch(execute, args):
-    wizard = Wizard()
+    if getattr(args, "finish_activation", False):
+        wizard = Wizard(title="HearthAV — Finish Activation",
+                        progress_title="Activating BPF LSM & HearthWall")
+    else:
+        wizard = Wizard()
 
     def work():
         try:

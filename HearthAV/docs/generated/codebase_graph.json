@@ -1339,8 +1339,8 @@
       "mod_total": 89,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
-      "pub_fn_doc": 450,
-      "pub_fn_total": 1572
+      "pub_fn_doc": 451,
+      "pub_fn_total": 1575
     },
     "python_modules": 89,
     "python_tests": 107,
@@ -4026,11 +4026,11 @@
         "steam",
         "voices"
       ],
-      "loc": 3201,
+      "loc": 3313,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
-      "public_functions": 80,
+      "public_functions": 81,
       "runtime_paths": [
         "/run/hearthd",
         "/run/ostree-booted",
@@ -4091,11 +4091,11 @@
         "guard",
         "voices"
       ],
-      "loc": 517,
+      "loc": 546,
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
-      "public_functions": 28,
+      "public_functions": 30,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop setup. GTK stays on the main thread, including during downloads.",
