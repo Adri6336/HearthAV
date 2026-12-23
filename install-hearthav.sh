@@ -18,13 +18,28 @@ case ":${PATH:-}:" in
 esac
 export PATH
 
-REPO_ROOT=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+_xdg_abs_dir() {
+    local raw=${1:-} fallback=$2
+    if [[ $raw == /* ]]; then
+        raw=${raw%/}
+        [[ -n $raw ]] || raw="/"
+        printf '%s' "$raw"
+    else
+        printf '%s' "$fallback"
+    fi
+}
+
+REPO_ROOT=$(CDPATH="" cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null && pwd)
 HEARTH_DIR="$REPO_ROOT/HearthAV"
 TUI_PY="$HEARTH_DIR/installer_tui.py"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/hearthav-installer"
+XDG_CACHE_SAFE=$(_xdg_abs_dir "${XDG_CACHE_HOME:-}" "$HOME/.cache")
+XDG_DATA_SAFE=$(_xdg_abs_dir "${XDG_DATA_HOME:-}" "$HOME/.local/share")
+XDG_STATE_SAFE=$(_xdg_abs_dir "${XDG_STATE_HOME:-}" "$HOME/.local/state")
+XDG_CONFIG_SAFE=$(_xdg_abs_dir "${XDG_CONFIG_HOME:-}" "$HOME/.config")
+CACHE_DIR="$XDG_CACHE_SAFE/hearthav-installer"
 SEAL_DIR="/var/lib/hearthav-installer-seal"
 SEAL_FILE="$SEAL_DIR/uid-$(id -u).sha256"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hearthav-desktop"
+LOG_DIR="$XDG_STATE_SAFE/hearthav-desktop"
 LOG_FILE="$LOG_DIR/install.log"
 APP_DIR="$HOME/.local/share/hearthav-desktop"
 
@@ -75,6 +90,8 @@ Options:
   --no-rescue        Skip offline recovery completely (barebones recovery is disabled).
   --with-rescue      Explicitly enable Debian Live Offline Recovery (enabled by default
                      on supported UEFI systemd-boot Debian/Ubuntu/Pop!_OS systems).
+  --rescue-deb PATH  Use an explicitly provided local HearthAV-Rescue-amd64.deb
+                     (verified strictly as a script-free package before use).
   --no-bpf-lsm       Do not update bootloader settings (kernelstub / GRUB) for BPF LSM.
   --skip-core        Skip compiling the Rust/eBPF Unified Core.
   --rebuild          Ignore ~/.cache/hearthav-installer (and local Rescue .deb) and
@@ -92,6 +109,7 @@ AUTO_YES=0
 CHECK_ONLY=0
 USE_GUI=0
 WANT_RESCUE=1
+EXPLICIT_RESCUE_DEB=""
 WANT_ENHANCED=0
 WANT_IMMUNE=0
 ENABLE_BPF_LSM=1
@@ -113,6 +131,15 @@ while [[ $# -gt 0 ]]; do
         --immune-heal)            WANT_IMMUNE=1 ;;
         --with-rescue)            WANT_RESCUE=1 ;;
         --no-rescue)              WANT_RESCUE=0 ;;
+        --rescue-deb)
+            [[ $# -ge 2 && -n $2 ]] || { warn "--rescue-deb requires a file path."; exit 2; }
+            EXPLICIT_RESCUE_DEB=$2
+            shift
+            ;;
+        --rescue-deb=*)
+            EXPLICIT_RESCUE_DEB=${1#*=}
+            [[ -n $EXPLICIT_RESCUE_DEB ]] || { warn "--rescue-deb requires a file path."; exit 2; }
+            ;;
         --no-bpf-lsm)             ENABLE_BPF_LSM=0 ;;
         --skip-core)              SKIP_CORE=1 ;;
         --rebuild)                FORCE_REBUILD=1 ;;
@@ -132,6 +159,14 @@ done
 # ── Sanity checks ────────────────────────────────────────────────────────────
 if [[ $CHECK_ONLY -eq 1 && $ACTION != menu ]]; then
     warn "--check previews installation only. It cannot be combined with --$ACTION."
+    exit 2
+fi
+if [[ $ACTION == install-rescue && $WANT_RESCUE -eq 0 ]]; then
+    warn "--install-rescue cannot be combined with --no-rescue."
+    exit 2
+fi
+if [[ -n $EXPLICIT_RESCUE_DEB && $WANT_RESCUE -eq 0 ]]; then
+    warn "--rescue-deb cannot be combined with --no-rescue."
     exit 2
 fi
 
@@ -193,7 +228,7 @@ cleanup() {
         wait "$SUDO_KEEPALIVE_PID" 2>/dev/null
     fi
     if [[ $SUDO_AUTHED == 1 ]]; then
-        sudo -k 2>/dev/null
+        /usr/bin/sudo -k 2>/dev/null
     fi
     local dir
     for dir in "$BUILD_WORK_DIR" "$WORK_DIR"; do
@@ -239,8 +274,13 @@ OS_ID_LIKE=""
 OS_PRETTY="Linux"
 OS_VERSION_ID=""
 OS_VARIANT_ID=""
-while IFS='=' read -r k v; do
-    v=${v#\"}; v=${v%\"}
+while IFS='=' read -r k v || [[ -n ${k:-} ]]; do
+    v=${v%$'\r'}
+    if [[ $v == \"*\" ]]; then
+        v=${v#\"}; v=${v%\"}
+    elif [[ $v == \'*\' ]]; then
+        v=${v#\'}; v=${v%\'}
+    fi
     case "$k" in
         ID)          OS_ID=${v,,} ;;
         ID_LIKE)     OS_ID_LIKE=${v,,} ;;
@@ -252,16 +292,23 @@ done < /etc/os-release
 
 PKG_FAMILY=""
 case "$OS_ID" in
-    pop|ubuntu|debian|linuxmint|elementary|zorin|kali|neon)
+    pop|ubuntu|debian|linuxmint)
         PKG_FAMILY="apt" ;;
-    fedora|rhel|rocky|almalinux|centos)
+    fedora|rhel)
         PKG_FAMILY="dnf" ;;
     steamos)
         PKG_FAMILY="steam" ;;
     *)
-        if [[ " $OS_ID_LIKE " == *" debian "* || " $OS_ID_LIKE " == *" ubuntu "* ]]; then
+        _like_apt=0 _like_dnf=0
+        for _w in $OS_ID_LIKE; do
+            case "$_w" in
+                pop|ubuntu|debian|linuxmint) _like_apt=1 ;;
+                fedora) _like_dnf=1 ;;
+            esac
+        done
+        if [[ $_like_apt -eq 1 && $_like_dnf -eq 0 ]]; then
             PKG_FAMILY="apt"
-        elif [[ " $OS_ID_LIKE " == *" fedora "* || " $OS_ID_LIKE " == *" rhel "* ]]; then
+        elif [[ $_like_dnf -eq 1 && $_like_apt -eq 0 ]]; then
             PKG_FAMILY="dnf"
         else
             fail "Automatic installation supports Pop!_OS, Ubuntu, Debian, Linux Mint, Fedora, and RHEL-family desktops (detected: $OS_PRETTY). See HearthAV/PORTABLE.md for other distributions."
@@ -269,9 +316,19 @@ case "$OS_ID" in
         ;;
 esac
 
+# Delegate SteamOS before creating $WORK_DIR so exec never leaks a temporary directory.
+if [[ $ACTION == "menu" ]]; then
+    if [[ $PKG_FAMILY == "steam" ]]; then
+        if [[ $CHECK_ONLY -eq 1 ]]; then
+            exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --check
+        fi
+        exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
+    fi
+fi
+
 OS_MAJOR=${OS_VERSION_ID%%.*}
 IS_RHEL_FAMILY=0
-if [[ $OS_ID =~ ^(rhel|rocky|almalinux|centos)$ ]] || [[ " $OS_ID_LIKE " == *" rhel "* ]]; then
+if [[ $OS_ID == "rhel" ]] || [[ $PKG_FAMILY == "dnf" && $OS_ID != "fedora" && " $OS_ID_LIKE " == *" rhel "* ]]; then
     IS_RHEL_FAMILY=1
 fi
 
@@ -283,18 +340,28 @@ if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]];
     if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR =~ ^[0-9]+$ && $OS_MAJOR -lt 9 ]]; then
         fail "RHEL/Enterprise Linux $OS_VERSION_ID is too old (requires EL 9 or newer)."
     fi
-    if [[ -e /usr/lib/hearthav ]]; then
-        fail "A system-packaged HearthAV installation already exists at /usr/lib/hearthav. Remove it first (or run ./install-hearthav.sh --uninstall)."
+    if [[ -e /usr/lib/hearthav || -L /usr/lib/hearthav || -e /usr/bin/hearthav || -L /usr/bin/hearthav ||
+          -e "$HOME/.local/lib/hearthav" || -L "$HOME/.local/lib/hearthav" ]]; then
+        fail "A system-packaged or legacy HearthAV installation already exists. Remove it first (or run ./install-hearthav.sh --uninstall)."
+    fi
+    if [[ $CHECK_ONLY -eq 0 && ! -d /run/systemd/system ]]; then
+        fail "Automatic installation requires a booted systemd Linux desktop (/run/systemd/system is missing). See HearthAV/PORTABLE.md."
     fi
 fi
 
 # Probe active root-owned Python >= 3.10 (handles EL9 python3.12 alongside system 3.9).
 find_python_bin() {
-    local cand uid
+    local root_uid cand uid mode
+    root_uid=$(stat -L -c '%u' -- /usr/bin 2>/dev/null || printf '0')
+    case "$root_uid" in
+        0|65534) ;;
+        *) root_uid=0 ;;
+    esac
     for cand in /usr/bin/python3 /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
         [[ -x $cand ]] || continue
         uid=$(stat -L -c '%u' -- "$cand" 2>/dev/null || printf '')
-        [[ $uid == "0" ]] || continue
+        mode=$(stat -L -c '%a' -- "$cand" 2>/dev/null || printf '')
+        [[ ( $uid == "0" || $uid == "$root_uid" ) && $mode =~ ^[0-7][0145][0145]$ ]] || continue
         if "$cand" -I -B -S -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
             printf '%s' "$cand"
             return 0
@@ -308,6 +375,12 @@ if [[ -z $PY_BIN ]]; then
         fail "HearthAV requires Python 3.10 or newer. On $OS_PRETTY, run: sudo dnf install -y python3.12 python3.12-devel && ./install-hearthav.sh"
     fi
     fail "HearthAV requires Python 3.10 or newer under /usr/bin."
+fi
+
+if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
+    if "$PY_BIN" -IB -c 'import sys; sys.path.insert(0, sys.argv[1]); import guard; raise SystemExit(0 if guard.managed_generation() else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
+        fail "A managed HearthAV generation is enrolled on this computer. Use the managed workflow or ask its administrator."
+    fi
 fi
 
 ARCH=$(uname -m)
@@ -334,6 +407,8 @@ elif [[ ! -e /sys/kernel/btf/vmlinux ]]; then
     UNIFIED_REASON="kernel BTF (/sys/kernel/btf/vmlinux) unavailable"
 elif [[ ! -e /sys/fs/cgroup/cgroup.controllers ]]; then
     UNIFIED_REASON="cgroup v2 not mounted"
+elif ! "$PY_BIN" -IB -c 'import os, sys; sys.path.insert(0, sys.argv[1]); import setup_core; raise SystemExit(0 if setup_core.desktop_account(os.getuid()) else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
+    UNIFIED_REASON="requires a regular /home/<user> account (UID 1000-59999)"
 else
     CAN_UNIFIED=1
 fi
@@ -359,23 +434,37 @@ if [[ -r /sys/kernel/security/lsm ]]; then
 fi
 
 if [[ -r "/boot/config-$KREL" ]]; then
-    if grep -qE '^# CONFIG_BPF_LSM is not set$|^CONFIG_BPF_LSM=n$' "/boot/config-$KREL"; then
+    if ! grep -qx 'CONFIG_BPF_LSM=y' "/boot/config-$KREL"; then
         KERNEL_HAS_BPF_LSM=0
     fi
 elif [[ -r /proc/config.gz ]] && command -v zgrep >/dev/null 2>&1; then
-    if zgrep -qE '^# CONFIG_BPF_LSM is not set$|^CONFIG_BPF_LSM=n$' /proc/config.gz 2>/dev/null; then
+    if ! zgrep -qx 'CONFIG_BPF_LSM=y' /proc/config.gz 2>/dev/null; then
         KERNEL_HAS_BPF_LSM=0
     fi
 fi
 
-if command -v kernelstub >/dev/null 2>&1 && [[ -f /etc/kernelstub/configuration ]]; then
+kernelstub_is_active_efi() {
+    [[ -d /sys/firmware/efi/efivars ]] || return 1
+    command -v kernelstub >/dev/null 2>&1 || return 1
+    [[ -f /etc/kernelstub/configuration ]] || return 1
+    "$PY_BIN" -IB -c '
+import json, pathlib
+try:
+    data = json.loads(pathlib.Path("/etc/kernelstub/configuration").read_text(encoding="utf-8"))
+except (OSError, ValueError):
+    raise SystemExit(1)
+user = data.get("user") if isinstance(data, dict) else None
+raise SystemExit(0 if isinstance(user, dict) and user.get("setup_loader") is True else 1)
+' >/dev/null 2>&1
+}
+
+if kernelstub_is_active_efi; then
     BOOTLOADER="kernelstub"
+elif [[ -f /etc/kernel/cmdline && -x /usr/bin/bootctl && -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]]; then
+    BOOTLOADER="systemd-boot"
 elif [[ -f /etc/default/grub ]] && (command -v update-grub >/dev/null 2>&1 || command -v grub2-mkconfig >/dev/null 2>&1); then
     BOOTLOADER="grub"
-elif [[ -f /etc/kernel/cmdline ]] && command -v bootctl >/dev/null 2>&1 && (
-    [[ -e /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f ]] \
-    || /usr/bin/bootctl is-installed >/dev/null 2>&1
-); then
+elif [[ -f /etc/kernel/cmdline && -x /usr/bin/bootctl ]] && /usr/bin/bootctl is-installed >/dev/null 2>&1; then
     BOOTLOADER="systemd-boot"
 fi
 
@@ -407,8 +496,10 @@ CAN_DESKTOP_ICON=0
 # ── Default option selections (calm defaults + mandatory Debian Live Rescue) ──
 OPT_UNIFIED=$CAN_UNIFIED
 OPT_BPF_LSM=0
-if [[ $CAN_UNIFIED -eq 1 && $ENABLE_BPF_LSM -eq 1 ]]; then
-    if [[ $BPF_LSM_STATE == "active" || ($KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none") || $BPF_LSM_STATE == "unknown" ]]; then
+if [[ $CAN_UNIFIED -eq 1 ]]; then
+    if [[ $BPF_LSM_STATE == "active" ]]; then
+        OPT_BPF_LSM=1
+    elif [[ $ENABLE_BPF_LSM -eq 1 && $BPF_LSM_STATE == "inactive" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
         OPT_BPF_LSM=1
     fi
 fi
@@ -469,7 +560,7 @@ make_private_build_workdir() {
 check_free_space_mib() {
     local target_dir=$1 min_mib=$2 label=${3:-build workspace}
     local avail_mib
-    avail_mib=$(df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {print $4}')
+    avail_mib=$(df -Pm -- "$target_dir" 2>/dev/null | awk 'NR==2 {print $(NF-2)}')
     if [[ $avail_mib =~ ^[0-9]+$ && $avail_mib -lt $min_mib ]]; then
         fail "Not enough free disk space in $target_dir for $label (need at least ${min_mib} MiB, only ${avail_mib} MiB available)."
     fi
@@ -492,7 +583,7 @@ tui_render() {
 }
 
 tui_confirm() {
-    "$PY_BIN" -IB "$TUI_PY" confirm --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$1"
+    "$PY_BIN" -IB "$TUI_PY" confirm --state "$TUI_STATE" "${TUI_RUN_FLAGS[@]}" "$@"
 }
 
 tui_run() {
@@ -519,27 +610,34 @@ install_apt_prerequisites() {
 }
 
 prepare_log() {
-    local new_log
+    local new_log mode
     mkdir -p -m 0700 "$LOG_DIR"
-    [[ -d $LOG_DIR && ! -L $LOG_DIR && -O $LOG_DIR ]] || fail "Unsafe installer log directory."
+    mode=$(stat -c '%a' -- "$LOG_DIR" 2>/dev/null || true)
+    [[ -d $LOG_DIR && ! -L $LOG_DIR && -O $LOG_DIR && $mode =~ ^7[0145][0145]$ ]] ||
+        fail "Unsafe installer log directory: $LOG_DIR."
     # Replace the directory entry without truncating an existing link target.
     new_log=$(mktemp "$LOG_DIR/.install.XXXXXXXX")
     mv -fT -- "$new_log" "$LOG_FILE"
 }
 
 start_sudo_keepalive() {
-    if ! command -v sudo >/dev/null 2>&1; then
-        fail "Administrator permission requires 'sudo', which is not installed. Install sudo or run setup as your administrator."
+    if [[ ! -x /usr/bin/sudo ]]; then
+        fail "Administrator permission requires '/usr/bin/sudo', which is not installed. Install sudo or run setup as your administrator."
     fi
     printf '\n  %sApprove system packages and services if prompted.%s\n' "$C_BOLD" "$C_RESET"
-    sudo -v || fail "Administrator permission is required."
+    /usr/bin/sudo -v || fail "Administrator permission is required."
     SUDO_AUTHED=1
     (
+        sp=""
+        trap '[[ -n $sp ]] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT HUP EXIT
         while kill -0 "$$" 2>/dev/null; do
-            sudo -n -v 2>/dev/null || exit 0
-            sleep 50
+            /usr/bin/sudo -n -v 2>/dev/null || exit 0
+            sleep 50 &
+            sp=$!
+            wait "$sp" 2>/dev/null || true
+            sp=""
         done
-    ) &
+    ) </dev/null >/dev/null 2>&1 &
     SUDO_KEEPALIVE_PID=$!
 }
 
@@ -564,57 +662,77 @@ raise SystemExit(0 if setup_desktop._verified_deb(Path(sys.argv[2]), sys.argv[3]
 ' "$HEARTH_DIR" "$deb_path" "$expected_pkg" >/dev/null 2>&1
 }
 
-record_cached_artifact() {
-    local src=$1 dst=$2 mode=$3
+tighten_committed_cache_dir() {
+    # Only tighten a legacy owner-controlled 0755 cache after installation commits,
+    # keeping failed/cancelled pre-commit runs non-mutating.
+    [[ $INSTALL_COMMITTED -eq 1 ]] || return 1
+    local mode
+    mode=$(stat -c '%a' -- "$CACHE_DIR" 2>/dev/null || true)
+    [[ -d $CACHE_DIR && ! -L $CACHE_DIR && -O $CACHE_DIR && -w $CACHE_DIR && $mode =~ ^7[0145][0145]$ ]] || return 1
+    [[ $mode == "700" ]] || chmod 0700 -- "$CACHE_DIR"
+}
+
+stage_cached_artifact() {
+    local src=$1 dst=$2 mode=$3 out_tmp_var=$4 out_sha_var=$5
     ensure_private_cache_dir || return 1
-    "$PY_BIN" -IB - "$src" "$dst" "$mode" <<'PYEOF'
+    local res tmp_file digest
+    res=$("$PY_BIN" -IB - "$src" "$dst" "$mode" <<'PYEOF'
 import hashlib, os, pathlib, stat, sys, tempfile
 
 src = pathlib.Path(sys.argv[1])
 dst = pathlib.Path(sys.argv[2])
 mode = int(sys.argv[3], 8)
-sha_dst = pathlib.Path(str(dst) + ".sha256")
 h = hashlib.sha256()
 fd_in = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-try:
-    st = os.fstat(fd_in)
-    if not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
-        raise SystemExit(1)
-    with os.fdopen(fd_in, "rb") as fin:
-        fd_tmp, tmp_name = tempfile.mkstemp(dir=str(dst.parent), prefix="." + dst.name + ".tmp.")
-        try:
-            with os.fdopen(fd_tmp, "wb") as fout:
-                while chunk := fin.read(1024 * 1024):
-                    fout.write(chunk)
-                    h.update(chunk)
-                fout.flush()
-                os.fsync(fout.fileno())
-            os.chmod(tmp_name, mode)
-            os.replace(tmp_name, dst)
-        except Exception:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
-except BaseException:
-    raise
-digest = h.hexdigest() + "\n"
-fd_s, tmp_s = tempfile.mkstemp(dir=str(sha_dst.parent), prefix="." + sha_dst.name + ".tmp.")
-try:
-    with os.fdopen(fd_s, "wb") as fout:
-        fout.write(digest.encode("ascii"))
-        fout.flush()
-        os.fsync(fout.fileno())
-    os.chmod(tmp_s, 0o600)
-    os.replace(tmp_s, sha_dst)
-except Exception:
+st = os.fstat(fd_in)
+if not stat.S_ISREG(st.st_mode) or st.st_size <= 0:
+    os.close(fd_in)
+    raise SystemExit(1)
+with os.fdopen(fd_in, "rb") as fin:
+    fd_tmp, tmp_name = tempfile.mkstemp(dir=str(dst.parent), prefix="." + dst.name + ".tmp.")
     try:
-        os.unlink(tmp_s)
-    except OSError:
-        pass
-    raise
+        with os.fdopen(fd_tmp, "wb") as fout:
+            while chunk := fin.read(1024 * 1024):
+                fout.write(chunk)
+                h.update(chunk)
+            fout.flush()
+            os.fsync(fout.fileno())
+        os.chmod(tmp_name, mode)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+print(f"{tmp_name}\t{h.hexdigest()}")
 PYEOF
+    ) || return 1
+    IFS=$'\t' read -r tmp_file digest <<< "$res"
+    [[ -n $tmp_file && -f $tmp_file && $digest =~ ^[0-9a-f]{64}$ ]] || {
+        [[ -n $tmp_file ]] && rm -f -- "$tmp_file"
+        return 1
+    }
+    printf -v "$out_tmp_var" '%s' "$tmp_file"
+    printf -v "$out_sha_var" '%s' "$digest"
+}
+
+commit_staged_artifact() {
+    local tmp_file=$1 dst=$2 digest=$3
+    local sha_tmp
+    sha_tmp=$(mktemp "$CACHE_DIR/.sha.XXXXXXXX") || { rm -f -- "$tmp_file"; return 1; }
+    if printf '%s\n' "$digest" > "$sha_tmp" && chmod 0600 "$sha_tmp" &&
+       mv -fT -- "$tmp_file" "$dst" && mv -fT -- "$sha_tmp" "${dst}.sha256"; then
+        return 0
+    fi
+    rm -f -- "$tmp_file" "$sha_tmp"
+    return 1
+}
+
+record_cached_artifact() {
+    local src=$1 dst=$2 mode=$3
+    local staged="" digest=""
+    stage_cached_artifact "$src" "$dst" "$mode" staged digest || return 1
+    commit_staged_artifact "$staged" "$dst" "$digest"
 }
 
 verify_cached_artifact() {
@@ -735,10 +853,10 @@ PYEOF
 }
 
 write_root_seal() {
-    local kind=$1 target=$2
+    local kind=$1 target=$2 digest=${3:-}
     [[ $SUDO_AUTHED -eq 1 ]] || return 1
-    local digest
-    digest=$("$PY_BIN" -IB - "$target" <<'PYEOF'
+    if [[ -z $digest ]]; then
+        digest=$("$PY_BIN" -IB - "$target" <<'PYEOF'
 import hashlib, os, stat, sys
 
 fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -753,9 +871,10 @@ with os.fdopen(fd, "rb") as f:
         h.update(chunk)
 print(h.hexdigest())
 PYEOF
-    ) || return 1
+        ) || return 1
+    fi
     [[ $digest =~ ^[0-9a-f]{64}$ ]] || return 1
-    sudo -n "$PY_BIN" -IB - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$digest" <<'PYEOF'
+    /usr/bin/sudo -n -- "$PY_BIN" -IBS - "$SEAL_DIR" "$SEAL_FILE" "$kind" "$digest" <<'PYEOF'
 import os, pathlib, re, stat, sys, tempfile
 
 seal_dir = pathlib.Path(sys.argv[1])
@@ -847,6 +966,21 @@ raise SystemExit(0)
 PYEOF
 }
 
+_trusted_docker_bin() {
+    "$PY_BIN" -IB -c '
+import os, stat
+for cand in ("/usr/bin/docker", "/usr/local/bin/docker", "/snap/bin/docker"):
+    try:
+        st = os.stat(cand)
+    except OSError:
+        continue
+    if stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0 and os.access(cand, os.X_OK):
+        print(cand)
+        raise SystemExit(0)
+raise SystemExit(1)
+'
+}
+
 # ── Compute dynamic summary fields from current OPT_* toggles ────────────────
 BEST_WALL="off"
 WALL_SUMMARY=""
@@ -861,6 +995,7 @@ BUNDLE_CACHE_SEAL_STATUS="none"
 RESCUE_CACHE_SEAL_STATUS="none"
 
 recompute_plan() {
+    local plan_mode=${1:-install}
     # Enforce option dependencies
     if [[ $OPT_UNIFIED -eq 0 ]]; then
         OPT_BPF_LSM=0
@@ -886,7 +1021,7 @@ recompute_plan() {
     if [[ $OPT_UNIFIED -eq 1 && $OPT_BPF_LSM -eq 1 ]]; then
         if [[ $BPF_LSM_STATE == "inactive" ]]; then
             BEST_WALL="off"
-            if [[ $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
+            if [[ $ENABLE_BPF_LSM -eq 1 && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" ]]; then
                 WILL_ACTIVATE_BPF_LSM=1
                 WALL_SUMMARY="BPF LSM ($BOOTLOADER) -> autonomous on reboot"
                 WALL_TONE="warn"
@@ -894,18 +1029,22 @@ recompute_plan() {
                 WALL_SUMMARY="Off (BPF LSM inactive on this boot)"
                 WALL_TONE="warn"
             fi
+        elif [[ $BPF_LSM_STATE != "active" ]]; then
+            BEST_WALL="off"
+            WALL_SUMMARY="Off (BPF LSM state unavailable)"
+            WALL_TONE="warn"
         elif [[ $SELINUX_ENFORCING -eq 1 ]]; then
             BEST_WALL="shadow"
             WALL_SUMMARY="Observe mode (shadow · SELinux enforcing)"
             WALL_TONE="ok"
-            if [[ $BPF_LSM_STATE == "active" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
+            if [[ $ENABLE_BPF_LSM -eq 1 && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
                 ENSURE_BPF_LSM_PERSISTED=1
             fi
         else
             BEST_WALL="autonomous"
             WALL_SUMMARY="Autonomous (BPF LSM active)"
             WALL_TONE="ok"
-            if [[ $BPF_LSM_STATE == "active" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
+            if [[ $ENABLE_BPF_LSM -eq 1 && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none" && -n $TARGET_LSM ]]; then
                 ENSURE_BPF_LSM_PERSISTED=1
             fi
         fi
@@ -920,37 +1059,44 @@ recompute_plan() {
         fi
     fi
 
+    # Skip package and multi-hundred-MiB cache hashing probes during uninstall/purge.
+    if [[ $plan_mode == "uninstall" || $plan_mode == "purge" ]]; then
+        LOCAL_RESCUE_DEB=""
+        MISSING_PKGS=()
+        USE_CACHED_BUNDLE=0
+        return 0
+    fi
+
     LOCAL_RESCUE_DEB=""
     RESCUE_CACHE_SEAL_STATUS="none"
-    if [[ $FORCE_REBUILD -eq 0 && $OPT_RESCUE -eq 1 ]]; then
-        for candidate in \
-            "$REPO_ROOT/dist-all-in-one/auto-iso/HearthAV-Rescue-amd64.deb" \
-            "$REPO_ROOT/dist-all-in-one/HearthAV-Rescue-amd64.deb" \
-            "$REPO_ROOT/HearthAV-Rescue-amd64.deb" \
-            "$CACHE_DIR/HearthAV-Rescue-amd64.deb"; do
-            # Older cached packages lack the boot layout. Rebuild those automatically.
-            if [[ -f $candidate && ! -L $candidate && -s $candidate ]] &&
-                [[ $(/usr/bin/dpkg-deb -f "$candidate" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
-                if [[ $candidate == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
-                    verify_cached_artifact "$candidate" || continue
-                    local rseal_rc=0
-                    verify_root_seal "rescue_deb" "$candidate" || rseal_rc=$?
-                    if [[ $rseal_rc -eq 2 ]]; then
-                        RESCUE_CACHE_SEAL_STATUS="unsealed"
-                        continue
-                    elif [[ $rseal_rc -ne 0 ]]; then
-                        RESCUE_CACHE_SEAL_STATUS="mismatch"
-                        continue
-                    fi
+    if [[ $OPT_RESCUE -eq 1 ]]; then
+        if [[ -n $EXPLICIT_RESCUE_DEB ]]; then
+            if [[ ! -f $EXPLICIT_RESCUE_DEB || -L $EXPLICIT_RESCUE_DEB || ! -s $EXPLICIT_RESCUE_DEB ]] ||
+               ! verify_companion_deb "$EXPLICIT_RESCUE_DEB" "hearthav-rescue" ||
+               [[ ! $(/usr/bin/dpkg-deb -f "$EXPLICIT_RESCUE_DEB" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
+                fail "Explicit --rescue-deb failed strict script-free Rescue .deb verification: $EXPLICIT_RESCUE_DEB"
+            fi
+            LOCAL_RESCUE_DEB=$EXPLICIT_RESCUE_DEB
+        elif [[ $FORCE_REBUILD -eq 0 ]]; then
+            local candidate="$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+            # Reuse ONLY a root-sealed, fresh cached Rescue package. Never auto-discover unsealed dist-all-in-one/.deb files.
+            if [[ -f $candidate && ! -L $candidate && -s $candidate ]] && verify_cached_artifact "$candidate"; then
+                local rseal_rc=0
+                verify_root_seal "rescue_deb" "$candidate" || rseal_rc=$?
+                if [[ $rseal_rc -eq 2 ]]; then
+                    RESCUE_CACHE_SEAL_STATUS="unsealed"
+                elif [[ $rseal_rc -ne 0 ]]; then
+                    RESCUE_CACHE_SEAL_STATUS="mismatch"
+                else
                     RESCUE_CACHE_SEAL_STATUS="sealed"
-                    cached_rescue_is_fresh || continue
-                fi
-                if verify_companion_deb "$candidate" "hearthav-rescue"; then
-                    LOCAL_RESCUE_DEB=$candidate
-                    break
+                    if cached_rescue_is_fresh &&
+                       verify_companion_deb "$candidate" "hearthav-rescue" &&
+                       [[ $(/usr/bin/dpkg-deb -f "$candidate" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
+                        LOCAL_RESCUE_DEB=$candidate
+                    fi
                 fi
             fi
-        done
+        fi
     fi
 
     APT_PKGS=(
@@ -961,7 +1107,7 @@ recompute_plan() {
         curl ca-certificates dpkg-dev make pkg-config
     )
     [[ $OPT_UNIFIED -eq 1 ]] && APT_PKGS+=(clang cmake libelf-dev zlib1g-dev libnftables-dev)
-    if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! command -v docker >/dev/null 2>&1; then
+    if [[ $OPT_RESCUE -eq 1 && -z $LOCAL_RESCUE_DEB ]] && ! _trusted_docker_bin >/dev/null 2>&1; then
         APT_PKGS+=(docker.io)
     fi
 
@@ -985,7 +1131,7 @@ recompute_plan() {
     local pkg
     if [[ $PKG_FAMILY == "apt" ]]; then
         for pkg in "${APT_PKGS[@]}"; do
-            if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -qx "install ok installed"; then
+            if ! /usr/bin/dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -qx "install ok installed"; then
                 MISSING_PKGS+=("$pkg")
             fi
         done
@@ -996,14 +1142,14 @@ recompute_plan() {
                     continue
                 fi
             fi
-            if ! rpm -q "$pkg" >/dev/null 2>&1; then
+            if ! rpm -q "$pkg" >/dev/null 2>&1 && ! rpm -q --whatprovides "$pkg" >/dev/null 2>&1; then
                 MISSING_PKGS+=("$pkg")
             fi
         done
     fi
 
     USE_CACHED_BUNDLE=0
-    if cached_bundle_is_valid; then
+    if [[ -z $EXPLICIT_RESCUE_DEB ]] && cached_bundle_is_valid; then
         USE_CACHED_BUNDLE=1
     fi
 }
@@ -1024,18 +1170,20 @@ cargo_is_modern() {
 }
 
 core_tree_hash() {
-    # Pruned os.walk hashing ONLY Core & setup sources (excludes Cargo target/ & ClamAV DBs
-    # so daily FreshClam updates never trigger redundant Rust Core recompilation).
+    # Pruned os.walk hashing ONLY Core & setup sources + host ABI fingerprint (excludes
+    # Cargo target/ & ClamAV DBs so daily FreshClam updates never recompile Rust Core).
     "$PY_BIN" -IB -c '
 import hashlib, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
+arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
+h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
 for script_name in ("build-offline.py", "build-setup.py", "build-core.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
-for sub in ("core", "lsm", "sandbox", "offline_boot"):
+for sub in ("core", "lsm", "sandbox", "sensor", "offline_boot"):
     base = root / sub
     if not base.is_dir():
         continue
@@ -1048,19 +1196,26 @@ for sub in ("core", "lsm", "sandbox", "offline_boot"):
             rel = str(p.relative_to(root)).encode()
             h.update(rel + b"\0" + p.read_bytes() + b"\0")
 print(h.hexdigest())
-' "$HEARTH_DIR"
+' "$HEARTH_DIR" "$ARCH" "$OS_ID" "$OS_VERSION_ID"
 }
 
 rescue_tree_hash() {
-    # Pruned hash covering Rescue sources + ClamAV DB metadata (invalidates cached Rescue
-    # .deb whenever Rescue code or FreshClam threat databases update).
+    # Pruned hash covering ALL Rescue runtime/scanner sources, assets, cert & ClamAV DB metadata
+    # (invalidates cached Rescue .deb whenever Rescue/scanner code or FreshClam DBs update).
     "$PY_BIN" -IB -c '
-import hashlib, os, pathlib, sys
+import hashlib, os, pathlib, stat, sys
 root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root))
+import portable, recovery
 h = hashlib.sha256()
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for name in ("build-rescue.py", "rescue_iso.py", "build-offline.py", "recovery.py", "offline_report.py",
-             "alloy.py", "voices.py", "engine.c", "build.sh"):
+names = {
+    "build-rescue.py", "rescue_iso.py", "build-offline.py", "offline_report.py",
+    "alloy.py", "voices.py", "engine.c", "build.sh",
+    "system/hearthav.svg", "system/alloy.svg", "system/voices.zip",
+    *recovery.RUNTIME, *portable.sources(),
+}
+for name in sorted(names):
     p = root / name
     if p.is_file() and not p.is_symlink():
         h.update(name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -1082,10 +1237,17 @@ for stem in ("main", "daily", "bytecode"):
         db = clam_dir / (stem + ext)
         try:
             st = db.lstat()
-            if st.st_size > 0:
+            if stat.S_ISREG(st.st_mode) and st.st_size > 0:
                 h.update(f"clamdb:{db.name}:{st.st_size}:{st.st_mtime_ns}\0".encode())
         except OSError:
             pass
+cert = pathlib.Path("/etc/clamav/certs/clamav.crt")
+try:
+    cst = cert.lstat()
+    if stat.S_ISREG(cst.st_mode) and cst.st_size > 0:
+        h.update(f"clamcert:{cst.st_size}:{cst.st_mtime_ns}\0".encode())
+except OSError:
+    pass
 print(h.hexdigest())
 ' "$HEARTH_DIR"
 }
@@ -1141,7 +1303,7 @@ if want_rescue and "rescue.deb" not in names:
 
 write_tui_state() {
     local mode=${1:-install}
-    recompute_plan
+    recompute_plan "$mode"
 
     local rust_status="not required"
     if [[ $OPT_UNIFIED -eq 1 ]]; then
@@ -1216,9 +1378,9 @@ write_tui_state() {
     [[ $BPF_LSM_STATE == "active" ]] && wall_opt_lbl="HearthWall network limits (autonomous)"
 
     local can_bpf_opt=0
-    [[ $CAN_UNIFIED -eq 1 && ($BPF_LSM_STATE == "active" || ($KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none") || $BPF_LSM_STATE == "unknown") ]] && can_bpf_opt=1
+    [[ $CAN_UNIFIED -eq 1 && ($BPF_LSM_STATE == "active" || ($BPF_LSM_STATE == "inactive" && $KERNEL_HAS_BPF_LSM -eq 1 && $BOOTLOADER != "none")) ]] && can_bpf_opt=1
 
-    "$PY_BIN" - "$TUI_STATE" "$mode" \
+    "$PY_BIN" -IB - "$TUI_STATE" "$mode" \
         "$HOST_NAME" "$LOG_FILE" "$VERSION" "$OS_PRETTY ($ARCH)" \
         "$kernel_spec" "$kernel_tone" "$core_spec" "$core_tone" \
         "$WALL_SUMMARY" "$WALL_TONE" "$gate_spec" "$gate_tone" \
@@ -1360,13 +1522,13 @@ _change_bpf_lsm_boot() {
     [[ $BOOTLOADER != none ]] || return 0
     local grub_cfg=""
     if [[ $BOOTLOADER == "grub" ]]; then
-        if sudo -n test -f /boot/grub2/grub.cfg; then
+        if /usr/bin/sudo -n test -f /boot/grub2/grub.cfg; then
             grub_cfg=/boot/grub2/grub.cfg
-        elif sudo -n test -f /boot/grub/grub.cfg; then
+        elif /usr/bin/sudo -n test -f /boot/grub/grub.cfg; then
             grub_cfg=/boot/grub/grub.cfg
         fi
     fi
-    sudo -n "$PY_BIN" -IB - "$HEARTH_DIR" "$BOOTLOADER" "$TARGET_LSM" "$KREL" "$grub_cfg" "$1" 2>>"$LOG_FILE" <<'PYEOF'
+    /usr/bin/sudo -n -- "$PY_BIN" -IBS - "$HEARTH_DIR" "$BOOTLOADER" "$TARGET_LSM" "$KREL" "$grub_cfg" "$1" 2>>"$LOG_FILE" <<'PYEOF'
 import json, os, re, shutil, signal, stat, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -1427,7 +1589,7 @@ def _read_esp_entry(path):
         return stream.read().decode("utf-8", errors="strict")
 
 def _kernelstub_esp_has_bpf(cfg_data):
-    """Verify managed systemd-boot *-current.conf entries on the ESP include lsm=...,bpf."""
+    """Verify managed systemd-boot *-current.conf entries on the ESP effectively enable bpf."""
     user = cfg_data.get("user") if isinstance(cfg_data, dict) else None
     if not isinstance(user, dict) or not user.get("setup_loader"):
         return True
@@ -1440,20 +1602,25 @@ def _kernelstub_esp_has_bpf(cfg_data):
     current_entries = sorted(entries_dir.glob("*-current.conf"))
     if not current_entries:
         return True
-    verified = False
     for entry in current_entries:
         try:
             text = _read_esp_entry(entry)
         except (OSError, ValueError):
             return False
-        for line in text.splitlines():
-            if line.startswith("options "):
-                tokens = line[8:].split()
-                if any(t.startswith("lsm=") and "bpf" in t[4:].split(",") for t in tokens):
-                    verified = True
-                else:
-                    return False
-    return verified
+        lsm_tokens = []
+        for raw_line in text.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if parts[0] == "options" and len(parts) > 1:
+                for token in parts[1:]:
+                    if token.startswith("lsm="):
+                        lsm_tokens.append(token)
+        # Linux honors the last lsm= parameter across all options lines in a BLS entry.
+        if not lsm_tokens or "bpf" not in lsm_tokens[-1][4:].split(","):
+            return False
+    return True
 
 def kernelstub():
     cfg = Path("/etc/kernelstub/configuration")
@@ -1529,10 +1696,13 @@ def regenerate(operation, token):
     if loader == "systemd-boot":
         if shutil.which("reinstall-kernels"):
             return run("reinstall-kernels")
-        image = Path("/lib/modules") / kernel / "vmlinuz"
-        if shutil.which("kernel-install") and image.exists():
-            return run("kernel-install", "add", kernel, str(image))
-        return run("dracut", "--regenerate-all", "--force")
+        if shutil.which("kernel-install"):
+            for image in (Path("/lib/modules") / kernel / "vmlinuz", Path("/boot") / f"vmlinuz-{kernel}"):
+                if image.is_file() and not image.is_symlink():
+                    return run("kernel-install", "add", kernel, str(image))
+        if shutil.which("dracut"):
+            return run("dracut", "--regenerate-all", "--force")
+        raise ValueError("No systemd-boot kernel regeneration tool (reinstall-kernels, kernel-install + vmlinuz, or dracut) is available")
     if shutil.which("update-grub"):
         return run("update-grub")
     if not grub_cfg:
@@ -1543,7 +1713,7 @@ def regenerate(operation, token):
         if b"--update-bls-cmdline" in help_text.stdout + help_text.stderr:
             args.append("--update-bls-cmdline")
     run("grub2-mkconfig", *args, "-o", grub_cfg)
-    if grub_cfg == "/boot/grub2/grub.cfg" and shutil.which("grubby") and Path("/boot/loader/entries").is_dir():
+    if grub_cfg == "/boot/grub2/grub.cfg" and shutil.which("grubby") and Path("/boot/loader/entries").is_dir() and operation and token:
         arg = "--args=" if operation == "replace" else "--remove-args="
         run("grubby", "--update-kernel=ALL", arg + token)
 
@@ -1575,15 +1745,17 @@ def boot_file():
             if state.get("action") == "preexisting":
                 marker.unlink()
             return
-        restore = ("replace", state.get("new_token") or state.get("added_token"))
-    # Stage both writes first, preserving the original mode, owner and metadata.
+        tok = state.get("new_token") or state.get("added_token")
+        restore = ("replace", tok) if tok else ("", "")
+    # Stage the replacement first, preserving the original mode, owner and metadata.
     # A same-directory link keeps the exact old inode available even on ENOSPC.
-    previous = backup if grub and enable else config.with_name(config.name + ".hearthav.restore")
     tmp = stage(config, updated, config)
     created_marker = False
     try:
         if enable:
             created_marker = record(marker, json.dumps(state, sort_keys=True) + "\n")
+        keep_backup = grub and enable and created_marker
+        previous = backup if keep_backup else config.with_name(config.name + ".hearthav.restore")
         linked = False
         try:
             if read(config) != original:
@@ -1608,7 +1780,7 @@ def boot_file():
             if enable and created_marker and (not linked or not os.path.lexists(previous)):
                 marker.unlink(missing_ok=True)
             raise
-        if not (grub and enable):
+        if not keep_backup:
             previous.unlink()
         if enable:
             print("UPDATED", token, sep="\t")
@@ -1663,7 +1835,7 @@ revert_bpf_lsm_boot() {
 }
 
 # ── Helper: one-shot post-reboot HearthWall activation prompt ────────────────
-AUTOSTART_FINISH="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/hearthav-activate-bpf-lsm.desktop"
+AUTOSTART_FINISH="$XDG_CONFIG_SAFE/autostart/hearthav-activate-bpf-lsm.desktop"
 AUTOSTART_SCRIPT="$CACHE_DIR/activate-bpf-lsm.sh"
 
 clear_post_reboot_helper() {
@@ -1675,13 +1847,24 @@ schedule_post_reboot_hearthwall() {
     ensure_private_cache_dir || return 1
     verify_cached_artifact "$cached_bundle" || return 1
     verify_root_seal "setup_bundle" "$cached_bundle" || return 1
-    mkdir -p "$(dirname -- "$AUTOSTART_FINISH")" || return 1
+    local autostart_dir="${AUTOSTART_FINISH%/*}"
+    mkdir -p -m 0700 -- "$autostart_dir" || return 1
+    local ad_mode
+    ad_mode=$(stat -c '%a' -- "$autostart_dir" 2>/dev/null || true)
+    [[ -d $autostart_dir && ! -L $autostart_dir && -O $autostart_dir && $ad_mode =~ ^7[0145][0145]$ ]] || return 1
     local bundle_sha
-    bundle_sha=$(sha256sum "$cached_bundle" | awk '{print $1}')
+    bundle_sha=$(tr -d '[:space:]' < "${cached_bundle}.sha256" 2>/dev/null || true)
     [[ $bundle_sha =~ ^[0-9a-f]{64}$ ]] || return 1
+    # Validate Desktop Entry safety for Exec= / Icon= paths (reject control chars / unsafe desktop metachars).
+    "$PY_BIN" -IB -c '
+import re, sys
+for s in sys.argv[1:]:
+    if re.search(r"[%\x00-\x1f\"\x60$\\]", s):
+        raise SystemExit(1)
+' "$AUTOSTART_SCRIPT" "$APP_DIR" || return 1
     local extra_args=()
     extra_args+=(--gate "${EFFECTIVE_GATE:-off}")
-    [[ $OPT_WATCH -eq 0 ]]      && extra_args+=(--no-autostart)
+    [[ $OPT_WATCH -eq 1 ]]      && extra_args+=(--autostart)        || extra_args+=(--no-autostart)
     [[ $OPT_ENHANCED -eq 1 ]]   && extra_args+=(--enhanced)         || extra_args+=(--no-enhanced)
     [[ $OPT_INSPECTOR -eq 1 ]]  && extra_args+=(--inspector)        || extra_args+=(--no-inspector)
     [[ $OPT_QUARANTINE -eq 1 ]] && extra_args+=(--auto-quarantine)  || extra_args+=(--no-auto-quarantine)
@@ -1695,12 +1878,13 @@ schedule_post_reboot_hearthwall() {
     for arg in "${extra_args[@]}"; do
         quoted_args+=" $(printf '%q' "$arg")"
     done
-    local q_finish q_script q_bundle q_app q_py
+    local q_finish q_script q_bundle q_app q_py q_seal
     q_finish=$(printf '%q' "$AUTOSTART_FINISH")
     q_script=$(printf '%q' "$AUTOSTART_SCRIPT")
     q_bundle=$(printf '%q' "$cached_bundle")
     q_app=$(printf '%q' "$APP_DIR")
     q_py=$(printf '%q' "$PY_BIN")
+    q_seal=$(printf '%q' "$SEAL_FILE")
     local script_tmp finish_tmp
     script_tmp=$(mktemp "$CACHE_DIR/.activate.XXXXXXXX") || return 1
     cat > "$script_tmp" <<EOF || { rm -f -- "$script_tmp"; return 1; }
@@ -1715,28 +1899,85 @@ SELF=$q_script
 BUNDLE=$q_bundle
 APP_DIR=$q_app
 PY_BIN=$q_py
+SEAL_FILE=$q_seal
+DESKTOP_JSON=/etc/hearthd/desktop.json
 EXPECTED_SHA="$bundle_sha"
 OPT_IMMUNE=$OPT_IMMUNE
 EXTRA_ARGS=($quoted_args)
-if [[ ! -d "\$APP_DIR" && ! -f /etc/hearthd/desktop.json ]]; then
+if [[ ! -d "\$APP_DIR" || ! -f "\$DESKTOP_JSON" ]]; then
     rm -f -- "\$FINISH" "\$SELF"
     exit 0
 fi
-if [[ ! -f "\$BUNDLE" || -L "\$BUNDLE" || ! -O "\$BUNDLE" ]]; then
-    exit 1
-fi
-ACTUAL_SHA=\$(sha256sum "\$BUNDLE" | awk '{print \$1}')
-if [[ "\$ACTUAL_SHA" != "\$EXPECTED_SHA" ]]; then
-    exit 1
-fi
+RUN_DIR=\$(umask 077 && mktemp -d "\${TMPDIR:-/tmp}/hearthav-activate.XXXXXXXXXX")
+trap 'rm -rf -- "\$RUN_DIR"' EXIT
+RUN_BUNDLE="\$RUN_DIR/HearthAV-Setup.run"
+# Verify the root-owned seal and atomically copy & hash \$BUNDLE into a private 0700 path (eliminates TOCTOU).
+"\$PY_BIN" -IB - "\$SEAL_FILE" "\$BUNDLE" "\$RUN_BUNDLE" "\$EXPECTED_SHA" <<'SEALPY'
+import hashlib, os, pathlib, re, stat, sys
+
+seal = pathlib.Path(sys.argv[1])
+src = pathlib.Path(sys.argv[2])
+dst = pathlib.Path(sys.argv[3])
+expected = sys.argv[4]
+uid = os.getuid()
+
+try:
+    dst_st = os.lstat(seal.parent)
+    if not stat.S_ISDIR(dst_st.st_mode) or dst_st.st_uid != 0 or (dst_st.st_mode & 0o022) != 0:
+        raise SystemExit(1)
+    fd_s = os.open(seal, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    st_s = os.fstat(fd_s)
+    if (not stat.S_ISREG(st_s.st_mode) or st_s.st_uid != 0 or st_s.st_nlink != 1
+            or (st_s.st_mode & 0o022) != 0 or not (0 < st_s.st_size <= 4096)):
+        os.close(fd_s)
+        raise SystemExit(1)
+    with os.fdopen(fd_s, "rb") as f:
+        raw = f.read(4097).decode("ascii", errors="strict")
+except (OSError, UnicodeError):
+    raise SystemExit(1)
+
+found = None
+for line in raw.splitlines():
+    parts = line.strip().split()
+    if not parts:
+        continue
+    if len(parts) != 2 or parts[0] not in ("setup_bundle", "rescue_deb") or not re.fullmatch(r"[0-9a-f]{64}", parts[1]):
+        raise SystemExit(1)
+    if parts[0] == "setup_bundle":
+        if found is not None:
+            raise SystemExit(1)
+        found = parts[1]
+if found != expected:
+    raise SystemExit(1)
+
+try:
+    fd_in = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    st_in = os.fstat(fd_in)
+    if (not stat.S_ISREG(st_in.st_mode) or st_in.st_uid != uid or st_in.st_nlink != 1
+            or (st_in.st_mode & 0o077) != 0 or st_in.st_size <= 0):
+        os.close(fd_in)
+        raise SystemExit(1)
+    h = hashlib.sha256()
+    fd_out = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o700)
+    with os.fdopen(fd_in, "rb") as fin, os.fdopen(fd_out, "wb") as fout:
+        while chunk := fin.read(1024 * 1024):
+            fout.write(chunk)
+            h.update(chunk)
+        fout.flush()
+        os.fsync(fout.fileno())
+    if h.hexdigest() != expected:
+        raise SystemExit(1)
+except OSError:
+    raise SystemExit(1)
+SEALPY
 wall_mode="autonomous"
 if [[ -r /sys/fs/selinux/enforce ]] && [[ \$(tr -d '\n' < /sys/fs/selinux/enforce) == "1" ]]; then
     wall_mode="shadow"
 fi
 if [[ -t 0 && -t 1 && -z "\${DISPLAY:-}" && -z "\${WAYLAND_DISPLAY:-}" ]]; then
-    /bin/sh "\$BUNDLE" --terminal --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+    /bin/sh "\$RUN_BUNDLE" --terminal --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
 else
-    /bin/sh "\$BUNDLE" --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
+    /bin/sh "\$RUN_BUNDLE" --finish-activation --unified --wall "\$wall_mode" "\${EXTRA_ARGS[@]}"
 fi
 if [[ \$OPT_IMMUNE -eq 1 && -f "\$APP_DIR/hearth_immune.py" ]]; then
     "\$PY_BIN" -IB -c 'import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import hearth_immune; hearth_immune.initialize_baseline(home=Path.home(), state_dir=Path.home() / ".local/state/hearthav-desktop/immune")' "\$APP_DIR" 2>/dev/null || true
@@ -1746,7 +1987,7 @@ rm -f -- "\$FINISH" "\$SELF"
 EOF
     chmod 0700 "$script_tmp" && mv -fT -- "$script_tmp" "$AUTOSTART_SCRIPT" ||
         { rm -f -- "$script_tmp"; return 1; }
-    finish_tmp=$(mktemp "${AUTOSTART_FINISH%/*}/.hearthav.XXXXXXXX") || return 1
+    finish_tmp=$(mktemp "$autostart_dir/.hearthav.XXXXXXXX") || return 1
     cat > "$finish_tmp" <<EOF || { rm -f -- "$finish_tmp"; return 1; }
 [Desktop Entry]
 Type=Application
@@ -1767,20 +2008,22 @@ has_root_hearthav_components() {
     for p in /etc/hearthd /usr/lib/hearthav-core /usr/lib/hearthav-offline \
              /usr/lib/hearthav-rescue-image /usr/lib/hearthav /usr/bin/hearth-ctl \
              /usr/bin/hearth-sandbox /var/lib/hearthd /var/lib/hearthav-offline \
-             /var/lib/hearthav-rescue /var/lib/hearthav-guard /var/lib/hearthav-installer-seal \
+             /var/lib/hearthav-rescue /var/lib/hearthav-guard /var/lib/private/hearthav-guard \
+             /var/lib/hearthav-installer-seal \
              /run/hearthd /run/hearthav-offline /etc/kernelstub/hearthav-lsm.prev \
              /etc/default/grub.hearthav.state /etc/default/grub.hearthav.bak \
              /etc/kernel/hearthav-lsm.state; do
         [[ -e $p || -L $p ]] && return 0
     done
     compgen -G "/var/lib/hearthav-removed-*" >/dev/null 2>&1 && return 0
-    for p in hearthd.service hearth-gate.service hearthav-offline.service \
-             hearthav-guard.service hearthav-exec-gate.service hearth-managed-early.service; do
-        systemctl list-unit-files "$p" 2>/dev/null | grep -q "$p" && return 0
-    done
-    if command -v dpkg-query >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1; then
+        if systemctl list-unit-files --no-legend --no-pager 'hearthd.*' 'hearth-*' 'hearthav-*' 2>/dev/null | grep -q .; then
+            return 0
+        fi
+    fi
+    if [[ -x /usr/bin/dpkg-query ]]; then
         for p in hearthav-rescue hearthav-offline hearthav; do
-            dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -q "installed" && return 0
+            /usr/bin/dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -qE "installed|config-files" && return 0
         done
     fi
     return 1
@@ -1819,8 +2062,8 @@ run_uninstall() {
     # Step 1: Stop user monitor & HearthAV desktop processes
     tui_run --step 0 --pct-start 5 --pct-end 25 --allow-warn \
         --headline "Stopping HearthAV monitor, Bash Inspector & desktop app…" \
-        -- bash -c '
-            for unit in hearthav-desktop.service hearthav-relay.service hearthav-bash-inspector.service; do
+        -- /bin/bash -c '
+            for unit in hearthav-desktop.service hearthav-notify.service hearthav-bash-inspector.service hearthav-relay.service; do
                 systemctl --user disable --now "$unit" 2>/dev/null || true
                 systemctl --user reset-failed "$unit" 2>/dev/null || true
             done
@@ -1833,30 +2076,50 @@ run_uninstall() {
     if [[ $need_sudo -eq 1 ]]; then
         tui_run --step 1 --pct-start 25 --pct-end 55 --allow-warn \
             --headline "Removing Unified Core services, firewall table & core binaries…" \
-            -- sudo -n bash -c '
+            -- /usr/bin/sudo -n -- /bin/bash -c '
+                export PATH=/usr/sbin:/usr/bin:/sbin:/bin
                 hearth_dir="$1"
                 user_uid="$2"
                 purge_mode="$3"
                 py_bin="$4"
-                if [ -f /etc/hearthd/desktop.json ] && [ -f "$hearth_dir/setup_core.py" ]; then
-                    "$py_bin" -IBS "$hearth_dir/setup_core.py" remove "$user_uid" 2>/dev/null || true
+                core_removed=0
+                if [ -f /etc/hearthd/desktop.json ]; then
+                    owner_uid=$("$py_bin" -IBS -c "import json, sys; d = json.load(open(sys.argv[1])); print(d.get(\"desktop_uid\", \"\"))" /etc/hearthd/desktop.json 2>/dev/null || true)
+                    if [ -n "$owner_uid" ] && [ "$owner_uid" != "$user_uid" ]; then
+                        echo "Warning: /etc/hearthd/desktop.json was owned by UID $owner_uid (current UID $user_uid); continuing uninstall."
+                    fi
+                    if [ -f "$hearth_dir/setup_core.py" ]; then
+                        if "$py_bin" -IBS "$hearth_dir/setup_core.py" remove "$user_uid"; then
+                            core_removed=1
+                        fi
+                    fi
                 fi
                 for unit in hearthd.service hearth-gate.service hearth-recovery.service \
                             hearth-feedd.timer hearth-feedd.service hearthav-offline.service \
                             hearth-journal.socket hearthav-guard.service hearthav-exec-gate.service \
-                            hearth-managed-early.service; do
+                            hearth-managed.service hearth-managed-early.service; do
                     systemctl disable --now "$unit" 2>/dev/null || true
                     systemctl reset-failed "$unit" 2>/dev/null || true
                 done
-                for munit in $(systemctl list-units --all --no-legend "hearthav-monitor@*.service" 2>/dev/null | awk "{print \$1}"); do
+                while IFS= read -r munit; do
+                    [ -n "$munit" ] || continue
                     systemctl disable --now "$munit" 2>/dev/null || true
                     systemctl reset-failed "$munit" 2>/dev/null || true
-                done
+                done < <(
+                    systemctl --no-pager --no-legend --full --plain list-units --all \
+                        "hearthd.*" "hearth-*.service" "hearth-*.timer" "hearth-*.socket" \
+                        "hearthav-*.service" "hearthav-*.timer" "hearthav-*.socket" 2>/dev/null | awk "{print \$1}"
+                    systemctl --no-pager --no-legend list-unit-files \
+                        "hearthd.*" "hearth-*" "hearthav-*" 2>/dev/null | awk "{print \$1}"
+                )
                 if command -v nft >/dev/null 2>&1; then
                     if nft list table inet avfw 2>/dev/null | grep -q "HearthAV unified firewall"; then
                         nft delete table inet avfw 2>/dev/null || true
                         echo "Removed HearthAV nftables table (inet avfw)."
                     fi
+                fi
+                if [ "$core_removed" = "0" ] && [ -d /sys/fs/selinux ] && command -v semanage >/dev/null 2>&1; then
+                    semanage fcontext -d "/usr/lib/hearthav-core(/.*)?" 2>/dev/null || true
                 fi
                 rm -rf /usr/lib/hearthav-core
                 rm -f /usr/bin/hearth-ctl /usr/bin/hearth-sandbox
@@ -1869,7 +2132,18 @@ run_uninstall() {
                       /usr/lib/systemd/system/hearth-journal.socket \
                       /usr/lib/systemd/system/hearth-journal@.service \
                       /usr/lib/systemd/system/hearth-online@.service \
+                      /usr/lib/systemd/system/hearth-managed.service \
+                      /usr/lib/systemd/system/hearth-managed-early.service \
                       /usr/lib/systemd/system/hearthav-job@.service \
+                      /usr/lib/systemd/system/hearthav-monitor@.service \
+                      /usr/lib/systemd/system/hearthav-lsm@.service \
+                      /usr/lib/systemd/system/hearthav-shield@.service \
+                      /usr/lib/systemd/system/hearthav-input@.service \
+                      /usr/lib/systemd/system/hearthav-protect@.service \
+                      /usr/lib/systemd/system/hearthav-sensor@.service \
+                      /usr/lib/systemd/system/hearthav-verify@.service \
+                      /usr/lib/systemd/system/hearthav-guard.service \
+                      /usr/lib/systemd/system/hearthav-exec-gate.service \
                       /usr/lib/sysusers.d/hearthd.conf
                 rm -f /etc/hearthd/kernel /etc/hearthd/enroll /etc/hearthd/firewall \
                       /etc/hearthd/wall /etc/hearthd/gate /etc/hearthd/package.index \
@@ -1894,30 +2168,46 @@ run_uninstall() {
         # Step 3: Clean staged ESP Rescue artifacts FIRST, stop .deb units, then purge packages
         tui_run --step 2 --pct-start 55 --pct-end 75 --allow-warn \
             --headline "Cleaning staged UEFI Rescue files & removing Offline/Rescue packages…" \
-            -- sudo -n bash -c '
+            -- /bin/bash -c '
                 hearth_dir="$1"
                 py_bin="$2"
+                purge_mode="$3"
+                dpkg_fmt="$4"
                 if [ -f "$hearth_dir/setup_desktop.py" ]; then
-                    "$py_bin" -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import setup_desktop; exec(setup_desktop._CLEANUP_ESP_PY, {})" "$hearth_dir" 2>/dev/null || true
+                    esp_script=$("$py_bin" -IB -c "import ast, pathlib, sys
+tree = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\"))
+for node in tree.body:
+    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == \"_CLEANUP_ESP_PY\" for t in node.targets):
+        val = ast.literal_eval(node.value)
+        if isinstance(val, str):
+            sys.stdout.write(val)
+            raise SystemExit(0)
+raise SystemExit(1)" "$hearth_dir/setup_desktop.py") || esp_script=""
+                    if [ -n "$esp_script" ]; then
+                        printf "%s" "$esp_script" | /usr/bin/sudo -n -- "$py_bin" -IBS - || echo "Warning: staged ESP Rescue cleanup reported an error."
+                    fi
                 fi
-                if command -v apt-get >/dev/null 2>&1; then
-                    pkgs=()
+                pkgs=()
+                if [ -x /usr/bin/apt-get ] && [ -x /usr/bin/dpkg-query ]; then
                     for p in hearthav-rescue hearthav-offline hearthav; do
-                        if dpkg-query -W -f="${Status}\n" "$p" 2>/dev/null | grep -q "installed"; then
+                        st=$(/usr/bin/dpkg-query -W -f="$dpkg_fmt" "$p" 2>/dev/null || true)
+                        if printf "%s\n" "$st" | grep -q "installed"; then
+                            pkgs+=("$p")
+                        elif [ "$purge_mode" = "1" ] && printf "%s\n" "$st" | grep -q "config-files"; then
                             pkgs+=("$p")
                         fi
                     done
-                    if [ "${#pkgs[@]}" -gt 0 ]; then
-                        DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get --no-download -y purge "${pkgs[@]}" || true
-                        echo "Removed system packages: ${pkgs[*]}"
-                    else
-                        echo "No system HearthAV packages installed."
-                    fi
                 fi
-                rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
-                systemctl daemon-reload 2>/dev/null || true
+                if [ "${#pkgs[@]}" -gt 0 ]; then
+                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get --no-download -y purge "${pkgs[@]}" || true
+                    echo "Removed system packages: ${pkgs[*]}"
+                else
+                    echo "No system HearthAV packages installed."
+                fi
+                /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin rm -rf /usr/lib/hearthav-offline /usr/lib/hearthav-rescue-image /run/hearthav-offline
+                /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl daemon-reload 2>/dev/null || true
                 echo "Offline companion & staged ESP cleanup complete."
-            ' _ "$HEARTH_DIR" "$PY_BIN"
+            ' _ "$HEARTH_DIR" "$PY_BIN" "$purge" '${Status}\n'
     else
         tui_update --step 1 --status skip --detail "no root core components found" --percent 55
         tui_update --step 2 --status skip --detail "no system packages found" --percent 75 --draw --in-place
@@ -1926,14 +2216,18 @@ run_uninstall() {
     # Step 4: Clean user app folder, shortcuts, CLI launcher, autostart, GNOME extension & decoys
     tui_run --step 3 --pct-start 75 --pct-end "$([[ $purge -eq 1 ]] && echo 85 || echo 100)" --allow-warn \
         --headline "Cleaning desktop app, shortcuts, GNOME extension & decoy files…" \
-        -- bash -c '
+        -- /bin/bash -c '
             hearth_dir="$1"
             cache_dir="$2"
             py_bin="$3"
-            xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
-            xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
-            xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
-            for st_dir in "$xdg_state/hearthav-desktop" "$HOME/.local/state/hearthav-desktop"; do
+            xdg_cfg="$4"
+            xdg_data="$5"
+            xdg_state="$6"
+            seen_states=""
+            for st_dir in "$xdg_state/hearthav-desktop" "$HOME/.local/state/hearthav-desktop" \
+                          "$xdg_state/hearthav" "$HOME/.local/state/hearthav"; do
+                case ":$seen_states:" in *":$st_dir:"*) continue ;; esac
+                seen_states="${seen_states:+$seen_states:}$st_dir"
                 if [ -f "$hearth_dir/deception.py" ] && [ -d "$st_dir" ]; then
                     "$py_bin" -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
                 fi
@@ -1954,29 +2248,34 @@ run_uninstall() {
                     "$HOME/.local/share/hearthav-desktop/"*|"$xdg_data/hearthav-desktop/"*)
                         rm -f "$HOME/.local/bin/hearthav"
                         ;;
+                    /usr/bin/hearthav)
+                        [ -e /usr/bin/hearthav ] || rm -f "$HOME/.local/bin/hearthav"
+                        ;;
                 esac
             fi
             rm -f  "$HOME/Desktop/HearthAV.desktop"
             for cfg_base in "$xdg_cfg" "$HOME/.config"; do
                 rm -f "$cfg_base/systemd/user/hearthav-desktop.service"
+                rm -f "$cfg_base/systemd/user/default.target.wants/hearthav-desktop.service"
                 rm -f "$cfg_base/autostart/hearthav-bash-inspector.desktop"
                 rm -f "$cfg_base/autostart/hearthav-activate-bpf-lsm.desktop"
             done
             rm -f "$cache_dir/activate-bpf-lsm.sh" "$HOME/.cache/hearthav-installer/activate-bpf-lsm.sh"
             systemctl --user daemon-reload 2>/dev/null || true
             echo "Removed desktop app, shortcuts, CLI launcher, autostart entries, GNOME extension, and decoys."
-        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN"
+        ' _ "$HEARTH_DIR" "$CACHE_DIR" "$PY_BIN" "$XDG_CONFIG_SAFE" "$XDG_DATA_SAFE" "$XDG_STATE_SAFE"
 
     # Step 5 (Purge only): Remove ALL records, state, quarantine, cache, /etc/hearthd, BPF LSM boot opt
     if [[ $purge -eq 1 ]]; then
         tui_run --step 4 --pct-start 85 --pct-end 100 --allow-warn \
             --headline "Purging all history, quarantine, cache, /etc/hearthd & boot entry…" \
-            -- bash -c '
+            -- /bin/bash -c '
                 need_sudo="$1"
                 cache_dir="$2"
-                xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
-                xdg_cache="${XDG_CACHE_HOME:-$HOME/.cache}"
-                xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
+                xdg_cfg="$3"
+                xdg_cache="$4"
+                xdg_state="$5"
+                user_uid="$6"
                 for st_base in "$xdg_state" "$HOME/.local/state"; do
                     rm -rf "$st_base/hearthav-desktop" "$st_base/hearthav"
                 done
@@ -1987,31 +2286,40 @@ run_uninstall() {
                 done
                 rm -rf "$HOME/.config/hearthav-desktop" "$HOME/.config/hearthav"
                 if [ "$need_sudo" = "1" ]; then
-                    sudo -n rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline \
-                                   /var/lib/hearthav-rescue /var/lib/hearthav-guard \
-                                   /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline 2>/dev/null || true
-                    sudo -n rm -f "/var/lib/hearthav-installer-seal/uid-$(id -u).sha256" 2>/dev/null || true
-                    sudo -n rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true
+                    /usr/bin/sudo -n -- /bin/bash -c "shopt -s nullglob
+                        rm -rf /etc/hearthd /var/lib/hearthd /var/lib/hearthav-offline \
+                               /var/lib/hearthav-rescue /var/lib/hearthav-guard \
+                               /var/lib/private/hearthav-guard \
+                               /var/lib/hearthav-removed-* /run/hearthd /run/hearthav-offline
+                        rm -f \"/var/lib/hearthav-installer-seal/uid-\$1.sha256\"
+                        rmdir /var/lib/hearthav-installer-seal 2>/dev/null || true" _ "$user_uid" 2>/dev/null || true
                 fi
                 echo "Purged all user and system HearthAV records, quarantine, and caches."
-            ' _ "$need_sudo" "$CACHE_DIR"
+            ' _ "$need_sudo" "$CACHE_DIR" "$XDG_CONFIG_SAFE" "$XDG_CACHE_SAFE" "$XDG_STATE_SAFE" "$(id -u)"
+        local purge_tone="ok"
+        local purge_title="Full Uninstall Complete (All Records Purged)"
+        local purge_lines=(
+            "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys."
+            "Purged all scan history, quarantine, logs, caches, /etc/hearthd, and HearthAV boot options."
+            "Your computer is back to a clean slate. Re-run ./install-hearthav.sh anytime to reinstall."
+        )
         if [[ $need_sudo -eq 1 ]]; then
-            revert_bpf_lsm_boot
+            if ! revert_bpf_lsm_boot; then
+                purge_tone="warn"
+                purge_title="Full Uninstall Complete (Boot Revert Warning)"
+                purge_lines=(
+                    "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys."
+                    "Purged scan history, quarantine, logs, caches, and /etc/hearthd."
+                    "Warning: could not revert BPF LSM in $BOOTLOADER. Check $LOG_FILE before rebooting."
+                )
+            fi
         fi
-        DONE_JSON=$("$PY_BIN" -c '
-import json
-print(json.dumps({
-    "title": "Full Uninstall Complete (All Records Purged)",
-    "tone": "ok",
-    "lines": [
-        "Removed HearthAV app, Unified Core, firewall rules, Offline Scanner, Rescue, and decoys.",
-        "Purged all scan history, quarantine, logs, caches, /etc/hearthd, and HearthAV boot options.",
-        "Your computer is back to a clean slate. Re-run ./install-hearthav.sh anytime to reinstall.",
-    ]
-}))
-')
+        DONE_JSON=$("$PY_BIN" -IB -c '
+import json, sys
+print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
+' "$purge_title" "$purge_tone" "${purge_lines[@]}")
     else
-        DONE_JSON=$("$PY_BIN" -c '
+        DONE_JSON=$("$PY_BIN" -IB -c '
 import json
 print(json.dumps({
     "title": "HearthAV Uninstalled",
@@ -2032,21 +2340,22 @@ print(json.dumps({
 # ── Helper: wait for Docker readiness and build Debian Live Rescue reliably ──
 prepare_docker_path() {
     # Wait up to 20s for dockerd socket to become ready after installing/starting docker.io.
+    # Only trust root-owned system docker binaries before passing to sudo.
     local docker_bin i
-    docker_bin=$(command -v docker 2>/dev/null || true)
+    docker_bin=$(_trusted_docker_bin 2>/dev/null || true)
     [[ -n $docker_bin && -x $docker_bin ]] || return 1
     for i in $(seq 1 20); do
         if "$docker_bin" info >/dev/null 2>&1; then
             printf '%s' "$PATH"
             return 0
         fi
-        if sudo -n "$docker_bin" info >/dev/null 2>&1; then
+        if /usr/bin/sudo -n -- "$docker_bin" info >/dev/null 2>&1; then
             mkdir -p -m 0700 "$WORK_DIR/bin"
             local q_docker
-            q_docker=$(printf '%q' "$docker_bin")
+            q_docker="'${docker_bin//\'/\'\\\'\'}'"
             cat > "$WORK_DIR/bin/docker" <<SHIM
 #!/bin/sh
-exec /usr/bin/sudo -n $q_docker "\$@"
+exec /usr/bin/sudo -n -- $q_docker "\$@"
 SHIM
             chmod 0700 "$WORK_DIR/bin/docker"
             printf '%s' "$WORK_DIR/bin:$PATH"
@@ -2055,6 +2364,17 @@ SHIM
         sleep 1
     done
     return 1
+}
+
+start_freshclam_updater() {
+    if systemctl list-unit-files clamav-freshclam-once.timer 2>/dev/null | grep -q 'clamav-freshclam-once\.timer' &&
+       systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
+        if ! systemctl is-active --quiet clamav-freshclam-once.service 2>/dev/null; then
+            /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start --no-block clamav-freshclam-once.service >>"$LOG_FILE" 2>&1 || true
+        fi
+    elif systemctl list-unit-files clamav-freshclam.service 2>/dev/null | grep -q 'clamav-freshclam\.service'; then
+        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
+    fi
 }
 
 wait_clamav_dbs_cmd='
@@ -2075,9 +2395,15 @@ wait_clamav_dbs_cmd='
         elapsed=$(( $(date +%s) - start ))
         if [ "$elapsed" -ge 20 ] && [ "$ran_manual" -eq 0 ]; then
             ran_manual=1
-            if ! systemctl is-active --quiet clamav-freshclam.service 2>/dev/null; then
-                echo "Running freshclam to fetch threat databases..."
-                sudo -n freshclam || true
+            if ! systemctl is-active --quiet clamav-freshclam.service 2>/dev/null &&
+               ! systemctl is-active --quiet clamav-freshclam-once.service 2>/dev/null; then
+                if systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
+                    echo "Triggering clamav-freshclam-once.service to fetch threat databases..."
+                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl start clamav-freshclam-once.service || true
+                else
+                    echo "Running freshclam to fetch threat databases..."
+                    /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin freshclam || true
+                fi
             fi
         fi
         [ "$elapsed" -ge 300 ] && exit 1
@@ -2092,13 +2418,20 @@ begin_install() {
         fail "Could not record service settings. Check systemd before retrying."
 }
 
-# Publish only after setup has verified the replacement. A failed build or
-# cancelled upgrade must leave the previous sealed cache usable.
+# Publish only after setup has verified the replacement, and seal BEFORE atomic
+# replacement so a seal failure leaves the previous sealed cache intact.
 cache_rescue() {
     [[ -n $NEW_RESCUE ]] || return 0
-    record_cached_artifact "$NEW_RESCUE" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 &&
-        save_tree_hash rescue_tree_hash rescue-tree.sha256 &&
-        write_root_seal "rescue_deb" "$CACHE_DIR/HearthAV-Rescue-amd64.deb"
+    mkdir -p -m 0700 -- "$CACHE_DIR" || return 1
+    tighten_committed_cache_dir || return 1
+    local staged="" digest=""
+    stage_cached_artifact "$NEW_RESCUE" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" 0600 staged digest || return 1
+    if ! write_root_seal "rescue_deb" "$staged" "$digest"; then
+        rm -f -- "$staged"
+        return 1
+    fi
+    commit_staged_artifact "$staged" "$CACHE_DIR/HearthAV-Rescue-amd64.deb" "$digest" &&
+        save_tree_hash rescue_tree_hash rescue-tree.sha256
 }
 
 save_tree_hash() {
@@ -2109,12 +2442,50 @@ save_tree_hash() {
 
 cache_bundle() {
     [[ $USE_CACHED_BUNDLE -eq 0 ]] || return 0
-    record_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run" 0700 || return 1
+    mkdir -p -m 0700 -- "$CACHE_DIR" || return 1
+    tighten_committed_cache_dir || return 1
+    local staged="" digest=""
+    stage_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run" 0700 staged digest || return 1
+    if ! write_root_seal "setup_bundle" "$staged" "$digest"; then
+        rm -f -- "$staged"
+        return 1
+    fi
+    commit_staged_artifact "$staged" "$CACHE_DIR/HearthAV-Setup.run" "$digest" || return 1
     save_tree_hash core_tree_hash core-tree.sha256 || return 1
-    if [[ $OPT_RESCUE -eq 1 ]]; then
+    if [[ $OPT_RESCUE -eq 1 && -z $EXPLICIT_RESCUE_DEB ]]; then
         save_tree_hash rescue_tree_hash rescue-tree.sha256 || return 1
     fi
-    write_root_seal "setup_bundle" "$CACHE_DIR/HearthAV-Setup.run"
+}
+
+STAGED_RESCUE_DEB=""
+stage_verified_rescue_deb() {
+    # Copy and verify any reusable Rescue .deb into private $BUILD_WORK_DIR BEFORE
+    # deciding Docker packages or service snapshots so a failed check cleanly falls back.
+    STAGED_RESCUE_DEB=""
+    [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB ]] || return 0
+    local dst="$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
+    if ! cp -- "$LOCAL_RESCUE_DEB" "$dst" || ! chmod 0600 -- "$dst"; then
+        rm -f -- "$dst"
+        [[ -n $EXPLICIT_RESCUE_DEB ]] && fail "Could not stage --rescue-deb into build workspace: $EXPLICIT_RESCUE_DEB"
+        LOCAL_RESCUE_DEB=""
+        return 0
+    fi
+    if [[ $LOCAL_RESCUE_DEB == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
+        if verify_root_seal "rescue_deb" "$dst" && verify_companion_deb "$dst" "hearthav-rescue"; then
+            STAGED_RESCUE_DEB="$dst"
+        else
+            rm -f -- "$dst"
+            LOCAL_RESCUE_DEB=""
+        fi
+    else
+        if verify_companion_deb "$dst" "hearthav-rescue" &&
+           [[ $(/usr/bin/dpkg-deb -f "$dst" HearthAV-ISO-SHA256 2>/dev/null) =~ ^[0-9a-f]{64}$ ]]; then
+            STAGED_RESCUE_DEB="$dst"
+        else
+            rm -f -- "$dst"
+            fail "Explicit --rescue-deb failed strict verification after copy: $EXPLICIT_RESCUE_DEB"
+        fi
+    fi
 }
 
 run_install_rescue_only() {
@@ -2126,8 +2497,9 @@ run_install_rescue_only() {
     write_tui_state "install-rescue"
 
     make_private_build_workdir
+    stage_verified_rescue_deb
     check_free_space_mib "$BUILD_WORK_DIR" 1500 "Debian Live Rescue build"
-    if [[ -z $LOCAL_RESCUE_DEB || $FORCE_REBUILD -eq 1 ]]; then
+    if [[ -z $STAGED_RESCUE_DEB ]]; then
         begin_install --docker
     else
         begin_install
@@ -2138,30 +2510,30 @@ run_install_rescue_only() {
     fi
     tui_update --percent 5 --draw --in-place
 
-    # Step 1: Ensure Docker, libclamav-dev, and ClamAV threat databases are ready
+    # Step 1: Ensure Docker (when building), libclamav-dev, and ClamAV threat databases are ready
     local need_pkgs=()
     for p in gcc libc6-dev libclamav-dev libssl-dev clamav-freshclam dpkg-dev docker.io; do
-        if [[ $p == docker.io ]] && { [[ -n $LOCAL_RESCUE_DEB && $FORCE_REBUILD -eq 0 ]] || command -v docker >/dev/null 2>&1; }; then
+        if [[ $p == docker.io ]] && { [[ -n $STAGED_RESCUE_DEB ]] || _trusted_docker_bin >/dev/null 2>&1; }; then
             continue
         fi
-        if ! dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -qx "install ok installed"; then
+        if ! /usr/bin/dpkg-query -W -f='${Status}\n' "$p" 2>/dev/null | grep -qx "install ok installed"; then
             need_pkgs+=("$p")
         fi
     done
     if [[ ${#need_pkgs[@]} -gt 0 ]]; then
         install_apt_prerequisites "${need_pkgs[@]}"
     fi
-    if [[ -z $LOCAL_RESCUE_DEB || $FORCE_REBUILD -eq 1 ]]; then
-        sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+    if [[ -z $STAGED_RESCUE_DEB ]]; then
+        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
     fi
-    if systemctl list-unit-files clamav-freshclam.service >/dev/null 2>&1; then
-        if ! systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
-            sudo -n systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
-        fi
+    start_freshclam_updater
+    if [[ -z $STAGED_RESCUE_DEB ]]; then
+        tui_run --step 0 --pct-start 18 --pct-end 25 \
+            --headline "Waiting for FreshClam threat databases (3/3)…" \
+            -- /bin/bash -c "$wait_clamav_dbs_cmd"
+    else
+        tui_update --step 0 --status ok --detail "using verified local Rescue package" --percent 25 --draw --in-place
     fi
-    tui_run --step 0 --pct-start 18 --pct-end 25 \
-        --headline "Waiting for FreshClam threat databases (3/3)…" \
-        -- bash -c "$wait_clamav_dbs_cmd"
 
     # Step 2: Build host-matched hearthav-offline companion (Rescue depends on hearthav-offline)
     local existing_core_stage=""
@@ -2184,22 +2556,8 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         --headline "Building host-matched Offline Boot Scanner companion…" \
         -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/build-offline.py" "${off_args[@]}" "$off_deb"
 
-    # Step 3: Build (or reuse verified local) HearthAV-Rescue-amd64.deb
-    local rescue_deb=""
-    if [[ $FORCE_REBUILD -eq 0 && -n $LOCAL_RESCUE_DEB ]]; then
-        if [[ $LOCAL_RESCUE_DEB == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
-            cp -- "$LOCAL_RESCUE_DEB" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-            chmod 0600 "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-            if verify_root_seal "rescue_deb" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" \
-               && verify_companion_deb "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" "hearthav-rescue"; then
-                rescue_deb="$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-            else
-                rm -f -- "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-            fi
-        elif verify_companion_deb "$LOCAL_RESCUE_DEB" "hearthav-rescue"; then
-            rescue_deb="$LOCAL_RESCUE_DEB"
-        fi
-    fi
+    # Step 3: Build (or reuse verified staged) HearthAV-Rescue-amd64.deb
+    local rescue_deb="$STAGED_RESCUE_DEB"
     if [[ -n $rescue_deb ]]; then
         tui_update --step 2 --status ok --detail "using verified $(basename "$rescue_deb")" --percent 80 --draw --in-place
     else
@@ -2240,8 +2598,8 @@ except (OSError, ValueError, subprocess.SubprocessError) as exc:
 ' "$HEARTH_DIR" "$off_deb" "$rescue_deb"
 
     INSTALL_COMMITTED=1
-    cache_rescue || warn "Rescue installed, but could not cache the verified package."
-    DONE_JSON=$("$PY_BIN" -c '
+    cache_rescue >>"$LOG_FILE" 2>&1 || warn "Rescue installed, but could not cache the verified package."
+    DONE_JSON=$("$PY_BIN" -IB -c '
 import json
 print(json.dumps({
     "title": "Debian Live Rescue Installed & Verified",
@@ -2252,7 +2610,7 @@ print(json.dumps({
         "Note: Disable Secure Boot in UEFI firmware if your laptop has Secure Boot enabled.",
     ]
 }))
-')
+') || DONE_JSON='{"title":"Debian Live Rescue Installed","tone":"ok","lines":[]}'
     tui_update --step 3 --status ok --detail "verified vmlinuz, initrd.img & host.py" \
         --percent 100 --headline "Debian Live Rescue is ready!" --callout-json "$DONE_JSON" --draw --in-place ||
         warn "Rescue installed. Could not display the final summary."
@@ -2268,18 +2626,13 @@ elif [[ $ACTION == "install-rescue" ]]; then
     run_install_rescue_only
 fi
 
-# Delegate SteamOS before preview (--check) or Linux-native core/BPF/Rescue options menu.
-if [[ $PKG_FAMILY == "steam" ]]; then
-    if [[ $CHECK_ONLY -eq 1 ]]; then
-        exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --check
-    fi
-    exec /bin/sh "$HEARTH_DIR/install.sh" --terminal --yes
-fi
-
 # ── Preview-only (--check) ───────────────────────────────────────────────────
 if [[ $CHECK_ONLY -eq 1 ]]; then
     write_tui_state "preview"
     CHECK_LINES=()
+    if [[ ! -d /run/systemd/system ]]; then
+        CHECK_LINES+=("Warning: systemd is not active on this host/container; live installation requires systemd.")
+    fi
     if [[ $PKG_FAMILY == apt ]]; then
         select_apt_sources
         CHECK_LINES+=("APT distribution archives only (${APT_GET[2]#*=}).")
@@ -2306,6 +2659,8 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
     fi
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
         CHECK_LINES+=("BPF LSM boot change ($BOOTLOADER): lsm=$TARGET_LSM")
+    elif [[ $ENSURE_BPF_LSM_PERSISTED -eq 1 ]]; then
+        CHECK_LINES+=("BPF LSM boot check ($BOOTLOADER): will verify lsm=$TARGET_LSM persists across reboots.")
     fi
     if [[ $OPT_UNIFIED -eq 1 && $OPT_GATE -eq 1 && $GATE_DIR_OK -eq 0 ]]; then
         CHECK_LINES+=("HearthGate: will stay off because ~ or ~/Downloads is a symlink or writable by others/a shared group (try: chmod go-w ~/Downloads).")
@@ -2316,7 +2671,7 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
         CHECK_LINES+=("HearthAV Rescue will be installed and a bootable ISO saved in ~/HearthAV-Rescue/.")
     fi
     CHECK_LINES+=("Preview complete (--check). No changes were made to your computer.")
-    CALLOUT_JSON=$("$PY_BIN" -c '
+    CALLOUT_JSON=$("$PY_BIN" -IB -c '
 import json, sys
 print(json.dumps({"title": "Preview Only (--check)", "tone": "ok", "lines": sys.argv[1:]}))
 ' "${CHECK_LINES[@]}")
@@ -2348,21 +2703,22 @@ if [[ $AUTO_YES -eq 0 ]]; then
             run_uninstall 1
             ;;
         install)
-            eval "$("$PY_BIN" -IB -c '
+            IFS=' ' read -r OPT_UNIFIED OPT_BPF_LSM OPT_GATE OPT_WATCH OPT_ENHANCED \
+                OPT_INSPECTOR OPT_QUARANTINE OPT_PAUSE OPT_IMMUNE OPT_RESCUE OPT_DESKTOP < <(
+                "$PY_BIN" -IB -c '
 import json, sys
 opts = json.load(open(sys.argv[1])).get("options", {})
-mapping = {
-    "unified": "OPT_UNIFIED", "bpf_lsm": "OPT_BPF_LSM", "gate": "OPT_GATE",
-    "watch": "OPT_WATCH", "enhanced": "OPT_ENHANCED", "inspector": "OPT_INSPECTOR",
-    "quarantine": "OPT_QUARANTINE", "pause": "OPT_PAUSE", "immune": "OPT_IMMUNE",
-    "rescue": "OPT_RESCUE", "desktop": "OPT_DESKTOP",
-}
-for k, var in mapping.items():
-    if k in opts:
-        print(f"{var}={1 if opts[k] else 0}")
-' "$CHOICE_JSON")"
+keys = ("unified", "bpf_lsm", "gate", "watch", "enhanced", "inspector", "quarantine", "pause", "immune", "rescue", "desktop")
+defaults = [int(x) for x in sys.argv[2:]]
+print(" ".join("1" if opts.get(k, bool(d)) else "0" for k, d in zip(keys, defaults)))
+' "$CHOICE_JSON" "$OPT_UNIFIED" "$OPT_BPF_LSM" "$OPT_GATE" "$OPT_WATCH" "$OPT_ENHANCED" \
+  "$OPT_INSPECTOR" "$OPT_QUARANTINE" "$OPT_PAUSE" "$OPT_IMMUNE" "$OPT_RESCUE" "$OPT_DESKTOP"
+            )
             OPT_OFFLINE=$OPT_RESCUE
             write_tui_state "install"
+            ;;
+        *)
+            fail "Unexpected menu action: $CHOSEN_ACTION"
             ;;
     esac
 fi
@@ -2374,16 +2730,29 @@ fi
 prepare_log
 
 make_private_build_workdir
+if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 ]]; then
+    stage_verified_rescue_deb
+    if [[ -z $STAGED_RESCUE_DEB && $PKG_FAMILY == "apt" ]] && ! _trusted_docker_bin >/dev/null 2>&1; then
+        if ! /usr/bin/dpkg-query -W -f='${Status}\n' docker.io 2>/dev/null | grep -qx "install ok installed"; then
+            local_has_docker=0
+            for _mp in "${MISSING_PKGS[@]}"; do
+                [[ $_mp == "docker.io" ]] && local_has_docker=1
+            done
+            [[ $local_has_docker -eq 0 ]] && MISSING_PKGS+=(docker.io)
+        fi
+    fi
+fi
+
 if [[ $USE_CACHED_BUNDLE -eq 0 ]]; then
     local_need_mib=600
-    [[ $OPT_UNIFIED -eq 1 ]] && local_need_mib=$((local_need_mib + 600))
+    [[ $OPT_UNIFIED -eq 1 ]] && local_need_mib=$((local_need_mib + 2000))
     [[ $OPT_RESCUE -eq 1 ]]  && local_need_mib=$((local_need_mib + 1200))
     check_free_space_mib "$BUILD_WORK_DIR" "$local_need_mib" "HearthAV local build & staging"
 else
     check_free_space_mib "$BUILD_WORK_DIR" 600 "cached HearthAV bundle copy"
 fi
 
-if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && ( -z $LOCAL_RESCUE_DEB || $FORCE_REBUILD -eq 1 ) ]]; then
+if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
     begin_install --docker
 else
     begin_install
@@ -2404,29 +2773,25 @@ if [[ ${#MISSING_PKGS[@]} -gt 0 ]]; then
         PACKAGES_ATTEMPTED=1
         tui_run --step 0 --pct-start 5 --pct-end 18 \
             --headline "Installing ${#MISSING_PKGS[@]} Linux build & security packages…" \
-            -- sudo -n dnf install -y "${MISSING_PKGS[@]}"
+            -- /usr/bin/sudo -n -- /usr/bin/dnf install -y "${MISSING_PKGS[@]}"
     fi
 else
     tui_update --step 0 --status ok --detail "all packages already installed" --percent 18 \
         --activity "All required Linux build and runtime packages are already installed." --draw --in-place
 fi
 
-if systemctl list-unit-files clamav-freshclam.service >/dev/null 2>&1; then
-    if ! systemctl is-enabled clamav-freshclam-once.timer >/dev/null 2>&1; then
-        sudo -n systemctl enable --now clamav-freshclam.service >>"$LOG_FILE" 2>&1 || true
-    fi
-fi
+start_freshclam_updater
 
-if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && ( -z $LOCAL_RESCUE_DEB || $FORCE_REBUILD -eq 1 ) ]]; then
+if [[ $OPT_RESCUE -eq 1 && $USE_CACHED_BUNDLE -eq 0 && -z $STAGED_RESCUE_DEB ]]; then
     if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-        sudo -n systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
+        /usr/bin/sudo -n -- /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin systemctl enable --now docker.socket docker.service >>"$LOG_FILE" 2>&1 || true
     fi
 fi
 
 # ── Steps 2–4: Build or reuse verified cache ───────────────────────────────
 CORE_BUILT=0
 OFFLINE_DEB=""
-RESCUE_DEB="$LOCAL_RESCUE_DEB"
+RESCUE_DEB="$STAGED_RESCUE_DEB"
 SETUP_BUNDLE="$BUILD_WORK_DIR/HearthAV-Setup.run"
 
 if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
@@ -2470,11 +2835,23 @@ else
                 tui_run --step 1 --pct-start 21 --pct-end 28 \
                     --headline "Preparing a temporary Rust toolchain…" \
                     -- rustup toolchain install stable --profile minimal --no-self-update
-                export PATH="$RUSTUP_HOME/toolchains/stable-$RUST_TARGET/bin:$PATH"
+                rust_bin_dir=$(dirname -- "$(rustup which rustc 2>/dev/null || true)")
+                if [[ -n $rust_bin_dir && -d $rust_bin_dir ]]; then
+                    export PATH="$rust_bin_dir:$PATH"
+                else
+                    export PATH="$RUSTUP_HOME/toolchains/stable-$RUST_TARGET/bin:$PATH"
+                fi
             else
+                RUSTUP_INIT_SH="$BUILD_WORK_DIR/rustup-init.sh"
                 tui_run --step 1 --pct-start 21 --pct-end 28 \
                     --headline "Preparing a temporary Rust toolchain…" \
-                    -- bash -o pipefail -c 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path'
+                    -- /bin/bash -c '
+                        set -euo pipefail
+                        out="$1"
+                        curl --proto "=https" --tlsv1.2 -fsSL -o "$out" https://sh.rustup.rs
+                        [ -s "$out" ] && head -n 1 "$out" | grep -q "^#!"
+                        /bin/sh "$out" -y --profile minimal --default-toolchain stable --no-modify-path
+                    ' _ "$RUSTUP_INIT_SH"
                 export PATH="$CARGO_HOME/bin:$PATH"
             fi
             cargo_is_modern || fail "The Unified Core needs Rust 1.85 or newer. Check $LOG_FILE."
@@ -2485,12 +2862,14 @@ else
 
     # ── Step 3: Build Unified eBPF/Rust Core ─────────────────────────────────
     CORE_STAGE="$BUILD_WORK_DIR/core-stage"
+    BUILD_TMP="$BUILD_WORK_DIR/tmp"
+    mkdir -p -m 0700 -- "$BUILD_TMP"
     if [[ $OPT_UNIFIED -eq 1 ]]; then
         # Failing a requested build must not silently replace a working core
-        # with a scanner-only installation.
+        # with a scanner-only installation. Keep Cargo's temp target on disk via TMPDIR.
         tui_run --step 2 --pct-start 29 --pct-end 52 \
             --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
-            -- bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
+            -- env TMPDIR="$BUILD_TMP" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
         CORE_BUILT=1
         tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
     else
@@ -2509,32 +2888,15 @@ else
         verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
             fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
 
-        if [[ $FORCE_REBUILD -eq 0 && -n $RESCUE_DEB ]]; then
-            if [[ $RESCUE_DEB == "$CACHE_DIR/HearthAV-Rescue-amd64.deb" ]]; then
-                cp -- "$RESCUE_DEB" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-                chmod 0600 "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-                if verify_root_seal "rescue_deb" "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" \
-                   && verify_companion_deb "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb" "hearthav-rescue"; then
-                    RESCUE_DEB="$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-                else
-                    rm -f -- "$BUILD_WORK_DIR/HearthAV-Rescue-amd64.deb"
-                    RESCUE_DEB=""
-                fi
-            elif ! verify_companion_deb "$RESCUE_DEB" "hearthav-rescue"; then
-                RESCUE_DEB=""
-            fi
-        else
-            RESCUE_DEB=""
-        fi
         if [[ -n $RESCUE_DEB ]]; then
             tui_update --activity "Reusing verified local Debian Live Rescue image: $(basename "$RESCUE_DEB")" --percent 64 --draw --in-place
         else
-            if ! command -v docker >/dev/null 2>&1; then
-                fail "Debian Live Offline Recovery requires Docker (docker.io), but docker is not available. Install docker.io and re-run ./install-hearthav.sh. Full log: $LOG_FILE"
+            if ! _trusted_docker_bin >/dev/null 2>&1; then
+                fail "Debian Live Offline Recovery requires Docker (docker.io), but a trusted docker binary is not available. Install docker.io and re-run ./install-hearthav.sh. Full log: $LOG_FILE"
             fi
             tui_run --step 3 --pct-start 58 --pct-end 60 \
                 --headline "Waiting for FreshClam threat databases before building Debian Live Rescue…" \
-                -- bash -c "$wait_clamav_dbs_cmd"
+                -- /bin/bash -c "$wait_clamav_dbs_cmd"
             RESCUE_OUT="$BUILD_WORK_DIR/rescue-out"
             RESCUE_ARGS=(--deb-only)
             [[ $CORE_BUILT -eq 1 ]] && RESCUE_ARGS+=(--core "$CORE_STAGE")
@@ -2586,7 +2948,7 @@ SETUP_ARGS=()
 [[ $OPT_PAUSE -eq 1 ]]      && SETUP_ARGS+=(--pause-process)    || SETUP_ARGS+=(--no-pause-process)
 [[ $OPT_IMMUNE -eq 1 ]]     && SETUP_ARGS+=(--immune-heal)      || SETUP_ARGS+=(--no-immune-heal)
 [[ $OPT_DESKTOP -eq 1 ]]    && SETUP_ARGS+=(--desktop-shortcut) || SETUP_ARGS+=(--no-desktop-shortcut)
-[[ $OPT_WATCH -eq 0 ]]      && SETUP_ARGS+=(--no-autostart)
+[[ $OPT_WATCH -eq 1 ]]      && SETUP_ARGS+=(--autostart)        || SETUP_ARGS+=(--no-autostart)
 
 EFFECTIVE_GATE="off"
 GATE_SKIPPED_WARNING=""
@@ -2602,7 +2964,9 @@ if [[ $CORE_BUILT -eq 1 ]]; then
         fi
     fi
     SETUP_ARGS+=(--gate "$EFFECTIVE_GATE")
-elif [[ $OPT_WATCH -eq 0 ]]; then
+elif [[ $OPT_WATCH -eq 1 ]]; then
+    SETUP_ARGS+=(--no-unified)
+else
     SETUP_ARGS+=(--scanner-only)
 fi
 
@@ -2616,11 +2980,11 @@ PACKAGES_ATTEMPTED=1
 SETUP_ENV=(HEARTH_VERBOSE=1 HEARTH_SOURCE_INSTALL=1 "HEARTH_RESULT=$WORK_DIR/installed")
 if [[ $USE_GUI -eq 1 && ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]]; then
     tui_update --step 4 --status running --headline "Opening graphical HearthAV setup window…" --percent 75 --draw --in-place
-    run_install_step env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}"
+    run_install_step env "${SETUP_ENV[@]}" /bin/sh "$SETUP_BUNDLE" "${SETUP_ARGS[@]}" >>"$LOG_FILE" 2>&1
 else
     tui_run --step 4 --pct-start 72 --pct-end 94 \
         --headline "Installing and verifying HearthAV, services and selected protections…" \
-        -- env "${SETUP_ENV[@]}" HEARTH_NONINTERACTIVE_SUDO=1 /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
+        -- env "${SETUP_ENV[@]}" HEARTH_NONINTERACTIVE_SUDO=1 "HEARTH_CHIME_FILE=$WORK_DIR/chime" /bin/sh "$SETUP_BUNDLE" --terminal --yes "${SETUP_ARGS[@]}"
 fi
 
 # ── Step 6: The bundle verifies the selected services and files before it
@@ -2705,23 +3069,33 @@ if [[ $OPT_INSPECTOR -eq 1 && ${XDG_SESSION_TYPE:-} == "wayland" && ${XDG_CURREN
     DONE_LINES+=("GNOME Wayland: sign out and back in once to activate Bash Inspector.")
 fi
 
-CALLOUT_JSON=$("$PY_BIN" -c '
+CALLOUT_JSON=$("$PY_BIN" -IB -c '
 import json, sys
 print(json.dumps({"title": sys.argv[1], "tone": sys.argv[2], "lines": sys.argv[3:]}))
-' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}")
+' "$DONE_TITLE" "$DONE_TONE" "${DONE_LINES[@]}") || CALLOUT_JSON='{"title":"HearthAV installed","tone":"ok","lines":[]}'
+
+CHIME_FLAGS=()
+if [[ $STEP6_STATUS == "ok" && -f "$WORK_DIR/chime" && ! -L "$WORK_DIR/chime" && -O "$WORK_DIR/chime" ]] &&
+   grep -qx "install-ready" "$WORK_DIR/chime" 2>/dev/null; then
+    CHIME_FLAGS=(--play-chime)
+fi
 
 APP_BIN="$APP_DIR/hearthav"
 FINISH_DRAW=(--draw --in-place)
+CONFIRM_CHIME=()
 if [[ $USE_GUI -eq 0 && $NO_LAUNCH -eq 0 && $AUTO_YES -eq 0 && -x $APP_BIN &&
       ( -n ${DISPLAY:-} || -n ${WAYLAND_DISPLAY:-} ) ]] && { [[ -t 0 ]] || { : </dev/tty; } 2>/dev/null; }; then
     # The interactive question keeps the final result on screen through resizes.
     FINISH_DRAW=()
+    CONFIRM_CHIME=("${CHIME_FLAGS[@]}")
+else
+    FINISH_DRAW+=("${CHIME_FLAGS[@]}")
 fi
 tui_update --step 5 --status "$STEP6_STATUS" --detail "$STEP6_DETAIL" --percent 100 \
     --headline "HearthAV installation complete" \
     --callout-json "$CALLOUT_JSON" "${FINISH_DRAW[@]}" || warn "HearthAV installed. Could not display the final summary."
 
-if [[ ${#FINISH_DRAW[@]} -eq 0 ]] && tui_confirm open; then
-    nohup "$APP_BIN" gui >/dev/null 2>&1 &
+if [[ ${#FINISH_DRAW[@]} -eq 0 ]] && tui_confirm open "${CONFIRM_CHIME[@]}"; then
+    nohup "$PY_BIN" -IB "$APP_BIN" gui </dev/null >/dev/null 2>&1 &
     printf '  %s✓ HearthAV is opening!%s\n' "$C_GREEN" "$C_RESET"
 fi

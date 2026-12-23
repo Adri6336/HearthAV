@@ -218,6 +218,73 @@ time.sleep(20)
         self.assertNotIn("rustup default stable", SCRIPT)
         self.assertNotIn("--allow-warn", SCRIPT[SCRIPT.index('CORE_BUILT=0'):])
 
+    def test_committed_cache_tightens_legacy_mode_and_seal_failure_preserves_previous(self):
+        helpers = SCRIPT[SCRIPT.index("_xdg_abs_dir() {"):SCRIPT.index("gate_dir_eligible() {")]
+        cache = self.home / ".cache/hearthav-installer"
+        cache.mkdir(parents=True, mode=0o755)
+        cache.chmod(0o755)
+        prev = cache / "HearthAV-Setup.run"
+        prev.write_bytes(b"old-sealed-bundle")
+        prev.chmod(0o700)
+        prev_sha = cache / "HearthAV-Setup.run.sha256"
+        prev_sha.write_text("0" * 64 + "\n")
+        prev_sha.chmod(0o600)
+        new_src = self.home / "new.run"
+        new_src.write_bytes(b"new-bundle-bytes")
+        new_src.chmod(0o700)
+
+        script = f"""
+set -euo pipefail
+PY_BIN={sys.executable!r}
+CACHE_DIR={str(cache)!r}
+SEAL_DIR={str(self.home / "seal")!r}
+SEAL_FILE="$SEAL_DIR/uid.sha256"
+SUDO_AUTHED=0
+INSTALL_COMMITTED=0
+{helpers[helpers.index("ensure_private_cache_dir() {"):]}
+# Pre-commit tighten MUST fail and leave 0755 untouched.
+! tighten_committed_cache_dir
+[ "$(stat -c '%a' "$CACHE_DIR")" = "755" ]
+# Post-commit tighten converts owner-owned 0755 to 0700.
+INSTALL_COMMITTED=1
+tighten_committed_cache_dir
+[ "$(stat -c '%a' "$CACHE_DIR")" = "700" ]
+# Seal-before-replace: when write_root_seal fails, staged tmp is cleaned and old file is untouched.
+staged="" digest=""
+stage_cached_artifact {str(new_src)!r} {str(prev)!r} 0700 staged digest
+if write_root_seal "setup_bundle" "$staged" "$digest"; then
+    exit 99
+fi
+rm -f -- "$staged"
+"""
+        res = self.shell(script)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(cache.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(prev.read_bytes(), b"old-sealed-bundle")
+        self.assertEqual(prev_sha.read_text().strip(), "0" * 64)
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["HearthAV-Setup.run", "HearthAV-Setup.run.sha256"])
+
+    def test_xdg_abs_dir_and_df_nf_parsing(self):
+        xdg_fn = SCRIPT[SCRIPT.index("_xdg_abs_dir() {"):SCRIPT.index("REPO_ROOT=")]
+        df_fn = SCRIPT[SCRIPT.index("check_free_space_mib() {"):SCRIPT.index("prepare_log() {")]
+        res = self.shell(
+            xdg_fn + '\n'
+            'a=$(_xdg_abs_dir "relative/path" "/fb")\n'
+            'b=$(_xdg_abs_dir "/abs/path/" "/fb")\n'
+            'c=$(_xdg_abs_dir "" "/fb")\n'
+            'printf "%s|%s|%s" "$a" "$b" "$c"\n'
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout, "/fb|/abs/path|/fb")
+        # Verify df parsing uses $(NF-2) (immune to spaces in filesystem source column).
+        self.assertIn("$(NF-2)", df_fn)
+        df_test = subprocess.run(
+            ["awk", "NR==2 {print $(NF-2)}"],
+            input="Filesystem 1M-blocks Used Available Use% Mounted on\n//server/my share 10000 4000 6000 40% /mnt/share\n",
+            text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(df_test.stdout.strip(), "6000")
+
 
 if __name__ == "__main__":
     unittest.main()

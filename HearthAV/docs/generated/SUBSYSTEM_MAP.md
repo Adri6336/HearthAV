@@ -91,13 +91,13 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../desktop.py) | 3932 | 0 | 16 | `subproc` | 9 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`installer_tui.py`](../../installer_tui.py) | 1343 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`installer_tui.py`](../../installer_tui.py) | 1368 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 23 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 2 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_rollback.py`](../../setup_rollback.py) | 132 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
-| [`setup_core.py`](../../setup_core.py) | 1007 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 3313 | 1 | 17 | `subproc` | 14 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_core.py`](../../setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 3341 | 1 | 17 | `subproc` | 14 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 546 | 1 | 3 | — | 0 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 3 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -317,7 +317,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 385 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`build-setup.py`](../../build-setup.py) | 408 | 0 | 4 | — | 0 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../check-source.py) | 104 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 1 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |

@@ -293,6 +293,66 @@ class InstallerCommands(unittest.TestCase):
             self.assertIn(b"Saved settings.", self.read_until(fd, b"Open HearthAV now?"))
             os.write(fd, b"\n")
 
+    def test_install_chime_fires_once_after_100_percent_draw(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        state = sample()
+        state["percent"] = 100
+        state["callout"] = {"title": "Ready", "tone": "ok", "lines": ["Done."]}
+        self.path.write_text(json.dumps(state), encoding="utf-8")
+
+        events = []
+
+        def fake_draw(lines, *, in_place=True):
+            events.append(("draw", lines))
+
+        def fake_chime():
+            events.append(("chime",))
+
+        # 1. update --draw --play-chime triggers chime strictly after _draw_screen.
+        args = SimpleNamespace(
+            state=str(self.path), step=None, status=None, detail=None, elapsed=None,
+            percent=100, headline=None, activity=None, callout_json=None,
+            draw=True, play_chime=True, verbose=False, in_place=True,
+            no_activity=False, width=80, force_color=False, ascii=True,
+        )
+        with patch.object(tui, "_draw_screen", side_effect=fake_draw), \
+                patch.object(tui, "_trigger_install_chime", side_effect=fake_chime):
+            self.assertEqual(tui.cmd_update(args), 0)
+        self.assertEqual([e[0] for e in events], ["draw", "chime"])
+
+        # 2. update without --draw does not trigger chime even if --play-chime is set.
+        events.clear()
+        args.draw = False
+        with patch.object(tui, "_draw_screen", side_effect=fake_draw), \
+                patch.object(tui, "_trigger_install_chime", side_effect=fake_chime):
+            self.assertEqual(tui.cmd_update(args), 0)
+        self.assertEqual(events, [])
+
+        # 3. confirm open --play-chime triggers chime once after first draw even across resizes.
+        events.clear()
+        confirm_args = SimpleNamespace(width=80, force_color=False, ascii=True, verbose=False, play_chime=True)
+
+        def fake_read(_prompt, redraw):
+            redraw(80, 24)
+            redraw(100, 30)
+            return ""
+
+        with patch.object(tui, "_read_tty_line", side_effect=fake_read), \
+                patch.object(tui, "_draw_screen", side_effect=fake_draw), \
+                patch.object(tui, "_trigger_install_chime", side_effect=fake_chime):
+            self.assertTrue(tui._confirm(state, "open", confirm_args))
+        self.assertEqual([e[0] for e in events], ["draw", "chime", "draw"])
+
+        # 4. confirm purge/uninstall never triggers chime even if --play-chime is set.
+        events.clear()
+        with patch.object(tui, "_read_tty_line", side_effect=fake_read), \
+                patch.object(tui, "_draw_screen", side_effect=fake_draw), \
+                patch.object(tui, "_trigger_install_chime", side_effect=fake_chime):
+            self.assertFalse(tui._confirm(state, "purge", confirm_args))
+        self.assertEqual([e[0] for e in events], ["draw", "draw"])
+
     def test_redirected_stdout_keeps_confirmation_on_terminal_and_restores_on_signal(self):
         master, slave = os.openpty()
         try:

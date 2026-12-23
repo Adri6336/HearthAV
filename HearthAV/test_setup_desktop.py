@@ -392,6 +392,11 @@ class Plans(unittest.TestCase):
             self.assertFalse(setup.supported("steam"))
             with patch.object(setup.platform, "machine", return_value="aarch64"):
                 self.assertFalse(setup.supported("apt"))
+            with patch.object(setup.platform, "machine", return_value="aarch64"), \
+                    patch.object(core, "CORE_ARCH", "aarch64"):
+                self.assertTrue(setup.supported("apt"))
+            with patch.object(core, "CORE_ARCH", "aarch64"):
+                self.assertFalse(setup.supported("apt"))
             account.return_value.pw_dir = "/srv/users/pat"
             self.assertFalse(setup.supported("dnf"))
             with self.assertRaisesRegex(ValueError, "account"):
@@ -1933,6 +1938,58 @@ class LifecycleHardening(unittest.TestCase):
         self.assertIn("EXPECTED_SHA=", script)
         # Private workdir (not /tmp for shims)
         self.assertIn("make_private_workdir", script)
+
+    def test_cli_no_unified_and_autostart_downgrade_and_enable_watch(self):
+        # Verify the live CLI parser exposes both --no-unified and --autostart.
+        help_res = subprocess.run(
+            [sys.executable, "-IB", str(ROOT / "setup_desktop.py"), "--help"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("--no-unified", help_res.stdout)
+        self.assertIn("--autostart", help_res.stdout)
+
+        for kwargs, before, expected in (
+            ({"no_unified": True, "autostart": True},
+             setup.Options(unified=True, watch=True, wall="autonomous", gate="enforce"),
+             (False, True, "off", "off")),
+            ({"no_unified": True, "autostart": True},
+             setup.Options(unified=False, watch=False, wall="off", gate="off"),
+             (False, True, "off", "off")),
+            ({"no_unified": True, "no_autostart": True},
+             setup.Options(unified=True, watch=True, wall="shadow", gate="enforce"),
+             (False, False, "off", "off")),
+        ):
+            with self.subTest(kwargs=kwargs, before=before):
+                captured = {}
+                def fake_install(guide, kind, commands, bef, opts, **kw):
+                    captured["options"] = opts
+
+                base = dict(
+                    check=False, remove=False, finish_activation=False,
+                    scanner_only=False, no_unified=False, unified=False,
+                    wall=None, gate=None, autostart=False, no_autostart=False,
+                    offline=False, rescue=False, desktop_shortcut=False,
+                    enhanced=False, inspector=False, auto_quarantine=False,
+                    pause_process=False, immune_heal=False,
+                    terminal=True, yes=True,
+                )
+                base.update(kwargs)
+                args = setup.argparse.Namespace(**base)
+                with patch.object(setup, "existing", return_value=True), \
+                        patch.object(setup, "check_monitor_idle"), \
+                        patch.object(setup, "preflight", return_value=("apt", "Ubuntu")), \
+                        patch.object(setup, "current_options", return_value=before), \
+                        patch.object(setup, "supported", return_value=False), \
+                        patch.object(setup, "offline_capable", return_value=False), \
+                        patch.object(setup, "can_offer_icon", return_value=False), \
+                        patch.object(setup, "native_plan", return_value=([], [])), \
+                        patch.object(setup, "check_folder"), \
+                        patch.object(setup, "print_status"), \
+                        patch.object(setup, "install", side_effect=fake_install), \
+                        patch.object(setup, "_report_completion"):
+                    setup.main(setup.Guide(True), args)
+                opts = captured["options"]
+                self.assertEqual((opts.unified, opts.watch, opts.wall, opts.gate), expected)
 
 
 if __name__ == "__main__":

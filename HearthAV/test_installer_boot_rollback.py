@@ -139,3 +139,77 @@ class BootRollback(unittest.TestCase):
                 self.assertIn("lsm=apparmor", config.read_text())
                 self.assertNotIn("bpf", config.read_text())
                 self.assertEqual(list(config.parent.iterdir()), [config])
+
+    def test_grub_idempotent_reenable_with_matching_marker_and_backup_succeeds(self):
+        config, marker, contents = self.configure("grub")
+        # First enable creates marker and grub.hearthav.bak.
+        self.assertIn("UPDATED", self.invoke("grub"))
+        backup = config.with_name("grub.hearthav.bak")
+        self.assertTrue(backup.exists())
+        orig_bak = backup.read_text()
+        self.assertEqual(orig_bak, contents)
+        # Simulate user/package restoring /etc/default/grub while marker + backup remain.
+        config.write_text(contents)
+        self.calls.unlink()
+        self.assertIn("UPDATED", self.invoke("grub"))
+        self.assertIn("lsm=apparmor,bpf", config.read_text())
+        self.assertEqual(backup.read_text(), orig_bak)
+        self.assertFalse(config.with_name("grub.hearthav.restore").exists())
+
+    def test_systemd_boot_uses_boot_vmlinuz_and_fails_cleanly_without_tools(self):
+        config, marker, contents = self.configure("systemd-boot")
+        # Remove reinstall-kernels and replace with kernel-install + /boot/vmlinuz-test.
+        tools = self.root / "bin"
+        (tools / "reinstall-kernels").unlink()
+        ki = tools / "kernel-install"
+        ki.write_text(f"#!{sys.executable} -I\n" + FAKE)
+        ki.chmod(0o700)
+        boot_dir = self.root / "boot"
+        boot_dir.mkdir()
+        vmlinuz = boot_dir / "vmlinuz-test"
+        vmlinuz.write_bytes(b"kernel-image")
+        helper = self.helper.replace('Path("/boot")', f'Path("{boot_dir}")')
+        res = subprocess.run(
+            [sys.executable, "-IB", "-", str(ROOT), "systemd-boot", "yama,bpf", "test", "", "enable"],
+            input=helper, cwd=self.root, text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("UPDATED", res.stdout)
+        self.assertEqual(self.calls.read_text().splitlines(), [f"kernel-install add test {vmlinuz}"])
+
+        # With no reinstall-kernels, no kernel-install, and no dracut, fail and roll back cleanly.
+        ki.unlink()
+        config.write_text(contents)
+        marker.unlink()
+        self.calls.unlink()
+        res_fail = subprocess.run(
+            [sys.executable, "-IB", "-", str(ROOT), "systemd-boot", "yama,bpf", "test", "", "enable"],
+            input=helper, cwd=self.root, text=True, capture_output=True, timeout=10,
+        )
+        self.assertNotEqual(res_fail.returncode, 0)
+        self.assertIn("No systemd-boot kernel regeneration tool", res_fail.stderr)
+        self.assertEqual(config.read_text(), contents)
+        self.assertFalse(marker.exists())
+
+    def test_kernelstub_esp_check_handles_multiline_options_and_last_lsm(self):
+        esp = self.root / "boot/efi"
+        entries = esp / "loader/entries"
+        entries.mkdir(parents=True)
+        entry = entries / "Pop_OS-current.conf"
+        config, _, _ = self.configure("kernelstub")
+        config.write_text(json.dumps({
+            "user": {
+                "setup_loader": True,
+                "esp_path": str(esp),
+                "kernel_options": ["quiet", "lsm=apparmor,bpf"],
+            }
+        }))
+        # Multi-line options (valid BLS) with tab and lsm=apparmor,bpf on second line -> ALREADY.
+        entry.write_text("title Pop!_OS\noptions quiet splash\noptions\tlsm=apparmor,bpf\n")
+        self.assertIn("ALREADY", self.invoke("kernelstub"))
+        self.assertFalse(self.calls.exists())
+
+        # Duplicate lsm= where LAST lsm= omits bpf -> must trigger kernelstub sync (and fail if entry stays stale).
+        entry.write_text("title Pop!_OS\noptions lsm=apparmor,bpf\noptions lsm=apparmor\n")
+        self.invoke("kernelstub", fails=True)
+        self.assertEqual(self.calls.read_text().splitlines(), ["kernelstub"])

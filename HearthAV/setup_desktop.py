@@ -1034,7 +1034,10 @@ def current_options(installed):
 
 
 def supported(kind):
-    return (kind != "steam" and PAYLOAD.is_file() and platform.machine() == "x86_64"
+    machine = platform.machine()
+    core_arch = getattr(core, "CORE_ARCH", "x86_64")
+    return (kind != "steam" and PAYLOAD.is_file()
+            and machine in ("x86_64", "aarch64") and machine == core_arch
             and core.desktop_account(os.getuid()) and Path("/sys/kernel/btf/vmlinux").exists()
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
@@ -2906,6 +2909,21 @@ def _source_result(options):
         options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
 
 
+def _defer_install_chime():
+    """Hand off the terminal fresh-install chime so the source wrapper plays it at 100%."""
+    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
+        return False
+    raw = os.environ.get("HEARTH_CHIME_FILE", "")
+    path = Path(raw) if raw else None
+    if path is None or not path.is_absolute():
+        return False
+    try:
+        write_new_entry(path, b"install-ready\n")
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _core_already_activated(before, wall, gate):
     """Return True when hearthd is already live in BPF LSM mode with the requested defenses."""
     if not before.unified or before.wall != wall or before.gate != gate:
@@ -3042,6 +3060,8 @@ def main(guide, args):
                if installed else Options(available, kind != "steam"))
     if getattr(args, "scanner_only", False):
         options.unified = options.watch = False
+    if getattr(args, "no_unified", False):
+        options.unified = False
     if getattr(args, "unified", False):
         options.unified = options.watch = True
     if not options.unified:
@@ -3052,11 +3072,13 @@ def main(guide, args):
             if mode != "off" and not options.unified:
                 raise ValueError("HearthWall and HearthGate need the unified core. Choose --unified.")
             setattr(options, key, mode)
+    if getattr(args, "autostart", False):
+        options.watch = kind != "steam"
     if getattr(args, "no_autostart", False):
         options.watch = False
     if options.unified and not available:
-        raise ValueError("This computer or installer can’t run the unified core. Use the complete x86-64 "
-                         "installer on a supported system, or choose --scanner-only.")
+        raise ValueError("This computer or installer can’t run the unified core. Use a complete x86-64 "
+                         "or aarch64 installer on a supported system, or choose --scanner-only.")
     steam_os = kind == "steam"
     can_pin = can_offer_icon()
     desktop_flag = getattr(args, "desktop_shortcut", None)
@@ -3207,8 +3229,11 @@ def main(guide, args):
 
 def _report_completion(guide, options, installed, steam_os, *, activation_only=False):
     success, attention = completion(options, activation_only=activation_only)
+    fresh = not installed and not attention
+    if fresh and not guide.ui and _defer_install_chime():
+        fresh = False
     if guide.message(success, action="Open HearthAV" if guide.ui else None, attention=attention,
-                     fresh_install=not installed and not attention) and guide.ui:
+                     fresh_install=fresh) and guide.ui:
         launch = ([PYTHON, "-IB", APP/"steam.py"] if steam_os else
                   [PYTHON, "-IB", APP/"hearthav", "gui"] if PYTHON != "/usr/bin/python3" else [APP/"hearthav", "gui"])
         try:
@@ -3267,10 +3292,13 @@ if __name__ == "__main__":
                       help="finish enabling BPF LSM and HearthWall after rebooting")
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--scanner-only", action="store_true", help="choose manual file scans")
+    edition.add_argument("--no-unified", action="store_true", help="keep the file scanner without the unified core")
     edition.add_argument("--unified", action="store_true", help="choose the unified core and background checks")
     parser.add_argument("--wall", choices=core.WALL_MODES, help="HearthWall network checks for the unified core")
     parser.add_argument("--gate", choices=core.GATE_MODES, help="HearthGate direct launch checks in ~/Downloads")
-    parser.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
+    autostart = parser.add_mutually_exclusive_group()
+    autostart.add_argument("--autostart", action="store_true", help="enable background file checks at sign-in")
+    autostart.add_argument("--no-autostart", action="store_true", help="keep file checks off at sign-in")
     parser.add_argument("--offline", action=argparse.BooleanOptionalAction,
                         help="install or update Debian Live Offline Recovery (requires HearthAV Rescue)")
     parser.add_argument("--rescue", action=argparse.BooleanOptionalAction,

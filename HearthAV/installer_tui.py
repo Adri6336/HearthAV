@@ -566,6 +566,23 @@ def cmd_banner(args):
     return 0
 
 
+def _trigger_install_chime():
+    """Play the installer-only Orbit chime in a detached helper once the 100% screen is drawn."""
+    if os.geteuid() == 0:
+        return
+    root = Path(__file__).resolve().parent
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import voices; voices.play('install-ready')"
+    with suppress(OSError):
+        subprocess.Popen(
+            [sys.executable, "-IB", "-c", code, str(root)],
+            cwd="/",
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
 def cmd_update(args):
     state = _load_state(args.state)
     if args.percent is not None:
@@ -604,6 +621,8 @@ def cmd_update(args):
             show_activity=not args.no_activity,
         )
         _draw_screen(lines, in_place=bool(args.in_place and _interactive() and not args.verbose))
+    if args.draw and getattr(args, "play_chime", False):
+        _trigger_install_chime()
     return 0
 
 
@@ -1115,9 +1134,10 @@ def _confirm(state, action, args):
     color = _color_enabled(args.force_color)
     unicode_ok = not args.ascii
     allowed = False
+    chime_played = False
 
     def draw(cols, rows):
-        nonlocal allowed
+        nonlocal allowed, chime_played
         width = _viewport_width(args.width, cols)
         window = _Window(state, width, rows, color, unicode_ok)
         allowed = not _too_small(width, rows)
@@ -1142,6 +1162,9 @@ def _confirm(state, action, args):
                 allowed = False
                 lines = [window.text("Resize to confirm"), "Enter cancels."]
         _draw_screen(lines, in_place=_interactive() and not args.verbose)
+        if action == "open" and getattr(args, "play_chime", False) and not chime_played:
+            chime_played = True
+            _trigger_install_chime()
 
     answer = _read_tty_line(_paint("> ", INK["prompt"], color), draw)
     if not allowed or answer is None:
@@ -1278,6 +1301,7 @@ def main(argv=None):
     prompt.add_argument("action", choices=("open", "uninstall", "purge"))
     prompt.add_argument("--ascii", action="store_true")
     prompt.add_argument("--verbose", action="store_true")
+    prompt.add_argument("--play-chime", action="store_true")
     prompt.set_defaults(width=0, force_color=False)
 
     pu = sub.add_parser("update")
@@ -1291,6 +1315,7 @@ def main(argv=None):
     pu.add_argument("--activity")
     pu.add_argument("--callout-json")
     pu.add_argument("--draw", action="store_true")
+    pu.add_argument("--play-chime", action="store_true")
     pu.add_argument("--verbose", action="store_true")
     pu.add_argument("--in-place", action="store_true")
     pu.add_argument("--no-activity", action="store_true")

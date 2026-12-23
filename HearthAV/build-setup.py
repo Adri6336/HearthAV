@@ -36,7 +36,7 @@ find_python() {
         0|65534) ;;
         *) root_uid=0 ;;
     esac
-    for py in /usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
+    for py in /usr/bin/python3 /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
         [ -x "$py" ] || continue
         uid=$(stat_uid "$py")
         [ "$uid" = "0" ] || [ "$uid" = "$root_uid" ] || continue
@@ -158,7 +158,18 @@ def _hash_zip_member(archive, name):
     return (size, h.hexdigest())
 
 
-def _verify_core_bin_contents(decoded):
+_ELF_ARCH = {62: "x86_64", 183: "aarch64"}
+
+
+def _elf_arch(data):
+    """Return the supported 64-bit little-endian ELF machine name, or None."""
+    if len(data) < 20 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        return None
+    machine = int.from_bytes(data[18:20], "little")
+    return _ELF_ARCH.get(machine)
+
+
+def _verify_core_bin_contents(decoded, expected_arch=None):
     """Verify core.bin units, sysusers config, and ELF binaries against repository sources."""
     for path, data in decoded.items():
         if path.parent == core.SYSTEM:
@@ -180,6 +191,8 @@ def _verify_core_bin_contents(decoded):
         elif path in core.PROGRAMS:
             if not data.startswith(b"\x7fELF"):
                 raise ValueError(f"core.bin program {path.name} is not an ELF binary")
+            if expected_arch is not None and _elf_arch(data) != expected_arch:
+                raise ValueError(f"core.bin program {path.name} architecture does not match {expected_arch}")
 
 
 def _verify_offline_deb_contents(offline_bytes):
@@ -278,12 +291,17 @@ def check_source(bundle):
                         pins = _extract_pin_literal(actual_body, "PINS")
                         if not isinstance(pins, tuple) or len(pins) != len(core.FILES):
                             raise ValueError("Invalid core pins in bundle")
+                        core_arch = _extract_pin_literal(actual_body, "CORE_ARCH")
+                        if core_arch not in ("x86_64", "aarch64"):
+                            raise ValueError("Invalid core architecture pin in bundle")
                         rebuilt = expected_body.replace(b"PINS = ()", b"PINS = " + repr(pins).encode("ascii"), 1)
+                        rebuilt = rebuilt.replace(
+                            b'CORE_ARCH = "x86_64"', f'CORE_ARCH = "{core_arch}"'.encode("ascii"), 1)
                         if actual_body != rebuilt:
                             raise ValueError("setup_core.py tampered in bundle")
                         with archive.open("core.bin", "r") as cstream:
                             decoded = core.decode(cstream, pins)
-                        _verify_core_bin_contents(decoded)
+                        _verify_core_bin_contents(decoded, expected_arch=core_arch)
                     elif name == "setup_desktop.py" and ("offline.deb" in names or "rescue.deb" in names):
                         rebuilt = expected_body
                         if "offline.deb" in names:
@@ -338,9 +356,14 @@ def build(output, stage=None, offline_deb=None, rescue_deb=None):
             raise ValueError("Staged service accounts differ from the unified core")
         pieces[-1] = b"".join(line for line in pieces[-1].splitlines(True)
                               if line.startswith((b"u hearthd ", b"u hearth-gate ")))
+        arches = {_elf_arch(data) for path, data in zip(core.FILES, pieces, strict=True) if path in core.PROGRAMS}
+        if len(arches) != 1 or None in arches:
+            raise ValueError("Core binaries must all match a single supported ELF architecture (x86_64 or aarch64)")
+        core_arch = arches.pop()
         pins = tuple((len(data), core.digest(data)) for data in pieces)
         contents["setup_core.py"] = contents["setup_core.py"].replace(
-            b"PINS = ()", b"PINS = " + repr(pins).encode(), 1)
+            b"PINS = ()", b"PINS = " + repr(pins).encode(), 1).replace(
+            b'CORE_ARCH = "x86_64"', f'CORE_ARCH = "{core_arch}"'.encode("ascii"), 1)
         contents["core.bin"] = b"".join(pieces)
     if offline_deb:
         pin = _file_pin(offline_deb, 32 * 1024 * 1024)

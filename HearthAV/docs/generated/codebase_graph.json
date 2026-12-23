@@ -1777,7 +1777,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 385,
+      "loc": 408,
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -3139,7 +3139,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 1343,
+      "loc": 1368,
       "name": "installer_tui",
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
@@ -3978,7 +3978,7 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 1007,
+      "loc": 1008,
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
@@ -4026,7 +4026,7 @@
         "steam",
         "voices"
       ],
-      "loc": 3313,
+      "loc": 3341,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,

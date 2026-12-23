@@ -618,6 +618,41 @@ class GuidedRecovery(unittest.TestCase):
             self.assertEqual(setup.execute(setup.Guide(True), args), 0)
             play.assert_called_once_with("install-ready")
 
+    def test_source_terminal_defers_install_chime_until_wrapper_draws_100(self):
+        with self.fixture(installed=False), patch.object(setup.voices, "play") as play, \
+                patch.object(sys, "stdin", SimpleNamespace(isatty=lambda: True)), \
+                patch("builtins.input", return_value="yes"), redirect_stdout(io.StringIO()):
+            args = SimpleNamespace(check=False, remove=False)
+            chime = self.home / "chime"
+            # Warnings suppress both early chime and deferred handoff file.
+            self.status["partial"] = True
+            with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_CHIME_FILE=str(chime)):
+                self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_not_called()
+            self.assertFalse(chime.exists())
+            # Update does not write chime file or play Orbit.
+            self.status["partial"] = False
+            with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_CHIME_FILE=str(chime)):
+                self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_not_called()
+            self.assertFalse(chime.exists())
+            # Clean fresh install writes chime handoff and suppresses early 94% playback.
+            self.assertEqual(setup.execute(setup.Guide(True), SimpleNamespace(remove=True, check=False)), 0)
+            with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_CHIME_FILE=str(chime)):
+                self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_not_called()
+            self.assertEqual(chime.read_text(encoding="ascii"), "install-ready\n")
+            # Relative or pre-existing chime path refuses overwrite and falls back safely.
+            self.assertEqual(setup.execute(setup.Guide(True), SimpleNamespace(remove=True, check=False)), 0)
+            with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_CHIME_FILE="relative/chime"):
+                self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_called_once_with("install-ready")
+            play.reset_mock()
+            self.assertEqual(setup.execute(setup.Guide(True), SimpleNamespace(remove=True, check=False)), 0)
+            with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_CHIME_FILE=str(chime)):
+                self.assertEqual(setup.execute(setup.Guide(True), args), 0)
+            play.assert_called_once_with("install-ready")
+
     def test_wizard_does_not_announce_ready_when_coverage_is_uncertain(self):
         libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
         with self.fixture(), patch.dict(sys.modules, libs):

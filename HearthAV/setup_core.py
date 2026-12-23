@@ -38,6 +38,7 @@ PROGRAMS = (BIN/"hearthd", BIN/"hearth-recovery", BIN/"hearth-scan-worker", Path
 FILES = (*PROGRAMS, SYSTEM/SERVICE, SYSTEM/"hearth-recovery.service", SYSTEM/GATE, USERS)
 SETTINGS = (CONFIG/"kernel", CONFIG/"enroll", CONFIG/"firewall", CONFIG/"wall", CONFIG/"gate")
 PINS = ()  # filled by build-setup.py
+CORE_ARCH = "x86_64"  # filled by build-setup.py
 SPACE_EXIT = os.EX_CANTCREAT
 CONFLICT_EXIT = os.EX_TEMPFAIL
 ROLLBACK_EXIT = os.EX_SOFTWARE

@@ -19,7 +19,7 @@ find_python() {
         0|65534) ;;
         *) root_uid=0 ;;
     esac
-    for py in /usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
+    for py in /usr/bin/python3 /usr/bin/python3.14 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/bin/python3.10; do
         [ -x "$py" ] || continue
         uid=$(stat_uid "$py")
         [ "$uid" = "0" ] || [ "$uid" = "$root_uid" ] || continue
