@@ -1,8 +1,8 @@
 <div align="center">
   <img src="HearthAV/system/hearthav.svg" width="84" alt="HearthAV shield symbol">
   <h1>HearthAV for Linux</h1>
-  <p><b>Free, open-source antivirus for Linux.</b><br>
-  Scans downloads on your computer and explains copied terminal commands in plain English. Your files stay on your machine.</p>
+  <p><b>Free, open-source antivirus built for AI-era threats.</b><br>
+  Checks disguised files, explains copied terminal commands, watches folders and network traffic, and includes an offline rescue scan. No cloud uploads or heavy local AI.</p>
 
   <p><a href="#limits"><img src="https://img.shields.io/badge/Privacy-100%25%20Local-2e6f40?style=flat-square" height="20" alt="Privacy: 100% Local"></a>&nbsp;&nbsp;<a href="#supported-linux-systems"><img src="https://img.shields.io/badge/Platform-Linux-d95b26?style=flat-square" height="20" alt="Platform: Linux"></a>&nbsp;&nbsp;<a href="#for-administrators-and-developers"><img src="https://img.shields.io/badge/License-GPL--2.0-282531?style=flat-square" height="20" alt="License: GPL-2.0"></a></p>
 
