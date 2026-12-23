@@ -817,12 +817,43 @@ except Exception:
 PYEOF
 }
 
+gate_dir_eligible() {
+    local allow_missing=0
+    [[ ${1:-} == --allow-missing-downloads ]] && allow_missing=1
+    "$PY_BIN" -IB - "$HEARTH_DIR" "$allow_missing" <<'PYEOF' 2>/dev/null
+import os, stat, sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import guard
+
+allow_missing = sys.argv[2] == "1"
+home = Path.home()
+dl = home / "Downloads"
+uid = os.getuid()
+for path in (home, dl):
+    if allow_missing and path == dl and not os.path.lexists(path):
+        continue
+    try:
+        info = path.lstat()
+    except OSError:
+        raise SystemExit(1)
+    if (not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != uid
+            or (info.st_mode & 0o002)
+            or ((info.st_mode & 0o020) and not guard.personal_group(info.st_gid))):
+        raise SystemExit(1)
+raise SystemExit(0)
+PYEOF
+}
+
 # ── Compute dynamic summary fields from current OPT_* toggles ────────────────
 BEST_WALL="off"
 WALL_SUMMARY=""
 WALL_TONE="ok"
 WILL_ACTIVATE_BPF_LSM=0
 ENSURE_BPF_LSM_PERSISTED=0
+GATE_DIR_OK=1
 MISSING_PKGS=()
 LOCAL_RESCUE_DEB=""
 USE_CACHED_BUNDLE=0
@@ -880,6 +911,13 @@ recompute_plan() {
         fi
     elif [[ $OPT_UNIFIED -eq 0 ]]; then
         WALL_SUMMARY="Off (Unified Core unselected)"
+    fi
+
+    GATE_DIR_OK=1
+    if [[ $OPT_UNIFIED -eq 1 && $OPT_GATE -eq 1 ]]; then
+        if ! gate_dir_eligible --allow-missing-downloads; then
+            GATE_DIR_OK=0
+        fi
     fi
 
     LOCAL_RESCUE_DEB=""
@@ -1150,8 +1188,13 @@ write_tui_state() {
 
     local gate_spec="Off" gate_tone="dim"
     if [[ $OPT_UNIFIED -eq 1 && $OPT_GATE -eq 1 ]]; then
-        gate_spec="Enforce on ~/Downloads"
-        gate_tone="ok"
+        if [[ $GATE_DIR_OK -eq 1 ]]; then
+            gate_spec="Enforce on ~/Downloads"
+            gate_tone="ok"
+        else
+            gate_spec="Off (check ~ / ~/Downloads links or shared write permissions)"
+            gate_tone="warn"
+        fi
     fi
 
     local pkg_spec="All dependencies installed"
@@ -2260,6 +2303,9 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
     if [[ $WILL_ACTIVATE_BPF_LSM -eq 1 ]]; then
         CHECK_LINES+=("BPF LSM boot change ($BOOTLOADER): lsm=$TARGET_LSM")
     fi
+    if [[ $OPT_UNIFIED -eq 1 && $OPT_GATE -eq 1 && $GATE_DIR_OK -eq 0 ]]; then
+        CHECK_LINES+=("HearthGate: will stay off because ~ or ~/Downloads is a symlink or writable by others/a shared group (try: chmod go-w ~/Downloads).")
+    fi
     if [[ $OPT_RESCUE -eq 0 && $CAN_OFFLINE -eq 1 ]]; then
         CHECK_LINES+=("Debian Live Offline Recovery: skipped by --no-rescue (barebones recovery is disabled)")
     elif [[ $OPT_RESCUE -eq 1 ]]; then
@@ -2539,16 +2585,17 @@ SETUP_ARGS=()
 [[ $OPT_WATCH -eq 0 ]]      && SETUP_ARGS+=(--no-autostart)
 
 EFFECTIVE_GATE="off"
+GATE_SKIPPED_WARNING=""
 if [[ $CORE_BUILT -eq 1 ]]; then
     SETUP_ARGS+=(--unified --wall "$BEST_WALL")
-    if [[ $OPT_GATE -eq 1 ]] && "$PY_BIN" -IB -c '
-import os, stat
-from pathlib import Path
-home, dl = Path.home(), Path.home() / "Downloads"
-ok = all(stat.S_ISDIR((m := p.lstat()).st_mode) and m.st_uid == os.getuid() and not (m.st_mode & 0o022) for p in (home, dl))
-raise SystemExit(0 if ok else 1)
-' 2>/dev/null; then
-        EFFECTIVE_GATE="enforce"
+    if [[ $OPT_GATE -eq 1 ]]; then
+        if gate_dir_eligible; then
+            EFFECTIVE_GATE="enforce"
+        else
+            GATE_SKIPPED_WARNING="HearthGate was left off because ~ or ~/Downloads is a symlink or writable by others/a shared group. Fix permissions (for example: chmod go-w ~/Downloads) and re-run ./install-hearthav.sh."
+            printf 'Warning: %s\n' "$GATE_SKIPPED_WARNING" >>"$LOG_FILE" 2>/dev/null || true
+            tui_update --activity "Warning: $GATE_SKIPPED_WARNING" --draw --in-place || true
+        fi
     fi
     SETUP_ARGS+=(--gate "$EFFECTIVE_GATE")
 elif [[ $OPT_WATCH -eq 0 ]]; then
@@ -2577,13 +2624,16 @@ fi
 # because an optional cache, boot helper or final screen could not be saved.
 INSTALL_COMMITTED=1
 if [[ ! -f "$WORK_DIR/installed" || -L "$WORK_DIR/installed" ]] ||
-   ! grep -qxE '[01]( [01]){9}' "$WORK_DIR/installed"; then
+   ! grep -qxE '[01]( [01]){8} [012]' "$WORK_DIR/installed"; then
     warn "Setup finished without reporting the final options. Skipping cache and boot changes. See $LOG_FILE."
     exit 0
 fi
-read -r CORE_BUILT OPT_WATCH OPT_RESCUE OPT_DESKTOP OPT_ENHANCED OPT_INSPECTOR OPT_QUARANTINE OPT_PAUSE OPT_IMMUNE GATE_ON < "$WORK_DIR/installed"
-EFFECTIVE_GATE=off
-[[ $GATE_ON == 1 ]] && EFFECTIVE_GATE=enforce
+read -r CORE_BUILT OPT_WATCH OPT_RESCUE OPT_DESKTOP OPT_ENHANCED OPT_INSPECTOR OPT_QUARANTINE OPT_PAUSE OPT_IMMUNE GATE_MODE < "$WORK_DIR/installed"
+case "$GATE_MODE" in
+    1) EFFECTIVE_GATE=enforce ;;
+    2) EFFECTIVE_GATE=shadow ;;
+    *) EFFECTIVE_GATE=off ;;
+esac
 tui_update --step 4 --status ok --percent 94 --detail "installation verified" || true
 DONE_LINES=()
 STEP6_STATUS="ok"
@@ -2598,6 +2648,10 @@ post_install_warning() {
     STEP6_DETAIL="installed with warnings"
     DONE_LINES+=("$1")
 }
+
+if [[ -n $GATE_SKIPPED_WARNING && $CORE_BUILT -eq 1 && $EFFECTIVE_GATE == "off" ]]; then
+    post_install_warning "$GATE_SKIPPED_WARNING"
+fi
 
 cache_rescue >>"$LOG_FILE" 2>&1 || post_install_warning "Could not cache the verified Rescue package."
 CACHE_READY=1

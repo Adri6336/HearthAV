@@ -6,7 +6,7 @@ See [the integrated setup and validation guide](HEARTH-DEFENSES.md) to evaluate 
 
 ## Desktop setup
 
-From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent group or other writes. Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.
+From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent shared group or other writes (a user private group `0775` is permitted). Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.
 
 ## Administrator-provisioned directories
 

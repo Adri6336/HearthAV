@@ -2866,6 +2866,25 @@ def completion(options):
     return text, bool(warnings)
 
 
+def gate_dir_eligible(home=None, *, allow_missing_downloads=False):
+    """Match gate/scope.rs and guard.check_folder: real dirs owned by user, no shared write."""
+    base = Path.home() if home is None else Path(home)
+    folder = base / "Downloads"
+    uid = os.getuid()
+    for path in (base, folder):
+        if allow_missing_downloads and path == folder and not os.path.lexists(path):
+            continue
+        try:
+            info = path.lstat()
+        except OSError:
+            return False
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
+                or info.st_mode & 0o002
+                or (info.st_mode & 0o020 and not guard.personal_group(info.st_gid))):
+            return False
+    return True
+
+
 def _source_result(options):
     """Report the choices actually committed by the GUI to the source installer."""
     if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
@@ -2874,12 +2893,14 @@ def _source_result(options):
     if not path.is_absolute():
         return
     profile = options.protection
-    fields = (options.unified, options.watch, options.rescue, options.desktop,
-              profile and profile.enhanced, profile and profile.inspector,
-              profile and profile.quarantine, profile and profile.pause,
-              profile and profile.immune_heal, options.gate == "enforce")
+    gate_code = {"off": 0, "enforce": 1, "shadow": 2}.get(options.gate, 0) if options.unified else 0
+    flags = (options.unified, options.watch, options.rescue, options.desktop,
+             profile and profile.enhanced, profile and profile.inspector,
+             profile and profile.quarantine, profile and profile.pause,
+             profile and profile.immune_heal)
+    fields = [*(int(bool(flag)) for flag in flags), gate_code]
     try:
-        write_new_entry(path, (" ".join(str(int(bool(flag))) for flag in fields) + "\n").encode())
+        write_new_entry(path, (" ".join(str(value) for value in fields) + "\n").encode())
     except (OSError, ValueError) as exc:
         options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
 
@@ -3007,13 +3028,7 @@ def main(guide, args):
         if note and not graphical:
             advice = "\n".join(filter(None, (advice, note)))
     if options.gate != "off":
-        folder = Path.home()/"Downloads"
-        try:
-            safe = all(stat.S_ISDIR((m := p.lstat()).st_mode) and m.st_uid == os.getuid()
-                       and not m.st_mode & 0o022 for p in (Path.home(), folder))
-        except OSError:
-            safe = False
-        if not safe:
+        if not gate_dir_eligible():
             raise ValueError("HearthGate needs an existing ~/Downloads directory. Your home and Downloads "
                              "must be owned by you, without links or shared write permissions.")
     plans = []

@@ -1339,8 +1339,8 @@
       "mod_total": 89,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
-      "pub_fn_doc": 449,
-      "pub_fn_total": 1571
+      "pub_fn_doc": 450,
+      "pub_fn_total": 1572
     },
     "python_modules": 89,
     "python_tests": 107,
@@ -2271,6 +2271,7 @@
         "test_steam_review.py",
         "test_storage_reliability.py",
         "test_unified.py",
+        "test_v2_installer_lifecycle.py",
         "test_v2_ux_guard.py",
         "test_vault_inventory.py",
         "test_vault_restart.py",
@@ -4025,11 +4026,11 @@
         "steam",
         "voices"
       ],
-      "loc": 3186,
+      "loc": 3201,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
-      "public_functions": 79,
+      "public_functions": 80,
       "runtime_paths": [
         "/run/hearthd",
         "/run/ostree-booted",

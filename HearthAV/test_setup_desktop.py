@@ -551,6 +551,83 @@ class Install(unittest.TestCase):
             self.assertTrue(options.warnings)
             self.assertEqual(result.read_text(), "0 1 0 1 0 0 0 0 0 0\n")
 
+    def test_source_result_preserves_all_gate_modes(self):
+        for unified, gate, expected in (
+            (True, "off", "1 0 0 0 0 0 0 0 0 0\n"),
+            (True, "enforce", "1 0 0 0 0 0 0 0 0 1\n"),
+            (True, "shadow", "1 0 0 0 0 0 0 0 0 2\n"),
+            (False, "enforce", "0 0 0 0 0 0 0 0 0 0\n"),
+            (False, "shadow", "0 0 0 0 0 0 0 0 0 0\n"),
+        ):
+            with self.subTest(unified=unified, gate=gate):
+                result = self.home / f"result-{unified}-{gate}"
+                options = setup.Options(unified=unified, gate=gate)
+                with patch.dict(os.environ, HEARTH_SOURCE_INSTALL="1", HEARTH_RESULT=str(result)):
+                    setup._source_result(options)
+                self.assertEqual(result.read_text(), expected)
+                self.assertFalse(options.warnings)
+
+    def test_gate_dir_eligibility_allows_upg_0775_and_rejects_shared_world_or_links(self):
+        downloads = self.home / "Downloads"
+        self.home.chmod(0o755)
+
+        # Missing ~/Downloads is rejected unless allow_missing_downloads=True.
+        self.assertFalse(setup.gate_dir_eligible(self.home))
+        self.assertTrue(setup.gate_dir_eligible(self.home, allow_missing_downloads=True))
+
+        # Dangling and live symlinks are rejected even with allow_missing_downloads=True.
+        downloads.symlink_to(self.home / "nonexistent")
+        self.assertFalse(setup.gate_dir_eligible(self.home))
+        self.assertFalse(setup.gate_dir_eligible(self.home, allow_missing_downloads=True))
+        real_target = self.home / "RealDownloads"
+        real_target.mkdir(mode=0o755)
+        downloads.unlink()
+        downloads.symlink_to(real_target)
+        self.assertFalse(setup.gate_dir_eligible(self.home))
+        self.assertFalse(setup.gate_dir_eligible(self.home, allow_missing_downloads=True))
+        downloads.unlink()
+
+        # Real directory with 0755 passes.
+        downloads.mkdir(mode=0o755)
+        downloads.chmod(0o755)
+        self.assertTrue(setup.gate_dir_eligible(self.home))
+
+        # 0775 on Downloads or home passes for a User Private Group, fails for a shared group.
+        downloads.chmod(0o775)
+        with patch.object(setup.guard, "personal_group", return_value=True):
+            self.assertTrue(setup.gate_dir_eligible(self.home))
+        with patch.object(setup.guard, "personal_group", return_value=False):
+            self.assertFalse(setup.gate_dir_eligible(self.home))
+
+        self.home.chmod(0o775)
+        downloads.chmod(0o755)
+        with patch.object(setup.guard, "personal_group", return_value=True):
+            self.assertTrue(setup.gate_dir_eligible(self.home))
+        with patch.object(setup.guard, "personal_group", return_value=False):
+            self.assertFalse(setup.gate_dir_eligible(self.home))
+        self.home.chmod(0o755)
+
+        # World-writable (0777) is always rejected, even when personal_group is True.
+        downloads.chmod(0o777)
+        with patch.object(setup.guard, "personal_group", return_value=True):
+            self.assertFalse(setup.gate_dir_eligible(self.home))
+
+        # End-to-end check in setup.main(--unified --gate enforce): UPG 0775 succeeds, shared 0775 fails.
+        downloads.chmod(0o775)
+        setup.supported.return_value = True
+        self.args.unified = True
+        self.args.gate = "enforce"
+        self.args.check = True
+        with patch.object(setup.guard, "personal_group", return_value=True), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                redirect_stdout(io.StringIO()) as out:
+            setup.main(self.guide, self.args)
+        self.assertIn("HearthGate · Check direct launches from ~/Downloads", out.getvalue())
+        with patch.object(setup.guard, "personal_group", return_value=False), \
+                patch.object(setup, "wall_options", return_value=(core.WALL_MODES, None)), \
+                self.assertRaisesRegex(ValueError, "HearthGate needs an existing ~/Downloads directory"):
+            setup.main(self.guide, self.args)
+
     def test_unavailable_wall_mode_stops_before_package_or_service_work(self):
         setup.supported.return_value = True
         self.args.wall = "shadow"

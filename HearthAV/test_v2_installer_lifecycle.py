@@ -488,6 +488,61 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
             self.assertNotEqual(res6.returncode, 0)
             self.assertEqual(marker_path.read_text(encoding="utf-8"), "ADD\nlsm=other,bpf\n")
 
+    def test_install_script_gate_dir_eligible_upg_warnings_and_shadow_preservation(self):
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        # Verify visible warnings and shadow-mode handoff are wired in install-hearthav.sh.
+        self.assertIn("GATE_SKIPPED_WARNING=", script)
+        self.assertIn('post_install_warning "$GATE_SKIPPED_WARNING"', script)
+        self.assertIn("grep -qxE '[01]( [01]){8} [012]'", script)
+        self.assertIn("2) EFFECTIVE_GATE=shadow ;;", script)
+
+        m = re.search(r'(gate_dir_eligible\(\) \{.*?\n\})', script, re.DOTALL)
+        self.assertIsNotNone(m)
+        fn_src = m.group(1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir(mode=0o755)
+            home.chmod(0o755)
+
+            def run_check(*args):
+                env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+                cmd = (
+                    "set -euo pipefail\n"
+                    f"PY_BIN={sys.executable!r}\n"
+                    f"HEARTH_DIR={str(ROOT)!r}\n"
+                    f"{fn_src}\n"
+                    f"gate_dir_eligible {' '.join(args)}\n"
+                )
+                return subprocess.run(["/bin/bash", "-c", cmd], env=env, capture_output=True, text=True)
+
+            # Missing ~/Downloads: fails strict check, passes preview check (--allow-missing-downloads).
+            self.assertNotEqual(run_check().returncode, 0)
+            self.assertEqual(run_check("--allow-missing-downloads").returncode, 0)
+
+            # Symlink ~/Downloads fails both checks (including dangling symlink).
+            dl = home / "Downloads"
+            dl.symlink_to(home / "missing")
+            self.assertNotEqual(run_check().returncode, 0)
+            self.assertNotEqual(run_check("--allow-missing-downloads").returncode, 0)
+            dl.unlink()
+
+            # Real 0755 ~/Downloads passes.
+            dl.mkdir(mode=0o755)
+            dl.chmod(0o755)
+            self.assertEqual(run_check().returncode, 0)
+
+            # 0775 ~/Downloads matches guard.personal_group(dl.gid) (passes on UPG systems).
+            dl.chmod(0o775)
+            import guard as hearth_guard
+            expected_upg = hearth_guard.personal_group(dl.lstat().st_gid)
+            self.assertEqual(run_check().returncode == 0, expected_upg)
+
+            # World-writable 0777 ~/Downloads is always rejected.
+            dl.chmod(0o777)
+            self.assertNotEqual(run_check().returncode, 0)
+            self.assertNotEqual(run_check("--allow-missing-downloads").returncode, 0)
+
 
 class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
     def test_offline_service_readwritepaths_and_mounts(self):
