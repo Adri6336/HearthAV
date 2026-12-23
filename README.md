@@ -48,7 +48,7 @@ HearthAV checks five parts of your Linux system so one disguised trick cannot sl
 ### 1. Checks downloads for hidden threats (`HearthProbe` + ClamAV)
 When you download a file, HearthAV runs ClamAV signatures alongside its own scanner, `HearthProbe`. It opens nested zip and archive files in memory, looks for programs hidden inside photos or PDFs, unpacks scrambled scripts, and flags risky behavior combinations (such as a script reading saved passwords and sending data out).
 
-Every scanner that handles untrusted files runs inside a locked-down Linux sandbox (Landlock and seccomp). It has no administrator rights and cannot browse the rest of your hard drive.
+No scanner runs with administrator rights. ClamAV, the Rust background scanner (`hearth-scan-worker`), and HearthShell's command, local-script, and downloaded-payload parser run inside locked Linux sandboxes (Landlock and seccomp) with no folder browsing and no network access. During manual and desktop scans, the Python deep scanner runs unprivileged inside your regular user process.
 
 ### 2. Explains copied terminal commands (`Bash Inspector`)
 A common scam ("ClickFix") skips file downloads altogether. A fake pop-up on a webpage tells you to copy a "fix" and paste it into your terminal, hiding malicious code inside the text.
@@ -64,7 +64,7 @@ When you copy a shell command on a supported 64-bit Intel/AMD Linux desktop, Hea
 <summary><b>GNOME Wayland setup &amp; deeper checks with <code>hearthav inspect-cmd</code></b></summary>
 
 * On **GNOME Wayland**, setup installs and turns on the HearthAV GNOME extension when you select Bash Inspector. **Sign out and back in** after installing or updating so GNOME loads it.
-* Running `hearthav inspect-cmd "<command>"` in a terminal adds extra checks: local alias or `$PATH` hijacking, download-source verification, an **A–F safety grade**, and optional `--fetch-remote` / `--pin` previewing (off by default so nothing goes online unless you ask).
+* Running `hearthav inspect-cmd "<command>"` in a terminal adds extra checks: local alias or `$PATH` hijacking, download-source verification, an **A–F safety grade**, and optional `--fetch-remote` / `--pin` non-executing previewing (off by default so nothing goes online unless you ask; downloaded bytes up to 16 MB are parsed inside HearthShell's locked worker, though `--fetch-remote` makes the HTTPS download from your user account).
 * A very fast paste can beat the clipboard drawer, and third-party clipboard history managers may keep a copy. Right now, the A–F grade and remote preview run only through `hearthav inspect-cmd`.
 
 </details>
@@ -83,6 +83,9 @@ If a severe infection ever gets into the core of an operating system, it can hid
 ---
 
 ## Install HearthAV
+
+> [!WARNING]
+> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.2`, `Unified Core 0.2.0~dev6.4`):** Security audits so far were led by the maintainer, with no independent third-party audit yet. **Do not rely on HearthAV as your only protection yet.** Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of important files.
 
 HearthAV installs from this repository using `install-hearthav.sh`. Keep your computer online during setup so Linux can fetch scanner packages and the initial threat list.
 
@@ -189,7 +192,7 @@ No antivirus catches everything. HearthAV handles file and system threats well, 
 
 | Scenario | How HearthAV helps | Limit to know |
 | :--- | :--- | :--- |
-| **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures and runs `HearthProbe` in a sandbox; optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives and very large files cannot always be read completely. HearthAV flags them as an **incomplete scan**. |
+| **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures (sandboxed) and `HearthProbe` (sandboxed in the Rust background worker; unprivileged in your user process during manual Python scans); optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives and very large files cannot always be read completely. HearthAV flags them as an **incomplete scan**. |
 | **Copy-paste "ClickFix" scams** | Bash Inspector clears the clipboard, exposes hidden characters, and explains commands in plain English; `hearthav inspect-cmd` adds hijack checks, link provenance, and A–F grading. | A quick paste can beat the drawer, and clipboard history tools may retain a copy. |
 | **Ransomware or folder thieves** | Decoy tripwires, bulk-change alerts, and opt-in `HearthImmune` recovery flag unauthorized prowling early. | Keep an **unplugged USB backup** of irreplaceable photos and documents. No antivirus replaces offline backups. |
 | **Phishing sites & social scams** | Unified mode can block known bad network lists, but software cannot tell when a brand-new fake login page tricks you. | Use a **password manager** (such as Bitwarden or KeePassXC) and **two-factor authentication (2FA)**. |

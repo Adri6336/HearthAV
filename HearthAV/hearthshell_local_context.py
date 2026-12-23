@@ -604,6 +604,22 @@ def _default_shell_script_analyzer(script_bytes: bytes) -> dict[str, Any]:
     return hs_translate.analyze_pillar_c(script_bytes, serialize_ast=False)
 
 
+def _default_python_script_analyzer(raw_bytes: bytes) -> dict[str, Any]:
+    py_text = raw_bytes.decode("utf-8", errors="replace")
+    py_exp = hs_dsl.explain_inline_interpreter("python3", ["-c", py_text])
+    return {
+        "summary": str(py_exp.summary),
+        "details": list(py_exp.details),
+        "risk_notes": list(py_exp.risk_notes),
+        "is_threat": bool(py_exp.is_threat),
+        "limited": False,
+    }
+
+
+def _default_binary_analyzer(raw_bytes: bytes, filename: str) -> dict[str, Any]:
+    return hs_bin.explain_binary_bytes(raw_bytes, filename=filename)
+
+
 def inspect_local_context(
     pillar_c_or_d: dict[str, Any],
     *,
@@ -615,6 +631,8 @@ def inspect_local_context(
     inspect_scripts: bool = True,
     inspect_binaries: bool = True,
     script_analyzer: Callable[[bytes], dict[str, Any]] | None = None,
+    python_analyzer: Callable[[bytes], dict[str, Any]] | None = None,
+    binary_analyzer: Callable[[bytes, str], dict[str, Any]] | None = None,
     dpkg_root: Path = Path("/var/lib/dpkg"),
     rc_files: tuple[Path, ...] | None = None,
     man_roots: tuple[Path, ...] = _MAN_ROOTS,
@@ -625,6 +643,8 @@ def inspect_local_context(
     work_dir = Path(cwd) if cwd is not None else Path.cwd()
     visited = _visited_inodes if _visited_inodes is not None else set()
     analyzer = script_analyzer or _default_shell_script_analyzer
+    py_analyzer = python_analyzer or _default_python_script_analyzer
+    bin_analyzer = binary_analyzer or _default_binary_analyzer
 
     # Collect commands from Pillar B (`recovered_commands`) or HearthRoom proof tree
     cmd_records: list[dict[str, Any]] = []
@@ -694,6 +714,7 @@ def inspect_local_context(
     invoked_scripts: list[dict[str, Any]] = []
     invoked_binaries: list[dict[str, Any]] = []
     summary_steps: list[str] = []
+    any_limited = False
 
     for h in hijacks:
         for w in h.get("warnings", []):
@@ -737,9 +758,11 @@ def inspect_local_context(
                 visited.add(ino_key)
 
                 if skind == "python":
-                    py_text = raw_bytes.decode("utf-8", errors="replace")
-                    py_exp = hs_dsl.explain_inline_interpreter("python3", ["-c", py_text])
-                    has_risk = bool(py_exp.is_threat or py_exp.risk_notes)
+                    py_rep = py_analyzer(raw_bytes)
+                    if py_rep.get("limited"):
+                        any_limited = True
+                    has_risk = bool(py_rep.get("is_threat") or py_rep.get("risk_notes"))
+                    py_summary = str(py_rep.get("summary") or "")
                     entry = {
                         "ref": _safe(ref, 120),
                         "path": _safe(str(spath), 160),
@@ -748,14 +771,17 @@ def inspect_local_context(
                         "status": "INSPECTED",
                         "tier": "T3" if has_risk else "T1",
                         "tier_num": 3 if has_risk else 1,
-                        "tldr": py_exp.summary,
-                        "details": list(py_exp.details),
-                        "risk_notes": list(py_exp.risk_notes),
+                        "tldr": py_summary,
+                        "details": list(py_rep.get("details") or ()),
+                        "risk_notes": list(py_rep.get("risk_notes") or ()),
+                        "confined_worker_pid": py_rep.get("confined_worker_pid"),
                     }
                     invoked_scripts.append(entry)
-                    summary_steps.append(f"Invoked local Python script `{_safe(ref, 100)}`: {py_exp.summary}.")
+                    summary_steps.append(f"Invoked local Python script `{_safe(ref, 100)}`: {py_summary}.")
                 else:
                     sub_rep = analyzer(raw_bytes)
+                    if sub_rep.get("limited") or sub_rep.get("truncated_over_256kib"):
+                        any_limited = True
                     sub_hr = sub_rep.get("hearthroom") if isinstance(sub_rep.get("hearthroom"), dict) else {}
                     sub_tldr = str(sub_hr.get("tldr") or sub_rep.get("headline") or "").strip()
                     sub_steps = [str(s) for s in (sub_rep.get("plain_english_steps") or [])[:6]]
@@ -769,10 +795,14 @@ def inspect_local_context(
                         inspect_scripts=True,
                         inspect_binaries=inspect_binaries,
                         script_analyzer=analyzer,
+                        python_analyzer=py_analyzer,
+                        binary_analyzer=bin_analyzer,
                         dpkg_root=dpkg_root,
                         _depth=_depth + 1,
                         _visited_inodes=visited,
                     )
+                    if nested.get("limited"):
+                        any_limited = True
                     eff_tier_num = max(
                         int(sub_rep.get("tier_num", 0)),
                         int(nested.get("max_script_tier_num", 0)),
@@ -789,6 +819,7 @@ def inspect_local_context(
                         "steps": sub_steps,
                         "nested_scripts": nested.get("invoked_scripts", []),
                         "nested_binaries": nested.get("invoked_binaries", []),
+                        "confined_worker_pid": sub_rep.get("confined_worker_pid"),
                     }
                     invoked_scripts.append(entry)
                     if sub_tldr:
@@ -807,7 +838,9 @@ def inspect_local_context(
                 if ino_key in visited:
                     continue
                 visited.add(ino_key)
-                b_rep = hs_bin.explain_binary_bytes(raw_bin, filename=bpath.name)
+                b_rep = bin_analyzer(raw_bin, bpath.name)
+                if b_rep.get("limited"):
+                    any_limited = True
                 invoked_binaries.append({
                     "ref": _safe(ref, 120),
                     "path": _safe(str(bpath), 160),
@@ -854,5 +887,6 @@ def inspect_local_context(
         "worst_provenance": worst_provenance,
         "max_script_tier_num": max_script_tier,
         "max_binary_payload_level": max_binary_payload,
+        "limited": any_limited,
         "summary_steps": summary_steps[:16],
     }

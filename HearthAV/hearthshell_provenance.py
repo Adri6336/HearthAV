@@ -660,7 +660,12 @@ def fetch_url_isolated(
     if not first.get("ok"):
         return first
 
-    cloaking = {"cloaked": False, "sha256_curl": first["sha256"], "sha256_browser": first["sha256"]}
+    cloaking: dict[str, Any] = {
+        "cloaked": False,
+        "probe_incomplete": False,
+        "sha256_curl": first["sha256"],
+        "sha256_browser": first["sha256"],
+    }
     # Dual-profile cloaking probe for scripts/installers (skip for huge binaries > 4 MiB)
     if probe_cloaking and first["size_bytes"] <= MAX_SCRIPT_FETCH_BYTES:
         second = _single_https_get(
@@ -670,6 +675,10 @@ def fetch_url_isolated(
         )
         if second.get("ok"):
             cloaking = detect_server_cloaking(first["data"], second["data"])
+            cloaking["probe_incomplete"] = False
+        else:
+            cloaking["probe_incomplete"] = True
+            cloaking["probe_error"] = _safe(str(second.get("error", "Browser-UA probe failed")), 160)
 
     first["cloaking"] = cloaking
     return first
@@ -984,6 +993,7 @@ def inspect_remote_url(
     pin_stage: bool = False,
     stage_dir: Path | None = None,
     script_analyzer: Any | None = None,
+    binary_analyzer: Any | None = None,
     _depth: int = 0,
 ) -> dict[str, Any]:
     """Classify a URL's provider certification and optionally fetch + deeply inspect its artifact."""
@@ -994,6 +1004,9 @@ def inspect_remote_url(
         "tier": offline["tier"],
         "fetched": False,
         "cloaking_detected": False,
+        "cloaking_probe_incomplete": False,
+        "limited": False,
+        "confined_parser": False,
         "sha256": None,
         "artifact_kind": None,
         "script_analysis": None,
@@ -1018,7 +1031,7 @@ def inspect_remote_url(
     fetched = fetch_url_isolated(url, allow_network=True, expect_binary=True, probe_cloaking=True)
     if not fetched.get("ok"):
         result["fetch_error"] = _safe(str(fetched.get("error", "Download failed")), 180)
-        result["summary_steps"].append(f"Isolated download did not complete: {result['fetch_error']}")
+        result["summary_steps"].append(f"Remote download did not complete: {result['fetch_error']}")
         return result
 
     raw_bytes: bytes = fetched["data"]
@@ -1045,6 +1058,12 @@ def inspect_remote_url(
         result["payload_level"] = 4
         result["summary_steps"].insert(0, str(cloak.get("reason", "SERVER CLOAKING DETECTED!")))
         return result
+    if cloak.get("probe_incomplete"):
+        result["cloaking_probe_incomplete"] = True
+        probe_err = _safe(str(cloak.get("probe_error", "second check failed")), 140)
+        result["summary_steps"].append(
+            f"Anti-cloaking check was incomplete (browser User-Agent request failed: {probe_err})."
+        )
 
     # Inspect artifact content (binary/archive vs shell script)
     fname = Path(urllib.parse.urlsplit(str(fetched.get("final_url", url))).path).name or "download.bin"
@@ -1055,7 +1074,13 @@ def inspect_remote_url(
 
     if is_binary_or_archive:
         result["artifact_kind"] = "binary_or_archive"
-        bin_rep = hs_bin.explain_binary_bytes(raw_bytes, filename=fname)
+        if binary_analyzer is not None:
+            bin_rep = binary_analyzer(raw_bytes, fname)
+            result["confined_parser"] = True
+        else:
+            bin_rep = hs_bin.explain_binary_bytes(raw_bytes, filename=fname)
+        if bin_rep.get("limited"):
+            result["limited"] = True
         result["binary_analysis"] = bin_rep
         result["payload_level"] = int(bin_rep.get("payload_level", 1))
         result["summary_steps"].append(
@@ -1063,19 +1088,25 @@ def inspect_remote_url(
         )
     else:
         result["artifact_kind"] = "script_or_text"
+        used_custom_script_analyzer = script_analyzer is not None
         if script_analyzer is None:
             import hearthshell_translate as hs_translate
             script_analyzer = lambda b: hs_translate.analyze_pillar_c(b, serialize_ast=False)
         s_rep = script_analyzer(raw_bytes)
+        result["confined_parser"] = used_custom_script_analyzer
+        if s_rep.get("limited") or s_rep.get("truncated_over_256kib"):
+            result["limited"] = True
         s_hr = s_rep.get("hearthroom") if isinstance(s_rep.get("hearthroom"), dict) else {}
         s_tldr = str(s_hr.get("tldr") or s_rep.get("headline") or "").strip()
         s_tier_num = int(s_rep.get("tier_num", 0))
+        extracted_urls = list((s_rep.get("extracted_iocs") or {}).get("urls") or [])
         result["script_analysis"] = {
             "tier": str(s_rep.get("tier", "T0")),
             "tier_num": s_tier_num,
             "tldr": s_tldr,
             "steps": [str(x) for x in (s_rep.get("plain_english_steps") or [])[:10]],
-            "urls": list((s_rep.get("extracted_iocs") or {}).get("urls") or [])[:12],
+            "urls": extracted_urls[:12],
+            "confined_worker_pid": s_rep.get("confined_worker_pid"),
         }
         # Map script analysis tier to payload level
         result["payload_level"] = min(4, max(0, s_tier_num))
@@ -1083,16 +1114,24 @@ def inspect_remote_url(
             f"Inspected downloaded script `{_safe(fname, 60)}` (`{sha[:12]}...`, {result['script_analysis']['tier']}): {s_tldr}"
         )
 
-        # Multi-hop installer tracing: extract secondary URLs inside downloaded script
+        # Multi-hop installer tracing: use worker-extracted URLs when confined (avoid raw regex on untrusted bytes)
         if _depth < MAX_MULTI_HOP_DEPTH:
-            text = raw_bytes.decode("utf-8", errors="replace")
             sec_urls: list[str] = []
-            for m in _URL_IN_TEXT_RE.finditer(text):
-                u = m.group(0).rstrip(".,);'\"")
-                if u != url and u not in sec_urls and "$" not in u:
-                    sec_urls.append(u)
-                if len(sec_urls) >= 6:
-                    break
+            if used_custom_script_analyzer:
+                for raw_u in extracted_urls:
+                    u = str(raw_u).rstrip(".,);'\"")
+                    if u and u != url and u not in sec_urls and "$" not in u:
+                        sec_urls.append(u)
+                    if len(sec_urls) >= 6:
+                        break
+            else:
+                text = raw_bytes.decode("utf-8", errors="replace")
+                for m in _URL_IN_TEXT_RE.finditer(text):
+                    u = m.group(0).rstrip(".,);'\"")
+                    if u != url and u not in sec_urls and "$" not in u:
+                        sec_urls.append(u)
+                    if len(sec_urls) >= 6:
+                        break
             for su in sec_urls:
                 su_off = classify_url_offline(su)
                 result["secondary_urls"].append(su_off)

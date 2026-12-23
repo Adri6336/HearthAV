@@ -472,54 +472,118 @@ def inspect_full(
     Never executes untrusted commands on the host and never logs command text to disk.
     Outbound network fetches and KVM detonation remain strictly opt-in (`False` by default).
     """
+    import contextlib
+    import hashlib
     import hearthshell_detonate as hs_det
     import hearthshell_local_context as hs_local
     import hearthshell_provenance as hs_prov
     import hearthshell_rating as hs_rating
+    from hearthshell_sandbox import SandboxError
 
     if not reviewable(text):
         raise ValueError("Command must be non-empty UTF-8 text within 256 KiB and contain no NUL bytes.")
 
-    # 1. Kernel-confined Pillars A-E + C11 Atlas + HearthRoom v2 (PDG/DSL/E-Graph/NLG)
-    if broker is not None:
-        raw = broker.inspect(text, compact=not local_context)
-    else:
-        optional = DEFAULT_RUST_WORKER_BIN
-        with HearthShellSandboxBroker(
-            python_bin="/usr/bin/python3",
-            enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
-        ) as owned_broker:
-            raw = owned_broker.inspect(text, compact=not local_context)
+    # Keep the Phase-2 Landlock+seccomp worker open across Steps 1, 2, and 3 so
+    # untrusted local scripts/ELFs and --fetch-remote payloads are parsed inside
+    # the confined worker rather than unconfined in Ring-1.
+    with contextlib.ExitStack() as stack:
+        if broker is not None:
+            active_broker = broker
+        else:
+            optional = DEFAULT_RUST_WORKER_BIN
+            active_broker = stack.enter_context(
+                HearthShellSandboxBroker(
+                    python_bin="/usr/bin/python3",
+                    enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
+                )
+            )
 
-    # 2. Ring-1 safe local context resolution ($PATH hijacks, dpkg, manpages, local scripts/binaries)
-    local_rep = None
-    if local_context:
-        local_rep = hs_local.inspect_local_context(
-            raw,
-            cwd=cwd,
-            check_aliases=True,
-            check_dpkg=True,
-            check_manpages=True,
-            inspect_scripts=True,
-            inspect_binaries=True,
-        )
+        def _confined_script(raw_bytes):
+            try:
+                return active_broker.inspect_script(raw_bytes)
+            except SandboxError as exc:
+                return {
+                    "tier": "T3",
+                    "tier_num": 3,
+                    "headline": f"Confined worker failed while parsing script ({type(exc).__name__}).",
+                    "plain_english_steps": [
+                        f"Confined worker stopped while parsing this script ({type(exc).__name__}); treated as incomplete and risky."
+                    ],
+                    "extracted_iocs": {},
+                    "limited": True,
+                }
 
-    # 3. Ring-1 supply-chain provider provenance (offline always; isolated HTTPS fetch opt-in)
-    urls = list((raw.get("extracted_iocs") or {}).get("urls") or [])
-    provenance_reports = []
-    detonation_reports = []
-    pinned_commands = []
+        def _confined_python(raw_bytes):
+            try:
+                return active_broker.inspect_python(raw_bytes)
+            except SandboxError as exc:
+                return {
+                    "summary": f"Confined worker failed while parsing Python script ({type(exc).__name__}).",
+                    "details": [],
+                    "risk_notes": [f"Sandbox parser error: {type(exc).__name__}"],
+                    "is_threat": True,
+                    "limited": True,
+                }
 
-    for u in urls[:8]:
-        prep = hs_prov.inspect_remote_url(
-            u,
-            allow_network=bool(fetch_remote),
-            pin_stage=bool(pin_stage),
-            stage_dir=stage_dir,
-        )
-        provenance_reports.append(prep)
-        if prep.get("pinned_command"):
-            pinned_commands.append(prep["pinned_command"])
+        def _confined_binary(raw_bytes, filename):
+            try:
+                return active_broker.inspect_binary(raw_bytes, filename=filename)
+            except SandboxError as exc:
+                sha = hashlib.sha256(raw_bytes).hexdigest()
+                msg = (
+                    f"Confined worker failed while parsing `{filename}` ({type(exc).__name__}); "
+                    f"skipped unconfined parsing."
+                )
+                return {
+                    "is_elf": False,
+                    "kind": "error",
+                    "format": "error",
+                    "size_bytes": len(raw_bytes),
+                    "sha256": sha,
+                    "limited": True,
+                    "payload_level": 3,
+                    "payload_code": "B3",
+                    "summary": msg,
+                    "plain_english": [msg],
+                }
+
+        # 1. Kernel-confined Pillars A-E + C11 Atlas + HearthRoom v2 (PDG/DSL/E-Graph/NLG)
+        raw = active_broker.inspect(text, compact=not local_context)
+
+        # 2. Ring-1 local path/dpkg resolution + Phase-2 confined local script/binary parsing
+        local_rep = None
+        if local_context:
+            local_rep = hs_local.inspect_local_context(
+                raw,
+                cwd=cwd,
+                check_aliases=True,
+                check_dpkg=True,
+                check_manpages=True,
+                inspect_scripts=True,
+                inspect_binaries=True,
+                script_analyzer=_confined_script,
+                python_analyzer=_confined_python,
+                binary_analyzer=_confined_binary,
+            )
+
+        # 3. Ring-1 supply-chain provider provenance (offline always; opt-in HTTPS fetch parsed in Phase-2 worker)
+        urls = list((raw.get("extracted_iocs") or {}).get("urls") or [])
+        provenance_reports = []
+        detonation_reports = []
+        pinned_commands = []
+
+        for u in urls[:8]:
+            prep = hs_prov.inspect_remote_url(
+                u,
+                allow_network=bool(fetch_remote),
+                pin_stage=bool(pin_stage),
+                stage_dir=stage_dir,
+                script_analyzer=_confined_script,
+                binary_analyzer=_confined_binary,
+            )
+            provenance_reports.append(prep)
+            if prep.get("pinned_command"):
+                pinned_commands.append(prep["pinned_command"])
 
     # 4. Opt-in hardware-virtualized KVM microVM detonation (never runs on host kernel!)
     if detonate:
@@ -587,9 +651,14 @@ def inspect_full(
 
     # Coverage
     coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
-    if raw.get("limited") or raw.get("truncated_over_256kib"):
+    any_sub_limited = (
+        bool(local_rep and local_rep.get("limited"))
+        or any(pr.get("limited") for pr in provenance_reports)
+    )
+    any_cloak_incomplete = any(pr.get("cloaking_probe_incomplete") for pr in provenance_reports)
+    if raw.get("limited") or raw.get("truncated_over_256kib") or any_sub_limited:
         coverage = "LIMITED"
-    elif fetch_remote and any(pr.get("fetch_error") for pr in provenance_reports):
+    elif fetch_remote and (any(pr.get("fetch_error") for pr in provenance_reports) or any_cloak_incomplete):
         coverage = "PARTIAL"
     elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
         if coverage == "HIGH":
@@ -601,6 +670,8 @@ def inspect_full(
     if (
         has_remote_exec
         and all_remote_pinned
+        and not any_cloak_incomplete
+        and not any_sub_limited
         and chosen_prov in ("P2", "P3", "P4", "P5")
         and payload_level in (0, 1)
         and integrity_level <= 1
@@ -649,6 +720,7 @@ def inspect_full(
     report["provenance"] = provenance_reports
     report["detonation"] = detonation_reports
     report["pinned_commands"] = pinned_commands
+    report["ring1_parsers_confined"] = True
     return report
 
 

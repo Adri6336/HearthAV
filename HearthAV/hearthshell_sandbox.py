@@ -28,6 +28,7 @@ from typing import Any
 
 MAX_PASTE_BYTES = 262_144                 # 256 KiB paste cap
 MAX_REQ_FRAME_BYTES = 524_288             # 512 KiB max request frame
+MAX_BINARY_IPC_BYTES = 16 * 1024 * 1024   # 16 MiB max raw binary/archive payload
 MAX_RESP_FRAME_BYTES = 8 * 1024 * 1024    # 8 MiB max response frame
 MAX_IPC_JSON_DEPTH = 64                   # Defeat deeply-nested JSON RecursionError DoS
 MAX_REQUESTS_PER_WORKER = 32              # RS-14 cap
@@ -1148,7 +1149,13 @@ class HearthShellSandboxBroker:
             assert self._last_attestation is not None
             return dict(self._last_attestation)
 
-    def _roundtrip_locked(self, req_obj: dict[str, Any], timeout_s: float) -> dict[str, Any]:
+    def _roundtrip_locked(
+        self,
+        req_obj: dict[str, Any],
+        timeout_s: float,
+        *,
+        raw_payload: bytes | None = None,
+    ) -> dict[str, Any]:
         if self._proc is None or self._proc.poll() is not None or self._req_w < 0 or self._resp_r < 0:
             self._spawn_and_attest_locked()
 
@@ -1160,6 +1167,8 @@ class HearthShellSandboxBroker:
         deadline = time.monotonic() + float(timeout_s)
         try:
             _write_frame_with_deadline(self._req_w, req_obj, deadline)
+            if raw_payload:
+                _write_all_with_deadline(self._req_w, raw_payload, deadline)
             resp = _read_frame_with_deadline(self._resp_r, deadline)
             return resp
         except SandboxTimeoutError:
@@ -1171,6 +1180,162 @@ class HearthShellSandboxBroker:
             self.workers_recycled += 1
             self._kill_worker_locked(graceful=False)
             raise SandboxError(f"Sandbox worker IPC failure: {type(exc).__name__}: {exc}") from exc
+
+    def _finish_sub_request_locked(self, resp: dict[str, Any], worker_pid: int | None) -> None:
+        self._worker_requests_served += 1
+        self.requests_completed += 1
+        worker_exited = bool(resp.get("worker_will_exit", False))
+        if not worker_exited and self._worker_requests_served >= self.max_requests_per_worker:
+            worker_exited = True
+        if worker_exited:
+            self.workers_recycled += 1
+            self._kill_worker_locked(graceful=True)
+        elif resp.get("status") != "ok" and self._proc is not None and self._proc.pid == worker_pid:
+            self.workers_recycled += 1
+            self._kill_worker_locked(graceful=False)
+
+    def inspect_script(self, raw_input: bytes | bytearray | str, *, timeout_s: float | None = None) -> dict[str, Any]:
+        """Parse an untrusted shell script inside the Phase-2 Landlock+seccomp worker."""
+        if isinstance(raw_input, str):
+            raw_bytes = raw_input.encode("utf-8", errors="surrogateescape")
+        elif isinstance(raw_input, (bytes, bytearray)):
+            raw_bytes = bytes(raw_input)
+        else:
+            raise TypeError(f"Expected bytes or str, got {type(raw_input).__name__}")
+        truncated_in_parent = len(raw_bytes) > MAX_PASTE_BYTES
+        bounded = raw_bytes[:MAX_PASTE_BYTES]
+        payload_b64 = base64.b64encode(bounded).decode("ascii")
+        eff_timeout = float(timeout_s) if timeout_s is not None else self.timeout_s
+
+        with self._lock:
+            if self._closed:
+                raise SandboxError("HearthShellSandboxBroker is closed")
+            if self._proc is None or self._proc.poll() is not None:
+                self._spawn_and_attest_locked()
+            worker_pid = self._proc.pid if self._proc is not None else None
+            resp = self._roundtrip_locked(
+                {
+                    "op": "inspect_script",
+                    "payload_b64": payload_b64,
+                },
+                eff_timeout,
+            )
+            self._finish_sub_request_locked(resp, worker_pid)
+
+        if resp.get("status") != "ok" or not isinstance(resp.get("result"), dict):
+            raise SandboxError(f"Confined worker inspect_script failed: {resp.get('error')}")
+        result = dict(resp["result"])
+        if truncated_in_parent:
+            result["truncated_over_256kib"] = True
+            result["limited"] = True
+        result["confined_worker_pid"] = worker_pid
+        return result
+
+    def inspect_python(self, raw_input: bytes | bytearray | str, *, timeout_s: float | None = None) -> dict[str, Any]:
+        """Parse an untrusted Python script AST inside the Phase-2 Landlock+seccomp worker."""
+        if isinstance(raw_input, str):
+            raw_bytes = raw_input.encode("utf-8", errors="surrogateescape")
+        elif isinstance(raw_input, (bytes, bytearray)):
+            raw_bytes = bytes(raw_input)
+        else:
+            raise TypeError(f"Expected bytes or str, got {type(raw_input).__name__}")
+        truncated_in_parent = len(raw_bytes) > MAX_PASTE_BYTES
+        bounded = raw_bytes[:MAX_PASTE_BYTES]
+        payload_b64 = base64.b64encode(bounded).decode("ascii")
+        eff_timeout = float(timeout_s) if timeout_s is not None else self.timeout_s
+
+        with self._lock:
+            if self._closed:
+                raise SandboxError("HearthShellSandboxBroker is closed")
+            if self._proc is None or self._proc.poll() is not None:
+                self._spawn_and_attest_locked()
+            worker_pid = self._proc.pid if self._proc is not None else None
+            resp = self._roundtrip_locked(
+                {
+                    "op": "inspect_python",
+                    "payload_b64": payload_b64,
+                },
+                eff_timeout,
+            )
+            self._finish_sub_request_locked(resp, worker_pid)
+
+        if resp.get("status") != "ok" or not isinstance(resp.get("result"), dict):
+            raise SandboxError(f"Confined worker inspect_python failed: {resp.get('error')}")
+        result = dict(resp["result"])
+        if truncated_in_parent:
+            result["limited"] = True
+        result["confined_worker_pid"] = worker_pid
+        return result
+
+    def inspect_binary(
+        self,
+        raw_input: bytes | bytearray,
+        filename: str = "artifact.bin",
+        *,
+        timeout_s: float | None = None,
+    ) -> dict[str, Any]:
+        """Inspect an untrusted ELF/archive/package inside the Phase-2 Landlock+seccomp worker."""
+        if not isinstance(raw_input, (bytes, bytearray)):
+            raise TypeError(f"Expected bytes, got {type(raw_input).__name__}")
+        raw_bytes = bytes(raw_input)
+        safe_name = str(filename or "artifact.bin")[:160]
+        if not raw_bytes:
+            return {
+                "is_elf": False,
+                "kind": "other_binary",
+                "format": "empty",
+                "size_bytes": 0,
+                "sha256": hashlib.sha256(b"").hexdigest(),
+                "limited": False,
+                "payload_level": 0,
+                "payload_code": "B0",
+                "summary": f"Empty binary `{safe_name}` (0 bytes).",
+                "plain_english": [f"Empty binary `{safe_name}` (0 bytes)."],
+                "confined_worker_pid": self.current_worker_pid,
+            }
+        if len(raw_bytes) > MAX_BINARY_IPC_BYTES:
+            sha = hashlib.sha256(raw_bytes).hexdigest()
+            msg = (
+                f"Skipped parsing `{safe_name}` ({len(raw_bytes):,} bytes): exceeds the 16 MiB "
+                f"confined worker cap (not parsed unconfined)."
+            )
+            return {
+                "is_elf": False,
+                "kind": "oversized_binary",
+                "format": "oversized_binary",
+                "size_bytes": len(raw_bytes),
+                "sha256": sha,
+                "limited": True,
+                "payload_level": 1,
+                "payload_code": "B1",
+                "summary": msg,
+                "plain_english": [msg],
+                "confined_worker_pid": None,
+            }
+
+        eff_timeout = float(timeout_s) if timeout_s is not None else max(self.timeout_s, 5.0)
+        with self._lock:
+            if self._closed:
+                raise SandboxError("HearthShellSandboxBroker is closed")
+            if self._proc is None or self._proc.poll() is not None:
+                self._spawn_and_attest_locked()
+            worker_pid = self._proc.pid if self._proc is not None else None
+            resp = self._roundtrip_locked(
+                {
+                    "op": "inspect_binary",
+                    "filename": safe_name,
+                    "raw_len": len(raw_bytes),
+                },
+                eff_timeout,
+                raw_payload=raw_bytes,
+            )
+            self._finish_sub_request_locked(resp, worker_pid)
+
+        if resp.get("status") != "ok" or not isinstance(resp.get("result"), dict):
+            raise SandboxError(f"Confined worker inspect_binary failed: {resp.get('error')}")
+        result = dict(resp["result"])
+        result["confined_worker_pid"] = worker_pid
+        return result
 
     def ping(self, *, timeout_s: float = 2.0) -> dict[str, Any]:
         with self._lock:

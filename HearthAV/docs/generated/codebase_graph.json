@@ -1339,8 +1339,8 @@
       "mod_total": 89,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
-      "pub_fn_doc": 451,
-      "pub_fn_total": 1575
+      "pub_fn_doc": 454,
+      "pub_fn_total": 1578
     },
     "python_modules": 89,
     "python_tests": 107,
@@ -1600,7 +1600,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 1529,
+      "loc": 1601,
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 2,
@@ -2632,7 +2632,7 @@
         "hearthshell_lex",
         "hearthshell_translate"
       ],
-      "loc": 810,
+      "loc": 952,
       "name": "hearthshell_binary_explain",
       "path": "HearthAV/hearthshell_binary_explain.py",
       "public_classes": 0,
@@ -2770,7 +2770,7 @@
         "hearthshell_lex",
         "hearthshell_translate"
       ],
-      "loc": 858,
+      "loc": 892,
       "name": "hearthshell_local_context",
       "path": "HearthAV/hearthshell_local_context.py",
       "public_classes": 0,
@@ -2900,7 +2900,7 @@
         "hearthshell_translate",
         "web_reputation"
       ],
-      "loc": 1117,
+      "loc": 1156,
       "name": "hearthshell_provenance",
       "path": "HearthAV/hearthshell_provenance.py",
       "public_classes": 1,
@@ -2945,11 +2945,11 @@
         "bash_wayland"
       ],
       "imports": [],
-      "loc": 1338,
+      "loc": 1503,
       "name": "hearthshell_sandbox",
       "path": "HearthAV/hearthshell_sandbox.py",
       "public_classes": 6,
-      "public_functions": 15,
+      "public_functions": 18,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Launch and verify a confined HearthShell worker before sending any clipboard data.",
@@ -2977,7 +2977,7 @@
         "hearthshell_rating",
         "hearthshell_translate"
       ],
-      "loc": 529,
+      "loc": 753,
       "name": "hearthshell_sandbox_worker",
       "path": "HearthAV/hearthshell_sandbox_worker.py",
       "public_classes": 1,

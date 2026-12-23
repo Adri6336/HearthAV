@@ -9,9 +9,11 @@ translating low-level capabilities into plain English and a B0-B4 verdict.
 
 from __future__ import annotations
 
+import bz2
 import hashlib
 import io
 import json
+import lzma
 import math
 from pathlib import Path
 import re
@@ -30,6 +32,9 @@ MAX_ARCHIVE_MEMBERS = 128
 MAX_EXTRACTED_MEMBER_BYTES = 8 * 1024 * 1024
 MAX_EXTRACTED_TOTAL_BYTES = 16 * 1024 * 1024
 MAX_SBOM_DECOMP_BYTES = 512 * 1024
+MAX_DECOMP_RATIO = 100.0
+MIN_RATIO_CHECK_BYTES = 65536
+MAX_LZMA_MEMORY = 64 * 1024 * 1024
 
 # ELF constants
 _PT_LOAD = 1
@@ -640,6 +645,115 @@ def _parse_deb_ar(data: bytes) -> dict[str, bytes]:
     return members
 
 
+def _decompress_bounded(
+    raw: bytes,
+    *,
+    max_out: int = MAX_EXTRACTED_TOTAL_BYTES,
+) -> tuple[bytes | None, str | None]:
+    """Bounded streaming decompression for gzip/bzip2/xz tar streams with 100:1 bomb guard."""
+    if raw[:2] == b"\x1f\x8b":
+        codec = "gzip"
+    elif raw[:3] == b"BZh":
+        codec = "bz2"
+    elif raw[:6] == b"\xfd7zXZ\x00":
+        codec = "xz"
+    else:
+        return raw, None
+
+    def _new_decomp():
+        if codec == "gzip":
+            return zlib.decompressobj(16 + zlib.MAX_WBITS)
+        if codec == "bz2":
+            return bz2.BZ2Decompressor()
+        return lzma.LZMADecompressor(memlimit=MAX_LZMA_MEMORY)
+
+    out = bytearray()
+    total_in = 0
+    pos = 0
+    n = len(raw)
+    chunk_size = 16384
+    out_step = 65536
+    decomp = _new_decomp()
+    pending = b""
+
+    try:
+        while pos < n or pending:
+            if not pending:
+                pending = raw[pos : pos + chunk_size]
+                pos += len(pending)
+                total_in += len(pending)
+
+            if codec == "gzip":
+                piece = decomp.decompress(pending, out_step)
+                out.extend(piece)
+                # Compute bytes actually consumed so far
+                unconsumed = len(decomp.unconsumed_tail)
+                unused = len(decomp.unused_data)
+                consumed = max(1, total_in - unconsumed - unused)
+                if len(out) > MIN_RATIO_CHECK_BYTES and (len(out) / max(consumed, 512)) > MAX_DECOMP_RATIO:
+                    return None, "decompression_bomb"
+                if len(out) > max_out:
+                    return bytes(out[:max_out]), "size_limit"
+                if decomp.eof:
+                    tail = decomp.unused_data
+                    if tail:
+                        pending = tail
+                        decomp = _new_decomp()
+                    else:
+                        pending = b""
+                elif decomp.unconsumed_tail:
+                    pending = decomp.unconsumed_tail
+                else:
+                    pending = b""
+            else:
+                piece = decomp.decompress(pending, max_length=out_step)
+                out.extend(piece)
+                unused = len(decomp.unused_data)
+                consumed = max(1, total_in - unused)
+                if len(out) > MIN_RATIO_CHECK_BYTES and (len(out) / max(consumed, 512)) > MAX_DECOMP_RATIO:
+                    return None, "decompression_bomb"
+                if len(out) > max_out:
+                    return bytes(out[:max_out]), "size_limit"
+                if decomp.eof:
+                    tail = decomp.unused_data
+                    if tail:
+                        pending = tail
+                        decomp = _new_decomp()
+                    else:
+                        pending = b""
+                elif not decomp.needs_input:
+                    pending = b""
+                    # Drain remaining buffered decompressed output without feeding new input
+                    while not decomp.needs_input and not decomp.eof:
+                        extra = decomp.decompress(b"", max_length=out_step)
+                        if not extra:
+                            break
+                        out.extend(extra)
+                        consumed = max(1, total_in - len(decomp.unused_data))
+                        if len(out) > MIN_RATIO_CHECK_BYTES and (len(out) / max(consumed, 512)) > MAX_DECOMP_RATIO:
+                            return None, "decompression_bomb"
+                        if len(out) > max_out:
+                            return bytes(out[:max_out]), "size_limit"
+                    if decomp.eof and decomp.unused_data:
+                        pending = decomp.unused_data
+                        decomp = _new_decomp()
+                else:
+                    pending = b""
+
+        if codec == "gzip":
+            tail_piece = decomp.flush(out_step)
+            if tail_piece:
+                out.extend(tail_piece)
+                if len(out) > MIN_RATIO_CHECK_BYTES and (len(out) / max(total_in, 512)) > MAX_DECOMP_RATIO:
+                    return None, "decompression_bomb"
+                if len(out) > max_out:
+                    return bytes(out[:max_out]), "size_limit"
+    except (zlib.error, lzma.LZMAError, EOFError, OSError, MemoryError):
+        return None, "corrupt"
+
+    return bytes(out), None
+
+
 def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtlas) -> dict[str, Any]:
     """Unpack `.deb`, `.tar.*`, or `.zip`/`.whl` safely in memory and explain contents."""
     sha = hashlib.sha256(data).hexdigest()
@@ -648,13 +762,27 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
     traversal_alerts: list[str] = []
     member_names: list[str] = []
     total_read = 0
+    limited = False
     kind = "archive"
 
-    def _scan_tar_stream(raw_tar: bytes, *, capture_scripts: bool = False) -> None:
-        nonlocal total_read
+    def _scan_tar_stream(raw_tar: bytes, *, capture_scripts: bool = False, label: str = "tar_stream") -> None:
+        nonlocal total_read, limited
+        unpacked, derr = _decompress_bounded(raw_tar, max_out=MAX_EXTRACTED_TOTAL_BYTES)
+        if derr == "decompression_bomb":
+            traversal_alerts.append(f"decompression_bomb:{label}")
+            return
+        if derr == "size_limit":
+            limited = True
+        if unpacked is None:
+            return
         try:
-            with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:*") as tf:
-                for m in tf.getmembers()[:MAX_ARCHIVE_MEMBERS]:
+            with tarfile.open(fileobj=io.BytesIO(unpacked), mode="r:") as tf:
+                seen_members = 0
+                for m in tf:
+                    seen_members += 1
+                    if seen_members > MAX_ARCHIVE_MEMBERS:
+                        limited = True
+                        break
                     mname = m.name
                     member_names.append(mname)
                     if mname.startswith("/") or ".." in Path(mname).parts:
@@ -663,6 +791,7 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
                     if not m.isfile() or m.size <= 0 or m.size > MAX_EXTRACTED_MEMBER_BYTES:
                         continue
                     if total_read + m.size > MAX_EXTRACTED_TOTAL_BYTES:
+                        limited = True
                         continue
                     fobj = tf.extractfile(m)
                     if fobj is None:
@@ -682,26 +811,38 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
         ar_members = _parse_deb_ar(data)
         for name, blob in ar_members.items():
             if name.startswith("control.tar"):
-                _scan_tar_stream(blob, capture_scripts=True)
+                _scan_tar_stream(blob, capture_scripts=True, label=name)
             elif name.startswith("data.tar"):
-                _scan_tar_stream(blob, capture_scripts=False)
+                _scan_tar_stream(blob, capture_scripts=False, label=name)
     elif data[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
         kind = "zip_archive" if not filename.endswith(".whl") else "python_wheel"
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                for info in zf.infolist()[:MAX_ARCHIVE_MEMBERS]:
+                infos = zf.infolist()
+                if len(infos) > MAX_ARCHIVE_MEMBERS:
+                    limited = True
+                for info in infos[:MAX_ARCHIVE_MEMBERS]:
                     member_names.append(info.filename)
                     if info.filename.startswith("/") or ".." in Path(info.filename).parts:
                         traversal_alerts.append(info.filename)
                         continue
-                    if info.file_size <= 0 or info.file_size > MAX_EXTRACTED_MEMBER_BYTES:
-                        continue
-                    if info.compress_size > 0 and (info.file_size / info.compress_size) > 100.0 and info.file_size > 262144:
+                    if info.compress_size > 0 and (info.file_size / max(info.compress_size, 512)) > MAX_DECOMP_RATIO and info.file_size > MIN_RATIO_CHECK_BYTES:
                         traversal_alerts.append(f"decompression_bomb:{info.filename}")
                         continue
-                    if total_read + info.file_size > MAX_EXTRACTED_TOTAL_BYTES:
+                    if info.file_size <= 0 or info.file_size > MAX_EXTRACTED_MEMBER_BYTES:
                         continue
-                    blob = zf.read(info)
+                    if total_read + info.file_size > MAX_EXTRACTED_TOTAL_BYTES:
+                        limited = True
+                        continue
+                    read_cap = min(MAX_EXTRACTED_MEMBER_BYTES, MAX_EXTRACTED_TOTAL_BYTES - total_read)
+                    with zf.open(info) as zmember:
+                        blob = zmember.read(read_cap + 1)
+                    if len(blob) > MIN_RATIO_CHECK_BYTES and info.compress_size > 0 and (len(blob) / max(info.compress_size, 512)) > MAX_DECOMP_RATIO:
+                        traversal_alerts.append(f"decompression_bomb:{info.filename}")
+                        continue
+                    if len(blob) > read_cap:
+                        limited = True
+                        continue
                     total_read += len(blob)
                     if blob.startswith(b"\x7fELF") and len(extracted_binaries) < 4:
                         extracted_binaries.append({"member": info.filename, "report": _inspect_elf_deep(blob, Path(info.filename).name, atlas)})
@@ -709,7 +850,7 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
             pass
     else:
         kind = "tar_archive"
-        _scan_tar_stream(data, capture_scripts=False)
+        _scan_tar_stream(data, capture_scripts=False, label=filename)
 
     # Summarize any Debian maintainer scripts via HearthShell Pillar C
     script_reports: list[dict[str, Any]] = []
@@ -754,6 +895,7 @@ def _inspect_archive_or_package(data: bytes, filename: str, atlas: hs_atlas.Hear
         "traversal_alerts": traversal_alerts,
         "maintainer_scripts": script_reports,
         "extracted_binaries": extracted_binaries,
+        "limited": limited,
         "payload_level": max_level,
         "payload_code": f"B{max_level}",
         "summary": " ".join(sentences[:3]),

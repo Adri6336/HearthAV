@@ -70,6 +70,7 @@ IPC_RESP_FD = 4
 MAX_REQ_FRAME_BYTES = 524_288          # 512 KiB max request frame
 MAX_RESP_FRAME_BYTES = 8 * 1024 * 1024 # 8 MiB max response frame
 MAX_INPUT_BYTES = 262_144              # 256 KiB max paste payload
+MAX_BINARY_IPC_BYTES = 16 * 1024 * 1024 # 16 MiB max raw binary/archive payload
 MAX_REQUESTS_PER_WORKER = 32           # RS-14 hard cap
 
 
@@ -504,6 +505,229 @@ def _main(argv: list[str] | None = None) -> int:
                     req_cbuf = None
                 _scrub_bytearray(lib_conf, payload_ba)
                 payload_ba.clear()
+                req.clear()
+                gc.collect()
+
+            _write_frame(IPC_RESP_FD, resp_obj)
+            if resp_obj.get("worker_will_exit"):
+                os._exit(0)
+            continue
+
+        if op == "inspect_script":
+            t0 = time.perf_counter()
+            payload_b64 = str(req.get("payload_b64", ""))
+            payload_ba = bytearray()
+            req_cbuf = None
+            try:
+                decoded = base64.b64decode(payload_b64.encode("ascii"), validate=True)
+                truncated_over_cap = len(decoded) > MAX_INPUT_BYTES
+                if truncated_over_cap:
+                    decoded = decoded[:MAX_INPUT_BYTES]
+                payload_ba = bytearray(decoded)
+                if payload_ba:
+                    req_cbuf = ctypes.create_string_buffer(bytes(payload_ba), len(payload_ba))
+                raw_bytes = bytes(payload_ba)
+                del decoded
+
+                pc = hs_translate.analyze_pillar_c(raw_bytes, serialize_ast=False)
+                pc = _bound_json_depth_for_ipc(pc)
+                requests_served += 1
+                tier = str(pc.get("tier", "T0"))
+                pb_flags = pc.get("pillar_b", {}).get("budget_flags", []) if isinstance(pc.get("pillar_b"), dict) else []
+                budget_hit = bool(pb_flags) or truncated_over_cap
+                pc["limited"] = budget_hit
+                pc["truncated_over_256kib"] = truncated_over_cap
+
+                exit_reason = None
+                if tier == "T4":
+                    exit_reason = "t4_critical"
+                elif budget_hit:
+                    exit_reason = "budget_exceeded"
+                elif requests_served >= max_requests:
+                    exit_reason = "max_requests_reached"
+
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_script",
+                    "status": "ok",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "truncated_over_256kib": truncated_over_cap,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": exit_reason is not None,
+                    "worker_exit_reason": exit_reason,
+                    "timing_ms": {"worker_total_ms": round((time.perf_counter() - t0) * 1000.0, 4)},
+                    "result": pc,
+                    "error": None,
+                }
+            except Exception as exc:
+                requests_served += 1
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_script",
+                    "status": "error",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": True,
+                    "worker_exit_reason": "worker_exception",
+                    "result": None,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            finally:
+                if req_cbuf is not None:
+                    lib_conf.hs_explicit_bzero(ctypes.addressof(req_cbuf), len(req_cbuf))
+                    req_cbuf = None
+                _scrub_bytearray(lib_conf, payload_ba)
+                payload_ba.clear()
+                req.clear()
+                gc.collect()
+
+            _write_frame(IPC_RESP_FD, resp_obj)
+            if resp_obj.get("worker_will_exit"):
+                os._exit(0)
+            continue
+
+        if op == "inspect_python":
+            t0 = time.perf_counter()
+            payload_b64 = str(req.get("payload_b64", ""))
+            payload_ba = bytearray()
+            req_cbuf = None
+            try:
+                decoded = base64.b64decode(payload_b64.encode("ascii"), validate=True)
+                truncated_over_cap = len(decoded) > MAX_INPUT_BYTES
+                if truncated_over_cap:
+                    decoded = decoded[:MAX_INPUT_BYTES]
+                payload_ba = bytearray(decoded)
+                if payload_ba:
+                    req_cbuf = ctypes.create_string_buffer(bytes(payload_ba), len(payload_ba))
+                py_text = bytes(payload_ba).decode("utf-8", errors="replace")
+                del decoded
+
+                py_exp = hs_dsl.explain_inline_interpreter("python3", ["-c", py_text])
+                py_result = {
+                    "summary": str(py_exp.summary),
+                    "details": [str(d) for d in (py_exp.details or ())],
+                    "risk_notes": [str(r) for r in (py_exp.risk_notes or ())],
+                    "is_threat": bool(py_exp.is_threat),
+                    "limited": truncated_over_cap,
+                }
+                requests_served += 1
+                exit_reason = None
+                if py_result["is_threat"]:
+                    exit_reason = "python_threat"
+                elif truncated_over_cap:
+                    exit_reason = "budget_exceeded"
+                elif requests_served >= max_requests:
+                    exit_reason = "max_requests_reached"
+
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_python",
+                    "status": "ok",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "truncated_over_256kib": truncated_over_cap,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": exit_reason is not None,
+                    "worker_exit_reason": exit_reason,
+                    "timing_ms": {"worker_total_ms": round((time.perf_counter() - t0) * 1000.0, 4)},
+                    "result": py_result,
+                    "error": None,
+                }
+            except Exception as exc:
+                requests_served += 1
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_python",
+                    "status": "error",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": True,
+                    "worker_exit_reason": "worker_exception",
+                    "result": None,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            finally:
+                if req_cbuf is not None:
+                    lib_conf.hs_explicit_bzero(ctypes.addressof(req_cbuf), len(req_cbuf))
+                    req_cbuf = None
+                _scrub_bytearray(lib_conf, payload_ba)
+                payload_ba.clear()
+                req.clear()
+                gc.collect()
+
+            _write_frame(IPC_RESP_FD, resp_obj)
+            if resp_obj.get("worker_will_exit"):
+                os._exit(0)
+            continue
+
+        if op == "inspect_binary":
+            t0 = time.perf_counter()
+            raw_len_val = req.get("raw_len", 0)
+            filename = str(req.get("filename", "artifact.bin"))[:160] or "artifact.bin"
+            bin_ba = bytearray()
+            try:
+                if isinstance(raw_len_val, bool) or not isinstance(raw_len_val, int):
+                    raise ValueError("Invalid raw_len type")
+                if raw_len_val <= 0 or raw_len_val > MAX_BINARY_IPC_BYTES:
+                    raise ValueError(f"Binary payload length out of bounds: {raw_len_val}")
+                raw_bin = _read_exact(IPC_REQ_FD, raw_len_val)
+                if raw_bin is None or len(raw_bin) != raw_len_val:
+                    raise EOFError("Truncated binary payload")
+                bin_ba = bytearray(raw_bin)
+                del raw_bin
+
+                bin_rep = hs_bin.explain_binary_bytes(bytes(bin_ba), filename=filename, atlas=atlas)
+                bin_rep = _bound_json_depth_for_ipc(bin_rep)
+                requests_served += 1
+                lvl = int(bin_rep.get("payload_level", 0) or 0)
+                has_alerts = bool(bin_rep.get("traversal_alerts"))
+                exit_reason = None
+                if lvl >= 4 or has_alerts:
+                    exit_reason = "b4_critical"
+                elif bin_rep.get("limited"):
+                    exit_reason = "budget_exceeded"
+                elif requests_served >= max_requests:
+                    exit_reason = "max_requests_reached"
+
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_binary",
+                    "status": "ok",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": exit_reason is not None,
+                    "worker_exit_reason": exit_reason,
+                    "timing_ms": {"worker_total_ms": round((time.perf_counter() - t0) * 1000.0, 4)},
+                    "result": bin_rep,
+                    "error": None,
+                }
+            except Exception as exc:
+                requests_served += 1
+                resp_obj = {
+                    "schema_version": "hearthshell.ipc.v1",
+                    "request_id": req_id,
+                    "op": "inspect_binary",
+                    "status": "error",
+                    "pid": os.getpid(),
+                    "requests_served": requests_served,
+                    "buffer_scrubbed": True,
+                    "worker_will_exit": True,
+                    "worker_exit_reason": "worker_exception",
+                    "result": None,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
+            finally:
+                _scrub_bytearray(lib_conf, bin_ba)
+                bin_ba.clear()
                 req.clear()
                 gc.collect()
 

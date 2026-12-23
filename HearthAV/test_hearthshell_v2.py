@@ -686,6 +686,32 @@ class TestDeepBinaryExplainer(unittest.TestCase):
         self.assertEqual(zrep["kind"], "zip")
         self.assertGreaterEqual(zrep["payload_level"], 3)
 
+    def test_tar_gz_and_deb_decompression_bombs_rejected(self):
+        # Build a ~2 MiB zero tar stream compressed with gzip (>100:1 ratio)
+        raw_tar_buf = io.BytesIO()
+        with tarfile.open(fileobj=raw_tar_buf, mode="w:") as tf:
+            blob = b"\x00" * (2 * 1024 * 1024)
+            info = tarfile.TarInfo("zeros.bin")
+            info.size = len(blob)
+            tf.addfile(info, io.BytesIO(blob))
+        gz_bomb = gzip.compress(raw_tar_buf.getvalue(), compresslevel=9)
+        self.assertLess(len(gz_bomb), 12000)
+
+        rep = hs_bin.explain_binary_bytes(gz_bomb, filename="bomb.tar.gz")
+        self.assertEqual(rep["payload_level"], 4)
+        self.assertEqual(rep["payload_code"], "B4")
+        self.assertTrue(any("decompression_bomb" in a for a in rep["traversal_alerts"]))
+
+        # Also wrap the bomb inside a .deb data.tar.gz member
+        def _ar_entry(name: str, payload: bytes) -> bytes:
+            hdr = f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(payload):<10}`\n".encode("ascii")
+            return hdr + payload + (b"\n" if len(payload) % 2 else b"")
+
+        deb_bomb = b"!<arch>\n" + _ar_entry("debian-binary", b"2.0\n") + _ar_entry("data.tar.gz", gz_bomb)
+        drep = hs_bin.explain_binary_bytes(deb_bomb, filename="bomb.deb")
+        self.assertEqual(drep["payload_level"], 4)
+        self.assertTrue(any("decompression_bomb" in a for a in drep["traversal_alerts"]))
+
 
 # ============================================================================
 # 7. MicroVM Canary Detonation Trace & Non-Compensatory Rating Laws
@@ -817,6 +843,90 @@ class TestLiveSandboxWarmPoolAndCli(unittest.TestCase):
         self.assertEqual(p_bad.returncode, 1, p_bad.stderr)
         data_bad = json.loads(p_bad.stdout)
         self.assertEqual(data_bad["tier"], "T4")
+
+    def test_ring1_local_and_remote_payloads_confined_in_phase2_worker(self):
+        if not bash_inspector.available():
+            self.skipTest("HearthShell native sandbox helpers not built on this arch")
+        from unittest import mock
+
+        my_pid = os.getpid()
+        elf = _build_synthetic_elf64(
+            pie=False,
+            relro=False,
+            bind_now=False,
+            nx_stack=False,
+            imports=("ptrace", "memfd_create", "connect", "execve"),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            sh_path = tdir / "deploy.sh"
+            sh_path.write_text("#!/bin/sh\necho hi && python3 ./helper.py && ./tool.elf\n", encoding="utf-8")
+            py_path = tdir / "helper.py"
+            py_path.write_text("import os\nos.system('id')\n", encoding="utf-8")
+            elf_path = tdir / "tool.elf"
+            elf_path.write_bytes(elf)
+            elf_path.chmod(0o755)
+
+            rep = bash_inspector.inspect_full("bash ./deploy.sh", cwd=tdir, fetch_remote=False)
+            self.assertTrue(rep["ring1_parsers_confined"])
+            lc = rep["local_context"]
+            self.assertTrue(lc["invoked_scripts"])
+            sh_entry = lc["invoked_scripts"][0]
+            self.assertIsNotNone(sh_entry.get("confined_worker_pid"))
+            self.assertNotEqual(sh_entry["confined_worker_pid"], my_pid)
+            self.assertTrue(sh_entry["nested_scripts"])
+            py_entry = sh_entry["nested_scripts"][0]
+            self.assertIsNotNone(py_entry.get("confined_worker_pid"))
+            self.assertNotEqual(py_entry["confined_worker_pid"], my_pid)
+            self.assertTrue(sh_entry["nested_binaries"])
+            bin_rep = sh_entry["nested_binaries"][0]["report"]
+            self.assertIsNotNone(bin_rep.get("confined_worker_pid"))
+            self.assertNotEqual(bin_rep["confined_worker_pid"], my_pid)
+            self.assertGreaterEqual(bin_rep["payload_level"], 3)
+
+        # Verify --fetch-remote routes downloaded bytes through the Phase-2 worker
+        # and downgrades coverage on incomplete anti-cloaking probe.
+        script_bytes = b"#!/bin/sh\necho installing\n"
+        fake_fetch = {
+            "ok": True,
+            "status": 200,
+            "final_url": "https://sh.rustup.rs/install.sh",
+            "redirect_chain": ["https://sh.rustup.rs/install.sh"],
+            "content_type": "text/plain",
+            "size_bytes": len(script_bytes),
+            "sha256": hashlib.sha256(script_bytes).hexdigest(),
+            "data": script_bytes,
+            "cert": {},
+            "cloaking": {
+                "cloaked": False,
+                "probe_incomplete": True,
+                "probe_error": "HTTP 403",
+                "sha256_curl": hashlib.sha256(script_bytes).hexdigest(),
+                "sha256_browser": hashlib.sha256(script_bytes).hexdigest(),
+            },
+        }
+        with tempfile.TemporaryDirectory() as stage_td:
+            with mock.patch.object(hs_prov, "fetch_url_isolated", return_value=fake_fetch):
+                rep_rem = bash_inspector.inspect_full(
+                    "curl -fsSL https://sh.rustup.rs/install.sh | sh",
+                    fetch_remote=True,
+                    pin_stage=True,
+                    stage_dir=Path(stage_td),
+                )
+        pr0 = rep_rem["provenance"][0]
+        self.assertTrue(pr0["confined_parser"])
+        self.assertTrue(pr0["cloaking_probe_incomplete"])
+        self.assertIsNotNone(pr0["script_analysis"]["confined_worker_pid"])
+        self.assertNotEqual(pr0["script_analysis"]["confined_worker_pid"], my_pid)
+        self.assertEqual(rep_rem["rating"]["axes"]["coverage"]["code"], "PARTIAL")
+        # Incomplete anti-cloaking probe must prevent calibrating remote-exec down to T2
+        self.assertGreaterEqual(rep_rem["tier_num"], 3)
+
+        # Oversized binary (>16 MiB) must fail closed as LIMITED rather than parsing unconfined
+        with HearthShellSandboxBroker(python_bin="/usr/bin/python3", enable_rust_worker=False) as broker:
+            big = broker.inspect_binary(b"\x7fELF" + b"\x00" * (16 * 1024 * 1024), filename="huge.elf")
+            self.assertTrue(big["limited"])
+            self.assertEqual(big["kind"], "oversized_binary")
 
 
 if __name__ == "__main__":
