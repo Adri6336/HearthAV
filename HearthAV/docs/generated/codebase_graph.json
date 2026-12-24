@@ -3682,7 +3682,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1848,
+      "loc": 1849,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 10,
@@ -7002,17 +7002,17 @@
         },
         {
           "kind": "deferred",
-          "line": 1150,
-          "target": "hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 1212,
+          "line": 1151,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
           "line": 1213,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1214,
           "target": "hi_bindings.py"
         }
       ],

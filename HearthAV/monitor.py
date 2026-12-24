@@ -541,14 +541,15 @@ class EarlyReview(threading.Thread):
                     self.emit("error", "HearthAV", core_alerts.UNIFIED["coverage.fast_scan"])
             if verdict is None and not flags and info.st_size <= SAMPLE:
                 try:
-                    probe_hits = list(hearthprobe.inspect_bytes(path, data, info.st_size))
-                    flags.extend(probe_hits)
-                    if (
-                        self.probe_cache is not None
-                        and not hearthprobe.has_archive_header(data)
-                        and stamp(os.fstat(fd)) == stamp(info)
-                    ):
-                        self.probe_cache.put(path, stamp(info), probe_hits)
+                    if self.probe_cache is None:
+                        flags.extend(hearthprobe.inspect_bytes(path, data, info.st_size))
+                    else:
+                        # Cache the same coverage limits a fresh descriptor scan would report.
+                        limits = []
+                        probe_hits = hearthprobe.inspect_fd(path, fd, info, data, data, limits=limits)
+                        flags.extend(probe_hits)
+                        if not hearthprobe.has_archive_header(data) and stamp(os.fstat(fd)) == stamp(info):
+                            self.probe_cache.put(path, stamp(info), probe_hits, limits)
                 except Exception:
                     # The main queue still performs its own scan and records failures.
                     self.emit("error", path, inspection.PROBE_FAILED)

@@ -325,6 +325,28 @@ assert hearthprobe.inspect_fd is original
         emit.assert_any_call("review", self.path, inspection.PROBE_UNKNOWN, hashlib.sha256(self.data).hexdigest())
         emit.assert_any_call("limit", self.path, inspection.PROBE_PARTIAL, hashlib.sha256(self.data).hexdigest())
 
+    def test_cached_preview_keeps_parser_limits_and_independent_signature(self):
+        quick = monitor.EarlyReview(Mock(), probe_cache=self.cache)
+        self.engine.scan.return_value = ("match", "ClamAV · Inert")
+        with patch.object(monitor.hearthprobe, "scan_bytes",
+                          return_value={"limits": ["capped"], "detected": False}) as parse:
+            quick.inspect(self.path)
+            cached = scanner.inspect_file(self.path, self.engine, probe_cache=self.cache)
+            parse.assert_called_once()
+            fresh = scanner.inspect_file(self.path, self.engine)
+        self.assertEqual(cached, fresh)
+        self.assertEqual(cached[0], [("limit", inspection.PROBE_PARTIAL), self.engine.scan.return_value])
+        self.assertEqual(self.engine.scan.call_count, 2)
+
+    def test_archive_preview_stays_out_of_cache(self):
+        self.path.write_bytes(b"PK\x03\x04")
+        quick = monitor.EarlyReview(Mock(), probe_cache=self.cache)
+        with patch.object(monitor.hearthprobe, "scan_bytes",
+                          return_value={"limits": [], "detected": False}) as parse:
+            quick.inspect(self.path)
+            parse.assert_called_once()
+        self.assertIsNone(self.cache.get(self.path, scanner.stamp(self.path.stat())))
+
     def test_expired_or_sampled_inputs_still_run_the_parser(self):
         cases = ((6, self.data, None), (1, self.data, inspection.SCRIPT_GAP), (1, self.data[:3], None))
         for age, content, gap in cases:
