@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Read the Python source inventories of HearthAV's package builders without importing them."""
+import ast
+from pathlib import Path
+import re
+
+
+def _definitions(path: Path) -> dict[str, ast.AST]:
+    result = {}
+    for node in ast.parse(path.read_text(encoding="utf-8"), filename=str(path)).body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            result[node.targets[0].id] = node.value
+        elif isinstance(node, ast.FunctionDef):
+            result[node.name] = node
+    return result
+
+
+def _string(node: ast.AST) -> str:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    raise ValueError(f"Expected a literal in package inventory at line {node.lineno}")
+
+
+def _names(node: ast.AST, runtime=()) -> list[str]:
+    if isinstance(node, ast.Name) and node.id == "RUNTIME":
+        return list(runtime)
+    if not isinstance(node, (ast.Tuple, ast.Set)):
+        raise ValueError(f"Unsupported package inventory at line {node.lineno}")
+    names = []
+    for item in node.elts:
+        if isinstance(item, ast.Starred) and ast.unparse(item.value) == "companion.RUNTIME":
+            names.extend(runtime)
+        else:
+            names.append(_string(item))
+    return names
+
+
+def _payload(builder, destinations, runtime):
+    """Read literal copyfile calls and the builders' 'for name in ...' copies."""
+    roots = {"ROOT": "", "BOOT": "offline_boot/", "LIVE": "rescue/"}
+    loops = {call: loop.iter for loop in ast.walk(builder) if isinstance(loop, ast.For)
+             for call in ast.walk(loop) if isinstance(call, ast.Call)}
+    for call in ast.walk(builder):
+        if not isinstance(call, ast.Call) or ast.unparse(call.func) != "shutil.copyfile":
+            continue
+        src, dst = call.args
+        if not isinstance(dst, ast.BinOp) or ast.unparse(dst.left) not in destinations:
+            continue
+        folder = destinations[ast.unparse(dst.left)]
+        if isinstance(dst.right, ast.Name):
+            source = src.left
+            prefix = _string(source.right) + "/" if isinstance(source, ast.BinOp) else roots[source.id]
+            for name in _names(loops[call], runtime):
+                if name.endswith(".py"):
+                    yield prefix + name, folder / name
+        elif _string(dst.right).endswith(".py"):
+            yield roots[src.left.id] + _string(src.right), folder / dst.right.value
+
+
+def python_shipments(root: Path) -> dict[str, dict[str, str]]:
+    """Map Python sources to desktop, portable (relative), offline (including optional runtime) and Rescue."""
+    guard = _definitions(root / "guard.py")
+    lib = Path("/") / _string(guard["LIB"])
+    files = _names(guard["SOURCES"].generators[0].iter)
+    for group in ("SHELL_MODULES", "IMMUNE_MODULES"):
+        files.extend(name + ".py" for name in _names(guard[group]))
+    result = {name: {"desktop": str(lib / name), "portable": name} for name in files
+              if name.endswith(".py") or name == "hearthav"}
+
+    sources = _definitions(root / "portable.py")["sources"]
+    returned, = (node.value for node in sources.body if isinstance(node, ast.Return))
+    for name in _names(returned.right):
+        if name.endswith(".py"):
+            result.setdefault(name, {})["portable"] = name
+
+    runtime = _names(_definitions(root / "recovery.py")["RUNTIME"])
+    offline = _definitions(root / "build-offline.py")["build"]
+    dirs = {}
+    for node in ast.walk(offline):
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.BinOp):
+            key = ast.unparse(node.targets[0])
+            if key == "lib":
+                dirs[key] = Path("/") / _string(node.value.right)
+            elif key == "scanner":
+                dirs[key] = dirs["lib"] / _string(node.value.right)
+    rescue = _definitions(root / "build-rescue.py")["stage"]
+    script = (root / "rescue/assemble.sh").read_text(encoding="utf-8")
+    app, = re.findall(r"^app=payload(/\S+)$", script, re.M)
+    for edition, builder, targets in (("offline", offline, dirs), ("rescue", rescue, {"app": Path(app)})):
+        for name, path in _payload(builder, targets, runtime):
+            result.setdefault(name, {})[edition] = str(path)
+    return result

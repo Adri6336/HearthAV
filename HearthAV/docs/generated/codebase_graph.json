@@ -1689,7 +1689,7 @@
       "pub_fn_total": 1578
     },
     "python_modules": 89,
-    "python_tests": 108,
+    "python_tests": 109,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -2139,7 +2139,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 104,
+      "loc": 105,
       "name": "check-source",
       "path": "HearthAV/check-source.py",
       "public_classes": 0,
@@ -2596,6 +2596,7 @@
         "test_deception.py",
         "test_defense_setup.py",
         "test_doc_generation.py",
+        "test_doc_shipments.py",
         "test_evidence_review.py",
         "test_fast_detection.py",
         "test_hardening.py",
@@ -3924,6 +3925,7 @@
         "test_audit_distro_safety.py",
         "test_deception.py",
         "test_definition_readiness.py",
+        "test_doc_shipments.py",
         "test_hearth_immune.py",
         "test_preflight.py",
         "test_source_bundle.py",
@@ -4038,6 +4040,7 @@
       "summary": "Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user.",
       "tests": [
         "test_audit_distro_safety.py",
+        "test_doc_shipments.py",
         "test_offline_parallel.py",
         "test_offline_safety.py",
         "test_popos_ux_fixes.py",
@@ -4205,6 +4208,7 @@
         "test_decisions.py",
         "test_decoy_safety.py",
         "test_definition_readiness.py",
+        "test_doc_shipments.py",
         "test_evidence_review.py",
         "test_fast_detection.py",
         "test_filename_portability.py",
@@ -4568,6 +4572,329 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    }
+  },
+  "python_shipments": {
+    "adaptive.py": {
+      "desktop": "/usr/lib/hearthav/adaptive.py",
+      "portable": "adaptive.py"
+    },
+    "alert_rules.py": {
+      "desktop": "/usr/lib/hearthav/alert_rules.py",
+      "portable": "alert_rules.py"
+    },
+    "alloy.py": {
+      "desktop": "/usr/lib/hearthav/alloy.py",
+      "portable": "alloy.py",
+      "rescue": "/usr/lib/hearthav-rescue/alloy.py"
+    },
+    "audit.py": {
+      "desktop": "/usr/lib/hearthav/audit.py",
+      "portable": "audit.py"
+    },
+    "audit_mcp.py": {
+      "desktop": "/usr/lib/hearthav/audit_mcp.py",
+      "portable": "audit_mcp.py"
+    },
+    "bash_drawer.py": {
+      "desktop": "/usr/lib/hearthav/bash_drawer.py",
+      "portable": "bash_drawer.py"
+    },
+    "bash_gnome.py": {
+      "desktop": "/usr/lib/hearthav/bash_gnome.py",
+      "portable": "bash_gnome.py"
+    },
+    "bash_inspector.py": {
+      "desktop": "/usr/lib/hearthav/bash_inspector.py",
+      "portable": "bash_inspector.py"
+    },
+    "bash_wayland.py": {
+      "desktop": "/usr/lib/hearthav/bash_wayland.py",
+      "portable": "bash_wayland.py"
+    },
+    "behavior.py": {
+      "desktop": "/usr/lib/hearthav/behavior.py",
+      "portable": "behavior.py"
+    },
+    "browser.py": {
+      "desktop": "/usr/lib/hearthav/browser.py",
+      "portable": "browser.py"
+    },
+    "core_alerts.py": {
+      "desktop": "/usr/lib/hearthav/core_alerts.py",
+      "portable": "core_alerts.py"
+    },
+    "correlation.py": {
+      "desktop": "/usr/lib/hearthav/correlation.py",
+      "portable": "correlation.py"
+    },
+    "deception.py": {
+      "desktop": "/usr/lib/hearthav/deception.py",
+      "portable": "deception.py"
+    },
+    "decisions.py": {
+      "desktop": "/usr/lib/hearthav/decisions.py",
+      "portable": "decisions.py"
+    },
+    "desktop.py": {
+      "desktop": "/usr/lib/hearthav/desktop.py",
+      "portable": "desktop.py"
+    },
+    "events.py": {
+      "desktop": "/usr/lib/hearthav/events.py",
+      "portable": "events.py"
+    },
+    "generation.py": {
+      "desktop": "/usr/lib/hearthav/generation.py",
+      "portable": "generation.py"
+    },
+    "guard.py": {
+      "desktop": "/usr/lib/hearthav/guard.py",
+      "portable": "guard.py"
+    },
+    "hearth_immune.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune.py",
+      "portable": "hearth_immune.py"
+    },
+    "hearth_immune_persist.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_persist.py",
+      "portable": "hearth_immune_persist.py"
+    },
+    "hearth_immune_reflex.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_reflex.py",
+      "portable": "hearth_immune_reflex.py"
+    },
+    "hearth_immune_shadow.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_shadow.py",
+      "portable": "hearth_immune_shadow.py"
+    },
+    "hearth_immune_verify.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_verify.py",
+      "portable": "hearth_immune_verify.py"
+    },
+    "hearthav": {
+      "desktop": "/usr/lib/hearthav/hearthav",
+      "portable": "hearthav"
+    },
+    "hearthprobe.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe.py",
+      "portable": "hearthprobe.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe.py"
+    },
+    "hearthprobe_acg.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_acg.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_acg.py",
+      "portable": "hearthprobe_acg.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py"
+    },
+    "hearthprobe_binary.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary.py",
+      "portable": "hearthprobe_binary.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary.py"
+    },
+    "hearthprobe_containers.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_containers.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_containers.py",
+      "portable": "hearthprobe_containers.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py"
+    },
+    "hearthprobe_deobfuscate.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deobfuscate.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py",
+      "portable": "hearthprobe_deobfuscate.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py"
+    },
+    "hearthprobe_ml.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_ml.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_ml.py",
+      "portable": "hearthprobe_ml.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py"
+    },
+    "hearthshell_atlas.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_atlas.py",
+      "portable": "hearthshell_atlas.py"
+    },
+    "hearthshell_binary_explain.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_binary_explain.py",
+      "portable": "hearthshell_binary_explain.py"
+    },
+    "hearthshell_deobf.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf.py",
+      "portable": "hearthshell_deobf.py"
+    },
+    "hearthshell_detonate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_detonate.py",
+      "portable": "hearthshell_detonate.py"
+    },
+    "hearthshell_dsl.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_dsl.py",
+      "portable": "hearthshell_dsl.py"
+    },
+    "hearthshell_lex.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_lex.py",
+      "portable": "hearthshell_lex.py"
+    },
+    "hearthshell_local_context.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_local_context.py",
+      "portable": "hearthshell_local_context.py"
+    },
+    "hearthshell_nlg.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_nlg.py",
+      "portable": "hearthshell_nlg.py"
+    },
+    "hearthshell_parser.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_parser.py",
+      "portable": "hearthshell_parser.py"
+    },
+    "hearthshell_pdg.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_pdg.py",
+      "portable": "hearthshell_pdg.py"
+    },
+    "hearthshell_probe_bridge.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_probe_bridge.py",
+      "portable": "hearthshell_probe_bridge.py"
+    },
+    "hearthshell_provenance.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_provenance.py",
+      "portable": "hearthshell_provenance.py"
+    },
+    "hearthshell_rating.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_rating.py",
+      "portable": "hearthshell_rating.py"
+    },
+    "hearthshell_sandbox.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_sandbox.py",
+      "portable": "hearthshell_sandbox.py"
+    },
+    "hearthshell_sandbox_worker.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_sandbox_worker.py",
+      "portable": "hearthshell_sandbox_worker.py"
+    },
+    "hearthshell_translate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate.py",
+      "portable": "hearthshell_translate.py"
+    },
+    "hi_bindings.py": {
+      "desktop": "/usr/lib/hearthav/hi_bindings.py",
+      "portable": "hi_bindings.py"
+    },
+    "inspection.py": {
+      "desktop": "/usr/lib/hearthav/inspection.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/inspection.py",
+      "portable": "inspection.py",
+      "rescue": "/usr/lib/hearthav-rescue/inspection.py"
+    },
+    "intake.py": {
+      "desktop": "/usr/lib/hearthav/intake.py",
+      "portable": "intake.py"
+    },
+    "investigation.py": {
+      "desktop": "/usr/lib/hearthav/investigation.py",
+      "portable": "investigation.py"
+    },
+    "ledger.py": {
+      "desktop": "/usr/lib/hearthav/ledger.py",
+      "portable": "ledger.py"
+    },
+    "managed.py": {
+      "desktop": "/usr/lib/hearthav/managed.py",
+      "portable": "managed.py"
+    },
+    "monitor.py": {
+      "desktop": "/usr/lib/hearthav/monitor.py",
+      "portable": "monitor.py"
+    },
+    "mountpolicy.py": {
+      "desktop": "/usr/lib/hearthav/mountpolicy.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/mountpolicy.py",
+      "portable": "mountpolicy.py",
+      "rescue": "/usr/lib/hearthav-rescue/mountpolicy.py"
+    },
+    "notify.py": {
+      "desktop": "/usr/lib/hearthav/notify.py",
+      "portable": "notify.py"
+    },
+    "offline_boot/host.py": {
+      "offline": "/usr/lib/hearthav-offline/host.py"
+    },
+    "offline_boot/premount.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/premount.py",
+      "rescue": "/usr/lib/hearthav-rescue/premount.py"
+    },
+    "offline_report.py": {
+      "desktop": "/usr/lib/hearthav/offline_report.py",
+      "offline": "/usr/lib/hearthav-offline/offline_report.py",
+      "portable": "offline_report.py",
+      "rescue": "/usr/lib/hearthav-rescue/offline_report.py"
+    },
+    "offline_ui.py": {
+      "desktop": "/usr/lib/hearthav/offline_ui.py",
+      "portable": "offline_ui.py"
+    },
+    "portable.py": {
+      "portable": "portable.py"
+    },
+    "preferences.py": {
+      "desktop": "/usr/lib/hearthav/preferences.py",
+      "portable": "preferences.py"
+    },
+    "preservation.py": {
+      "desktop": "/usr/lib/hearthav/preservation.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/preservation.py",
+      "portable": "preservation.py",
+      "rescue": "/usr/lib/hearthav-rescue/preservation.py"
+    },
+    "recovery.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/recovery.py",
+      "rescue": "/usr/lib/hearthav-rescue/recovery.py"
+    },
+    "rescue/app.py": {
+      "rescue": "/usr/lib/hearthav-rescue/app.py"
+    },
+    "rescue/controller.py": {
+      "rescue": "/usr/lib/hearthav-rescue/controller.py"
+    },
+    "rescue/unlock_ui.py": {
+      "rescue": "/usr/lib/hearthav-rescue/unlock_ui.py"
+    },
+    "response.py": {
+      "desktop": "/usr/lib/hearthav/response.py",
+      "portable": "response.py"
+    },
+    "resume.py": {
+      "desktop": "/usr/lib/hearthav/resume.py",
+      "portable": "resume.py"
+    },
+    "scanner.py": {
+      "desktop": "/usr/lib/hearthav/scanner.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/scanner.py",
+      "portable": "scanner.py",
+      "rescue": "/usr/lib/hearthav-rescue/scanner.py"
+    },
+    "script_guest.py": {
+      "desktop": "/usr/lib/hearthav/script_guest.py",
+      "portable": "script_guest.py"
+    },
+    "self_identity.py": {
+      "desktop": "/usr/lib/hearthav/self_identity.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/self_identity.py",
+      "portable": "self_identity.py",
+      "rescue": "/usr/lib/hearthav-rescue/self_identity.py"
+    },
+    "vault.py": {
+      "desktop": "/usr/lib/hearthav/vault.py",
+      "portable": "vault.py"
+    },
+    "voices.py": {
+      "desktop": "/usr/lib/hearthav/voices.py",
+      "portable": "voices.py",
+      "rescue": "/usr/lib/hearthav-rescue/voices.py"
+    },
+    "web_reputation.py": {
+      "desktop": "/usr/lib/hearthav/web_reputation.py",
+      "portable": "web_reputation.py"
     }
   },
   "research_refs": [
@@ -5328,6 +5655,7 @@
         "bounding_caps": "(unset)",
         "description": "Isolated HearthAV jobs",
         "exec": "\u2014",
+        "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
         "kind": "slice",
@@ -5342,6 +5670,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Fetch and stage a signed HearthAV network list",
         "exec": "/usr/lib/hearthav-core/hearth-feedd",
+        "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
           "PROTECT_SYSTEM_STRICT",
@@ -5360,6 +5689,7 @@
         "bounding_caps": "(unset)",
         "description": "Check for signed HearthAV feed updates",
         "exec": "6h",
+        "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
         "kind": "timer",
@@ -5374,6 +5704,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_DAC_READ_SEARCH",
         "description": "HearthGate scoped execution scanner",
         "exec": "/usr/lib/hearthav-core/hearthd gate-watch",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5393,6 +5724,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV optional journal metadata stream",
         "exec": "/run/hearth-journal.sock",
+        "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
         "kind": "socket",
@@ -5407,6 +5739,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV restricted metadata reader",
         "exec": "/usr/bin/journalctl --no-pager --quiet --follow --lines=0 --output=json  --output-fields=_TRANSPORT,_UID,_AUDIT_LOGINUID,_AUDIT_TYPE,AUDIT_FIELD_RES,AUDIT_FIELD_COMM,PRIORITY,MESSAGE_ID,_COMM,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,USER_UNIT  _TRANSPORT=audit _UID=0 _AUDIT_TYPE=1100 _AUDIT_TYPE=1105 +  _TRANSPORT=kernel PRIORITY=0 PRIORITY=1 PRIORITY=2 +  _TRANSPORT=journal _COMM=systemd _SYSTEMD_USER_UNIT=init.scope MESSAGE_ID=39f53479d3a045ac8e11786248231fbf",
+        "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
           "AF_UNIX_ONLY",
@@ -5426,6 +5759,9 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Restricted HearthAV online job for account %i",
         "exec": "/usr/bin/hearth-ctl job-run %i",
+        "exec_pre": [
+          "+/usr/bin/hearth-ctl job-bind %i"
+        ],
         "flags": [
           "ZERO_CAPS",
           "PROTECT_SYSTEM_STRICT",
@@ -5444,6 +5780,7 @@
         "bounding_caps": "CAP_NET_ADMIN",
         "description": "HearthAV recovery of last confirmed firewall",
         "exec": "/usr/lib/hearthav-core/hearth-recovery",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "PROTECT_SYSTEM_STRICT",
@@ -5462,6 +5799,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON CAP_NET_ADMIN",
         "description": "HearthAV unified protection (novel defense core)",
         "exec": "/usr/lib/hearthav-core/hearthd serve",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "PROTECT_SYSTEM_STRICT",
@@ -5480,6 +5818,7 @@
         "bounding_caps": "CAP_SYS_ADMIN",
         "description": "HearthAV optional direct execution checks on the mount containing /home",
         "exec": "/usr/lib/hearthav/hearth-exec-gate",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5498,6 +5837,7 @@
         "bounding_caps": "CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER",
         "description": "Save the HearthAV offline report and remove temporary startup files",
         "exec": "/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "DEFAULT_UID_CHECK",
@@ -5518,6 +5858,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV Rescue",
         "exec": "/usr/lib/hearthav-rescue/session",
+        "exec_pre": [],
         "flags": [
           "DEFAULT_UID_CHECK"
         ],
@@ -5534,6 +5875,7 @@
         "bounding_caps": "CAP_NET_ADMIN",
         "description": "Restrict network access before managed network startup",
         "exec": "/usr/lib/hearthav-core/hearth-recovery --local-only",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "PROTECT_SYSTEM_STRICT",
@@ -5552,6 +5894,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV local recovery with ordinary session admission suspended",
         "exec": "\u2014",
+        "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
         "kind": "target",
@@ -5566,6 +5909,7 @@
         "bounding_caps": "CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE",
         "description": "Verify the signed HearthAV generation before admitting ordinary sessions",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/managed.py watch",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "DEFAULT_UID_CHECK",
@@ -5585,6 +5929,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV Bash inspector for opted-in desktop sessions",
         "exec": "/usr/bin/python3 -IB /usr/lib/hearthav/bash_inspector.py",
+        "exec_pre": [],
         "flags": [
           "AF_UNIX_ONLY",
           "NO_NEW_PRIVS"
@@ -5602,6 +5947,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV independent installation and startup integrity checks",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py watch",
+        "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
           "AF_UNIX_ONLY",
@@ -5621,6 +5967,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_SETUID CAP_SETGID",
         "description": "HearthAV optional interpreter input protection for %i",
         "exec": "/usr/lib/hearthav/hearth-shield --inputs %i",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5639,6 +5986,7 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV offline scratch job for UID %i",
         "exec": "/usr/bin/hearth-sandbox /tmp/hearthav-job-%i -- /bin/sh ./run.sh",
+        "exec_pre": [],
         "flags": [
           "ZERO_CAPS",
           "AF_UNIX_ONLY",
@@ -5658,6 +6006,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV Downloads file-open policy for %i",
         "exec": "/usr/lib/hearthav-lsm/hearth-gate %i",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5677,6 +6026,9 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "HearthAV boot scanner for %i",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/hearthav monitor",
+        "exec_pre": [
+          "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify"
+        ],
         "flags": [
           "ZERO_CAPS",
           "AF_UNIX_ONLY",
@@ -5696,6 +6048,7 @@
         "bounding_caps": "(unset)",
         "description": "HearthAV desktop alert relay",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/notify.py",
+        "exec_pre": [],
         "flags": [
           "AF_UNIX_ONLY",
           "NO_NEW_PRIVS"
@@ -5713,6 +6066,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV kernel file policy for UID %i",
         "exec": "/usr/lib/hearthav-core/hearth-gate --core %i",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5732,6 +6086,7 @@
         "bounding_caps": "CAP_BPF CAP_PERFMON",
         "description": "HearthAV kernel event sensor and behavior alerts for UID %i",
         "exec": "/usr/lib/hearthav-core/hearth-sensor --service %i",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5751,6 +6106,7 @@
         "bounding_caps": "CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_SETUID",
         "description": "HearthAV optional direct execution barrier for %i and protected system change sensor",
         "exec": "/usr/lib/hearthav/hearth-shield %i",
+        "exec_pre": [],
         "flags": [
           "PRIVILEGED_CAPS",
           "AF_UNIX_ONLY",
@@ -5770,6 +6126,9 @@
         "bounding_caps": "(empty \u2014 dropped all)",
         "description": "Independently verify pending HearthAV detections for %i",
         "exec": "/usr/bin/python3 -I -B -S /usr/lib/hearthav/response.py --managed",
+        "exec_pre": [
+          "/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify"
+        ],
         "flags": [
           "ZERO_CAPS",
           "AF_UNIX_ONLY",
@@ -5789,6 +6148,7 @@
         "bounding_caps": "(unset)",
         "description": "Check HearthAV response requests for %i without the desktop",
         "exec": "\u2014",
+        "exec_pre": [],
         "flags": [],
         "identity": "\u2014",
         "kind": "timer",

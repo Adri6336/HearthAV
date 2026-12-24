@@ -23,6 +23,13 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+if __package__:
+    from .shipments import python_shipments
+else:
+    # Permit isolated (-I) invocation without adding the runtime tree.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from shipments import python_shipments
+
 HEARTH_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = HEARTH_ROOT.parent
 MANIFEST_PATH = HEARTH_ROOT / "docs" / "subsystems.json"
@@ -342,6 +349,7 @@ def parse_systemd_unit(path: Path, user_units: set[str]) -> dict:
         "description": (get("Unit.Description") or "—").replace("|", "\\|"),
         "identity": identity,
         "exec": exec_start.replace("|", "\\|"),
+        "exec_pre": get_raw("Service.ExecStartPre"),
         "ambient_caps": amb or "—",
         "bounding_caps": bound_str,
         "no_new_privs": nnp,
@@ -1066,7 +1074,7 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
     return "\n".join(lines)
 
 
-def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, trust: dict) -> str:
+def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, shipments: dict, trust: dict) -> str:
     lines = [
         GENERATED_HEADER,
         "# HearthAV Classified Subsystem & Polyglot Dependency Map",
@@ -1138,6 +1146,24 @@ def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, trust:
                 )
             lines.append("")
 
+    lines += [
+        "## Python payloads and service entrypoints",
+        "",
+        "Standard desktop package, portable tree (relative paths), offline companion including its optional "
+        "runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. "
+        "Optional launchers and the supplemental data ISO are outside this table.",
+        "",
+        "| Source | Desktop | Portable | Offline | Rescue | Direct unit |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for source, paths in sorted(shipments.items()):
+        destinations = [paths.get(edition, "—") for edition in ("desktop", "portable", "offline", "rescue")]
+        units = [u["unit"] for u in trust["units"] if any(
+            path in cmd.split() for cmd in [u["exec"], *u["exec_pre"]]
+            for path in paths.values() if path.startswith("/"))]
+        links = ", ".join(f"[`{Path(u).name}`](../../{u})" for u in units)
+        lines.append(f"| [`{source}`](../../{source}) | " + " | ".join(destinations) + f" | {links or '—'} |")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -1213,6 +1239,7 @@ def main() -> int:
     trust = extract_trust_boundaries()
     try:
         abi = extract_abi_bpf_ipc()
+        shipments = python_shipments(HEARTH_ROOT)
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -1241,6 +1268,7 @@ def main() -> int:
         },
         "subsystems": manifest["subsystems"],
         "python_modules": py_mods,
+        "python_shipments": shipments,
         "rust_workspace": rust_items,
         "trust_boundaries": trust,
         "abi_bpf_ipc": abi,
@@ -1255,7 +1283,7 @@ def main() -> int:
         ),
         "TRUST_BOUNDARIES.md": render_trust_boundaries(trust, mapping),
         "ABI_IPC_BPF_LEDGER.md": render_abi_ipc_bpf(abi, py_mods, mapping),
-        "SUBSYSTEM_MAP.md": render_subsystem_map(manifest, py_mods, rust_items, trust),
+        "SUBSYSTEM_MAP.md": render_subsystem_map(manifest, py_mods, rust_items, shipments, trust),
         "CLI_AND_POLICY_SURFACE.md": render_cli_and_policy(cli, manifest),
         "codebase_graph.json": json.dumps(graph, indent=2, sort_keys=True) + "\n",
     }
