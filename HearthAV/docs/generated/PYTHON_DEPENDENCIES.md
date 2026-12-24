@@ -13,6 +13,17 @@
 - **2 modules** · `audit`, `investigation`
 - **2 modules** · `intake`, `vault`
 
+**Scanner** reaches 13 other root modules including deferred imports. `guard`, `hearthprobe`, `hearthprobe_acg`, `hearthprobe_binary`, `hearthprobe_containers`, `hearthprobe_deobfuscate`, `hearthprobe_ml`, `inspection`, `mountpolicy`, `preservation`, `scan_files`, `scan_preflight`, `self_identity`.
+
+## Runtime import cycles
+
+This check includes entrypoints and nested sources. It excludes tests, build tools and type-only imports. No cycle exists among module-level imports, including conditional ones. Every cyclic import involving deferred code is reviewed in [subsystems.json](../subsystems.json).
+
+- [`bash_inspector.py`](../../bash_inspector.py), [`hearth_immune.py`](../../hearth_immune.py), [`preferences.py`](../../preferences.py)
+- [`hearthshell_binary_explain.py`](../../hearthshell_binary_explain.py), [`hearthshell_provenance.py`](../../hearthshell_provenance.py), [`hearthshell_translate.py`](../../hearthshell_translate.py)
+- [`audit.py`](../../audit.py), [`investigation.py`](../../investigation.py)
+- [`intake.py`](../../intake.py), [`vault.py`](../../vault.py)
+
 ## Automatic download quarantine and restore
 
 Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.

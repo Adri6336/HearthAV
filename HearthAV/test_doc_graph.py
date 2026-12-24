@@ -67,6 +67,39 @@ subprocess.run(["/bin/echo", "other.py"])
         edges = {"a": {"b"}, "b": {"c"}, "c": {"b"}, "d": set()}
         self.assertEqual(graph.cycles(edges), [["b", "c"]])
 
+    @staticmethod
+    def source(target=None, kind="module", role="runtime"):
+        refs = [] if target is None else [dict(target=target, kind=kind, line=3)]
+        return {"role": role, "owner": "fixture", "references": refs}
+
+    def test_runtime_cycle_review_cannot_allow_module_level_cycle(self):
+        sources = {"a.py": self.source("pkg/b.py"), "pkg/b.py": self.source("a.py", "deferred")}
+        review = {"reviewed_cyclic_imports": {"a.py": ["pkg/b.py"], "pkg/b.py": ["a.py"]}}
+        with self.assertRaisesRegex(ValueError, "Cyclic imports changed"):
+            graph.audit_dependencies(sources, {})
+        self.assertEqual(graph.audit_dependencies(sources, review), [["a.py", "pkg/b.py"]])
+        sources["pkg/b.py"] = self.source("a.py", "conditional")
+        with self.assertRaisesRegex(ValueError, "Module-level"):
+            graph.audit_dependencies(sources, review)
+        sources["pkg/b.py"] = self.source("a.py", "type")
+        self.assertEqual(graph.audit_dependencies(sources, {}), [])
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            graph.audit_dependencies(sources, review)
+
+    def test_isolation_and_build_boundaries(self):
+        for start, target in [("notify.py", "decisions.py"), ("notify.py", "scanner.py"),
+                              ("scanner.py", "voices.py"), ("scanner.py", "response.py")]:
+            sources = {start: self.source("pkg/helper.py"), "pkg/helper.py": self.source(target, "deferred"),
+                       target: self.source()}
+            with self.subTest(start=start, target=target), self.assertRaisesRegex(ValueError, target):
+                graph.audit_dependencies(sources, {})
+        for name in ("guard.py", "scan_preflight.py"):
+            with self.assertRaisesRegex(ValueError, "forbidden local import"):
+                graph.audit_dependencies({name: self.source("other.py", "type"), "other.py": self.source()}, {})
+        for role in ("test", "build"):
+            with self.assertRaisesRegex(ValueError, "runtime imports"):
+                graph.audit_dependencies({"a.py": self.source("b.py"), "b.py": self.source(role=role)}, {})
+
     def test_index_includes_cli_and_dynamic_tests(self):
         path = Path(__file__).resolve().parent / "docs/generated/codebase_graph.json"
         if not path.is_file():

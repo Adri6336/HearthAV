@@ -201,6 +201,57 @@ def root_edges(modules):
     return {name: set(info["imports"]) for name, info in modules.items()}
 
 
+def audit_dependencies(sources, manifest):
+    """Reject unreviewed runtime cycles and transitive violations of isolation."""
+    runtime = {p for p, info in sources.items() if info["role"] not in {"test", "build"}}
+    edges = {p: set() for p in runtime}
+    eager = {p: set() for p in runtime}
+    for path in sorted(runtime):
+        for ref in sources[path]["references"]:
+            target = ref["target"]
+            if path == "guard.py" or (path == "scan_preflight.py" and target != "guard.py"):
+                raise ValueError(f"{path}:{ref['line']}: forbidden local import {target}")
+            if ref["kind"] == "type":
+                continue
+            if target not in runtime:
+                raise ValueError(f"{path}:{ref['line']}: runtime imports build or test code {target}")
+            edges[path].add(target)
+            if ref["kind"] != "deferred":
+                eager[path].add(target)
+
+    scanning = {p for p in runtime if sources[p]["owner"] == "scanning_engines"}
+    forbidden = {
+        "notify.py": scanning | {"scanner.py", "decisions.py", "response.py", "preferences.py"},
+        "scanner.py": {"voices.py", "events.py", "response.py"},
+    }
+    for start, denied in forbidden.items():
+        if start in edges:
+            violations = reachable(edges, start) & denied
+            if violations:
+                raise ValueError(f"{start} can reach forbidden dependencies: {sorted(violations)}")
+
+    if immediate := cycles(eager):
+        raise ValueError(f"Module-level import cycle: {immediate}")
+    groups = cycles(edges)
+    # Check individual edges so a second cycle within an existing group also needs review.
+    actual = {(p, q) for group in groups for p in group for q in edges[p].intersection(group)}
+    reviewed = {(p, q) for p, targets in manifest.get("reviewed_cyclic_imports", {}).items() for q in targets}
+    if actual != reviewed:
+        raise ValueError(f"Cyclic imports changed. New: {sorted(actual - reviewed)}. "
+                         f"Stale: {sorted(reviewed - actual)}. Review docs/subsystems.json.")
+    return groups
+
+
+def dependency_summary(modules, runtime_groups):
+    edges = root_edges(modules)
+    return {
+        "root_import_pairs": sum(map(len, edges.values())),
+        "root_cycles": cycles(edges),
+        "scanner_reachable_root_modules": sorted(reachable(edges, "scanner") - {"scanner"}),
+        "runtime_cycles": runtime_groups,
+    }
+
+
 def audit_flows(root, manifest):
     """Resolve reviewed workflow symbols to live code and tests, rejecting stale links."""
     trees = {}
@@ -226,9 +277,7 @@ def audit_flows(root, manifest):
             for name, rows in manifest.get("audit_flows", {}).items()}
 
 
-def report(sources, modules, flows, header):
-    edges = root_edges(modules)
-    groups = cycles(edges)
+def report(sources, modules, flows, summary, header):
     sites = {name: {} for name in sources}
     tests = {name: {} for name in sources}
     for name, info in sources.items():
@@ -246,12 +295,23 @@ def report(sources, modules, flows, header):
     lines = [
         header, "# Python change impact", "",
         "## Root modules", "",
-        f"{len(edges)} non-test root Python modules with {sum(map(len, edges.values()))} distinct local import pairs. "
+        f"{len(modules)} non-test root Python modules with {summary['root_import_pairs']} distinct local import pairs. "
         "Groups include conditional, deferred and type-only sites. They describe static reachability, "
         "which can differ from startup imports.", "",
     ]
-    for group in groups:
+    for group in summary["root_cycles"]:
         lines.append(f"- **{len(group)} modules** · " + ", ".join(f"`{name}`" for name in group))
+    dependencies = summary["scanner_reachable_root_modules"]
+    lines += [
+        "", f"**Scanner** reaches {len(dependencies)} other root modules including deferred imports. "
+        + ", ".join(f"`{name}`" for name in dependencies) + ".",
+        "", "## Runtime import cycles", "",
+        "This check includes entrypoints and nested sources. It excludes tests, build tools and type-only "
+        "imports. No cycle exists among module-level imports, including conditional ones. "
+        "Every cyclic import involving deferred code is reviewed in [subsystems.json](../subsystems.json).", "",
+    ]
+    for group in summary["runtime_cycles"]:
+        lines.append("- " + ", ".join(f"[`{p}`](../../{p})" for p in group))
     for name, rows in flows.items():
         lines += ["", f"## {name}", "", "Reviewed sequence with checked symbol links. "
                   "Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.", "",

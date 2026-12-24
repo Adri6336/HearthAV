@@ -1870,6 +1870,67 @@
     "subsystems": 10,
     "systemd_units": 27
   },
+  "python_dependency_summary": {
+    "root_cycles": [
+      [
+        "bash_inspector",
+        "hearth_immune",
+        "hearth_immune_persist",
+        "hearth_immune_shadow",
+        "hearth_immune_verify",
+        "preferences"
+      ],
+      [
+        "hearthshell_binary_explain",
+        "hearthshell_provenance",
+        "hearthshell_translate"
+      ],
+      [
+        "audit",
+        "investigation"
+      ],
+      [
+        "intake",
+        "vault"
+      ]
+    ],
+    "root_import_pairs": 272,
+    "runtime_cycles": [
+      [
+        "bash_inspector.py",
+        "hearth_immune.py",
+        "preferences.py"
+      ],
+      [
+        "hearthshell_binary_explain.py",
+        "hearthshell_provenance.py",
+        "hearthshell_translate.py"
+      ],
+      [
+        "audit.py",
+        "investigation.py"
+      ],
+      [
+        "intake.py",
+        "vault.py"
+      ]
+    ],
+    "scanner_reachable_root_modules": [
+      "guard",
+      "hearthprobe",
+      "hearthprobe_acg",
+      "hearthprobe_binary",
+      "hearthprobe_containers",
+      "hearthprobe_deobfuscate",
+      "hearthprobe_ml",
+      "inspection",
+      "mountpolicy",
+      "preservation",
+      "scan_files",
+      "scan_preflight",
+      "self_identity"
+    ]
+  },
   "python_modules": {
     "adaptive": {
       "has_typed_ffi": false,
