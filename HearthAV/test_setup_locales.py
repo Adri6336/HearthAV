@@ -103,7 +103,7 @@ def invalid_case():
             patch.object(os.path, "lexists", return_value=False), patch.object(Path, "exists", return_value=False), \
             patch.object(subprocess, "run", side_effect=AssertionError("Unexpected command")):
         with case.assertRaisesRegex(ValueError, "UTF-8"):
-            setup.main(setup.Guide(True), Mock(check=False, remove=False))
+            setup.main(setup.Guide(True), Mock(check=False, remove=False, finish_activation=False))
         install.assert_not_called()
     assert not list(home.iterdir())
     (home / "Desktop").mkdir()
