@@ -4,7 +4,7 @@
 
 # HearthAV Kernel ABI, eBPF Hooks, IPC & FFI Contract Ledger
 
-Deterministic inventory of every kernel hook point, compile-time C `_Static_assert` wire contract, Rust Unix-socket IPC boundary, and Python `ctypes` native FFI bridge.
+Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust socket endpoints and root Python modules importing `ctypes`.
 
 ## 1. eBPF Kernel Hook Surface
 
@@ -246,33 +246,35 @@ Defined in [`HearthAV/core/crates/hearth-ipc/src/lib.rs`](../../core/crates/hear
 | `STATE` | `&str` | `"/var/lib/hearthd"` |
 | `LIMIT` | `usize` | `65536` |
 
-| Endpoint | Listener | hearth-ctl connection |
+Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources, grouped by socket basename. Anonymous socket pairs are outside this table.
+
+| Endpoint | Listener | Rust clients |
 | :--- | :--- | :--- |
-| `alerts` | [lib.rs L75](../../core/crates/hearth-ipc/src/lib.rs#L75) | [main.rs L124](../../core/bins/hearth-ctl/src/main.rs#L124) |
-| `alerts-v2` | [service.rs L1034](../../core/bins/hearthd/src/service.rs#L1034) | [main.rs L121](../../core/bins/hearth-ctl/src/main.rs#L121) |
-| `alerts-v3` | [service.rs L1035](../../core/bins/hearthd/src/service.rs#L1035) | [main.rs L114](../../core/bins/hearth-ctl/src/main.rs#L114) |
-| `apps` | [service.rs L1037](../../core/bins/hearthd/src/service.rs#L1037) | [main.rs L200](../../core/bins/hearth-ctl/src/main.rs#L200) |
-| `control` | [service.rs L1234](../../core/bins/hearthd/src/service.rs#L1234) | [main.rs L46](../../core/bins/hearth-ctl/src/main.rs#L46) |
-| `feed` | [service.rs L1243](../../core/bins/hearthd/src/service.rs#L1243) | — |
-| `gate` | [gate.rs L257](../../core/bins/hearthd/src/gate.rs#L257) | — |
+| `alerts` | [hearth-ipc L75](../../core/crates/hearth-ipc/src/lib.rs#L75) | [hearth-ctl L124](../../core/bins/hearth-ctl/src/main.rs#L124) |
+| `alerts-v2` | [hearthd L1034](../../core/bins/hearthd/src/service.rs#L1034) | [hearth-ctl L121](../../core/bins/hearth-ctl/src/main.rs#L121) |
+| `alerts-v3` | [hearthd L1035](../../core/bins/hearthd/src/service.rs#L1035) | [hearth-ctl L114](../../core/bins/hearth-ctl/src/main.rs#L114) |
+| `apps` | [hearthd L1037](../../core/bins/hearthd/src/service.rs#L1037) | [hearth-ctl L200](../../core/bins/hearth-ctl/src/main.rs#L200) |
+| `control` | [hearthd L1234](../../core/bins/hearthd/src/service.rs#L1234) | [hearth-ctl L46](../../core/bins/hearth-ctl/src/main.rs#L46), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `feed` | [hearthd L1243](../../core/bins/hearthd/src/service.rs#L1243) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
+| `gate` | [hearthd L257](../../core/bins/hearthd/src/gate.rs#L257) | [hearthd L602](../../core/bins/hearthd/src/gate.rs#L602) |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 
-Auditor checklist: verify typed `argtypes`/`restype` declarations and bounded buffer handling on every native call:
+Library names are source string hints. A positive marker records assignments to both `argtypes` and `restype` somewhere in the module. Review each call for types and bounds.
 
-| Python Module | Subsystem | Referenced `.so` Targets | Typed (`argtypes` & `restype`) | Summary |
+| Python Module | Subsystem | Library hints | Both type markers | Summary |
 | :--- | :--- | :--- | :---: | :--- |
 | [`bash_inspector.py`](../../bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | **check** | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
-| [`behavior.py`](../../behavior.py) | `monitoring_response` | `libc` / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`deception.py`](../../deception.py) | `monitoring_response` | `libc` / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
+| [`behavior.py`](../../behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`deception.py`](../../deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
 | [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
 | [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_lex.py`](../../hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hi_bindings.py`](../../hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
-| [`managed.py`](../../managed.py) | `unified_core_bpf` | `libc` / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
-| [`notify.py`](../../notify.py) | `desktop_ux` | `libc` / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
-| [`portable.py`](../../portable.py) | `build_release_qa` | `libc` / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`recovery.py`](../../recovery.py) | `offline_boot_rescue` | `root/etc/ld.so` | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
-| [`script_guest.py`](../../script_guest.py) | `legacy_kernel_confinement` | `libc` / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
-| [`vault.py`](../../vault.py) | `monitoring_response` | `libc` / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |
+| [`managed.py`](../../managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
+| [`notify.py`](../../notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
+| [`portable.py`](../../portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`recovery.py`](../../recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`script_guest.py`](../../script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
+| [`vault.py`](../../vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

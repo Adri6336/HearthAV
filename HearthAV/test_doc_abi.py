@@ -90,3 +90,33 @@ char LICENSE[] SEC("license") = "GPL";''')
                     wrappers.append((rel, number))
         self.assertCountEqual(assertions, [(a["file"], a["line"]) for a in ledger["static_asserts"]])
         self.assertCountEqual(wrappers, [(m["file"], m["line"]) for m in ledger["bpf_maps"] if " (" in m["name"]])
+
+
+class AuditSurfaces(unittest.TestCase):
+    def test_service_preflight_privilege(self):
+        trust = gen_docs.extract_trust_boundaries()
+        text = gen_docs.render_trust_boundaries(trust, {"unit_to_sub": {}})
+        self.assertIn("`%i` | **full (+)** | `+/usr/bin/hearth-ctl job-bind %i`", text)
+        self.assertIn("`%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify`", text)
+
+    @unittest.skipUnless((gen_docs.HEARTH_ROOT / "core/crates").is_dir(), "Requires workspace sources")
+    def test_all_rust_clients(self):
+        abi = gen_docs.extract_abi_bpf_ipc()
+        ipc = abi["ipc"]
+        other = {(s["name"], s["file"]) for s in ipc["client_sites"] if s not in ipc["ctl_sites"]}
+        self.assertEqual(other, {
+            ("feed", "HearthAV/core/bins/hearth-feedd/src/main.rs"),
+            ("gate", "HearthAV/core/bins/hearthd/src/gate.rs"),
+            ("control", "HearthAV/core/crates/hearth-contain/src/job.rs"),
+        })
+        text = gen_docs.render_abi_ipc_bpf(abi, {}, {})
+        for site in ipc["client_sites"]:
+            line = (gen_docs.REPO_ROOT / site["file"]).read_text().splitlines()[site["line"] - 1]
+            self.assertIn("ipc::connect", line)
+            self.assertIn(f"{site['file'][len('HearthAV/'):]}#L{site['line']}", text)
+
+    def test_process_handle_excludes_offline_scan_target(self):
+        modules, _, _ = gen_docs.extract_python_modules()
+        self.assertEqual(modules["recovery"]["so_targets"], [])
+        self.assertTrue(modules["recovery"]["has_typed_ffi"])
+        self.assertIn("libhs_lex_core.so", modules["hearthshell_lex"]["so_targets"])

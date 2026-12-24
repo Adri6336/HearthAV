@@ -55,6 +55,16 @@ Extracted directly from live systemd units, Polkit XML policies, and AppArmor pr
 | [`system/hearthav-verify@.service`](../../system/hearthav-verify@.service) | `service` | `monitoring_response` | `%i` | `(empty — dropped all)` | `yes` | `strict` | `AF_UNIX` | Independently verify pending HearthAV detections for %i |
 | [`system/hearthav-verify@.timer`](../../system/hearthav-verify@.timer) | `timer` | `monitoring_response` | `—` | `(unset)` | `unset` | `unset` | `unset` | Check HearthAV response requests for %i without the desktop |
 
+### Service preflight commands
+
+The `+` prefix requests full privileges for that command (root for the system manager). The system service's main identity and capability limits describe the subsequent process.
+
+| Unit | Main identity | Preflight privilege | ExecStartPre |
+| --- | --- | --- | --- |
+| [`core/system/hearth-online@.service`](../../core/system/hearth-online@.service) | `%i` | **full (+)** | `+/usr/bin/hearth-ctl job-bind %i` |
+| [`system/hearthav-monitor@.service`](../../system/hearthav-monitor@.service) | `%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify` |
+| [`system/hearthav-verify@.service`](../../system/hearthav-verify@.service) | `%i` | unit defaults | `/usr/bin/python3 -I -B -S /usr/lib/hearthav/guard.py verify` |
+
 ## 3. Polkit Authorization Boundary
 
 | Action ID | Exec Path | `allow_any` | `allow_inactive` | `allow_active` | `allow_gui` | Description |

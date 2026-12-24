@@ -1104,6 +1104,48 @@
       }
     ],
     "ipc": {
+      "client_sites": [
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
+          "line": 46,
+          "name": "control"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
+          "line": 114,
+          "name": "alerts-v3"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
+          "line": 121,
+          "name": "alerts-v2"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
+          "line": 124,
+          "name": "alerts"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
+          "line": 200,
+          "name": "apps"
+        },
+        {
+          "file": "HearthAV/core/bins/hearth-feedd/src/main.rs",
+          "line": 49,
+          "name": "feed"
+        },
+        {
+          "file": "HearthAV/core/bins/hearthd/src/gate.rs",
+          "line": 602,
+          "name": "gate"
+        },
+        {
+          "file": "HearthAV/core/crates/hearth-contain/src/job.rs",
+          "line": 213,
+          "name": "control"
+        }
+      ],
       "constants": [
         {
           "name": "ROOT",
@@ -4209,9 +4251,7 @@
       "public_classes": 1,
       "public_functions": 51,
       "runtime_paths": [],
-      "so_targets": [
-        "root/etc/ld.so"
-      ],
+      "so_targets": [],
       "summary": "Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user.",
       "tests": [
         "core/tests/offline_release.py",

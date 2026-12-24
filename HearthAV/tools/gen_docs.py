@@ -106,8 +106,8 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
         imports: set[str] = set()
         uses_ctypes = False
         uses_subprocess = False
-        has_argtypes = "argtypes" in src
-        has_restype = "restype" in src
+        ffi_writes = set()
+        cdll_args = []
         pub_fns = 0
         pub_cls = 0
 
@@ -129,6 +129,11 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
                     uses_ctypes = True
                 if base == "subprocess":
                     uses_subprocess = True
+            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
+                ffi_writes.add(node.attr)
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "CDLL" and node.args):
+                cdll_args.append(node.args[0])
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if not node.name.startswith("_"):
                     pub_fns += 1
@@ -144,7 +149,10 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
 
         # uses_ctypes is determined strictly from AST Import / ImportFrom nodes
         # so string literals or signatures mentioning "ctypes." / "CDLL" are not misclassified.
-        so_targets = sorted(set(so_re.findall(src)))
+        # CDLL(None) opens the current process. For example, recovery's root/etc/ld.so
+        # is a scan target and does not name a loaded library.
+        process_only = cdll_args and all(isinstance(a, ast.Constant) and a.value is None for a in cdll_args)
+        so_targets = [] if process_only else sorted(set(so_re.findall(src)))
         runtime_paths = sorted(set(sock_re.findall(src)))
 
         modules[mod] = {
@@ -156,7 +164,7 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
             "imported_by": [],
             "uses_ctypes": uses_ctypes,
             "so_targets": so_targets,
-            "has_typed_ffi": bool(uses_ctypes and has_argtypes and has_restype),
+            "has_typed_ffi": uses_ctypes and {"argtypes", "restype"} <= ffi_writes,
             "uses_subprocess": uses_subprocess,
             "runtime_paths": runtime_paths,
             "public_functions": pub_fns,
@@ -567,11 +575,15 @@ def extract_abi_bpf_ipc() -> dict:
     listeners = ipc_sites(ipc_rs, "Self::bind")
     for filename in ("service.rs", "gate.rs"):
         listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed"))
-    clients = ipc_sites(bins / "hearth-ctl/src/main.rs", "ipc::connect")
+    clients = []
+    for subtree in ("bins", "crates"):
+        for source in sorted((HEARTH_ROOT / "core" / subtree).glob("*/src/**/*.rs")):
+            clients.extend(ipc_sites(source, "ipc::connect"))
     ipc_info["listener_sites"] = listeners
-    ipc_info["ctl_sites"] = clients
+    ipc_info["client_sites"] = clients
+    ipc_info["ctl_sites"] = [s for s in clients if "/bins/hearth-ctl/" in s["file"]]
     ipc_info["listeners"] = sorted({s["name"] for s in listeners})
-    ipc_info["ctl_sockets"] = sorted({s["name"] for s in clients})
+    ipc_info["ctl_sockets"] = sorted({s["name"] for s in ipc_info["ctl_sites"]})
 
     return {
         **contracts,
@@ -949,6 +961,22 @@ def render_trust_boundaries(trust: dict, mapping: dict) -> str:
 
     lines += [
         "",
+        "### Service preflight commands",
+        "",
+        "The `+` prefix requests full privileges for that command (root for the system manager). "
+        "The system service's main identity and capability limits describe the subsequent process.",
+        "",
+        "| Unit | Main identity | Preflight privilege | ExecStartPre |",
+        "| --- | --- | --- | --- |",
+    ]
+    for unit in trust["units"]:
+        for command in unit["exec_pre"]:
+            privilege = "**full (+)**" if command.lstrip("-:@").startswith("+") else "unit defaults"
+            text = command.replace("|", "\\|")
+            lines.append(f"| [`{unit['unit']}`](../../{unit['unit']}) | `{unit['identity']}` | {privilege} | `{text}` |")
+
+    lines += [
+        "",
         "## 3. Polkit Authorization Boundary",
         "",
         "| Action ID | Exec Path | `allow_any` | `allow_inactive` | `allow_active` | `allow_gui` | Description |",
@@ -981,7 +1009,8 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
         GENERATED_HEADER,
         "# HearthAV Kernel ABI, eBPF Hooks, IPC & FFI Contract Ledger",
         "",
-        "Deterministic inventory of every kernel hook point, compile-time C `_Static_assert` wire contract, Rust Unix-socket IPC boundary, and Python `ctypes` native FFI bridge.",
+        "Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust socket endpoints "
+        "and root Python modules importing `ctypes`.",
         "",
         "## 1. eBPF Kernel Hook Surface",
         "",
@@ -1032,30 +1061,34 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
 
     lines += [
         "",
-        "| Endpoint | Listener | hearth-ctl connection |",
+        "Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources, "
+        "grouped by socket basename. Anonymous socket pairs are outside this table.",
+        "",
+        "| Endpoint | Listener | Rust clients |",
         "| :--- | :--- | :--- |",
     ]
     ipc = abi["ipc"]
-    for endpoint in sorted(set(ipc["listeners"] + ipc["ctl_sockets"])):
+    for endpoint in sorted(set(ipc["listeners"]) | {c["name"] for c in ipc["client_sites"]}):
         def links(sites):
             return ", ".join(
-                f"[{Path(site['file']).name} L{site['line']}]({os.path.relpath(REPO_ROOT / site['file'], OUT_DIR)}#L{site['line']})"
+                f"[{Path(site['file'].split('/src/')[0]).name} L{site['line']}]({os.path.relpath(REPO_ROOT / site['file'], OUT_DIR)}#L{site['line']})"
                 for site in sites if site["name"] == endpoint
             ) or "—"
-        lines.append(f"| `{endpoint}` | {links(ipc['listener_sites'])} | {links(ipc['ctl_sites'])} |")
+        lines.append(f"| `{endpoint}` | {links(ipc['listener_sites'])} | {links(ipc['client_sites'])} |")
     lines += [
         "",
         "## 5. Python `ctypes` / `CDLL` Native FFI Bridges",
         "",
-        "Auditor checklist: verify typed `argtypes`/`restype` declarations and bounded buffer handling on every native call:",
+        "Library names are source string hints. A positive marker records assignments to both "
+        "`argtypes` and `restype` somewhere in the module. Review each call for types and bounds.",
         "",
-        "| Python Module | Subsystem | Referenced `.so` Targets | Typed (`argtypes` & `restype`) | Summary |",
+        "| Python Module | Subsystem | Library hints | Both type markers | Summary |",
         "| :--- | :--- | :--- | :---: | :--- |",
     ]
     ffi_mods = [m for m in sorted(py_mods.values(), key=lambda x: x["name"]) if m["uses_ctypes"]]
     for m in ffi_mods:
         sid = mapping["mod_to_sub"][m["name"]]
-        sos = ", ".join(f"`{s}`" for s in m["so_targets"]) if m["so_targets"] else "`libc` / dynamic"
+        sos = ", ".join(f"`{s}`" for s in m["so_targets"]) if m["so_targets"] else "process / dynamic"
         typed = "yes" if m["has_typed_ffi"] else "**check**"
         lines.append(f"| [`{m['name']}.py`](../../{m['name']}.py) | `{sid}` | {sos} | {typed} | {m['summary']} |")
 
