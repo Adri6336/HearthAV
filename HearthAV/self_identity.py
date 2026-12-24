@@ -103,7 +103,7 @@ _PROC_CACHE_TTL = 2.0
 
 _DESKTOP_MARKER = ".desktop-install"
 _DESKTOP_STAMP = b"HearthAV desktop preview v1\n"
-_DESKTOP_CORE_FILES = ("guard.py", "scanner.py", "self_identity.py", "hearthav")
+_DESKTOP_CORE_FILES = ("guard.py", "scanner.py", "scan_files.py", "scan_preflight.py", "self_identity.py", "hearthav")
 
 # Environment variables that can hijack Python or dynamic linker execution.
 _UNSAFE_ENV_KEYS = frozenset({

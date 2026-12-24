@@ -204,22 +204,34 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
                 self.assertTrue(self_identity.is_hearthav_process(base_proc))
 
     def test_v2_021_rejects_unverified_desktop_dir(self):
-        with tempfile.TemporaryDirectory(prefix="v2-021-desk-") as tmp:
+        # Bypass the unrelated rejection of /tmp ancestors to reach the file checks.
+        with tempfile.TemporaryDirectory(prefix="v2-021-desk-") as tmp, \
+                patch.object(self_identity, "_dir_chain_safe", return_value=True), \
+                patch.object(self_identity, "_system_install_active", return_value=False):
             fake_home = Path(tmp) / "home"
             desk = fake_home / ".local" / "share" / "hearthav-desktop"
             desk.mkdir(parents=True, mode=0o700)
-            for name in ("guard.py", "scanner.py", "self_identity.py", "hearthav"):
+            for name in self_identity._DESKTOP_CORE_FILES:
                 (desk / name).write_text("# stub\n" * 20, encoding="utf-8")
+                (desk / name).chmod(0o600)
             uid = os.getuid()
             # Missing .desktop-install -> rejected
             self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
             # With .desktop-install but wrong self_identity.py digest -> rejected
             (desk / ".desktop-install").write_bytes(b"HearthAV desktop preview v1\n")
+            (desk / ".desktop-install").chmod(0o600)
             self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
             # Even with matching digest, if system /usr/lib/hearthav is active -> rejected
             (desk / "self_identity.py").write_bytes((self_identity.HERE / "self_identity.py").read_bytes())
             with patch.object(self_identity, "_system_install_active", return_value=True):
                 self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
+
+            self.assertTrue(self_identity._is_verified_desktop_dir(desk, uid))
+            for name in ("scan_files.py", "scan_preflight.py"):
+                with self.subTest(helper=name):
+                    (desk / name).chmod(0o666)
+                    self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
+                    (desk / name).chmod(0o600)
 
     def test_v2_022_decoy_and_state_exclusions_cannot_cloak_arbitrary_files(self):
         with tempfile.TemporaryDirectory(prefix="v2-022-") as tmp:
