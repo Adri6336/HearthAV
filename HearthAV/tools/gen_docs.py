@@ -261,11 +261,26 @@ def extract_rust_workspace() -> tuple[dict[str, dict], dict]:
 # 3. Systemd, Polkit, and AppArmor extractor
 # ---------------------------------------------------------------------------
 
-def parse_systemd_unit(path: Path) -> dict:
+def packaged_user_units() -> set[str]:
+    """Use install destinations even when a user service has no [Install] section."""
+    tree = ast.parse((HEARTH_ROOT / "guard.py").read_text(encoding="utf-8"))
+    return {
+        source.value
+        for node in tree.body if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+        if ast.unparse(node.value.func) == "SOURCES.update"
+        for arg in node.value.args if isinstance(arg, ast.Dict)
+        for dest, source in zip(arg.keys, arg.values)
+        if isinstance(dest, ast.Constant) and str(dest.value).startswith("usr/lib/systemd/user/")
+        and isinstance(source, ast.Constant)
+    }
+
+
+def parse_systemd_unit(path: Path, user_units: set[str]) -> dict:
     # configparser rejects duplicate keys (e.g., multiple ReadOnlyPaths=); parse manually preserving lists.
     section = ""
     fields: dict[str, list[str]] = collections.defaultdict(list)
-    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    source = path.read_text(encoding="utf-8", errors="replace")
+    for raw in re.sub(r"\\\n[ \t]*", " ", source).splitlines():
         line = raw.strip()
         if not line or line.startswith(("#", ";")):
             continue
@@ -283,9 +298,11 @@ def parse_systemd_unit(path: Path) -> dict:
     def get_raw(key: str) -> list[str]:
         return fields.get(key, [])
 
-    wanted_by = get("Install.WantedBy")
-    is_user_unit = "graphical-session.target" in wanted_by or "default.target" in wanted_by and "hearthav-" in path.name and "offline" not in path.name
-    default_user = "(user session)" if is_user_unit else "(root/default)"
+    default_user = "(root/default)"
+    if rel_hearth(path) in user_units:
+        default_user = "(user session)"
+    elif get("Service.DynamicUser").lower() in {"yes", "true", "1", "on"}:
+        default_user = "(dynamic user)"
     user = get("Service.User") or (default_user if path.suffix == ".service" else "—")
     group = get("Service.Group")
     identity = f"{user}:{group}" if group else user
@@ -310,7 +327,7 @@ def parse_systemd_unit(path: Path) -> dict:
         flags.append("PRIVILEGED_CAPS")
     elif bound_str == "(empty — dropped all)":
         flags.append("ZERO_CAPS")
-    if path.suffix == ".service" and user == "(root/default)" and "hearthav-bash-inspector" not in path.name and "hearthav-notify" not in path.name:
+    if path.suffix == ".service" and user == "(root/default)":
         flags.append("DEFAULT_UID_CHECK")
     if af == "AF_UNIX":
         flags.append("AF_UNIX_ONLY")
@@ -345,7 +362,8 @@ def extract_trust_boundaries() -> dict:
             if p.suffix in unit_suffixes:
                 unit_files.append(p)
     unit_files.sort()
-    units = [parse_systemd_unit(p) for p in unit_files]
+    user_units = packaged_user_units()
+    units = [parse_systemd_unit(p, user_units) for p in unit_files]
 
     # Polkit actions
     polkit_actions: list[dict] = []

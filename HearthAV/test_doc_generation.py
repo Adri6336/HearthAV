@@ -11,6 +11,22 @@ MANIFEST = ROOT / "docs" / "subsystems.json"
 
 
 class AutoDocumentationDrift(unittest.TestCase):
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires the full unit and packaging inventory")
+    def test_unit_identities_match_packaging_and_dynamic_user(self):
+        from tools import gen_docs
+        import guard
+
+        expected = {src for dest, src in guard.SOURCES.items()
+                    if dest.startswith("usr/lib/systemd/user/")}
+        self.assertEqual(gen_docs.packaged_user_units(), expected)
+        units = {u["unit"]: u for u in gen_docs.extract_trust_boundaries()["units"]}
+        for path in expected:
+            self.assertEqual(units[path]["identity"], "(user session)")
+        journal = units["core/system/hearth-journal@.service"]
+        self.assertEqual(journal["identity"], "(dynamic user)")
+        self.assertIn("MESSAGE_ID=", journal["exec"])
+        self.assertEqual(units["system/hearthav-monitor@.service"]["identity"], "%i")
+
     def test_generated_docs_and_links_are_fresh(self):
         if not GEN_DOCS.is_file() or not MANIFEST.is_file():
             self.skipTest("Running outside full repository checkout (no docs/tools tree).")
