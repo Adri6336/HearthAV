@@ -5,11 +5,36 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from tools import gen_docs
 from tools import python_graph as graph
 
 
 class PythonGraph(unittest.TestCase):
+    def test_extensionless_scripts_need_owners_and_research_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "HearthAV"
+            root.mkdir()
+            script = root / "launch"
+            script.write_text("#!/usr/bin/env python3\nimport sys\n# research" + "/fixture\n")
+            with self.assertRaisesRegex(ValueError, "entrypoint launch"):
+                graph.python_paths(root, {})
+            self.assertEqual(graph.python_paths(root, {"launch"}), ["launch"])
+            manifest = {"subsystems": [{"py_entrypoints": ["launch"]}]}
+            with patch.object(gen_docs, "HEARTH_ROOT", root), patch.object(gen_docs, "REPO_ROOT", root.parent):
+                found, errors = gen_docs.audit_research_boundary(manifest)
+            self.assertEqual(found[0]["source"], "HearthAV/launch")
+            self.assertEqual(len(errors), 1)
+            script.write_text("#!/bin/sh\n")
+            with self.assertRaisesRegex(ValueError, "Missing Python entrypoints"):
+                graph.python_paths(root, {"launch"})
+
+    def test_vm_helpers_count_as_test_launchers(self):
+        tree = ast.parse('subprocess.run([sys.executable, ROOT / "hearthav"])')
+        self.assertEqual(graph.references(tree, "vm/lifecycle.py", {"hearthav"}, {}),
+                         [{"target": "hearthav", "kind": "subprocess", "line": 1}])
+
     def test_stale_workflow_symbol_fails(self):
         fixture = {"audit_flows": {"demo": [
             {"step": "Scan", "code": ["scanner.inspect_file"], "tests": ["test_response.Gone.test_missing"]}

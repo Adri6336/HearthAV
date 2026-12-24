@@ -85,7 +85,7 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
         f for f in os.listdir(HEARTH_ROOT)
         if f.endswith(".py") and (f.startswith("test_") or f == "tests.py")
     )
-    local_names = {f[:-3] for f in py_non_test}
+    root_paths = set(py_non_test)
 
     modules: dict[str, dict] = {}
     doc_stats = {"mod_total": 0, "mod_doc": 0, "pub_fn_total": 0, "pub_fn_doc": 0, "pub_cls_total": 0, "pub_cls_doc": 0}
@@ -103,7 +103,10 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
         if doc:
             doc_stats["mod_doc"] += 1
 
-        imports: set[str] = set()
+        # Keep the historical root view a projection of the qualified graph.
+        refs = (sources[fname]["references"] if sources is not None
+                else python_graph.references(tree, fname, root_paths, {}))
+        imports = {ref["target"][:-3] for ref in refs if ref["target"] in root_paths}
         uses_ctypes = False
         uses_subprocess = False
         ffi_writes = set()
@@ -115,16 +118,12 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     base = alias.name.split(".")[0]
-                    if base in local_names and base != mod:
-                        imports.add(base)
                     if base == "ctypes":
                         uses_ctypes = True
                     if base == "subprocess":
                         uses_subprocess = True
             elif isinstance(node, ast.ImportFrom) and node.module:
                 base = node.module.split(".")[0]
-                if base in local_names and base != mod:
-                    imports.add(base)
                 if base == "ctypes":
                     uses_ctypes = True
                 if base == "subprocess":
@@ -709,6 +708,10 @@ def audit_classification(manifest: dict, py_mods: dict, rust_items: dict, trust:
                 errors.append(f"Duplicate systemd unit in subsystems.json: {u}")
             unit_to_sub[u] = sid
         for cf in sub["c_files"]:
+            if cf in c_to_sub:
+                errors.append(f"Duplicate C/H file in subsystems.json: {cf}")
+            if not (HEARTH_ROOT / cf).is_file():
+                errors.append(f"Missing C/H file declared in subsystems.json: {cf}")
             c_to_sub[cf] = sid
 
     # Check for unclassified Python modules
@@ -741,6 +744,7 @@ def audit_classification(manifest: dict, py_mods: dict, rust_items: dict, trust:
 
 def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
     allow = {(r["source"], r["target"]): r["reason"] for r in manifest.get("allowlisted_research_refs", [])}
+    entrypoints = {HEARTH_ROOT / name for sub in manifest["subsystems"] for name in sub.get("py_entrypoints", ())}
     ref_re = re.compile(r"research(?:_[a-z_]+)?/[A-Za-z0-9_./-]+")
     found: list[dict] = []
     violations: list[str] = []
@@ -748,9 +752,9 @@ def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
     for root, dirs, files in os.walk(HEARTH_ROOT):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
         for f in files:
-            if not f.endswith((".py", ".sh", ".rs", ".c", ".h")):
-                continue
             p = Path(root) / f
+            if not f.endswith((".py", ".sh", ".rs", ".c", ".h")) and p not in entrypoints:
+                continue
             rel = rel_repo(p)
             txt = p.read_text(encoding="utf-8", errors="replace")
             for target in sorted(set(ref_re.findall(txt))):

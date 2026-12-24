@@ -2884,6 +2884,7 @@
         "test_verifier_status.py",
         "test_warm_response.py",
         "test_watchdog.py",
+        "vm/check-admission.py",
         "vm/quarantine.py"
       ],
       "uses_ctypes": false,
@@ -4168,7 +4169,8 @@
         "test_input_service.py",
         "test_platform.py",
         "test_security.py",
-        "test_v2_installer_lifecycle.py"
+        "test_v2_installer_lifecycle.py",
+        "vm/check-managed.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -9022,7 +9024,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 9,
+          "line": 10,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
           "target": "tools/python_graph.py"
         }
       ],
@@ -12017,7 +12024,18 @@
     },
     "vm/check-admission.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 206,
+          "target": "core/bpf/tests/guest.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 218,
+          "target": "guard.py"
+        }
+      ],
       "role": "test"
     },
     "vm/check-defense-ui.py": {
@@ -12038,7 +12056,13 @@
     },
     "vm/check-managed.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "subprocess",
+          "line": 363,
+          "target": "package.py"
+        }
+      ],
       "role": "test"
     },
     "vm/check-shield.py": {

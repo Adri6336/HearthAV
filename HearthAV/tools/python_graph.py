@@ -5,20 +5,34 @@ from __future__ import annotations
 import ast
 import os
 from pathlib import Path
+import re
 
 
 def is_test(path: Path) -> bool:
-    return path.name == "tests.py" or path.name.startswith("test_") or "tests" in path.parts
+    return (path.name in {"tests.py", "guest.py"} or path.name.startswith("test_")
+            or "tests" in path.parts or "vm" in path.parts)
 
 
 def python_paths(root: Path, entrypoints):
     """Discover files independently of ownership so new paths cannot disappear."""
-    paths = set(entrypoints)
+    paths = set()
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
         for name in files:
+            path = Path(folder) / name
+            rel = path.relative_to(root).as_posix()
             if name.endswith(".py"):
-                paths.add((Path(folder) / name).relative_to(root).as_posix())
+                paths.add(rel)
+            elif not path.suffix and not path.is_symlink() and path.is_file():
+                with path.open("rb") as stream:
+                    first = stream.readline(256)
+                if re.match(rb"^#!.*\bpython[0-9.]*(?:\s|$)", first):
+                    if rel not in entrypoints:
+                        raise ValueError(f"Declare Python entrypoint {rel} in docs/subsystems.json")
+                    paths.add(rel)
+    stale = set(entrypoints) - paths
+    if stale:
+        raise ValueError(f"Missing Python entrypoints: {sorted(stale)}")
     return sorted(paths)
 
 
@@ -153,7 +167,7 @@ def source_index(root, manifest, shipments):
         owner = owners.get(name) or entrypoints.get(name)
         if not owner:
             owner = next((folders[p.as_posix()] for p in path.parents if p.as_posix() in folders), None)
-        if is_test(path) or "vm" in path.parts or path.name == "guest.py":
+        if is_test(path):
             role = "test"
         elif not owner:
             raise ValueError(f"Unclassified Python source: HearthAV/{name} — update docs/subsystems.json")
