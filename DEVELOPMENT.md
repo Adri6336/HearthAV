@@ -13,8 +13,9 @@ Always consult sources in this strict order of authority:
 1. **Live Source Code** in `HearthAV/`
 2. **Auto-Generated, Drift-Checked Ledgers** in `HearthAV/docs/generated/`:
    - [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) — Start here: subsystem graph, telemetry, high fan-in contract modules, and research-boundary audit
+   - [PYTHON_DEPENDENCIES.md](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md) — Callers, test references, runtime cycles, and the automatic quarantine and restore workflow
    - [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) — Every systemd unit's identity, capabilities, and hardening directives, plus Polkit and AppArmor boundaries
-   - [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) — Every eBPF `SEC(...)` hook, BPF map, C `_Static_assert` wire contract, Rust `hearth-ipc` boundary, and Python `ctypes` FFI bridge
+   - [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) — eBPF hooks and maps, C `_Static_assert` locations, named Rust IPC endpoints and root Python `ctypes` imports
    - [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) — Classified taxonomy of every Python module, Rust crate/binary, C/H unit, and systemd unit
    - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, typed `preferences.py` keys, and `research*/` graduation status
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON graph for fast programmatic lookups
@@ -44,6 +45,21 @@ Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, 
    ```
 
 This `--check` gate is automatically enforced by [HearthAV/check-source.py](HearthAV/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
+
+### Reviewing a Python change
+
+1. Find the source in [Python dependencies](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md). Follow the caller links to the first reference in each file. For all sites, use `python_sources` in [the graph](HearthAV/docs/generated/codebase_graph.json). Import sites include their line number and context. The root-only summary includes type-only imports, deferred imports and build scripts for historical comparisons.
+2. Follow a decision through its effects and recovery. The [automatic quarantine walkthrough](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md#automatic-download-quarantine-and-restore) links to both the implementation and the tests. Update `audit_flows` in the manifest when a reviewed symbol changes. Test links aid discovery. Check the assertions and run the relevant tests.
+3. Check the [shipment table](HearthAV/docs/generated/SUBSYSTEM_MAP.md#python-payloads-and-service-entrypoints) for affected editions and service entrypoints. Keep the package inventories explicit. The gate checks local dependencies per edition, and `test_doc_shipments.py` compares inventories against staged files.
+4. Resolve dependency violations at their source. The gate rejects module-level cycles, runtime imports of build or test code and broken isolation of guard, scan preflight, scanner or notification relay. It compares individual imports on cycles involving deferred code with `reviewed_cyclic_imports` in [subsystems.json](HearthAV/docs/subsystems.json). Remove stale entries when breaking cycles. Review any new cyclic edge explicitly.
+
+The static graph recognizes local imports, selected literal script launches and reviewed test associations. Register extensionless Python launchers under `py_entrypoints` and use `python_test_links` for tests with dynamically constructed targets. Verify dynamic behavior with isolated imports and workflow tests.
+
+Run the focused audit checks from the repository root.
+
+```sh
+(cd HearthAV && python3 -B -m unittest test_doc_abi test_doc_generation test_doc_graph test_doc_shipments)
+```
 
 ---
 
@@ -76,7 +92,7 @@ Every contribution to HearthAV is governed by four binding pillars.
 ### B. Safe Development (Controlling Blast Radius)
 
 1. **Treat High Fan-In Hubs as Frozen Contracts**
-   - Before changing [guard.py](HearthAV/guard.py) (22 dependents), [scanner.py](HearthAV/scanner.py) (21), [events.py](HearthAV/events.py) (14), [ledger.py](HearthAV/ledger.py) / [preferences.py](HearthAV/preferences.py) (8), or Rust `hearth-policy` / `hearth-ipc` / `hearth-abi`, review all callers via [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) or [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json).
+   - Before changing [guard.py](HearthAV/guard.py), [scanner.py](HearthAV/scanner.py), [events.py](HearthAV/events.py), [ledger.py](HearthAV/ledger.py), [preferences.py](HearthAV/preferences.py), or Rust `hearth-policy` / `hearth-ipc` / `hearth-abi`, review callers and current counts via [PYTHON_DEPENDENCIES.md](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md) and [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md).
 2. **Preserve Structural Module Isolations**
    - [guard.py](HearthAV/guard.py) must remain independent and never import monitored application modules.
    - [notify.py](HearthAV/notify.py) must stay decoupled from scanner modules and decision APIs.
@@ -101,7 +117,7 @@ Every contribution to HearthAV is governed by four binding pillars.
 ### D. Efficient Development (Speed, Context Hygiene & Resource Discipline)
 
 1. **Navigate via Indexes, Not Blind Greps**
-   - Start with [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) and [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) to locate owning files, tests, and trust boundaries in seconds instead of scanning 75 flat Python modules and 1.5M LOC of R&D trees.
+   - Start with [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) and [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) to locate owning files, tests and trust boundaries.
 2. **Bounded Runtime Cost & Offline-First Execution**
    - All scanning, deobfuscation, archive extraction, and parsing stages must enforce strict CPU, memory, window, and recursion budgets—and perform zero network I/O outside dedicated updaters (`FreshClam`, `hearth-feedd`).
 3. **Fast Incremental Verification Before Full Runs**
