@@ -109,6 +109,48 @@
       {
         "family": "cgroup",
         "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_connect4",
+        "line": 24,
+        "section": "cgroup/connect4"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_connect6",
+        "line": 25,
+        "section": "cgroup/connect6"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_sendmsg4",
+        "line": 26,
+        "section": "cgroup/sendmsg4"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_sendmsg6",
+        "line": 27,
+        "section": "cgroup/sendmsg6"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_bind4",
+        "line": 28,
+        "section": "cgroup/bind4"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
+        "function": "cg_bind6",
+        "line": 29,
+        "section": "cgroup/bind6"
+      },
+      {
+        "family": "cgroup",
+        "file": "HearthAV/core/bpf/net_cgroup_fallback.bpf.c",
         "function": "dns_connect4",
         "line": 83,
         "section": "cgroup/connect4"
@@ -712,6 +754,11 @@
     "bpf_maps": [
       {
         "file": "HearthAV/core/bpf/gate.bpf.c",
+        "line": 53,
+        "name": "rules (CONFIG: __u32, struct policy, 64)"
+      },
+      {
+        "file": "HearthAV/core/bpf/gate.bpf.c",
         "line": 68,
         "name": "scratch"
       },
@@ -726,6 +773,141 @@
         "name": "names"
       },
       {
+        "file": "HearthAV/core/bpf/include/app_permissions.h",
+        "line": 12,
+        "name": "app_permissions (MAP: HASH, struct app_endpoint, struct app_window, 32, 0)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 11,
+        "name": "enrolled_uids (CONFIG: __u32, struct settings, 64)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 12,
+        "name": "categories (CONFIG: struct component, __u32, 128)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 17,
+        "name": "drops (MAP: HASH, __u32, __u64, 66, BPF_F_NO_PREALLOC)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 26,
+        "name": "delivery (MAP: ARRAY, __u32, struct delivery_stats, 1, BPF_F_RDONLY)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 31,
+        "name": "rb_telemetry (RING: 8)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 32,
+        "name": "rb_priority (RING: 2)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 33,
+        "name": "origins (TRACK: struct origin_key, struct hint, 16384)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 34,
+        "name": "inputs (TRACK: struct process_key, __u64, 8192)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 35,
+        "name": "proc_lineage_map (TRACK: struct process_key, struct proc_lineage, 65536)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 36,
+        "name": "quarantine_cgroup_map (CONFIG: __u64, __u32, 4096)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 37,
+        "name": "quarantine_lineage_map (CONFIG: __u64, __u32, 4096)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 38,
+        "name": "quarantine_active (STATE: __u32)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 39,
+        "name": "agent_cgroups (CONFIG: __u64, __u32, 4096)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 40,
+        "name": "zones_active (STATE: __u32)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 41,
+        "name": "zone_dns_allow_map (MAP: LRU_HASH, struct dns_key, __u64, 32768, BPF_F_RDONLY_PROG)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 42,
+        "name": "global_policy_epoch (STATE: __u64)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 43,
+        "name": "active_slot_idx (STATE: __u32)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 44,
+        "name": "self_protect_cfg (STATE: struct self_cfg)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 45,
+        "name": "btrfs_layout (STATE: struct btrfs_layout)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 46,
+        "name": "observed (MAP: ARRAY, __u32, __u32, 1, BPF_F_RDONLY)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 47,
+        "name": "daemon_start (MAP: ARRAY, __u32, __u64, 1, BPF_F_RDONLY)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 68,
+        "name": "sk_verdict_storage (MAP: SK_STORAGE, int, struct sk_policy_cache, 0, BPF_F_NO_PREALLOC)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 75,
+        "name": "send_rate_cache (TRACK: __u64, struct send_rate_val, 8192)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 78,
+        "name": "task_cred_epoch (TRACK: struct process_key, __u32, 8192)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 83,
+        "name": "telemetry_rate (TRACK: struct rate_key, struct rate_bucket, 16384)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 84,
+        "name": "uid_telemetry_rate (TRACK: struct uid_rate_key, struct rate_bucket, 1024)"
+      },
+      {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
         "line": 91,
         "name": "v4_initial"
@@ -737,8 +919,113 @@
       },
       {
         "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 93,
+        "name": "blocklist_v4_outer (SLOTS: v4_trie)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 94,
+        "name": "blocklist_v6_outer (SLOTS: v6_trie)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
         "line": 105,
         "name": "outgoing_initial"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 106,
+        "name": "outgoing_slots (SLOTS: outgoing_trie)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 107,
+        "name": "stub_owners (CONFIG: __u32, __u32, 256)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 108,
+        "name": "zone_stubs (CONFIG: __u32, __u32, 256)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/hearth_maps.h",
+        "line": 110,
+        "name": "dns_origins (MAP: SK_STORAGE, int, struct resolver, 0, BPF_F_NO_PREALLOC)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/udp_reporting.h",
+        "line": 13,
+        "name": "udp_namespace (STATE: __u32)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/udp_reporting.h",
+        "line": 14,
+        "name": "udp_attempts (TRACK: __u64, struct udp_attempt, 4096)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 20,
+        "name": "hw_taints (TRACK: struct process_key, __u64, 8192)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 23,
+        "name": "hw_received_sk (TRACK: __u64, __u64, 4096)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 78,
+        "name": "hw_outgoing (TRACK: struct hw_tuple, struct hw_seen, 8192)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 99,
+        "name": "hw_config (STATE: __u32)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 100,
+        "name": "hw_counters (MAP: PERCPU_ARRAY, __u32, struct hw_counters, 1, BPF_F_RDONLY)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 101,
+        "name": "hw_identity (MAP: SK_STORAGE, int, struct hw_identity, 0, BPF_F_NO_PREALLOC)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 102,
+        "name": "hw_rules (CONFIG: __u64, struct hw_rule, HW_RULES)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 103,
+        "name": "hw_flows (TRACK: struct hw_peer, struct hw_flow, HW_FLOWS)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 104,
+        "name": "hw_samples (RING: 4)"
+      },
+      {
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "line": 105,
+        "name": "hw_scratch (MAP: PERCPU_ARRAY, __u32, struct hw_record, 1, BPF_F_WRONLY)"
+      },
+      {
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "line": 11,
+        "name": "protected_bpf_objs (CONFIG: struct protected_key, __u32, 512)"
+      },
+      {
+        "file": "HearthAV/core/bpf/self.bpf.c",
+        "line": 12,
+        "name": "protected_disk (CONFIG: struct anchor, __u32, 256)"
+      },
+      {
+        "file": "HearthAV/core/bpf/sock_kill.bpf.c",
+        "line": 57,
+        "name": "sweep_target (STATE: __u64)"
       },
       {
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
@@ -814,51 +1101,6 @@
         "file": "HearthAV/sensor/sensor.bpf.c",
         "line": 165,
         "name": "inputs"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 17,
-        "name": "drops (MAP: HASH, __u32, __u64, 66, BPF_F_NO_PREALLOC)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 26,
-        "name": "delivery (MAP: ARRAY, __u32, struct delivery_stats, 1, BPF_F_RDONLY)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 31,
-        "name": "rb_telemetry (RING: 8)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 32,
-        "name": "rb_priority (RING: 2)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 41,
-        "name": "zone_dns_allow_map (MAP: LRU_HASH, struct dns_key, __u64, 32768, BPF_F_RDONLY_PROG)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 46,
-        "name": "observed (MAP: ARRAY, __u32, __u32, 1, BPF_F_RDONLY)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 47,
-        "name": "daemon_start (MAP: ARRAY, __u32, __u64, 1, BPF_F_RDONLY)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 68,
-        "name": "sk_verdict_storage (MAP: SK_STORAGE, int, struct sk_policy_cache, 0, BPF_F_NO_PREALLOC)"
-      },
-      {
-        "file": "HearthAV/core/bpf/include/hearth_maps.h",
-        "line": 110,
-        "name": "dns_origins (MAP: SK_STORAGE, int, struct resolver, 0, BPF_F_NO_PREALLOC)"
       }
     ],
     "ipc": {
@@ -891,6 +1133,12 @@
       ]
     },
     "static_asserts": [
+      {
+        "assertion": "sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056",
+        "file": "HearthAV/core/bpf/gate.bpf.c",
+        "label": "file policy ABI",
+        "line": 54
+      },
       {
         "assertion": "sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144",
         "file": "HearthAV/core/bpf/gate.bpf.c",
@@ -952,10 +1200,28 @@
         "line": 46
       },
       {
+        "assertion": "sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120",
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "label": "HearthWall sample ABI",
+        "line": 58
+      },
+      {
+        "assertion": "sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72",
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "label": "HearthWall flow ABI",
+        "line": 95
+      },
+      {
         "assertion": "sizeof(struct hw_task_record) == 24",
         "file": "HearthAV/core/bpf/sock_kill.bpf.c",
         "label": "HearthWall task ABI",
         "line": 27
+      },
+      {
+        "assertion": "sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8",
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "label": "HearthWall neighbor ABI",
+        "line": 10
       },
       {
         "assertion": "sizeof(hi_file_id_t) == 72",
@@ -1046,6 +1312,12 @@
         "file": "HearthAV/lsm/gate.h",
         "label": "btrfs layout ABI",
         "line": 43
+      },
+      {
+        "assertion": "sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640",
+        "file": "HearthAV/lsm/gate.h",
+        "label": "legacy policy ABI",
+        "line": 63
       },
       {
         "assertion": "sizeof(struct event) == 88",
@@ -1332,8 +1604,8 @@
     }
   },
   "metrics": {
-    "abi_static_asserts": 29,
-    "bpf_hooks": 101,
+    "abi_static_asserts": 34,
+    "bpf_hooks": 107,
     "python_docstrings": {
       "mod_doc": 89,
       "mod_total": 89,
@@ -1343,7 +1615,7 @@
       "pub_fn_total": 1578
     },
     "python_modules": 89,
-    "python_tests": 107,
+    "python_tests": 108,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,

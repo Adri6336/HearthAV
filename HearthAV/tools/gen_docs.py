@@ -416,91 +416,125 @@ def extract_trust_boundaries() -> dict:
 # 4. eBPF, C ABI (_Static_assert), and Rust IPC extractor
 # ---------------------------------------------------------------------------
 
+# Tokenize source declarations without running the preprocessor. Retain both
+# sides of conditional compilation, and count a wrapper at its use site only.
+_C_STRING = r'"(?:\\.|[^"\\])*"'
+_C_LITERAL = _C_STRING + r"|'(?:\\.|[^'\\])*'"
+_C_COMMENT_OR_LITERAL = re.compile(_C_LITERAL + r"|//[^\n]*|/\*.*?\*/", re.S)
+_C_DIRECTIVE = re.compile(r"^[ \t]*#(?:\\\n|[^\n])*", re.M)
+_C_TOKEN = re.compile(_C_LITERAL + r"|\w+|\S", re.S)
+_MAP_ARITY = {"CONFIG": 4, "MAP": 6, "RING": 2, "SLOTS": 2, "STATE": 2, "TRACK": 4}
+
+
+def _c_arguments(source, tokens, start, where):
+    """Split a declaration at outer commas only. Return arguments and the next token index."""
+    if start + 1 >= len(tokens) or tokens[start + 1][0] != "(":
+        raise ValueError(f"{where} expected argument list")
+    offset = tokens[start + 1].end()
+    depth = 0
+    args = []
+    for i in range(start + 2, len(tokens)):
+        token = tokens[i]
+        if depth == 0 and token[0] in (",", ")"):
+            arg = source[offset:token.start()].strip()
+            if not arg:
+                raise ValueError(f"{where} empty argument")
+            args.append(re.sub(r"\s*\n\s*", " ", arg))
+            if token[0] == ")":
+                return args, i + 1
+            offset = token.end()
+        elif token[0] == "(":
+            depth += 1
+        elif token[0] == ")":
+            depth -= 1
+        elif token[0] == ";":
+            break
+    raise ValueError(f"{where} unterminated argument list")
+
+
+def _c_contracts(source: str, rel: str):
+    """Yield every supported C assertion, eBPF map and hook, or flag its location."""
+    def blank(match):
+        return " " + "\n" * match[0].count("\n")
+
+    source = _C_COMMENT_OR_LITERAL.sub(lambda m: blank(m) if m[0].startswith("/") else m[0], source)
+    # HOOK uses stringification for its section and token pasting for the function.
+    hook = re.search(r'^[ \t]*#define\s+HOOK\([^)]*\)\s+SEC\("([^"]+)"\s*#name\)\s+'
+                     r'int\s+(\w+)##name\(', source.replace("\\\n", " "), re.M)
+    source = _C_DIRECTIVE.sub(blank, source)
+    tokens = list(_C_TOKEN.finditer(source))
+    bpf = "/core/bpf/" in rel or rel.endswith(".bpf.c")
+    depth = 0
+    i = 0
+    while i < len(tokens):
+        start = i
+        word = tokens[i][0]
+        i += 1
+        if word == "{":
+            depth += 1
+        elif word == "}":
+            depth -= 1
+        # In the unified plane, file-scope macro declarations include map
+        # wrappers. Check for *any* such invocation, including unknown wrappers.
+        if word not in ("_Static_assert", "SEC") and not (
+            bpf and depth == 0 and word != "BPF_PROG" and word.isupper()
+            and i < len(tokens) and tokens[i][0] == "("
+        ):
+            continue
+        line = source.count("\n", 0, tokens[start].start()) + 1
+        location = {"file": rel, "line": line}
+        where = f"{rel}:{line}: {word}"
+        args, i = _c_arguments(source, tokens, start, where)
+        after = tokens[i][0] if i < len(tokens) else ""
+        if word == "_Static_assert":
+            if len(args) != 2 or after != ";" or not re.fullmatch(_C_STRING, args[1]):
+                raise ValueError(f"{where} unsupported assertion")
+            yield "static_asserts", dict(location, assertion=args[0].replace("|", "\\|"),
+                                         label=args[1][1:-1].replace("|", "\\|"))
+        elif word == "SEC":
+            if len(args) != 1 or not re.fullmatch(_C_STRING, args[0]):
+                raise ValueError(f"{where} expected a literal section")
+            section = args[0][1:-1]
+            if section == "license":
+                continue
+            if section == ".maps":
+                if start == 0 or not tokens[start - 1][0].isidentifier():
+                    raise ValueError(f"{where} missing map name")
+                yield "bpf_maps", dict(location, name=tokens[start - 1][0])
+                continue
+            fn = re.match(r"(?:static\s+)?(?:__always_inline\s+)?int\s+(?:BPF_PROG\s*\(\s*)?(\w+)\s*[(,)]",
+                          source[tokens[i].start():] if after else "")
+            if not fn or fn[1] == "BPF_PROG":
+                raise ValueError(f"{where} unknown hook declaration")
+            yield "bpf_hooks", dict(location, section=section, family=section.split("/")[0], function=fn[1])
+        elif word == "HOOK":
+            if not hook or len(args) != 3 or not args[0].isidentifier():
+                raise ValueError(f"{where} unknown hook wrapper")
+            section = hook[1] + args[0]
+            yield "bpf_hooks", dict(location, section=section, family=section.split("/")[0], function=hook[2] + args[0])
+        elif word == "LPM":
+            # LPM declares a type. Its following instance has its own SEC(".maps").
+            if len(args) != 2 or i + 1 >= len(tokens) or tokens[i + 1][0] != "SEC":
+                raise ValueError(f"{where} expected an explicit map instance")
+        else:
+            if (len(args) != _MAP_ARITY.get(word) or not args[0].isidentifier()
+                    or after not in (";", "=")):
+                raise ValueError(f"{where} unsupported BPF declaration")
+            name = f"{args[0]} ({word}: {', '.join(args[1:])})"
+            yield "bpf_maps", dict(location, name=name.replace("|", "\\|"))
+
+
 def extract_abi_bpf_ipc() -> dict:
-    bpf_hooks: list[dict] = []
-    bpf_maps: list[dict] = []
-    static_asserts: list[dict] = []
-
-    sec_re = re.compile(r'SEC\("([^"]+)"\)')
-    fn_re = re.compile(r"(?:int|static\s+int|__always_inline\s+int)\s+([A-Za-z0-9_]+)\s*\(")
-    assert_re = re.compile(r'_Static_assert\((.+?),\s*"([^"]+)"\)\s*;')
-
+    contracts = {"bpf_hooks": [], "bpf_maps": [], "static_asserts": []}
     c_files: list[Path] = []
     for root, dirs, files in os.walk(HEARTH_ROOT):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
         for f in files:
             if f.endswith((".c", ".h")) and not f.startswith("test_"):
                 c_files.append(Path(root) / f)
-    c_files.sort()
-
-    for cf in c_files:
-        rel = rel_repo(cf)
-        lines = cf.read_text(encoding="utf-8", errors="replace").splitlines()
-        in_macro = False
-        for idx, line in enumerate(lines, 1):
-            stripped = line.strip()
-            if stripped.startswith("#define "):
-                in_macro = stripped.endswith("\\")
-                continue
-            if in_macro:
-                in_macro = stripped.endswith("\\")
-                continue
-            for m in sec_re.finditer(line):
-                sec = m.group(1)
-                if sec == "license":
-                    continue
-                if sec == ".maps":
-                    map_name = re.sub(r".*\}\s*([A-Za-z0-9_]+)\s+SEC.*", r"\1", line)
-                    if map_name == line:
-                        m2 = re.search(r"([A-Za-z0-9_]+)\s+SEC\(\"\.maps\"\)", line)
-                        map_name = m2.group(1) if m2 else "(macro-defined)"
-                    bpf_maps.append({"file": rel, "line": idx, "name": map_name.strip()})
-                else:
-                    # Check BPF_PROG(name, ...) first so it isn't misread as function name "BPF_PROG"
-                    fn = "—"
-                    for nxt in lines[idx - 1: idx + 4]:
-                        bm = re.search(r"BPF_PROG\(([A-Za-z0-9_]+)", nxt)
-                        if bm:
-                            fn = bm.group(1)
-                            break
-                    if fn == "—":
-                        for nxt in lines[idx - 1: idx + 4]:
-                            fm = fn_re.search(nxt)
-                            if fm and fm.group(1) != "BPF_PROG":
-                                fn = fm.group(1)
-                                break
-                    bpf_hooks.append({
-                        "file": rel,
-                        "line": idx,
-                        "section": sec,
-                        "family": sec.split("/")[0],
-                        "function": fn,
-                    })
-
-            am = assert_re.search(line)
-            if am:
-                static_asserts.append({
-                    "file": rel,
-                    "line": idx,
-                    "assertion": am.group(1).strip().replace("|", "\\|"),
-                    "label": am.group(2).strip(),
-                })
-
-    # Also extract MAP(...) / RING(...) / LPM(...) macros from hearth_maps.h
-    maps_h = HEARTH_ROOT / "core" / "bpf" / "include" / "hearth_maps.h"
-    if maps_h.is_file():
-        for idx, line in enumerate(maps_h.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            s = line.strip()
-            if s.startswith("#define"):
-                continue
-            mm = re.match(r"^(MAP|RING|ARRAY_OF_MAPS|HASH_OF_MAPS)\(([^)]+)\)", s)
-            if mm:
-                args = [a.strip() for a in mm.group(2).split(",")]
-                bpf_maps.append({
-                    "file": rel_repo(maps_h),
-                    "line": idx,
-                    "name": f"{args[0]} ({mm.group(1)}: {', '.join(args[1:])})",
-                })
+    for cf in sorted(c_files):
+        for kind, row in _c_contracts(cf.read_text(encoding="utf-8"), rel_repo(cf)):
+            contracts[kind].append(row)
 
     # Extract hearth-ipc constants & socket listeners
     ipc_info = {"constants": [], "listeners": []}
@@ -526,9 +560,7 @@ def extract_abi_bpf_ipc() -> dict:
     ipc_info["ctl_sockets"] = ctl_sockets
 
     return {
-        "bpf_hooks": bpf_hooks,
-        "bpf_maps": bpf_maps,
-        "static_asserts": static_asserts,
+        **contracts,
         "ipc": ipc_info,
     }
 
@@ -1140,7 +1172,11 @@ def main() -> int:
     py_mods, py_tests, py_doc_stats = extract_python_modules()
     rust_items, rs_doc_stats = extract_rust_workspace()
     trust = extract_trust_boundaries()
-    abi = extract_abi_bpf_ipc()
+    try:
+        abi = extract_abi_bpf_ipc()
+    except ValueError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
     cli = extract_cli_and_prefs()
 
     mapping, class_errors = audit_classification(manifest, py_mods, rust_items, trust)
