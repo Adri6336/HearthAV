@@ -1229,6 +1229,7 @@ def main() -> int:
         abi = extract_abi_bpf_ipc()
         shipments = python_shipments(HEARTH_ROOT)
         sources = python_graph.source_index(HEARTH_ROOT, manifest, shipments)
+        flows = python_graph.audit_flows(HEARTH_ROOT, manifest)
         py_mods, py_tests, py_doc_stats = extract_python_modules(sources)
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
@@ -1259,6 +1260,7 @@ def main() -> int:
         "subsystems": manifest["subsystems"],
         "python_modules": py_mods,
         "python_sources": sources,
+        "audit_flows": flows,
         "python_shipments": shipments,
         "rust_workspace": rust_items,
         "trust_boundaries": trust,
@@ -1274,7 +1276,7 @@ def main() -> int:
         ),
         "TRUST_BOUNDARIES.md": render_trust_boundaries(trust, mapping),
         "ABI_IPC_BPF_LEDGER.md": render_abi_ipc_bpf(abi, py_mods, mapping),
-        "PYTHON_DEPENDENCIES.md": python_graph.report(sources, py_mods, GENERATED_HEADER),
+        "PYTHON_DEPENDENCIES.md": python_graph.report(sources, py_mods, flows, GENERATED_HEADER),
         "SUBSYSTEM_MAP.md": render_subsystem_map(manifest, py_mods, rust_items, shipments, trust),
         "CLI_AND_POLICY_SURFACE.md": render_cli_and_policy(cli, manifest),
         "codebase_graph.json": json.dumps(graph, indent=2, sort_keys=True) + "\n",

@@ -61,6 +61,39 @@ class ResponseFixture(unittest.TestCase):
         self.log.emit("match", self.path, self.rule, self.sha)
 
 
+class CachedResponse(ResponseFixture):
+    def test_cached_coverage_cannot_replace_independent_verification(self):
+        cache = monitor.ProbeCache()
+        worker = monitor.Scans(None, self.log.emit, probe_cache=cache)
+        worker.settings = self.config
+        worker.responder = self.log
+        tag = scanner.stamp(self.path.stat())
+        cache.put(self.path, tag, (), ("partial",))
+        with patch.object(r, "request", wraps=r.request) as request:
+            worker.check(self.path, self.engine)
+            request.assert_not_called()
+        self.assertEqual(worker.counts["match"], 1)
+        self.assertEqual(worker.counts["unknown"], 1)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+
+        cache.put(self.path, tag, ())
+        worker.check(self.path, self.engine)
+        self.assertGreater(worker.request_id, 0)
+        with patch.object(monitor.hearthprobe, "inspect_fd", side_effect=ValueError("partial")) as probe:
+            with self.assertRaisesRegex(ValueError, "Independent scan"):
+                r.handle(self.log, self.engine, worker.request_id)
+            probe.assert_called_once()
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertEqual(r.pending(self.log, r.LIMIT), [worker.request_id])
+        r.handle(self.log, self.engine, worker.request_id)
+        self.assertFalse(self.path.exists())
+        key, info = next(vault.items())
+        self.assertEqual(info["sha"], self.sha)
+        vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertTrue(self.log.integrity()["valid"])
+
+
 class Responses(ResponseFixture):
     def setUp(self):
         ResponseFixture.setUp(self)

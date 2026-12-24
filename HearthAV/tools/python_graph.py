@@ -201,7 +201,32 @@ def root_edges(modules):
     return {name: set(info["imports"]) for name, info in modules.items()}
 
 
-def report(sources, modules, header):
+def audit_flows(root, manifest):
+    """Resolve reviewed workflow symbols to live code and tests, rejecting stale links."""
+    trees = {}
+
+    def location(symbol, test):
+        module, *parts = symbol.split(".")
+        path = root / (module + ".py")
+        if not parts or not module.isidentifier() or not path.is_file() or is_test(Path(path.name)) != test:
+            raise ValueError(f"Invalid audit flow reference: {symbol}")
+        if path not in trees:
+            trees[path] = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        node = trees[path]
+        for part in parts:
+            nodes = [child for child in node.body if isinstance(child, (ast.ClassDef, ast.FunctionDef))
+                     and child.name == part]
+            if len(nodes) != 1:
+                raise ValueError(f"Missing or ambiguous audit flow reference: {symbol}")
+            node = nodes[0]
+        return {"symbol": symbol, "file": path.name, "line": node.lineno}
+
+    return {name: [{"step": row["step"], "code": [location(s, False) for s in row["code"]],
+                   "tests": [location(s, True) for s in row["tests"]]} for row in rows]
+            for name, rows in manifest.get("audit_flows", {}).items()}
+
+
+def report(sources, modules, flows, header):
     edges = root_edges(modules)
     groups = cycles(edges)
     sites = {name: {} for name in sources}
@@ -227,6 +252,14 @@ def report(sources, modules, header):
     ]
     for group in groups:
         lines.append(f"- **{len(group)} modules** · " + ", ".join(f"`{name}`" for name in group))
+    for name, rows in flows.items():
+        lines += ["", f"## {name}", "", "Reviewed sequence with checked symbol links. "
+                  "Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.", "",
+                  "| Decision | Code | Tests |", "| --- | --- | --- |"]
+        for row in rows:
+            cells = [", ".join(f"[`{s['symbol']}`](../../{s['file']}#L{s['line']})" for s in row[key])
+                     for key in ("code", "tests")]
+            lines.append(f"| {row['step']} | {cells[0]} | {cells[1]} |")
     lines += [
         "", "## All indexed Python sources", "",
         "Links lead to the first reference in each file. Test references include direct imports, recognized "

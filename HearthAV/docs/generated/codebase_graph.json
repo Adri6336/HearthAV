@@ -1409,6 +1409,133 @@
       }
     ]
   },
+  "audit_flows": {
+    "Automatic download quarantine and restore": [
+      {
+        "code": [
+          {
+            "file": "scanner.py",
+            "line": 1444,
+            "symbol": "scanner.inspect_file"
+          },
+          {
+            "file": "monitor.py",
+            "line": 741,
+            "symbol": "monitor.Scans.check"
+          },
+          {
+            "file": "events.py",
+            "line": 461,
+            "symbol": "events.Log.emit"
+          }
+        ],
+        "step": "Retain matches but withhold automatic action on incomplete coverage",
+        "tests": [
+          {
+            "file": "test_response.py",
+            "line": 65,
+            "symbol": "test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "response.py",
+            "line": 183,
+            "symbol": "response.request"
+          },
+          {
+            "file": "preferences.py",
+            "line": 148,
+            "symbol": "preferences.verified_response"
+          }
+        ],
+        "step": "Check consent, file identity and verified history before queuing",
+        "tests": [
+          {
+            "file": "test_response.py",
+            "line": 191,
+            "symbol": "test_response.Responses.test_renewal_requires_current_binding_and_journal"
+          },
+          {
+            "file": "test_response.py",
+            "line": 353,
+            "symbol": "test_response.Responses.test_policy_disabled"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "response.py",
+            "line": 540,
+            "symbol": "response.handle"
+          },
+          {
+            "file": "response.py",
+            "line": 446,
+            "symbol": "response.confirm"
+          },
+          {
+            "file": "response.py",
+            "line": 420,
+            "symbol": "response.confirm_scan"
+          }
+        ],
+        "step": "Independently rescan and recheck authority before acting",
+        "tests": [
+          {
+            "file": "test_response.py",
+            "line": 403,
+            "symbol": "test_response.Responses.test_incomplete_independent_result_prevents_actions"
+          },
+          {
+            "file": "test_response.py",
+            "line": 597,
+            "symbol": "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "vault.py",
+            "line": 258,
+            "symbol": "vault.isolate"
+          },
+          {
+            "file": "vault.py",
+            "line": 267,
+            "symbol": "vault._isolate"
+          },
+          {
+            "file": "vault.py",
+            "line": 404,
+            "symbol": "vault.restore"
+          }
+        ],
+        "step": "Bind the move to the digest and preserve recovery proof",
+        "tests": [
+          {
+            "file": "test_response.py",
+            "line": 284,
+            "symbol": "test_response.Responses.test_quarantine_and_restore"
+          },
+          {
+            "file": "test_vault_safety.py",
+            "line": 347,
+            "symbol": "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions"
+          },
+          {
+            "file": "test_vault_restart.py",
+            "line": 238,
+            "symbol": "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"
+          }
+        ]
+      }
+    ]
+  },
   "cli_and_prefs": {
     "hearth_ctl": [
       {

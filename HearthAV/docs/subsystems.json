@@ -4,6 +4,30 @@
     "test_storage_reliability.py": ["hearthav"],
     "test_evidence_review.py": ["hearthav"]
   },
+  "audit_flows": {
+    "Automatic download quarantine and restore": [
+      {
+        "step": "Retain matches but withhold automatic action on incomplete coverage",
+        "code": ["scanner.inspect_file", "monitor.Scans.check", "events.Log.emit"],
+        "tests": ["test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"]
+      },
+      {
+        "step": "Check consent, file identity and verified history before queuing",
+        "code": ["response.request", "preferences.verified_response"],
+        "tests": ["test_response.Responses.test_renewal_requires_current_binding_and_journal", "test_response.Responses.test_policy_disabled"]
+      },
+      {
+        "step": "Independently rescan and recheck authority before acting",
+        "code": ["response.handle", "response.confirm", "response.confirm_scan"],
+        "tests": ["test_response.Responses.test_incomplete_independent_result_prevents_actions", "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"]
+      },
+      {
+        "step": "Bind the move to the digest and preserve recovery proof",
+        "code": ["vault.isolate", "vault._isolate", "vault.restore"],
+        "tests": ["test_response.Responses.test_quarantine_and_restore", "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions", "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"]
+      }
+    ]
+  },
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
   "allowlisted_research_refs": [
     {

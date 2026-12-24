@@ -15,6 +15,17 @@
 - **2 modules** · `audit`, `investigation`
 - **2 modules** · `intake`, `vault`
 
+## Automatic download quarantine and restore
+
+Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+
+| Decision | Code | Tests |
+| --- | --- | --- |
+| Retain matches but withhold automatic action on incomplete coverage | [`scanner.inspect_file`](../../scanner.py#L1444), [`monitor.Scans.check`](../../monitor.py#L741), [`events.Log.emit`](../../events.py#L461) | [`test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification`](../../test_response.py#L65) |
+| Check consent, file identity and verified history before queuing | [`response.request`](../../response.py#L183), [`preferences.verified_response`](../../preferences.py#L148) | [`test_response.Responses.test_renewal_requires_current_binding_and_journal`](../../test_response.py#L191), [`test_response.Responses.test_policy_disabled`](../../test_response.py#L353) |
+| Independently rescan and recheck authority before acting | [`response.handle`](../../response.py#L540), [`response.confirm`](../../response.py#L446), [`response.confirm_scan`](../../response.py#L420) | [`test_response.Responses.test_incomplete_independent_result_prevents_actions`](../../test_response.py#L403), [`test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan`](../../test_response.py#L597) |
+| Bind the move to the digest and preserve recovery proof | [`vault.isolate`](../../vault.py#L258), [`vault._isolate`](../../vault.py#L267), [`vault.restore`](../../vault.py#L404) | [`test_response.Responses.test_quarantine_and_restore`](../../test_response.py#L284), [`test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions`](../../test_vault_safety.py#L347), [`test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof`](../../test_vault_restart.py#L238) |
+
 ## All indexed Python sources
 
 Links lead to the first reference in each file. Test references include direct imports, recognized script launches and [declared associations](../subsystems.json). These links do not measure test coverage. See `python_sources` in [the graph](codebase_graph.json) for individual lines and contexts, and [the shipment table](SUBSYSTEM_MAP.md#python-payloads-and-service-entrypoints) for installed paths.

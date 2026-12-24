@@ -10,6 +10,13 @@ from tools import python_graph as graph
 
 
 class PythonGraph(unittest.TestCase):
+    def test_stale_workflow_symbol_fails(self):
+        fixture = {"audit_flows": {"demo": [
+            {"step": "Scan", "code": ["scanner.inspect_file"], "tests": ["test_response.Gone.test_missing"]}
+        ]}}
+        with self.assertRaisesRegex(ValueError, "Gone.test_missing"):
+            graph.audit_flows(Path(__file__).resolve().parent, fixture)
+
     def test_import_context_and_qualified_paths(self):
         paths = {"pkg/helper.py", "helper.py", "pkg/entry.py", "other/api.py"}
         tree = ast.parse("""from . import helper
