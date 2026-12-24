@@ -17,6 +17,7 @@ import deception
 import events
 import notify
 import scanner
+import trap_alerts
 
 NOW = 2_000_000_000
 OLD_MAJOR = next(reason for reason, rule in deception.SIGNALS.items()
@@ -24,6 +25,11 @@ OLD_MAJOR = next(reason for reason, rule in deception.SIGNALS.items()
 
 
 class RelayImports(unittest.TestCase):
+    def test_compatibility_exports_preserve_historical_and_current_signals(self):
+        self.assertIs(deception.SIGNALS, trap_alerts.SIGNALS)
+        for message in (OLD_MAJOR, deception.MAJOR_ALERT):
+            self.assertEqual(trap_alerts.SIGNALS[message], "deception.major")
+
     def test_major_notice_needs_no_monitor_or_history_modules(self):
         code = """
 import sys

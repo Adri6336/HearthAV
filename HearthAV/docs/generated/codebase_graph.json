@@ -4842,7 +4842,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Shared trap messages and stable journal IDs for the monitor and its readers.",
-      "tests": [],
+      "tests": [
+        "test_relay_lifecycle.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -9056,12 +9058,12 @@
         },
         {
           "kind": "runpy",
-          "line": 57,
+          "line": 78,
           "target": "build-offline.py"
         },
         {
           "kind": "runpy",
-          "line": 69,
+          "line": 90,
           "target": "build-rescue.py"
         }
       ],
@@ -10431,6 +10433,11 @@
           "kind": "module",
           "line": 19,
           "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "trap_alerts.py"
         }
       ],
       "role": "test"

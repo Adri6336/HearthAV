@@ -12,7 +12,7 @@ import guard
 import portable
 import recovery
 import scanner
-from tools.shipments import python_shipments
+from tools.shipments import audit_shipments, python_shipments
 
 ROOT = Path(__file__).resolve().parent
 
@@ -42,6 +42,27 @@ class PythonShipments(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             portable.stage(Path(tmp))
             self.check_stage(Path(tmp), "portable")
+
+    def test_only_desktop_preflight_can_be_missing_from_offline_scanners(self):
+        ref = {"kind": "deferred", "target": "scan_preflight.py", "line": 7}
+        sources = {"scanner.py": {"references": [ref]}}
+        files = {"scanner.py": {"offline": "runtime/scanner.py", "rescue": "scanner.py"}}
+        audit_shipments(sources, files)
+        ref["kind"] = "module"
+        with self.assertRaisesRegex(ValueError, "scanner.py:7.*offline.*rescue"):
+            audit_shipments(sources, files)
+        ref.update(kind="deferred", target="scan_files.py")
+        with self.assertRaisesRegex(ValueError, "scan_files.py missing"):
+            audit_shipments(sources, files)
+        ref.update(target="scan_preflight.py")
+        files["scanner.py"]["portable"] = "scanner.py"
+        with self.assertRaisesRegex(ValueError, "portable"):
+            audit_shipments(sources, files)
+
+    def test_distinct_sources_cannot_share_an_installed_path(self):
+        files = {path: {"rescue": "main.py"} for path in ("boot/main.py", "live/main.py")}
+        with self.assertRaisesRegex(ValueError, "both install as main.py"):
+            audit_shipments({p: {"references": []} for p in files}, files)
 
     def test_offline_with_runtime(self):
         def stage(command, **kwargs):

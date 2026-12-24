@@ -90,3 +90,24 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
         for name, path in _payload(builder, targets, runtime):
             result.setdefault(name, {})[edition] = str(path)
     return result
+
+
+def audit_shipments(sources, shipments):
+    """Check local imports against the files actually included in each edition."""
+    destinations = {}
+    for path, editions in shipments.items():
+        for edition, dest in editions.items():
+            previous = destinations.setdefault((edition, dest), path)
+            if previous != path:
+                raise ValueError(f"{edition}: {previous} and {path} both install as {dest}")
+        for ref in sources[path]["references"]:
+            if ref["kind"] == "type":
+                continue
+            target = ref["target"]
+            missing = editions.keys() - shipments.get(target, {}).keys()
+            # check_manual_memory is desktop-only. The staged scanner import test
+            # also exercises offline probe loading without this module or guard.
+            if (path, target, ref["kind"]) == ("scanner.py", "scan_preflight.py", "deferred"):
+                missing -= {"offline", "rescue"}
+            if missing:
+                raise ValueError(f"{path}:{ref['line']}: {target} missing from {sorted(missing)}")

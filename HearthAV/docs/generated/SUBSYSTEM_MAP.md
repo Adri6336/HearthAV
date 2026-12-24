@@ -152,7 +152,7 @@ flowchart LR
 | [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../response.py) | 847 | 1 | 10 | `subproc` | 9 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 0 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
-| [`trap_alerts.py`](../../trap_alerts.py) | 54 | 4 | 0 | — | 0 | Shared trap messages and stable journal IDs for the monitor and its readers. |
+| [`trap_alerts.py`](../../trap_alerts.py) | 54 | 4 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
 | [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
 | [`web_reputation.py`](../../web_reputation.py) | 202 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
 
@@ -330,7 +330,7 @@ flowchart LR
 
 ## Python payloads and service entrypoints
 
-Standard desktop package, portable tree (relative paths), offline companion including its optional runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. Optional launchers and the supplemental data ISO are outside this table.
+Standard desktop package, portable tree (relative paths), offline companion including its optional runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. Optional launchers and the supplemental data ISO are outside this table. The offline and Rescue scanners omit the deferred desktop memory check in `scan_preflight.py`.
 
 | Source | Desktop | Portable | Offline | Rescue | Direct unit |
 | --- | --- | --- | --- | --- | --- |

@@ -25,12 +25,12 @@ import xml.etree.ElementTree as ET
 
 if __package__:
     from . import python_graph
-    from .shipments import python_shipments
+    from .shipments import audit_shipments, python_shipments
 else:
     # Permit isolated (-I) invocation without adding the runtime tree.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import python_graph
-    from shipments import python_shipments
+    from shipments import audit_shipments, python_shipments
 
 HEARTH_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = HEARTH_ROOT.parent
@@ -1173,7 +1173,8 @@ def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, shipme
         "",
         "Standard desktop package, portable tree (relative paths), offline companion including its optional "
         "runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. "
-        "Optional launchers and the supplemental data ISO are outside this table.",
+        "Optional launchers and the supplemental data ISO are outside this table. "
+        "The offline and Rescue scanners omit the deferred desktop memory check in `scan_preflight.py`.",
         "",
         "| Source | Desktop | Portable | Offline | Rescue | Direct unit |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -1262,6 +1263,7 @@ def main() -> int:
         abi = extract_abi_bpf_ipc()
         shipments = python_shipments(HEARTH_ROOT)
         sources = python_graph.source_index(HEARTH_ROOT, manifest, shipments)
+        audit_shipments(sources, shipments)
         runtime_groups = python_graph.audit_dependencies(sources, manifest)
         flows = python_graph.audit_flows(HEARTH_ROOT, manifest)
         py_mods, py_tests, py_doc_stats = extract_python_modules(sources)
