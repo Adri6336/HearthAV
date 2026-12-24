@@ -168,8 +168,8 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`bash_drawer.py`](../../bash_drawer.py) | 538 | 1 | 1 | — | 4 | Command review in a screen-edge window or a Wayland overlay. |
-| [`bash_gnome.py`](../../bash_gnome.py) | 355 | 3 | 3 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../bash_inspector.py) | 1601 | 4 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_gnome.py`](../../bash_gnome.py) | 354 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
+| [`bash_inspector.py`](../../bash_inspector.py) | 1601 | 3 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | 670 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
@@ -184,7 +184,7 @@ flowchart LR
 | [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | 2447 | 1 | 7 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_provenance.py`](../../hearthshell_provenance.py) | 1156 | 3 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
-| [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | 1503 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
+| [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | 1506 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | 753 | 0 | 12 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5803 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
 

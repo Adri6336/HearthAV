@@ -17,7 +17,9 @@ if __name__ == "__main__":
     os.umask(0o077)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hearthshell_sandbox import DEFAULT_RUST_WORKER_BIN, HearthShellSandboxBroker, MAX_PASTE_BYTES
+from hearthshell_sandbox import (
+    DEFAULT_RUST_WORKER_BIN, HearthShellSandboxBroker, MAX_PASTE_BYTES, PRIVATE_TARGETS,
+)
 
 # A clipboard is mostly *not* code. Look only for short command prefixes or
 # shell syntax here. All parsing and translation live in the confined worker.
@@ -80,8 +82,6 @@ _SPOOF_CHARS = frozenset(
     "\x1b\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 )
 _ANSI_C_ESC = re.compile(r"\\(?:x([0-9a-fA-F]{2})|([0-7]{1,3})|(.))")
-PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
-                   "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
 MAX_STEPS, MAX_STEP_CHARS = 64, 1024
 
 

@@ -2033,11 +2033,10 @@
         "setup_desktop"
       ],
       "imports": [
-        "bash_inspector",
         "guard",
         "hearthshell_sandbox"
       ],
-      "loc": 355,
+      "loc": 354,
       "name": "bash_gnome",
       "path": "HearthAV/bash_gnome.py",
       "public_classes": 1,
@@ -2057,7 +2056,6 @@
     "bash_inspector": {
       "has_typed_ffi": false,
       "imported_by": [
-        "bash_gnome",
         "desktop",
         "preferences",
         "setup_desktop"
@@ -3451,7 +3449,7 @@
         "bash_wayland"
       ],
       "imports": [],
-      "loc": 1503,
+      "loc": 1506,
       "name": "hearthshell_sandbox",
       "path": "HearthAV/hearthshell_sandbox.py",
       "public_classes": 6,
@@ -5392,11 +5390,6 @@
           "kind": "module",
           "line": 15,
           "target": "hearthshell_sandbox.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 247,
-          "target": "bash_inspector.py"
         }
       ],
       "role": "runtime"
@@ -8430,12 +8423,12 @@
         },
         {
           "kind": "deferred",
-          "line": 472,
+          "line": 481,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 528,
+          "line": 537,
           "target": "desktop.py"
         }
       ],

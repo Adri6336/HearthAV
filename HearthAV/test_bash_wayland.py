@@ -388,6 +388,15 @@ class Gnome(unittest.TestCase):
         self.addCleanup(clip.close)
         return clip
 
+    def test_gnome_and_inspector_agree_on_private_formats_and_paste_limit(self):
+        clip = self.bridge()
+        private = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
+                   "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
+        self.assertEqual(bash_inspector.PRIVATE_TARGETS, private)
+        with patch.object(clip, "receive"), patch.object(clip, "send") as send:
+            clip.subscribe(Mock(), Mock())
+        send.assert_called_once_with(["ready", sorted(private), bash_inspector.MAX_PASTE_BYTES])
+
     def test_serializes_output_and_only_sends_current_decision(self):
         clip = self.bridge()
         clip.write("", Mock())

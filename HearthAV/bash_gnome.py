@@ -12,7 +12,7 @@ import zipfile
 from gi.repository import Gio, GLib
 
 import guard
-from hearthshell_sandbox import MAX_PASTE_BYTES
+from hearthshell_sandbox import MAX_PASTE_BYTES, PRIVATE_TARGETS
 
 UUID = "bash-inspector@hearthav.local"
 VERSION = 4
@@ -244,7 +244,6 @@ class Clipboard:
         self.bus = None
 
     def subscribe(self, changed, lost):
-        from bash_inspector import PRIVATE_TARGETS
         self.changed, self.lost = changed, lost
         self.receive()
         self.send(["ready", sorted(PRIVATE_TARGETS), MAX_PASTE_BYTES])

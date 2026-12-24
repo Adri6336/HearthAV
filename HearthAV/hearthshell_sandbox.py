@@ -26,6 +26,9 @@ from typing import Any
 # Hard Constants & Budgets (03_threat_model_and_hypotheses.json)
 # ============================================================================
 
+# Both clipboard backends must reject these formats before reading any text.
+PRIVATE_TARGETS = {"x-kde-passwordmanagerhint", "application/x-kde-passwordmanagerhint",
+                   "x-gnome-privacy-scope", "application/x-keepassxc", "application/x-copyq-ignore"}
 MAX_PASTE_BYTES = 262_144                 # 256 KiB paste cap
 MAX_REQ_FRAME_BYTES = 524_288             # 512 KiB max request frame
 MAX_BINARY_IPC_BYTES = 16 * 1024 * 1024   # 16 MiB max raw binary/archive payload
