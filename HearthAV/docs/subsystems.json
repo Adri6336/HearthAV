@@ -131,6 +131,7 @@
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "inspection",
+        "scan_files",
         "scan_preflight",
         "scanner"
       ],

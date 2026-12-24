@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import behavior as b
 import inspection as i
+import scan_files
 import scanner as s
 
 DECODE = "Combines decoding with dynamic code execution"
@@ -243,7 +244,7 @@ class Static(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "sample.py"
             path.write_bytes(LABELS)
-            real_pinned = s.pinned
+            real_pinned = scan_files.pinned
             calls = [0]
 
             def fail_third(target):
@@ -252,7 +253,7 @@ class Static(unittest.TestCase):
                     raise PermissionError()
                 return real_pinned(target)
 
-            with patch.object(s, "pinned", side_effect=fail_third):
+            with patch.object(scan_files, "pinned", side_effect=fail_third):
                 hits, sha, tag = s.inspect_file(
                     path, SimpleNamespace(scan=lambda fd: None), lambda *args: None)
             self.assertIn(("review", TRANSFER), hits)

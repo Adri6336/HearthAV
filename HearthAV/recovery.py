@@ -23,7 +23,7 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
-RUNTIME = ("recovery.py", "scanner.py", "inspection.py", "mountpolicy.py", "preservation.py",
+RUNTIME = ("recovery.py", "scanner.py", "scan_files.py", "inspection.py", "mountpolicy.py", "preservation.py",
            "self_identity.py",
            "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
            "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")

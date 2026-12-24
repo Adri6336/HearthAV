@@ -33,7 +33,8 @@ def inventory():
             "HearthAV/libhs_confinement.so", "HearthAV/libhs_lex_core.so",
             "HearthAV/libhs_atlas.so", "HearthAV/hs_atlas.bin",
             "HearthAV/libhi_core.so", "HearthAV/hearthav-offline-reader", "HearthAV/offline.py",
-            "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py")
+            "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py",
+            "HearthAV/scan_files.py", "HearthAV/scan_preflight.py")
 
 
 def checksums():

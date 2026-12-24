@@ -113,15 +113,16 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`freshclam_status.py`](../../freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
-| [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 9 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
+| [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
 | [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
 | [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4413 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
 | [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 3054 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
 | [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2083 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
-| [`inspection.py`](../../inspection.py) | 705 | 6 | 0 | — | 18 | Bounded data transforms and binary checks. Never load the file as code. |
+| [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 19 | Bounded data transforms and binary checks. Never load the file as code. |
+| [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1589 | 22 | 5 | `subproc` | 56 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1490 | 20 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -220,11 +221,11 @@ flowchart LR
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 13 | 9 | `subproc` | 45 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1957 | 24 | 0 | `subproc` | 45 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1957 | 24 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 8 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 25 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
-| [`self_identity.py`](../../self_identity.py) | 1259 | 5 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
 
@@ -293,7 +294,7 @@ flowchart LR
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
@@ -324,7 +325,7 @@ flowchart LR
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../portable.py) | 301 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../release-sign.py) | 98 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`release-sign.py`](../../release-sign.py) | 99 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
 
@@ -401,6 +402,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`rescue/unlock_ui.py`](../../rescue/unlock_ui.py) | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
 | [`response.py`](../../response.py) | /usr/lib/hearthav/response.py | response.py | — | — | [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
 | [`resume.py`](../../resume.py) | /usr/lib/hearthav/resume.py | resume.py | — | — | — |
+| [`scan_files.py`](../../scan_files.py) | /usr/lib/hearthav/scan_files.py | scan_files.py | /usr/lib/hearthav-offline/runtime/scan_files.py | /usr/lib/hearthav-rescue/scan_files.py | — |
 | [`scan_preflight.py`](../../scan_preflight.py) | /usr/lib/hearthav/scan_preflight.py | scan_preflight.py | — | — | — |
 | [`scanner.py`](../../scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
 | [`script_guest.py`](../../script_guest.py) | /usr/lib/hearthav/script_guest.py | script_guest.py | — | — | — |

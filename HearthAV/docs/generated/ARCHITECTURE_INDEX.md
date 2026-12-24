@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **90** (90,754 LOC) / **111** test suites |
+| Root Python Modules (non-test / test) | **91** (90,769 LOC) / **112** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,345 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **90/90** (100%) / **28.9%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **91/91** (100%) / **28.9%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -79,7 +79,7 @@ flowchart LR
     monitoring_response -->|13 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
-    scanning_engines -->|2 py imports| audit_policy_integrity
+    scanning_engines -->|3 py imports| audit_policy_integrity
     scanning_engines -->|1 py imports| monitoring_response
     unified_core_bpf -->|1 py imports| audit_policy_integrity
     unified_core_bpf -->|1 py imports| build_release_qa
@@ -95,15 +95,15 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
 | Python | [`guard.py`](../../guard.py) | **24** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
-| Python | [`scanner.py`](../../scanner.py) | **22** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
+| Python | [`scanner.py`](../../scanner.py) | **20** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../events.py) | **13** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **10** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`ledger.py`](../../ledger.py) | **8** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Local typed preferences. No paths, shell commands, callbacks or rule code. |
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
+| Python | [`inspection.py`](../../inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
 | Python | [`deception.py`](../../deception.py) | **6** | `monitoring_response` | Local file and endpoint monitoring with heuristic alerts. |
-| Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |

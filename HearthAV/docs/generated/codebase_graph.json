@@ -1415,7 +1415,7 @@
         "code": [
           {
             "file": "scanner.py",
-            "line": 1444,
+            "line": 1345,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -1808,15 +1808,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 90,
-      "mod_total": 90,
+      "mod_doc": 91,
+      "mod_total": 91,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
-      "pub_fn_doc": 456,
-      "pub_fn_total": 1580
+      "pub_fn_doc": 457,
+      "pub_fn_total": 1582
     },
-    "python_modules": 90,
-    "python_tests": 111,
+    "python_modules": 91,
+    "python_tests": 112,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -2771,6 +2771,7 @@
         "test_policy.py",
         "test_resilience.py",
         "test_response.py",
+        "test_scan_files.py",
         "test_scan_preflight.py",
         "test_security.py",
         "test_steam_review.py",
@@ -2947,7 +2948,7 @@
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "inspection",
-        "scanner"
+        "scan_files"
       ],
       "loc": 631,
       "name": "hearthprobe",
@@ -2963,6 +2964,7 @@
         "test_inspection.py",
         "test_offline_parallel.py",
         "test_scan_audit.py",
+        "test_scan_files.py",
         "test_scanner_contract.py",
         "test_v2_reverify_py.py",
         "test_v2_runtime_immune.py",
@@ -3571,6 +3573,7 @@
         "decisions",
         "hearthprobe",
         "monitor",
+        "scan_files",
         "scanner"
       ],
       "imports": [],
@@ -3598,6 +3601,7 @@
         "test_monitor_audit.py",
         "test_offline_parallel.py",
         "test_scan_audit.py",
+        "test_scan_files.py",
         "test_scanner_contract.py",
         "test_v2_static_shell_self.py",
         "vm/quarantine.py"
@@ -4173,7 +4177,7 @@
         "vault"
       ],
       "imports": [
-        "scanner",
+        "scan_files",
         "self_identity"
       ],
       "loc": 394,
@@ -4222,6 +4226,7 @@
         "test_popos_ux_fixes.py",
         "test_recovery.py",
         "test_recovery_partial.py",
+        "test_scan_files.py",
         "test_scan_preflight.py",
         "test_v2_installer_lifecycle.py"
       ],
@@ -4232,7 +4237,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 98,
+      "loc": 99,
       "name": "release-sign",
       "path": "HearthAV/release-sign.py",
       "public_classes": 0,
@@ -4245,7 +4250,9 @@
         "HearthAV/libhs_lex_core.so"
       ],
       "summary": "Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin.",
-      "tests": [],
+      "tests": [
+        "test_scan_files.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -4326,6 +4333,32 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "scan_files": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe",
+        "preservation",
+        "scanner"
+      ],
+      "imports": [
+        "inspection",
+        "self_identity"
+      ],
+      "loc": 113,
+      "name": "scan_files",
+      "path": "HearthAV/scan_files.py",
+      "public_classes": 0,
+      "public_functions": 6,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation.",
+      "tests": [
+        "test_inspection.py",
+        "test_scan_files.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "scan_preflight": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -4365,13 +4398,11 @@
         "desktop",
         "events",
         "hearth_immune",
-        "hearthprobe",
         "intake",
         "investigation",
         "monitor",
         "portable",
         "preferences",
-        "preservation",
         "recovery",
         "response",
         "script_guest",
@@ -4382,14 +4413,15 @@
         "hearthprobe",
         "inspection",
         "mountpolicy",
+        "scan_files",
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1589,
+      "loc": 1490,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 5,
-      "public_functions": 38,
+      "public_functions": 34,
       "runtime_paths": [
         "/var/lib/clamav",
         "/var/lib/clamav/daily.cld"
@@ -4436,6 +4468,7 @@
         "test_resilience.py",
         "test_response.py",
         "test_scan_audit.py",
+        "test_scan_files.py",
         "test_scan_preflight.py",
         "test_scanner_contract.py",
         "test_security.py",
@@ -4486,6 +4519,7 @@
         "deception",
         "monitor",
         "preservation",
+        "scan_files",
         "scanner"
       ],
       "imports": [],
@@ -5084,6 +5118,12 @@
     "resume.py": {
       "desktop": "/usr/lib/hearthav/resume.py",
       "portable": "resume.py"
+    },
+    "scan_files.py": {
+      "desktop": "/usr/lib/hearthav/scan_files.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/scan_files.py",
+      "portable": "scan_files.py",
+      "rescue": "/usr/lib/hearthav-rescue/scan_files.py"
     },
     "scan_preflight.py": {
       "desktop": "/usr/lib/hearthav/scan_preflight.py",
@@ -6464,7 +6504,7 @@
         {
           "kind": "deferred",
           "line": 124,
-          "target": "scanner.py"
+          "target": "scan_files.py"
         },
         {
           "kind": "deferred",
@@ -7365,7 +7405,7 @@
         {
           "kind": "deferred",
           "line": 317,
-          "target": "scanner.py"
+          "target": "scan_files.py"
         }
       ],
       "role": "runtime"
@@ -7525,6 +7565,22 @@
       "references": [],
       "role": "test"
     },
+    "scan_files.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "self_identity.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "scan_preflight.py": {
       "owner": "scanning_engines",
       "references": [
@@ -7555,13 +7611,18 @@
           "target": "self_identity.py"
         },
         {
+          "kind": "module",
+          "line": 24,
+          "target": "scan_files.py"
+        },
+        {
           "kind": "deferred",
-          "line": 537,
+          "line": 453,
           "target": "hearthprobe.py"
         },
         {
           "kind": "deferred",
-          "line": 1518,
+          "line": 1419,
           "target": "scan_preflight.py"
         }
       ],
@@ -9331,11 +9392,16 @@
         {
           "kind": "module",
           "line": 21,
+          "target": "scan_files.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 445,
+          "line": 446,
           "target": "hearthprobe.py"
         }
       ],
@@ -10475,6 +10541,47 @@
           "kind": "runpy",
           "line": 379,
           "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_scan_files.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "scan_files.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 51,
+          "target": "release-sign.py"
         }
       ],
       "role": "test"
@@ -12510,6 +12617,7 @@
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "inspection",
+        "scan_files",
         "scan_preflight",
         "scanner"
       ],

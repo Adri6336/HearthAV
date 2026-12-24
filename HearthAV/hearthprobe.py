@@ -121,7 +121,7 @@ def _map_mitre(code: str, existing: str = "") -> str:
 # ---------------------------------------------------------------------------
 def _safe_read_file(path: Path) -> tuple[bytes, int, list[str], str | None]:
     """Use the same pinned-file and stability checks as the desktop scanner."""
-    from scanner import regular, stamp, _identity_error
+    from scan_files import identity_error, regular, stamp
 
     limits: list[str] = []
     try:
@@ -138,7 +138,7 @@ def _safe_read_file(path: Path) -> tuple[bytes, int, list[str], str | None]:
                     break
                 chunks.append(chunk)
                 remaining -= len(chunk)
-            if _identity_error(path, fd, stamp(st)):
+            if identity_error(path, fd, stamp(st)):
                 limits.append("file:unstable")
             return b"".join(chunks), st.st_size, limits, None
     except ValueError:

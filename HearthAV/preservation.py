@@ -314,7 +314,7 @@ def write_manifest(snap, inv):
 def create(destination):
     user()
     home = account_home()
-    from scanner import documents_target
+    from scan_files import documents_target
     source = documents_target(home)
     require(not destination.is_relative_to(source), "Keep the destination outside Documents")
     name = "HearthAV-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + secrets.token_hex(8)
