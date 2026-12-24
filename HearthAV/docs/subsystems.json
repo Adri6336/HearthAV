@@ -163,6 +163,7 @@
         "preservation",
         "response",
         "resume",
+        "trap_alerts",
         "vault",
         "web_reputation"
       ],

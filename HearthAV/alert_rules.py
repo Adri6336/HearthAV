@@ -3,7 +3,7 @@
 import re
 
 import core_alerts
-import deception
+import trap_alerts
 import decisions
 import inspection
 
@@ -69,7 +69,7 @@ SIGNALS = {
 SIGNALS.update({earlier: inspection.SIGNALS[current]
                 for current, earlier in inspection.EARLIER_PROBE_LABELS.items()})
 SIGNALS.update(inspection.SIGNALS)
-SIGNALS.update(deception.SIGNALS)
+SIGNALS.update(trap_alerts.SIGNALS)
 # Preserve the original identifiers when reading earlier dev4 messages.
 SIGNALS.update({
     core_alerts.EARLIER_FAST_REVIEW: "fusion.yara",

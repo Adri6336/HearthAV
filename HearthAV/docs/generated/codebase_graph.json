@@ -1808,14 +1808,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 91,
-      "mod_total": 91,
+      "mod_doc": 92,
+      "mod_total": 92,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
       "pub_fn_doc": 457,
       "pub_fn_total": 1582
     },
-    "python_modules": 91,
+    "python_modules": 92,
     "python_tests": 112,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -1866,9 +1866,9 @@
       ],
       "imports": [
         "core_alerts",
-        "deception",
         "decisions",
-        "inspection"
+        "inspection",
+        "trap_alerts"
       ],
       "loc": 142,
       "name": "alert_rules",
@@ -1926,7 +1926,6 @@
       "imports": [
         "alert_rules",
         "core_alerts",
-        "deception",
         "decisions",
         "events",
         "guard",
@@ -1936,7 +1935,8 @@
         "notify",
         "preferences",
         "preservation",
-        "scanner"
+        "scanner",
+        "trap_alerts"
       ],
       "loc": 853,
       "name": "audit",
@@ -2401,20 +2401,18 @@
     "deception": {
       "has_typed_ffi": true,
       "imported_by": [
-        "alert_rules",
-        "audit",
         "installer",
         "monitor",
-        "notify",
         "setup_desktop"
       ],
       "imports": [
         "events",
         "guard",
         "scanner",
-        "self_identity"
+        "self_identity",
+        "trap_alerts"
       ],
-      "loc": 2702,
+      "loc": 2655,
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -3893,8 +3891,8 @@
       ],
       "imports": [
         "alloy",
-        "deception",
         "guard",
+        "trap_alerts",
         "voices"
       ],
       "loc": 918,
@@ -4728,6 +4726,27 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "trap_alerts": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "alert_rules",
+        "audit",
+        "deception",
+        "notify"
+      ],
+      "imports": [],
+      "loc": 54,
+      "name": "trap_alerts",
+      "path": "HearthAV/trap_alerts.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Shared trap messages and stable journal IDs for the monitor and its readers.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "vault": {
       "has_typed_ffi": true,
       "imported_by": [
@@ -5145,6 +5164,10 @@
       "portable": "self_identity.py",
       "rescue": "/usr/lib/hearthav-rescue/self_identity.py"
     },
+    "trap_alerts.py": {
+      "desktop": "/usr/lib/hearthav/trap_alerts.py",
+      "portable": "trap_alerts.py"
+    },
     "vault.py": {
       "desktop": "/usr/lib/hearthav/vault.py",
       "portable": "vault.py"
@@ -5192,7 +5215,7 @@
         {
           "kind": "module",
           "line": 6,
-          "target": "deception.py"
+          "target": "trap_alerts.py"
         },
         {
           "kind": "module",
@@ -5310,7 +5333,7 @@
         {
           "kind": "deferred",
           "line": 542,
-          "target": "deception.py"
+          "target": "trap_alerts.py"
         },
         {
           "kind": "deferred",
@@ -5941,43 +5964,48 @@
           "target": "self_identity.py"
         },
         {
+          "kind": "module",
+          "line": 32,
+          "target": "trap_alerts.py"
+        },
+        {
           "kind": "deferred",
-          "line": 759,
+          "line": 712,
           "target": "guard.py"
         },
         {
           "kind": "deferred",
-          "line": 879,
+          "line": 832,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 946,
+          "line": 899,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1035,
+          "line": 988,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1142,
+          "line": 1095,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1167,
+          "line": 1120,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1836,
+          "line": 1789,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 2656,
+          "line": 2609,
           "target": "events.py"
         }
       ],
@@ -6413,7 +6441,7 @@
         {
           "kind": "deferred",
           "line": 567,
-          "target": "deception.py"
+          "target": "trap_alerts.py"
         },
         {
           "kind": "deferred",
@@ -7212,7 +7240,7 @@
         {
           "kind": "deferred",
           "line": 73,
-          "target": "deception.py"
+          "target": "trap_alerts.py"
         },
         {
           "kind": "deferred",
@@ -7222,7 +7250,7 @@
         {
           "kind": "deferred",
           "line": 365,
-          "target": "deception.py"
+          "target": "trap_alerts.py"
         }
       ],
       "role": "runtime"
@@ -10292,22 +10320,22 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
+          "line": 16,
           "target": "deception.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 17,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 17,
+          "line": 18,
           "target": "notify.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 19,
           "target": "scanner.py"
         }
       ],
@@ -11835,6 +11863,11 @@
       "references": [],
       "role": "build"
     },
+    "trap_alerts.py": {
+      "owner": "monitoring_response",
+      "references": [],
+      "role": "runtime"
+    },
     "vault.py": {
       "owner": "monitoring_response",
       "references": [
@@ -12647,6 +12680,7 @@
         "preservation",
         "response",
         "resume",
+        "trap_alerts",
         "vault",
         "web_reputation"
       ],

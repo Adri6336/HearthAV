@@ -564,7 +564,7 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
         paths = s.desktop_dirs()
         quick = True
     if not quick and s.covers_home(paths):
-        from deception import HOME_SCAN_NOTICE
+        from trap_alerts import HOME_SCAN_NOTICE
         print(HOME_SCAN_NOTICE, flush=True)
     s.check_manual_memory()
     with self_identity.scan_lease(events.STATE):

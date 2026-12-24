@@ -70,7 +70,7 @@ NOTICES = {
 
 def notice_body(title):
     if title == "Major intrusion alert":
-        from deception import MAJOR_NOTICE
+        from trap_alerts import MAJOR_NOTICE
         return MAJOR_NOTICE
     return NOTICES[title][1]
 
@@ -362,7 +362,7 @@ def recovery_guide(title):
 
 def finding_categories(db, after, verified):
     """Summarize one unread range in SQLite. Never copy paths or arbitrary labels to the desktop."""
-    from deception import SIGNALS
+    from trap_alerts import SIGNALS
     cols = {r[1] for r in db.execute("PRAGMA table_info(events)")}
     approved = ""
     if verified and "safety_key" in cols:

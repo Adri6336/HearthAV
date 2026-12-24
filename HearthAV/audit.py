@@ -539,8 +539,8 @@ def kernel_guidance(rule):
     if rule.startswith("agent."):
         return "Check the tool's assigned task. Keep it isolated until you can explain the attempted connection."
     if rule == "deception.major":
-        import deception
-        return deception.MAJOR_GUIDANCE
+        from trap_alerts import MAJOR_GUIDANCE
+        return MAJOR_GUIDANCE
     if rule == "deception.cold_sweep":
         return ("Follow any major alert immediately. Check the time against home scans, backups and indexing. "
                 "These jobs can read older documents. A file access event alone cannot identify the reader "

@@ -5,6 +5,7 @@ from contextlib import closing, ExitStack
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,22 @@ import scanner
 NOW = 2_000_000_000
 OLD_MAJOR = next(reason for reason, rule in deception.SIGNALS.items()
                  if rule == "deception.major" and reason != deception.MAJOR_ALERT)
+
+
+class RelayImports(unittest.TestCase):
+    def test_major_notice_needs_no_monitor_or_history_modules(self):
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import notify
+print(notify.notice_body("Major intrusion alert"))
+unexpected = {"scanner", "deception", "events", "decisions", "response"} & sys.modules.keys()
+if unexpected:
+    raise RuntimeError(sorted(unexpected))
+"""
+        result = subprocess.check_output([sys.executable, "-IBS", "-c", code,
+                                          str(Path(__file__).resolve().parent)], text=True)
+        self.assertEqual(result.strip(), deception.MAJOR_NOTICE)
 
 
 class Relay(unittest.TestCase):

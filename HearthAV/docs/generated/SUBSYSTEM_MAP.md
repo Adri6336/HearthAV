@@ -145,13 +145,14 @@ flowchart LR
 | [`adaptive.py`](../../adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
 | [`behavior.py`](../../behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../deception.py) | 2702 | 6 | 4 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
+| [`deception.py`](../../deception.py) | 2655 | 3 | 5 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
 | [`intake.py`](../../intake.py) | 187 | 1 | 5 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`monitor.py`](../../monitor.py) | 1849 | 0 | 16 | `subproc` | 29 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../response.py) | 847 | 1 | 10 | `subproc` | 9 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 0 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
+| [`trap_alerts.py`](../../trap_alerts.py) | 54 | 4 | 0 | — | 0 | Shared trap messages and stable journal IDs for the monitor and its readers. |
 | [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
 | [`web_reputation.py`](../../web_reputation.py) | 202 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
 
@@ -407,6 +408,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`scanner.py`](../../scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
 | [`script_guest.py`](../../script_guest.py) | /usr/lib/hearthav/script_guest.py | script_guest.py | — | — | — |
 | [`self_identity.py`](../../self_identity.py) | /usr/lib/hearthav/self_identity.py | self_identity.py | /usr/lib/hearthav-offline/runtime/self_identity.py | /usr/lib/hearthav-rescue/self_identity.py | — |
+| [`trap_alerts.py`](../../trap_alerts.py) | /usr/lib/hearthav/trap_alerts.py | trap_alerts.py | — | — | — |
 | [`vault.py`](../../vault.py) | /usr/lib/hearthav/vault.py | vault.py | — | — | — |
 | [`voices.py`](../../voices.py) | /usr/lib/hearthav/voices.py | voices.py | — | /usr/lib/hearthav-rescue/voices.py | — |
 | [`web_reputation.py`](../../web_reputation.py) | /usr/lib/hearthav/web_reputation.py | web_reputation.py | — | — | — |
