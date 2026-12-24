@@ -1221,11 +1221,19 @@ def _rule_hits(path, content, mode):
         return [("error", inspection.RULES_FAILED)]
 
 
-def _probe(path, fd, st, head, content, gap):
+def _probe(path, fd, st, head, content, gap, *, probe_cache=None):
     """Translate optional parser output without exposing untrusted member names."""
-    limits = []
     try:
-        reasons = _load_probe().inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        # Only the live monitor supplies early reviews. Never reuse a full
+        # review for a sample or substitute it for the signature pass.
+        cached = None
+        if probe_cache is not None and gap is None and st.st_size == len(content):
+            cached = probe_cache.get(path, stamp(st))
+        if cached is None:
+            limits = []
+            reasons = _load_probe().inspect_fd(path, fd, st, head, content, gap=gap, limits=limits)
+        else:
+            reasons, limits = cached
         hits = [("review", reason) for reason in reasons]
     except Exception:
         # A parser failure belongs to this file. Keep the independent signature pass.
@@ -1235,7 +1243,7 @@ def _probe(path, fd, st, head, content, gap):
     return hits
 
 
-def _static(path, fd, st, *, offline=False):
+def _static(path, fd, st, *, offline=False, probe_cache=None):
     try:
         head, content, gap = _samples(path, fd, st)
     except MemoryError:
@@ -1291,7 +1299,7 @@ def _static(path, fd, st, *, offline=False):
     reviewed = any(level == "review" for level, _ in findings)
     if ((wider_inventory and complete_buffer)
             or (not reviewed and (not archive_incomplete or complete_buffer))):
-        probe_hits = _probe(path, fd, st, head, probe_content, gap)
+        probe_hits = _probe(path, fd, st, head, probe_content, gap, probe_cache=probe_cache)
     elif not gap and not incomplete(findings):
         # A metadata review cannot establish coverage. Check the bounded
         # container parser without rerunning deeper heuristics on every view.
@@ -1433,14 +1441,14 @@ class RequeueLarge(Exception):
     """The live size hint changed. Hand this file back to the main scanner."""
 
 
-def inspect_file(path, engine, observer=None, *, deep=True, triage=None):
+def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_cache=None):
     """Return all findings, a hash for actionable files, and a stable metadata stamp."""
     with regular(path) as fd:
         initial = os.fstat(fd)
         if initial.st_size > SAMPLE and getattr(engine, "small_only", False) is True:
             raise RequeueLarge
         try:
-            findings, data = _static(path, fd, initial)
+            findings, data = _static(path, fd, initial, probe_cache=probe_cache)
         except OSError:
             findings, data = [("error", inspection.STATIC_READ_FAILED)], None
         if 0 < initial.st_size <= LIMIT:

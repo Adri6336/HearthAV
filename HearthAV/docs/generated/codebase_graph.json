@@ -3682,7 +3682,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1882,
+      "loc": 1848,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 10,
@@ -4258,7 +4258,7 @@
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1581,
+      "loc": 1589,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 5,
@@ -7002,17 +7002,17 @@
         },
         {
           "kind": "deferred",
-          "line": 1184,
+          "line": 1150,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1246,
+          "line": 1212,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1247,
+          "line": 1213,
           "target": "hi_bindings.py"
         }
       ],
@@ -7434,7 +7434,7 @@
         },
         {
           "kind": "deferred",
-          "line": 1510,
+          "line": 1518,
           "target": "scan_preflight.py"
         }
       ],

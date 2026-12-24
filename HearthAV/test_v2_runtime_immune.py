@@ -837,13 +837,12 @@ class TestV2060RuntimeEfficiency(unittest.TestCase):
         fake_engine.scan.return_value = None
         fake_engine.info = {"db_time": int(time.time())}
 
-        with patch.object(monitor, "_ORIG_INSPECT_FD", wraps=monitor._ORIG_INSPECT_FD) as spy_fd:
-            quick.inspect(sample_file)
-            # Identical stamp: Scans.check() must hit ProbeCache and skip _ORIG_INSPECT_FD!
+        quick.inspect(sample_file)
+        with patch.object(hearthprobe, "inspect_fd", wraps=hearthprobe.inspect_fd) as spy_fd:
             scans.check(sample_file, fake_engine)
-            self.assertEqual(spy_fd.call_count, 0)
+            spy_fd.assert_not_called()
+            fake_engine.scan.assert_called_once()
 
-            # Modifying the file changes stamp -> ProbeCache misses and _ORIG_INSPECT_FD runs!
             sample_file.write_text("print('modified content')\n", encoding="utf-8")
             scans.check(sample_file, fake_engine)
             self.assertEqual(spy_fd.call_count, 1)

@@ -148,40 +148,6 @@ class ProbeCache:
             self._entries.clear()
 
 
-_PROBE_TLS = threading.local()
-_ORIG_INSPECT_FD = hearthprobe.inspect_fd
-
-
-def _cached_inspect_fd(path, fd, st, head, content, *, gap=None, limits=None):
-    cache = getattr(_PROBE_TLS, "cache", None)
-    if (
-        cache is not None
-        and gap is None
-        and st is not None
-        and getattr(st, "st_size", -1) == len(content)
-    ):
-        hit = cache.get(path, stamp(st))
-        if hit is not None:
-            reasons, cached_limits = hit
-            if limits is not None and cached_limits:
-                limits.extend(cached_limits)
-            return list(reasons)
-    return _ORIG_INSPECT_FD(path, fd, st, head, content, gap=gap, limits=limits)
-
-
-hearthprobe.inspect_fd = _cached_inspect_fd
-
-
-@contextmanager
-def _use_probe_cache(cache):
-    prev = getattr(_PROBE_TLS, "cache", None)
-    _PROBE_TLS.cache = cache
-    try:
-        yield
-    finally:
-        _PROBE_TLS.cache = prev
-
-
 def _home_is_readonly(home_root: Path) -> bool:
     """Detect ProtectHome=read-only or read-only filesystem mounts on home_root."""
     try:
@@ -777,16 +743,16 @@ class Scans(threading.Thread):
             revision = self.cache_revision
             deep = self.settings["deep_review"]
         try:
-            with self_identity.suppress_self_read(path), _use_probe_cache(self.probe_cache):
-                if isinstance(engine, OnDemand):
-                    outcomes, sha, tag = inspect_file(path, engine, self.observe if self.profile else None,
-                                                      deep=deep, triage=engine.inspect)
+            with self_identity.suppress_self_read(path):
+                on_demand = isinstance(engine, OnDemand)
+                observer = self.observe if self.profile is not None else None
+                outcomes, sha, tag = inspect_file(
+                    path, engine, observer, deep=deep, triage=engine.inspect if on_demand else None,
+                    probe_cache=self.probe_cache,
+                )
+                if on_demand:
                     with self.lock:
                         self.info = dict(engine.info)
-                elif self.profile is None:
-                    outcomes, sha, tag = inspect_file(path, engine)
-                else:
-                    outcomes, sha, tag = inspect_file(path, engine, self.observe, deep=deep)
         except ScanInterrupted as exc:
             for level, reason in exc.findings:
                 if self.emit(level, path, reason, "") is not False:

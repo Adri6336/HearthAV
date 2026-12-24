@@ -52,7 +52,7 @@ class Retirement(unittest.TestCase):
         def stamp():
             return "updated" if changed and helper_waiting.is_set() else "original"
 
-        def inspect(path, engine):
+        def inspect(path, engine, observer=None, *, deep=True, triage=None, probe_cache=None):
             if path == first:
                 queue.submit(live, live=True, size=12)
                 if not helper_waiting.wait(3):

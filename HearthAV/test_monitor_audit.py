@@ -285,6 +285,59 @@ class Learning(unittest.TestCase):
         self.assertEqual(session.profile.models["file"].samples, 1)
 
 
+class ProbeCacheIsolation(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "note.txt"
+        self.data = b"ordinary note"
+        self.path.write_bytes(self.data)
+        self.stamp = scanner.stamp(self.path.stat())
+        self.cache = monitor.ProbeCache(ttl=5)
+        self.engine = Mock()
+        self.engine.scan.return_value = None
+
+    def test_import_leaves_hearthprobe_unchanged(self):
+        code = """import sys
+sys.path.insert(0, sys.argv[1])
+import hearthprobe
+original = hearthprobe.inspect_fd
+import monitor
+assert hearthprobe.inspect_fd is original
+"""
+        subprocess.run([sys.executable, "-IBS", "-c", code, Path(monitor.__file__).resolve().parent],
+                       check=True, timeout=15)
+
+    def test_nested_independent_scan_ignores_monitor_cache(self):
+        self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN], ["capped"])
+        emit = Mock()
+        worker = monitor.Scans(None, emit, probe_cache=self.cache)
+        inner = Mock()
+        inner.scan.return_value = None
+        independent = []
+
+        def rescan(fd):
+            independent.append(scanner.inspect_file(self.path, inner)[0])
+
+        self.engine.scan.side_effect = rescan
+        worker.check(self.path, self.engine)
+        self.assertEqual(independent, [[]])
+        emit.assert_any_call("review", self.path, inspection.PROBE_UNKNOWN, hashlib.sha256(self.data).hexdigest())
+        emit.assert_any_call("limit", self.path, inspection.PROBE_PARTIAL, hashlib.sha256(self.data).hexdigest())
+
+    def test_expired_or_sampled_inputs_still_run_the_parser(self):
+        cases = ((6, self.data, None), (1, self.data, inspection.SCRIPT_GAP), (1, self.data[:3], None))
+        for age, content, gap in cases:
+            with self.subTest(age=age, size=len(content), gap=gap), patch.object(monitor, "time") as clock, \
+                    patch.object(scanner, "_samples", return_value=(self.data, content, gap)), \
+                    patch.object(monitor.hearthprobe, "inspect_fd", return_value=[]) as probe:
+                clock.monotonic.side_effect = [0, age]
+                self.cache.put(self.path, self.stamp, [inspection.PROBE_UNKNOWN])
+                hits, _, _ = scanner.inspect_file(self.path, self.engine, probe_cache=self.cache)
+                self.assertEqual(hits, [("limit", gap)] if gap else [])
+                probe.assert_called_once()
+
+
 class CachedInspection(unittest.TestCase):
     def setUp(self):
         self.session = monitor.Monitor(Mock(), roots=[], bulk=[], startup=(), processes=False)
