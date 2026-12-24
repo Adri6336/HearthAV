@@ -524,6 +524,24 @@ def _c_contracts(source: str, rel: str):
             yield "bpf_maps", dict(location, name=name.replace("|", "\\|"))
 
 
+def ipc_sites(path: Path, calls: str) -> list[dict]:
+    """Resolve the literal, per-user and named paths used in Rust socket calls."""
+    src = path.read_text(encoding="utf-8")
+    constants = dict(re.findall(r'^\s*const (\w+): &str = "([^"]+)";', src, re.M))
+    paths = dict(re.findall(r'^\s*let (\w+) = (\w+\.join\([^\n;]+\));', src, re.M))
+    sites = []
+    for call in re.finditer(rf'\b(?:{calls})\(\s*&([^,\n]+)', src):
+        line = src.count("\n", 0, call.start()) + 1
+        arg = call[1].strip()
+        expr = paths.get(arg, arg)
+        match = re.fullmatch(r'.+\.join\((?:format!\()?(?:"([^"]+)"|(\w+))\)\)?', expr)
+        name = (match[1] or constants.get(match[2])) if match else None
+        if not name:
+            raise ValueError(f"{rel_repo(path)}:{line}: unresolved IPC path {arg}")
+        sites.append({"file": rel_repo(path), "line": line, "name": name.split("/")[-1]})
+    return sites
+
+
 def extract_abi_bpf_ipc() -> dict:
     contracts = {"bpf_hooks": [], "bpf_maps": [], "static_asserts": []}
     c_files: list[Path] = []
@@ -537,7 +555,7 @@ def extract_abi_bpf_ipc() -> dict:
             contracts[kind].append(row)
 
     # Extract hearth-ipc constants & socket listeners
-    ipc_info = {"constants": [], "listeners": []}
+    ipc_info = {"constants": []}
     ipc_rs = HEARTH_ROOT / "core" / "crates" / "hearth-ipc" / "src" / "lib.rs"
     if ipc_rs.is_file():
         txt = ipc_rs.read_text(encoding="utf-8", errors="replace")
@@ -547,17 +565,17 @@ def extract_abi_bpf_ipc() -> dict:
                 "type": m.group(2).strip(),
                 "value": m.group(3).strip(),
             })
-        for m in re.finditer(r'path\.join\("([^"]+)"\)', txt):
-            ipc_info["listeners"].append(m.group(1))
-        ipc_info["listeners"] = sorted(set(ipc_info["listeners"]))
 
-    # Extract hearth-ctl socket paths & admin protocol prefixes
-    ctl_rs = HEARTH_ROOT / "core" / "bins" / "hearth-ctl" / "src" / "main.rs"
-    ctl_sockets: list[str] = []
-    if ctl_rs.is_file():
-        ctxt = ctl_rs.read_text(encoding="utf-8", errors="replace")
-        ctl_sockets = sorted(set(re.findall(r'\.join\("([^"]+)"\)', ctxt)))
-    ipc_info["ctl_sockets"] = ctl_sockets
+    bins = HEARTH_ROOT / "core/bins"
+    daemon = bins / "hearthd/src"
+    listeners = ipc_sites(ipc_rs, "Self::bind")
+    for filename in ("service.rs", "gate.rs"):
+        listeners.extend(ipc_sites(daemon / filename, "Listener::bind|Listener::feed"))
+    clients = ipc_sites(bins / "hearth-ctl/src/main.rs", "ipc::connect")
+    ipc_info["listener_sites"] = listeners
+    ipc_info["ctl_sites"] = clients
+    ipc_info["listeners"] = sorted({s["name"] for s in listeners})
+    ipc_info["ctl_sockets"] = sorted({s["name"] for s in clients})
 
     return {
         **contracts,
@@ -610,14 +628,25 @@ def extract_cli_and_prefs() -> dict:
     ctl_cmds: list[dict] = []
     if ctl_path.is_file():
         ctxt = ctl_path.read_text(encoding="utf-8", errors="replace")
-        # Extract match slice patterns like ["apply", path, "--confirm", "30s"] => ...
-        for m in re.finditer(r'^\s*(\[[^\]]+\](?:\s*if\s+[^=]+)?)\s*=>\s*(.+)$', ctxt, re.M):
+        # Read entire arms, including multiline handlers and equality tests in guards.
+        arms = re.compile(r'^[ \t]*(\[[^\]\n]+\](?:[ \t]+if[^\n]*?)?)\s*=>', re.M)
+        main = ctxt.split("match args.as_slice()", 1)[1].split("\n}", 1)[0]
+        matches = list(arms.finditer(main))
+        for i, m in enumerate(matches):
             pat = re.sub(r"\s+", " ", m.group(1)).strip()
-            body = m.group(2).strip()
-            requires_admin = "admin(" in body or "unlock(" in body
+            body = main[m.end():matches[i + 1].start() if i + 1 < len(matches) else None]
+            access = "see handler"
+            if "admin(" in body or "unlock(" in body:
+                access = "root (`admin` IPC)"
+            elif "firewall_handle(" in body:
+                access = "root (local)"
+            elif "job::bind(" in body:
+                access = "root (unit preflight)"
+            elif "job::run(" in body:
+                access = "dedicated job user"
             ctl_cmds.append({
                 "pattern": pat.replace("|", "\\|"),
-                "privilege": "root (`admin` IPC)" if requires_admin else "user / local",
+                "privilege": access,
             })
 
     # Parse preferences.py DEFAULTS, ENHANCED, CHOICES via AST
@@ -1006,8 +1035,18 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
 
     lines += [
         "",
-        f"- **Listener socket names in `hearth-ipc`:** " + ", ".join(f"`{s}`" for s in abi["ipc"]["listeners"]),
-        f"- **Socket names connected by `hearth-ctl`:** " + ", ".join(f"`{s}`" for s in abi["ipc"]["ctl_sockets"]),
+        "| Endpoint | Listener | hearth-ctl connection |",
+        "| :--- | :--- | :--- |",
+    ]
+    ipc = abi["ipc"]
+    for endpoint in sorted(set(ipc["listeners"] + ipc["ctl_sockets"])):
+        def links(sites):
+            return ", ".join(
+                f"[{Path(site['file']).name} L{site['line']}]({os.path.relpath(REPO_ROOT / site['file'], OUT_DIR)}#L{site['line']})"
+                for site in sites if site["name"] == endpoint
+            ) or "—"
+        lines.append(f"| `{endpoint}` | {links(ipc['listener_sites'])} | {links(ipc['ctl_sites'])} |")
+    lines += [
         "",
         "## 5. Python `ctypes` / `CDLL` Native FFI Bridges",
         "",

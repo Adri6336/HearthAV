@@ -246,8 +246,15 @@ Defined in [`HearthAV/core/crates/hearth-ipc/src/lib.rs`](../../core/crates/hear
 | `STATE` | `&str` | `"/var/lib/hearthd"` |
 | `LIMIT` | `usize` | `65536` |
 
-- **Listener socket names in `hearth-ipc`:** `alerts`
-- **Socket names connected by `hearth-ctl`:** ` `, `alerts`, `alerts-v2`, `alerts-v3`, `control`
+| Endpoint | Listener | hearth-ctl connection |
+| :--- | :--- | :--- |
+| `alerts` | [lib.rs L75](../../core/crates/hearth-ipc/src/lib.rs#L75) | [main.rs L124](../../core/bins/hearth-ctl/src/main.rs#L124) |
+| `alerts-v2` | [service.rs L1034](../../core/bins/hearthd/src/service.rs#L1034) | [main.rs L121](../../core/bins/hearth-ctl/src/main.rs#L121) |
+| `alerts-v3` | [service.rs L1035](../../core/bins/hearthd/src/service.rs#L1035) | [main.rs L114](../../core/bins/hearth-ctl/src/main.rs#L114) |
+| `apps` | [service.rs L1037](../../core/bins/hearthd/src/service.rs#L1037) | [main.rs L200](../../core/bins/hearth-ctl/src/main.rs#L200) |
+| `control` | [service.rs L1234](../../core/bins/hearthd/src/service.rs#L1234) | [main.rs L46](../../core/bins/hearth-ctl/src/main.rs#L46) |
+| `feed` | [service.rs L1243](../../core/bins/hearthd/src/service.rs#L1243) | — |
+| `gate` | [gate.rs L257](../../core/bins/hearthd/src/gate.rs#L257) | — |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 

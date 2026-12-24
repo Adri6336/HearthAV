@@ -11,6 +11,21 @@ MANIFEST = ROOT / "docs" / "subsystems.json"
 
 
 class AutoDocumentationDrift(unittest.TestCase):
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires Rust sources")
+    def test_listener_and_client_names_come_from_socket_calls(self):
+        from tools import gen_docs
+
+        ipc = gen_docs.extract_abi_bpf_ipc()["ipc"]
+        self.assertEqual(ipc["ctl_sockets"], ["alerts", "alerts-v2", "alerts-v3", "apps", "control"])
+        self.assertEqual(ipc["listeners"], ipc["ctl_sockets"] + ["feed", "gate"])
+        for site in ipc["listener_sites"] + ipc["ctl_sites"]:
+            self.assertTrue((ROOT.parent / site["file"]).is_file())
+            self.assertGreater(site["line"], 0)
+        commands = gen_docs.extract_cli_and_prefs()["hearth_ctl"]
+        for command in ('"edit"', '"confirm"', '"firewall-handle"', '"job-bind"'):
+            match, = [c for c in commands if command in c["pattern"]]
+            self.assertIn("root", match["privilege"])
+
     @unittest.skipUnless(MANIFEST.is_file(), "Requires the full unit and packaging inventory")
     def test_unit_identities_match_packaging_and_dynamic_user(self):
         from tools import gen_docs

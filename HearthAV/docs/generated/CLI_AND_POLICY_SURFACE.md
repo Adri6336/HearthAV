@@ -32,12 +32,12 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 
 | Match Pattern | Privilege / Path |
 | :--- | :--- |
-| `["job-bind",uid]` | user / local |
-| `["job-run",uid]` | user / local |
-| `["prepare-feed",source,consent,expires]` | user / local |
-| `["firewall-handle"]` | user / local |
-| `["status"]` | user / local |
-| `["status","--require-enforcement"]` | user / local |
+| `["job-bind",uid]` | root (unit preflight) |
+| `["job-run",uid]` | dedicated job user |
+| `["prepare-feed",source,consent,expires]` | see handler |
+| `["firewall-handle"]` | root (local) |
+| `["status"]` | see handler |
+| `["status","--require-enforcement"]` | see handler |
 | `["managed-ready",digest,uids @ ..]` | root (`admin` IPC) |
 | `["managed-trial",uids @ ..]` | root (`admin` IPC) |
 | `[name @ ("wall-status"\|"wall-crossview"\|"wall-neighbors"\|"gate-status")]` | root (`admin` IPC) |
@@ -45,23 +45,24 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `["wall-rollout",mode @ ("off"\|"shadow"\|"autonomous")]` | root (`admin` IPC) |
 | `["delivery"]` | root (`admin` IPC) |
 | `["settings"]` | root (`admin` IPC) |
-| `["edit",id,"--confirm","30s"] if is_digest(id)` | user / local |
-| `["rules"]` | user / local |
-| `["vpn-draft"]` | user / local |
-| `["render-rules"]` | user / local |
-| `["apps"]` | user / local |
+| `["edit",id,"--confirm","30s"] if is_digest(id)` | root (`admin` IPC) |
+| `["rules"]` | see handler |
+| `["vpn-draft"]` | see handler |
+| `["render-rules"]` | see handler |
+| `["apps"]` | see handler |
 | `["app",action,token] if matches!(*action,"once"\|"always"\|"block"\|"pause"\|"resume")&&is_digest(token)` | root (`admin` IPC) |
-| `["diff",path]` | user / local |
+| `["diff",path]` | see handler |
 | `["apply",path,"--confirm","30s"]` | root (`admin` IPC) |
 | `["profile",profile,"--confirm","30s"] if matches!(*profile,"balanced"\|"public"\|"server"\|"lockdown"\|"strict"\|"shadow")` | root (`admin` IPC) |
 | `["use-feed","--confirm","30s"]` | root (`admin` IPC) |
+| `[action @ ("confirm"\|"rollback"),id] if id.len()==64&&id.bytes().all(\|b\|b.is_ascii_hexdigit())` | root (`admin` IPC) |
 | `["zone-ready",id,inode]` | root (`admin` IPC) |
 | `["release",id]` | root (`admin` IPC) |
 | `["terminate",peer]` | root (`admin` IPC) |
 | `["end-preview"]` | root (`admin` IPC) |
-| `["transition-request","--next",next]` | user / local |
+| `["transition-request","--next",next]` | see handler |
 | `["unlock","--reason","upgrade","--signed","-"]` | root (`admin` IPC) |
-| `["run","--zone","offline",project,"--",command,rest @ ..]` | user / local |
+| `["run","--zone","offline",project,"--",command,rest @ ..]` | see handler |
 
 ## 3. Typed User Preferences (`preferences.py`)
 
