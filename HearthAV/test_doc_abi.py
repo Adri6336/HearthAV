@@ -76,20 +76,35 @@ char LICENSE[] SEC("license") = "GPL";''')
         ledger = json.loads(graph.read_text(encoding="utf-8"))["abi_bpf_ipc"]
         # An independent check of in-tree conventions. Compare source sites, not a fixed total.
         assertions = []
-        wrappers = []
+        maps = []
+        hooks = []
         for path in root.rglob("*.[ch]"):
             if ({"target", "docs", "__pycache__"}.intersection(path.relative_to(root).parts)
                     or path.name.startswith("test_")):
                 continue
             rel = path.relative_to(root.parent).as_posix()
+            continuation = False
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if continuation or line.lstrip().startswith("#"):
+                    continuation = line.endswith("\\")
+                    continue
+                if line.lstrip().startswith(("//", "/*", "*")):
+                    continue
                 if re.match(r"\s*_Static_assert\b", line):
                     assertions.append((rel, number))
                 if rel.startswith("HearthAV/core/bpf/") and re.match(
                         r"\s*(?:CONFIG|TRACK|STATE|SLOTS|MAP|RING)\s*\(", line):
-                    wrappers.append((rel, number))
+                    maps.append((rel, number))
+                if re.match(r"\s*HOOK\s*\(", line):
+                    hooks.append((rel, number))
+                for section in re.findall(r'\bSEC\s*\(\s*"([^"]+)"', line):
+                    if section == ".maps":
+                        maps.append((rel, number))
+                    elif section != "license":
+                        hooks.append((rel, number))
         self.assertCountEqual(assertions, [(a["file"], a["line"]) for a in ledger["static_asserts"]])
-        self.assertCountEqual(wrappers, [(m["file"], m["line"]) for m in ledger["bpf_maps"] if " (" in m["name"]])
+        self.assertCountEqual(maps, [(m["file"], m["line"]) for m in ledger["bpf_maps"]])
+        self.assertCountEqual(hooks, [(h["file"], h["line"]) for h in ledger["bpf_hooks"]])
 
 
 class AuditSurfaces(unittest.TestCase):
