@@ -24,10 +24,12 @@ import sys
 import xml.etree.ElementTree as ET
 
 if __package__:
+    from . import python_graph
     from .shipments import python_shipments
 else:
     # Permit isolated (-I) invocation without adding the runtime tree.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import python_graph
     from shipments import python_shipments
 
 HEARTH_ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +76,7 @@ def load_manifest() -> dict:
 # 1. Python static AST extractor (never imports target modules)
 # ---------------------------------------------------------------------------
 
-def extract_python_modules() -> tuple[dict[str, dict], list[str], dict]:
+def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], dict]:
     py_non_test = sorted(
         f for f in os.listdir(HEARTH_ROOT)
         if f.endswith(".py") and not f.startswith("test_") and f != "tests.py"
@@ -170,28 +172,14 @@ def extract_python_modules() -> tuple[dict[str, dict], list[str], dict]:
     for info in modules.values():
         info["imported_by"].sort()
 
-    # Map tests to local modules they import
-    for tf in py_tests:
-        tpath = HEARTH_ROOT / tf
-        try:
-            ttree = ast.parse(tpath.read_text(encoding="utf-8", errors="replace"), filename=str(tpath))
-        except SyntaxError:
-            continue
-        imported: set[str] = set()
-        for node in ast.walk(ttree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    base = alias.name.split(".")[0]
-                    if base in modules:
-                        imported.add(base)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                base = node.module.split(".")[0]
-                if base in modules:
-                    imported.add(base)
-        for m in imported:
-            modules[m]["tests"].append(tf)
-    for info in modules.values():
-        info["tests"].sort()
+    # Include script launches and reviewed dynamic associations in test links.
+    if sources:
+        for source, info in sources.items():
+            if info["role"] != "test":
+                continue
+            for target in sorted({ref["target"] for ref in info["references"]}):
+                if target.endswith(".py") and target[:-3] in modules:
+                    modules[target[:-3]]["tests"].append(source)
 
     return modules, py_tests, doc_stats
 
@@ -831,6 +819,7 @@ def render_architecture_index(
         "2. **Auto-Generated Ledgers** (`HearthAV/docs/generated/`, verified by `gen_docs.py --check`):",
         "   - [TRUST_BOUNDARIES.md](TRUST_BOUNDARIES.md) — Privilege, systemd capability, Polkit, and AppArmor attack surface",
         "   - [ABI_IPC_BPF_LEDGER.md](ABI_IPC_BPF_LEDGER.md) — eBPF kernel hooks, C `_Static_assert` wire contracts, Rust IPC, and Python `ctypes` FFI",
+        "   - [PYTHON_DEPENDENCIES.md](PYTHON_DEPENDENCIES.md) — Import sites, test navigation and circular dependencies",
         "   - [SUBSYSTEM_MAP.md](SUBSYSTEM_MAP.md) — Complete classified taxonomy of every module, crate, binary, and dependency diagram",
         "   - [CLI_AND_POLICY_SURFACE.md](CLI_AND_POLICY_SURFACE.md) — Live `hearthav` / `hearth-ctl` subcommands, preferences, and research graduation status",
         "   - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries",
@@ -1234,12 +1223,13 @@ def main() -> int:
     args = parser.parse_args()
 
     manifest = load_manifest()
-    py_mods, py_tests, py_doc_stats = extract_python_modules()
     rust_items, rs_doc_stats = extract_rust_workspace()
     trust = extract_trust_boundaries()
     try:
         abi = extract_abi_bpf_ipc()
         shipments = python_shipments(HEARTH_ROOT)
+        sources = python_graph.source_index(HEARTH_ROOT, manifest, shipments)
+        py_mods, py_tests, py_doc_stats = extract_python_modules(sources)
     except ValueError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -1268,6 +1258,7 @@ def main() -> int:
         },
         "subsystems": manifest["subsystems"],
         "python_modules": py_mods,
+        "python_sources": sources,
         "python_shipments": shipments,
         "rust_workspace": rust_items,
         "trust_boundaries": trust,
@@ -1283,6 +1274,7 @@ def main() -> int:
         ),
         "TRUST_BOUNDARIES.md": render_trust_boundaries(trust, mapping),
         "ABI_IPC_BPF_LEDGER.md": render_abi_ipc_bpf(abi, py_mods, mapping),
+        "PYTHON_DEPENDENCIES.md": python_graph.report(sources, py_mods, GENERATED_HEADER),
         "SUBSYSTEM_MAP.md": render_subsystem_map(manifest, py_mods, rust_items, shipments, trust),
         "CLI_AND_POLICY_SURFACE.md": render_cli_and_policy(cli, manifest),
         "codebase_graph.json": json.dumps(graph, indent=2, sort_keys=True) + "\n",

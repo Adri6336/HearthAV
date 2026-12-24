@@ -63,7 +63,7 @@ def main():
             subprocess.run([sys.executable, "-IB", str(gen_docs), "--check"], cwd=ROOT.parent, env=env, check=True)
             # The AST regression test also imports the generator from its temporary checkout.
             (work/"tools").mkdir()
-            for helper in ("gen_docs.py", "shipments.py"):
+            for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
                 shutil.copy(ROOT/"tools"/helper, work/"tools"/helper)
 
         run("./build.sh", *headers)

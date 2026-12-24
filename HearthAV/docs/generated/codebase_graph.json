@@ -1689,7 +1689,7 @@
       "pub_fn_total": 1578
     },
     "python_modules": 89,
-    "python_tests": 109,
+    "python_tests": 110,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -1841,7 +1841,9 @@
         "test_shield.py",
         "test_unified.py",
         "test_v2_ux_guard.py",
-        "test_verifier_status.py"
+        "test_verifier_status.py",
+        "vm/quarantine.py",
+        "vm/race.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -1888,6 +1890,7 @@
       "so_targets": [],
       "summary": "Command review in a screen-edge window or a Wayland overlay.",
       "tests": [
+        "core/tests/desktop.py",
         "test_audit_distro_safety.py",
         "test_bash_drawer.py",
         "test_bash_wayland.py"
@@ -2092,7 +2095,10 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader.",
-      "tests": [],
+      "tests": [
+        "core/tests/offline_release.py",
+        "test_doc_shipments.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -2110,7 +2116,11 @@
       ],
       "so_targets": [],
       "summary": "Build Debian Live Rescue in an unprivileged container, without handling a disk.",
-      "tests": [],
+      "tests": [
+        "test_doc_shipments.py",
+        "test_popos_ux_fixes.py",
+        "test_rescue.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": true
     },
@@ -2131,7 +2141,13 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build the single-file installer from the desktop and a verified unified core stage.",
-      "tests": [],
+      "tests": [
+        "test_popos_ux_fixes.py",
+        "test_setup_desktop.py",
+        "test_source_bundle.py",
+        "test_v2_installer_lifecycle.py",
+        "test_v2_reverify_py.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -2206,7 +2222,9 @@
         "test_defense_setup.py",
         "test_defenses.py",
         "test_guided_recovery.py",
-        "test_unified.py"
+        "test_unified.py",
+        "vm/desktop_lifecycle.py",
+        "vm/sensor_guest.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -2227,7 +2245,8 @@
       "so_targets": [],
       "summary": "Advisory correlation of one UID's v1 sensor events from one boot.",
       "tests": [
-        "test_correlation.py"
+        "test_correlation.py",
+        "vm/sensor_guest.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -2367,6 +2386,7 @@
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
       "tests": [
         "test_bash_wayland.py",
+        "test_evidence_review.py",
         "test_investigation.py",
         "test_lifecycle_review.py",
         "test_localization.py",
@@ -2374,7 +2394,9 @@
         "test_popos_ux_fixes.py",
         "test_v2_reverify_py.py",
         "test_v2_ux_guard.py",
-        "test_verifier_status.py"
+        "test_vault_inventory.py",
+        "test_verifier_status.py",
+        "vm/desktop_lifecycle.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -2458,7 +2480,9 @@
         "test_vault_safety.py",
         "test_verifier_status.py",
         "test_warm_response.py",
-        "tests.py"
+        "tests.py",
+        "vm/cold.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -2514,6 +2538,8 @@
       "so_targets": [],
       "summary": "Offline Ed25519 release bundles. No package scripts, downloads or live installation.",
       "tests": [
+        "core/tests/firefox.py",
+        "core/tests/release.py",
         "test_managed.py"
       ],
       "uses_ctypes": false,
@@ -2586,6 +2612,8 @@
       ],
       "summary": "Independent integrity checker. No imports from the monitored application.",
       "tests": [
+        "core/tests/release.py",
+        "lsm/test_desk.py",
         "test_arrival_review.py",
         "test_audit_distro_safety.py",
         "test_audit_runtime_immune.py",
@@ -2626,7 +2654,8 @@
         "test_vault_safety.py",
         "test_verifier_status.py",
         "test_warm_response.py",
-        "test_watchdog.py"
+        "test_watchdog.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -3425,6 +3454,7 @@
       "so_targets": [],
       "summary": "Bounded data transforms and binary checks. Never load the file as code.",
       "tests": [
+        "core/tests/test_probe_reporting.py",
         "test_archive_stores.py",
         "test_audit_runtime_immune.py",
         "test_behavior_contract.py",
@@ -3440,7 +3470,8 @@
         "test_offline_parallel.py",
         "test_scan_audit.py",
         "test_scanner_contract.py",
-        "test_v2_static_shell_self.py"
+        "test_v2_static_shell_self.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -3597,7 +3628,8 @@
         "test_v2_reverify_py.py",
         "test_v2_runtime_immune.py",
         "test_vault_restart.py",
-        "test_vault_safety.py"
+        "test_vault_safety.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -3620,6 +3652,7 @@
       "so_targets": [],
       "summary": "Administrator-only evaluation enrollment and independent boot admission checks.",
       "tests": [
+        "core/tests/release.py",
         "test_audit_distro_safety.py",
         "test_managed.py"
       ],
@@ -3658,6 +3691,8 @@
       "so_targets": [],
       "summary": "Unprivileged session monitor. Live file events take priority over scheduled scans.",
       "tests": [
+        "core/tests/test_probe_reporting.py",
+        "lsm/test_desk.py",
         "test_adaptive_immunity.py",
         "test_adaptive_restart.py",
         "test_archive_stores.py",
@@ -3740,6 +3775,9 @@
       "so_targets": [],
       "summary": "Desktop relay. Independent of scanner modules and its decision API.",
       "tests": [
+        "core/tests/desktop.py",
+        "core/tests/notifications.py",
+        "lsm/test_desk.py",
         "test_alloy.py",
         "test_audit_distro_safety.py",
         "test_cold_response.py",
@@ -3762,7 +3800,9 @@
         "test_v2_runtime_immune.py",
         "test_v2_ux_guard.py",
         "test_verifier_status.py",
-        "test_warm_response.py"
+        "test_warm_response.py",
+        "vm/cold.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": true,
       "uses_subprocess": true
@@ -3865,6 +3905,8 @@
       "so_targets": [],
       "summary": "Unprivileged offline Rescue controls and report viewer. All scans run outside GTK.",
       "tests": [
+        "core/tests/desktop.py",
+        "test_offline_safety.py",
         "test_popos_ux_fixes.py",
         "test_v2_ux_guard.py"
       ],
@@ -3984,7 +4026,10 @@
         "test_setup_protection.py",
         "test_v2_runtime_immune.py",
         "test_verifier_status.py",
-        "test_warm_response.py"
+        "test_warm_response.py",
+        "vm/cold.py",
+        "vm/desktop_lifecycle.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -4039,6 +4084,7 @@
       ],
       "summary": "Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user.",
       "tests": [
+        "core/tests/offline_release.py",
         "test_audit_distro_safety.py",
         "test_doc_shipments.py",
         "test_offline_parallel.py",
@@ -4126,7 +4172,8 @@
         "test_response.py",
         "test_self_identity.py",
         "test_storage_reliability.py",
-        "test_warm_response.py"
+        "test_warm_response.py",
+        "vm/race.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4195,6 +4242,8 @@
       "so_targets": [],
       "summary": "File access, native scanner lifecycle, and local review rules.",
       "tests": [
+        "core/tests/worker_controls.py",
+        "lsm/test_desk.py",
         "test_adaptive.py",
         "test_adaptive_immunity.py",
         "test_archive_stores.py",
@@ -4244,7 +4293,10 @@
         "test_vault_safety.py",
         "test_verifier_status.py",
         "test_warm_response.py",
-        "tests.py"
+        "tests.py",
+        "vm/cold.py",
+        "vm/quarantine.py",
+        "vm/race.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4392,6 +4444,7 @@
       "so_targets": [],
       "summary": "Install, update or remove HearthAV for your desktop account.",
       "tests": [
+        "core/tests/desktop.py",
         "test_audit_distro_safety.py",
         "test_core_space.py",
         "test_defense_setup.py",
@@ -4405,7 +4458,8 @@
         "test_setup_protection.py",
         "test_steam_review.py",
         "test_v2_installer_lifecycle.py",
-        "test_v2_reverify_py.py"
+        "test_v2_reverify_py.py",
+        "vm/check-defense-ui.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4450,7 +4504,12 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop setup. GTK stays on the main thread, including during downloads.",
-      "tests": [],
+      "tests": [
+        "core/tests/desktop.py",
+        "test_guided_recovery.py",
+        "test_preflight.py",
+        "vm/check-defense-ui.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4473,7 +4532,8 @@
       "tests": [
         "test_setup_desktop.py",
         "test_steam_progress.py",
-        "test_steam_review.py"
+        "test_steam_review.py",
+        "vm/steam_controls.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4513,7 +4573,8 @@
         "test_vault_restart.py",
         "test_vault_safety.py",
         "test_warm_response.py",
-        "tests.py"
+        "tests.py",
+        "vm/quarantine.py"
       ],
       "uses_ctypes": true,
       "uses_subprocess": false
@@ -4566,6 +4627,7 @@
       "so_targets": [],
       "summary": "Install signed site lists offline. The Firefox native host only serves snapshots.",
       "tests": [
+        "core/tests/firefox.py",
         "test_browser_coverage.py",
         "test_localization.py",
         "test_web_reputation.py"
@@ -4895,6 +4957,6908 @@
     "web_reputation.py": {
       "desktop": "/usr/lib/hearthav/web_reputation.py",
       "portable": "web_reputation.py"
+    }
+  },
+  "python_sources": {
+    "adaptive.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 85,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 560,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 673,
+          "target": "events.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "alert_rules.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "inspection.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "alloy.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "apparmor/hearthav-session": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 73,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 75,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 76,
+          "target": "preservation.py"
+        }
+      ],
+      "role": "entrypoint"
+    },
+    "apparmor/profile.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "other"
+    },
+    "apparmor/test_session.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "audit.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "mountpolicy.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 58,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 90,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 91,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 542,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 581,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 708,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 833,
+          "target": "investigation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "audit_mcp.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "audit.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "bash_drawer.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "alloy.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "bash_gnome.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "hearthshell_sandbox.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 247,
+          "target": "bash_inspector.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "bash_inspector.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "hearthshell_sandbox.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 332,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 477,
+          "target": "hearthshell_detonate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 478,
+          "target": "hearthshell_local_context.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 479,
+          "target": "hearthshell_provenance.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 480,
+          "target": "hearthshell_rating.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 481,
+          "target": "hearthshell_sandbox.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1204,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1220,
+          "target": "bash_drawer.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1353,
+          "target": "hearthshell_local_context.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1395,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1424,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1435,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1546,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1547,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1557,
+          "target": "bash_wayland.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1565,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1590,
+          "target": "bash_gnome.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "bash_wayland.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthshell_sandbox.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "behavior.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 116,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "browser.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "build-core.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "build-offline.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 24,
+          "target": "portable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 26,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "build"
+    },
+    "build-rescue.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "build"
+    },
+    "build-setup.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 200,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 221,
+          "target": "recovery.py"
+        }
+      ],
+      "role": "build"
+    },
+    "check-source.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "core.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "correlation.py"
+        }
+      ],
+      "role": "other"
+    },
+    "core/bins/hearth-feedd/tests/guest.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/authorization.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/controls.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/defense_soak.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/defenses.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/gate_lifecycle.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/guest.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 274,
+          "target": "vm/check-shield.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/bpf/tests/online.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/providers.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/reboots.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/setup_guest.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/bpf/tests/zones.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/crates/hearth-fusion/examples/build_load.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "other"
+    },
+    "core/crates/hearth-fusion/experimental/model.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "other"
+    },
+    "core/crates/hearth-fusion/experimental/test_experiment.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "core/crates/hearth-fusion/experimental/train.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 88,
+          "target": "core/crates/hearth-fusion/experimental/model.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/crates/hearth-fusion/experimental/train.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 111,
+          "target": "core/crates/hearth-fusion/experimental/model.py"
+        }
+      ],
+      "role": "other"
+    },
+    "core/crates/hearth-fusion/tests/journal_guest.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 97,
+          "target": "vm/check-shield.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/crates/hearth-netlink/guest.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/advisories.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/desktop.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 32,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 34,
+          "target": "rescue/app.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 35,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 36,
+          "target": "setup_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 123,
+          "target": "bash_drawer.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 345,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 345,
+          "target": "setup_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/firefox.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "web_reputation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/notifications.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/offline_release.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 49,
+          "target": "build-offline.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/release.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "managed.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "test_managed.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/test_guest_diagnostic.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/test_guest_modules.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/test_probe_reporting.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 242,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 243,
+          "target": "monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core/tests/upgrade.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/wall_stream.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "test"
+    },
+    "core/tests/worker_controls.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "core/tests/release.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "core_alerts.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "correlation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "correlation.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "runtime"
+    },
+    "crossview_snap.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "other"
+    },
+    "deception.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 759,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 879,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 946,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1035,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1142,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1167,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1836,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2656,
+          "target": "events.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "decisions.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "ledger.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "desktop.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "vault.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2343,
+          "target": "bash_wayland.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2353,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2382,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2395,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2405,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2437,
+          "target": "bash_wayland.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2654,
+          "target": "web_reputation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "events.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 27,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 189,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 270,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 565,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 572,
+          "target": "voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "freshclam_status.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "other"
+    },
+    "generation.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "guard.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "guard.py": {
+      "owner": "audit_policy_integrity",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearth_immune.py": {
+      "owner": "hearth_immune",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 19,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 45,
+          "target": "hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 46,
+          "target": "hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 47,
+          "target": "hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 48,
+          "target": "hearth_immune_verify.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 50,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 76,
+          "target": "hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 77,
+          "target": "hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 78,
+          "target": "hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 79,
+          "target": "hearth_immune_verify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 685,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 687,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1304,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1381,
+          "target": "preferences.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearth_immune_persist.py": {
+      "owner": "hearth_immune",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 19,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 39,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "type",
+          "line": 61,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "type",
+          "line": 63,
+          "target": "hearth_immune.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearth_immune_reflex.py": {
+      "owner": "hearth_immune",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 15,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 29,
+          "target": "hi_bindings.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearth_immune_shadow.py": {
+      "owner": "hearth_immune",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 16,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 37,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "type",
+          "line": 60,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "type",
+          "line": 62,
+          "target": "hearth_immune.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearth_immune_verify.py": {
+      "owner": "hearth_immune",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 12,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 21,
+          "target": "hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 23,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 32,
+          "target": "hearth_immune_reflex.py"
+        },
+        {
+          "kind": "type",
+          "line": 36,
+          "target": "hearth_immune_persist.py"
+        },
+        {
+          "kind": "type",
+          "line": 38,
+          "target": "hearth_immune_persist.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthav": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 234,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 235,
+          "target": "web_reputation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 326,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 443,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 567,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 704,
+          "target": "intake.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 707,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 710,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 713,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 716,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 719,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 766,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 771,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 805,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 809,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 835,
+          "target": "vault.py"
+        }
+      ],
+      "role": "entrypoint"
+    },
+    "hearthprobe.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "hearthprobe_acg.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "hearthprobe_binary.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "hearthprobe_ml.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 124,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 532,
+          "target": "inspection.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthprobe_acg.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthprobe_binary.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 2940,
+          "target": "hearthprobe_containers.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthprobe_containers.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthprobe_deobfuscate.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "hearthprobe_containers.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthprobe_ml.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthshell_atlas.py": {
+      "owner": "bash_inspector",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthshell_binary_explain.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "hearthprobe_binary.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 862,
+          "target": "hearthshell_translate.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_deobf.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_parser.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_detonate.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "hearthshell_lex.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_dsl.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_lex.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_lex.py": {
+      "owner": "bash_inspector",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthshell_local_context.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "hearthshell_dsl.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 603,
+          "target": "hearthshell_translate.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_nlg.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_dsl.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthshell_pdg.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_parser.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "hearthshell_lex.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_pdg.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "hearthshell_dsl.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthshell_parser.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_probe_bridge.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthshell_rating.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "hearthshell_translate.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_provenance.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 159,
+          "target": "web_reputation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 878,
+          "target": "generation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1093,
+          "target": "hearthshell_translate.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_rating.py": {
+      "owner": "bash_inspector",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthshell_sandbox.py": {
+      "owner": "bash_inspector",
+      "references": [],
+      "role": "runtime"
+    },
+    "hearthshell_sandbox_worker.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 246,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 247,
+          "target": "hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 248,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 249,
+          "target": "hearthshell_dsl.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 250,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 251,
+          "target": "hearthshell_nlg.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 252,
+          "target": "hearthshell_parser.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 253,
+          "target": "hearthshell_pdg.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 254,
+          "target": "hearthshell_probe_bridge.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 255,
+          "target": "hearthshell_provenance.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 256,
+          "target": "hearthshell_rating.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 257,
+          "target": "hearthshell_translate.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_translate.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "hearthshell_nlg.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "hearthshell_pdg.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "hearthshell_rating.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 5691,
+          "target": "hearthshell_provenance.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hi_bindings.py": {
+      "owner": "hearth_immune",
+      "references": [],
+      "role": "runtime"
+    },
+    "inspection.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "runtime"
+    },
+    "installer.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "package.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 100,
+          "target": "portable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 396,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 518,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 555,
+          "target": "deception.py"
+        }
+      ],
+      "role": "build"
+    },
+    "installer_tui.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "intake.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 42,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 137,
+          "target": "vault.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "investigation.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "ledger.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "guard.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "lsm/guest.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "lsm/test_desk.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 163,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "managed.py": {
+      "owner": "unified_core_bpf",
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "guard.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "monitor.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "browser.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1184,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1246,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1247,
+          "target": "hi_bindings.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "mountpolicy.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "preservation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "notify.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 73,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 320,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 365,
+          "target": "deception.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "offline.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "other"
+    },
+    "offline_boot/build_reference.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "other"
+    },
+    "offline_boot/host.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "offline_boot/premount.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "recovery.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "offline_report.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "runtime"
+    },
+    "offline_ui.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "package.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "guard.py"
+        }
+      ],
+      "role": "build"
+    },
+    "portable.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 219,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "preferences.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 277,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 334,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 363,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 439,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 440,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 441,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 463,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 479,
+          "target": "bash_inspector.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "preservation.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 317,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "python-policy/test_launcher.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "recovery.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 597,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "release-sign.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "rescue/app.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "rescue/controller.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "offline_boot/premount.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "rescue/parts.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "other"
+    },
+    "rescue/unlock_ui.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "alloy.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "rescue_iso.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "other"
+    },
+    "response.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "resume.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "vault.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "resume.py": {
+      "owner": "monitoring_response",
+      "references": [],
+      "role": "runtime"
+    },
+    "sandbox/pip_offline.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "other"
+    },
+    "sandbox/test_sandbox.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "scanner.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "mountpolicy.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 537,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1509,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1513,
+          "target": "response.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "script_guest.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 113,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 140,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "self_identity.py": {
+      "owner": "audit_policy_integrity",
+      "references": [],
+      "role": "runtime"
+    },
+    "setup_apt.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "setup_core.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "setup_desktop.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "rescue_iso.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "steam.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "setup_apt.py"
+        },
+        {
+          "kind": "module",
+          "line": 40,
+          "target": "setup_rollback.py"
+        },
+        {
+          "kind": "module",
+          "line": 41,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 42,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 43,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 848,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 899,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 900,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 975,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2167,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2307,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2405,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2742,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2794,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2799,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2808,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2829,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 2938,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 3329,
+          "target": "setup_ui.py"
+        }
+      ],
+      "role": "other"
+    },
+    "setup_rollback.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "freshclam_status.py"
+        }
+      ],
+      "role": "other"
+    },
+    "setup_ui.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "voices.py"
+        }
+      ],
+      "role": "other"
+    },
+    "sound_design/orbit.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "sound_design/synthesize.py"
+        }
+      ],
+      "role": "build"
+    },
+    "sound_design/render.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "sound_design/score.py"
+        },
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "sound_design/synthesize.py"
+        }
+      ],
+      "role": "build"
+    },
+    "sound_design/score.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "build"
+    },
+    "sound_design/synthesize.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "sound_design/score.py"
+        }
+      ],
+      "role": "build"
+    },
+    "steam.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "other"
+    },
+    "test_adaptive.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 63,
+          "target": "events.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_adaptive_immunity.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_adaptive_restart.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 122,
+          "target": "monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_alloy.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "voices.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_archive_stores.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 57,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 58,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 59,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 60,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 61,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 62,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_arrival_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_audit.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 62,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 141,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 197,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 212,
+          "target": "decisions.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_audit_distro_safety.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "managed.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "offline.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "package.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "script_guest.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 96,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 120,
+          "target": "bash_drawer.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_audit_runtime_immune.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "hearth_immune_persist.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "hearth_immune_reflex.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "hearth_immune_shadow.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "hearth_immune_verify.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 40,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 41,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 42,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_audit_static_shell.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "hearthprobe_acg.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "hearthprobe_binary.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "hearthshell_sandbox.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "hearthshell_sandbox_worker.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "hearthshell_translate.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 306,
+          "target": "hearthprobe_deobfuscate.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_bash_drawer.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "bash_drawer.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_bash_inspector.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 673,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 891,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 892,
+          "target": "preferences.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_bash_wayland.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "bash_wayland.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "bash_wayland.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 259,
+          "target": "bash_drawer.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 472,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 528,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_behavior_contract.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 199,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 200,
+          "target": "test_adaptive_restart.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_behavior_immunity.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "inspection.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_browser_coverage.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "browser.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 436,
+          "target": "web_reputation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 437,
+          "target": "test_web_reputation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_cold_response.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "test_response.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_core.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "core.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "test_correlation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_core_guard.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_core_space.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_correlation.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "correlation.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "core.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_crossview_snap.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "crossview_snap.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "guard.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_daily_hash.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_daily_pattern.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_deception.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "portable.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_deception_calibration.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 237,
+          "target": "alert_rules.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_decisions.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 105,
+          "target": "deception.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 484,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_decoy_safety.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 185,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 186,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 295,
+          "target": "alert_rules.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_defense_setup.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_defenses.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "core_alerts.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_definition_readiness.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_doc_abi.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "tools/gen_docs.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_doc_generation.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 16,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 31,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 32,
+          "target": "guard.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_doc_graph.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "tools/python_graph.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_doc_shipments.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "tools/shipments.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 57,
+          "target": "build-offline.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 69,
+          "target": "build-rescue.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_downloads_mount.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "preservation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_energy.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "preferences.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_evidence_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 45,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "declared",
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_fast_detection.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_fast_processes.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_filename_portability.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 12,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 13,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 44,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 45,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 46,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 47,
+          "target": "decisions.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_guided_recovery.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 587,
+          "target": "setup_ui.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 659,
+          "target": "setup_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_hardening.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_hearth_immune.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 159,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 170,
+          "target": "bash_gnome.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_hearthprobe.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 189,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 190,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 248,
+          "target": "hearthprobe_binary.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_hearthshell_v2.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 43,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 44,
+          "target": "hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 45,
+          "target": "hearthshell_binary_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 46,
+          "target": "hearthshell_detonate.py"
+        },
+        {
+          "kind": "module",
+          "line": 47,
+          "target": "hearthshell_dsl.py"
+        },
+        {
+          "kind": "module",
+          "line": 48,
+          "target": "hearthshell_local_context.py"
+        },
+        {
+          "kind": "module",
+          "line": 49,
+          "target": "hearthshell_provenance.py"
+        },
+        {
+          "kind": "module",
+          "line": 50,
+          "target": "hearthshell_rating.py"
+        },
+        {
+          "kind": "module",
+          "line": 51,
+          "target": "hearthshell_translate.py"
+        },
+        {
+          "kind": "module",
+          "line": 52,
+          "target": "hearthshell_sandbox.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 830,
+          "target": "hearthav"
+        },
+        {
+          "kind": "subprocess",
+          "line": 839,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_input_service.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "package.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_inspection.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 445,
+          "target": "hearthprobe.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_install_lifecycle.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "installer.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 344,
+          "target": "freshclam_status.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_install_rollback.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "setup_rollback.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_installer_boot_rollback.py": {
+      "owner": null,
+      "references": [],
+      "role": "test"
+    },
+    "test_installer_tui.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "installer_tui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_intake.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "intake.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_investigation.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 61,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 133,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 157,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_investigation_compat.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "audit_mcp.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 282,
+          "target": "decisions.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_lifecycle_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 468,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 485,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_live_scans.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_localization.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "web_reputation.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 67,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 145,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 184,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 197,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 234,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 265,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 266,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_lsm_package.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "installer.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_managed.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "managed.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_monitor_audit.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_mountpolicy.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "mountpolicy.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_notice_delivery.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 263,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 276,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_observers.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "browser.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "events.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_offline_parallel.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "test_alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "test_archive_stores.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_offline_reader.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "offline.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_offline_safety.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "test_alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "rescue/controller.py"
+        },
+        {
+          "kind": "loader",
+          "line": 610,
+          "target": "offline_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_platform.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "offline.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "package.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_policy.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_popos_ux_fixes.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "offline_boot/premount.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 196,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 199,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 217,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 220,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 310,
+          "target": "rescue/unlock_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 367,
+          "target": "installer_tui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 399,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 414,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "loader",
+          "line": 426,
+          "target": "build-rescue.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_preflight.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "loader",
+          "line": 357,
+          "target": "setup_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 444,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_preservation.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "preservation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_recovery.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 230,
+          "target": "rescue/unlock_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_recovery_partial.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "recovery.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_relay_lifecycle.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_relay_wakeup.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_rescue.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "offline_boot/host.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "offline_boot/premount.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "rescue/controller.py"
+        },
+        {
+          "kind": "loader",
+          "line": 468,
+          "target": "build-rescue.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_rescue_iso.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "rescue_iso.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_rescue_parts.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "rescue/parts.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_resilience.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_response.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "vault.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_scan_audit.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 154,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 155,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 275,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 367,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 378,
+          "target": "deception.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 379,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_scanner_contract.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "hearthprobe_acg.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "hearthprobe_ml.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "test_archive_stores.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 533,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 592,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 641,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 657,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 673,
+          "target": "self_identity.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_script_guest.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "script_guest.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_security.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "package.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 171,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_self_identity.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "adaptive.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "browser.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 162,
+          "target": "hearth_immune.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_setup_apt.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "setup_apt.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_setup_desktop.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "steam.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 876,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 1411,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 1426,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 1944,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_setup_locales.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 27,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 28,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 29,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 93,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 94,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 118,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 142,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_setup_protection.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "bash_gnome.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "setup_desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_shield.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_source_bundle.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "portable.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 64,
+          "target": "build-setup.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_steam_progress.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "steam.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_steam_review.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "steam.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 232,
+          "target": "test_guided_recovery.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 273,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 274,
+          "target": "test_guided_recovery.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 313,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 314,
+          "target": "test_guided_recovery.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_storage_reliability.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 189,
+          "target": "response.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 213,
+          "target": "response.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 222,
+          "target": "response.py"
+        },
+        {
+          "kind": "declared",
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_unified.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_v2_installer_lifecycle.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "installer_tui.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "package.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 216,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 537,
+          "target": "guard.py"
+        },
+        {
+          "kind": "subprocess",
+          "line": 734,
+          "target": "installer_tui.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 910,
+          "target": "apparmor/hearthav-session"
+        },
+        {
+          "kind": "deferred",
+          "line": 1011,
+          "target": "rescue/unlock_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1167,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 1172,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1186,
+          "target": "setup_core.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_v2_reverify_py.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "hearthshell_translate.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 40,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 41,
+          "target": "self_identity.py"
+        },
+        {
+          "kind": "module",
+          "line": 42,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 43,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 204,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 246,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 826,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_v2_runtime_immune.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "browser.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "decisions.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearth_immune_persist.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "hi_bindings.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 34,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "self_identity.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_v2_static_shell_self.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "hearthprobe_acg.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "hearthprobe_binary.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "hearthprobe_containers.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "hearthprobe_deobfuscate.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "hearthshell_translate.py"
+        },
+        {
+          "kind": "module",
+          "line": 30,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "self_identity.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_v2_ux_guard.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "notify.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 29,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 230,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 231,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 378,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 469,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 598,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 669,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 787,
+          "target": "offline_ui.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 811,
+          "target": "offline_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_vault_inventory.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "vault.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 78,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_vault_restart.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 166,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 167,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 168,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 169,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 170,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_vault_safety.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_verifier_status.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 78,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 100,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 119,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 157,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 177,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 213,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 277,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 347,
+          "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 382,
+          "target": "desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_vm_desktop_lifecycle.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "deception.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "vm/desktop_lifecycle.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_warm_response.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "test_response.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_watchdog.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "monitor.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_web_reputation.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "web_reputation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 122,
+          "target": "vault.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tools/build_hs_atlas.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/gen_docs.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "conditional",
+          "line": 27,
+          "target": "tools/python_graph.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 28,
+          "target": "tools/shipments.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 32,
+          "target": "tools/python_graph.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 33,
+          "target": "tools/shipments.py"
+        }
+      ],
+      "role": "build"
+    },
+    "tools/python_graph.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/shipments.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "vault.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "intake.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "mountpolicy.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "preservation.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "vm/check-admission.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/check-defense-ui.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "setup_ui.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/check-managed.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/check-shield.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/check-watchdog.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/check_session_stop.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/cold.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 23,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 149,
+          "target": "vm/quarantine.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 161,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 162,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 163,
+          "target": "preferences.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/core_guest.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/desktop_lifecycle.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 204,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 262,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 272,
+          "target": "preferences.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/inputs.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/plain.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/quarantine.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 81,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 82,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 83,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 109,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 110,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 111,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 212,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 213,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 238,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 239,
+          "target": "notify.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 240,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 241,
+          "target": "vault.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 279,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 305,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 306,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 362,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 363,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 389,
+          "target": "vm/cold.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/race.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 16,
+          "target": "response.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 52,
+          "target": "audit.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 53,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 54,
+          "target": "response.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/sensor_guest.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "correlation.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/session.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "vm/steam_controls.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 37,
+          "target": "steam.py"
+        }
+      ],
+      "role": "test"
+    },
+    "vm/system_gate.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "voices.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "runtime"
+    },
+    "web_reputation.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "generation.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "guard.py"
+        }
+      ],
+      "role": "runtime"
     }
   },
   "research_refs": [
@@ -5301,6 +12265,9 @@
       "name": "Desktop Console, Setup & Audio UX",
       "privilege": "unprivileged-user",
       "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
+      "py_entrypoints": [
+        "hearthav"
+      ],
       "py_modules": [
         "alloy",
         "desktop",
@@ -5536,6 +12503,9 @@
       "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
       "privilege": "privileged-kernel",
       "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
+      "py_entrypoints": [
+        "apparmor/hearthav-session"
+      ],
       "py_modules": [
         "script_guest"
       ],

@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Static Python source, test and import index. No imports from the product."""
+from __future__ import annotations
+
+import ast
+import os
+from pathlib import Path
+
+
+def is_test(path: Path) -> bool:
+    return path.name == "tests.py" or path.name.startswith("test_") or "tests" in path.parts
+
+
+def python_paths(root: Path, entrypoints):
+    """Discover files independently of ownership so new paths cannot disappear."""
+    paths = set(entrypoints)
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
+        for name in files:
+            if name.endswith(".py"):
+                paths.add((Path(folder) / name).relative_to(root).as_posix())
+    return sorted(paths)
+
+
+def import_context(node, parents):
+    """Group sites by syntax. A deferred import can also be conditional."""
+    context = "module"
+    while node in parents:
+        child, node = node, parents[node]
+        if (isinstance(node, ast.If) and child in node.body
+                and ast.unparse(node.test) in {"TYPE_CHECKING", "typing.TYPE_CHECKING"}):
+            return "type"
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            context = "deferred"
+        elif isinstance(node, (ast.If, ast.Try)) and context == "module":
+            context = "conditional"
+    return context
+
+
+def imported_paths(node, folder, paths, staged):
+    """Resolve explicit relatives, sibling scripts, and module/package imports."""
+    def lookup(name):
+        if not name:
+            return
+        stem = name.replace(".", "/")
+        for prefix in (folder,) if getattr(node, "level", 0) else (folder, Path(".")):
+            for suffix in (".py", "/__init__.py"):
+                candidate = (prefix / (stem + suffix)).as_posix()
+                if candidate in paths:
+                    return candidate
+        return staged.get(stem + ".py")
+
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            yield lookup(alias.name)
+        return
+
+    module = node.module or ""
+    if node.level:
+        for _ in range(node.level - 1):
+            folder = folder.parent
+    yield lookup(module)
+    for alias in node.names:
+        yield lookup(f"{module}.{alias.name}" if module else alias.name)
+
+
+def launched_script(call, paths):
+    """Identify literal script operands only, never an arbitrary string in a test."""
+    if not call.args:
+        return
+    name = ast.unparse(call.func)
+    if name in {"runpy.run_path", "run_path"}:
+        kind, operand = "runpy", call.args[0]
+    elif name.endswith("spec_from_file_location") and len(call.args) > 1:
+        kind, operand = "loader", call.args[1]
+    elif name in {"subprocess.run", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call"}:
+        command = call.args[0]
+        if not isinstance(command, (ast.Tuple, ast.List)):
+            return
+        kind = "subprocess"
+        for part in command.elts:
+            if isinstance(part, ast.Constant) and str(part.value).startswith("-"):
+                continue
+            if ast.unparse(part) in {"sys.executable", "PYTHON"}:
+                continue
+            operand = part
+            break
+        else:
+            return
+    else:
+        return
+    if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Name) and operand.func.id == "str" and operand.args:
+        operand = operand.args[0]
+    if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Attribute) and operand.func.attr == "with_name" and operand.args:
+        operand = operand.args[0]
+    parts = []
+    while isinstance(operand, ast.BinOp) and isinstance(operand.op, ast.Div):
+        if not isinstance(operand.right, ast.Constant):
+            return
+        parts.insert(0, str(operand.right.value))
+        operand = operand.left
+    if isinstance(operand, ast.Constant):
+        parts.insert(0, str(operand.value))
+    target = Path(*parts).as_posix()
+    if target in paths:
+        return target, kind
+
+
+def references(tree, source, paths, staged):
+    parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+    result = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            kind = import_context(node, parents)
+            for target in sorted(set(imported_paths(node, Path(source).parent, paths, staged)) - {None, source}):
+                result.append({"target": target, "kind": kind, "line": node.lineno})
+        elif isinstance(node, ast.Call) and is_test(Path(source)):
+            launch = launched_script(node, paths)
+            if launch:
+                result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
+    return sorted(result, key=lambda ref: ref["line"])
+
+
+def source_index(root, manifest, shipments):
+    owners, folders, entrypoints = {}, {}, {}
+    for sub in manifest["subsystems"]:
+        owner = sub["id"]
+        for name in sub["py_modules"]:
+            owners[name + ".py"] = owner
+        for name in sub.get("py_entrypoints", ()):
+            if name in entrypoints:
+                raise ValueError(f"Duplicate entrypoint owner for {name}")
+            entrypoints[name] = owner
+        for folder in sub["subdirs"] + ["core/crates/" + n for n in sub["rust_crates"]] + [
+            "core/bins/" + n for n in sub["rust_bins"]
+        ]:
+            if folder in folders:
+                raise ValueError(f"Duplicate directory owner for {folder}")
+            folders[folder] = owner
+
+    sources = {}
+    names = python_paths(root, entrypoints)
+    paths = set(names)
+    # Rescue flattens the scanner and offline_boot sources into one directory.
+    staged = {}
+    for source, editions in shipments.items():
+        if source not in paths:
+            raise ValueError(f"Missing Python shipment source: {source}")
+        for edition, dest in editions.items():
+            staged.setdefault((edition, Path(dest).parent), {})[Path(dest).name] = source
+    for name in names:
+        path = Path(name)
+        owner = owners.get(name) or entrypoints.get(name)
+        if not owner:
+            owner = next((folders[p.as_posix()] for p in path.parents if p.as_posix() in folders), None)
+        if is_test(path) or "vm" in path.parts or path.name == "guest.py":
+            role = "test"
+        elif not owner:
+            raise ValueError(f"Unclassified Python source: HearthAV/{name} — update docs/subsystems.json")
+        elif name in entrypoints:
+            role = "entrypoint"
+        elif name in shipments:
+            role = "runtime"
+        elif owner == "build_release_qa" or path.name.startswith("build-") or "sound_design" in path.parts:
+            role = "build"
+        else:
+            role = "other"
+        tree = ast.parse((root / name).read_text(encoding="utf-8"), filename=name)
+        siblings = {}
+        for edition, dest in shipments.get(name, {}).items():
+            siblings.update(staged[edition, Path(dest).parent])
+        sources[name] = {"owner": owner, "role": role, "references": references(tree, name, paths, siblings)}
+
+    for test, targets in manifest.get("python_test_links", {}).items():
+        if test not in sources or sources[test]["role"] != "test":
+            raise ValueError(f"Unknown test association: {test}")
+        for target in targets:
+            if target not in sources or sources[target]["role"] == "test":
+                raise ValueError(f"Invalid target for {test}: {target}")
+            sources[test]["references"].append({"target": target, "kind": "declared"})
+    return sources
+
+
+def reachable(edges, start):
+    seen, pending = {start}, [start]
+    while pending:
+        for target in edges[pending.pop()] - seen:
+            seen.add(target)
+            pending.append(target)
+    return seen
+
+
+def cycles(edges):
+    """Mutually reachable groups for this small local graph."""
+    paths = {name: reachable(edges, name) for name in edges}
+    groups = {tuple(sorted(d for d in deps if name in paths[d])) for name, deps in paths.items()}
+    return [list(group) for group in sorted(groups, key=lambda g: (-len(g), g)) if len(group) > 1]
+
+
+def root_edges(modules):
+    return {name: set(info["imports"]) for name, info in modules.items()}
+
+
+def report(sources, modules, header):
+    edges = root_edges(modules)
+    groups = cycles(edges)
+    sites = {name: {} for name in sources}
+    tests = {name: {} for name in sources}
+    for name, info in sources.items():
+        for ref in info["references"]:
+            table = tests if info["role"] == "test" else sites
+            table[ref["target"]].setdefault(name, ref)
+
+    def links(callers):
+        result = []
+        for path, ref in callers.items():
+            anchor = f"#L{ref['line']}" if "line" in ref else ""
+            result.append(f"[`{path}`](../../{path}{anchor})")
+        return ", ".join(result) or "—"
+
+    lines = [
+        header, "# Python change impact", "",
+        "## Root modules", "",
+        f"{len(edges)} non-test root Python modules with {sum(map(len, edges.values()))} distinct local import pairs. "
+        "Groups include conditional, deferred and type-only sites. They describe static reachability, "
+        "which can differ from startup imports.", "",
+    ]
+    for group in groups:
+        lines.append(f"- **{len(group)} modules** · " + ", ".join(f"`{name}`" for name in group))
+    lines += [
+        "", "## All indexed Python sources", "",
+        "Links lead to the first reference in each file. Test references include direct imports, recognized "
+        "script launches and [declared associations](../subsystems.json). These links do not measure test coverage. "
+        "See `python_sources` in [the graph](codebase_graph.json) for individual lines and contexts, "
+        "and [the shipment table](SUBSYSTEM_MAP.md#python-payloads-and-service-entrypoints) for installed paths.",
+        "", "| Source | Owner | Role | Imported by | Tests |", "| --- | --- | --- | --- | --- |",
+    ]
+    for name, info in sources.items():
+        if info["role"] != "test":
+            lines.append(f"| [`{name}`](../../{name}) | `{info['owner']}` | {info['role']} "
+                         f"| {links(sites[name])} | {links(tests[name])} |")
+    return "\n".join(lines) + "\n"

@@ -12,6 +12,7 @@ When orienting in this repository, follow this strict authority order:
 2. **Auto-Generated Ledgers** (`HearthAV/docs/generated/`, verified by `gen_docs.py --check`):
    - [TRUST_BOUNDARIES.md](TRUST_BOUNDARIES.md) — Privilege, systemd capability, Polkit, and AppArmor attack surface
    - [ABI_IPC_BPF_LEDGER.md](ABI_IPC_BPF_LEDGER.md) — eBPF kernel hooks, C `_Static_assert` wire contracts, Rust IPC, and Python `ctypes` FFI
+   - [PYTHON_DEPENDENCIES.md](PYTHON_DEPENDENCIES.md) — Import sites, test navigation and circular dependencies
    - [SUBSYSTEM_MAP.md](SUBSYSTEM_MAP.md) — Complete classified taxonomy of every module, crate, binary, and dependency diagram
    - [CLI_AND_POLICY_SURFACE.md](CLI_AND_POLICY_SURFACE.md) — Live `hearthav` / `hearth-ctl` subcommands, preferences, and research graduation status
    - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries
@@ -23,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **89** (90,763 LOC) / **109** test suites |
+| Root Python Modules (non-test / test) | **89** (90,763 LOC) / **110** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,345 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |

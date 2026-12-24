@@ -1,5 +1,9 @@
 {
   "schema_version": 1,
+  "python_test_links": {
+    "test_storage_reliability.py": ["hearthav"],
+    "test_evidence_review.py": ["hearthav"]
+  },
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
   "allowlisted_research_refs": [
     {
@@ -61,6 +65,7 @@
   "subsystems": [
     {
       "id": "desktop_ux",
+      "py_entrypoints": ["hearthav"],
       "name": "Desktop Console, Setup & Audio UX",
       "privilege": "unprivileged-user",
       "purpose": "GTK 3 desktop UI, guided graphical installer, desktop alert relay, SteamOS launcher, and notification sound synthesis.",
@@ -294,6 +299,7 @@
     },
     {
       "id": "legacy_kernel_confinement",
+      "py_entrypoints": ["apparmor/hearthav-session"],
       "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
       "privilege": "privileged-kernel",
       "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
