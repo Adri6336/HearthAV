@@ -47,7 +47,7 @@ CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
 SOURCES = {f"{LIB}/{name}": name for name in (
     "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit.py",
-    "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "vault.py",
+    "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py", "scan_preflight.py", "vault.py",
     "self_identity.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
@@ -144,7 +144,7 @@ if SESSION:
 if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
-    for module in ("scanner", "inspection", "mountpolicy", "events", "decisions",
+    for module in ("scanner", "scan_preflight", "inspection", "mountpolicy", "events", "decisions",
                    "ledger", "preservation", "vault", "notify", "preferences",
                    *SHELL_MODULES, *IMMUNE_MODULES):
         BYTECODE[f"{LIB}/__pycache__/{module}.{_PY_TAG}.pyc"] = f"{LIB}/{module}.py"

@@ -120,7 +120,8 @@ flowchart LR
 | [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2083 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
 | [`inspection.py`](../../inspection.py) | 705 | 6 | 0 | — | 18 | Bounded data transforms and binary checks. Never load the file as code. |
-| [`scanner.py`](../../scanner.py) | 1581 | 22 | 6 | `subproc` | 55 | File access, native scanner lifecycle, and local review rules. |
+| [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
+| [`scanner.py`](../../scanner.py) | 1581 | 22 | 5 | `subproc` | 56 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -148,7 +149,7 @@ flowchart LR
 | [`monitor.py`](../../monitor.py) | 1882 | 0 | 16 | `subproc` | 29 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
-| [`response.py`](../../response.py) | 900 | 2 | 9 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
+| [`response.py`](../../response.py) | 847 | 1 | 10 | `subproc` | 9 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 0 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
 | [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
 | [`web_reputation.py`](../../web_reputation.py) | 202 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
@@ -218,8 +219,8 @@ flowchart LR
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../events.py) | 898 | 14 | 8 | `subproc` | 45 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1957 | 23 | 0 | `subproc` | 44 | Independent integrity checker. No imports from the monitored application. |
+| [`events.py`](../../events.py) | 884 | 13 | 9 | `subproc` | 45 | Local user-only event history. Keep content and command lines out of the log. |
+| [`guard.py`](../../guard.py) | 1957 | 24 | 0 | `subproc` | 45 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 8 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 25 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
@@ -292,7 +293,7 @@ flowchart LR
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 468 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 9 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
@@ -322,7 +323,7 @@ flowchart LR
 | [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 5 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../portable.py) | 301 | 4 | 2 | `FFI` `subproc` | 8 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`portable.py`](../../portable.py) | 301 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../release-sign.py) | 98 | 0 | 0 | `subproc` | 0 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
@@ -400,6 +401,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`rescue/unlock_ui.py`](../../rescue/unlock_ui.py) | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
 | [`response.py`](../../response.py) | /usr/lib/hearthav/response.py | response.py | — | — | [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
 | [`resume.py`](../../resume.py) | /usr/lib/hearthav/resume.py | resume.py | — | — | — |
+| [`scan_preflight.py`](../../scan_preflight.py) | /usr/lib/hearthav/scan_preflight.py | scan_preflight.py | — | — | — |
 | [`scanner.py`](../../scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
 | [`script_guest.py`](../../script_guest.py) | /usr/lib/hearthav/script_guest.py | script_guest.py | — | — | — |
 | [`self_identity.py`](../../self_identity.py) | /usr/lib/hearthav/self_identity.py | self_identity.py | /usr/lib/hearthav-offline/runtime/self_identity.py | /usr/lib/hearthav-rescue/self_identity.py | — |

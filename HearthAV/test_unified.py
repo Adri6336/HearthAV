@@ -72,7 +72,8 @@ class UnifiedAlerts(unittest.TestCase):
     def test_cached_enforcement_does_not_survive_a_failed_live_check(self):
         cache = dict(pid=os.getpid(), updated=core_alerts.time.time(),
                      unified=dict(mode="lsm", file_policy=True, partial=False))
-        with patch.object(events, "load", return_value=cache), patch.object(core_alerts, "unified_snapshot", return_value=None):
+        with patch.object(guard, "read_file", return_value=json.dumps(cache).encode()), \
+                patch.object(core_alerts, "unified_snapshot", return_value=None):
             status = events.status()
         self.assertEqual(status["unified"], {"mode": "unavailable"})
         self.assertNotIn("Active", core_alerts.coverage_summary(status))

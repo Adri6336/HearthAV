@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **89** (90,763 LOC) / **110** test suites |
+| Root Python Modules (non-test / test) | **90** (90,779 LOC) / **111** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,345 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **89/89** (100%) / **28.8%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **90/90** (100%) / **28.9%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -49,7 +49,7 @@ flowchart LR
     audit_policy_integrity -->|3 py imports| desktop_ux
     audit_policy_integrity -->|1 py imports| hearth_immune
     audit_policy_integrity -->|4 py imports| monitoring_response
-    audit_policy_integrity -->|6 py imports| scanning_engines
+    audit_policy_integrity -->|7 py imports| scanning_engines
     audit_policy_integrity -->|1 py imports| unified_core_bpf
     bash_inspector -->|4 py imports| audit_policy_integrity
     bash_inspector -->|1 py imports| build_release_qa
@@ -76,11 +76,11 @@ flowchart LR
     monitoring_response -->|1 py imports| build_release_qa
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
-    monitoring_response -->|12 py imports| scanning_engines
+    monitoring_response -->|13 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
     scanning_engines -->|2 py imports| audit_policy_integrity
-    scanning_engines -->|2 py imports| monitoring_response
+    scanning_engines -->|1 py imports| monitoring_response
     unified_core_bpf -->|1 py imports| audit_policy_integrity
     unified_core_bpf -->|1 py imports| build_release_qa
     unified_core_bpf -->|IPC/sockets| audit_policy_integrity
@@ -94,9 +94,9 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
-| Python | [`guard.py`](../../guard.py) | **23** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
+| Python | [`guard.py`](../../guard.py) | **24** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../scanner.py) | **22** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
-| Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
+| Python | [`events.py`](../../events.py) | **13** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **10** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`ledger.py`](../../ledger.py) | **8** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Local typed preferences. No paths, shell commands, callbacks or rule code. |

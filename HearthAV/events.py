@@ -13,6 +13,7 @@ from scanner import STATE, safe
 import decisions
 import ledger
 import guard
+import scan_preflight
 import stat
 
 
@@ -165,22 +166,7 @@ def format_time(t):
 
 def monitor_status():
     """Read just the local heartbeat without querying the unified service."""
-    try:
-        state = load("status.json", {}, private_limit=65536)
-    except (ValueError, OSError, RecursionError):
-        return {"active": False}
-    if not isinstance(state, dict):
-        return {"active": False}
-    pid = state.get("pid")
-    if not guard.monitor_pid(pid, allow_stopped=True):
-        return {"active": False}
-    state["active"] = bool(pid) and guard.fresh(state, "updated", 30, time.time())
-    if state["active"]:
-        try:
-            os.kill(state["pid"], 0)
-        except OSError:
-            state["active"] = False
-    return state
+    return scan_preflight.monitor_status(STATE)
 
 
 def status():

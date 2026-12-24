@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events
 import guard
 import ledger
+import scan_preflight
 import scanner
 import vault
 
@@ -186,9 +187,8 @@ class ManualScan(Storage):
         self.assert_unchanged()
 
     def test_second_load_defers_without_touching_files_or_issuing_a_verdict(self):
-        import response
         for phase in ("Loading signatures", "Monitoring"):
-            with self.subTest(phase=phase), patch.object(response, "manual_headroom", return_value=540 << 20):
+            with self.subTest(phase=phase), patch.object(scan_preflight, "memory_headroom", return_value=540 << 20):
                 events.prepare()
                 events.save("status.json", {"pid": os.getpid(), "phase": phase, "updated": time.time(),
                                             "engine": "1.5.5", "unified": {"mode": "lsm"}})
@@ -206,28 +206,27 @@ class ManualScan(Storage):
             self.assertEqual(log.recent(), [])
             actions = [r[0] for r in log.db.execute("SELECT action FROM activity WHERE actor='manual' ORDER BY seq")]
             self.assertEqual(actions, ["scan_started", "scan_interrupted"] * 2)
-        with patch.object(response, "manual_headroom", return_value=1024**3):
+        with patch.object(scan_preflight, "memory_headroom", return_value=1024**3):
             self.retry()
 
     def test_no_refusal_for_stale_reports_or_unknown_memory(self):
-        import response
         events.prepare()
         for phase, age, available in (("Monitoring", 120, 0), ("Stopped", 0, 0), ("Monitoring", 0, None)):
             events.save("status.json", {"pid": os.getpid(), "phase": phase, "updated": time.time() - age,
                                         "engine": "1.5.5"})
-            with self.subTest(phase=phase, age=age), patch.object(response, "manual_headroom", return_value=available):
+            with self.subTest(phase=phase, age=age), patch.object(scan_preflight, "memory_headroom", return_value=available):
                 self.assertEqual(self.cli(self.path), 1)
 
     def test_memory_estimate_includes_a_database_still_loading(self):
-        import response
         gib = 1024**3
         events.prepare()
         for phase, minimum in (("Loading signatures", 2 * gib), ("Monitoring", gib)):
             events.save("status.json", {"pid": os.getpid(), "updated": time.time(), "phase": phase})
-            with self.subTest(phase=phase), patch.object(response, "manual_headroom") as estimate:
+            with self.subTest(phase=phase), patch.object(scan_preflight, "memory_headroom") as estimate:
                 estimate.return_value = minimum - 1
                 with self.assertRaisesRegex(RuntimeError, "memory"):
                     scanner.check_manual_memory()
+                estimate.assert_called_once_with(manual=True)
                 estimate.return_value = minimum
                 scanner.check_manual_memory()
 

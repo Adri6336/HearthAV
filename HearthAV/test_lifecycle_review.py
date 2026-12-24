@@ -22,6 +22,7 @@ import ledger
 import monitor
 import notify
 import response
+import scan_preflight
 import scanner
 import voices
 
@@ -117,8 +118,8 @@ class Retirement(unittest.TestCase):
         status = dict(active=True, pid=42, updated=now, phase=worker.phase, audit={"valid": True},
                       loading_since=worker.last_progress, **worker.info)
         self.assertEqual(notify.issues(health, status, now), notify.LOADING)
-        with patch.object(events, "monitor_status", return_value=status), \
-                patch.object(response, "manual_headroom", return_value=1536 << 20), \
+        with patch.object(scan_preflight, "monitor_status", return_value=status), \
+                patch.object(scan_preflight, "memory_headroom", return_value=1536 << 20), \
                 self.assertRaisesRegex(RuntimeError, "memory"):
             scanner.check_manual_memory()
 

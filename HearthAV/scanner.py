@@ -1506,12 +1506,12 @@ LOW_SCAN_MEMORY = ("Not enough memory for another scanner. This check didn’t s
 
 def check_manual_memory():
     """Avoid displacing an active monitor with a second signature database."""
-    import events
-    status = events.monitor_status()
+    # Offline and rescue images do not ship the desktop preflight or guard.
+    import scan_preflight
+    status = scan_preflight.monitor_status(STATE)
     phase = status.get("phase")
     if status["active"] and phase in ("Loading signatures", "Monitoring"):
-        import response
-        available = response.manual_headroom()
+        available = scan_preflight.memory_headroom(manual=True)
         # At first publication most of the monitor's database may still
         # be absent from both MemAvailable and cgroup accounting.
         needed = (2 if phase == "Loading signatures" else 1) * 1024**3

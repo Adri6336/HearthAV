@@ -107,6 +107,7 @@
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "inspection",
+        "scan_preflight",
         "scanner"
       ],
       "rust_crates": [

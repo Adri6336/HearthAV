@@ -1681,15 +1681,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 89,
-      "mod_total": 89,
+      "mod_doc": 90,
+      "mod_total": 90,
       "pub_cls_doc": 56,
       "pub_cls_total": 163,
-      "pub_fn_doc": 454,
-      "pub_fn_total": 1578
+      "pub_fn_doc": 456,
+      "pub_fn_total": 1580
     },
-    "python_modules": 89,
-    "python_tests": 110,
+    "python_modules": 90,
+    "python_tests": 111,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -2415,7 +2415,6 @@
         "monitor",
         "preferences",
         "response",
-        "scanner",
         "setup_desktop",
         "vault"
       ],
@@ -2426,10 +2425,11 @@
         "guard",
         "ledger",
         "notify",
+        "scan_preflight",
         "scanner",
         "voices"
       ],
-      "loc": 898,
+      "loc": 884,
       "name": "events",
       "path": "HearthAV/events.py",
       "public_classes": 1,
@@ -2567,6 +2567,7 @@
         "portable",
         "preferences",
         "response",
+        "scan_preflight",
         "setup_desktop",
         "setup_ui",
         "vault",
@@ -2643,6 +2644,7 @@
         "test_policy.py",
         "test_resilience.py",
         "test_response.py",
+        "test_scan_preflight.py",
         "test_security.py",
         "test_steam_review.py",
         "test_storage_reliability.py",
@@ -3970,6 +3972,7 @@
         "test_doc_shipments.py",
         "test_hearth_immune.py",
         "test_preflight.py",
+        "test_scan_preflight.py",
         "test_source_bundle.py",
         "test_v2_installer_lifecycle.py"
       ],
@@ -4092,6 +4095,7 @@
         "test_popos_ux_fixes.py",
         "test_recovery.py",
         "test_recovery_partial.py",
+        "test_scan_preflight.py",
         "test_v2_installer_lifecycle.py"
       ],
       "uses_ctypes": true,
@@ -4141,8 +4145,7 @@
     "response": {
       "has_typed_ffi": false,
       "imported_by": [
-        "monitor",
-        "scanner"
+        "monitor"
       ],
       "imports": [
         "decisions",
@@ -4152,10 +4155,11 @@
         "notify",
         "preferences",
         "resume",
+        "scan_preflight",
         "scanner",
         "vault"
       ],
-      "loc": 900,
+      "loc": 847,
       "name": "response",
       "path": "HearthAV/response.py",
       "public_classes": 4,
@@ -4171,7 +4175,6 @@
         "test_policy.py",
         "test_response.py",
         "test_self_identity.py",
-        "test_storage_reliability.py",
         "test_warm_response.py",
         "vm/race.py"
       ],
@@ -4193,6 +4196,32 @@
       "so_targets": [],
       "summary": "Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe.",
       "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "scan_preflight": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "events",
+        "response",
+        "scanner"
+      ],
+      "imports": [
+        "guard"
+      ],
+      "loc": 83,
+      "name": "scan_preflight",
+      "path": "HearthAV/scan_preflight.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Read local monitor liveness and memory limits without loading the response engine.",
+      "tests": [
+        "test_lifecycle_review.py",
+        "test_scan_preflight.py",
+        "test_storage_reliability.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4223,11 +4252,10 @@
         "vault"
       ],
       "imports": [
-        "events",
         "hearthprobe",
         "inspection",
         "mountpolicy",
-        "response",
+        "scan_preflight",
         "self_identity"
       ],
       "loc": 1581,
@@ -4281,6 +4309,7 @@
         "test_resilience.py",
         "test_response.py",
         "test_scan_audit.py",
+        "test_scan_preflight.py",
         "test_scanner_contract.py",
         "test_security.py",
         "test_setup_protection.py",
@@ -4928,6 +4957,10 @@
     "resume.py": {
       "desktop": "/usr/lib/hearthav/resume.py",
       "portable": "resume.py"
+    },
+    "scan_preflight.py": {
+      "desktop": "/usr/lib/hearthav/scan_preflight.py",
+      "portable": "scan_preflight.py"
     },
     "scanner.py": {
       "desktop": "/usr/lib/hearthav/scanner.py",
@@ -5934,28 +5967,33 @@
           "target": "guard.py"
         },
         {
+          "kind": "module",
+          "line": 16,
+          "target": "scan_preflight.py"
+        },
+        {
           "kind": "deferred",
-          "line": 27,
+          "line": 28,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 189,
+          "line": 175,
           "target": "core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 270,
+          "line": 256,
           "target": "alert_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 565,
+          "line": 551,
           "target": "notify.py"
         },
         {
           "kind": "deferred",
-          "line": 572,
+          "line": 558,
           "target": "voices.py"
         }
       ],
@@ -7330,11 +7368,16 @@
         {
           "kind": "module",
           "line": 35,
-          "target": "scanner.py"
+          "target": "scan_preflight.py"
         },
         {
           "kind": "module",
           "line": 36,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
           "target": "vault.py"
         }
       ],
@@ -7354,6 +7397,17 @@
       "owner": "legacy_kernel_confinement",
       "references": [],
       "role": "test"
+    },
+    "scan_preflight.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "guard.py"
+        }
+      ],
+      "role": "runtime"
     },
     "scanner.py": {
       "owner": "scanning_engines",
@@ -7380,13 +7434,8 @@
         },
         {
           "kind": "deferred",
-          "line": 1509,
-          "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 1513,
-          "target": "response.py"
+          "line": 1510,
+          "target": "scan_preflight.py"
         }
       ],
       "role": "runtime"
@@ -9397,21 +9446,26 @@
         {
           "kind": "module",
           "line": 25,
-          "target": "scanner.py"
+          "target": "scan_preflight.py"
         },
         {
           "kind": "module",
           "line": 26,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
           "target": "voices.py"
         },
         {
           "kind": "deferred",
-          "line": 468,
+          "line": 469,
           "target": "desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 485,
+          "line": 486,
           "target": "desktop.py"
         }
       ],
@@ -10298,6 +10352,37 @@
       ],
       "role": "test"
     },
+    "test_scan_preflight.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "scan_preflight.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
     "test_scanner_contract.py": {
       "owner": null,
       "references": [
@@ -10741,27 +10826,17 @@
         {
           "kind": "module",
           "line": 24,
-          "target": "scanner.py"
+          "target": "scan_preflight.py"
         },
         {
           "kind": "module",
           "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
           "target": "vault.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 189,
-          "target": "response.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 213,
-          "target": "response.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 222,
-          "target": "response.py"
         },
         {
           "kind": "declared",
@@ -12308,6 +12383,7 @@
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "inspection",
+        "scan_preflight",
         "scanner"
       ],
       "rust_bins": [
