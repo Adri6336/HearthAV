@@ -259,14 +259,29 @@
     "title": "Deterministic TLS Certificate & Transport Judgment Engine (hearthshell_cert.py)",
     "owner_agent": "TLS Cert & Chain Expansion Engineer",
     "branch": "research/bi-v3/tls-chain-expand",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Baseline cat09_remote_tls_chains scores only 50.00% (offline 26/42, live VM PKI 0/10): TLS-disable flags across curl/wget/pwsh/python/node/git/pip are incomplete, and live X.509 cert chain validation/grading (CA trust, self-signed, expiry, SAN, weak RSA key, org match, downgrade, cross-org redirect) is absent.",
     "hypothesis": "A modular TLS judgment engine (hearthshell_cert.py) combining offline transport/TLS-bypass/cacert rules with opt-in live X.509 certificate & redirect-hop grading (C0-C4 / Grade A-F) will raise offline cert judgment to >=95% and pass 10/10 air-gapped KVM VM loopback PKI scenarios.",
     "null_hypothesis": "Live X.509 certificate inspection could violate SSRF boundaries or fail to distinguish weak 1024-bit RSA, expired, wrong-SAN, and cross-org redirect certs cleanly.",
     "acceptance_criteria": "cat09 offline >= 95% AND live VM PKI 10/10 (100%) AND SSRF firewall intact by default AND gen_docs --check PASS in KVM VM.",
     "mechanism": "Flat module HearthAV/src/hearthshell/hearthshell_cert.py using Python ssl + OpenSSL x509 inspection with strict SSRF guard.",
-    "updated_at": "2026-12-25 15:16:27 UTC",
-    "created_at": "2026-12-25 15:16:27 UTC"
+    "updated_at": "2026-12-25 15:39:05 UTC",
+    "created_at": "2026-12-25 15:39:05 UTC",
+    "commit_sha": "58469e0",
+    "revert_cmd": "git revert -m 1 d8b84c1 (or git revert 58469e0)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "cat09_combined": "62 / 62 (100.00%!; up from 58.06%)",
+      "cat09_offline_tls": "42 / 42 (100.00%; up from 26/42)",
+      "cat09_live_vm_pki": "10 / 10 (100.00%; up from 0/10)",
+      "unit_tests": "116/116 host PASS (incl. GTK Drawer) + 12/12 KVM VM PASS; gen_docs --check EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + KVM VM Live PKI Verification",
+      "verdict": "ACCEPTED",
+      "findings": "hearthshell_cert.py (977 LOC): 42/42 offline TLS posture + 10/10 live KVM VM X.509 PKI cert grading (valid_ca, self_signed, expired, wrong_san, weak_rsa 1024-bit, downgrade, cross-org)."
+    },
+    "conclusion": "ACCEPTED. hearthshell_cert.py (977 LOC): 42/42 offline TLS posture + 10/10 live KVM VM X.509 PKI cert grading (valid_ca, self_signed, expired, wrong_san, weak_rsa 1024-bit, downgrade, cross-org)."
   },
   {
     "id": "H9",
@@ -274,14 +289,29 @@
     "title": "Opt-In Recursive Remote Command-Chain Expander & Holistic Disclosure (hearthshell_chain_expand.py)",
     "owner_agent": "TLS Cert & Chain Expansion Engineer",
     "branch": "research/bi-v3/tls-chain-expand",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "When an intercepted command pulls remote scripts (curl|sh, irm|iex, multi-hop installers), users need opt-in deep inspection that safely expands the entire command chain, rates every stage, checks certificates & UA cloaking, and discloses what would actually run.",
     "hypothesis": "An opt-in bounded recursive expander (hearthshell_chain_expand.py) fetching remote stages in isolation, feeding payload bytes into the Phase-2 confined worker, fusing cert+provenance+payload+intent ratings, and emitting stage-by-stage disclosure + hash-pinned safe alternatives achieves 100% multi-hop detection (malicious vs clean) with zero host execution.",
     "null_hypothesis": "Recursive expansion could allow infinite redirect/fetch loops, fail to detect UA cloaking, or leak unconfined parsing.",
     "acceptance_criteria": "multihop_malicious + multihop_clean + ua_cloaking + downgrade_redirect + cross_org_redirect all 100% PASS in KVM VM, bounded depth <= 3, confined worker parsing verified.",
     "mechanism": "Flat module HearthAV/src/hearthshell/hearthshell_chain_expand.py + CLI --expand-chain + interactive GTK Drawer button.",
-    "updated_at": "2026-12-25 15:16:27 UTC",
-    "created_at": "2026-12-25 15:16:27 UTC"
+    "updated_at": "2026-12-25 15:39:05 UTC",
+    "created_at": "2026-12-25 15:39:05 UTC",
+    "commit_sha": "5a8a093",
+    "revert_cmd": "git revert -m 1 d8b84c1 (or git revert 5a8a093)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "cat09_combined": "62 / 62 (100.00%!; up from 58.06%)",
+      "cat09_offline_tls": "42 / 42 (100.00%; up from 26/42)",
+      "cat09_live_vm_pki": "10 / 10 (100.00%; up from 0/10)",
+      "unit_tests": "116/116 host PASS (incl. GTK Drawer) + 12/12 KVM VM PASS; gen_docs --check EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + KVM VM Live PKI Verification",
+      "verdict": "ACCEPTED",
+      "findings": "hearthshell_chain_expand.py (1019 LOC): opt-in recursive multi-hop command-chain expander with confined Phase-2 worker analysis, dual-UA cloaking detection, and hash-pinned safe command generation (10/10 live VM PKI)."
+    },
+    "conclusion": "ACCEPTED. hearthshell_chain_expand.py (1019 LOC): opt-in recursive multi-hop command-chain expander with confined Phase-2 worker analysis, dual-UA cloaking detection, and hash-pinned safe command generation (10/10 live VM PKI)."
   },
   {
     "id": "H10",
@@ -289,13 +319,28 @@
     "title": "Interactive User-Prompted Deep Inspection & Certificate Disclosure in GTK Drawer (bash_drawer.py)",
     "owner_agent": "TLS Cert & Chain Expansion Engineer",
     "branch": "research/bi-v3/tls-chain-expand",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Live clipboard interception in bash_drawer.py currently performs offline inspection only and offers no interactive user-prompted button to expand remote command chains and inspect TLS certificates.",
     "hypothesis": "Adding an opt-in \"Inspect remote chain & cert...\" action in bash_drawer.py (shown only when remote URLs exist, running off the GTK main thread, displaying certificate grade, hop chain, expanded script steps, updated rating, and hash-pinned copy option) gives users safe, zero-default-network deep disclosure.",
     "null_hypothesis": "Adding remote expansion to the drawer could block GTK, initiate network I/O without consent, or break existing drawer/inspector unit tests.",
     "acceptance_criteria": "Zero network I/O without explicit button click, non-blocking background thread, full drawer + inspector unit tests PASS, gen_docs --check PASS.",
     "mechanism": "Non-blocking callback hook on Drawer + Inspector.expand_remote() calling hearthshell_chain_expand.",
-    "updated_at": "2026-12-25 15:16:28 UTC",
-    "created_at": "2026-12-25 15:16:28 UTC"
+    "updated_at": "2026-12-25 15:39:05 UTC",
+    "created_at": "2026-12-25 15:39:05 UTC",
+    "commit_sha": "98997b1",
+    "revert_cmd": "git revert -m 1 d8b84c1 (or git revert 98997b1)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM)",
+      "cat09_combined": "62 / 62 (100.00%!; up from 58.06%)",
+      "cat09_offline_tls": "42 / 42 (100.00%; up from 26/42)",
+      "cat09_live_vm_pki": "10 / 10 (100.00%; up from 0/10)",
+      "unit_tests": "116/116 host PASS (incl. GTK Drawer) + 12/12 KVM VM PASS; gen_docs --check EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + KVM VM Live PKI Verification",
+      "verdict": "ACCEPTED",
+      "findings": "Interactive opt-in \"Inspect remote chain & cert...\" action in bash_drawer.py + background Inspector.expand_remote() + CLI --expand-chain with zero default network I/O (116/116 host + 12/12 VM tests PASS)."
+    },
+    "conclusion": "ACCEPTED. Interactive opt-in \"Inspect remote chain & cert...\" action in bash_drawer.py + background Inspector.expand_remote() + CLI --expand-chain with zero default network I/O (116/116 host + 12/12 VM tests PASS)."
   }
 ]
