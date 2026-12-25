@@ -48,9 +48,9 @@ Trust currently rests on the OS kernel, the boot path, administrators, package a
 
 ## Kernel enforcement and continuity
 
-**P0 open | Enrollment and actual file policy are separate.** The [package builder](../../../build-core.py) does not provision a protected installation. The [unit](../../../core/system/hearthd.service) requires an enrollment file. Once configured, [service startup](../../../core/bins/hearthd/src/service.rs#L560) defaults to Linux Security Module mode and requires that mode to load. File rules are installed only with nonempty per-account grants. Firewall control needs its own setting and a policy.
+**P0 open | Enrollment and actual file policy are separate.** The [package builder](../../../packaging/build-core.py) does not provision a protected installation. The [unit](../../../core/system/hearthd.service) requires an enrollment file. Once configured, [service startup](../../../core/bins/hearthd/src/service.rs#L560) defaults to Linux Security Module mode and requires that mode to load. File rules are installed only with nonempty per-account grants. Firewall control needs its own setting and a policy.
 
-The daemon accepts up to 64 user IDs between 1000 and 59999. The [desktop installer](../../../installer.py#L219) manages one boot scanner and the [guard](../../../guard.py#L734) checks up to 18 unit entries. A family computer can therefore have different coverage for each login. Require one authoritative roster across the scanner, guard, policy, desktop and recovery tests.
+The daemon accepts up to 64 user IDs between 1000 and 59999. The [desktop installer](../../../packaging/installer.py#L219) manages one boot scanner and the [guard](../../../guard.py#L734) checks up to 18 unit entries. A family computer can therefore have different coverage for each login. Require one authoritative roster across the scanner, guard, policy, desktop and recovery tests.
 
 ### Which operations the kernel covers
 
@@ -262,7 +262,7 @@ Halt expansion on a lost recovery route, unauthorized access in any mandatory pr
 
 ### Checks run during this review
 
-- [Source harness](../../../check-source.py) with local headers, `--core --session`. The final build passed 523 Python tests, 5 sandbox checks, 9 AppArmor session checks, 15 Python launcher checks, native self-tests and offline LSM policy tests.
+- [Source harness](../../../packaging/check-source.py) with local headers, `--core --session`. The final build passed 523 Python tests, 5 sandbox checks, 9 AppArmor session checks, 15 Python launcher checks, native self-tests and offline LSM policy tests.
 - [Desktop](../../../core/tests/desktop.py) and [notifications](../../../core/tests/notifications.py) passed with a temporary X display and isolated test services. Actual authentication, a physical desktop and accessibility were outside this run.
 - `cargo test --frozen --workspace --all-features --all-targets` passed 146 tests. The child rerun of a memory protection test is counted once. Seven dedicated guest tests were skipped, two mirror and five network tests. Formatting and Clippy with warnings denied passed. The separate optimized fusion replay repeated nine tests.
 - [Guest harness](../../../core/bpf/tests/guest.py) with `--systemd --firewall` and matching modules. Run separate cases for `--guarded --controls` with the client, `--guarded --handover`, `--reboots` and `--recovery` with the recovery executable. The recovery reporting caveat is recorded above. Run `--guarded --zones` separately without the firewall option.

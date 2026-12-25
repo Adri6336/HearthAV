@@ -159,8 +159,8 @@ subprocess.run(["/bin/echo", "other.py"])
         sources = data["python_sources"]
         for name, target, kind in (
             ("hearthav", "scanner.py", "module"),
-            ("test_source_bundle.py", "build-setup.py", "subprocess"),
-            ("test_v2_installer_lifecycle.py", "build-setup.py", "runpy"),
+            ("test_source_bundle.py", "packaging/build-setup.py", "subprocess"),
+            ("test_v2_installer_lifecycle.py", "packaging/build-setup.py", "runpy"),
             ("test_storage_reliability.py", "hearthav", "declared"),
             ("boot_rescue/rescue/controller.py", "boot_rescue/offline_boot/premount.py", "module"),
         ):

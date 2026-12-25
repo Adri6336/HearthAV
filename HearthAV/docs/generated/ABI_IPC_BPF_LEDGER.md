@@ -274,7 +274,7 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`hi_bindings.py`](../../hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | [`managed.py`](../../managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
 | [`notify.py`](../../notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
-| [`portable.py`](../../portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`portable.py`](../../packaging/portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`recovery.py`](../../recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`script_guest.py`](../../script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
 | [`vault.py`](../../vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

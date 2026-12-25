@@ -322,9 +322,11 @@ def prepare(base, guest, args):
     SHIELD["stage"](base, guest)
     work = base/"src"
     work.mkdir()
-    for pattern in ("*.py", "build.sh", "hearthav", "LICENSE", "build-hearthshell.sh", "build-immune.sh"):
+    for pattern in ("*.py", "hearthav", "LICENSE"):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
+    for name in ("build.sh", "build-hearthshell.sh", "build-immune.sh", "package.py"):
+        shutil.copy(ROOT / "packaging" / name, work / name)
     for sub in ("scanner", "shield", "hearthshell", "immune"):
         for source in (ROOT / "native" / sub).iterdir():
             if source.is_file():

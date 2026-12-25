@@ -76,16 +76,51 @@ def load_manifest() -> dict:
 # 1. Python static AST extractor (never imports target modules)
 # ---------------------------------------------------------------------------
 
+def _resolve_py(name: str) -> Path:
+    direct = HEARTH_ROOT / name
+    if direct.is_file():
+        return direct
+    pkg = HEARTH_ROOT / "packaging" / name
+    if pkg.is_file():
+        return pkg
+    src_dir = HEARTH_ROOT / "src"
+    if src_dir.is_dir():
+        for sub in sorted(src_dir.iterdir()):
+            cand = sub / name
+            if sub.is_dir() and cand.is_file():
+                return cand
+    return direct
+
+
 def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], dict]:
-    py_non_test = sorted(
-        f for f in os.listdir(HEARTH_ROOT)
-        if f.endswith(".py") and not f.startswith("test_") and f != "tests.py"
-    )
-    py_tests = sorted(
-        f for f in os.listdir(HEARTH_ROOT)
-        if f.endswith(".py") and (f.startswith("test_") or f == "tests.py")
-    )
+    py_non_test: list[str] = []
+    py_tests: list[str] = []
+    for f in sorted(os.listdir(HEARTH_ROOT)):
+        if f.endswith(".py"):
+            if f.startswith("test_") or f == "tests.py":
+                py_tests.append(f)
+            else:
+                py_non_test.append(f)
+    pkg_dir = HEARTH_ROOT / "packaging"
+    if pkg_dir.is_dir():
+        for p in sorted(pkg_dir.glob("*.py")):
+            py_non_test.append(p.relative_to(HEARTH_ROOT).as_posix())
+    src_dir = HEARTH_ROOT / "src"
+    if src_dir.is_dir():
+        for p in sorted(src_dir.glob("*/*.py")):
+            py_non_test.append(p.relative_to(HEARTH_ROOT).as_posix())
+    tests_dir = HEARTH_ROOT / "tests"
+    if tests_dir.is_dir():
+        for p in sorted(tests_dir.rglob("*.py")):
+            if "__pycache__" in p.parts:
+                continue
+            if p.name.startswith("test_") or p.name == "tests.py":
+                py_tests.append(p.relative_to(HEARTH_ROOT).as_posix())
+    py_non_test.sort()
+    py_tests.sort()
     root_paths = set(py_non_test)
+    rel_to_mod = {rel: Path(rel).stem for rel in py_non_test}
+    flat_idx = python_graph.flat_module_index(root_paths)
 
     modules: dict[str, dict] = {}
     doc_stats = {"mod_total": 0, "mod_doc": 0, "pub_fn_total": 0, "pub_fn_doc": 0, "pub_cls_total": 0, "pub_cls_doc": 0}
@@ -93,9 +128,9 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
     so_re = re.compile(r"""['"]([A-Za-z0-9_./-]+\.so(?:\.\d+)*)['"]""")
     sock_re = re.compile(r"""['"](/run/[A-Za-z0-9_./-]+|/var/lib/[A-Za-z0-9_./-]+)['"]""")
 
-    for fname in py_non_test:
-        mod = fname[:-3]
-        path = HEARTH_ROOT / fname
+    for rel in py_non_test:
+        mod = rel_to_mod[rel]
+        path = HEARTH_ROOT / rel
         src = path.read_text(encoding="utf-8", errors="replace")
         tree = ast.parse(src, filename=str(path))
         doc = ast.get_docstring(tree)
@@ -103,10 +138,10 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
         if doc:
             doc_stats["mod_doc"] += 1
 
-        # Keep the historical root view a projection of the qualified graph.
-        refs = (sources[fname]["references"] if sources is not None
-                else python_graph.references(tree, fname, root_paths, {}))
-        imports = {ref["target"][:-3] for ref in refs if ref["target"] in root_paths}
+        # Keep the historical module view a projection of the qualified graph.
+        refs = (sources[rel]["references"] if sources is not None
+                else python_graph.references(tree, rel, root_paths, {}, flat_idx))
+        imports = {rel_to_mod[ref["target"]] for ref in refs if ref["target"] in rel_to_mod}
         uses_ctypes = False
         ctypes_from_import = False
         uses_subprocess = False
@@ -194,7 +229,8 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
 
         modules[mod] = {
             "name": mod,
-            "path": f"HearthAV/{fname}",
+            "rel": rel,
+            "path": f"HearthAV/{rel}",
             "loc": count_lines(path),
             "summary": first_line(doc),
             "imports": sorted(imports),
@@ -225,8 +261,8 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
             if info["role"] != "test":
                 continue
             for target in sorted({ref["target"] for ref in info["references"]}):
-                if target.endswith(".py") and target[:-3] in modules:
-                    modules[target[:-3]]["tests"].append(source)
+                if target in rel_to_mod:
+                    modules[rel_to_mod[target]]["tests"].append(source)
 
     return modules, py_tests, doc_stats
 
@@ -305,7 +341,7 @@ def extract_rust_workspace() -> tuple[dict[str, dict], dict]:
 
 def packaged_user_units() -> set[str]:
     """Use install destinations even when a user service has no [Install] section."""
-    tree = ast.parse((HEARTH_ROOT / "guard.py").read_text(encoding="utf-8"))
+    tree = ast.parse(_resolve_py("guard.py").read_text(encoding="utf-8"))
     return {
         source.value
         for node in tree.body if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
@@ -699,7 +735,7 @@ def extract_cli_and_prefs() -> dict:
             })
 
     # Parse preferences_store.py DEFAULTS, ENHANCED, CHOICES via AST
-    pref_path = HEARTH_ROOT / "preferences_store.py"
+    pref_path = _resolve_py("preferences_store.py")
     ptree = ast.parse(pref_path.read_text(encoding="utf-8", errors="replace"), filename=str(pref_path))
     prefs_data: dict[str, dict] = {}
     for node in ptree.body:
@@ -716,6 +752,7 @@ def extract_cli_and_prefs() -> dict:
         "hearthav_cli": hearthav_list,
         "hearth_ctl": ctl_cmds,
         "preferences": prefs_data,
+        "preferences_rel": rel_hearth(pref_path),
     }
 
 
@@ -957,7 +994,7 @@ def render_architecture_index(
     for m in top_py:
         sid = mod_to_sub[m["name"]]
         lines.append(
-            f"| Python | [`{m['name']}.py`](../../{m['name']}.py) | **{len(m['imported_by'])}** | `{sid}` | {m['summary']} |"
+            f"| Python | [`{m['name']}.py`](../../{m['rel']}) | **{len(m['imported_by'])}** | `{sid}` | {m['summary']} |"
         )
     top_rs = sorted(
         [r for r in rust_items.values() if r["kind"] == "crate"],
@@ -1009,12 +1046,12 @@ def render_architecture_index(
         sid = mod_to_sub[m["name"]]
         if m["long_functions"]:
             fn_links = ", ".join(
-                f"[`{fn['name']}`](../../{m['name']}.py#L{fn['line']}-L{fn['end_line']}) ({fn['loc']})"
+                f"[`{fn['name']}`](../../{m['rel']}#L{fn['line']}-L{fn['end_line']}) ({fn['loc']})"
                 for fn in m["long_functions"][:3]
             )
         else:
             fn_links = "—"
-        lines.append(f"| [`{m['name']}.py`](../../{m['name']}.py) | **{m['loc']:,}** | `{sid}` | {fn_links} |")
+        lines.append(f"| [`{m['name']}.py`](../../{m['rel']}) | **{m['loc']:,}** | `{sid}` | {fn_links} |")
 
     lines += [
         "",
@@ -1028,7 +1065,7 @@ def render_architecture_index(
         "python3 HearthAV/tools/gen_docs.py --check",
         "",
         "# Full offline source verification harness (includes --check doc drift gate)",
-        "python3 HearthAV/check-source.py",
+        "python3 HearthAV/packaging/check-source.py",
         "```",
         "",
     ]
@@ -1203,7 +1240,7 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
         sos = ", ".join(f"`{s}`" for s in m["so_targets"]) if m["so_targets"] else "process / dynamic"
         mode = m["ffi_mode"]
         typed = "yes" if mode == "typed" else ("preload-only" if mode == "preload-only" else "**check**")
-        lines.append(f"| [`{m['name']}.py`](../../{m['name']}.py) | `{sid}` | {sos} | {typed} | {m['summary']} |")
+        lines.append(f"| [`{m['name']}.py`](../../{m['rel']}) | `{sid}` | {sos} | {typed} | {m['summary']} |")
 
     lines.append("")
     return "\n".join(lines)
@@ -1260,7 +1297,7 @@ def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, shipme
                     flags.append("`subproc`")
                 flag_str = " ".join(flags) if flags else "—"
                 lines.append(
-                    f"| [`{mname}.py`](../../{mname}.py) | {m['loc']} | {len(m['imported_by'])} | {len(m['imports'])} | {flag_str} | {len(m['tests'])} | {m['summary']} |"
+                    f"| [`{mname}.py`](../../{m['rel']}) | {m['loc']} | {len(m['imported_by'])} | {len(m['imports'])} | {flag_str} | {len(m['tests'])} | {m['summary']} |"
                 )
             lines.append("")
 
@@ -1308,7 +1345,7 @@ def render_cli_and_policy(cli: dict, manifest: dict) -> str:
         GENERATED_HEADER,
         "# HearthAV Live CLI, Preferences & Research Graduation Surface",
         "",
-        "Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences_store.py`](../../preferences_store.py).",
+        f"Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/{cli['preferences_rel']}`](../../{cli['preferences_rel']}).",
         "",
         "## 1. User CLI (`hearthav`)",
         "",

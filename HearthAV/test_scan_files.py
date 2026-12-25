@@ -48,7 +48,7 @@ class ScanFiles(unittest.TestCase):
             self.assertEqual(hearthprobe._safe_read_file(path)[2], ["file:not_regular"])
 
     def test_helpers_remain_in_integrity_and_signing_inventories(self):
-        inventory = runpy.run_path(str(Path(__file__).with_name("release-sign.py")))["inventory"]()
+        inventory = runpy.run_path(str(Path(__file__).resolve().parent / "packaging/release-sign.py"))["inventory"]()
         for name in ("scan_files.py", "scan_preflight.py"):
             self.assertEqual(guard.SOURCES[guard.LIB + "/" + name], name)
             self.assertIn("HearthAV/" + name, inventory)

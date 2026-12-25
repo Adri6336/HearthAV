@@ -201,7 +201,7 @@ class TestRVA01InstallerCacheSealAndBundleSourceCheck(unittest.TestCase):
         return pieces
 
     def test_check_source_rejects_self_pinned_tampered_core_bin(self):
-        build_setup = runpy.run_path(str(ROOT / "build-setup.py"))
+        build_setup = runpy.run_path(str(ROOT / "packaging/build-setup.py"))
         with tempfile.TemporaryDirectory() as tmp:
             os.chmod(tmp, 0o700)
             base_bundle = Path(tmp) / "base.run"
@@ -243,7 +243,7 @@ class TestRVA01InstallerCacheSealAndBundleSourceCheck(unittest.TestCase):
                 build_setup["check_source"](_make_with_pieces("bad-bin.run", bad_bin))
 
     def test_check_source_rejects_self_pinned_tampered_offline_deb(self):
-        build_setup = runpy.run_path(str(ROOT / "build-setup.py"))
+        build_setup = runpy.run_path(str(ROOT / "packaging/build-setup.py"))
         with tempfile.TemporaryDirectory() as tmp:
             os.chmod(tmp, 0o700)
             base_bundle = Path(tmp) / "base.run"

@@ -18,7 +18,11 @@ if os.geteuid() == 0 or os.getuid() != os.geteuid():
 if sys.version_info < (3, 10):
     raise SystemExit("The system installer needs Python 3.10 or newer.")
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve().parent
+_ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
+for _p in (_ROOT, _HERE):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 import guard
 import package
 import voices

@@ -19,7 +19,7 @@ tools=${2:-}
 case "$out" in /*) ;; *) exit 2 ;; esac
 case "$tools" in /*|"") ;; *) exit 2 ;; esac
 case "${3:-}" in /*|"") ;; *) exit 2 ;; esac
-cd "$(dirname -- "$0")/confinement/$component"
+cd "$(dirname -- "$0")/../confinement/$component"
 work=$(mktemp -d "$out.build.XXXXXXXX")
 trap 'rm -f -- "$work/program.h" "$work/program.o" "$work/$name"; rmdir -- "$work"' EXIT
 triple=$(cc -dumpmachine)

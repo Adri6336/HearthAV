@@ -95,7 +95,7 @@
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
   "allowlisted_research_refs": [
     {
-      "source": "HearthAV/check-source.py",
+      "source": "HearthAV/packaging/check-source.py",
       "target": "research_offline_boot/blue/hearthboot_crossview.py",
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification."
     },

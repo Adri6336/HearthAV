@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **98** (91,664 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **98** (91,698 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,358 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
@@ -114,9 +114,9 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
-| `HearthAV/check-source.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/test_crossview_snap.py` | `research_offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
+| `HearthAV/packaging/check-source.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 
 ## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)
@@ -135,7 +135,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthshell_translate.py`](../../hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../hearthshell_translate.py#L2410-L2956) (547) |
 | [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | **4,418** | `scanning_engines` | [`_analyze_elf`](../../hearthprobe_binary.py#L2329-L3675) (1347), [`_eval_x64_slice`](../../hearthprobe_binary.py#L602-L1338) (737) |
 | [`desktop.py`](../../desktop.py) | **3,764** | `desktop_ux` | — |
-| [`setup_desktop.py`](../../setup_desktop.py) | **3,342** | `desktop_ux` | — |
+| [`setup_desktop.py`](../../setup_desktop.py) | **3,346** | `desktop_ux` | — |
 | [`hearthshell_parser.py`](../../hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
 | [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | **3,059** | `scanning_engines` | [`_check_outer_masquerades_and_polyglots`](../../hearthprobe_containers.py#L2262-L2599) (338) |
 | [`deception.py`](../../deception.py) | **2,655** | `monitoring_response` | — |
@@ -152,5 +152,5 @@ python3 HearthAV/tools/gen_docs.py
 python3 HearthAV/tools/gen_docs.py --check
 
 # Full offline source verification harness (includes --check doc drift gate)
-python3 HearthAV/check-source.py
+python3 HearthAV/packaging/check-source.py
 ```

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
 cd "$(dirname -- "$0")"
+if [ -f ../native/shield/shield.c ]; then cd ..; fi
 if [ "$(id -u)" = 0 ]; then echo "Use an unprivileged build account." >&2; exit 1; fi
 out=$(mktemp ./shield-build.XXXXXXXX)
 trap 'rm -f -- "$out"' EXIT

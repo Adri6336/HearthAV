@@ -99,7 +99,7 @@ flowchart LR
 | [`setup_apt.py`](../../setup_apt.py) | 145 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_rollback.py`](../../setup_rollback.py) | 132 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_core.py`](../../setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 3342 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 3346 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 546 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -297,8 +297,8 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-offline.py`](../../build-offline.py) | 155 | 0 | 4 | `subproc` | 2 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../build-rescue.py) | 148 | 0 | 0 | `subproc` | 3 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-offline.py`](../../packaging/build-offline.py) | 162 | 0 | 4 | `subproc` | 1 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
+| [`build-rescue.py`](../../packaging/build-rescue.py) | 154 | 0 | 0 | `subproc` | 3 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
@@ -326,13 +326,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 409 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../check-source.py) | 113 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
-| [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
-| [`package.py`](../../package.py) | 360 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../portable.py) | 322 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../release-sign.py) | 99 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`build-core.py`](../../packaging/build-core.py) | 150 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-setup.py`](../../packaging/build-setup.py) | 413 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`check-source.py`](../../packaging/check-source.py) | 113 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`installer.py`](../../packaging/installer.py) | 619 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
+| [`package.py`](../../packaging/package.py) | 363 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
+| [`portable.py`](../../packaging/portable.py) | 326 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`release-sign.py`](../../packaging/release-sign.py) | 100 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
 
@@ -357,7 +357,6 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`boot_rescue/rescue/controller.py`](../../boot_rescue/rescue/controller.py) | — | — | — | — | /usr/lib/hearthav-rescue/controller.py | — |
 | [`boot_rescue/rescue/unlock_ui.py`](../../boot_rescue/rescue/unlock_ui.py) | — | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
 | [`browser.py`](../../browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
-| [`build-offline.py`](../../build-offline.py) | — | — | build-offline.py | — | — | — |
 | [`core_alerts.py`](../../core_alerts.py) | /usr/lib/hearthav/core_alerts.py | core_alerts.py | core_alerts.py | — | — | — |
 | [`correlation.py`](../../correlation.py) | /usr/lib/hearthav/correlation.py | correlation.py | correlation.py | — | — | — |
 | [`deception.py`](../../deception.py) | /usr/lib/hearthav/deception.py | deception.py | deception.py | — | — | — |
@@ -410,7 +409,8 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`notify.py`](../../notify.py) | /usr/lib/hearthav/notify.py | notify.py | notify.py | — | — | [`hearthav-notify.service`](../../system/hearthav-notify.service) |
 | [`offline_report.py`](../../offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
 | [`offline_ui.py`](../../offline_ui.py) | /usr/lib/hearthav/offline_ui.py | offline_ui.py | offline_ui.py | — | — | — |
-| [`portable.py`](../../portable.py) | — | portable.py | portable.py | — | — | — |
+| [`packaging/build-offline.py`](../../packaging/build-offline.py) | — | — | build-offline.py | — | — | — |
+| [`packaging/portable.py`](../../packaging/portable.py) | — | portable.py | portable.py | — | — | — |
 | [`preferences.py`](../../preferences.py) | /usr/lib/hearthav/preferences.py | preferences.py | preferences.py | — | — | — |
 | [`preferences_store.py`](../../preferences_store.py) | /usr/lib/hearthav/preferences_store.py | preferences_store.py | preferences_store.py | — | — | — |
 | [`preservation.py`](../../preservation.py) | /usr/lib/hearthav/preservation.py | preservation.py | preservation.py | /usr/lib/hearthav-offline/runtime/preservation.py | /usr/lib/hearthav-rescue/preservation.py | — |

@@ -92,7 +92,7 @@ The following baseline results are from dev6.0, before the reader, reporting and
 
 | Area | Observed result |
 | --- | --- |
-| Desktop and scanner | The [source harness](../../../check-source.py) passed 571 Python tests, 5 sandbox, 9 session and 15 launcher checks, native ClamAV self-tests and offline LSM checks. GTK and D-Bus fixtures passed separately. |
+| Desktop and scanner | The [source harness](../../../packaging/check-source.py) passed 571 Python tests, 5 sandbox, 9 session and 15 launcher checks, native ClamAV self-tests and offline LSM checks. GTK and D-Bus fixtures passed separately. |
 | Core | 156 distinct Cargo tests passed. The normal run skipped eight opt-in tests. The isolated DNS worker's loopback test passed separately. Formatting and Clippy with warnings denied passed. |
 | Release tooling | The temporary development pair passed [package checks](../../../core/tests/release.py), including rejection of a changed recovery fixture. The final missing-marker change was built and tested separately in the guest. Rebuild both packages from current source for a new trial. |
 | Linux 7.2.15 guest with systemd 249 | Two user probes, shell read and vault launch denials, restricted recovery, supervised zone restart and the four-boot test passed. Across a crash and a restart all 7,831 sampled connection attempts were denied. An administrative stop released BPF protection and retained the nftables denial. These are samples. |

@@ -9,7 +9,8 @@ import re
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parents[1] if _HERE.name == "packaging" else _HERE.parent
 OPENSSL = "/usr/bin/openssl"
 PUB = ROOT/"HearthAV-release.pem"
 SIG = ROOT/"SHA256SUMS.sig"
@@ -25,8 +26,8 @@ def inventory():
     return ("HearthAV-Setup.run", "HearthAV-linux-x86_64.tar.gz",
             f"HearthAV/prebuilt/hearthav_{versions[0].decode('ascii')}_amd64.deb",
             "HearthAV-Offline-amd64.deb", "HearthAV-offline-tools-x86_64.iso",
-            "HearthAV/install.sh", "HearthAV/installer.py", "HearthAV/package.py",
-            "HearthAV/release-sign.py", "HearthAV/setup_desktop.py", "HearthAV/setup_apt.py", "HearthAV/setup_rollback.py",
+            "HearthAV/install.sh", "HearthAV/packaging/installer.py", "HearthAV/packaging/package.py",
+            "HearthAV/packaging/release-sign.py", "HearthAV/setup_desktop.py", "HearthAV/setup_apt.py", "HearthAV/setup_rollback.py",
             "HearthAV/gate_eligibility.py", "HearthAV/setup_core.py",
             "HearthAV/guard.py", "HearthAV/hearthav", "HearthAV/prebuilt/hearth-engine",
             "HearthAV/prebuilt/hearth-shield", "HearthAV/prebuilt/hs_sandbox_launcher",

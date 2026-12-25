@@ -36,13 +36,21 @@ if ! PY=$(find_python); then
     exit 1
 fi
 
+pkg_script() {
+    if [ -f "$here/packaging/$1" ]; then
+        printf '%s\n' "$here/packaging/$1"
+    else
+        printf '%s\n' "$here/$1"
+    fi
+}
+
 # If a guided per-user desktop install is present (and no system package at /usr/lib/hearthav),
 # delegate cleanly to guided setup removal; otherwise remove the system Debian package.
 if [ -f "${HOME:-}/.local/share/hearthav-desktop/.desktop-install" ] && [ ! -e /usr/lib/hearthav ]; then
-    if [ -f "$here/../HearthAV-Setup.run" ] && "$PY" -I -B "$here/build-setup.py" --check-source "$here/../HearthAV-Setup.run" 2>/dev/null; then
+    if [ -f "$here/../HearthAV-Setup.run" ] && "$PY" -I -B "$(pkg_script build-setup.py)" --check-source "$here/../HearthAV-Setup.run" 2>/dev/null; then
         exec /bin/sh "$here/../HearthAV-Setup.run" --remove "$@"
     fi
     exec "$PY" -I -B "$here/setup_desktop.py" --remove "$@"
 fi
 
-exec "$PY" -I -B -S "$here/installer.py" remove "$@"
+exec "$PY" -I -B -S "$(pkg_script installer.py)" remove "$@"

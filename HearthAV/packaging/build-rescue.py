@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 LIVE = ROOT / "boot_rescue/rescue" if (ROOT / "boot_rescue/rescue").is_dir() else ROOT / "rescue"
 BASE = "hearthav-debian-live:compact"
 CLAMAV_CERT = Path("/etc/clamav/certs/clamav.crt")
@@ -30,7 +31,8 @@ def _staging_parent():
 
 
 def stage(target, definitions, core=None):
-    spec = spec_from_file_location("companion", ROOT / "build-offline.py")
+    offline_script = _HERE / "build-offline.py" if (_HERE / "build-offline.py").is_file() else ROOT / "build-offline.py"
+    spec = spec_from_file_location("companion", offline_script)
     companion = module_from_spec(spec)
     spec.loader.exec_module(companion)
     app = target / "app"
@@ -48,8 +50,12 @@ def stage(target, definitions, core=None):
         shutil.copyfile(ROOT / "system" / name, target / "assets" / name)
     for name in ("build.sh", "engine.c", "rescue_iso.py"):
         src = ROOT / name
-        if not src.is_file() and name == "engine.c":
-            src = ROOT / "native/scanner/engine.c"
+        if not src.is_file():
+            for sub in ("packaging", "native/scanner"):
+                cand = ROOT / sub / name
+                if cand.is_file():
+                    src = cand
+                    break
         shutil.copyfile(src, target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
         shutil.copyfile(LIVE / name, target / name)

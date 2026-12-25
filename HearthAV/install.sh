@@ -36,15 +36,23 @@ if ! PY=$(find_python); then
     exit 1
 fi
 
+pkg_script() {
+    if [ -f "$here/packaging/$1" ]; then
+        printf '%s\n' "$here/packaging/$1"
+    else
+        printf '%s\n' "$here/$1"
+    fi
+}
+
 case "${1-}" in
   --sha256|--sha256=*)
     # Preserve the explicit, checksum-gated single-account system workflow.
-    exec "$PY" -I -B -S "$here/installer.py" install "$@" ;;
+    exec "$PY" -I -B -S "$(pkg_script installer.py)" install "$@" ;;
 esac
 if [ -f "$here/../HearthAV-Setup.run" ]; then
     # A checkout can contain an older release with the same version string.
     # This compares build inputs only. Verify the release separately.
-    "$PY" -I -B "$here/build-setup.py" --check-source "$here/../HearthAV-Setup.run"
+    "$PY" -I -B "$(pkg_script build-setup.py)" --check-source "$here/../HearthAV-Setup.run"
     exec /bin/sh "$here/../HearthAV-Setup.run" "$@"
 fi
 export HEARTHAV_BUNDLE_DIR=$(cd -- "$here/.." && pwd)

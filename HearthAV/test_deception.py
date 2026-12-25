@@ -10,11 +10,13 @@ from pathlib import Path
 import select
 import socket
 import stat
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "packaging"))
 import alert_rules
 import audit
 import deception

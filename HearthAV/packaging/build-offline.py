@@ -11,9 +11,12 @@ import sys
 import tempfile
 import time
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 BOOT = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
-sys.path.insert(0, str(ROOT))
+for _p in (ROOT, _HERE):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 from recovery import RUNTIME
 UNIT = "hearthav-offline.service"
 EPOCH = 1700000000
@@ -105,7 +108,11 @@ def build(dest, headers=None, core=None, iso=None):
             for name in ("build.sh", "engine.c"):
                 src = ROOT / name
                 if not src.is_file():
-                    src = ROOT / "native/scanner" / name
+                    for sub in ("packaging", "native/scanner"):
+                        cand = ROOT / sub / name
+                        if cand.is_file():
+                            src = cand
+                            break
                 shutil.copy(src, Path(work) / name)
             subprocess.run(["sh", str(Path(work) / "build.sh"), *([str(headers.resolve())] if headers else [])],
                            check=True, env={**os.environ, "HEARTH_OFFLINE_BUILD": "1"})

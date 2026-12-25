@@ -9,7 +9,8 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 
 
 def main():
@@ -27,11 +28,10 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "install.sh",
-                        "uninstall.sh", "build.sh", "build-shield.sh", "build-hearthshell.sh",
-                        "build-bpf.sh", "build-offline-reader.sh", "build-immune.sh"):
+        for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "install.sh", "uninstall.sh"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
+        shutil.copytree(ROOT / "packaging", work / "packaging", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "native", work / "native")
         (work / "prebuilt").mkdir()
         for art in ("hs_atlas.bin", "hearthav-offline-reader"):
@@ -74,7 +74,7 @@ def main():
             for helper in ("gen_docs.py", "shipments.py", "python_graph.py"):
                 shutil.copy(ROOT/"tools"/helper, work/"tools"/helper)
 
-        run("./build.sh", *headers)
+        run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
                  subprocess.check_output(["cc", "-dumpmachine"], text=True).strip()] if headers else []
         run("cc", "-std=c11", "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", *flags, "test_engine.c",
@@ -82,8 +82,8 @@ def main():
         native = subprocess.run(["./test-engine"], cwd=work, env=env)
         if native.returncode != 77:  # LTS 1.4 has no separate verdict field.
             native.check_returncode()
-        run("./build-shield.sh")
-        run(sys.executable, "-IB", "package.py")
+        run("./packaging/build-shield.sh")
+        run(sys.executable, "-IB", "packaging/package.py")
         run("./hearthav", "self-test")
         run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
         if args.core:
@@ -104,9 +104,9 @@ def main():
                 "confinement/exec-gate/test_gate.c", "-o", "test-gate")
             run("./test-gate")
             run("./confinement/exec-gate/build.sh", work/"hearth-exec-gate")
-            run(sys.executable, "-IB", "package.py")
+            run(sys.executable, "-IB", "packaging/package.py")
             run("./confinement/python-policy/build-site.sh", work/"_hearthav_policy.so")
-            run(sys.executable, "-IB", "package.py")
+            run(sys.executable, "-IB", "packaging/package.py")
 
 
 if __name__ == "__main__":

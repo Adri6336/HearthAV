@@ -35,7 +35,7 @@ Extract the verified archive into a fresh, private directory. It includes the gu
 grep -F '  HearthAV/hearthav_' SHA256SUMS | sha256sum --check -
 ~~~
 
-For the complete check, put the verified archive, tools ISO, key, signature and checksum list beside the extracted files. Run `sha256sum --check SHA256SUMS`. The [verification utility](../../release-sign.py) also checks the pinned key, signature and expected inventory. Use a trusted copy of the script from the verified archive.
+For the complete check, put the verified archive, tools ISO, key, signature and checksum list beside the extracted files. Run `sha256sum --check SHA256SUMS`. The [verification utility](../../packaging/release-sign.py) also checks the pinned key, signature and expected inventory. Use a trusted copy of the script from the verified archive.
 
 ~~~sh
 /usr/bin/python3 -IB HearthAV/release-sign.py --verify INDEPENDENT_PEM_SHA256

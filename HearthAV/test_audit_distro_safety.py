@@ -23,6 +23,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "packaging"))
 
 import bash_gnome
 import freshclam_status
@@ -416,7 +417,7 @@ class TestAud030And040SystemdAndFfi(unittest.TestCase):
             (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong),
         )
         self.assertIs(script_guest.LIBC.prctl.restype, ctypes.c_int)
-        for mod_name in ("portable.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
+        for mod_name in ("packaging/portable.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
             src = (ROOT / mod_name).read_text(encoding="utf-8")
             self.assertIn("use_errno=True", src, mod_name)
             self.assertIn("argtypes", src, mod_name)
@@ -516,7 +517,7 @@ class TestAud042MultiDistroPolish(unittest.TestCase):
 
     def test_install_sh_and_build_setup_probe_python_versions(self):
         install_sh = (ROOT / "install.sh").read_text(encoding="utf-8")
-        build_setup = (ROOT / "build-setup.py").read_text(encoding="utf-8")
+        build_setup = (ROOT / "packaging/build-setup.py").read_text(encoding="utf-8")
         for text in (install_sh, build_setup):
             for candidate in ("/usr/bin/python3", "/usr/bin/python3.13", "/usr/bin/python3.12",
                               "/usr/bin/python3.11", "/usr/bin/python3.10"):

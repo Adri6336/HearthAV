@@ -43,7 +43,7 @@ The extra symlink test used a small guest-only loop image. The guest logged two 
 
 ## Reviewing the build
 
-The [C source](../../../native/offline/offline-reader.c) and [build script](../../../build-offline-reader.sh) accompany the executable. An ordinary account with a suitable Linux toolchain and OpenSSL headers can run `./build-offline-reader.sh` in a fresh copy of the source directory. The build in this run reproduced the distributed executable byte for byte. Different toolchains or library versions can change the result. Run `./test_offline_reader.py` and `./test_platform.py` without privileges.
+The [C source](../../../native/offline/offline-reader.c) and [build script](../../../packaging/build-offline-reader.sh) accompany the executable. An ordinary account with a suitable Linux toolchain and OpenSSL headers can run `./build-offline-reader.sh` in a fresh copy of the source directory. The build in this run reproduced the distributed executable byte for byte. Different toolchains or library versions can change the result. Run `./test_offline_reader.py` and `./test_platform.py` without privileges.
 
 The supplementary ISO was made with `genisoimage -r -J -uid 0 -gid 0 -V HAVTOOLS` from a fresh directory containing `offline.py`, `offline-reader.c`, `hearthav-offline-reader`, `build-offline-reader.sh` and a `checksums` file produced there by `sha256sum offline.py hearthav-offline-reader`. ISO timestamps can vary. Independently verify any recovery media you build.
 

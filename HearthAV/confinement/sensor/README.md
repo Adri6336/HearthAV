@@ -25,7 +25,7 @@ cc -std=c11 -O2 -Wall -Wextra -Werror sensor/test_sensor.c -o "$work/test-sensor
 The last command also needs BPF-capable Clang, xxd, a recent static libbpf and
 matching headers, libelf and zlib. The optional trailing arguments are an
 unpacked tools tree and a directory containing `libbpf.a` and `include/bpf`.
-The [core builder](../../build-core.py) stages the complete service. For a
+The [core builder](../../packaging/build-core.py) stages the complete service. For a
 disposable systemd guest with kernel BTF and the policy prerequisites, use
 [check-shield.py](../../vm/check-shield.py) with `--core STAGING_TREE --kernel KERNEL`.
 Its [sensor probe](../../vm/sensor_guest.py) uses fabricated files and a guest with

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
 cd "$(dirname "$0")"
+if [ -f ../native/scanner/engine.c ]; then cd ..; fi
 if [ "$(id -u)" -eq 0 ]; then echo 'Build as a regular account.' >&2; exit 2; fi
 out=$(mktemp ./worker-build.XXXXXXXX)
 trap 'rm -f -- "$out"' EXIT
@@ -29,8 +30,13 @@ cc -std=c11 -O2 -pthread -Wall -Wextra -Werror -fstack-protector-strong -U_FORTI
   -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack "$@" "$src" "$lib" -o "$out"
 chmod 0755 "$out"
 if [ "${HEARTH_OFFLINE_BUILD:-}" != 1 ]; then
-  sh ./build-hearthshell.sh
-  sh ./build-immune.sh
+  if [ -f ./packaging/build-hearthshell.sh ]; then
+    sh ./packaging/build-hearthshell.sh
+    sh ./packaging/build-immune.sh
+  else
+    sh ./build-hearthshell.sh
+    sh ./build-immune.sh
+  fi
 fi
 mv -f -- "$out" "$dest"
 if [ "${HEARTH_VERBOSE:-}" = 1 ]; then

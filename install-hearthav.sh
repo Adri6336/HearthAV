@@ -175,7 +175,7 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/setup_apt.py" || ! -f "$HEARTH_DIR/setup_rollback.py" ||
-      ! -f "$HEARTH_DIR/gate_eligibility.py" || ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
+      ! -f "$HEARTH_DIR/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -1163,7 +1163,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("build-offline.py", "build-setup.py", "build-core.py", "gate_eligibility.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "gate_eligibility.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -1190,17 +1190,19 @@ rescue_tree_hash() {
 import hashlib, os, pathlib, stat, sys
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root))
+if (root / "packaging").is_dir():
+    sys.path.insert(0, str(root / "packaging"))
 import portable, recovery
 h = hashlib.sha256()
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
 names = {
-    "build-rescue.py", "rescue_iso.py", "build-offline.py", "offline_report.py",
-    "alloy.py", "voices.py", "native/scanner/engine.c", "build.sh",
+    "packaging/build-rescue.py", "rescue_iso.py", "packaging/build-offline.py", "offline_report.py",
+    "alloy.py", "voices.py", "native/scanner/engine.c", "packaging/build.sh",
     "system/hearthav.svg", "system/alloy.svg", "system/voices.zip",
     *recovery.RUNTIME, *portable.sources(),
 }
 for name in sorted(names):
-    p = root / name
+    p = portable.source_path(name) if hasattr(portable, "source_path") else (root / name)
     if p.is_file() and not p.is_symlink():
         h.update(name.encode() + b"\0" + p.read_bytes() + b"\0")
 for sub in ("boot_rescue/rescue", "boot_rescue/offline_boot"):
@@ -1270,7 +1272,7 @@ cached_bundle_is_valid() {
     if [[ $OPT_RESCUE -eq 1 ]]; then
         cached_rescue_is_fresh || return 1
     fi
-    "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
+    "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-setup.py" --check-source "$bundle" >/dev/null 2>&1 || return 1
     "$PY_BIN" -IB -c '
 import sys, zipfile
 bundle, want_core, want_off, want_rescue = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4] == "1"
@@ -2538,7 +2540,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
     [[ -n $existing_core_stage ]] && off_args+=(--core "$existing_core_stage")
     tui_run --step 1 --pct-start 25 --pct-end 35 \
         --headline "Building host-matched Offline Boot Scanner companion…" \
-        -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/build-offline.py" "${off_args[@]}" "$off_deb"
+        -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${off_args[@]}" "$off_deb"
 
     # Step 3: Build (or reuse verified staged) HearthAV-Rescue-amd64.deb
     local rescue_deb="$STAGED_RESCUE_DEB"
@@ -2555,7 +2557,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         [[ $FORCE_REBUILD -eq 1 ]] && rescue_args+=(--refresh)
         tui_run --step 2 --pct-start 35 --pct-end 82 \
             --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-            -- env PATH="$rescue_path" "$PY_BIN" -IB "$HEARTH_DIR/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
+            -- env PATH="$rescue_path" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${rescue_args[@]}" "$rescue_out"
         rescue_deb="$rescue_out/HearthAV-Rescue-amd64.deb"
         verify_companion_deb "$rescue_deb" "hearthav-rescue" || \
             fail "build-rescue.py output failed strict script-free .deb verification. See $LOG_FILE."
@@ -2783,7 +2785,7 @@ if [[ $USE_CACHED_BUNDLE -eq 1 ]]; then
     chmod 0700 "$SETUP_BUNDLE"
     if ! verify_cached_artifact "$SETUP_BUNDLE" "$CACHE_DIR/HearthAV-Setup.run.sha256" \
          || ! verify_root_seal "setup_bundle" "$SETUP_BUNDLE" \
-         || ! "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
+         || ! "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-setup.py" --check-source "$SETUP_BUNDLE" >/dev/null 2>&1; then
         rm -f -- "$SETUP_BUNDLE"
         fail "Cached HearthAV-Setup.run failed root-seal or source integrity verification after copy. Re-run with --rebuild."
     fi
@@ -2853,7 +2855,7 @@ else
         # with a scanner-only installation. Keep Cargo's temp target on disk via TMPDIR.
         tui_run --step 2 --pct-start 29 --pct-end 52 \
             --headline "Compiling Unified eBPF/Rust Defense Core (first build takes ~3–5 min)…" \
-            -- env TMPDIR="$BUILD_TMP" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
+            -- env TMPDIR="$BUILD_TMP" /bin/bash -c 'cd "$1/core" && cargo fetch --locked --target "$3" && "$4" -IB "$1/packaging/build-core.py" --unified "$2"' _ "$HEARTH_DIR" "$CORE_STAGE" "$RUST_TARGET" "$PY_BIN"
         CORE_BUILT=1
         tui_update --step 2 --status ok --detail "hearthd + hearth-ctl + scan worker" --percent 52 --draw --in-place
     else
@@ -2867,7 +2869,7 @@ else
         [[ $CORE_BUILT -eq 1 ]] && OFFLINE_ARGS+=(--core "$CORE_STAGE")
         tui_run --step 3 --pct-start 53 --pct-end 58 \
             --headline "Building host-matched Offline Boot Scanner companion…" \
-            -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
+            -- env HEARTH_VERBOSE=1 "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-offline.py" "${OFFLINE_ARGS[@]}" "$OFFLINE_TARGET"
         OFFLINE_DEB=$OFFLINE_TARGET
         verify_companion_deb "$OFFLINE_DEB" "hearthav-offline" || \
             fail "HearthAV-Offline-amd64.deb failed strict script-free .deb verification. Check $LOG_FILE."
@@ -2889,7 +2891,7 @@ else
                 fail "Docker daemon did not become ready for Debian Live Rescue. Check 'sudo systemctl status docker' and $LOG_FILE."
             tui_run --step 3 --pct-start 60 --pct-end 68 \
                 --headline "Building Debian Live Rescue image in Docker (~5 min on first run)…" \
-                -- env PATH="$RESCUE_PATH" "$PY_BIN" -IB "$HEARTH_DIR/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
+                -- env PATH="$RESCUE_PATH" "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-rescue.py" "${RESCUE_ARGS[@]}" "$RESCUE_OUT"
             [[ -f "$RESCUE_OUT/HearthAV-Rescue-amd64.deb" ]] || \
                 fail "build-rescue.py finished without producing HearthAV-Rescue-amd64.deb. Check $LOG_FILE."
             RESCUE_DEB="$RESCUE_OUT/HearthAV-Rescue-amd64.deb"
@@ -2909,7 +2911,7 @@ else
 
     tui_run --step 3 --pct-start 68 --pct-end 72 \
         --headline "Packaging verified local HearthAV installer bundle…" \
-        -- "$PY_BIN" -IB "$HEARTH_DIR/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
+        -- "$PY_BIN" -IB "$HEARTH_DIR/packaging/build-setup.py" "${BUILD_SETUP_ARGS[@]}" "$SETUP_BUNDLE"
 
     if [[ $OPT_RESCUE -eq 1 ]]; then
         tui_update --step 3 --status ok --detail "Debian Live Rescue bundled" --percent 72 --draw --in-place

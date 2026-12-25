@@ -1826,12 +1826,12 @@
         "tests": [
           {
             "file": "test_v2_installer_lifecycle.py",
-            "line": 546,
+            "line": 547,
             "symbol": "test_v2_installer_lifecycle.TestV2002AndV2006BootloaderAndPostReboot.test_shared_gate_predicate_parity_across_pure_desktop_and_shell"
           },
           {
             "file": "test_source_bundle.py",
-            "line": 103,
+            "line": 104,
             "symbol": "test_source_bundle.SourceBundle.test_gate_eligibility_helper_is_bundled_without_portable_shipping"
           }
         ]
@@ -1887,7 +1887,7 @@
           },
           {
             "file": "test_hearth_immune.py",
-            "line": 110,
+            "line": 111,
             "symbol": "test_hearth_immune.TestHearthImmuneProduction.test_preferences_fail_closed_validation_and_legacy_migration"
           }
         ]
@@ -2234,7 +2234,8 @@
         "sweep_minutes": 5,
         "watch_processes": true
       }
-    }
+    },
+    "preferences_rel": "preferences_store.py"
   },
   "metrics": {
     "abi_static_asserts": 34,
@@ -2298,6 +2299,7 @@
       "path": "HearthAV/adaptive.py",
       "public_classes": 2,
       "public_functions": 24,
+      "rel": "adaptive.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Tiny local online autoencoders. Decisions here can request review only.",
@@ -2331,6 +2333,7 @@
       "path": "HearthAV/alert_rules.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "alert_rules.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Fixed alert vocabulary shared by event writers and redacted history readers.",
@@ -2365,6 +2368,7 @@
       "path": "HearthAV/alloy.py",
       "public_classes": 1,
       "public_functions": 28,
+      "rel": "alloy.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Shared chrome for GTK 3 and the unprivileged installer.",
@@ -2402,6 +2406,7 @@
       "path": "HearthAV/audit.py",
       "public_classes": 1,
       "public_functions": 23,
+      "rel": "audit.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthAV audit v1. Read the local event journal without opening flagged files.",
@@ -2449,6 +2454,7 @@
       "path": "HearthAV/audit_mcp.py",
       "public_classes": 1,
       "public_functions": 5,
+      "rel": "audit_mcp.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "MCP over standard streams. Read-only by default. Optional scoped review decisions.",
@@ -2481,6 +2487,7 @@
       "path": "HearthAV/audit_records.py",
       "public_classes": 1,
       "public_functions": 18,
+      "rel": "audit_records.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Redacted audit row validation, classification, guidance and snapshot projection.",
@@ -2506,6 +2513,7 @@
       "path": "HearthAV/bash_drawer.py",
       "public_classes": 1,
       "public_functions": 26,
+      "rel": "bash_drawer.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Command review in a screen-edge window or a Wayland overlay.",
@@ -2536,6 +2544,7 @@
       "path": "HearthAV/bash_gnome.py",
       "public_classes": 1,
       "public_functions": 20,
+      "rel": "bash_gnome.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Per-user GNOME Shell bridge for sessions without data control.",
@@ -2576,6 +2585,7 @@
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 2,
       "public_functions": 52,
+      "rel": "bash_inspector.py",
       "runtime_paths": [],
       "so_targets": [
         "libgtk-layer-shell.so.0"
@@ -2613,6 +2623,7 @@
       "path": "HearthAV/bash_wayland.py",
       "public_classes": 3,
       "public_functions": 24,
+      "rel": "bash_wayland.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Background clipboard access on a dedicated Wayland connection.",
@@ -2642,6 +2653,7 @@
       "path": "HearthAV/behavior.py",
       "public_classes": 5,
       "public_functions": 34,
+      "rel": "behavior.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Defensive observations only. No process intervention or collection of raw arguments.",
@@ -2678,6 +2690,7 @@
       "path": "HearthAV/browser.py",
       "public_classes": 1,
       "public_functions": 11,
+      "rel": "browser.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Observe browser code and bridge manifests, without opening user browsing stores.",
@@ -2695,12 +2708,13 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 149,
+      "loc": 150,
       "long_functions": [],
       "name": "build-core",
-      "path": "HearthAV/build-core.py",
+      "path": "HearthAV/packaging/build-core.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "packaging/build-core.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Stage the independent, opt-in core without installing or enabling any service.",
@@ -2718,17 +2732,17 @@
         "recovery",
         "scanner"
       ],
-      "loc": 155,
+      "loc": 162,
       "long_functions": [],
       "name": "build-offline",
-      "path": "HearthAV/build-offline.py",
+      "path": "HearthAV/packaging/build-offline.py",
       "public_classes": 0,
       "public_functions": 3,
+      "rel": "packaging/build-offline.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader.",
       "tests": [
-        "core/tests/offline_release.py",
         "test_doc_shipments.py"
       ],
       "uses_ctypes": false,
@@ -2739,12 +2753,13 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 148,
+      "loc": 154,
       "long_functions": [],
       "name": "build-rescue",
-      "path": "HearthAV/build-rescue.py",
+      "path": "HearthAV/packaging/build-rescue.py",
       "public_classes": 0,
       "public_functions": 2,
+      "rel": "packaging/build-rescue.py",
       "runtime_paths": [
         "/var/lib/clamav"
       ],
@@ -2768,12 +2783,13 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 409,
+      "loc": 413,
       "long_functions": [],
       "name": "build-setup",
-      "path": "HearthAV/build-setup.py",
+      "path": "HearthAV/packaging/build-setup.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "packaging/build-setup.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Build the single-file installer from the desktop and a verified unified core stage.",
@@ -2796,9 +2812,10 @@
       "loc": 113,
       "long_functions": [],
       "name": "check-source",
-      "path": "HearthAV/check-source.py",
+      "path": "HearthAV/packaging/check-source.py",
       "public_classes": 0,
       "public_functions": 2,
+      "rel": "packaging/check-source.py",
       "runtime_paths": [],
       "so_targets": [
         "_hearthav_policy.so"
@@ -2821,6 +2838,7 @@
       "path": "HearthAV/core.py",
       "public_classes": 2,
       "public_functions": 10,
+      "rel": "core.py",
       "runtime_paths": [
         "/run/systemd/notify"
       ],
@@ -2855,6 +2873,7 @@
       "path": "HearthAV/core_alerts.py",
       "public_classes": 3,
       "public_functions": 16,
+      "rel": "core_alerts.py",
       "runtime_paths": [
         "/run/hearthd"
       ],
@@ -2887,6 +2906,7 @@
       "path": "HearthAV/correlation.py",
       "public_classes": 1,
       "public_functions": 5,
+      "rel": "correlation.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Advisory correlation of one UID's v1 sensor events from one boot.",
@@ -2908,6 +2928,7 @@
       "path": "HearthAV/crossview_snap.py",
       "public_classes": 0,
       "public_functions": 17,
+      "rel": "crossview_snap.py",
       "runtime_paths": [
         "/var/lib/systemd/random-seed"
       ],
@@ -2940,6 +2961,7 @@
       "path": "HearthAV/deception.py",
       "public_classes": 3,
       "public_functions": 24,
+      "rel": "deception.py",
       "runtime_paths": [
         "/run/hearthd",
         "/run/timeshift",
@@ -2991,6 +3013,7 @@
       "path": "HearthAV/decisions.py",
       "public_classes": 0,
       "public_functions": 9,
+      "rel": "decisions.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "One local, reversible decision per exact finding. No caller-supplied exclusion patterns.",
@@ -3034,6 +3057,7 @@
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
       "public_functions": 138,
+      "rel": "desktop.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
@@ -3073,6 +3097,7 @@
       "path": "HearthAV/desktop_status.py",
       "public_classes": 1,
       "public_functions": 1,
+      "rel": "desktop_status.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GTK-free dashboard status selection from sanitized monitor, service and guard snapshots.",
@@ -3118,6 +3143,7 @@
       "path": "HearthAV/events.py",
       "public_classes": 1,
       "public_functions": 33,
+      "rel": "events.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Local user-only event history. Keep content and command lines out of the log.",
@@ -3187,6 +3213,7 @@
       "path": "HearthAV/freshclam_status.py",
       "public_classes": 1,
       "public_functions": 1,
+      "rel": "freshclam_status.py",
       "runtime_paths": [
         "/run/systemd/system"
       ],
@@ -3219,6 +3246,7 @@
       "path": "HearthAV/gate_eligibility.py",
       "public_classes": 2,
       "public_functions": 3,
+      "rel": "gate_eligibility.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks.",
@@ -3245,6 +3273,7 @@
       "path": "HearthAV/generation.py",
       "public_classes": 0,
       "public_functions": 18,
+      "rel": "generation.py",
       "runtime_paths": [
         "/var/lib/hearth-managed"
       ],
@@ -3297,6 +3326,7 @@
       "path": "HearthAV/guard.py",
       "public_classes": 0,
       "public_functions": 59,
+      "rel": "guard.py",
       "runtime_paths": [
         "/run/hearth-managed/ready",
         "/run/hearthav-guard/health.json",
@@ -3413,6 +3443,7 @@
       "path": "HearthAV/hearth_immune.py",
       "public_classes": 3,
       "public_functions": 24,
+      "rel": "hearth_immune.py",
       "runtime_paths": [],
       "so_targets": [
         "libhi_core.so"
@@ -3451,6 +3482,7 @@
       "path": "HearthAV/hearth_immune_persist.py",
       "public_classes": 1,
       "public_functions": 9,
+      "rel": "hearth_immune_persist.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter.",
@@ -3477,6 +3509,7 @@
       "path": "HearthAV/hearth_immune_reflex.py",
       "public_classes": 2,
       "public_functions": 10,
+      "rel": "hearth_immune_reflex.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3).",
@@ -3501,6 +3534,7 @@
       "path": "HearthAV/hearth_immune_shadow.py",
       "public_classes": 1,
       "public_functions": 7,
+      "rel": "hearth_immune_shadow.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal.",
@@ -3534,6 +3568,7 @@
       "path": "HearthAV/hearth_immune_verify.py",
       "public_classes": 1,
       "public_functions": 2,
+      "rel": "hearth_immune_verify.py",
       "runtime_paths": [],
       "so_targets": [
         "/lib/aarch64-linux-gnu/libc.so",
@@ -3577,6 +3612,7 @@
       "path": "HearthAV/hearthprobe.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "hearthprobe.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthProbe-Py v4 \u2014 Unified Multi-Stage Static Threat Detection Engine.",
@@ -3615,6 +3651,7 @@
       "path": "HearthAV/hearthprobe_acg.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "hearthprobe_acg.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthProbe-Py v4 \u2014 Stage 2: Language-Agnostic Abstract Capability Graph (ACG)",
@@ -3655,6 +3692,7 @@
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
       "public_functions": 8,
+      "rel": "hearthprobe_binary.py",
       "runtime_paths": [
         "/run/current-system/",
         "/run/shm",
@@ -3692,6 +3730,7 @@
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
       "public_functions": 13,
+      "rel": "hearthprobe_containers.py",
       "runtime_paths": [],
       "so_targets": [
         "libzstd.so",
@@ -3737,6 +3776,7 @@
       "path": "HearthAV/hearthprobe_deobfuscate.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "hearthprobe_deobfuscate.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthProbe-Py v2 \u2014 Stage 1: Gapless Windowing, Multi-Codec Deobfuscation,",
@@ -3763,6 +3803,7 @@
       "path": "HearthAV/hearthprobe_ml.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "hearthprobe_ml.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthProbe-Py v4 \u2014 Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer.",
@@ -3789,6 +3830,7 @@
       "path": "HearthAV/hearthshell_atlas.py",
       "public_classes": 4,
       "public_functions": 12,
+      "rel": "hearthshell_atlas.py",
       "runtime_paths": [],
       "so_targets": [
         "libhs_atlas.so"
@@ -3828,6 +3870,7 @@
       "path": "HearthAV/hearthshell_binary_explain.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "hearthshell_binary_explain.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Deep zero-execution static binary, archive, and package explainer.",
@@ -3861,6 +3904,7 @@
       "path": "HearthAV/hearthshell_deobf.py",
       "public_classes": 3,
       "public_functions": 30,
+      "rel": "hearthshell_deobf.py",
       "runtime_paths": [
         "/run/shm"
       ],
@@ -3890,6 +3934,7 @@
       "path": "HearthAV/hearthshell_detonate.py",
       "public_classes": 1,
       "public_functions": 7,
+      "rel": "hearthshell_detonate.py",
       "runtime_paths": [],
       "so_targets": [
         "/usr/lib/libkrun.so.1",
@@ -3922,6 +3967,7 @@
       "path": "HearthAV/hearthshell_dsl.py",
       "public_classes": 1,
       "public_functions": 13,
+      "rel": "hearthshell_dsl.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Deterministic static mini-language analyzers for embedded shell DSLs.",
@@ -3954,6 +4000,7 @@
       "path": "HearthAV/hearthshell_lex.py",
       "public_classes": 3,
       "public_functions": 7,
+      "rel": "hearthshell_lex.py",
       "runtime_paths": [],
       "so_targets": [
         "libhs_lex_core.so"
@@ -3984,6 +4031,7 @@
       "path": "HearthAV/hearthshell_local_context.py",
       "public_classes": 0,
       "public_functions": 5,
+      "rel": "hearthshell_local_context.py",
       "runtime_paths": [
         "/var/lib/dpkg"
       ],
@@ -4014,6 +4062,7 @@
       "path": "HearthAV/hearthshell_nlg.py",
       "public_classes": 1,
       "public_functions": 6,
+      "rel": "hearthshell_nlg.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer.",
@@ -4040,6 +4089,7 @@
       "path": "HearthAV/hearthshell_parser.py",
       "public_classes": 30,
       "public_functions": 47,
+      "rel": "hearthshell_parser.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Bounded POSIX and Bash parser, including terminal display and hidden text checks.",
@@ -4075,6 +4125,7 @@
       "path": "HearthAV/hearthshell_pdg.py",
       "public_classes": 4,
       "public_functions": 8,
+      "rel": "hearthshell_pdg.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter.",
@@ -4116,6 +4167,7 @@
       "path": "HearthAV/hearthshell_probe_bridge.py",
       "public_classes": 1,
       "public_functions": 5,
+      "rel": "hearthshell_probe_bridge.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Check recovered commands and embedded data with HearthProbe in memory.",
@@ -4143,6 +4195,7 @@
       "path": "HearthAV/hearthshell_provenance.py",
       "public_classes": 0,
       "public_functions": 10,
+      "rel": "hearthshell_provenance.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5).",
@@ -4168,6 +4221,7 @@
       "path": "HearthAV/hearthshell_rating.py",
       "public_classes": 1,
       "public_functions": 1,
+      "rel": "hearthshell_rating.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine.",
@@ -4192,6 +4246,7 @@
       "path": "HearthAV/hearthshell_sandbox.py",
       "public_classes": 6,
       "public_functions": 18,
+      "rel": "hearthshell_sandbox.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Launch and verify a confined HearthShell worker before sending any clipboard data.",
@@ -4234,6 +4289,7 @@
       "path": "HearthAV/hearthshell_sandbox_worker.py",
       "public_classes": 1,
       "public_functions": 0,
+      "rel": "hearthshell_sandbox_worker.py",
       "runtime_paths": [],
       "so_targets": [
         "libhs_confinement.so"
@@ -4277,6 +4333,7 @@
       "path": "HearthAV/hearthshell_translate.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "hearthshell_translate.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Describe effects of recovered commands and assign a risk tier, without running them.",
@@ -4307,6 +4364,7 @@
       "path": "HearthAV/hearthshell_url_policy.py",
       "public_classes": 1,
       "public_functions": 3,
+      "rel": "hearthshell_url_policy.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell offline URL provenance classification rules (`P0`-`P2`).",
@@ -4334,6 +4392,7 @@
       "path": "HearthAV/hi_bindings.py",
       "public_classes": 33,
       "public_functions": 31,
+      "rel": "hi_bindings.py",
       "runtime_paths": [],
       "so_targets": [
         "libhi_core.so"
@@ -4366,6 +4425,7 @@
       "path": "HearthAV/inspection.py",
       "public_classes": 0,
       "public_functions": 12,
+      "rel": "inspection.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Bounded data transforms and binary checks. Never load the file as code.",
@@ -4406,12 +4466,13 @@
         "portable",
         "voices"
       ],
-      "loc": 615,
+      "loc": 619,
       "long_functions": [],
       "name": "installer",
-      "path": "HearthAV/installer.py",
+      "path": "HearthAV/packaging/installer.py",
       "public_classes": 1,
       "public_functions": 30,
+      "rel": "packaging/installer.py",
       "runtime_paths": [
         "/run/hearthav-guard",
         "/run/hearthav-install.XXXXXXXXXX",
@@ -4445,6 +4506,7 @@
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
       "public_functions": 18,
+      "rel": "installer_tui.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthAV source installer. A terminal counterpart to the GTK setup wizard.",
@@ -4474,6 +4536,7 @@
       "path": "HearthAV/intake.py",
       "public_classes": 0,
       "public_functions": 2,
+      "rel": "intake.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Explicit file staging. Never execute, extract, or grant kernel permissions.",
@@ -4501,6 +4564,7 @@
       "path": "HearthAV/intake_policy.py",
       "public_classes": 1,
       "public_functions": 5,
+      "rel": "intake_policy.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Managed intake origin vocabulary, held-file classification and release assessment.",
@@ -4528,6 +4592,7 @@
       "path": "HearthAV/investigation.py",
       "public_classes": 0,
       "public_functions": 8,
+      "rel": "investigation.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Local-only case enrichment, service coverage snapshot and private text export.",
@@ -4565,6 +4630,7 @@
       "path": "HearthAV/ledger.py",
       "public_classes": 0,
       "public_functions": 13,
+      "rel": "ledger.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Transactional activity records. A hash chain makes accidental edits detectable.",
@@ -4602,6 +4668,7 @@
       "path": "HearthAV/managed.py",
       "public_classes": 0,
       "public_functions": 31,
+      "rel": "managed.py",
       "runtime_paths": [
         "/var/lib/apt/lists"
       ],
@@ -4643,6 +4710,7 @@
       "path": "HearthAV/monitor.py",
       "public_classes": 10,
       "public_functions": 78,
+      "rel": "monitor.py",
       "runtime_paths": [
         "/run/hearthav-shield-"
       ],
@@ -4700,6 +4768,7 @@
       "path": "HearthAV/mountpolicy.py",
       "public_classes": 0,
       "public_functions": 4,
+      "rel": "mountpolicy.py",
       "runtime_paths": [
         "/var/lib/hearthav-inbox"
       ],
@@ -4732,6 +4801,7 @@
       "path": "HearthAV/notify.py",
       "public_classes": 1,
       "public_functions": 32,
+      "rel": "notify.py",
       "runtime_paths": [
         "/run/hearthav-guard/health.json"
       ],
@@ -4781,6 +4851,7 @@
       "path": "HearthAV/offline.py",
       "public_classes": 1,
       "public_functions": 16,
+      "rel": "offline.py",
       "runtime_paths": [],
       "so_targets": [
         "lib/ld-linux-aarch64.so.1",
@@ -4838,6 +4909,7 @@
       "path": "HearthAV/offline_report.py",
       "public_classes": 1,
       "public_functions": 7,
+      "rel": "offline_report.py",
       "runtime_paths": [
         "/var/lib/hearthav-offline"
       ],
@@ -4870,6 +4942,7 @@
       "path": "HearthAV/offline_ui.py",
       "public_classes": 1,
       "public_functions": 26,
+      "rel": "offline_ui.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Unprivileged offline Rescue controls and report viewer. All scans run outside GTK.",
@@ -4891,12 +4964,13 @@
       "imports": [
         "guard"
       ],
-      "loc": 360,
+      "loc": 363,
       "long_functions": [],
       "name": "package",
-      "path": "HearthAV/package.py",
+      "path": "HearthAV/packaging/package.py",
       "public_classes": 0,
       "public_functions": 11,
+      "rel": "packaging/package.py",
       "runtime_paths": [
         "/var/lib/dpkg/info"
       ],
@@ -4926,12 +5000,13 @@
         "guard",
         "scanner"
       ],
-      "loc": 322,
+      "loc": 326,
       "long_functions": [],
       "name": "portable",
-      "path": "HearthAV/portable.py",
+      "path": "HearthAV/packaging/portable.py",
       "public_classes": 0,
       "public_functions": 16,
+      "rel": "packaging/portable.py",
       "runtime_paths": [
         "/run/systemd/system"
       ],
@@ -4976,6 +5051,7 @@
       "path": "HearthAV/preferences.py",
       "public_classes": 0,
       "public_functions": 9,
+      "rel": "preferences.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Preferences save, setup activation and CLI coordination over preferences_store.",
@@ -5029,6 +5105,7 @@
       "path": "HearthAV/preferences_store.py",
       "public_classes": 0,
       "public_functions": 9,
+      "rel": "preferences_store.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Typed preferences schema, validation and verified read-only access.",
@@ -5060,6 +5137,7 @@
       "path": "HearthAV/preservation.py",
       "public_classes": 1,
       "public_functions": 27,
+      "rel": "preservation.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Create, verify or recover a detached Documents snapshot into a fresh review directory.",
@@ -5089,6 +5167,7 @@
       "path": "HearthAV/recovery.py",
       "public_classes": 1,
       "public_functions": 51,
+      "rel": "recovery.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user.",
@@ -5113,12 +5192,13 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 99,
+      "loc": 100,
       "long_functions": [],
       "name": "release-sign",
-      "path": "HearthAV/release-sign.py",
+      "path": "HearthAV/packaging/release-sign.py",
       "public_classes": 0,
       "public_functions": 6,
+      "rel": "packaging/release-sign.py",
       "runtime_paths": [],
       "so_targets": [
         "HearthAV/prebuilt/libhi_core.so",
@@ -5146,6 +5226,7 @@
       "path": "HearthAV/rescue_iso.py",
       "public_classes": 0,
       "public_functions": 5,
+      "rel": "rescue_iso.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Store the ISO boot layout once and recreate verified USB media during setup.",
@@ -5179,6 +5260,7 @@
       "path": "HearthAV/response.py",
       "public_classes": 4,
       "public_functions": 31,
+      "rel": "response.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Optional same-account containment for a freshly confirmed download.",
@@ -5210,6 +5292,7 @@
       "path": "HearthAV/resume.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "resume.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe.",
@@ -5237,6 +5320,7 @@
       "path": "HearthAV/scan_files.py",
       "public_classes": 0,
       "public_functions": 6,
+      "rel": "scan_files.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation.",
@@ -5264,6 +5348,7 @@
       "path": "HearthAV/scan_preflight.py",
       "public_classes": 0,
       "public_functions": 2,
+      "rel": "scan_preflight.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Read local monitor liveness and memory limits without loading the response engine.",
@@ -5318,6 +5403,7 @@
       "path": "HearthAV/scanner.py",
       "public_classes": 6,
       "public_functions": 42,
+      "rel": "scanner.py",
       "runtime_paths": [
         "/var/lib/clamav",
         "/var/lib/clamav/daily.cld"
@@ -5401,6 +5487,7 @@
       "path": "HearthAV/script_guest.py",
       "public_classes": 0,
       "public_functions": 8,
+      "rel": "script_guest.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Voluntary Python input restriction for the managed desktop. Not a general sandbox.",
@@ -5429,6 +5516,7 @@
       "path": "HearthAV/self_identity.py",
       "public_classes": 0,
       "public_functions": 17,
+      "rel": "self_identity.py",
       "runtime_paths": [
         "/var/lib/clamav"
       ],
@@ -5458,6 +5546,7 @@
       "path": "HearthAV/setup_apt.py",
       "public_classes": 0,
       "public_functions": 1,
+      "rel": "setup_apt.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Select a distribution-only APT command for the source and bundled installers.",
@@ -5481,6 +5570,7 @@
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
       "public_functions": 37,
+      "rel": "setup_core.py",
       "runtime_paths": [
         "/run/hearthav-desktop.lock",
         "/run/hearthd",
@@ -5526,12 +5616,13 @@
         "steam",
         "voices"
       ],
-      "loc": 3342,
+      "loc": 3346,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
       "public_functions": 81,
+      "rel": "setup_desktop.py",
       "runtime_paths": [
         "/run/hearthd",
         "/run/ostree-booted",
@@ -5577,6 +5668,7 @@
       "path": "HearthAV/setup_rollback.py",
       "public_classes": 1,
       "public_functions": 4,
+      "rel": "setup_rollback.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Compensating actions for the source and desktop installers. Run as the desktop user.",
@@ -5603,6 +5695,7 @@
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
       "public_functions": 30,
+      "rel": "setup_ui.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop setup. GTK stays on the main thread, including during downloads.",
@@ -5628,6 +5721,7 @@
       "path": "HearthAV/steam.py",
       "public_classes": 0,
       "public_functions": 10,
+      "rel": "steam.py",
       "runtime_paths": [
         "/run/user"
       ],
@@ -5658,6 +5752,7 @@
       "path": "HearthAV/trap_alerts.py",
       "public_classes": 0,
       "public_functions": 0,
+      "rel": "trap_alerts.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Shared trap messages and stable journal IDs for the monitor and its readers.",
@@ -5690,6 +5785,7 @@
       "path": "HearthAV/vault.py",
       "public_classes": 0,
       "public_functions": 9,
+      "rel": "vault.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Explicit, hash-bound isolation of a single file on the same filesystem.",
@@ -5730,6 +5826,7 @@
       "path": "HearthAV/voices.py",
       "public_classes": 1,
       "public_functions": 10,
+      "rel": "voices.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Desktop and setup audio. No audio dependencies in the scanner.",
@@ -5758,6 +5855,7 @@
       "path": "HearthAV/web_reputation.py",
       "public_classes": 1,
       "public_functions": 7,
+      "rel": "web_reputation.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Install signed site lists offline. The Firefox native host only serves snapshots.",
@@ -5850,9 +5948,6 @@
       "desktop": "/usr/lib/hearthav/browser.py",
       "portable": "browser.py",
       "setup": "browser.py"
-    },
-    "build-offline.py": {
-      "setup": "build-offline.py"
     },
     "core_alerts.py": {
       "desktop": "/usr/lib/hearthav/core_alerts.py",
@@ -6128,7 +6223,10 @@
       "portable": "offline_ui.py",
       "setup": "offline_ui.py"
     },
-    "portable.py": {
+    "packaging/build-offline.py": {
+      "setup": "build-offline.py"
+    },
+    "packaging/portable.py": {
       "portable": "portable.py",
       "setup": "portable.py"
     },
@@ -6717,73 +6815,6 @@
       ],
       "role": "runtime"
     },
-    "build-core.py": {
-      "owner": "build_release_qa",
-      "references": [],
-      "role": "build"
-    },
-    "build-offline.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 17,
-          "target": "recovery.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 24,
-          "target": "portable.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 25,
-          "target": "scanner.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 26,
-          "target": "offline_report.py"
-        }
-      ],
-      "role": "build"
-    },
-    "build-rescue.py": {
-      "owner": "offline_boot_rescue",
-      "references": [],
-      "role": "build"
-    },
-    "build-setup.py": {
-      "owner": "build_release_qa",
-      "references": [
-        {
-          "kind": "module",
-          "line": 17,
-          "target": "portable.py"
-        },
-        {
-          "kind": "module",
-          "line": 18,
-          "target": "setup_core.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 200,
-          "target": "setup_desktop.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 222,
-          "target": "recovery.py"
-        }
-      ],
-      "role": "build"
-    },
-    "check-source.py": {
-      "owner": "build_release_qa",
-      "references": [],
-      "role": "build"
-    },
     "confinement/apparmor/hearthav-session": {
       "owner": "legacy_kernel_confinement",
       "references": [
@@ -7137,11 +7168,6 @@
           "kind": "module",
           "line": 16,
           "target": "recovery.py"
-        },
-        {
-          "kind": "subprocess",
-          "line": 54,
-          "target": "build-offline.py"
         }
       ],
       "role": "test"
@@ -8269,52 +8295,6 @@
       "references": [],
       "role": "runtime"
     },
-    "installer.py": {
-      "owner": "build_release_qa",
-      "references": [
-        {
-          "kind": "module",
-          "line": 22,
-          "target": "guard.py"
-        },
-        {
-          "kind": "module",
-          "line": 23,
-          "target": "package.py"
-        },
-        {
-          "kind": "module",
-          "line": 24,
-          "target": "voices.py"
-        },
-        {
-          "kind": "module",
-          "line": 25,
-          "target": "freshclam_status.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 100,
-          "target": "portable.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 396,
-          "target": "deception.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 518,
-          "target": "deception.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 555,
-          "target": "deception.py"
-        }
-      ],
-      "role": "build"
-    },
     "installer_tui.py": {
       "owner": "desktop_ux",
       "references": [],
@@ -8604,32 +8584,150 @@
       ],
       "role": "runtime"
     },
-    "package.py": {
+    "packaging/build-core.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "packaging/build-offline.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 27,
+          "target": "packaging/portable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 28,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 29,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "build"
+    },
+    "packaging/build-rescue.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "build"
+    },
+    "packaging/build-setup.py": {
       "owner": "build_release_qa",
       "references": [
         {
           "kind": "module",
           "line": 21,
+          "target": "packaging/portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 204,
+          "target": "setup_desktop.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 226,
+          "target": "recovery.py"
+        }
+      ],
+      "role": "build"
+    },
+    "packaging/check-source.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "packaging/installer.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "packaging/package.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "freshclam_status.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 104,
+          "target": "packaging/portable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 400,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 522,
+          "target": "deception.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 559,
+          "target": "deception.py"
+        }
+      ],
+      "role": "build"
+    },
+    "packaging/package.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 24,
           "target": "guard.py"
         }
       ],
       "role": "build"
     },
-    "portable.py": {
+    "packaging/portable.py": {
       "owner": "build_release_qa",
       "references": [
         {
           "kind": "module",
-          "line": 19,
+          "line": 22,
           "target": "guard.py"
         },
         {
           "kind": "deferred",
-          "line": 219,
+          "line": 222,
           "target": "scanner.py"
         }
       ],
       "role": "runtime"
+    },
+    "packaging/release-sign.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
     },
     "preferences.py": {
       "owner": "audit_policy_integrity",
@@ -8749,11 +8847,6 @@
         }
       ],
       "role": "runtime"
-    },
-    "release-sign.py": {
-      "owner": "build_release_qa",
-      "references": [],
-      "role": "build"
     },
     "rescue_iso.py": {
       "owner": "offline_boot_rescue",
@@ -8920,127 +9013,127 @@
       "references": [
         {
           "kind": "module",
-          "line": 34,
+          "line": 36,
           "target": "gate_eligibility.py"
         },
         {
           "kind": "module",
-          "line": 35,
-          "target": "guard.py"
-        },
-        {
-          "kind": "module",
-          "line": 36,
-          "target": "guard.py"
-        },
-        {
-          "kind": "module",
           "line": 37,
-          "target": "portable.py"
+          "target": "guard.py"
         },
         {
           "kind": "module",
           "line": 38,
-          "target": "rescue_iso.py"
+          "target": "guard.py"
         },
         {
           "kind": "module",
           "line": 39,
-          "target": "steam.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 40,
-          "target": "setup_apt.py"
+          "target": "rescue_iso.py"
         },
         {
           "kind": "module",
           "line": 41,
-          "target": "setup_rollback.py"
+          "target": "steam.py"
         },
         {
           "kind": "module",
           "line": 42,
-          "target": "setup_core.py"
+          "target": "setup_apt.py"
         },
         {
           "kind": "module",
           "line": 43,
-          "target": "voices.py"
+          "target": "setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 44,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 45,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 46,
           "target": "freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 849,
+          "line": 851,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 900,
+          "line": 902,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 901,
+          "line": 903,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 976,
+          "line": 978,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2168,
+          "line": 2172,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 2308,
+          "line": 2312,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2416,
+          "line": 2420,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2753,
+          "line": 2757,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 2805,
+          "line": 2809,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2810,
+          "line": 2814,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2819,
+          "line": 2823,
           "target": "events.py"
         },
         {
           "kind": "deferred",
-          "line": 2840,
+          "line": 2844,
           "target": "core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 2939,
+          "line": 2943,
           "target": "core_alerts.py"
         },
         {
           "kind": "conditional",
-          "line": 3330,
+          "line": 3334,
           "target": "setup_ui.py"
         }
       ],
@@ -9358,77 +9451,77 @@
       "references": [
         {
           "kind": "module",
-          "line": 27,
+          "line": 28,
           "target": "bash_gnome.py"
         },
         {
           "kind": "module",
-          "line": 28,
+          "line": 29,
           "target": "freshclam_status.py"
         },
         {
           "kind": "module",
-          "line": 29,
+          "line": 30,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 30,
-          "target": "installer.py"
-        },
-        {
-          "kind": "module",
           "line": 31,
-          "target": "managed.py"
+          "target": "packaging/installer.py"
         },
         {
           "kind": "module",
           "line": 32,
-          "target": "notify.py"
+          "target": "managed.py"
         },
         {
           "kind": "module",
           "line": 33,
-          "target": "offline.py"
+          "target": "notify.py"
         },
         {
           "kind": "module",
           "line": 34,
-          "target": "package.py"
+          "target": "offline.py"
         },
         {
           "kind": "module",
           "line": 35,
-          "target": "portable.py"
+          "target": "packaging/package.py"
         },
         {
           "kind": "module",
           "line": 36,
-          "target": "recovery.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 37,
-          "target": "script_guest.py"
+          "target": "recovery.py"
         },
         {
           "kind": "module",
           "line": 38,
-          "target": "setup_core.py"
+          "target": "script_guest.py"
         },
         {
           "kind": "module",
           "line": 39,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 40,
           "target": "setup_desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 96,
+          "line": 97,
           "target": "alloy.py"
         },
         {
           "kind": "deferred",
-          "line": 120,
+          "line": 121,
           "target": "bash_drawer.py"
         }
       ],
@@ -9915,48 +10008,48 @@
       "references": [
         {
           "kind": "module",
-          "line": 18,
+          "line": 20,
           "target": "alert_rules.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 21,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 22,
           "target": "deception.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 23,
           "target": "decisions.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 24,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 23,
+          "line": 25,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 24,
+          "line": 26,
           "target": "investigation.py"
         },
         {
           "kind": "module",
-          "line": 25,
+          "line": 27,
           "target": "notify.py"
         },
         {
           "kind": "module",
-          "line": 26,
-          "target": "portable.py"
+          "line": 28,
+          "target": "packaging/portable.py"
         }
       ],
       "role": "test"
@@ -10111,12 +10204,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 8,
-          "target": "portable.py"
+          "line": 10,
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
-          "line": 9,
+          "line": 11,
           "target": "scanner.py"
         }
       ],
@@ -10216,43 +10309,43 @@
       "references": [
         {
           "kind": "module",
-          "line": 11,
+          "line": 13,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 12,
-          "target": "portable.py"
-        },
-        {
-          "kind": "module",
-          "line": 13,
-          "target": "recovery.py"
-        },
-        {
-          "kind": "module",
           "line": 14,
-          "target": "scanner.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 15,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
           "target": "tools/shipments.py"
         },
         {
           "kind": "runpy",
           "line": 48,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "runpy",
           "line": 86,
-          "target": "build-offline.py"
+          "target": "packaging/build-offline.py"
         },
         {
           "kind": "runpy",
           "line": 98,
-          "target": "build-rescue.py"
+          "target": "packaging/build-rescue.py"
         }
       ],
       "role": "test"
@@ -10499,57 +10592,57 @@
       "references": [
         {
           "kind": "module",
-          "line": 20,
+          "line": 21,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 22,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 23,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 23,
+          "line": 24,
           "target": "hearth_immune.py"
         },
         {
           "kind": "module",
-          "line": 24,
+          "line": 25,
           "target": "hi_bindings.py"
         },
         {
           "kind": "module",
-          "line": 25,
-          "target": "portable.py"
-        },
-        {
-          "kind": "module",
           "line": 26,
-          "target": "preferences.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 27,
-          "target": "scanner.py"
+          "target": "preferences.py"
         },
         {
           "kind": "module",
           "line": 28,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "setup_desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 162,
+          "line": 163,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 173,
+          "line": 174,
           "target": "bash_gnome.py"
         }
       ],
@@ -10677,18 +10770,18 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
+          "line": 17,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 16,
-          "target": "installer.py"
+          "line": 18,
+          "target": "packaging/installer.py"
         },
         {
           "kind": "module",
-          "line": 17,
-          "target": "package.py"
+          "line": 19,
+          "target": "packaging/package.py"
         }
       ],
       "role": "test"
@@ -10729,22 +10822,22 @@
       "references": [
         {
           "kind": "module",
-          "line": 13,
+          "line": 15,
           "target": "deception.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 16,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 15,
-          "target": "installer.py"
+          "line": 17,
+          "target": "packaging/installer.py"
         },
         {
           "kind": "deferred",
-          "line": 344,
+          "line": 346,
           "target": "freshclam_status.py"
         }
       ],
@@ -11093,13 +11186,13 @@
       "references": [
         {
           "kind": "module",
-          "line": 18,
+          "line": 19,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 19,
-          "target": "installer.py"
+          "line": 20,
+          "target": "packaging/installer.py"
         }
       ],
       "role": "test"
@@ -11382,23 +11475,23 @@
       "references": [
         {
           "kind": "module",
-          "line": 13,
+          "line": 15,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 16,
           "target": "notify.py"
         },
         {
           "kind": "module",
-          "line": 15,
+          "line": 17,
           "target": "offline.py"
         },
         {
           "kind": "module",
-          "line": 16,
-          "target": "package.py"
+          "line": 18,
+          "target": "packaging/package.py"
         }
       ],
       "role": "test"
@@ -11500,22 +11593,22 @@
         {
           "kind": "subprocess",
           "line": 196,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
           "line": 199,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
           "line": 217,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
           "line": 220,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "deferred",
@@ -11540,7 +11633,7 @@
         {
           "kind": "loader",
           "line": 426,
-          "target": "build-rescue.py"
+          "target": "packaging/build-rescue.py"
         }
       ],
       "role": "test"
@@ -11550,27 +11643,27 @@
       "references": [
         {
           "kind": "module",
-          "line": 18,
-          "target": "installer.py"
-        },
-        {
-          "kind": "module",
-          "line": 19,
-          "target": "portable.py"
-        },
-        {
-          "kind": "module",
           "line": 20,
+          "target": "packaging/installer.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "packaging/portable.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
           "target": "setup_desktop.py"
         },
         {
           "kind": "loader",
-          "line": 357,
+          "line": 359,
           "target": "setup_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 444,
+          "line": 446,
           "target": "scanner.py"
         }
       ],
@@ -11692,7 +11785,7 @@
         {
           "kind": "loader",
           "line": 468,
-          "target": "build-rescue.py"
+          "target": "packaging/build-rescue.py"
         }
       ],
       "role": "test"
@@ -11724,52 +11817,52 @@
       "references": [
         {
           "kind": "module",
-          "line": 17,
+          "line": 19,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 20,
           "target": "behavior.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 21,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 22,
           "target": "freshclam_status.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 23,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 22,
-          "target": "installer.py"
-        },
-        {
-          "kind": "module",
-          "line": 23,
-          "target": "ledger.py"
-        },
-        {
-          "kind": "module",
           "line": 24,
-          "target": "monitor.py"
+          "target": "packaging/installer.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "notify.py"
+          "target": "ledger.py"
         },
         {
           "kind": "module",
           "line": 26,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
           "target": "scanner.py"
         }
       ],
@@ -11984,7 +12077,7 @@
         {
           "kind": "runpy",
           "line": 51,
-          "target": "release-sign.py"
+          "target": "packaging/release-sign.py"
         }
       ],
       "role": "test"
@@ -11994,27 +12087,27 @@
       "references": [
         {
           "kind": "module",
-          "line": 14,
+          "line": 15,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 15,
-          "target": "portable.py"
-        },
-        {
-          "kind": "module",
           "line": 16,
-          "target": "recovery.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 17,
-          "target": "scan_preflight.py"
+          "target": "recovery.py"
         },
         {
           "kind": "module",
           "line": 18,
+          "target": "scan_preflight.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
           "target": "scanner.py"
         }
       ],
@@ -12117,47 +12210,47 @@
       "references": [
         {
           "kind": "module",
-          "line": 20,
+          "line": 21,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 22,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 23,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 23,
-          "target": "installer.py"
-        },
-        {
-          "kind": "module",
           "line": 24,
-          "target": "ledger.py"
+          "target": "packaging/installer.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "notify.py"
+          "target": "ledger.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "package.py"
+          "target": "notify.py"
         },
         {
           "kind": "module",
           "line": 27,
+          "target": "packaging/package.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
           "target": "vault.py"
         },
         {
           "kind": "deferred",
-          "line": 171,
+          "line": 172,
           "target": "scanner.py"
         }
       ],
@@ -12261,12 +12354,12 @@
         {
           "kind": "subprocess",
           "line": 1411,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
           "line": 1426,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "subprocess",
@@ -12379,13 +12472,13 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
-          "target": "portable.py"
+          "line": 16,
+          "target": "packaging/portable.py"
         },
         {
           "kind": "subprocess",
-          "line": 64,
-          "target": "build-setup.py"
+          "line": 65,
+          "target": "packaging/build-setup.py"
         }
       ],
       "role": "test"
@@ -12523,87 +12616,87 @@
       "references": [
         {
           "kind": "module",
-          "line": 28,
+          "line": 29,
           "target": "freshclam_status.py"
         },
         {
           "kind": "module",
-          "line": 29,
-          "target": "installer_tui.py"
-        },
-        {
-          "kind": "module",
           "line": 30,
-          "target": "package.py"
+          "target": "installer_tui.py"
         },
         {
           "kind": "module",
           "line": 31,
-          "target": "portable.py"
+          "target": "packaging/package.py"
         },
         {
           "kind": "module",
           "line": 32,
-          "target": "recovery.py"
+          "target": "packaging/portable.py"
         },
         {
           "kind": "module",
           "line": 33,
-          "target": "setup_core.py"
+          "target": "recovery.py"
         },
         {
           "kind": "module",
           "line": 34,
+          "target": "setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 35,
           "target": "setup_desktop.py"
         },
         {
           "kind": "runpy",
-          "line": 216,
-          "target": "build-setup.py"
+          "line": 217,
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "deferred",
-          "line": 537,
+          "line": 538,
           "target": "guard.py"
         },
         {
           "kind": "deferred",
-          "line": 547,
+          "line": 548,
           "target": "gate_eligibility.py"
         },
         {
           "kind": "deferred",
-          "line": 548,
+          "line": 549,
           "target": "setup_desktop.py"
         },
         {
           "kind": "subprocess",
-          "line": 802,
+          "line": 803,
           "target": "installer_tui.py"
         },
         {
           "kind": "runpy",
-          "line": 978,
+          "line": 979,
           "target": "confinement/apparmor/hearthav-session"
         },
         {
           "kind": "deferred",
-          "line": 1079,
+          "line": 1080,
           "target": "boot_rescue/rescue/unlock_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 1235,
+          "line": 1236,
           "target": "setup_desktop.py"
         },
         {
           "kind": "runpy",
-          "line": 1240,
-          "target": "build-setup.py"
+          "line": 1241,
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "deferred",
-          "line": 1254,
+          "line": 1255,
           "target": "setup_core.py"
         }
       ],
@@ -12680,12 +12773,12 @@
         {
           "kind": "runpy",
           "line": 204,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "runpy",
           "line": 246,
-          "target": "build-setup.py"
+          "target": "packaging/build-setup.py"
         },
         {
           "kind": "deferred",
@@ -13346,8 +13439,8 @@
         },
         {
           "kind": "subprocess",
-          "line": 366,
-          "target": "package.py"
+          "line": 368,
+          "target": "packaging/package.py"
         }
       ],
       "role": "test"
@@ -13640,12 +13733,6 @@
   },
   "research_refs": [
     {
-      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
-      "source": "HearthAV/check-source.py",
-      "status": "allowlisted",
-      "target": "research_offline_boot/blue/hearthboot_crossview.py"
-    },
-    {
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
       "source": "HearthAV/test_crossview_snap.py",
       "status": "allowlisted",
@@ -13654,6 +13741,12 @@
     {
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",
       "source": "HearthAV/crossview_snap.py",
+      "status": "allowlisted",
+      "target": "research_offline_boot/blue/hearthboot_crossview.py"
+    },
+    {
+      "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
+      "source": "HearthAV/packaging/check-source.py",
       "status": "allowlisted",
       "target": "research_offline_boot/blue/hearthboot_crossview.py"
     },

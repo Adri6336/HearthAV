@@ -31,6 +31,8 @@ if sys.version_info < (3, 10):
     sys.exit("HearthAV needs Python 3.10 or newer. Please update your Linux system first.")
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+if (ROOT / "packaging").is_dir():
+    sys.path.insert(0, str(ROOT / "packaging"))
 import gate_eligibility
 import guard
 from guard import check_folder
@@ -1564,7 +1566,8 @@ def offline_sources(kind):
             if found and _rescue_digest(found):
                 rescue_deb = found
                 break
-    can_build = (ROOT / "build-offline.py").is_file() and ((ROOT / "offline_boot").is_dir() or (ROOT / "boot_rescue/offline_boot").is_dir())
+    can_build = (((ROOT / "build-offline.py").is_file() or (ROOT / "packaging/build-offline.py").is_file())
+                 and ((ROOT / "offline_boot").is_dir() or (ROOT / "boot_rescue/offline_boot").is_dir()))
     if not (offline_deb or rescue_deb or rescue_embedded or can_build):
         return None
     return {
@@ -1582,7 +1585,8 @@ def _build_local_offline_deb(guide, work):
     built.unlink(missing_ok=True)
     _guide_log(guide, "Building host-matched HearthAV-Offline-amd64.deb from bundled sources…")
     build_env = dict(os.environ, HEARTH_VERBOSE="1")
-    run([PYTHON, "-IB", str(ROOT / "build-offline.py"), str(built)],
+    offline_builder = ROOT / "build-offline.py" if (ROOT / "build-offline.py").is_file() else ROOT / "packaging/build-offline.py"
+    run([PYTHON, "-IB", str(offline_builder), str(built)],
         "Couldn’t build the Offline Boot Scanner package.", timeout=300, cwd="/", guide=guide, env=build_env)
     built.chmod(0o644)
     return _verified_deb(built, "hearthav-offline", guide=guide)

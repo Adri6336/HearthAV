@@ -9,8 +9,24 @@ import re
 
 
 def is_test(path: Path) -> bool:
-    return (path.name in {"tests.py", "guest.py"} or path.name.startswith("test_")
+    return (path.name in {"tests.py", "guest.py", "_paths.py"} or path.name.startswith("test_")
             or "tests" in path.parts or "vm" in path.parts)
+
+
+def flat_module_index(paths):
+    """Map flat installed module basenames to repo-relative source paths."""
+    flat = {}
+    for rel in sorted(paths):
+        p = Path(rel)
+        if not rel.endswith(".py"):
+            continue
+        if (len(p.parts) == 1
+                or (len(p.parts) == 2 and p.parts[0] == "packaging")
+                or (len(p.parts) == 3 and p.parts[0] == "src")):
+            if p.name in flat:
+                raise ValueError(f"Duplicate runtime/packaging module name: {flat[p.name]} and {rel}")
+            flat[p.name] = rel
+    return flat
 
 
 def python_paths(root: Path, entrypoints):
@@ -51,18 +67,23 @@ def import_context(node, parents):
     return context
 
 
-def imported_paths(node, folder, paths, staged):
+def imported_paths(node, folder, paths, staged, flat=None):
     """Resolve explicit relatives, sibling scripts, and module/package imports."""
     def lookup(name):
         if not name:
             return
         stem = name.replace(".", "/")
-        for prefix in (folder,) if getattr(node, "level", 0) else (folder, Path(".")):
+        is_rel = bool(getattr(node, "level", 0))
+        for prefix in (folder,) if is_rel else (folder, Path(".")):
             for suffix in (".py", "/__init__.py"):
                 candidate = (prefix / (stem + suffix)).as_posix()
                 if candidate in paths:
                     return candidate
-        return staged.get(stem + ".py")
+        if stem + ".py" in staged:
+            return staged[stem + ".py"]
+        if not is_rel and flat:
+            return flat.get(stem + ".py")
+        return None
 
     if isinstance(node, ast.Import):
         for alias in node.names:
@@ -78,7 +99,7 @@ def imported_paths(node, folder, paths, staged):
         yield lookup(f"{module}.{alias.name}" if module else alias.name)
 
 
-def launched_script(call, paths, folder=Path(".")):
+def launched_script(call, paths, folder=Path("."), flat=None):
     """Identify literal script operands only, never an arbitrary string in a test."""
     if not call.args:
         return
@@ -122,18 +143,20 @@ def launched_script(call, paths, folder=Path(".")):
         sibling = (folder / target).as_posix()
         if sibling in paths:
             return sibling, kind
+    if flat and target in flat:
+        return flat[target], kind
 
 
-def references(tree, source, paths, staged):
+def references(tree, source, paths, staged, flat=None):
     parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
     result = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             kind = import_context(node, parents)
-            for target in sorted(set(imported_paths(node, Path(source).parent, paths, staged)) - {None, source}):
+            for target in sorted(set(imported_paths(node, Path(source).parent, paths, staged, flat)) - {None, source}):
                 result.append({"target": target, "kind": kind, "line": node.lineno})
         elif isinstance(node, ast.Call) and is_test(Path(source)):
-            launch = launched_script(node, paths, Path(source).parent)
+            launch = launched_script(node, paths, Path(source).parent, flat)
             if launch:
                 result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
     return sorted(result, key=lambda ref: ref["line"])
@@ -159,6 +182,8 @@ def source_index(root, manifest, shipments):
     sources = {}
     names = python_paths(root, entrypoints)
     paths = set(names)
+    flat = flat_module_index(paths)
+    flat_set = set(flat.values())
     # Rescue flattens the scanner and offline_boot sources into one directory.
     staged = {}
     for source, editions in shipments.items():
@@ -168,7 +193,7 @@ def source_index(root, manifest, shipments):
             staged.setdefault((edition, Path(dest).parent), {})[Path(dest).name] = source
     for name in names:
         path = Path(name)
-        owner = owners.get(name) or entrypoints.get(name)
+        owner = (owners.get(path.name) if name in flat_set else owners.get(name)) or entrypoints.get(name)
         if not owner:
             owner = next((folders[p.as_posix()] for p in path.parents if p.as_posix() in folders), None)
         if is_test(path):
@@ -189,7 +214,7 @@ def source_index(root, manifest, shipments):
         siblings = {}
         for edition, dest in shipments.get(name, {}).items():
             siblings.update(staged[edition, Path(dest).parent])
-        sources[name] = {"owner": owner, "role": role, "references": references(tree, name, paths, siblings)}
+        sources[name] = {"owner": owner, "role": role, "references": references(tree, name, paths, siblings, flat)}
 
     for test, targets in manifest.get("python_test_links", {}).items():
         if test not in sources or sources[test]["role"] != "test":
@@ -227,9 +252,11 @@ def audit_dependencies(sources, manifest):
     edges = {p: set() for p in runtime}
     eager = {p: set() for p in runtime}
     for path in sorted(runtime):
+        pname = Path(path).name
         for ref in sources[path]["references"]:
             target = ref["target"]
-            if path == "guard.py" or (path in {"scan_preflight.py", "gate_eligibility.py"} and target != "guard.py"):
+            tname = Path(target).name
+            if pname == "guard.py" or (pname in {"scan_preflight.py", "gate_eligibility.py"} and tname != "guard.py"):
                 raise ValueError(f"{path}:{ref['line']}: forbidden local import {target}")
             if ref["kind"] == "type":
                 continue
@@ -240,18 +267,20 @@ def audit_dependencies(sources, manifest):
                 eager[path].add(target)
 
     scanning = {p for p in runtime if sources[p]["owner"] == "scanning_engines"}
-    forbidden = {
-        "notify.py": scanning | {"scanner.py", "decisions.py", "response.py", "preferences.py", "preferences_store.py"},
-        "scanner.py": {"voices.py", "events.py", "response.py"},
-        "audit_mcp.py": {"investigation.py"},
-        "audit_records.py": {"audit.py", "investigation.py"},
-        "desktop_status.py": {"desktop.py", "events.py", "response.py", "vault.py", "preferences.py", "preferences_store.py"},
-        "intake_policy.py": {"intake.py", "vault.py"},
-        "preferences_store.py": {"preferences.py", "bash_inspector.py", "hearth_immune.py"},
-        "hearthshell_url_policy.py": {"hearthshell_provenance.py", "hearthshell_translate.py", "hearthshell_binary_explain.py"},
+    forbidden_by_name = {
+        "notify.py": (True, {"scanner.py", "decisions.py", "response.py", "preferences.py", "preferences_store.py"}),
+        "scanner.py": (False, {"voices.py", "events.py", "response.py"}),
+        "audit_mcp.py": (False, {"investigation.py"}),
+        "audit_records.py": (False, {"audit.py", "investigation.py"}),
+        "desktop_status.py": (False, {"desktop.py", "events.py", "response.py", "vault.py", "preferences.py", "preferences_store.py"}),
+        "intake_policy.py": (False, {"intake.py", "vault.py"}),
+        "preferences_store.py": (False, {"preferences.py", "bash_inspector.py", "hearth_immune.py"}),
+        "hearthshell_url_policy.py": (False, {"hearthshell_provenance.py", "hearthshell_translate.py", "hearthshell_binary_explain.py"}),
     }
-    for start, denied in forbidden.items():
-        if start in edges:
+    for start_name, (deny_scanning, denied_names) in forbidden_by_name.items():
+        starts = [p for p in edges if Path(p).name == start_name]
+        denied = {p for p in runtime if Path(p).name in denied_names} | (scanning if deny_scanning else set())
+        for start in starts:
             violations = reachable(edges, start) & denied
             if violations:
                 raise ValueError(f"{start} can reach forbidden dependencies: {sorted(violations)}")
@@ -282,10 +311,30 @@ def audit_flows(root, manifest):
     """Resolve reviewed workflow symbols to live code and tests, rejecting stale links."""
     trees = {}
 
+    def resolve_module(module, test):
+        fname = module + ".py"
+        candidates = []
+        for cand in (root / fname, root / "packaging" / fname, root / "tests" / fname):
+            if cand.is_file():
+                candidates.append(cand)
+        for parent_name in ("src", "tests"):
+            parent = root / parent_name
+            if parent.is_dir():
+                for sub in sorted(parent.iterdir()):
+                    if sub.is_dir():
+                        cand = sub / fname
+                        if cand.is_file():
+                            candidates.append(cand)
+        if len(candidates) != 1 or is_test(candidates[0].relative_to(root)) != test:
+            return None
+        return candidates[0]
+
     def location(symbol, test):
         module, *parts = symbol.split(".")
-        path = root / (module + ".py")
-        if not parts or not module.isidentifier() or not path.is_file() or is_test(Path(path.name)) != test:
+        if not parts or not module.isidentifier():
+            raise ValueError(f"Invalid audit flow reference: {symbol}")
+        path = resolve_module(module, test)
+        if path is None:
             raise ValueError(f"Invalid audit flow reference: {symbol}")
         if path not in trees:
             trees[path] = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
@@ -296,7 +345,7 @@ def audit_flows(root, manifest):
             if len(nodes) != 1:
                 raise ValueError(f"Missing or ambiguous audit flow reference: {symbol}")
             node = nodes[0]
-        return {"symbol": symbol, "file": path.name, "line": node.lineno}
+        return {"symbol": symbol, "file": path.relative_to(root).as_posix(), "line": node.lineno}
 
     return {name: [{"step": row["step"], "code": [location(s, False) for s in row["code"]],
                    "tests": [location(s, True) for s in row["tests"]]} for row in rows]

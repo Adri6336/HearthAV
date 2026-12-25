@@ -193,10 +193,10 @@ class InstallerBundlingTests(unittest.TestCase):
             deb_payload = _valid_offline_deb_bytes()
             deb.write_bytes(deb_payload)
             out = work / "HearthAV-Setup.run"
-            subprocess.run([sys.executable, "-IB", str(ROOT / "build-setup.py"),
+            subprocess.run([sys.executable, "-IB", str(ROOT / "packaging/build-setup.py"),
                             "--offline", str(deb), str(out)], check=True, cwd="/")
             # Source check must still pass when offline companion is embedded.
-            subprocess.run([sys.executable, "-IB", str(ROOT / "build-setup.py"),
+            subprocess.run([sys.executable, "-IB", str(ROOT / "packaging/build-setup.py"),
                             "--check-source", str(out)], check=True, cwd="/")
             with zipfile.ZipFile(out) as zf:
                 self.assertEqual(zf.read("offline.deb"), deb_payload)
@@ -214,10 +214,10 @@ class InstallerBundlingTests(unittest.TestCase):
             offline_deb.write_bytes(offline_bytes)
             rescue_deb.write_bytes(rescue_bytes)
             out = work / "HearthAV-Setup.run"
-            subprocess.run([sys.executable, "-IB", str(ROOT / "build-setup.py"),
+            subprocess.run([sys.executable, "-IB", str(ROOT / "packaging/build-setup.py"),
                             "--offline", str(offline_deb), "--rescue", str(rescue_deb), str(out)],
                            check=True, cwd="/")
-            subprocess.run([sys.executable, "-IB", str(ROOT / "build-setup.py"),
+            subprocess.run([sys.executable, "-IB", str(ROOT / "packaging/build-setup.py"),
                             "--check-source", str(out)], check=True, cwd="/")
             with zipfile.ZipFile(out) as zf:
                 names = set(zf.namelist())
@@ -423,7 +423,7 @@ class SourceInstallerScriptTests(unittest.TestCase):
     def test_build_rescue_stage_handles_both_cvd_and_cld(self):
         import time
         from importlib.util import module_from_spec, spec_from_file_location
-        spec = spec_from_file_location("build_rescue_mod", ROOT / "build-rescue.py")
+        spec = spec_from_file_location("build_rescue_mod", ROOT / "packaging/build-rescue.py")
         mod = module_from_spec(spec)
         spec.loader.exec_module(mod)
         with tempfile.TemporaryDirectory() as tmp:

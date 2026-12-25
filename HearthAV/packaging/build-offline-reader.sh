@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
 cd "$(dirname -- "$0")"
+if [ -f ../native/offline/offline-reader.c ]; then cd ..; fi
 if [ "$(id -u)" -eq 0 ]; then
     echo 'Build as an ordinary user.' >&2
     exit 2

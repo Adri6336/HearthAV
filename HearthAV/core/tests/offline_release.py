@@ -51,7 +51,8 @@ def check(release, core, work):
     print("PASS ISO contents, checksums, executable bits and package root mode")
 
     # The release builder uses 022. A developer's direct invocation may use 002.
-    subprocess.run([sys.executable, "-IB", app / "build-offline.py", "--core", core,
+    build_offline = app / "packaging/build-offline.py" if (app / "packaging/build-offline.py").is_file() else app / "build-offline.py"
+    subprocess.run([sys.executable, "-IB", build_offline, "--core", core,
                     "--tools-iso", work / iso.name, work / package.name], check=True,
                    umask=0o002, env={**os.environ, "TZ": "Pacific/Honolulu"})
     for original in (package, iso):

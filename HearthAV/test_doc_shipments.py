@@ -8,13 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "packaging"))
 import guard
 import portable
 import recovery
 import scanner
 from tools.shipments import audit_shipments, python_shipments
-
-ROOT = Path(__file__).resolve().parent
 
 
 class PythonShipments(unittest.TestCase):
@@ -45,7 +45,7 @@ class PythonShipments(unittest.TestCase):
 
     def test_setup_bundle_inventory(self):
         with patch.object(sys, "path", sys.path.copy()):
-            desktop_sources = runpy.run_path(str(ROOT / "build-setup.py"))["desktop_sources"]
+            desktop_sources = runpy.run_path(str(ROOT / "packaging/build-setup.py"))["desktop_sources"]
             bundled = {name for name in desktop_sources() if name.endswith(".py") or name == "hearthav"}
         self.assertEqual(set(self.shipped("setup").values()), bundled)
         self.assertIn("gate_eligibility.py", self.shipped("setup"))
@@ -83,7 +83,7 @@ class PythonShipments(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "path", sys.path.copy()), \
                 patch.object(subprocess, "check_output", return_value="amd64"), \
                 patch.object(subprocess, "run", side_effect=stage) as run:
-            build = runpy.run_path(str(ROOT / "build-offline.py"))["build"]
+            build = runpy.run_path(str(ROOT / "packaging/build-offline.py"))["build"]
             build(Path(tmp) / "fixture.deb", headers=Path(tmp))
             self.assertEqual(run.call_count, 2)
         for name in recovery.RUNTIME:
@@ -95,7 +95,7 @@ class PythonShipments(unittest.TestCase):
             root = Path(tmp)
             for stem in ("main", "daily", "bytecode"):
                 (root / f"{stem}.cvd").write_bytes(b"fixture")
-            stage = runpy.run_path(str(ROOT / "build-rescue.py"))["stage"]
+            stage = runpy.run_path(str(ROOT / "packaging/build-rescue.py"))["stage"]
             stage(root, root)
             self.check_stage(root / "app", "rescue", "/usr/lib/hearthav-rescue/")
             self.assertNotIn("guard.py", self.shipped("rescue"))

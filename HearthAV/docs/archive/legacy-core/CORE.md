@@ -32,7 +32,7 @@ work=$(mktemp -d)
 
 The output contains a staging tree under `usr/`. On Debian-family systems add `--deb` to the builder command to also produce `$work/core/hearthav-core_0.1.0~rc1_amd64.deb` using dpkg-dev. The package has no maintainer scripts. The unkeyed checksums can check a local build for accidental changes. They do not authenticate a distributor.
 
-Use `--tools /absolute/tree` for an unpacked compiler under `usr/bin` and `--libbpf /absolute/library` for a directory containing `libbpf.a` and `include/bpf/`. For a system compiler with a different name set `CLANG` to the executable's absolute path. The desktop's [isolated source check](../../../check-source.py) also accepts `--core` to include sandbox and simulated policy tests. It needs the normal desktop build dependencies and ClamAV database.
+Use `--tools /absolute/tree` for an unpacked compiler under `usr/bin` and `--libbpf /absolute/library` for a directory containing `libbpf.a` and `include/bpf/`. For a system compiler with a different name set `CLANG` to the executable's absolute path. The desktop's [isolated source check](../../../packaging/check-source.py) also accepts `--core` to include sandbox and simulated policy tests. It needs the normal desktop build dependencies and ClamAV database.
 
 For recorded [v1 events](../../../confinement/sensor/README.md#internal-frames-and-v1-diagnostics), run `/usr/bin/python3 -IBS core.py --replay 1000 < events.jsonl` with the corresponding UID. This reads only the supplied stream and emits advisory JSON lines. Keep diagnostic recordings private. A malformed record, a UID mismatch or a truncated final record stops replay.
 

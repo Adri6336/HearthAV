@@ -465,7 +465,7 @@ class RescueRuntimeAndBuild(unittest.TestCase):
     def test_build_rescue_staging_uses_cache_dir_and_copies_cert_when_present(self):
         import importlib.util
         root = Path(__file__).resolve().parent
-        spec = importlib.util.spec_from_file_location("build_rescue_test", root / "build-rescue.py")
+        spec = importlib.util.spec_from_file_location("build_rescue_test", root / "packaging/build-rescue.py")
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         with tempfile.TemporaryDirectory() as tmp:
@@ -488,7 +488,7 @@ class RescueRuntimeAndBuild(unittest.TestCase):
 
     def test_build_offline_and_build_release_require_rescue_not_barebones(self):
         root = Path(__file__).resolve().parent
-        offline_src = (root / "build-offline.py").read_text(encoding="utf-8")
+        offline_src = (root / "packaging/build-offline.py").read_text(encoding="utf-8")
         depends_lines = [line for line in offline_src.splitlines() if line.startswith("Depends:")]
         self.assertEqual(len(depends_lines), 1)
         self.assertNotIn("initramfs-tools", depends_lines[0])

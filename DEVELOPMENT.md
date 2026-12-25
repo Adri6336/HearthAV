@@ -44,7 +44,7 @@ Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, 
    python3 HearthAV/tools/gen_docs.py --check
    ```
 
-This `--check` gate is automatically enforced by [HearthAV/check-source.py](HearthAV/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
+This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
 
 ### Reviewing a Python change
 
@@ -122,7 +122,7 @@ Every contribution to HearthAV is governed by four binding pillars.
    - All scanning, deobfuscation, archive extraction, and parsing stages must enforce strict CPU, memory, window, and recursion budgets—and perform zero network I/O outside dedicated updaters (`FreshClam`, `hearth-feedd`).
 3. **Fast Incremental Verification Before Full Runs**
    - Iterate quickly on targeted test suites, then run the drift gate and hermetic source harness before committing.
-   - Never overwrite signed release binaries (`HearthAV-Setup.run`, `SHA256SUMS.sig`, `*.deb`, `*.tar.gz`) during normal development; use [HearthAV/check-source.py](HearthAV/check-source.py), which tests inside an isolated temporary directory.
+   - Never overwrite signed release binaries (`HearthAV-Setup.run`, `SHA256SUMS.sig`, `*.deb`, `*.tar.gz`) during normal development; use [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py), which tests inside an isolated temporary directory.
 
 ---
 

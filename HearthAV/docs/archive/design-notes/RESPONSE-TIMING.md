@@ -65,4 +65,4 @@ python3 -IB benchmarks/response_timing.py --run
 python3 -IB benchmarks/response_timing.py --run --warm
 ~~~
 
-For locally unpacked development headers, add `--headers /path/to/unpacked-directory` as supported by [build.sh](../../../build.sh). The benchmark prints timing data as JSON after cleanup. Without `--run` it only prints help.
+For locally unpacked development headers, add `--headers /path/to/unpacked-directory` as supported by [build.sh](../../../packaging/build.sh). The benchmark prints timing data as JSON after cleanup. Without `--run` it only prints help.

@@ -15,6 +15,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "packaging"))
 import guard
 import installer
 
@@ -51,8 +52,8 @@ class Packages(Temporary):
         self.source.mkdir()
         self.stage = self.root / "installed"
         self.flag = self.source / guard.LSM_FLAG
-        for filename in ("guard.py", "package.py"):
-            shutil.copyfile(ROOT / filename, self.source / filename)
+        shutil.copyfile(ROOT / "guard.py", self.source / "guard.py")
+        shutil.copyfile(ROOT / "packaging/package.py", self.source / "package.py")
 
     def build_inputs(self, optional):
         if optional:

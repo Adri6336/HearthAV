@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
 cd "$(dirname "$0")"
+if [ -f ../native/immune/hi_core.c ]; then cd ..; fi
 if [ "$(id -u)" -eq 0 ]; then echo 'Build as a regular account.' >&2; exit 2; fi
 case "$(uname -m)" in
   x86_64|aarch64|ppc64le|riscv64) ;;

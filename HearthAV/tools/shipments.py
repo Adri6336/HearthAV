@@ -35,7 +35,22 @@ def _names(node: ast.AST, runtime=()) -> list[str]:
     return names
 
 
-def _payload(builder, destinations, runtime):
+def _resolve_source(root: Path, name: str) -> str:
+    """Resolve a flat shipped filename to its repo-relative path under HearthAV/."""
+    if (root / name).is_file():
+        return name
+    for prefix in ("packaging", "boot_rescue"):
+        if (root / prefix / name).is_file():
+            return f"{prefix}/{name}"
+    src_dir = root / "src"
+    if src_dir.is_dir():
+        for sub in sorted(src_dir.iterdir()):
+            if sub.is_dir() and (sub / name).is_file():
+                return f"src/{sub.name}/{name}"
+    return name
+
+
+def _payload(root: Path, builder, destinations, runtime):
     """Read literal copyfile calls and the builders' 'for name in ...' copies."""
     roots = {
         "ROOT": "",
@@ -53,35 +68,41 @@ def _payload(builder, destinations, runtime):
             continue
         folder = destinations[ast.unparse(dst.left)]
         if isinstance(dst.right, ast.Name):
-            source = src.left
-            prefix = _string(source.right) + "/" if isinstance(source, ast.BinOp) else roots[source.id]
+            if isinstance(src, ast.Call) and isinstance(src.func, ast.Name) and src.func.id in {"_source_path", "source_path"}:
+                prefix = ""
+            else:
+                source = src.left
+                prefix = _string(source.right) + "/" if isinstance(source, ast.BinOp) else roots[source.id]
             for name in _names(loops[call], runtime):
                 if name.endswith(".py"):
-                    yield prefix + name, folder / name
+                    yield _resolve_source(root, prefix + name), folder / name
         elif _string(dst.right).endswith(".py"):
-            yield roots[src.left.id] + _string(src.right), folder / dst.right.value
+            if isinstance(src, ast.Call) and isinstance(src.func, ast.Name) and src.func.id in {"_source_path", "source_path"}:
+                yield _resolve_source(root, _string(src.args[0])), folder / dst.right.value
+            else:
+                yield _resolve_source(root, roots[src.left.id] + _string(src.right)), folder / dst.right.value
 
 
 def python_shipments(root: Path) -> dict[str, dict[str, str]]:
     """Map Python sources to desktop, portable, setup bundle, offline companion and Rescue."""
-    guard = _definitions(root / "guard.py")
+    guard = _definitions(root / _resolve_source(root, "guard.py"))
     lib = Path("/") / _string(guard["LIB"])
     files = _names(guard["SOURCES"].generators[0].iter)
     for group in ("SHELL_MODULES", "IMMUNE_MODULES"):
         files.extend(name + ".py" for name in _names(guard[group]))
-    result = {name: {"desktop": str(lib / name), "portable": name} for name in files
+    result = {_resolve_source(root, name): {"desktop": str(lib / name), "portable": name} for name in files
               if name.endswith(".py") or name == "hearthav"}
 
-    sources = _definitions(root / "portable.py")["sources"]
+    sources = _definitions(root / _resolve_source(root, "portable.py"))["sources"]
     returned, = (node.value for node in sources.body if isinstance(node, ast.Return))
     for name in _names(returned.right):
         if name.endswith(".py"):
-            result.setdefault(name, {})["portable"] = name
+            result.setdefault(_resolve_source(root, name), {})["portable"] = name
 
     for name, editions in list(result.items()):
         if "portable" in editions:
             editions["setup"] = editions["portable"]
-    setup = _definitions(root / "build-setup.py")
+    setup = _definitions(root / _resolve_source(root, "build-setup.py"))
     setup_fn = setup["desktop_sources"]
     setup_extra = next(
         node.value.right for node in setup_fn.body
@@ -90,11 +111,10 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
     )
     for name in _names(setup_extra) + _names(setup["OFFLINE_BUILD_FILES"]):
         if name.endswith(".py"):
-            src_key = ("boot_rescue/" + name if name.startswith("offline_boot/") else name)
-            result.setdefault(src_key, {})["setup"] = name
+            result.setdefault(_resolve_source(root, name), {})["setup"] = name
 
-    runtime = _names(_definitions(root / "recovery.py")["RUNTIME"])
-    offline = _definitions(root / "build-offline.py")["build"]
+    runtime = _names(_definitions(root / _resolve_source(root, "recovery.py"))["RUNTIME"])
+    offline = _definitions(root / _resolve_source(root, "build-offline.py"))["build"]
     dirs = {}
     for node in ast.walk(offline):
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.BinOp):
@@ -103,11 +123,11 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
                 dirs[key] = Path("/") / _string(node.value.right)
             elif key == "scanner":
                 dirs[key] = dirs["lib"] / _string(node.value.right)
-    rescue = _definitions(root / "build-rescue.py")["stage"]
+    rescue = _definitions(root / _resolve_source(root, "build-rescue.py"))["stage"]
     script = (root / "boot_rescue/rescue/assemble.sh").read_text(encoding="utf-8")
     app, = re.findall(r"^app=payload(/\S+)$", script, re.M)
     for edition, builder, targets in (("offline", offline, dirs), ("rescue", rescue, {"app": Path(app)})):
-        for name, path in _payload(builder, targets, runtime):
+        for name, path in _payload(root, builder, targets, runtime):
             result.setdefault(name, {})[edition] = str(path)
     return result
 
@@ -127,7 +147,7 @@ def audit_shipments(sources, shipments):
             missing = editions.keys() - shipments.get(target, {}).keys()
             # check_manual_memory is desktop-only. The staged scanner import test
             # also exercises offline probe loading without this module or guard.
-            if (path, target, ref["kind"]) == ("scanner.py", "scan_preflight.py", "deferred"):
+            if (Path(path).name, Path(target).name, ref["kind"]) == ("scanner.py", "scan_preflight.py", "deferred"):
                 missing -= {"offline", "rescue"}
             if missing:
                 raise ValueError(f"{path}:{ref['line']}: {target} missing from {sorted(missing)}")

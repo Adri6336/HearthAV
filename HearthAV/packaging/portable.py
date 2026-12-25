@@ -13,9 +13,12 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT))
+for _p in (ROOT, _HERE):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 import guard
 
 UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 1 or later. Check the running kernel and its security policy. "
@@ -258,6 +261,7 @@ def source_path(name):
         "native/offline",
         "native/immune",
         "native/hearthshell",
+        "packaging",
         "prebuilt",
         "boot_rescue",
     ):

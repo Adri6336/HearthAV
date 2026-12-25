@@ -94,7 +94,7 @@ class RescueParts(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), self.source.read_bytes())
 
     def test_build_option_splits_only_the_finished_iso(self):
-        script = Path(parts.__file__).resolve().parents[2] / "build-rescue.py"
+        script = Path(parts.__file__).resolve().parents[2] / "packaging/build-rescue.py"
         spec = spec_from_file_location("rescue_builder", script)
         builder = module_from_spec(spec)
         spec.loader.exec_module(builder)

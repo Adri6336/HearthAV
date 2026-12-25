@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 set -eu
 cd "$(dirname "$0")"
+if [ -d ../native/hearthshell ]; then cd ..; fi
 if [ "$(id -u)" -eq 0 ]; then echo 'Build as a regular account.' >&2; exit 2; fi
 # The confinement filter supports x86_64, aarch64, riscv64 and ppc64le.
 case "$(uname -m)" in

@@ -51,18 +51,18 @@ install -m 0644 LICENSE "$out/HearthAV/LICENSE"
 cd "$out"
 if [[ -z $core ]]; then
     core="$out/core-stage"
-    /usr/bin/python3 -IB HearthAV/build-core.py --unified "$core"
+    /usr/bin/python3 -IB HearthAV/packaging/build-core.py --unified "$core"
 fi
 
 unset HEARTH_OFFLINE_BUILD
-sh HearthAV/build.sh
-sh HearthAV/build-shield.sh
-sh HearthAV/build-offline-reader.sh
-/usr/bin/python3 -IB HearthAV/package.py
-/usr/bin/python3 -IB HearthAV/build-offline.py --core "$core" \
+sh HearthAV/packaging/build.sh
+sh HearthAV/packaging/build-shield.sh
+sh HearthAV/packaging/build-offline-reader.sh
+/usr/bin/python3 -IB HearthAV/packaging/package.py
+/usr/bin/python3 -IB HearthAV/packaging/build-offline.py --core "$core" \
     --tools-iso HearthAV-offline-tools-x86_64.iso HearthAV-Offline-amd64.deb
 if [[ -z $rescue_deb ]]; then
-    /usr/bin/python3 -IB HearthAV/build-rescue.py --core "$core" "$out/rescue-out"
+    /usr/bin/python3 -IB HearthAV/packaging/build-rescue.py --core "$core" "$out/rescue-out"
     cp "$out/rescue-out/HearthAV-Rescue-amd64.deb" "$out/HearthAV-Rescue-amd64.deb"
     rescue_deb="$out/HearthAV-Rescue-amd64.deb"
 else
@@ -70,7 +70,7 @@ else
     rescue_deb="$out/HearthAV-Rescue-amd64.deb"
 fi
 setup_args=(--core "$core" --offline HearthAV-Offline-amd64.deb --rescue "$rescue_deb")
-/usr/bin/python3 -IB HearthAV/build-setup.py "${setup_args[@]}" HearthAV-Setup.run
+/usr/bin/python3 -IB HearthAV/packaging/build-setup.py "${setup_args[@]}" HearthAV-Setup.run
 
 # Keep the installer beside the source directory so install.sh finds the full bundle.
 deb_path=$(find HearthAV -maxdepth 2 -name 'hearthav_*_amd64.deb' | head -n 1)

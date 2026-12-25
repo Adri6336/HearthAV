@@ -24,6 +24,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "packaging"))
 
 import freshclam_status as freshclam
 import installer_tui
@@ -213,7 +214,7 @@ class TestV2001DebAndCacheVerification(unittest.TestCase):
             self.assertFalse(info["rescue_embedded"])
 
     def test_build_setup_check_source_rejects_tampered_preamble_and_member(self):
-        build_setup = runpy.run_path(str(ROOT / "build-setup.py"))
+        build_setup = runpy.run_path(str(ROOT / "packaging/build-setup.py"))
         with tempfile.TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "HearthAV-Setup.run"
             os.chmod(tmp, 0o700)
@@ -738,7 +739,7 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
 
     def test_rescue_build_supports_deb_only_and_checks_disk_space(self):
         assemble = (ROOT / "boot_rescue" / "rescue" / "assemble.sh").read_text(encoding="utf-8")
-        build_rescue = (ROOT / "build-rescue.py").read_text(encoding="utf-8")
+        build_rescue = (ROOT / "packaging/build-rescue.py").read_text(encoding="utf-8")
         self.assertIn("--deb-only", assemble)
         self.assertIn("--deb-only", build_rescue)
         self.assertIn("disk_usage", build_rescue)
@@ -842,7 +843,7 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
             self.assertFalse(desk.exists())
             self.assertFalse(sh.exists())
 
-        inst_src = (ROOT / "installer.py").read_text(encoding="utf-8")
+        inst_src = (ROOT / "packaging/installer.py").read_text(encoding="utf-8")
         self.assertIn("require(installed is not None and not args.sha256", inst_src)
         self.assertNotIn("installed == guard.RELEASE", inst_src)
         script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
@@ -855,10 +856,10 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
 class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
     def test_all_c11_build_scripts_and_check_source_undef_fortify_source(self):
         targets = (
-            "build.sh", "build-hearthshell.sh", "build-immune.sh", "confinement/lsm/build-desk.sh",
-            "confinement/sandbox/build.sh", "build-shield.sh", "build-bpf.sh", "confinement/exec-gate/build.sh",
+            "packaging/build.sh", "packaging/build-hearthshell.sh", "packaging/build-immune.sh", "confinement/lsm/build-desk.sh",
+            "confinement/sandbox/build.sh", "packaging/build-shield.sh", "packaging/build-bpf.sh", "confinement/exec-gate/build.sh",
             "confinement/python-policy/build.sh", "confinement/python-policy/build-site.sh",
-            "build-offline-reader.sh", "check-source.py",
+            "packaging/build-offline-reader.sh", "packaging/check-source.py",
         )
         for rel in targets:
             text = (ROOT / rel).read_text(encoding="utf-8")
@@ -900,7 +901,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
         self.assertIn("sysconfig.get_path", build_desk)
         self.assertIn("/usr/lib64/", build_desk)
 
-        build_core = (ROOT / "build-core.py").read_text(encoding="utf-8")
+        build_core = (ROOT / "packaging/build-core.py").read_text(encoding="utf-8")
         self.assertIn("aarch64", build_core)
         self.assertIn("arm64", build_core)
 
@@ -1237,7 +1238,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
 
     def test_c2_build_setup_pins_and_verifies_aarch64_core_arch(self):
         import runpy, struct
-        build_setup = runpy.run_path(str(ROOT / "build-setup.py"))
+        build_setup = runpy.run_path(str(ROOT / "packaging/build-setup.py"))
 
         def make_elf(e_machine):
             elf = bytearray(64)

@@ -12,12 +12,15 @@ import sys
 import tarfile
 import tempfile
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav").is_file() else _HERE
 sys.dont_write_bytecode = True
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Build as a normal user")
-    sys.path.insert(0, str(ROOT))
+    for _p in (ROOT, _HERE):
+        if str(_p) not in sys.path:
+            sys.path.insert(0, str(_p))
 import guard
 
 ARCH = {"x86_64":"amd64", "aarch64":"arm64", "riscv64":"riscv64", "ppc64le":"ppc64el"}.get(platform.machine())

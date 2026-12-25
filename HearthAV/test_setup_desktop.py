@@ -1408,7 +1408,7 @@ scanner.test_engine = Mock()
             first = Path(tmp)/"HearthAV Setup.run"
             second = Path(tmp)/"second.run"
             for dest in (first, second):
-                subprocess.run([sys.executable, "-IB", ROOT/"build-setup.py", dest], check=True, cwd="/")
+                subprocess.run([sys.executable, "-IB", ROOT/"packaging/build-setup.py", dest], check=True, cwd="/")
             self.assertEqual(first.read_bytes(), second.read_bytes())
             for cmd in ([first], ["/bin/sh", first]):
                 result = subprocess.run([*cmd, "--help"], env={"HOME": tmp}, cwd="/",
@@ -1423,7 +1423,7 @@ scanner.test_engine = Mock()
             runtime_dir = base / "runtime"
             runtime_dir.mkdir(mode=0o700)
             bundle = base / "HearthAV-Setup.run"
-            subprocess.run([sys.executable, "-IB", ROOT/"build-setup.py", bundle], check=True, cwd="/")
+            subprocess.run([sys.executable, "-IB", ROOT/"packaging/build-setup.py", bundle], check=True, cwd="/")
             # Inspect the ENTRY shim and verify it prioritizes XDG_RUNTIME_DIR / ~/.cache over /tmp.
             header = bundle.read_bytes().split(b"PK\x03\x04", 1)[0].decode("utf-8")
             self.assertIn("XDG_RUNTIME_DIR", header)
