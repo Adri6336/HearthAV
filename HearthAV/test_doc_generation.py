@@ -64,6 +64,17 @@ class AutoDocumentationDrift(unittest.TestCase):
         self.assertTrue(any("Privilege-tier mismatch" in err and "fixture-cap.service" in err for err in errors), errors)
 
     @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
+    def test_ffi_mode_distinguishes_preload_only_from_typed_and_untyped(self):
+        from tools import gen_docs
+
+        mods, _, _ = gen_docs.extract_python_modules()
+        self.assertEqual(mods["bash_inspector"]["ffi_mode"], "preload-only")
+        self.assertEqual(mods["hi_bindings"]["ffi_mode"], "typed")
+        for name, info in mods.items():
+            if info["uses_ctypes"]:
+                self.assertIn(info["ffi_mode"], {"typed", "preload-only"}, name)
+
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
     def test_extracted_preferences_match_live_schema(self):
         from tools import gen_docs
         import preferences

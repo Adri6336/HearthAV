@@ -58,7 +58,7 @@ def _payload(builder, destinations, runtime):
 
 
 def python_shipments(root: Path) -> dict[str, dict[str, str]]:
-    """Map Python sources to desktop, portable (relative), offline (including optional runtime) and Rescue."""
+    """Map Python sources to desktop, portable, setup bundle, offline companion and Rescue."""
     guard = _definitions(root / "guard.py")
     lib = Path("/") / _string(guard["LIB"])
     files = _names(guard["SOURCES"].generators[0].iter)
@@ -72,6 +72,20 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
     for name in _names(returned.right):
         if name.endswith(".py"):
             result.setdefault(name, {})["portable"] = name
+
+    for name, editions in list(result.items()):
+        if "portable" in editions:
+            editions["setup"] = editions["portable"]
+    setup = _definitions(root / "build-setup.py")
+    setup_fn = setup["desktop_sources"]
+    setup_extra = next(
+        node.value.right for node in setup_fn.body
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "files" and isinstance(node.value, ast.BinOp)
+    )
+    for name in _names(setup_extra) + _names(setup["OFFLINE_BUILD_FILES"]):
+        if name.endswith(".py"):
+            result.setdefault(name, {})["setup"] = name
 
     runtime = _names(_definitions(root / "recovery.py")["RUNTIME"])
     offline = _definitions(root / "build-offline.py")["build"]

@@ -43,6 +43,14 @@ class PythonShipments(unittest.TestCase):
             portable.stage(Path(tmp))
             self.check_stage(Path(tmp), "portable")
 
+    def test_setup_bundle_inventory(self):
+        with patch.object(sys, "path", sys.path.copy()):
+            desktop_sources = runpy.run_path(str(ROOT / "build-setup.py"))["desktop_sources"]
+            bundled = {name for name in desktop_sources() if name.endswith(".py") or name == "hearthav"}
+        self.assertEqual(set(self.shipped("setup")), bundled)
+        self.assertIn("gate_eligibility.py", self.shipped("setup"))
+        self.assertNotIn("gate_eligibility.py", self.shipped("portable"))
+
     def test_only_desktop_preflight_can_be_missing_from_offline_scanners(self):
         ref = {"kind": "deferred", "target": "scan_preflight.py", "line": 7}
         sources = {"scanner.py": {"references": [ref]}}

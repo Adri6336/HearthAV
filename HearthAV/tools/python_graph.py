@@ -173,9 +173,11 @@ def source_index(root, manifest, shipments):
             raise ValueError(f"Unclassified Python source: HearthAV/{name} — update docs/subsystems.json")
         elif name in entrypoints:
             role = "entrypoint"
+        elif path.name.startswith("build-") or "sound_design" in path.parts:
+            role = "build"
         elif name in shipments:
             role = "runtime"
-        elif owner == "build_release_qa" or path.name.startswith("build-") or "sound_design" in path.parts:
+        elif owner == "build_release_qa":
             role = "build"
         else:
             role = "other"
@@ -223,7 +225,7 @@ def audit_dependencies(sources, manifest):
     for path in sorted(runtime):
         for ref in sources[path]["references"]:
             target = ref["target"]
-            if path == "guard.py" or (path == "scan_preflight.py" and target != "guard.py"):
+            if path == "guard.py" or (path in {"scan_preflight.py", "gate_eligibility.py"} and target != "guard.py"):
                 raise ValueError(f"{path}:{ref['line']}: forbidden local import {target}")
             if ref["kind"] == "type":
                 continue
@@ -238,6 +240,11 @@ def audit_dependencies(sources, manifest):
         "notify.py": scanning | {"scanner.py", "decisions.py", "response.py", "preferences.py", "preferences_store.py"},
         "scanner.py": {"voices.py", "events.py", "response.py"},
         "audit_mcp.py": {"investigation.py"},
+        "audit_records.py": {"audit.py", "investigation.py"},
+        "desktop_status.py": {"desktop.py", "events.py", "response.py", "vault.py", "preferences.py", "preferences_store.py"},
+        "intake_policy.py": {"intake.py", "vault.py"},
+        "preferences_store.py": {"preferences.py", "bash_inspector.py", "hearth_immune.py"},
+        "hearthshell_url_policy.py": {"hearthshell_provenance.py", "hearthshell_translate.py", "hearthshell_binary_explain.py"},
     }
     for start, denied in forbidden.items():
         if start in edges:
@@ -314,8 +321,11 @@ def report(sources, modules, flows, summary, header):
         "Groups include conditional, deferred and type-only sites. They describe static reachability, "
         "which can differ from startup imports.", "",
     ]
-    for group in summary["root_cycles"]:
-        lines.append(f"- **{len(group)} modules** · " + ", ".join(f"`{name}`" for name in group))
+    if summary["root_cycles"]:
+        for group in summary["root_cycles"]:
+            lines.append(f"- **{len(group)} modules** · " + ", ".join(f"`{name}`" for name in group))
+    else:
+        lines.append("- None (0 static root cycles).")
     dependencies = summary["scanner_reachable_root_modules"]
     lines += [
         "", f"**Scanner** reaches {len(dependencies)} other root modules including deferred imports. "

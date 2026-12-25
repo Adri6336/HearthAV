@@ -260,11 +260,11 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 
-Library names are source string hints. A positive marker records assignments to both `argtypes` and `restype` somewhere in the module. Review each call for types and bounds.
+Library names are source string hints. `yes` records assignments to both `argtypes` and `restype`; `preload-only` marks a bare `ctypes.CDLL(..., mode=ctypes.RTLD_GLOBAL)` preload with no foreign symbol calls; `**check**` flags any other `ctypes` use for manual review.
 
-| Python Module | Subsystem | Library hints | Both type markers | Summary |
+| Python Module | Subsystem | Library hints | FFI typing | Summary |
 | :--- | :--- | :--- | :---: | :--- |
-| [`bash_inspector.py`](../../bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | **check** | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`behavior.py`](../../behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`deception.py`](../../deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
 | [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |

@@ -124,12 +124,20 @@ subprocess.run(["/bin/echo", "other.py"])
         for start, target in [("notify.py", "decisions.py"), ("notify.py", "scanner.py"),
                               ("notify.py", "preferences_store.py"),
                               ("scanner.py", "voices.py"), ("scanner.py", "response.py"),
-                              ("audit_mcp.py", "investigation.py")]:
+                              ("audit_mcp.py", "investigation.py"),
+                              ("audit_records.py", "audit.py"), ("audit_records.py", "investigation.py"),
+                              ("desktop_status.py", "desktop.py"), ("desktop_status.py", "events.py"),
+                              ("intake_policy.py", "intake.py"), ("intake_policy.py", "vault.py"),
+                              ("preferences_store.py", "preferences.py"),
+                              ("preferences_store.py", "bash_inspector.py"),
+                              ("preferences_store.py", "hearth_immune.py"),
+                              ("hearthshell_url_policy.py", "hearthshell_provenance.py"),
+                              ("hearthshell_url_policy.py", "hearthshell_translate.py")]:
             sources = {start: self.source("pkg/helper.py"), "pkg/helper.py": self.source(target, "deferred"),
                        target: self.source()}
             with self.subTest(start=start, target=target), self.assertRaisesRegex(ValueError, target):
                 graph.audit_dependencies(sources, {})
-        for name in ("guard.py", "scan_preflight.py"):
+        for name in ("guard.py", "scan_preflight.py", "gate_eligibility.py"):
             with self.assertRaisesRegex(ValueError, "forbidden local import"):
                 graph.audit_dependencies({name: self.source("other.py", "type"), "other.py": self.source()}, {})
         for role in ("test", "build"):

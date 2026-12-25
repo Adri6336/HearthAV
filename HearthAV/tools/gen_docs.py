@@ -108,11 +108,16 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
                 else python_graph.references(tree, fname, root_paths, {}))
         imports = {ref["target"][:-3] for ref in refs if ref["target"] in root_paths}
         uses_ctypes = False
+        ctypes_from_import = False
         uses_subprocess = False
         ffi_writes = set()
         cdll_args = []
+        cdll_calls = []
+        ctypes_attrs = set()
         pub_fns = 0
         pub_cls = 0
+        long_fns = []
+        parents = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -126,14 +131,28 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
                 base = node.module.split(".")[0]
                 if base == "ctypes":
                     uses_ctypes = True
+                    ctypes_from_import = True
                 if base == "subprocess":
                     uses_subprocess = True
-            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
-                ffi_writes.add(node.attr)
+            elif isinstance(node, ast.Attribute):
+                if isinstance(node.ctx, ast.Store):
+                    ffi_writes.add(node.attr)
+                if isinstance(node.value, ast.Name) and node.value.id == "ctypes":
+                    ctypes_attrs.add(node.attr)
             elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                   and node.func.attr == "CDLL" and node.args):
                 cdll_args.append(node.args[0])
+                cdll_calls.append(node)
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if getattr(node, "end_lineno", None):
+                    span = node.end_lineno - node.lineno + 1
+                    if span >= 300:
+                        long_fns.append({
+                            "name": node.name,
+                            "line": node.lineno,
+                            "end_line": node.end_lineno,
+                            "loc": span,
+                        })
                 if not node.name.startswith("_"):
                     pub_fns += 1
                     doc_stats["pub_fn_total"] += 1
@@ -153,6 +172,25 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
         process_only = cdll_args and all(isinstance(a, ast.Constant) and a.value is None for a in cdll_args)
         so_targets = [] if process_only else sorted(set(so_re.findall(src)))
         runtime_paths = sorted(set(sock_re.findall(src)))
+        has_typed_ffi = uses_ctypes and {"argtypes", "restype"} <= ffi_writes
+        preload_only = (
+            uses_ctypes
+            and not has_typed_ffi
+            and not ctypes_from_import
+            and bool(cdll_calls)
+            and ctypes_attrs <= {"CDLL", "RTLD_GLOBAL"}
+            and all(
+                isinstance(parents.get(call), ast.Expr)
+                and any(
+                    kw.arg == "mode" and ast.unparse(kw.value) == "ctypes.RTLD_GLOBAL"
+                    for kw in call.keywords
+                )
+                for call in cdll_calls
+            )
+        )
+        ffi_mode = (
+            "typed" if has_typed_ffi else ("preload-only" if preload_only else ("check" if uses_ctypes else "none"))
+        )
 
         modules[mod] = {
             "name": mod,
@@ -163,11 +201,13 @@ def extract_python_modules(sources=None) -> tuple[dict[str, dict], list[str], di
             "imported_by": [],
             "uses_ctypes": uses_ctypes,
             "so_targets": so_targets,
-            "has_typed_ffi": uses_ctypes and {"argtypes", "restype"} <= ffi_writes,
+            "has_typed_ffi": has_typed_ffi,
+            "ffi_mode": ffi_mode,
             "uses_subprocess": uses_subprocess,
             "runtime_paths": runtime_paths,
             "public_functions": pub_fns,
             "public_classes": pub_cls,
+            "long_functions": sorted(long_fns, key=lambda item: (-item["loc"], item["line"])),
             "tests": [],
         }
 
@@ -835,6 +875,8 @@ def render_architecture_index(
             if s_from != s_to:
                 sub_edges[(s_from, s_to)] += 1
 
+    py_mod_pct = 100.0 * py_doc_stats["mod_doc"] / max(1, py_doc_stats["mod_total"])
+    py_mod_pct_str = "100%" if py_doc_stats["mod_doc"] == py_doc_stats["mod_total"] else f"{py_mod_pct:.1f}%"
     py_fn_pct = 100.0 * py_doc_stats["pub_fn_doc"] / max(1, py_doc_stats["pub_fn_total"])
     rs_pub_pct = 100.0 * rs_doc_stats["pub_doc"] / max(1, rs_doc_stats["pub_total"])
     priv_units = sum(1 for u in trust["units"] if "PRIVILEGED_CAPS" in u["flags"])
@@ -856,7 +898,13 @@ def render_architecture_index(
         "   - [SUBSYSTEM_MAP.md](SUBSYSTEM_MAP.md) — Complete classified taxonomy of every module, crate, binary, and dependency diagram",
         "   - [CLI_AND_POLICY_SURFACE.md](CLI_AND_POLICY_SURFACE.md) — Live `hearthav` / `hearth-ctl` subcommands, preferences, and research graduation status",
         "   - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries",
-        "3. **Active Operational Guides** (`README.md`, `HearthAV/README.md`, `PROTECTION.md`, `INSPECTION.md`, `UNIFIED.md`, `AUDIT.md`, `SECURITY.md`, `VERIFY.md`, `PORTABLE.md`, `RECOVERY.md`, `OFFLINE-STARTUP.md`, `RESCUE.md`, `WEB.md`)",
+        "3. **Active Operational Guides & Engineering Contracts:** "
+        "[README.md](../../../README.md), [DEVELOPMENT.md](../../../DEVELOPMENT.md), [HearthAV/README.md](../../README.md), "
+        "[PROTECTION.md](../../PROTECTION.md), [INSPECTION.md](../../INSPECTION.md), [UNIFIED.md](../../UNIFIED.md), "
+        "[HEARTH-DEFENSES.md](../../HEARTH-DEFENSES.md), [HEARTHGATE.md](../../HEARTHGATE.md), [AUDIT.md](../../AUDIT.md), "
+        "[SECURITY.md](../../SECURITY.md), [VERIFY.md](../../VERIFY.md), [PORTABLE.md](../../PORTABLE.md), "
+        "[RECOVERY.md](../../RECOVERY.md), [OFFLINE-STARTUP.md](../../OFFLINE-STARTUP.md), [RESCUE.md](../../RESCUE.md), "
+        "[WEB.md](../../WEB.md), [PHASE_3.md](../PHASE_3.md)",
         "4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (40 archived point-in-time VM logs, legacy 0.1 core docs, and earlier audits) and top-level `research*/` directories.",
         "",
         "## 2. Live Codebase Telemetry",
@@ -869,7 +917,7 @@ def render_architecture_index(
         f"| Systemd Units / Privileged-Cap Units | **{len(trust['units'])}** total / **{priv_units}** holding Linux capabilities |",
         f"| eBPF Kernel Hooks / C `_Static_assert` Contracts | **{len(abi['bpf_hooks'])}** `SEC(...)` hooks / **{len(abi['static_asserts'])}** ABI static asserts |",
         f"| Python `ctypes` FFI Bridges | **{ffi_count}** modules |",
-        f"| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **{py_doc_stats['mod_doc']}/{py_doc_stats['mod_total']}** (100%) / **{py_fn_pct:.1f}%** / **{rs_pub_pct:.1f}%** |",
+        f"| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **{py_doc_stats['mod_doc']}/{py_doc_stats['mod_total']}** ({py_mod_pct_str}) / **{py_fn_pct:.1f}%** / **{rs_pub_pct:.1f}%** |",
         "",
         "## 3. Subsystem Context Graph",
         "",
@@ -928,7 +976,39 @@ def render_architecture_index(
 
     lines += [
         "",
-        "## 6. Canonical Verification & Doc Commands",
+        "## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)",
+        "",
+        "Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen_docs.py`](../../tools/gen_docs.py) enforce:",
+        "- **Zero runtime & static cycles:** 0 runtime import cycles, 0 module-level cycles, 0 static root cycles.",
+        "- **Leaf / boundary isolation:** `guard.py` (no local imports); `scan_preflight.py` & `gate_eligibility.py` (`guard.py` only); "
+        "`notify.py` (no scanners/decisions/response/preferences); `scanner.py` (no voices/events/response); "
+        "`audit_mcp.py` (no `investigation.py`); `audit_records.py` (no `audit.py`/`investigation.py`); "
+        "`desktop_status.py` (no GTK/desktop/events/response/vault/preferences); `intake_policy.py` (no `intake.py`/`vault.py`); "
+        "`preferences_store.py` (no `preferences.py`/`bash_inspector.py`/`hearth_immune.py`); "
+        "`hearthshell_url_policy.py` (no provenance/translate/binary-explain).",
+        "- **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.",
+        "- **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.",
+        "",
+        "### Largest Python Modules & Functions (>= 300 LOC)",
+        "",
+        "| Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |",
+        "| :--- | :---: | :--- | :--- |",
+    ]
+    top_loc_py = sorted(py_mods.values(), key=lambda x: (-x["loc"], x["name"]))[:10]
+    for m in top_loc_py:
+        sid = mod_to_sub[m["name"]]
+        if m["long_functions"]:
+            fn_links = ", ".join(
+                f"[`{fn['name']}`](../../{m['name']}.py#L{fn['line']}-L{fn['end_line']}) ({fn['loc']})"
+                for fn in m["long_functions"][:3]
+            )
+        else:
+            fn_links = "—"
+        lines.append(f"| [`{m['name']}.py`](../../{m['name']}.py) | **{m['loc']:,}** | `{sid}` | {fn_links} |")
+
+    lines += [
+        "",
+        "## 7. Canonical Verification & Doc Commands",
         "",
         "```sh",
         "# Regenerate auto-docs after modifying modules, crates, systemd units, ABI headers, or CLI",
@@ -1100,17 +1180,19 @@ def render_abi_ipc_bpf(abi: dict, py_mods: dict, mapping: dict) -> str:
         "",
         "## 5. Python `ctypes` / `CDLL` Native FFI Bridges",
         "",
-        "Library names are source string hints. A positive marker records assignments to both "
-        "`argtypes` and `restype` somewhere in the module. Review each call for types and bounds.",
+        "Library names are source string hints. `yes` records assignments to both `argtypes` and `restype`; "
+        "`preload-only` marks a bare `ctypes.CDLL(..., mode=ctypes.RTLD_GLOBAL)` preload with no foreign symbol calls; "
+        "`**check**` flags any other `ctypes` use for manual review.",
         "",
-        "| Python Module | Subsystem | Library hints | Both type markers | Summary |",
+        "| Python Module | Subsystem | Library hints | FFI typing | Summary |",
         "| :--- | :--- | :--- | :---: | :--- |",
     ]
     ffi_mods = [m for m in sorted(py_mods.values(), key=lambda x: x["name"]) if m["uses_ctypes"]]
     for m in ffi_mods:
         sid = mapping["mod_to_sub"][m["name"]]
         sos = ", ".join(f"`{s}`" for s in m["so_targets"]) if m["so_targets"] else "process / dynamic"
-        typed = "yes" if m["has_typed_ffi"] else "**check**"
+        mode = m["ffi_mode"]
+        typed = "yes" if mode == "typed" else ("preload-only" if mode == "preload-only" else "**check**")
         lines.append(f"| [`{m['name']}.py`](../../{m['name']}.py) | `{sid}` | {sos} | {typed} | {m['summary']} |")
 
     lines.append("")
@@ -1192,16 +1274,16 @@ def render_subsystem_map(manifest: dict, py_mods: dict, rust_items: dict, shipme
     lines += [
         "## Python payloads and service entrypoints",
         "",
-        "Standard desktop package, portable tree (relative paths), offline companion including its optional "
-        "runtime, and live Rescue image. Units listed here invoke the file directly in ExecStart or ExecStartPre. "
-        "Optional launchers and the supplemental data ISO are outside this table. "
+        "Standard desktop package, portable tree (relative paths), single-file setup bundle (`HearthAV-Setup.run`), "
+        "offline companion including its optional runtime, and live Rescue image. Units listed here invoke the file "
+        "directly in ExecStart or ExecStartPre. Optional launchers and the supplemental data ISO are outside this table. "
         "The offline and Rescue scanners omit the deferred desktop memory check in `scan_preflight.py`.",
         "",
-        "| Source | Desktop | Portable | Offline | Rescue | Direct unit |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Source | Desktop | Portable | Setup | Offline | Rescue | Direct unit |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for source, paths in sorted(shipments.items()):
-        destinations = [paths.get(edition, "—") for edition in ("desktop", "portable", "offline", "rescue")]
+        destinations = [paths.get(edition, "—") for edition in ("desktop", "portable", "setup", "offline", "rescue")]
         units = [u["unit"] for u in trust["units"] if any(
             path in cmd.split() for cmd in [u["exec"], *u["exec_pre"]]
             for path in paths.values() if path.startswith("/"))]

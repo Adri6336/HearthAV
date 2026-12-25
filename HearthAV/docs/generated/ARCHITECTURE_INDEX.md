@@ -16,7 +16,7 @@ When orienting in this repository, follow this strict authority order:
    - [SUBSYSTEM_MAP.md](SUBSYSTEM_MAP.md) — Complete classified taxonomy of every module, crate, binary, and dependency diagram
    - [CLI_AND_POLICY_SURFACE.md](CLI_AND_POLICY_SURFACE.md) — Live `hearthav` / `hearth-ctl` subcommands, preferences, and research graduation status
    - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries
-3. **Active Operational Guides** (`README.md`, `HearthAV/README.md`, `PROTECTION.md`, `INSPECTION.md`, `UNIFIED.md`, `AUDIT.md`, `SECURITY.md`, `VERIFY.md`, `PORTABLE.md`, `RECOVERY.md`, `OFFLINE-STARTUP.md`, `RESCUE.md`, `WEB.md`)
+3. **Active Operational Guides & Engineering Contracts:** [README.md](../../../README.md), [DEVELOPMENT.md](../../../DEVELOPMENT.md), [HearthAV/README.md](../../README.md), [PROTECTION.md](../../PROTECTION.md), [INSPECTION.md](../../INSPECTION.md), [UNIFIED.md](../../UNIFIED.md), [HEARTH-DEFENSES.md](../../HEARTH-DEFENSES.md), [HEARTHGATE.md](../../HEARTHGATE.md), [AUDIT.md](../../AUDIT.md), [SECURITY.md](../../SECURITY.md), [VERIFY.md](../../VERIFY.md), [PORTABLE.md](../../PORTABLE.md), [RECOVERY.md](../../RECOVERY.md), [OFFLINE-STARTUP.md](../../OFFLINE-STARTUP.md), [RESCUE.md](../../RESCUE.md), [WEB.md](../../WEB.md), [PHASE_3.md](../PHASE_3.md)
 4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (40 archived point-in-time VM logs, legacy 0.1 core docs, and earlier audits) and top-level `research*/` directories.
 
 ## 2. Live Codebase Telemetry
@@ -119,7 +119,30 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 
-## 6. Canonical Verification & Doc Commands
+## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)
+
+Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen_docs.py`](../../tools/gen_docs.py) enforce:
+- **Zero runtime & static cycles:** 0 runtime import cycles, 0 module-level cycles, 0 static root cycles.
+- **Leaf / boundary isolation:** `guard.py` (no local imports); `scan_preflight.py` & `gate_eligibility.py` (`guard.py` only); `notify.py` (no scanners/decisions/response/preferences); `scanner.py` (no voices/events/response); `audit_mcp.py` (no `investigation.py`); `audit_records.py` (no `audit.py`/`investigation.py`); `desktop_status.py` (no GTK/desktop/events/response/vault/preferences); `intake_policy.py` (no `intake.py`/`vault.py`); `preferences_store.py` (no `preferences.py`/`bash_inspector.py`/`hearth_immune.py`); `hearthshell_url_policy.py` (no provenance/translate/binary-explain).
+- **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
+- **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
+
+### Largest Python Modules & Functions (>= 300 LOC)
+
+| Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
+| :--- | :---: | :--- | :--- |
+| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | **7,568** | `bash_inspector` | [`_dispatch_wrapper`](../../hearthshell_deobf.py#L6329-L6677) (349) |
+| [`hearthshell_translate.py`](../../hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../hearthshell_translate.py#L2410-L2956) (547) |
+| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | **4,418** | `scanning_engines` | [`_analyze_elf`](../../hearthprobe_binary.py#L2329-L3675) (1347), [`_eval_x64_slice`](../../hearthprobe_binary.py#L602-L1338) (737) |
+| [`desktop.py`](../../desktop.py) | **3,764** | `desktop_ux` | — |
+| [`setup_desktop.py`](../../setup_desktop.py) | **3,342** | `desktop_ux` | — |
+| [`hearthshell_parser.py`](../../hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
+| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | **3,059** | `scanning_engines` | [`_check_outer_masquerades_and_polyglots`](../../hearthprobe_containers.py#L2262-L2599) (338) |
+| [`deception.py`](../../deception.py) | **2,655** | `monitoring_response` | — |
+| [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | **2,447** | `bash_inspector` | [`analyze_pillar_d`](../../hearthshell_probe_bridge.py#L1972-L2447) (476), [`build_probe_views`](../../hearthshell_probe_bridge.py#L1474-L1863) (390) |
+| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | **2,088** | `scanning_engines` | [`deobfuscate_views`](../../hearthprobe_deobfuscate.py#L1682-L2015) (334), [`_normalize_and_fold`](../../hearthprobe_deobfuscate.py#L854-L1186) (333) |
+
+## 7. Canonical Verification & Doc Commands
 
 ```sh
 # Regenerate auto-docs after modifying modules, crates, systemd units, ABI headers, or CLI

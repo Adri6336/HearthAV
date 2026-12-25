@@ -2282,6 +2282,7 @@
   },
   "python_modules": {
     "adaptive": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "behavior",
@@ -2292,6 +2293,7 @@
         "scanner"
       ],
       "loc": 709,
+      "long_functions": [],
       "name": "adaptive",
       "path": "HearthAV/adaptive.py",
       "public_classes": 2,
@@ -2310,6 +2312,7 @@
       "uses_subprocess": false
     },
     "alert_rules": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -2323,6 +2326,7 @@
         "trap_alerts"
       ],
       "loc": 142,
+      "long_functions": [],
       "name": "alert_rules",
       "path": "HearthAV/alert_rules.py",
       "public_classes": 0,
@@ -2343,6 +2347,7 @@
       "uses_subprocess": false
     },
     "alloy": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_drawer",
@@ -2355,6 +2360,7 @@
         "voices"
       ],
       "loc": 628,
+      "long_functions": [],
       "name": "alloy",
       "path": "HearthAV/alloy.py",
       "public_classes": 1,
@@ -2369,6 +2375,7 @@
       "uses_subprocess": false
     },
     "audit": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit_mcp",
@@ -2390,6 +2397,7 @@
         "scanner"
       ],
       "loc": 664,
+      "long_functions": [],
       "name": "audit",
       "path": "HearthAV/audit.py",
       "public_classes": 1,
@@ -2428,6 +2436,7 @@
       "uses_subprocess": false
     },
     "audit_mcp": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -2435,6 +2444,7 @@
         "guard"
       ],
       "loc": 144,
+      "long_functions": [],
       "name": "audit_mcp",
       "path": "HearthAV/audit_mcp.py",
       "public_classes": 1,
@@ -2453,6 +2463,7 @@
       "uses_subprocess": false
     },
     "audit_records": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -2465,6 +2476,7 @@
         "trap_alerts"
       ],
       "loc": 731,
+      "long_functions": [],
       "name": "audit_records",
       "path": "HearthAV/audit_records.py",
       "public_classes": 1,
@@ -2480,6 +2492,7 @@
       "uses_subprocess": false
     },
     "bash_drawer": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector"
@@ -2488,6 +2501,7 @@
         "alloy"
       ],
       "loc": 538,
+      "long_functions": [],
       "name": "bash_drawer",
       "path": "HearthAV/bash_drawer.py",
       "public_classes": 1,
@@ -2505,6 +2519,7 @@
       "uses_subprocess": false
     },
     "bash_gnome": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
@@ -2516,6 +2531,7 @@
         "hearthshell_sandbox"
       ],
       "loc": 354,
+      "long_functions": [],
       "name": "bash_gnome",
       "path": "HearthAV/bash_gnome.py",
       "public_classes": 1,
@@ -2533,6 +2549,7 @@
       "uses_subprocess": true
     },
     "bash_inspector": {
+      "ffi_mode": "preload-only",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
@@ -2554,6 +2571,7 @@
         "scanner"
       ],
       "loc": 1601,
+      "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
       "public_classes": 2,
@@ -2580,6 +2598,7 @@
       "uses_subprocess": false
     },
     "bash_wayland": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
@@ -2589,6 +2608,7 @@
         "hearthshell_sandbox"
       ],
       "loc": 363,
+      "long_functions": [],
       "name": "bash_wayland",
       "path": "HearthAV/bash_wayland.py",
       "public_classes": 3,
@@ -2603,6 +2623,7 @@
       "uses_subprocess": false
     },
     "behavior": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "monitor"
@@ -2616,6 +2637,7 @@
         "self_identity"
       ],
       "loc": 1009,
+      "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/behavior.py",
       "public_classes": 5,
@@ -2640,6 +2662,7 @@
       "uses_subprocess": false
     },
     "browser": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "monitor"
@@ -2650,6 +2673,7 @@
         "scanner"
       ],
       "loc": 411,
+      "long_functions": [],
       "name": "browser",
       "path": "HearthAV/browser.py",
       "public_classes": 1,
@@ -2667,10 +2691,12 @@
       "uses_subprocess": false
     },
     "build-core": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 149,
+      "long_functions": [],
       "name": "build-core",
       "path": "HearthAV/build-core.py",
       "public_classes": 0,
@@ -2683,6 +2709,7 @@
       "uses_subprocess": true
     },
     "build-offline": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -2692,6 +2719,7 @@
         "scanner"
       ],
       "loc": 149,
+      "long_functions": [],
       "name": "build-offline",
       "path": "HearthAV/build-offline.py",
       "public_classes": 0,
@@ -2707,10 +2735,12 @@
       "uses_subprocess": true
     },
     "build-rescue": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 144,
+      "long_functions": [],
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
       "public_classes": 0,
@@ -2729,6 +2759,7 @@
       "uses_subprocess": true
     },
     "build-setup": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -2738,6 +2769,7 @@
         "setup_desktop"
       ],
       "loc": 408,
+      "long_functions": [],
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
       "public_classes": 0,
@@ -2746,6 +2778,7 @@
       "so_targets": [],
       "summary": "Build the single-file installer from the desktop and a verified unified core stage.",
       "tests": [
+        "test_doc_shipments.py",
         "test_popos_ux_fixes.py",
         "test_setup_desktop.py",
         "test_source_bundle.py",
@@ -2756,10 +2789,12 @@
       "uses_subprocess": false
     },
     "check-source": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 105,
+      "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/check-source.py",
       "public_classes": 0,
@@ -2774,12 +2809,14 @@
       "uses_subprocess": true
     },
     "core": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
         "correlation"
       ],
       "loc": 213,
+      "long_functions": [],
       "name": "core",
       "path": "HearthAV/core.py",
       "public_classes": 2,
@@ -2797,6 +2834,7 @@
       "uses_subprocess": false
     },
     "core_alerts": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "alert_rules",
@@ -2812,6 +2850,7 @@
         "correlation"
       ],
       "loc": 634,
+      "long_functions": [],
       "name": "core_alerts",
       "path": "HearthAV/core_alerts.py",
       "public_classes": 3,
@@ -2835,6 +2874,7 @@
       "uses_subprocess": false
     },
     "correlation": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "core",
@@ -2842,6 +2882,7 @@
       ],
       "imports": [],
       "loc": 317,
+      "long_functions": [],
       "name": "correlation",
       "path": "HearthAV/correlation.py",
       "public_classes": 1,
@@ -2857,10 +2898,12 @@
       "uses_subprocess": false
     },
     "crossview_snap": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 1313,
+      "long_functions": [],
       "name": "crossview_snap",
       "path": "HearthAV/crossview_snap.py",
       "public_classes": 0,
@@ -2877,6 +2920,7 @@
       "uses_subprocess": false
     },
     "deception": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "installer",
@@ -2891,6 +2935,7 @@
         "trap_alerts"
       ],
       "loc": 2655,
+      "long_functions": [],
       "name": "deception",
       "path": "HearthAV/deception.py",
       "public_classes": 3,
@@ -2926,6 +2971,7 @@
       "uses_subprocess": false
     },
     "decisions": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "alert_rules",
@@ -2940,6 +2986,7 @@
         "ledger"
       ],
       "loc": 310,
+      "long_functions": [],
       "name": "decisions",
       "path": "HearthAV/decisions.py",
       "public_classes": 0,
@@ -2959,6 +3006,7 @@
       "uses_subprocess": false
     },
     "desktop": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -2981,6 +3029,7 @@
         "web_reputation"
       ],
       "loc": 3764,
+      "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
@@ -3008,6 +3057,7 @@
       "uses_subprocess": true
     },
     "desktop_status": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop"
@@ -3018,6 +3068,7 @@
         "scanner"
       ],
       "loc": 338,
+      "long_functions": [],
       "name": "desktop_status",
       "path": "HearthAV/desktop_status.py",
       "public_classes": 1,
@@ -3032,6 +3083,7 @@
       "uses_subprocess": false
     },
     "events": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "adaptive",
@@ -3061,6 +3113,7 @@
         "voices"
       ],
       "loc": 884,
+      "long_functions": [],
       "name": "events",
       "path": "HearthAV/events.py",
       "public_classes": 1,
@@ -3120,6 +3173,7 @@
       "uses_subprocess": true
     },
     "freshclam_status": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "installer",
@@ -3128,6 +3182,7 @@
       ],
       "imports": [],
       "loc": 101,
+      "long_functions": [],
       "name": "freshclam_status",
       "path": "HearthAV/freshclam_status.py",
       "public_classes": 1,
@@ -3150,6 +3205,7 @@
       "uses_subprocess": true
     },
     "gate_eligibility": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
@@ -3158,6 +3214,7 @@
         "guard"
       ],
       "loc": 98,
+      "long_functions": [],
       "name": "gate_eligibility",
       "path": "HearthAV/gate_eligibility.py",
       "public_classes": 2,
@@ -3172,6 +3229,7 @@
       "uses_subprocess": false
     },
     "generation": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_provenance",
@@ -3182,6 +3240,7 @@
         "guard"
       ],
       "loc": 275,
+      "long_functions": [],
       "name": "generation",
       "path": "HearthAV/generation.py",
       "public_classes": 0,
@@ -3200,6 +3259,7 @@
       "uses_subprocess": true
     },
     "guard": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -3232,6 +3292,7 @@
       ],
       "imports": [],
       "loc": 1957,
+      "long_functions": [],
       "name": "guard",
       "path": "HearthAV/guard.py",
       "public_classes": 0,
@@ -3323,6 +3384,7 @@
       "uses_subprocess": true
     },
     "hearth_immune": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
@@ -3339,6 +3401,14 @@
         "scanner"
       ],
       "loc": 1471,
+      "long_functions": [
+        {
+          "end_line": 1142,
+          "line": 768,
+          "loc": 375,
+          "name": "handle_signal"
+        }
+      ],
       "name": "hearth_immune",
       "path": "HearthAV/hearth_immune.py",
       "public_classes": 3,
@@ -3359,6 +3429,7 @@
       "uses_subprocess": false
     },
     "hearth_immune_persist": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearth_immune",
@@ -3368,6 +3439,14 @@
         "hi_bindings"
       ],
       "loc": 1719,
+      "long_functions": [
+        {
+          "end_line": 1659,
+          "line": 1346,
+          "loc": 314,
+          "name": "heal"
+        }
+      ],
       "name": "hearth_immune_persist",
       "path": "HearthAV/hearth_immune_persist.py",
       "public_classes": 1,
@@ -3383,6 +3462,7 @@
       "uses_subprocess": false
     },
     "hearth_immune_reflex": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearth_immune",
@@ -3392,6 +3472,7 @@
         "hi_bindings"
       ],
       "loc": 779,
+      "long_functions": [],
       "name": "hearth_immune_reflex",
       "path": "HearthAV/hearth_immune_reflex.py",
       "public_classes": 2,
@@ -3406,6 +3487,7 @@
       "uses_subprocess": false
     },
     "hearth_immune_shadow": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearth_immune"
@@ -3414,6 +3496,7 @@
         "hi_bindings"
       ],
       "loc": 880,
+      "long_functions": [],
       "name": "hearth_immune_shadow",
       "path": "HearthAV/hearth_immune_shadow.py",
       "public_classes": 1,
@@ -3428,6 +3511,7 @@
       "uses_subprocess": false
     },
     "hearth_immune_verify": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearth_immune"
@@ -3438,6 +3522,14 @@
         "hi_bindings"
       ],
       "loc": 754,
+      "long_functions": [
+        {
+          "end_line": 754,
+          "line": 312,
+          "loc": 443,
+          "name": "verify"
+        }
+      ],
       "name": "hearth_immune_verify",
       "path": "HearthAV/hearth_immune_verify.py",
       "public_classes": 1,
@@ -3463,6 +3555,7 @@
       "uses_subprocess": false
     },
     "hearthprobe": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_probe_bridge",
@@ -3479,6 +3572,7 @@
         "scan_files"
       ],
       "loc": 631,
+      "long_functions": [],
       "name": "hearthprobe",
       "path": "HearthAV/hearthprobe.py",
       "public_classes": 0,
@@ -3502,12 +3596,21 @@
       "uses_subprocess": false
     },
     "hearthprobe_acg": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe"
       ],
       "imports": [],
       "loc": 2072,
+      "long_functions": [
+        {
+          "end_line": 1547,
+          "line": 1114,
+          "loc": 434,
+          "name": "_extract_view_capabilities"
+        }
+      ],
       "name": "hearthprobe_acg",
       "path": "HearthAV/hearthprobe_acg.py",
       "public_classes": 0,
@@ -3524,6 +3627,7 @@
       "uses_subprocess": false
     },
     "hearthprobe_binary": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe",
@@ -3533,6 +3637,20 @@
         "hearthprobe_containers"
       ],
       "loc": 4418,
+      "long_functions": [
+        {
+          "end_line": 3675,
+          "line": 2329,
+          "loc": 1347,
+          "name": "_analyze_elf"
+        },
+        {
+          "end_line": 1338,
+          "line": 602,
+          "loc": 737,
+          "name": "_eval_x64_slice"
+        }
+      ],
       "name": "hearthprobe_binary",
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
@@ -3553,6 +3671,7 @@
       "uses_subprocess": false
     },
     "hearthprobe_containers": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "hearthprobe",
@@ -3561,6 +3680,14 @@
       ],
       "imports": [],
       "loc": 3059,
+      "long_functions": [
+        {
+          "end_line": 2599,
+          "line": 2262,
+          "loc": 338,
+          "name": "_check_outer_masquerades_and_polyglots"
+        }
+      ],
       "name": "hearthprobe_containers",
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
@@ -3583,6 +3710,7 @@
       "uses_subprocess": false
     },
     "hearthprobe_deobfuscate": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe"
@@ -3591,6 +3719,20 @@
         "hearthprobe_containers"
       ],
       "loc": 2088,
+      "long_functions": [
+        {
+          "end_line": 2015,
+          "line": 1682,
+          "loc": 334,
+          "name": "deobfuscate_views"
+        },
+        {
+          "end_line": 1186,
+          "line": 854,
+          "loc": 333,
+          "name": "_normalize_and_fold"
+        }
+      ],
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/hearthprobe_deobfuscate.py",
       "public_classes": 0,
@@ -3609,12 +3751,14 @@
       "uses_subprocess": false
     },
     "hearthprobe_ml": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe"
       ],
       "imports": [],
       "loc": 420,
+      "long_functions": [],
       "name": "hearthprobe_ml",
       "path": "HearthAV/hearthprobe_ml.py",
       "public_classes": 0,
@@ -3629,6 +3773,7 @@
       "uses_subprocess": false
     },
     "hearthshell_atlas": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "hearthshell_binary_explain",
@@ -3639,6 +3784,7 @@
       ],
       "imports": [],
       "loc": 670,
+      "long_functions": [],
       "name": "hearthshell_atlas",
       "path": "HearthAV/hearthshell_atlas.py",
       "public_classes": 4,
@@ -3655,6 +3801,7 @@
       "uses_subprocess": false
     },
     "hearthshell_binary_explain": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_local_context",
@@ -3669,6 +3816,14 @@
         "hearthshell_translate"
       ],
       "loc": 952,
+      "long_functions": [
+        {
+          "end_line": 621,
+          "line": 299,
+          "loc": 323,
+          "name": "_inspect_elf_deep"
+        }
+      ],
       "name": "hearthshell_binary_explain",
       "path": "HearthAV/hearthshell_binary_explain.py",
       "public_classes": 0,
@@ -3683,6 +3838,7 @@
       "uses_subprocess": false
     },
     "hearthshell_deobf": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_probe_bridge",
@@ -3693,6 +3849,14 @@
         "hearthshell_parser"
       ],
       "loc": 7568,
+      "long_functions": [
+        {
+          "end_line": 6677,
+          "line": 6329,
+          "loc": 349,
+          "name": "_dispatch_wrapper"
+        }
+      ],
       "name": "hearthshell_deobf",
       "path": "HearthAV/hearthshell_deobf.py",
       "public_classes": 3,
@@ -3712,6 +3876,7 @@
       "uses_subprocess": false
     },
     "hearthshell_detonate": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector"
@@ -3720,6 +3885,7 @@
         "hearthshell_lex"
       ],
       "loc": 322,
+      "long_functions": [],
       "name": "hearthshell_detonate",
       "path": "HearthAV/hearthshell_detonate.py",
       "public_classes": 1,
@@ -3739,6 +3905,7 @@
       "uses_subprocess": false
     },
     "hearthshell_dsl": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_local_context",
@@ -3750,6 +3917,7 @@
         "hearthshell_lex"
       ],
       "loc": 993,
+      "long_functions": [],
       "name": "hearthshell_dsl",
       "path": "HearthAV/hearthshell_dsl.py",
       "public_classes": 1,
@@ -3764,6 +3932,7 @@
       "uses_subprocess": false
     },
     "hearthshell_lex": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "hearthshell_binary_explain",
@@ -3780,6 +3949,7 @@
       ],
       "imports": [],
       "loc": 369,
+      "long_functions": [],
       "name": "hearthshell_lex",
       "path": "HearthAV/hearthshell_lex.py",
       "public_classes": 3,
@@ -3796,6 +3966,7 @@
       "uses_subprocess": false
     },
     "hearthshell_local_context": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector"
@@ -3808,6 +3979,7 @@
         "hearthshell_translate"
       ],
       "loc": 892,
+      "long_functions": [],
       "name": "hearthshell_local_context",
       "path": "HearthAV/hearthshell_local_context.py",
       "public_classes": 0,
@@ -3824,6 +3996,7 @@
       "uses_subprocess": false
     },
     "hearthshell_nlg": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_sandbox_worker",
@@ -3836,6 +4009,7 @@
         "hearthshell_pdg"
       ],
       "loc": 618,
+      "long_functions": [],
       "name": "hearthshell_nlg",
       "path": "HearthAV/hearthshell_nlg.py",
       "public_classes": 1,
@@ -3848,6 +4022,7 @@
       "uses_subprocess": false
     },
     "hearthshell_parser": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_deobf",
@@ -3860,6 +4035,7 @@
         "hearthshell_lex"
       ],
       "loc": 3308,
+      "long_functions": [],
       "name": "hearthshell_parser",
       "path": "HearthAV/hearthshell_parser.py",
       "public_classes": 30,
@@ -3874,6 +4050,7 @@
       "uses_subprocess": false
     },
     "hearthshell_pdg": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_nlg",
@@ -3886,6 +4063,14 @@
         "hearthshell_parser"
       ],
       "loc": 1241,
+      "long_functions": [
+        {
+          "end_line": 1227,
+          "line": 900,
+          "loc": 328,
+          "name": "rewrite_idioms"
+        }
+      ],
       "name": "hearthshell_pdg",
       "path": "HearthAV/hearthshell_pdg.py",
       "public_classes": 4,
@@ -3898,6 +4083,7 @@
       "uses_subprocess": false
     },
     "hearthshell_probe_bridge": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_sandbox_worker"
@@ -3912,6 +4098,20 @@
         "hearthshell_translate"
       ],
       "loc": 2447,
+      "long_functions": [
+        {
+          "end_line": 2447,
+          "line": 1972,
+          "loc": 476,
+          "name": "analyze_pillar_d"
+        },
+        {
+          "end_line": 1863,
+          "line": 1474,
+          "loc": 390,
+          "name": "build_probe_views"
+        }
+      ],
       "name": "hearthshell_probe_bridge",
       "path": "HearthAV/hearthshell_probe_bridge.py",
       "public_classes": 1,
@@ -3924,6 +4124,7 @@
       "uses_subprocess": false
     },
     "hearthshell_provenance": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
@@ -3937,6 +4138,7 @@
         "hearthshell_url_policy"
       ],
       "loc": 819,
+      "long_functions": [],
       "name": "hearthshell_provenance",
       "path": "HearthAV/hearthshell_provenance.py",
       "public_classes": 0,
@@ -3951,6 +4153,7 @@
       "uses_subprocess": true
     },
     "hearthshell_rating": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
@@ -3960,6 +4163,7 @@
       ],
       "imports": [],
       "loc": 195,
+      "long_functions": [],
       "name": "hearthshell_rating",
       "path": "HearthAV/hearthshell_rating.py",
       "public_classes": 1,
@@ -3974,6 +4178,7 @@
       "uses_subprocess": false
     },
     "hearthshell_sandbox": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_gnome",
@@ -3982,6 +4187,7 @@
       ],
       "imports": [],
       "loc": 1506,
+      "long_functions": [],
       "name": "hearthshell_sandbox",
       "path": "HearthAV/hearthshell_sandbox.py",
       "public_classes": 6,
@@ -3997,6 +4203,7 @@
       "uses_subprocess": true
     },
     "hearthshell_sandbox_worker": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
@@ -4015,6 +4222,14 @@
         "hearthshell_url_policy"
       ],
       "loc": 754,
+      "long_functions": [
+        {
+          "end_line": 750,
+          "line": 232,
+          "loc": 519,
+          "name": "_main"
+        }
+      ],
       "name": "hearthshell_sandbox_worker",
       "path": "HearthAV/hearthshell_sandbox_worker.py",
       "public_classes": 1,
@@ -4031,6 +4246,7 @@
       "uses_subprocess": false
     },
     "hearthshell_translate": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_binary_explain",
@@ -4049,6 +4265,14 @@
         "hearthshell_url_policy"
       ],
       "loc": 5795,
+      "long_functions": [
+        {
+          "end_line": 2956,
+          "line": 2410,
+          "loc": 547,
+          "name": "_lower_single_command"
+        }
+      ],
       "name": "hearthshell_translate",
       "path": "HearthAV/hearthshell_translate.py",
       "public_classes": 0,
@@ -4066,6 +4290,7 @@
       "uses_subprocess": false
     },
     "hearthshell_url_policy": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_provenance",
@@ -4077,6 +4302,7 @@
         "web_reputation"
       ],
       "loc": 409,
+      "long_functions": [],
       "name": "hearthshell_url_policy",
       "path": "HearthAV/hearthshell_url_policy.py",
       "public_classes": 1,
@@ -4091,6 +4317,7 @@
       "uses_subprocess": false
     },
     "hi_bindings": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "hearth_immune",
@@ -4102,6 +4329,7 @@
       ],
       "imports": [],
       "loc": 856,
+      "long_functions": [],
       "name": "hi_bindings",
       "path": "HearthAV/hi_bindings.py",
       "public_classes": 33,
@@ -4120,6 +4348,7 @@
       "uses_subprocess": false
     },
     "inspection": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "alert_rules",
@@ -4132,6 +4361,7 @@
       ],
       "imports": [],
       "loc": 705,
+      "long_functions": [],
       "name": "inspection",
       "path": "HearthAV/inspection.py",
       "public_classes": 0,
@@ -4165,6 +4395,7 @@
       "uses_subprocess": false
     },
     "installer": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -4176,6 +4407,7 @@
         "voices"
       ],
       "loc": 615,
+      "long_functions": [],
       "name": "installer",
       "path": "HearthAV/installer.py",
       "public_classes": 1,
@@ -4203,10 +4435,12 @@
       "uses_subprocess": true
     },
     "installer_tui": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 1368,
+      "long_functions": [],
       "name": "installer_tui",
       "path": "HearthAV/installer_tui.py",
       "public_classes": 0,
@@ -4223,6 +4457,7 @@
       "uses_subprocess": true
     },
     "intake": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -4234,6 +4469,7 @@
         "vault"
       ],
       "loc": 91,
+      "long_functions": [],
       "name": "intake",
       "path": "HearthAV/intake.py",
       "public_classes": 0,
@@ -4248,6 +4484,7 @@
       "uses_subprocess": false
     },
     "intake_policy": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "intake",
@@ -4259,6 +4496,7 @@
         "scanner"
       ],
       "loc": 159,
+      "long_functions": [],
       "name": "intake_policy",
       "path": "HearthAV/intake_policy.py",
       "public_classes": 1,
@@ -4273,6 +4511,7 @@
       "uses_subprocess": false
     },
     "investigation": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop"
@@ -4284,6 +4523,7 @@
         "scanner"
       ],
       "loc": 335,
+      "long_functions": [],
       "name": "investigation",
       "path": "HearthAV/investigation.py",
       "public_classes": 0,
@@ -4302,6 +4542,7 @@
       "uses_subprocess": false
     },
     "ledger": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -4319,6 +4560,7 @@
         "guard"
       ],
       "loc": 275,
+      "long_functions": [],
       "name": "ledger",
       "path": "HearthAV/ledger.py",
       "public_classes": 0,
@@ -4347,6 +4589,7 @@
       "uses_subprocess": false
     },
     "managed": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
@@ -4354,6 +4597,7 @@
         "guard"
       ],
       "loc": 752,
+      "long_functions": [],
       "name": "managed",
       "path": "HearthAV/managed.py",
       "public_classes": 0,
@@ -4372,6 +4616,7 @@
       "uses_subprocess": true
     },
     "monitor": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [
@@ -4393,6 +4638,7 @@
         "self_identity"
       ],
       "loc": 1892,
+      "long_functions": [],
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 10,
@@ -4438,6 +4684,7 @@
       "uses_subprocess": true
     },
     "mountpolicy": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -4448,6 +4695,7 @@
         "preservation"
       ],
       "loc": 129,
+      "long_functions": [],
       "name": "mountpolicy",
       "path": "HearthAV/mountpolicy.py",
       "public_classes": 0,
@@ -4464,6 +4712,7 @@
       "uses_subprocess": false
     },
     "notify": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "audit",
@@ -4478,6 +4727,7 @@
         "voices"
       ],
       "loc": 918,
+      "long_functions": [],
       "name": "notify",
       "path": "HearthAV/notify.py",
       "public_classes": 1,
@@ -4521,10 +4771,12 @@
       "uses_subprocess": true
     },
     "offline": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 468,
+      "long_functions": [],
       "name": "offline",
       "path": "HearthAV/offline.py",
       "public_classes": 1,
@@ -4573,6 +4825,7 @@
       "uses_subprocess": true
     },
     "offline_report": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "build-offline",
@@ -4580,6 +4833,7 @@
       ],
       "imports": [],
       "loc": 140,
+      "long_functions": [],
       "name": "offline_report",
       "path": "HearthAV/offline_report.py",
       "public_classes": 1,
@@ -4600,6 +4854,7 @@
       "uses_subprocess": false
     },
     "offline_ui": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop"
@@ -4610,6 +4865,7 @@
         "voices"
       ],
       "loc": 911,
+      "long_functions": [],
       "name": "offline_ui",
       "path": "HearthAV/offline_ui.py",
       "public_classes": 1,
@@ -4627,6 +4883,7 @@
       "uses_subprocess": true
     },
     "package": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "installer"
@@ -4635,6 +4892,7 @@
         "guard"
       ],
       "loc": 352,
+      "long_functions": [],
       "name": "package",
       "path": "HearthAV/package.py",
       "public_classes": 0,
@@ -4656,6 +4914,7 @@
       "uses_subprocess": true
     },
     "portable": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "build-offline",
@@ -4668,6 +4927,7 @@
         "scanner"
       ],
       "loc": 301,
+      "long_functions": [],
       "name": "portable",
       "path": "HearthAV/portable.py",
       "public_classes": 0,
@@ -4692,6 +4952,7 @@
       "uses_subprocess": true
     },
     "preferences": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -4710,6 +4971,7 @@
         "scanner"
       ],
       "loc": 232,
+      "long_functions": [],
       "name": "preferences",
       "path": "HearthAV/preferences.py",
       "public_classes": 0,
@@ -4748,6 +5010,7 @@
       "uses_subprocess": false
     },
     "preferences_store": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
@@ -4761,6 +5024,7 @@
         "scanner"
       ],
       "loc": 327,
+      "long_functions": [],
       "name": "preferences_store",
       "path": "HearthAV/preferences_store.py",
       "public_classes": 0,
@@ -4778,6 +5042,7 @@
       "uses_subprocess": false
     },
     "preservation": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
@@ -4790,6 +5055,7 @@
         "self_identity"
       ],
       "loc": 394,
+      "long_functions": [],
       "name": "preservation",
       "path": "HearthAV/preservation.py",
       "public_classes": 1,
@@ -4808,6 +5074,7 @@
       "uses_subprocess": false
     },
     "recovery": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "build-offline",
@@ -4817,6 +5084,7 @@
         "scanner"
       ],
       "loc": 1089,
+      "long_functions": [],
       "name": "recovery",
       "path": "HearthAV/recovery.py",
       "public_classes": 1,
@@ -4841,10 +5109,12 @@
       "uses_subprocess": true
     },
     "release-sign": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
       "loc": 99,
+      "long_functions": [],
       "name": "release-sign",
       "path": "HearthAV/release-sign.py",
       "public_classes": 0,
@@ -4864,12 +5134,14 @@
       "uses_subprocess": true
     },
     "rescue_iso": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
       ],
       "imports": [],
       "loc": 300,
+      "long_functions": [],
       "name": "rescue_iso",
       "path": "HearthAV/rescue_iso.py",
       "public_classes": 0,
@@ -4884,6 +5156,7 @@
       "uses_subprocess": false
     },
     "response": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "monitor"
@@ -4901,6 +5174,7 @@
         "vault"
       ],
       "loc": 866,
+      "long_functions": [],
       "name": "response",
       "path": "HearthAV/response.py",
       "public_classes": 4,
@@ -4924,12 +5198,14 @@
       "uses_subprocess": true
     },
     "resume": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "response"
       ],
       "imports": [],
       "loc": 44,
+      "long_functions": [],
       "name": "resume",
       "path": "HearthAV/resume.py",
       "public_classes": 0,
@@ -4942,6 +5218,7 @@
       "uses_subprocess": false
     },
     "scan_files": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe",
@@ -4953,6 +5230,7 @@
         "self_identity"
       ],
       "loc": 113,
+      "long_functions": [],
       "name": "scan_files",
       "path": "HearthAV/scan_files.py",
       "public_classes": 0,
@@ -4968,6 +5246,7 @@
       "uses_subprocess": false
     },
     "scan_preflight": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "events",
@@ -4978,6 +5257,7 @@
         "guard"
       ],
       "loc": 83,
+      "long_functions": [],
       "name": "scan_preflight",
       "path": "HearthAV/scan_preflight.py",
       "public_classes": 0,
@@ -4994,6 +5274,7 @@
       "uses_subprocess": false
     },
     "scanner": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "adaptive",
@@ -5030,6 +5311,7 @@
         "self_identity"
       ],
       "loc": 1551,
+      "long_functions": [],
       "name": "scanner",
       "path": "HearthAV/scanner.py",
       "public_classes": 6,
@@ -5104,6 +5386,7 @@
       "uses_subprocess": true
     },
     "script_guest": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
@@ -5111,6 +5394,7 @@
         "scanner"
       ],
       "loc": 196,
+      "long_functions": [],
       "name": "script_guest",
       "path": "HearthAV/script_guest.py",
       "public_classes": 0,
@@ -5126,6 +5410,7 @@
       "uses_subprocess": false
     },
     "self_identity": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "behavior",
@@ -5137,6 +5422,7 @@
       ],
       "imports": [],
       "loc": 1259,
+      "long_functions": [],
       "name": "self_identity",
       "path": "HearthAV/self_identity.py",
       "public_classes": 0,
@@ -5158,12 +5444,14 @@
       "uses_subprocess": false
     },
     "setup_apt": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
       ],
       "imports": [],
       "loc": 145,
+      "long_functions": [],
       "name": "setup_apt",
       "path": "HearthAV/setup_apt.py",
       "public_classes": 0,
@@ -5178,6 +5466,7 @@
       "uses_subprocess": true
     },
     "setup_core": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "build-setup",
@@ -5185,6 +5474,7 @@
       ],
       "imports": [],
       "loc": 1008,
+      "long_functions": [],
       "name": "setup_core",
       "path": "HearthAV/setup_core.py",
       "public_classes": 0,
@@ -5209,6 +5499,7 @@
       "uses_subprocess": true
     },
     "setup_desktop": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "build-setup"
@@ -5234,6 +5525,7 @@
         "voices"
       ],
       "loc": 3342,
+      "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
@@ -5269,6 +5561,7 @@
       "uses_subprocess": true
     },
     "setup_rollback": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
@@ -5277,6 +5570,7 @@
         "freshclam_status"
       ],
       "loc": 132,
+      "long_functions": [],
       "name": "setup_rollback",
       "path": "HearthAV/setup_rollback.py",
       "public_classes": 1,
@@ -5291,6 +5585,7 @@
       "uses_subprocess": true
     },
     "setup_ui": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
@@ -5301,6 +5596,7 @@
         "voices"
       ],
       "loc": 546,
+      "long_functions": [],
       "name": "setup_ui",
       "path": "HearthAV/setup_ui.py",
       "public_classes": 1,
@@ -5318,12 +5614,14 @@
       "uses_subprocess": false
     },
     "steam": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "setup_desktop"
       ],
       "imports": [],
       "loc": 181,
+      "long_functions": [],
       "name": "steam",
       "path": "HearthAV/steam.py",
       "public_classes": 0,
@@ -5343,6 +5641,7 @@
       "uses_subprocess": true
     },
     "trap_alerts": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "alert_rules",
@@ -5352,6 +5651,7 @@
       ],
       "imports": [],
       "loc": 54,
+      "long_functions": [],
       "name": "trap_alerts",
       "path": "HearthAV/trap_alerts.py",
       "public_classes": 0,
@@ -5366,6 +5666,7 @@
       "uses_subprocess": false
     },
     "vault": {
+      "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "desktop",
@@ -5382,6 +5683,7 @@
         "scanner"
       ],
       "loc": 575,
+      "long_functions": [],
       "name": "vault",
       "path": "HearthAV/vault.py",
       "public_classes": 0,
@@ -5407,6 +5709,7 @@
       "uses_subprocess": false
     },
     "voices": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "alloy",
@@ -5420,6 +5723,7 @@
       ],
       "imports": [],
       "loc": 258,
+      "long_functions": [],
       "name": "voices",
       "path": "HearthAV/voices.py",
       "public_classes": 1,
@@ -5436,6 +5740,7 @@
       "uses_subprocess": true
     },
     "web_reputation": {
+      "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
@@ -5446,6 +5751,7 @@
         "guard"
       ],
       "loc": 202,
+      "long_functions": [],
       "name": "web_reputation",
       "path": "HearthAV/web_reputation.py",
       "public_classes": 1,
@@ -5466,298 +5772,376 @@
   "python_shipments": {
     "adaptive.py": {
       "desktop": "/usr/lib/hearthav/adaptive.py",
-      "portable": "adaptive.py"
+      "portable": "adaptive.py",
+      "setup": "adaptive.py"
     },
     "alert_rules.py": {
       "desktop": "/usr/lib/hearthav/alert_rules.py",
-      "portable": "alert_rules.py"
+      "portable": "alert_rules.py",
+      "setup": "alert_rules.py"
     },
     "alloy.py": {
       "desktop": "/usr/lib/hearthav/alloy.py",
       "portable": "alloy.py",
-      "rescue": "/usr/lib/hearthav-rescue/alloy.py"
+      "rescue": "/usr/lib/hearthav-rescue/alloy.py",
+      "setup": "alloy.py"
     },
     "audit.py": {
       "desktop": "/usr/lib/hearthav/audit.py",
-      "portable": "audit.py"
+      "portable": "audit.py",
+      "setup": "audit.py"
     },
     "audit_mcp.py": {
       "desktop": "/usr/lib/hearthav/audit_mcp.py",
-      "portable": "audit_mcp.py"
+      "portable": "audit_mcp.py",
+      "setup": "audit_mcp.py"
     },
     "audit_records.py": {
       "desktop": "/usr/lib/hearthav/audit_records.py",
-      "portable": "audit_records.py"
+      "portable": "audit_records.py",
+      "setup": "audit_records.py"
     },
     "bash_drawer.py": {
       "desktop": "/usr/lib/hearthav/bash_drawer.py",
-      "portable": "bash_drawer.py"
+      "portable": "bash_drawer.py",
+      "setup": "bash_drawer.py"
     },
     "bash_gnome.py": {
       "desktop": "/usr/lib/hearthav/bash_gnome.py",
-      "portable": "bash_gnome.py"
+      "portable": "bash_gnome.py",
+      "setup": "bash_gnome.py"
     },
     "bash_inspector.py": {
       "desktop": "/usr/lib/hearthav/bash_inspector.py",
-      "portable": "bash_inspector.py"
+      "portable": "bash_inspector.py",
+      "setup": "bash_inspector.py"
     },
     "bash_wayland.py": {
       "desktop": "/usr/lib/hearthav/bash_wayland.py",
-      "portable": "bash_wayland.py"
+      "portable": "bash_wayland.py",
+      "setup": "bash_wayland.py"
     },
     "behavior.py": {
       "desktop": "/usr/lib/hearthav/behavior.py",
-      "portable": "behavior.py"
+      "portable": "behavior.py",
+      "setup": "behavior.py"
     },
     "browser.py": {
       "desktop": "/usr/lib/hearthav/browser.py",
-      "portable": "browser.py"
+      "portable": "browser.py",
+      "setup": "browser.py"
+    },
+    "build-offline.py": {
+      "setup": "build-offline.py"
     },
     "core_alerts.py": {
       "desktop": "/usr/lib/hearthav/core_alerts.py",
-      "portable": "core_alerts.py"
+      "portable": "core_alerts.py",
+      "setup": "core_alerts.py"
     },
     "correlation.py": {
       "desktop": "/usr/lib/hearthav/correlation.py",
-      "portable": "correlation.py"
+      "portable": "correlation.py",
+      "setup": "correlation.py"
     },
     "deception.py": {
       "desktop": "/usr/lib/hearthav/deception.py",
-      "portable": "deception.py"
+      "portable": "deception.py",
+      "setup": "deception.py"
     },
     "decisions.py": {
       "desktop": "/usr/lib/hearthav/decisions.py",
-      "portable": "decisions.py"
+      "portable": "decisions.py",
+      "setup": "decisions.py"
     },
     "desktop.py": {
       "desktop": "/usr/lib/hearthav/desktop.py",
-      "portable": "desktop.py"
+      "portable": "desktop.py",
+      "setup": "desktop.py"
     },
     "desktop_status.py": {
       "desktop": "/usr/lib/hearthav/desktop_status.py",
-      "portable": "desktop_status.py"
+      "portable": "desktop_status.py",
+      "setup": "desktop_status.py"
     },
     "events.py": {
       "desktop": "/usr/lib/hearthav/events.py",
-      "portable": "events.py"
+      "portable": "events.py",
+      "setup": "events.py"
+    },
+    "freshclam_status.py": {
+      "setup": "freshclam_status.py"
+    },
+    "gate_eligibility.py": {
+      "setup": "gate_eligibility.py"
     },
     "generation.py": {
       "desktop": "/usr/lib/hearthav/generation.py",
-      "portable": "generation.py"
+      "portable": "generation.py",
+      "setup": "generation.py"
     },
     "guard.py": {
       "desktop": "/usr/lib/hearthav/guard.py",
-      "portable": "guard.py"
+      "portable": "guard.py",
+      "setup": "guard.py"
     },
     "hearth_immune.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune.py",
-      "portable": "hearth_immune.py"
+      "portable": "hearth_immune.py",
+      "setup": "hearth_immune.py"
     },
     "hearth_immune_persist.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_persist.py",
-      "portable": "hearth_immune_persist.py"
+      "portable": "hearth_immune_persist.py",
+      "setup": "hearth_immune_persist.py"
     },
     "hearth_immune_reflex.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_reflex.py",
-      "portable": "hearth_immune_reflex.py"
+      "portable": "hearth_immune_reflex.py",
+      "setup": "hearth_immune_reflex.py"
     },
     "hearth_immune_shadow.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_shadow.py",
-      "portable": "hearth_immune_shadow.py"
+      "portable": "hearth_immune_shadow.py",
+      "setup": "hearth_immune_shadow.py"
     },
     "hearth_immune_verify.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_verify.py",
-      "portable": "hearth_immune_verify.py"
+      "portable": "hearth_immune_verify.py",
+      "setup": "hearth_immune_verify.py"
     },
     "hearthav": {
       "desktop": "/usr/lib/hearthav/hearthav",
-      "portable": "hearthav"
+      "portable": "hearthav",
+      "setup": "hearthav"
     },
     "hearthprobe.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe.py",
       "portable": "hearthprobe.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe.py",
+      "setup": "hearthprobe.py"
     },
     "hearthprobe_acg.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_acg.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_acg.py",
       "portable": "hearthprobe_acg.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py",
+      "setup": "hearthprobe_acg.py"
     },
     "hearthprobe_binary.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_binary.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary.py",
       "portable": "hearthprobe_binary.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary.py",
+      "setup": "hearthprobe_binary.py"
     },
     "hearthprobe_containers.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_containers.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_containers.py",
       "portable": "hearthprobe_containers.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py",
+      "setup": "hearthprobe_containers.py"
     },
     "hearthprobe_deobfuscate.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_deobfuscate.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py",
       "portable": "hearthprobe_deobfuscate.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py",
+      "setup": "hearthprobe_deobfuscate.py"
     },
     "hearthprobe_ml.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_ml.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_ml.py",
       "portable": "hearthprobe_ml.py",
-      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py"
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py",
+      "setup": "hearthprobe_ml.py"
     },
     "hearthshell_atlas.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_atlas.py",
-      "portable": "hearthshell_atlas.py"
+      "portable": "hearthshell_atlas.py",
+      "setup": "hearthshell_atlas.py"
     },
     "hearthshell_binary_explain.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_binary_explain.py",
-      "portable": "hearthshell_binary_explain.py"
+      "portable": "hearthshell_binary_explain.py",
+      "setup": "hearthshell_binary_explain.py"
     },
     "hearthshell_deobf.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_deobf.py",
-      "portable": "hearthshell_deobf.py"
+      "portable": "hearthshell_deobf.py",
+      "setup": "hearthshell_deobf.py"
     },
     "hearthshell_detonate.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_detonate.py",
-      "portable": "hearthshell_detonate.py"
+      "portable": "hearthshell_detonate.py",
+      "setup": "hearthshell_detonate.py"
     },
     "hearthshell_dsl.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_dsl.py",
-      "portable": "hearthshell_dsl.py"
+      "portable": "hearthshell_dsl.py",
+      "setup": "hearthshell_dsl.py"
     },
     "hearthshell_lex.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_lex.py",
-      "portable": "hearthshell_lex.py"
+      "portable": "hearthshell_lex.py",
+      "setup": "hearthshell_lex.py"
     },
     "hearthshell_local_context.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_local_context.py",
-      "portable": "hearthshell_local_context.py"
+      "portable": "hearthshell_local_context.py",
+      "setup": "hearthshell_local_context.py"
     },
     "hearthshell_nlg.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_nlg.py",
-      "portable": "hearthshell_nlg.py"
+      "portable": "hearthshell_nlg.py",
+      "setup": "hearthshell_nlg.py"
     },
     "hearthshell_parser.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_parser.py",
-      "portable": "hearthshell_parser.py"
+      "portable": "hearthshell_parser.py",
+      "setup": "hearthshell_parser.py"
     },
     "hearthshell_pdg.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_pdg.py",
-      "portable": "hearthshell_pdg.py"
+      "portable": "hearthshell_pdg.py",
+      "setup": "hearthshell_pdg.py"
     },
     "hearthshell_probe_bridge.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_probe_bridge.py",
-      "portable": "hearthshell_probe_bridge.py"
+      "portable": "hearthshell_probe_bridge.py",
+      "setup": "hearthshell_probe_bridge.py"
     },
     "hearthshell_provenance.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_provenance.py",
-      "portable": "hearthshell_provenance.py"
+      "portable": "hearthshell_provenance.py",
+      "setup": "hearthshell_provenance.py"
     },
     "hearthshell_rating.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_rating.py",
-      "portable": "hearthshell_rating.py"
+      "portable": "hearthshell_rating.py",
+      "setup": "hearthshell_rating.py"
     },
     "hearthshell_sandbox.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_sandbox.py",
-      "portable": "hearthshell_sandbox.py"
+      "portable": "hearthshell_sandbox.py",
+      "setup": "hearthshell_sandbox.py"
     },
     "hearthshell_sandbox_worker.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_sandbox_worker.py",
-      "portable": "hearthshell_sandbox_worker.py"
+      "portable": "hearthshell_sandbox_worker.py",
+      "setup": "hearthshell_sandbox_worker.py"
     },
     "hearthshell_translate.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_translate.py",
-      "portable": "hearthshell_translate.py"
+      "portable": "hearthshell_translate.py",
+      "setup": "hearthshell_translate.py"
     },
     "hearthshell_url_policy.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_url_policy.py",
-      "portable": "hearthshell_url_policy.py"
+      "portable": "hearthshell_url_policy.py",
+      "setup": "hearthshell_url_policy.py"
     },
     "hi_bindings.py": {
       "desktop": "/usr/lib/hearthav/hi_bindings.py",
-      "portable": "hi_bindings.py"
+      "portable": "hi_bindings.py",
+      "setup": "hi_bindings.py"
     },
     "inspection.py": {
       "desktop": "/usr/lib/hearthav/inspection.py",
       "offline": "/usr/lib/hearthav-offline/runtime/inspection.py",
       "portable": "inspection.py",
-      "rescue": "/usr/lib/hearthav-rescue/inspection.py"
+      "rescue": "/usr/lib/hearthav-rescue/inspection.py",
+      "setup": "inspection.py"
     },
     "intake.py": {
       "desktop": "/usr/lib/hearthav/intake.py",
-      "portable": "intake.py"
+      "portable": "intake.py",
+      "setup": "intake.py"
     },
     "intake_policy.py": {
       "desktop": "/usr/lib/hearthav/intake_policy.py",
-      "portable": "intake_policy.py"
+      "portable": "intake_policy.py",
+      "setup": "intake_policy.py"
     },
     "investigation.py": {
       "desktop": "/usr/lib/hearthav/investigation.py",
-      "portable": "investigation.py"
+      "portable": "investigation.py",
+      "setup": "investigation.py"
     },
     "ledger.py": {
       "desktop": "/usr/lib/hearthav/ledger.py",
-      "portable": "ledger.py"
+      "portable": "ledger.py",
+      "setup": "ledger.py"
     },
     "managed.py": {
       "desktop": "/usr/lib/hearthav/managed.py",
-      "portable": "managed.py"
+      "portable": "managed.py",
+      "setup": "managed.py"
     },
     "monitor.py": {
       "desktop": "/usr/lib/hearthav/monitor.py",
-      "portable": "monitor.py"
+      "portable": "monitor.py",
+      "setup": "monitor.py"
     },
     "mountpolicy.py": {
       "desktop": "/usr/lib/hearthav/mountpolicy.py",
       "offline": "/usr/lib/hearthav-offline/runtime/mountpolicy.py",
       "portable": "mountpolicy.py",
-      "rescue": "/usr/lib/hearthav-rescue/mountpolicy.py"
+      "rescue": "/usr/lib/hearthav-rescue/mountpolicy.py",
+      "setup": "mountpolicy.py"
     },
     "notify.py": {
       "desktop": "/usr/lib/hearthav/notify.py",
-      "portable": "notify.py"
+      "portable": "notify.py",
+      "setup": "notify.py"
     },
     "offline_boot/host.py": {
-      "offline": "/usr/lib/hearthav-offline/host.py"
+      "offline": "/usr/lib/hearthav-offline/host.py",
+      "setup": "offline_boot/host.py"
     },
     "offline_boot/premount.py": {
       "offline": "/usr/lib/hearthav-offline/runtime/premount.py",
-      "rescue": "/usr/lib/hearthav-rescue/premount.py"
+      "rescue": "/usr/lib/hearthav-rescue/premount.py",
+      "setup": "offline_boot/premount.py"
     },
     "offline_report.py": {
       "desktop": "/usr/lib/hearthav/offline_report.py",
       "offline": "/usr/lib/hearthav-offline/offline_report.py",
       "portable": "offline_report.py",
-      "rescue": "/usr/lib/hearthav-rescue/offline_report.py"
+      "rescue": "/usr/lib/hearthav-rescue/offline_report.py",
+      "setup": "offline_report.py"
     },
     "offline_ui.py": {
       "desktop": "/usr/lib/hearthav/offline_ui.py",
-      "portable": "offline_ui.py"
+      "portable": "offline_ui.py",
+      "setup": "offline_ui.py"
     },
     "portable.py": {
-      "portable": "portable.py"
+      "portable": "portable.py",
+      "setup": "portable.py"
     },
     "preferences.py": {
       "desktop": "/usr/lib/hearthav/preferences.py",
-      "portable": "preferences.py"
+      "portable": "preferences.py",
+      "setup": "preferences.py"
     },
     "preferences_store.py": {
       "desktop": "/usr/lib/hearthav/preferences_store.py",
-      "portable": "preferences_store.py"
+      "portable": "preferences_store.py",
+      "setup": "preferences_store.py"
     },
     "preservation.py": {
       "desktop": "/usr/lib/hearthav/preservation.py",
       "offline": "/usr/lib/hearthav-offline/runtime/preservation.py",
       "portable": "preservation.py",
-      "rescue": "/usr/lib/hearthav-rescue/preservation.py"
+      "rescue": "/usr/lib/hearthav-rescue/preservation.py",
+      "setup": "preservation.py"
     },
     "recovery.py": {
       "offline": "/usr/lib/hearthav-offline/runtime/recovery.py",
-      "rescue": "/usr/lib/hearthav-rescue/recovery.py"
+      "rescue": "/usr/lib/hearthav-rescue/recovery.py",
+      "setup": "recovery.py"
     },
     "rescue/app.py": {
       "rescue": "/usr/lib/hearthav-rescue/app.py"
@@ -5768,56 +6152,88 @@
     "rescue/unlock_ui.py": {
       "rescue": "/usr/lib/hearthav-rescue/unlock_ui.py"
     },
+    "rescue_iso.py": {
+      "setup": "rescue_iso.py"
+    },
     "response.py": {
       "desktop": "/usr/lib/hearthav/response.py",
-      "portable": "response.py"
+      "portable": "response.py",
+      "setup": "response.py"
     },
     "resume.py": {
       "desktop": "/usr/lib/hearthav/resume.py",
-      "portable": "resume.py"
+      "portable": "resume.py",
+      "setup": "resume.py"
     },
     "scan_files.py": {
       "desktop": "/usr/lib/hearthav/scan_files.py",
       "offline": "/usr/lib/hearthav-offline/runtime/scan_files.py",
       "portable": "scan_files.py",
-      "rescue": "/usr/lib/hearthav-rescue/scan_files.py"
+      "rescue": "/usr/lib/hearthav-rescue/scan_files.py",
+      "setup": "scan_files.py"
     },
     "scan_preflight.py": {
       "desktop": "/usr/lib/hearthav/scan_preflight.py",
-      "portable": "scan_preflight.py"
+      "portable": "scan_preflight.py",
+      "setup": "scan_preflight.py"
     },
     "scanner.py": {
       "desktop": "/usr/lib/hearthav/scanner.py",
       "offline": "/usr/lib/hearthav-offline/runtime/scanner.py",
       "portable": "scanner.py",
-      "rescue": "/usr/lib/hearthav-rescue/scanner.py"
+      "rescue": "/usr/lib/hearthav-rescue/scanner.py",
+      "setup": "scanner.py"
     },
     "script_guest.py": {
       "desktop": "/usr/lib/hearthav/script_guest.py",
-      "portable": "script_guest.py"
+      "portable": "script_guest.py",
+      "setup": "script_guest.py"
     },
     "self_identity.py": {
       "desktop": "/usr/lib/hearthav/self_identity.py",
       "offline": "/usr/lib/hearthav-offline/runtime/self_identity.py",
       "portable": "self_identity.py",
-      "rescue": "/usr/lib/hearthav-rescue/self_identity.py"
+      "rescue": "/usr/lib/hearthav-rescue/self_identity.py",
+      "setup": "self_identity.py"
+    },
+    "setup_apt.py": {
+      "setup": "setup_apt.py"
+    },
+    "setup_core.py": {
+      "setup": "setup_core.py"
+    },
+    "setup_desktop.py": {
+      "setup": "setup_desktop.py"
+    },
+    "setup_rollback.py": {
+      "setup": "setup_rollback.py"
+    },
+    "setup_ui.py": {
+      "setup": "setup_ui.py"
+    },
+    "steam.py": {
+      "setup": "steam.py"
     },
     "trap_alerts.py": {
       "desktop": "/usr/lib/hearthav/trap_alerts.py",
-      "portable": "trap_alerts.py"
+      "portable": "trap_alerts.py",
+      "setup": "trap_alerts.py"
     },
     "vault.py": {
       "desktop": "/usr/lib/hearthav/vault.py",
-      "portable": "vault.py"
+      "portable": "vault.py",
+      "setup": "vault.py"
     },
     "voices.py": {
       "desktop": "/usr/lib/hearthav/voices.py",
       "portable": "voices.py",
-      "rescue": "/usr/lib/hearthav-rescue/voices.py"
+      "rescue": "/usr/lib/hearthav-rescue/voices.py",
+      "setup": "voices.py"
     },
     "web_reputation.py": {
       "desktop": "/usr/lib/hearthav/web_reputation.py",
-      "portable": "web_reputation.py"
+      "portable": "web_reputation.py",
+      "setup": "web_reputation.py"
     }
   },
   "python_sources": {
@@ -6882,7 +7298,7 @@
     "freshclam_status.py": {
       "owner": "scanning_engines",
       "references": [],
-      "role": "other"
+      "role": "runtime"
     },
     "gate_eligibility.py": {
       "owner": "desktop_ux",
@@ -6893,7 +7309,7 @@
           "target": "guard.py"
         }
       ],
-      "role": "other"
+      "role": "runtime"
     },
     "generation.py": {
       "owner": "audit_policy_integrity",
@@ -8269,7 +8685,7 @@
     "rescue_iso.py": {
       "owner": "offline_boot_rescue",
       "references": [],
-      "role": "other"
+      "role": "runtime"
     },
     "response.py": {
       "owner": "monitoring_response",
@@ -8429,12 +8845,12 @@
     "setup_apt.py": {
       "owner": "desktop_ux",
       "references": [],
-      "role": "other"
+      "role": "runtime"
     },
     "setup_core.py": {
       "owner": "desktop_ux",
       "references": [],
-      "role": "other"
+      "role": "runtime"
     },
     "setup_desktop.py": {
       "owner": "desktop_ux",
@@ -8565,7 +8981,7 @@
           "target": "setup_ui.py"
         }
       ],
-      "role": "other"
+      "role": "runtime"
     },
     "setup_rollback.py": {
       "owner": "desktop_ux",
@@ -8576,7 +8992,7 @@
           "target": "freshclam_status.py"
         }
       ],
-      "role": "other"
+      "role": "runtime"
     },
     "setup_ui.py": {
       "owner": "desktop_ux",
@@ -8597,7 +9013,7 @@
           "target": "voices.py"
         }
       ],
-      "role": "other"
+      "role": "runtime"
     },
     "sound_design/orbit.py": {
       "owner": "desktop_ux",
@@ -8645,7 +9061,7 @@
     "steam.py": {
       "owner": "desktop_ux",
       "references": [],
-      "role": "other"
+      "role": "runtime"
     },
     "test_adaptive.py": {
       "owner": null,
@@ -9700,12 +10116,17 @@
         },
         {
           "kind": "deferred",
-          "line": 69,
+          "line": 79,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 80,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 70,
+          "line": 81,
           "target": "preferences_store.py"
         }
       ],
@@ -9757,12 +10178,17 @@
         },
         {
           "kind": "runpy",
-          "line": 78,
+          "line": 48,
+          "target": "build-setup.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 86,
           "target": "build-offline.py"
         },
         {
           "kind": "runpy",
-          "line": 90,
+          "line": 98,
           "target": "build-rescue.py"
         }
       ],
