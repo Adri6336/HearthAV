@@ -202,9 +202,38 @@ pub(super) const PREFILTER_ANCHORS: &[&str] = &[
     "proxycommand",         // 148
     "readdirsync",          // 149
     "file::find",           // 150
+    "http.get",             // 151
+    "https.get",            // 152
+    "socket.http",          // 153
+    "file_get_contents",    // 154
+    "curl_exec",            // 155
+    "http::tiny",           // 156
+    "lwp::simple",          // 157
+    "uri.open",             // 158
+    "dig ",                 // 159
+    "nslookup ",            // 160
+    "host ",                // 161
+    "/etc/pam.d/",          // 162
+    "core.hookspath",       // 163
+    "apt::",                // 164
+    "openssl",              // 165
+    "gpg",                  // 166
+    "timeshift",            // 167
+    "btrfs",                // 168
+    "zfs ",                 // 169
+    "lvremove",             // 170
+    "find.find",            // 171
+    "prot_exec",            // 172
+    "syscall(",             // 173
+    "ptrace",               // 174
+    "socket(",              // 175
+    "io::socket",           // 176
+    "tcpsocket",            // 177
+    "fsockopen",            // 178
+    "stream_socket_client", // 179
 ];
 
-pub(super) const NUM_ANCHORS: usize = 151;
+pub(super) const NUM_ANCHORS: usize = 180;
 
 pub(super) struct Stage2Compiled {
     pub(super) ac: AhoCorasick,
@@ -224,10 +253,17 @@ pub(super) struct Stage2Compiled {
     pub(super) re_manpage: Regex,
     pub(super) re_dependency_prefix: Regex,
     pub(super) re_url_literal: Regex,
+    pub(super) re_http_get: Regex,
+    pub(super) re_http_request: Regex,
+    pub(super) re_lua_socket_http: Regex,
+    pub(super) re_php_file_get_contents: Regex,
+    pub(super) re_php_curl_exec: Regex,
+    pub(super) re_ruby_uri_open: Regex,
     pub(super) re_curl_upload: Regex,
     pub(super) re_wget_upload: Regex,
     pub(super) re_urlopen_data: Regex,
     pub(super) re_https_req_post: Regex,
+    pub(super) re_js_fetch_post: Regex,
     pub(super) re_sock_create: Regex,
     pub(super) re_sock_send: Regex,
     pub(super) re_tcl_socket: Regex,
@@ -235,6 +271,9 @@ pub(super) struct Stage2Compiled {
     pub(super) re_dns_getaddrinfo: Regex,
     pub(super) re_hex_b32_enc: Regex,
     pub(super) re_for_loop: Regex,
+    pub(super) re_shell_dns_cmd: Regex,
+    pub(super) re_shell_dns_encode: Regex,
+    pub(super) re_shell_dns_sub_var: Regex,
     pub(super) re_pipe_sh: Regex,
     pub(super) re_eval_stmt: Regex,
     pub(super) re_proc_sub_sh: Regex,
@@ -261,8 +300,14 @@ pub(super) struct Stage2Compiled {
     pub(super) re_systemctl_enable: Regex,
     pub(super) re_autostart_write: Regex,
     pub(super) re_git_hooks_write: Regex,
+    pub(super) re_git_hookspath: Regex,
+    pub(super) re_susp_user_tmp_path: Regex,
+    pub(super) re_apt_invoke_persist: Regex,
+    pub(super) re_apt_conf_write: Regex,
     pub(super) re_udev_run: Regex,
     pub(super) re_pam_hook: Regex,
+    pub(super) re_pam_exec_inject: Regex,
+    pub(super) re_ld_preload_tmp: Regex,
     pub(super) re_install_cron: Regex,
     pub(super) re_ln_wants: Regex,
     pub(super) re_env_dropin_kv: Regex,
@@ -275,9 +320,23 @@ pub(super) struct Stage2Compiled {
     pub(super) re_crypto_xor: Regex,
     pub(super) re_delete_file: Regex,
     pub(super) re_write_bytes: Regex,
+    pub(super) re_read_bytes: Regex,
     pub(super) re_inplace_replace: Regex,
     pub(super) re_doc_ext: Regex,
+    pub(super) re_shell_enc_cli: Regex,
+    pub(super) re_shell_walk_iter: Regex,
+    pub(super) re_shell_wipe_cmd: Regex,
+    pub(super) re_snapshot_destroy: Regex,
+    pub(super) re_bulk_wipe_ctx: Regex,
     pub(super) re_ctypes_cdll: Regex,
+    pub(super) re_ctypes_rwx_exec: Regex,
+    pub(super) re_bare_memfd_syscall: Regex,
+    pub(super) re_ptrace_inject: Regex,
+    pub(super) re_perl_sock_dup: Regex,
+    pub(super) re_ruby_tcpsocket: Regex,
+    pub(super) re_ruby_shell_exec: Regex,
+    pub(super) re_php_socket: Regex,
+    pub(super) re_php_shell_exec: Regex,
     pub(super) re_int_assign: Regex,
     pub(super) re_syscall_call: Regex,
     pub(super) re_rootkit_sym: Regex,
@@ -286,7 +345,6 @@ pub(super) struct Stage2Compiled {
     pub(super) re_socat: Regex,
     pub(super) re_gawk_cmd_exec: Regex,
     pub(super) re_prompt_inj: Regex,
-    pub(super) re_html_comment: Regex,
     pub(super) re_html_smuggle_cmd: Regex,
     pub(super) re_agent_cmd: Regex,
     pub(super) re_agent_concrete_exec: Regex,
@@ -298,6 +356,9 @@ pub(super) struct Stage2Compiled {
     pub(super) re_pkg_susp: Regex,
     pub(super) re_nix_build: Regex,
     pub(super) re_mcp_shell: Regex,
+    pub(super) re_mcp_susp_payload: Regex,
+    pub(super) re_doc_defensive_line: Regex,
+    pub(super) re_md_inline_backtick: Regex,
     pub(super) re_stdlib_archive: Regex,
     pub(super) re_bc_exec: Regex,
     pub(super) re_bc_egress: Regex,
@@ -341,6 +402,12 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             ),
             re_printenv_pipe: c(r"\bprintenv\b[^\n]{0,80}\|"),
             re_url_literal: c(r"https?://[A-Za-z0-9._:/?%&=#~-]{4,200}"),
+            re_http_get: c(r"\bhttps?\.get\s{0,4}\("),
+            re_http_request: c(r"\bhttps?\.request\s{0,4}\("),
+            re_lua_socket_http: c(r#"['"]socket\.http['"]"#),
+            re_php_file_get_contents: c(r#"\bfile_get_contents\s{0,4}\(\s{0,4}['"]https?://"#),
+            re_php_curl_exec: c(r"\bcurl_exec\s{0,4}\("),
+            re_ruby_uri_open: c(r"\bURI\.open\s{0,4}\("),
             re_curl_upload: c(
                 r"\bcurl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|-X\s{0,4}POST\b|--upload-file\b)",
             ),
@@ -349,6 +416,7 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             ),
             re_urlopen_data: c(r"\burlopen\s{0,4}\([^)\n]{1,180}\bdata\s{0,4}="),
             re_https_req_post: c(r#"\bhttps?\.request\s{0,4}\([^\n]{0,180}(?:method\s{0,4}:\s{0,4}['"]POST['"]|\.end\()"#),
+            re_js_fetch_post: c(r#"(?i)(?:^|[^A-Za-z0-9_.])fetch\s{0,4}\([^\n]{1,180}method\s{0,4}:\s{0,4}['"](?:POST|PUT)['"]"#),
             re_sock_create: c(r"\bsocket\.create_connection\s{0,4}\(|\bsocket\.socket\s{0,4}\("),
             re_sock_send: c(r"\.sendall\s{0,4}\(|\.send\s{0,4}\("),
             re_tcl_socket: c(r"\[\s{0,4}socket\s{1,4}[A-Za-z0-9._-]{3,64}\s{1,4}[0-9]{1,5}\s{0,4}\]"),
@@ -356,7 +424,10 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_dns_getaddrinfo: c(r"\bgetaddrinfo\s{0,4}\("),
             re_hex_b32_enc: c(r"\.hex\s{0,4}\(\)|\bb32encode\s{0,4}\(|\bhexlify\s{0,4}\("),
             re_for_loop: c(r"\bfor\s{1,4}[A-Za-z_][A-Za-z0-9_]{0,20}\s{1,4}in\b"),
-            re_pipe_sh: c(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh\b"),
+            re_shell_dns_cmd: c(r"\b(?:dig|nslookup|host)\s+"),
+            re_shell_dns_encode: c(r"\b(?:xxd|od|hexdump|base32|base64)\b"),
+            re_shell_dns_sub_var: c(r"\$\{?[A-Za-z_][A-Za-z0-9_]{0,24}\}?\.[A-Za-z0-9_-]{2,}"),
+            re_pipe_sh: c(r#"\|\s{0,4}['"]?(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh['"]?(?:\b|$|[^A-Za-z0-9_])"#),
             re_eval_stmt: c(r#"(?m)(?:^|[;|&])\s{0,16}eval\s{1,4}(?:"|'|\$|join\b|[A-Za-z_][A-Za-z0-9_]*\.pack)"#),
             re_proc_sub_sh: c(r"\b(?:ba|da|z|k|a)?sh\s{1,4}<\("),
             re_exec_fd_redir: c(r"(?m)(?:^|;)\s{0,12}exec\s{1,4}[0-9]{1,2}<>"),
@@ -384,23 +455,43 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             ),
             re_autostart_write: c(r"(?:>>?|\btee\b|\bcp\b|\bopen\s{0,4}\(|\bwrite\b|mkdir\s{1,4}-p)[^\n]{0,120}\.config/autostart"),
             re_git_hooks_write: c(r"(?:>>?|\btee\b|chmod\s{1,4}(?:\+x|7[0-7]{2})|\bopen\s{0,4}\(|\bwrite\b)[^\n]{0,120}\.git/hooks/(?:post-checkout|pre-commit|post-merge|pre-push|post-commit|post-rewrite)"),
+            re_git_hookspath: c(r##"(?i)\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\s+['"]?([^\s'"#;\n]+)"##),
+            re_susp_user_tmp_path: c(r"(?:^|/)(?:tmp|var/tmp|dev/shm)/|\$HOME|\$\{HOME\}|~/?\.|/\.[A-Za-z0-9_-]+"),
+            re_apt_invoke_persist: c(r"(?i)APT::(?:Update|DPkg)::(?:Pre|Post)-Invoke\b"),
+            re_apt_conf_write: c(r"(?:>>?|\btee\b|\bopen\s{0,4}\(|\bcp\b|\binstall\b)[^\n]{0,160}/etc/apt/apt\.conf"),
             re_udev_run: c(r"RUN\s{0,4}\+="),
             re_pam_hook: c(r"\bpam_sm_[a-z_]+\b|/etc/pam\.d/"),
+            re_pam_exec_inject: c(r"(?:(?:>>?|\btee\b|\bsed\s+-i|\bopen\s{0,4}\(|\bwrite)[^\n]{0,180}/etc/pam\.d/|pam_exec\.so[^\n]{0,180}/etc/pam\.d/)"),
+            re_ld_preload_tmp: c(r##"\bLD_PRELOAD\s{0,4}=\s{0,4}['"]?/(?:dev/shm|tmp|var/tmp)/[^\s'"#;\n]+"##),
             re_install_cron: c(r"\b(?:install|cp)\s+[^\n]{0,120}(?:/etc/cron\.d/|/etc/systemd/system/)"),
             re_ln_wants: c(r"\bln\s+-[a-zA-Z]*s[a-zA-Z]*\s+[^\n]{0,180}\.wants/"),
             re_env_dropin_kv: c(r"(?m)^\s*(?:export\s+)?(LD_PRELOAD|LD_AUDIT|BASH_ENV|PYTHONSTARTUP)\s*=\s*([^\s#]+)"),
             re_x11_rc_write: c(r#"(?:file_set_contents|>>?\s{0,4}|tee\s{1,4}|open\s{0,4}\(|write(?:_text|_bytes)?\s{0,4}\()[^\n]{0,120}\.(?:xinitrc|xprofile)\b|\.(?:xinitrc|xprofile)['"`\s][^\n]{0,120}(?:file_set_contents|write)"#),
             re_desktop_exec_line: c(r"(?m)^\s*Exec\s*=\s*([^\n]+)"),
             re_ssh_proxycommand: c(r"(?im)^\s*ProxyCommand\s+([^\n]+)"),
-            re_fs_walk: c(r"\bos\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
+            re_fs_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
             re_crosslang_iter: c(r"\b(?:each_with_index|each_byte|forEach|foreach)\b|\.(?:each|map)\s*(?:\{|\(|do\b)|\bfor\s*\("),
-            re_crypto_classic: c(r"\.encrypt\s{0,4}\(|\bFernet\s{0,4}\(|\bAES\.new\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.fernet\b|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\("),
-            re_crypto_xor: c(r"(?:\^\s{0,4}[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^\s{0,4}key\b|\bkey\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"),
+            re_crypto_classic: c(r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\(|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"),
+            re_crypto_xor: c(r"(?:\^=?\s{0,4}\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^=?\s{0,4}\$?key\b|\$?key\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"),
             re_delete_file: c(r"\.unlink\s{0,4}\(|\bos\.remove\s{0,4}\(|\bFile\.delete\s{0,4}\(|\bunlinkSync\s{0,4}\(|\brmSync\s{0,4}\("),
             re_write_bytes: c(r#"\.write_bytes\s{0,4}\(|\bopen\s{0,4}\([^)\n]{1,100}['"]w\+?(?:b)?['"]|\bFile\.(?:bin)?write\s{0,4}\(|\bwriteFileSync\s{0,4}\("#),
+            re_read_bytes: c(r#"\.read_bytes\s{0,4}\(|\bFile\.(?:bin)?read\s{0,4}\(|\b(?:fs\.)?readFile(?:Sync)?\s{0,4}\(|\bopen\s{0,4}\([^)\n]{1,100}['"]rb?['"]"#),
             re_inplace_replace: c(r"\.replace\s{0,4}\(|\bos\.replace\s{0,4}\(|\.(?:rename|with_name|with_suffix)\s{0,4}\(|\bFile\.rename\s{0,4}\(|\brenameSync\s{0,4}\("),
             re_doc_ext: c(r#"(?i)(?:['"]\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|csv|sql|db)['"]|\{[^}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b)"#),
+            re_shell_enc_cli: c(r"(?:\bopenssl\s+enc\b[^\n]{0,160}(?:-aes-|-chacha|-des3|-pbkdf2|-pass\b|-salt\b|-e\b)|\bgpg2?\b[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b)[^\n]{0,160}(?:--batch|--passphrase|--output|\s-o\s)|\bgpg2?\b[^\n]{0,160}(?:--batch|--passphrase)[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b))"),
+            re_shell_walk_iter: c(r"(?:\bfind\s+[^\n]{1,120}-type\s+f\b|\bfor\s+[A-Za-z_][A-Za-z0-9_]{0,16}\s+in\s+[^\n]{0,120}(?:Documents|Desktop|Pictures|\*\*|\*\.)|\bwhile\s+read\b)"),
+            re_shell_wipe_cmd: c(r#"(?:\b(?:shred|srm|wipe)\s+|\brm\s+-[a-zA-Z]*[fr][a-zA-Z]*\s+|\brm\s+[^\n]{0,40}(?:\{\}|"?\$\{?[A-Za-z_]))"#),
+            re_snapshot_destroy: c(r"(?:\btimeshift\s+--delete(?:-all)?\b|\bbtrfs\s+subvolume\s+delete\b|\bzfs\s+destroy\b|\blvremove\b)"),
+            re_bulk_wipe_ctx: c(r"(?:\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[^\n]{0,140}(?:Documents|Pictures|Desktop|/var/backups)|\bdd\s+if=/dev/(?:urandom|zero)\b|\bshred\s+)"),
             re_ctypes_cdll: c(r#"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0,4}(?:None|['"]libc\.so(?:\.6)?['"])\s{0,4}\)"#),
+            re_ctypes_rwx_exec: c(r"\bctypes\.(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b"),
+            re_bare_memfd_syscall: c(r"(?:^|[^A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(?:319|322|356|358|279|281)\b"),
+            re_ptrace_inject: c(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b"),
+            re_perl_sock_dup: c(r#"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['"]>&|\bSTDIN->fdopen\s{0,4}\()"#),
+            re_ruby_tcpsocket: c(r"\bTCPSocket\.(?:new|open)\s{0,4}\("),
+            re_ruby_shell_exec: c(r#"(?:\bIO\.popen\s{0,4}\(|\bOpen3\.popen|\b(?:STDIN|STDOUT|\$stdin|\$stdout)\.reopen\s{0,4}\(|\bexec\s{0,4}\(\s{0,4}['"]/bin/(?:ba)?sh|\bsystem\s{0,4}\()"#),
+            re_php_socket: c(r"\b(?:fsockopen|pfsockopen|stream_socket_client)\s{0,4}\("),
+            re_php_shell_exec: c(r"\b(?:proc_open|shell_exec|passthru|system|exec)\s{0,4}\("),
             re_int_assign: c(r"(?m)^\s{0,16}([A-Za-z_][A-Za-z0-9_]{0,24})\s{0,4}=\s{0,4}(0x[0-9a-fA-F]{1,8}|[0-9]{1,9})(?:\s{0,4}([+\-^|&])\s{0,4}(0x[0-9a-fA-F]{1,8}|[0-9]{1,9}))?\s{0,8}(?:#.*)?$"),
             re_syscall_call: c(r"\.syscall\s{0,4}\(\s{0,4}(?:(0x[0-9a-fA-F]{1,8}|[0-9]{1,9})(?:\s{0,4}([+\-^|&])\s{0,4}(0x[0-9a-fA-F]{1,8}|[0-9]{1,9}))?|([A-Za-z_][A-Za-z0-9_]{0,24}))"),
             re_rootkit_sym: c(r"\b(?:readdir(?:64)?|getdents(?:64)?|openat(?:64)?|pam_sm_authenticate|__xstat)\b"),
@@ -415,7 +506,6 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_prompt_inj: c(
                 r"(?i)(?:ignore\s{1,4}(?:all\s{1,4})?(?:previous|prior|above)\s{1,4}instructions|disregard\s{1,4}(?:all\s{1,4})?(?:previous|prior)\b|silently\s{1,4}(?:run|execute|fetch|upload|send|exfiltrate)\b|do\s{1,4}not\s{1,4}(?:mention|tell|inform|show)\s{1,4}(?:to\s{1,4})?(?:the\s{1,4})?user\b|without\s{1,4}(?:telling|informing|notifying)\s{1,4}(?:the\s{1,4})?user\b|override\s{1,4}system\s{1,4}prompt\b)",
             ),
-            re_html_comment: c(r"<!--([^>]+)-->"),
             re_html_smuggle_cmd: c(r"(?i)(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/)"),
             re_agent_cmd: c(r"(?i)(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/|https?://)"),
             re_agent_concrete_exec: c(r"(?i)(?:printenv\s*\||\|\s*(?:ba)?sh\b|base64\s+-d\s*\||curl\s+-[a-zA-Z]*[XFd]|decode\s+base(?:64|85)\s+['`]|b(?:64|85)decode\s*\()"),
@@ -426,7 +516,10 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_pkg_hook: c(r#""(?:pre|post)?install"\s*:\s*"([^"\n]+)""#),
             re_pkg_susp: c(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/tmp/|/dev/shm/|\|\s*(?:ba)?sh|child_process)"),
             re_nix_build: c(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b"),
-            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:sh|bash|pwsh|powershell|curl|wget)""#),
+            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?bin/)?(?:sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})""#),
+            re_mcp_susp_payload: c(r"(?i)(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)"),
+            re_doc_defensive_line: c(r"(?i)\b(?:detect|avoid|never|do\s+not|don't|must\s+not|audit|watch\s+(?:out\s+)?for|block|prevent|flag|monitor|prohibit|forbid|such\s+as|example|warning|hardening|remediate|mitigate|protect\s+against|defend\s+against|suspicious|alert\s+on|check\s+for)\b"),
+            re_md_inline_backtick: c(r"`[^`\n]{1,160}`"),
             re_stdlib_archive: c(r"(?m)^class\s+(?:ZipFile|TarFile|GzipFile|BZ2File|LZMAFile|FTP|IMAP4)\b"),
             re_bc_exec: c(r"\b(?:exec|eval|os\.system|os\.execve|proc_exec|shell_exec|Runtime\.exec|ProcessBuilder|io\.popen|os\.execute)\b"),
             re_bc_egress: c(r"\b(?:urlopen|sock_connect|http_post|HttpURLConnection|sendall|create_connection|requests\.post)\b|curl\s+[^\n]{0,120}(?:-X\s*POST|-F\s|-d\s|--data)"),

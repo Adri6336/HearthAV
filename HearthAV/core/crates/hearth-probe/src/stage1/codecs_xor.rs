@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Stage 1 pure-Rust codecs, bounded decompression, and XOR / statistical cryptanalysis.
 
+use std::borrow::Cow;
+
 use super::*;
 
 // ---------------------------------------------------------------------------
@@ -380,6 +382,187 @@ pub(super) fn try_decompress_decoded(
 }
 
 // ---------------------------------------------------------------------------
+// Verified ASN.1 DER PEM Certificate / CRL / Public-Key Armor Exemption
+// ---------------------------------------------------------------------------
+const PEM_CERT_LABELS: &[&str] = &[
+    "CERTIFICATE",
+    "TRUSTED CERTIFICATE",
+    "X509 CRL",
+    "PUBLIC KEY",
+    "RSA PUBLIC KEY",
+    "EC PUBLIC KEY",
+    "CERTIFICATE REQUEST",
+];
+
+fn is_valid_der_sequence(raw: &[u8]) -> bool {
+    let n = raw.len();
+    if n < 16 || raw.first() != Some(&0x30) {
+        return false;
+    }
+    let Some(&lb) = raw.get(1) else {
+        return false;
+    };
+    let expected = if lb < 0x80 {
+        2usize + usize::from(lb)
+    } else if lb == 0x81 {
+        let Some(&b2) = raw.get(2) else { return false };
+        3usize + usize::from(b2)
+    } else if lb == 0x82 {
+        let (Some(&b2), Some(&b3)) = (raw.get(2), raw.get(3)) else {
+            return false;
+        };
+        4usize + ((usize::from(b2) << 8) | usize::from(b3))
+    } else if lb == 0x83 {
+        let (Some(&b2), Some(&b3), Some(&b4)) = (raw.get(2), raw.get(3), raw.get(4)) else {
+            return false;
+        };
+        5usize + ((usize::from(b2) << 16) | (usize::from(b3) << 8) | usize::from(b4))
+    } else {
+        return false;
+    };
+    expected.abs_diff(n) <= 4
+}
+
+fn decode_pem_b64_strict(body: &str) -> Option<Vec<u8>> {
+    let mut clean = Vec::with_capacity(body.len());
+    for b in body.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=') {
+            clean.push(b);
+        } else {
+            return None;
+        }
+    }
+    if clean.len() < 32 || !clean.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity((clean.len() * 3) / 4);
+    let mut buf = [0u8; 4];
+    let mut idx = 0usize;
+    let mut pad = 0usize;
+    for &b in &clean {
+        if b == b'=' {
+            pad += 1;
+            if let Some(slot) = buf.get_mut(idx) {
+                *slot = 0;
+            }
+            idx += 1;
+        } else {
+            if pad > 0 {
+                return None;
+            }
+            let v = match b {
+                b'A'..=b'Z' => b - b'A',
+                b'a'..=b'z' => b - b'a' + 26,
+                b'0'..=b'9' => b - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return None,
+            };
+            if let Some(slot) = buf.get_mut(idx) {
+                *slot = v;
+            }
+            idx += 1;
+        }
+        if idx == 4 {
+            out.push((buf[0] << 2) | (buf[1] >> 4));
+            if pad < 2 {
+                out.push((buf[1] << 4) | (buf[2] >> 2));
+            }
+            if pad < 1 {
+                out.push((buf[2] << 6) | buf[3]);
+            }
+            idx = 0;
+            pad = 0;
+        }
+    }
+    Some(out)
+}
+
+/// Strip verified ASN.1 DER PEM certificate/CRL/public-key armor blocks before codec/XOR scan.
+pub(super) fn strip_verified_pem_cert_blocks(text: &str) -> Cow<'_, str> {
+    if !text.contains("-----BEGIN ") {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0usize;
+    let mut stripped_any = false;
+    while let Some(rest) = text.get(pos..) {
+        let Some(rel_begin) = rest.find("-----BEGIN ") else {
+            out.push_str(rest);
+            break;
+        };
+        let begin_pos = pos + rel_begin;
+        if let Some(before) = text.get(pos..begin_pos) {
+            out.push_str(before);
+        }
+        let after_prefix = begin_pos + "-----BEGIN ".len();
+        let Some(tail_after_begin) = text.get(after_prefix..) else {
+            break;
+        };
+        let Some(rel_dashes) = tail_after_begin.find("-----") else {
+            if let Some(rem) = text.get(begin_pos..) {
+                out.push_str(rem);
+            }
+            break;
+        };
+        let label = tail_after_begin.get(..rel_dashes).unwrap_or("");
+        let body_start = after_prefix + rel_dashes + 5;
+        if PEM_CERT_LABELS.contains(&label) {
+            let end_marker = format!("-----END {label}-----");
+            if let Some(search_window) = text.get(body_start..body_start.saturating_add(65536).min(text.len())) {
+                if let Some(rel_end) = search_window.find(&end_marker) {
+                    let body = search_window.get(..rel_end).unwrap_or("");
+                    if let Some(raw) = decode_pem_b64_strict(body) {
+                        if is_valid_der_sequence(&raw) {
+                            out.push('\n');
+                            pos = body_start + rel_end + end_marker.len();
+                            stripped_any = true;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(hdr) = text.get(begin_pos..body_start) {
+            out.push_str(hdr);
+        }
+        pos = body_start;
+    }
+    if stripped_any {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+pub(super) fn alpha_ratio(buf: &[u8]) -> f64 {
+    if buf.is_empty() {
+        return 0.0;
+    }
+    let sample = buf.get(..buf.len().min(2048)).unwrap_or(buf);
+    let alpha = sample.iter().filter(|&&b| b.is_ascii_alphabetic()).count();
+    alpha as f64 / sample.len() as f64
+}
+
+fn count_distinct_bytes_prefix(buf: &[u8], limit: usize) -> usize {
+    let sample = buf.get(..buf.len().min(limit)).unwrap_or(buf);
+    let mut seen = [false; 256];
+    let mut cnt = 0usize;
+    for &b in sample {
+        if let Some(slot) = seen.get_mut(b as usize) {
+            if !*slot {
+                *slot = true;
+                cnt += 1;
+            }
+        }
+    }
+    cnt
+}
+
+// ---------------------------------------------------------------------------
 // Fast O(n) Single-Byte & Multi-Byte XOR Cryptanalysis (Crib-Gated, Zero-FP)
 // ---------------------------------------------------------------------------
 pub(super) fn count_xor_cribs(buf: &[u8]) -> usize {
@@ -419,13 +602,20 @@ pub(super) fn cryptanalyze_xor_blob(
     blob: &[u8],
     hint_keys: &[Vec<u8>],
 ) -> Option<(&'static str, Vec<u8>, Vec<u8>)> {
-    if blob.len() < 16 || printable_ratio(blob) >= 0.85 {
+    if blob.len() < 16 {
         return None;
     }
     let sample = blob
         .get(..blob.len().min(MAX_ITEM_DECODED_BYTES))
         .unwrap_or(blob);
     let prefix = sample.get(..sample.len().min(256)).unwrap_or(sample);
+    if count_distinct_bytes_prefix(prefix, 256) < 8 {
+        return None;
+    }
+    let input_was_printable = printable_ratio(prefix) >= 0.85;
+    if input_was_printable && count_xor_cribs(sample) >= 1 {
+        return None;
+    }
 
     // 0. Try explicit short key literals extracted from the script first (O(1)!)
     for key in hint_keys {
@@ -435,7 +625,10 @@ pub(super) fn cryptanalyze_xor_blob(
         let dec_p = xor_repeat(prefix, key);
         if printable_ratio(&dec_p) >= 0.85 {
             let dec = xor_repeat(sample, key);
-            if printable_ratio(&dec) >= 0.85 && count_xor_cribs(&dec) >= 1 {
+            if printable_ratio(&dec) >= 0.85
+                && (!input_was_printable || alpha_ratio(&dec) >= 0.35)
+                && count_xor_cribs(&dec) >= 1
+            {
                 let kind = if key.len() == 1 { "single" } else { "multi" };
                 return Some((kind, key.clone(), dec));
             }
@@ -458,6 +651,9 @@ pub(super) fn cryptanalyze_xor_blob(
         if printable_ratio(&dec) < 0.85 {
             continue;
         }
+        if input_was_printable && alpha_ratio(&dec) < 0.35 {
+            continue;
+        }
         let cribs = count_xor_cribs(&dec);
         if cribs >= 1 {
             let take = match &best_single {
@@ -476,7 +672,7 @@ pub(super) fn cryptanalyze_xor_blob(
         return Some(("single", vec![k], dec));
     }
 
-    // 2. Multi-byte XOR (key lengths 2..=8) via prefix-crib recovery
+    // 2. Multi-byte XOR (key lengths 2..=8) via prefix-crib recovery (strict tail validation)
     if sample.len() >= 24 {
         for &crib in XOR_PREFIX_CRIBS {
             if sample.len() < crib.len() {
@@ -507,10 +703,22 @@ pub(super) fn cryptanalyze_xor_blob(
                     continue;
                 }
                 let dec_p = xor_repeat(prefix, &key);
-                if printable_ratio(&dec_p) >= 0.85 {
+                if printable_ratio(&dec_p) >= 0.88
+                    && !(dec_p.len() >= 32 && dec_p.get(..16) == dec_p.get(16..32))
+                    && count_distinct_bytes_prefix(&dec_p, 128) >= 12
+                {
                     let dec = xor_repeat(sample, &key);
-                    if printable_ratio(&dec) >= 0.85 && count_xor_cribs(&dec) >= 1 {
-                        return Some(("multi", key, dec));
+                    if dec.starts_with(crib) {
+                        let tail = dec.get(crib.len()..).unwrap_or(&[]);
+                        if tail.len() >= 16
+                            && printable_ratio(&dec) >= 0.88
+                            && printable_ratio(tail) >= 0.92
+                            && alpha_ratio(tail) >= 0.35
+                            && ((klen < 4 && crib.len().saturating_sub(klen) >= 3)
+                                || count_xor_cribs(tail) >= 1)
+                        {
+                            return Some(("multi", key, dec));
+                        }
                     }
                 }
             }

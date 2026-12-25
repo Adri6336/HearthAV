@@ -1,9 +1,10 @@
 //! Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Container Unpacker.
 //!
 //! Zero unsafe code, zero disk writes, zero panics on malformed inputs.
-//! Enforces strict anti-DoS budgets: 8 max depth, 4 MiB global extracted cap,
-//! 512 KiB per member, 100:1 compression ratio abort, 512 CD entries scanned,
-//! 128 members decompressed, and 4 failed carved-GZIP probes per root.
+//! Enforces strict anti-DoS budgets: 8 max depth, 8 MiB global extracted cap,
+//! 4 MiB compressed container wrapper cap, 512 KiB per leaf member, 100:1 compression
+//! ratio abort, 4096 CD entries scanned, 512 members decompressed, and 4 failed
+//! carved-GZIP probes per root.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -67,8 +68,9 @@ pub fn warmup() {
 // Hard Anti-DoS Resource Bounds (Per Root Scan)
 // ---------------------------------------------------------------------------
 pub const MAX_RECURSION_DEPTH: usize = 8;
-pub const MAX_TOTAL_EXTRACTED: usize = 4 * 1024 * 1024;
+pub const MAX_TOTAL_EXTRACTED: usize = 8 * 1024 * 1024;
 pub const MAX_MEMBER_BYTES: usize = 512 * 1024;
+pub const MAX_CONTAINER_STREAM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_COMPRESSION_RATIO: f64 = 100.0;
 pub const RATIO_MIN_OUTPUT_BYTES: usize = 64 * 1024;
 pub const MAX_MEMBERS_INSPECTED: usize = 512;
@@ -118,6 +120,8 @@ struct ScanState {
     seen_limits: HashSet<String>,
     // Retained view index and shallowest depth used for nested inspection.
     seen_hashes: HashMap<u64, (usize, usize)>,
+    // Shallowest depth used for >MAX_MEMBER_BYTES nested container wrappers.
+    seen_container_hashes: HashMap<u64, usize>,
 }
 
 impl ScanState {
@@ -134,6 +138,7 @@ impl ScanState {
             seen_signals: HashSet::new(),
             seen_limits: HashSet::new(),
             seen_hashes: HashMap::new(),
+            seen_container_hashes: HashMap::new(),
         }
     }
 
@@ -168,12 +173,38 @@ impl ScanState {
             self.add_view(name, content);
             return;
         }
-        let take = content.len().min(MAX_MEMBER_BYTES).min(self.remaining_bytes());
-        if self.record_view(name.clone(), content, depth) {
-            if let Some(bytes) = content.get(..take) {
-                inspect_recursive(bytes, &name, depth, self);
+        if content.len() <= MAX_MEMBER_BYTES {
+            let take = content.len().min(MAX_MEMBER_BYTES).min(self.remaining_bytes());
+            if self.record_view(name.clone(), content, depth) {
+                if let Some(bytes) = content.get(..take) {
+                    inspect_recursive(bytes, &name, depth, self);
+                }
             }
+            return;
         }
+        let rem = self.remaining_bytes();
+        if rem == 0 {
+            self.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
+            return;
+        }
+        let take = content.len().min(MAX_CONTAINER_STREAM_BYTES).min(rem);
+        if take < content.len() {
+            self.add_limit(format!("archive:member_size_capped:{take}"));
+        }
+        let Some(clipped) = content.get(..take) else {
+            return;
+        };
+        self.total_extracted += clipped.len();
+        let digest = fnv1a_64(clipped) ^ ((clipped.len() as u64).rotate_left(17));
+        if let Some(best) = self.seen_container_hashes.get_mut(&digest) {
+            if depth >= *best {
+                return;
+            }
+            *best = depth;
+        } else {
+            self.seen_container_hashes.insert(digest, depth);
+        }
+        inspect_recursive(clipped, &name, depth, self);
     }
 
     fn record_view(&mut self, virtual_name: String, content: &[u8], depth: usize) -> bool {
@@ -983,7 +1014,7 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
             inspect_zip_bytes(data, root_name, 0, &mut state, Some(path), false);
             root_container_parsed = true;
         } else if data.starts_with(b"\x1f\x8b\x08") {
-            let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+            let cap = MAX_CONTAINER_STREAM_BYTES.min(state.remaining_bytes());
             let (out, lim) = safe_decompress_stream_bounded(data, Codec::Gzip, cap);
             if let Some(l) = lim {
                 state.add_limit(l);

@@ -632,7 +632,15 @@ pub(super) fn inspect_plain_members(
             state.add_limit(format!("archive:max_members_inspected:{MAX_MEMBERS_INSPECTED}"));
             break;
         }
-        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+        let head_probe = data
+            .get(dstart..dend.min(dstart.saturating_add(512)))
+            .unwrap_or(&[]);
+        let member_limit = if looks_like_container(head_probe, &safe_name) {
+            MAX_CONTAINER_STREAM_BYTES
+        } else {
+            MAX_MEMBER_BYTES
+        };
+        let cap = member_limit.min(state.remaining_bytes());
         if cap == 0 {
             state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
             break;
@@ -1250,7 +1258,7 @@ pub(super) fn inspect_xz_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
     if !is_valid_xz_at(data, 0) {
         return false;
     }
-    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    let cap = MAX_CONTAINER_STREAM_BYTES.min(state.remaining_bytes());
     if cap == 0 {
         state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;
@@ -1277,7 +1285,7 @@ pub(super) fn inspect_bz2_bytes(data: &[u8], vprefix: &str, depth: usize, state:
     if !is_valid_bz2_at(data, 0) {
         return false;
     }
-    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    let cap = MAX_CONTAINER_STREAM_BYTES.min(state.remaining_bytes());
     if cap == 0 {
         state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;
@@ -1304,7 +1312,7 @@ pub(super) fn inspect_zstd_bytes(data: &[u8], vprefix: &str, depth: usize, state
     if !is_valid_zstd_at(data, 0) {
         return false;
     }
-    let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+    let cap = MAX_CONTAINER_STREAM_BYTES.min(state.remaining_bytes());
     if cap == 0 {
         state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
         return false;

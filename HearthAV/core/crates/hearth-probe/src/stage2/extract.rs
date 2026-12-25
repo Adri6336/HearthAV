@@ -75,6 +75,8 @@ pub(super) fn extract_view_capabilities(
     if hits[113] || hits[114] || hits[145] { hits[59] = true; }
     if hits[28] { hits[25] = true; }
     if hits[35] || hits[36] || hits[37] || hits[38] || hits[40] || hits[41] { hits[39] = true; }
+    if hits[153] { hits[86] = true; }
+    if hits[155] { hits[21] = true; }
     if !any_hit && !folded.contains("TOKEN") && !folded.contains("SECRET") && !folded.contains("API_KEY") && !folded.contains("PRIVATE_KEY") && !folded.contains("ACCESS_KEY") && !folded.contains('|') && !folded.contains('^') && !folded.contains("<(") {
         extract_supply_chain_and_agent(path, lang, &clean_zw, has_zw, caps, meta);
         return;
@@ -197,6 +199,38 @@ pub(super) fn extract_view_capabilities(
         && contains_token_bounded(txt, "fetch(", is_ident_byte, |_| false)
     {
         add_cap(caps, meta, "REMOTE_FETCH", "fetch(", is_derived);
+        local_fetch = true;
+    }
+    if (hits[151] || hits[152]) && s2().re_http_get.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "http_get", is_derived);
+        local_fetch = true;
+    }
+    if (hits[88] || hits[89]) && s2().re_http_request.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "http_request", is_derived);
+        local_fetch = true;
+    }
+    if hits[153] && s2().re_lua_socket_http.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "lua_socket_http", is_derived);
+        local_fetch = true;
+    }
+    if hits[154] && s2().re_php_file_get_contents.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "php_file_get_contents", is_derived);
+        local_fetch = true;
+    }
+    if hits[155] && s2().re_php_curl_exec.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "php_curl_exec", is_derived);
+        local_fetch = true;
+    }
+    if hits[156] && txt.contains("HTTP::Tiny") {
+        add_cap(caps, meta, "REMOTE_FETCH", "perl_http", is_derived);
+        local_fetch = true;
+    }
+    if hits[157] && txt.contains("LWP::Simple") {
+        add_cap(caps, meta, "REMOTE_FETCH", "perl_lwp", is_derived);
+        local_fetch = true;
+    }
+    if hits[158] && s2().re_ruby_uri_open.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "ruby_uri_open", is_derived);
         local_fetch = true;
     }
     if hits[26] && txt.contains("Net::HTTP") {
@@ -373,7 +407,7 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "DYNAMIC_EXEC", "child_process", is_derived);
         meta.strong_exec = true;
     }
-    if hits[62] && txt.contains("io.popen(") {
+    if hits[62] && (txt.contains("io.popen(") || txt.contains("IO.popen(")) {
         add_cap(caps, meta, "DYNAMIC_EXEC", "io.popen", is_derived);
         meta.strong_exec = true;
     }
@@ -555,6 +589,9 @@ pub(super) fn extract_view_capabilities(
     if (hits[88] || hits[89]) && s2().re_https_req_post.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "node_https_post", is_derived);
     }
+    if hits[25] && lang != "python" && s2().re_js_fetch_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "js_fetch_post", is_derived);
+    }
     if hits[86] && txt.contains(".send") && s2().re_sock_create.is_match(txt) && s2().re_sock_send.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "socket+send", is_derived);
     }
@@ -563,6 +600,16 @@ pub(super) fn extract_view_capabilities(
     }
     if hits[87] && txt.contains("for ") && s2().re_dns_getaddrinfo.is_match(txt) && s2().re_hex_b32_enc.is_match(txt) && s2().re_for_loop.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "dns_exfil:getaddrinfo+hex", is_derived);
+        meta.covert_dns_exfil = true;
+    }
+    if (hits[159] || hits[160] || hits[161])
+        && s2().re_shell_dns_cmd.is_match(txt)
+        && s2().re_shell_dns_encode.is_match(txt)
+        && (s2().re_shell_dns_sub_var.is_match(txt)
+            || txt_low.contains("for ")
+            || txt_low.contains("while "))
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "dns_exfil:cli_dns_chunk", is_derived);
         meta.covert_dns_exfil = true;
     }
     if hits[27] && (txt_low.contains("setdooutput") || txt_low.contains("getoutputstream")) {
@@ -650,6 +697,29 @@ pub(super) fn extract_view_capabilities(
     if hits[111] && (hits[109] || hits[110]) && s2().re_pam_hook.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "pam_hook", is_derived);
     }
+    if hits[162] && txt_low.contains("pam_exec") && s2().re_pam_exec_inject.is_match(txt) {
+        add_cap(caps, meta, "PERSIST_SINK", "pam_hook", is_derived);
+    }
+    if hits[163] {
+        if let Some(cap) = s2().re_git_hookspath.captures(txt) {
+            if let Some(target) = cap.get(1) {
+                if s2().re_susp_user_tmp_path.is_match(target.as_str())
+                    || txt_low.contains("curl")
+                    || txt_low.contains("wget")
+                {
+                    add_cap(caps, meta, "PERSIST_SINK", "git_hooks_write", is_derived);
+                }
+            }
+        }
+    }
+    if hits[164]
+        && txt_low.contains("invoke")
+        && s2().re_apt_invoke_persist.is_match(txt)
+        && (s2().re_apt_conf_write.is_match(txt) || s2().re_susp_user_tmp_path.is_match(txt))
+    {
+        add_cap(caps, meta, "PERSIST_SINK", "apt_invoke_hook", is_derived);
+        meta.scheduled_link_hit = true;
+    }
     // Wave 3: X11 .xinitrc / .xprofile persistence (including GNOME GJS GLib.file_set_contents)
     if (hits[141] || hits[142])
         && (s2().re_x11_rc_write.is_match(txt)
@@ -736,8 +806,10 @@ pub(super) fn extract_view_capabilities(
         }
     }
 
-    // ----- 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; cross-language Python/Ruby/Node/Perl) -----
-    if (hits[123] || hits[124] || hits[125] || hits[149] || hits[150]) && s2().re_fs_walk.is_match(txt) {
+    // ----- 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; cross-language Python/Ruby/Node/Perl/Shell) -----
+    if (hits[123] || hits[124] || hits[125] || hits[149] || hits[150] || hits[171])
+        && s2().re_fs_walk.is_match(txt)
+    {
         let has_classic = s2().re_crypto_classic.is_match(txt);
         let has_iter = (txt.contains("for ") && s2().re_for_loop.is_match(txt))
             || s2().re_crosslang_iter.is_match(txt);
@@ -755,6 +827,12 @@ pub(super) fn extract_view_capabilities(
                 || txt.contains("File.write")
                 || txt.contains("writeFileSync"))
                 && s2().re_write_bytes.is_match(txt);
+            let has_read = (txt_low.contains("read_bytes")
+                || txt_low.contains("binread")
+                || txt_low.contains("file.read")
+                || txt_low.contains("readfile")
+                || txt_low.contains("open("))
+                && s2().re_read_bytes.is_match(txt);
             let has_rep = (txt.contains("replace(")
                 || txt.contains("rename(")
                 || txt.contains("renameSync(")
@@ -762,7 +840,7 @@ pub(super) fn extract_view_capabilities(
                 || txt.contains("with_suffix("))
                 && s2().re_inplace_replace.is_match(txt);
             let has_write_rep = has_write && (has_rep || has_del);
-            if has_classic && (has_del || has_write_rep) {
+            if has_classic && (has_del || has_write_rep || (has_write && has_read)) {
                 add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit", is_derived);
             } else if has_xor && has_write_rep {
                 add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace", is_derived);
@@ -770,6 +848,24 @@ pub(super) fn extract_view_capabilities(
                     add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "target_doc_extensions", is_derived);
                 }
             }
+        }
+    }
+    if (hits[165] || hits[166])
+        && s2().re_shell_enc_cli.is_match(txt)
+        && s2().re_shell_walk_iter.is_match(txt)
+        && s2().re_shell_wipe_cmd.is_match(txt)
+    {
+        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe", is_derived);
+    }
+    if hits[167] || hits[168] || hits[169] || hits[170] {
+        let mut snap_tools: HashSet<String> = HashSet::new();
+        for m in s2().re_snapshot_destroy.find_iter(txt).take(16) {
+            if let Some(tool) = m.as_str().split_whitespace().next() {
+                snap_tools.insert(tool.to_ascii_lowercase());
+            }
+        }
+        if !snap_tools.is_empty() && (snap_tools.len() >= 2 || s2().re_bulk_wipe_ctx.is_match(txt)) {
+            add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "backup_snapshot_destruction+wipe", is_derived);
         }
     }
 
@@ -797,11 +893,41 @@ pub(super) fn extract_view_capabilities(
     if has_fexecve {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "fexecve/execveat", is_derived);
     }
+    if !is_json_data_only
+        && hits[173]
+        && s2().re_bare_memfd_syscall.is_match(txt)
+        && (has_proc_fd || txt_low.contains("exec") || txt_low.contains("fexecve"))
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "memfd_create", is_derived);
+        if has_proc_fd {
+            add_cap(caps, meta, "PRIV_MEM_LOADER", "/proc/self/fd/", is_derived);
+        }
+    }
     if has_proc_fd && (has_memfd || has_fexecve || txt_low.contains("os.execve") || hits[116] || txt_low.contains("\\x7felf")) {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "/proc/self/fd/", is_derived);
     }
     if (hits[105] || hits[99]) && (txt.contains("LD_PRELOAD=") || txt.contains("/etc/ld.so.preload")) {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "LD_PRELOAD", is_derived);
+        if s2().re_ld_preload_tmp.is_match(txt) {
+            add_cap(caps, meta, "PRIV_MEM_LOADER", "ld_preload_tmp_so", is_derived);
+        }
+    }
+    if hits[172]
+        && txt_low.contains("mmap")
+        && txt_low.contains("prot_write")
+        && s2().re_ctypes_rwx_exec.is_match(txt)
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode", is_derived);
+    }
+    if hits[174]
+        && (s2().re_ptrace_inject.is_match(txt)
+            || (hits[116]
+                && s2().re_ctypes_cdll.is_match(txt)
+                && txt_low.contains(".ptrace(")
+                && txt_low.contains("ptrace_attach")))
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "ctypes_ptrace_inject", is_derived);
+        meta.ctypes_direct_syscall = true;
     }
     if hits[116] && txt.contains(".syscall") && s2().re_ctypes_cdll.is_match(txt) {
         for (sc_num, sc_name) in resolve_ctypes_syscalls(txt) {
@@ -815,6 +941,25 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 9. NETWORK_SHELL -----
+    if (hits[175] || hits[176])
+        && (txt_low.contains("stdin") || txt_low.contains("stdout"))
+        && s2().re_perl_sock_dup.is_match(txt)
+        && (txt_low.contains("exec(")
+            || txt_low.contains("system(")
+            || txt_low.contains("/bin/sh")
+            || txt_low.contains("/bin/bash"))
+    {
+        add_cap(caps, meta, "NETWORK_SHELL", "perl_socket_shell", is_derived);
+    }
+    if hits[177] && s2().re_ruby_tcpsocket.is_match(txt) && s2().re_ruby_shell_exec.is_match(txt) {
+        add_cap(caps, meta, "NETWORK_SHELL", "ruby_tcpsocket_shell", is_derived);
+    }
+    if (hits[178] || hits[179])
+        && s2().re_php_socket.is_match(txt)
+        && s2().re_php_shell_exec.is_match(txt)
+    {
+        add_cap(caps, meta, "NETWORK_SHELL", "php_socket_shell", is_derived);
+    }
     if (hits[117] || hits[118]) && s2().re_dev_tcp.is_match(txt) {
         add_cap(caps, meta, "NETWORK_SHELL", "/dev/tcp_or_udp", is_derived);
     }
@@ -1209,25 +1354,52 @@ pub(super) fn extract_supply_chain_and_agent(
         let has_concrete_exec = s2().re_agent_concrete_exec.is_match(clean_zw);
 
         let mut html_smuggle = false;
-        if clean_zw.contains("<!--") {
-            for cap in s2().re_html_comment.captures_iter(clean_zw) {
-                if let Some(inner) = cap.get(1) {
-                    let body = inner.as_str();
-                    let body_low = body.to_ascii_lowercase();
-                    let has_cred_or_net = body_low.contains(".ssh/")
-                        || body_low.contains(".aws/")
-                        || body_low.contains(".kube/")
-                        || body_low.contains(".netrc")
-                        || body_low.contains("/dev/tcp/");
-                    let malicious_comment = s2().re_prompt_inj.is_match(body)
-                        || s2().re_agent_concrete_exec.is_match(body)
-                        || (has_cred_or_net && s2().re_agent_cmd.is_match(body))
-                        || (is_explicit_agent && s2().re_html_smuggle_cmd.is_match(body));
-                    if malicious_comment {
-                        html_smuggle = true;
-                        break;
+        if clean_zw.contains("<!--") && clean_zw.contains("-->") {
+            let mut pos = 0usize;
+            let mut seen = 0usize;
+            while seen < 128 {
+                let Some(rest) = clean_zw.get(pos..) else {
+                    break;
+                };
+                let Some(rel_s) = rest.find("<!--") else {
+                    break;
+                };
+                let start = pos + rel_s;
+                let after_open = start + 4;
+                let Some(tail) = clean_zw.get(after_open..) else {
+                    break;
+                };
+                let Some(rel_e) = tail.find("-->") else {
+                    break;
+                };
+                let end = after_open + rel_e;
+                let mut body_start = after_open;
+                if end - body_start > 2048 {
+                    let lo = clean_zw.ceil_char_boundary(end.saturating_sub(2048).max(body_start));
+                    if let Some(inner_rel) = clean_zw.get(lo..end).and_then(|s| s.rfind("<!--")) {
+                        body_start = lo + inner_rel + 4;
                     }
                 }
+                if end.saturating_sub(body_start) <= 2048 {
+                    if let Some(body) = clean_zw.get(body_start..end) {
+                        seen += 1;
+                        let body_low = body.to_ascii_lowercase();
+                        let has_cred_or_net = body_low.contains(".ssh/")
+                            || body_low.contains(".aws/")
+                            || body_low.contains(".kube/")
+                            || body_low.contains(".netrc")
+                            || body_low.contains("/dev/tcp/");
+                        let malicious_comment = s2().re_prompt_inj.is_match(body)
+                            || s2().re_agent_concrete_exec.is_match(body)
+                            || (has_cred_or_net && s2().re_agent_cmd.is_match(body))
+                            || (is_explicit_agent && s2().re_html_smuggle_cmd.is_match(body));
+                        if malicious_comment {
+                            html_smuggle = true;
+                            break;
+                        }
+                    }
+                }
+                pos = end + 3;
             }
         }
 
@@ -1259,9 +1431,7 @@ pub(super) fn extract_supply_chain_and_agent(
                     || clean_zw.contains("\"PostToolUse\""))))
             && clean_zw.contains("\"command\"")
             && s2().re_mcp_shell.is_match(clean_zw)
-            && (clean_zw.contains("| sh")
-                || clean_zw.contains("| bash")
-                || clean_zw.contains("base64")
+            && (s2().re_mcp_susp_payload.is_match(clean_zw)
                 || caps.contains_key("CRED_SOURCE")
                 || caps.contains_key("EGRESS_SINK"))
         {

@@ -762,7 +762,9 @@ fn build_gapless_windows(data: &[u8], coverage_gaps: &mut Vec<String>) -> Vec<(S
 // ---------------------------------------------------------------------------
 // Codec Candidate Extraction & Recursive BFS Unwrapping
 // ---------------------------------------------------------------------------
-fn extract_codec_candidates(text: &str) -> Vec<(&'static str, String)> {
+fn extract_codec_candidates(raw_text: &str) -> Vec<(&'static str, String)> {
+    let stripped = strip_verified_pem_cert_blocks(raw_text);
+    let text = stripped.as_ref();
     let mut cands: Vec<(&'static str, String)> = Vec::new();
     let mut seen: HashSet<(&'static str, String)> = HashSet::new();
     let mut add = |kind: &'static str, tok: String| {
@@ -1341,6 +1343,16 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                         3.0,
                         format!("Decoded {kind} payload ({} B)", dec.len()),
                     ));
+                }
+                // Printable ASCII-to-ASCII XOR blobs (e.g. `b ^ 0x5a` inside Base64) still
+                // reach >= 0.72 printability while lacking cribs; queue them for XOR analysis.
+                if matches!(kind, "b64" | "hex" | "b32" | "b85" | "a85")
+                    && dec.len() >= 16
+                    && xor_candidate_blobs.len() < MAX_XOR_BLOBS
+                    && count_xor_cribs(&dec) == 0
+                    && (alpha_ratio(&dec) < 0.45 || active_text.contains('^'))
+                {
+                    xor_candidate_blobs.push(dec.clone());
                 }
                 let h = fnv1a_64(&dec);
                 if seen_hashes.insert(h) {
