@@ -156,6 +156,14 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("urlopen_url", "urlopen", re.compile(r"(?<!def )\burlopen\s{0,4}\(\s*['\"]https?://")),
     ("requests.get", "requests.get", re.compile(r"\brequests\.get\s{0,4}\(")),
     ("fetch(", "fetch(", re.compile(r"(?<![A-Za-z0-9_.])fetch\(")),
+    ("http_get", ".get(", re.compile(r"\bhttps?\.get\s{0,4}\(")),
+    ("http_request", ".request(", re.compile(r"\bhttps?\.request\s{0,4}\(")),
+    ("lua_socket_http", "socket.http", re.compile(r"['\"]socket\.http['\"]")),
+    ("php_file_get_contents", "file_get_contents", re.compile(r"\bfile_get_contents\s{0,4}\(\s{0,4}['\"]https?://")),
+    ("php_curl_exec", "curl_exec", re.compile(r"\bcurl_exec\s{0,4}\(")),
+    ("perl_http", "http::tiny", re.compile(r"\bHTTP::Tiny\b")),
+    ("perl_lwp", "lwp::simple", re.compile(r"\bLWP::Simple\b")),
+    ("ruby_uri_open", "uri.open", re.compile(r"\bURI\.open\s{0,4}\(")),
     ("Net::HTTP", "net::http", re.compile(r"\bNet::HTTP\b")),
     ("HttpURLConnection", "httpurlconnection", re.compile(r"\bHttpURLConnection\b")),
     ("builtins.fetchurl", "builtins.fetch", re.compile(r"\bbuiltins\.fetch(?:url|Tarball)\b")),
@@ -213,7 +221,7 @@ _STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("os.system", "os.system", re.compile(r"\bos\.system\s{0,4}\(")),
     ("os.execve", "os.exec", re.compile(r"\bos\.exec(?:ve|v|vp|vpe|l|le|lp)\s{0,4}\(")),
     ("child_process", "child_process", re.compile(r"\bchild_process\b")),
-    ("io.popen", "io.popen", re.compile(r"\bio\.popen\s{0,4}\(")),
+    ("io.popen", "io.popen", re.compile(r"\b(?:io|IO)\.popen\s{0,4}\(")),
     ("os.execute", "os.execute", re.compile(r"\bos\.execute\s{0,4}\(")),
     ("system(", "system", re.compile(r"(?<![A-Za-z0-9_.])system\s{0,4}\(")),
     ("passthru(", "passthru", re.compile(r"(?<![A-Za-z0-9_.])(?:passthru|shell_exec|proc_open)\s{0,4}\(")),
@@ -223,7 +231,7 @@ _STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("Runtime.getRuntime", "runtime.getruntime", re.compile(r"\bRuntime\.getRuntime\b")),
     ("ProcessBuilder", "processbuilder", re.compile(r"\bProcessBuilder\b")),
     ("globalThis[", "globalthis", re.compile(r"\bglobalThis\s{0,4}\[")),
-    ("pipe_sh", "|", re.compile(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh(?![A-Za-z0-9_])")),
+    ("pipe_sh", "|", re.compile(r"\|\s{0,4}['\"]?(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh['\"]?(?![A-Za-z0-9_])")),
     ("gawk_getline", "getline", re.compile(r"\|\&\s{0,4}getline\b")),
     ("ps_pipe", "%pipe%", re.compile(r"%pipe%")),
     ("tcl_exec_sh", "exec ", re.compile(r"(?m)^\s{0,12}exec\s{1,4}(?:/bin/)?(?:ba)?sh\b")),
@@ -287,6 +295,9 @@ _TCL_PUTS_RE = re.compile(r"(?m)^\s{0,12}puts\s{1,4}\$[A-Za-z_]")
 _DNS_GETADDRINFO_RE = re.compile(r"\bgetaddrinfo\s{0,4}\(")
 _HEX_OR_B32_ENCODE_RE = re.compile(r"\.hex\s{0,4}\(\)|\bb32encode\s{0,4}\(|\bhexlify\s{0,4}\(")
 _FOR_LOOP_RE = re.compile(r"\bfor\s{1,4}[A-Za-z_][A-Za-z0-9_]{0,20}\s{1,4}in\b")
+_SHELL_DNS_CMD_RE = re.compile(r"\b(?:dig|nslookup|host)\s+")
+_SHELL_DNS_ENCODE_RE = re.compile(r"\b(?:xxd|od|hexdump|base32|base64)\b")
+_SHELL_DNS_SUBDOMAIN_VAR_RE = re.compile(r"\$\{?[A-Za-z_][A-Za-z0-9_]{0,24}\}?\.[A-Za-z0-9_-]{2,}")
 
 # 6. PERSIST_SINK (strictly write/install-gated!)
 _PERSIST_CLASSIC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
@@ -332,6 +343,14 @@ _PERSIST_APT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 )
 _UDEV_RUN_PLUS_RE = re.compile(r"RUN\s{0,4}\+=")
 _PAM_HOOK_RE = re.compile(r"\bpam_sm_[a-z_]+\b|/etc/pam\.d/")
+_PAM_EXEC_INJECT_RE = re.compile(
+    r"(?:(?:>>?|\btee\b|\bsed\s+-i|\bopen\s{0,4}\(|\bwrite)[^\n]{0,180}/etc/pam\.d/"
+    r"|pam_exec\.so[^\n]{0,180}/etc/pam\.d/)"
+)
+_GIT_HOOKSPATH_RE = re.compile(r"\bgit\s+config\b[^\n]{0,80}\bcore\.hooksPath\s+['\"]?([^\s'\"#;\n]+)", re.IGNORECASE)
+_APT_INVOKE_PERSIST_RE = re.compile(r"APT::(?:Update|DPkg)::(?:Pre|Post)-Invoke\b", re.IGNORECASE)
+_APT_CONF_WRITE_RE = re.compile(r"(?:>>?|\btee\b|\bopen\s{0,4}\(|\bcp\b|\binstall\b)[^\n]{0,160}/etc/apt/apt\.conf")
+_LD_PRELOAD_TMP_RE = re.compile(r"\bLD_PRELOAD\s{0,4}=\s{0,4}['\"]?/(?:dev/shm|tmp|var/tmp)/[^\s'\"#;\n]+")
 _ENV_D_PATH_RE = re.compile(r"(?:\.config/environment\.d|/etc/environment\.d)\b")
 _ENV_HIJACK_ASSIGN_RE = re.compile(
     r"(?m)^\s{0,8}(?:export\s{1,4})?(LD_PRELOAD|LD_AUDIT|BASH_ENV|ENV|PYTHONSTARTUP|PYTHONPATH)\s{0,4}=\s{0,4}['\"]?([^\s'\"#\n]{2,160})"
@@ -383,15 +402,37 @@ _PERSIST_SUSP_CONTEXT_RE = re.compile(
     r"(?:/tmp/|/var/tmp/|/dev/shm/|\b(?:curl|wget|bash|python3?)\b|/\.[A-Za-z0-9_-]+|\[Timer\]|OnBootSec|OnUnitActiveSec)"
 )
 
-# 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl generalized)
+# 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl/Shell generalized)
 _FS_WALK_RE = re.compile(
-    r"\bos\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
+    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
     r"|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s{0,4}\(|\breaddirSync\s{0,4}\("
 )
 _CRYPTO_CLASSIC_RE = re.compile(
-    r"\.encrypt\s{0,4}\(|\bFernet\s{0,4}\(|\bAES\.new\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.fernet\b"
+    r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b"
+    r"|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\("
     r"|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"
+)
+_SHELL_ENC_CLI_RE = re.compile(
+    r"(?:\bopenssl\s+enc\b[^\n]{0,160}(?:-aes-|-chacha|-des3|-pbkdf2|-pass\b|-salt\b|-e\b)"
+    r"|\bgpg2?\b[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b)[^\n]{0,160}(?:--batch|--passphrase|--output|\s-o\s)"
+    r"|\bgpg2?\b[^\n]{0,160}(?:--batch|--passphrase)[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b))"
+)
+_SHELL_WALK_ITER_RE = re.compile(
+    r"(?:\bfind\s+[^\n]{1,120}-type\s+f\b|\bfor\s+[A-Za-z_][A-Za-z0-9_]{0,16}\s+in\s+[^\n]{0,120}(?:Documents|Desktop|Pictures|\*\*|\*\.)|\bwhile\s+read\b)"
+)
+_SHELL_WIPE_CMD_RE = re.compile(
+    r"(?:\b(?:shred|srm|wipe)\s+|\brm\s+-[a-zA-Z]*[fr][a-zA-Z]*\s+|\brm\s+[^\n]{0,40}(?:\{\}|\"?\$\{?[A-Za-z_]))"
+)
+_SNAPSHOT_DESTROY_RE = re.compile(
+    r"(?:\btimeshift\s+--delete(?:-all)?\b|\bbtrfs\s+subvolume\s+delete\b|\bzfs\s+destroy\b|\blvremove\b)"
+)
+_BULK_WIPE_CTX_RE = re.compile(
+    r"(?:\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[^\n]{0,140}(?:Documents|Pictures|Desktop|/var/backups)|\bdd\s+if=/dev/(?:urandom|zero)\b|\bshred\s+)"
+)
+_READ_BYTES_RE = re.compile(
+    r"\.read_bytes\s{0,4}\(|\bFile\.(?:bin)?read\s{0,4}\(|\b(?:fs\.)?readFile(?:Sync)?\s{0,4}\("
+    r"|\bopen\s{0,4}\([^)\n]{1,100}['\"]rb?['\"]"
 )
 _CRYPTO_CUSTOM_XOR_RE = re.compile(
     r"(?:\^=?\s{0,4}\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^=?\s{0,4}\$?key\b|\$?key\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"
@@ -429,6 +470,17 @@ _DLSYM_RE = re.compile(r"\bdlsym\s{0,4}\(")
 _RTLD_NEXT_RE = re.compile(r"\bRTLD_NEXT\b")
 _ROOTKIT_HOOK_SYM_RE = re.compile(r"\b(?:readdir(?:64)?|getdents(?:64)?|openat(?:64)?|pam_sm_authenticate|__xstat)\b")
 _CTYPES_CDLL_RE = re.compile(r"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0,4}(?:None|['\"]libc\.so(?:\.6)?['\"])\s{0,4}\)")
+_CTYPES_RWX_EXEC_RE = re.compile(r"\bctypes\.(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
+_BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(319|322|356|358|279|281)\b")
+_PTRACE_INJECT_RE = re.compile(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b")
+_PERL_SOCK_DUP_RE = re.compile(r"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['\"]>&|\bSTDIN->fdopen\s{0,4}\()")
+_RUBY_TCPSOCKET_RE = re.compile(r"\bTCPSocket\.(?:new|open)\s{0,4}\(")
+_RUBY_SHELL_EXEC_RE = re.compile(
+    r"(?:\bIO\.popen\s{0,4}\(|\bOpen3\.popen|\b(?:STDIN|STDOUT|\$stdin|\$stdout)\.reopen\s{0,4}\("
+    r"|\bexec\s{0,4}\(\s{0,4}['\"]/bin/(?:ba)?sh|\bsystem\s{0,4}\()"
+)
+_PHP_SOCKET_RE = re.compile(r"\b(?:fsockopen|pfsockopen|stream_socket_client)\s{0,4}\(")
+_PHP_SHELL_EXEC_RE = re.compile(r"\b(?:proc_open|shell_exec|passthru|system|exec)\s{0,4}\(")
 
 # 9. NETWORK_SHELL
 _DEV_TCP_RE = re.compile(r"/dev/(?:tcp|udp)/[A-Za-z0-9._:/-]{3,80}")
@@ -560,7 +612,14 @@ _SETUP_CMDCLASS_RE = re.compile(r"\bcmdclass\s{0,4}=|\bsetuptools\.command\.inst
 _PKG_HOOK_RE = re.compile(r'"(?:pre|post)?install"\s{0,4}:\s{0,4}"([^"\n]{1,400})"')
 _PKG_SUSP_VAL_RE = re.compile(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/tmp/|/dev/shm/|\|\s*(?:ba)?sh|child_process)")
 _NIX_BUILD_RE = re.compile(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b")
-_MCP_SHELL_CMD_RE = re.compile(r'"command"\s{0,4}:\s{0,4}"(?:sh|bash|pwsh|powershell|curl|wget)"')
+_MCP_SHELL_CMD_RE = re.compile(
+    r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?bin/)?(?:sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"'
+)
+_MCP_SUSP_PAYLOAD_RE = re.compile(
+    r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|"
+    r"\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)",
+    re.IGNORECASE,
+)
 
 # Benign archive/stdlib codec structure signature (for benign-context suppression)
 _STDLIB_ARCHIVE_CLASS_RE = re.compile(r"(?m)^class\s+(?:ZipFile|TarFile|GzipFile|BZ2File|LZMAFile|FTP|IMAP4)\b")
@@ -1010,10 +1069,71 @@ _EXEC_CODE_SYNTAX_RE = re.compile(
 _MD_PLACEHOLDER_BACKTICK_RE = re.compile(
     r"(?<=[ \t])`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`(?=[ \t.,;:!?)]|$)"
 )
+_MD_INLINE_BACKTICK_SPAN_RE = re.compile(r"`[^`\n]{1,160}`")
+_DOC_DEFENSIVE_LINE_RE = re.compile(
+    r"\b(?:detect|avoid|never|do\s+not|don't|must\s+not|audit|watch\s+(?:out\s+)?for|"
+    r"block|prevent|flag|monitor|prohibit|forbid|such\s+as|example|warning|hardening|"
+    r"remediate|mitigate|protect\s+against|defend\s+against|suspicious|alert\s+on|check\s+for)\b",
+    re.IGNORECASE,
+)
 _MD_REAL_EXEC_INSIDE_BT_RE = re.compile(
     r"(?:https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|/etc/|~/\.|id_rsa|\b__import__\b|\bexec\s*\(|\beval\s*\(|\burlopen\b|\brequests\.|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b|\b(?:nc|ncat)\s+|\bcrontab\b|>>)",
     re.IGNORECASE,
 )
+
+_ACG_NON_PRINTABLE_BYTES = bytes(b for b in range(256) if not ((0x20 <= b <= 0x7E) or b in (0x09, 0x0A, 0x0D)))
+_ACG_CTRL_BYTES = bytes(b for b in range(0x20) if b not in (0x09, 0x0A, 0x0D)) + b"\x7f"
+_ACG_BINARY_NEEDLES: tuple[bytes, ...] = (
+    b"http://", b"https://", b"curl", b"wget", b"/bin/sh", b"/bin/bash",
+    b"eval(", b"exec(", b".ssh", b".aws", b"memfd", b"#!/", b"<?php",
+    b"<script", b"/dev/tcp", b"base64", b"import ",
+)
+
+
+def _is_opaque_binary_bytes(data: bytes) -> bool:
+    """Fast O(1)-sampled check to skip Stage 2 regexes on opaque random/compressed binary blobs."""
+    n = len(data)
+    if n < 256 or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return False
+    mid = max(0, (n // 2) - 256)
+    for sl in (data[:512], data[mid : mid + 512], data[-512:]):
+        if len(sl.translate(None, _ACG_CTRL_BYTES)) == len(sl):
+            return False
+        if (len(sl.translate(None, _ACG_NON_PRINTABLE_BYTES)) / len(sl)) >= 0.55:
+            return False
+    # Exclude BOM-less UTF-16LE (alternating NULs)
+    odd = data[1:512:2]
+    if odd and (odd.count(0) / len(odd)) >= 0.65:
+        return False
+    check = data if n <= 262144 else (data[:131072] + data[-131072:])
+    for needle in _ACG_BINARY_NEEDLES:
+        if needle in check:
+            return False
+    return True
+
+
+def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048):
+    """Strictly O(n) HTML comment iterator (immune to unclosed `<!--` ReDoS floods)."""
+    if "<!--" not in text or "-->" not in text:
+        return
+    pos = 0
+    seen = 0
+    while seen < max_comments:
+        start = text.find("<!--", pos)
+        if start == -1:
+            break
+        end = text.find("-->", start + 4)
+        if end == -1:
+            break
+        body_start = start + 4
+        if end - body_start > max_len:
+            inner = text.rfind("<!--", max(body_start, end - max_len), end)
+            if inner != -1:
+                body_start = inner + 4
+        if end - body_start <= max_len:
+            yield text[body_start:end]
+            seen += 1
+        pos = end + 3
 
 
 def _is_manual_doc_extension(path: Path | None) -> bool:

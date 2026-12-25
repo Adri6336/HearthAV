@@ -17,8 +17,10 @@ from pathlib import Path
 MAX_RECURSION_DEPTH = 8
 MAX_CONSECUTIVE_STREAMS = 8
 MAX_LZMA_MEMORY = 96 * 1024 * 1024  # Includes room for the preset-9 dictionary.
-MAX_TOTAL_EXTRACTED = 4 * 1024 * 1024      # 4 MiB global extracted budget
-MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per member / stream
+MAX_TOTAL_EXTRACTED = 8 * 1024 * 1024      # 8 MiB global extracted budget
+MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per extracted leaf member
+_DEFAULT_MAX_MEMBER_BYTES = MAX_MEMBER_BYTES
+MAX_CONTAINER_STREAM_BYTES = 4 * 1024 * 1024  # 4 MiB for compressed TAR/AR wrapper streams
 MAX_COMPRESSION_RATIO = 100.0              # Abort immediately when ratio > 100:1
 RATIO_MIN_OUTPUT_BYTES = 64 * 1024         # Enforce ratio check once output >= 64 KiB
 MAX_MEMBERS_INSPECTED = 512                # Max archive members decompressed
@@ -96,6 +98,13 @@ class _ScanState:
         return MAX_MEMBER_BYTES
 
     @property
+    def max_container_stream_bytes(self) -> int:
+        mb = self.max_member_bytes
+        if mb < _DEFAULT_MAX_MEMBER_BYTES:
+            return mb
+        return max(mb, MAX_CONTAINER_STREAM_BYTES)
+
+    @property
     def max_cd_entries_scanned(self) -> int:
         return MAX_CD_ENTRIES_SCANNED
 
@@ -164,6 +173,12 @@ class _ScanState:
 
     def member_size(self, size: int) -> int:
         take = min(size, self.max_member_bytes, self.remaining_bytes)
+        if take < size:
+            self.add_limit(f"archive:member_size_capped:{take}")
+        return take
+
+    def container_member_size(self, size: int) -> int:
+        take = min(size, self.max_container_stream_bytes, self.remaining_bytes)
         if take < size:
             self.add_limit(f"archive:member_size_capped:{take}")
         return take
@@ -470,6 +485,23 @@ def _tar_checksum_valid(hdr: bytes) -> bool:
 # ---------------------------------------------------------------------------
 # Path Normalization & Private Credential Store Classifier
 # ---------------------------------------------------------------------------
+_ANSI_ESC_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+_UNSAFE_DISPLAY_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+
+
+def _sanitize_display_name(raw: str) -> str:
+    """Neutralize Pango/XML tags, ANSI escapes, control chars, and BiDi overrides."""
+    if not raw:
+        return "unnamed"
+    clean = _ANSI_ESC_RE.sub("", raw) if "\x1b" in raw else raw
+    clean = _UNSAFE_DISPLAY_RE.sub(lambda m: f"\\u{ord(m.group(0)):04x}", clean)
+    if "<" in clean:
+        clean = clean.replace("<", "&lt;")
+    if ">" in clean:
+        clean = clean.replace(">", "&gt;")
+    return clean or "unnamed"
+
+
 def _check_and_sanitize_member_name(raw_name: str) -> tuple[str, bool]:
     """Return (safe_virtual_name, is_path_traversal). Never touches disk."""
     norm = raw_name.replace("\\", "/")
@@ -485,7 +517,7 @@ def _check_and_sanitize_member_name(raw_name: str) -> tuple[str, bool]:
         elif p in ("", "."):
             continue
         else:
-            safe_parts.append(p)
+            safe_parts.append(_sanitize_display_name(p))
     safe_name = "/".join(safe_parts) or "unnamed"
     return safe_name, is_traversal
 

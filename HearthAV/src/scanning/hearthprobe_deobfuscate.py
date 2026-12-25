@@ -106,6 +106,7 @@ from hearthprobe_deobf_codecs import (
     _extract_shifted_strings,
     _extract_short_key_literals,
     _is_likely_binary_non_script,
+    _is_opaque_binary_blob,
     _is_valid_font_header,
     _is_valid_gif_header,
     _is_valid_squashfs_header,
@@ -1000,7 +1001,7 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
     if not data:
         return state.result()
 
-    if _is_likely_binary_non_script(data):
+    if _is_likely_binary_non_script(data) or _is_opaque_binary_blob(data):
         if len(data) <= MAX_VERBATIM_RAW_BYTES:
             state.add_view("raw", data)
         else:

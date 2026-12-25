@@ -34,6 +34,7 @@ from hearthprobe_container_common import (
     _is_valid_wasm_at,
     _is_valid_xz_at,
     _looks_like_container,
+    _sanitize_display_name,
     _verified_elf_trailer_end,
 )
 
@@ -241,7 +242,7 @@ def _inspect_png_text_chunks(data: bytes, vprefix: str, state: _ScanState) -> No
         if ctype == b"tEXt" and len(body) >= 18:
             nul = body.find(b"\x00")
             if nul != -1:
-                kw = body[:nul].decode("latin-1", errors="replace")[:64]
+                kw = _sanitize_display_name(body[:nul].decode("latin-1", errors="replace")[:64])
                 text = body[nul + 1 :]
                 if len(text) >= 16:
                     tag = f"{vprefix}!png_tEXt:{kw}@{pos}"
@@ -252,7 +253,7 @@ def _inspect_png_text_chunks(data: bytes, vprefix: str, state: _ScanState) -> No
         elif ctype == b"zTXt" and len(body) >= 12:
             nul = body.find(b"\x00")
             if nul != -1 and nul + 2 < len(body) and body[nul + 1] == 0:
-                kw = body[:nul].decode("latin-1", errors="replace")[:64]
+                kw = _sanitize_display_name(body[:nul].decode("latin-1", errors="replace")[:64])
                 comp_data = body[nul + 2 :]
                 out, _ = state.decompress(comp_data, "zlib", state.max_member_bytes)
                 if out and len(out) >= 16:
@@ -264,7 +265,7 @@ def _inspect_png_text_chunks(data: bytes, vprefix: str, state: _ScanState) -> No
         elif ctype == b"iTXt" and len(body) >= 16:
             nul1 = body.find(b"\x00")
             if nul1 != -1 and nul1 + 3 < len(body):
-                kw = body[:nul1].decode("latin-1", errors="replace")[:64]
+                kw = _sanitize_display_name(body[:nul1].decode("latin-1", errors="replace")[:64])
                 comp_flag = body[nul1 + 1]
                 comp_method = body[nul1 + 2]
                 nul2 = body.find(b"\x00", nul1 + 3)
