@@ -5,91 +5,91 @@
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
-        "line": 852,
+        "line": 863,
         "section": "lsm/file_open"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_exec",
-        "line": 861,
+        "line": 872,
         "section": "lsm/bprm_check_security"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mmap",
-        "line": 869,
+        "line": 880,
         "section": "lsm/mmap_file"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_mprotect",
-        "line": 877,
+        "line": 888,
         "section": "lsm/file_mprotect"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_ptrace",
-        "line": 885,
+        "line": 896,
         "section": "lsm/ptrace_access_check"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_truncate",
-        "line": 977,
+        "line": 988,
         "section": "lsm/path_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_file_truncate",
-        "line": 1002,
+        "line": 1013,
         "section": "lsm/file_truncate"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_unlink",
-        "line": 1009,
+        "line": 1020,
         "section": "lsm/path_unlink"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rmdir",
-        "line": 1016,
+        "line": 1027,
         "section": "lsm/path_rmdir"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_rename",
-        "line": 1023,
+        "line": 1034,
         "section": "lsm/path_rename"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_link",
-        "line": 1034,
+        "line": 1045,
         "section": "lsm/path_link"
       },
       {
         "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_sb_mount",
-        "line": 1048,
+        "line": 1059,
         "section": "lsm/sb_mount"
       },
       {
         "family": "?lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_move_mount",
-        "line": 1081,
+        "line": 1092,
         "section": "?lsm/move_mount"
       },
       {

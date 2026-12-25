@@ -721,8 +721,19 @@ HEARTH_BPF_GLOBAL int gate_in_child_userns(void) {
     return in_child_userns(bpf_get_current_task_btf());
 }
 
+static __always_inline int deny_if_nonzero(int blocked) {
+    if (!blocked) return 0;
+    // Keep the errno constant on the denial branch. Clang 18 otherwise emits
+    // a negated subprog scalar (r0 = -r0) whose range Linux 6.12 loses at LSM exit.
+    int denied = -EPERM;
+#ifdef barrier_var
+    barrier_var(denied);
+#endif
+    return denied;
+}
+
 static __always_inline int enforce_scope(const struct policy *rule, int scope) {
-    return gate_enforce_scope(rule->uid, scope) ? -EPERM : 0;
+    return deny_if_nonzero(gate_enforce_scope(rule->uid, scope));
 }
 
 // All hooks honor a prior denial. No userspace round trip or pathname watch.
@@ -841,7 +852,7 @@ static __always_inline int restrict_path(struct file *file, int exec, __u32 prob
                 if (!task->ptrace && (gate_current_rights(uid) & RESTORE_PAYLOAD))
                     return 0;
             }
-            return gate_enforce_scope(uid, scope) ? -EPERM : 0;
+            return deny_if_nonzero(gate_enforce_scope(uid, scope));
         }
     }
     // Keep registered interpreter reads separate from ordinary scans. Check
@@ -940,7 +951,7 @@ reclassify_mut:;
         if (!task->ptrace && (gate_current_rights(uid) & RESTORE_PAYLOAD))
             return 0;
     }
-    if (scope != OTHER) return gate_enforce_scope(uid, scope) ? -EPERM : 0;
+    if (scope != OTHER) return deny_if_nonzero(gate_enforce_scope(uid, scope));
     if (!alias_checked) {
         alias_checked = 1;
         struct inode *dir_inode = NULL;
@@ -1003,7 +1014,7 @@ SEC("lsm/file_truncate")
 int BPF_PROG(hearth_file_truncate, struct file *file, int ret) {
     (void)ctx;
     if (ret) return ret;
-    return file_truncate_blocked(file) ? -EPERM : 0;
+    return deny_if_nonzero(file_truncate_blocked(file));
 }
 
 SEC("lsm/path_unlink")

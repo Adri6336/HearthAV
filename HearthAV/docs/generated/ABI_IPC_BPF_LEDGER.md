@@ -12,19 +12,19 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 
 | Section (`SEC(...)`) | Function | Source Location |
 | :--- | :--- | :--- |
-| `lsm/file_open` | `hearth_open` | [`HearthAV/core/bpf/gate.bpf.c:852`](../../core/bpf/gate.bpf.c#L852) |
-| `lsm/bprm_check_security` | `hearth_exec` | [`HearthAV/core/bpf/gate.bpf.c:861`](../../core/bpf/gate.bpf.c#L861) |
-| `lsm/mmap_file` | `hearth_mmap` | [`HearthAV/core/bpf/gate.bpf.c:869`](../../core/bpf/gate.bpf.c#L869) |
-| `lsm/file_mprotect` | `hearth_mprotect` | [`HearthAV/core/bpf/gate.bpf.c:877`](../../core/bpf/gate.bpf.c#L877) |
-| `lsm/ptrace_access_check` | `hearth_ptrace` | [`HearthAV/core/bpf/gate.bpf.c:885`](../../core/bpf/gate.bpf.c#L885) |
-| `lsm/path_truncate` | `hearth_truncate` | [`HearthAV/core/bpf/gate.bpf.c:977`](../../core/bpf/gate.bpf.c#L977) |
-| `lsm/file_truncate` | `hearth_file_truncate` | [`HearthAV/core/bpf/gate.bpf.c:1002`](../../core/bpf/gate.bpf.c#L1002) |
-| `lsm/path_unlink` | `hearth_unlink` | [`HearthAV/core/bpf/gate.bpf.c:1009`](../../core/bpf/gate.bpf.c#L1009) |
-| `lsm/path_rmdir` | `hearth_rmdir` | [`HearthAV/core/bpf/gate.bpf.c:1016`](../../core/bpf/gate.bpf.c#L1016) |
-| `lsm/path_rename` | `hearth_rename` | [`HearthAV/core/bpf/gate.bpf.c:1023`](../../core/bpf/gate.bpf.c#L1023) |
-| `lsm/path_link` | `hearth_link` | [`HearthAV/core/bpf/gate.bpf.c:1034`](../../core/bpf/gate.bpf.c#L1034) |
-| `lsm/sb_mount` | `hearth_sb_mount` | [`HearthAV/core/bpf/gate.bpf.c:1048`](../../core/bpf/gate.bpf.c#L1048) |
-| `?lsm/move_mount` | `hearth_move_mount` | [`HearthAV/core/bpf/gate.bpf.c:1081`](../../core/bpf/gate.bpf.c#L1081) |
+| `lsm/file_open` | `hearth_open` | [`HearthAV/core/bpf/gate.bpf.c:863`](../../core/bpf/gate.bpf.c#L863) |
+| `lsm/bprm_check_security` | `hearth_exec` | [`HearthAV/core/bpf/gate.bpf.c:872`](../../core/bpf/gate.bpf.c#L872) |
+| `lsm/mmap_file` | `hearth_mmap` | [`HearthAV/core/bpf/gate.bpf.c:880`](../../core/bpf/gate.bpf.c#L880) |
+| `lsm/file_mprotect` | `hearth_mprotect` | [`HearthAV/core/bpf/gate.bpf.c:888`](../../core/bpf/gate.bpf.c#L888) |
+| `lsm/ptrace_access_check` | `hearth_ptrace` | [`HearthAV/core/bpf/gate.bpf.c:896`](../../core/bpf/gate.bpf.c#L896) |
+| `lsm/path_truncate` | `hearth_truncate` | [`HearthAV/core/bpf/gate.bpf.c:988`](../../core/bpf/gate.bpf.c#L988) |
+| `lsm/file_truncate` | `hearth_file_truncate` | [`HearthAV/core/bpf/gate.bpf.c:1013`](../../core/bpf/gate.bpf.c#L1013) |
+| `lsm/path_unlink` | `hearth_unlink` | [`HearthAV/core/bpf/gate.bpf.c:1020`](../../core/bpf/gate.bpf.c#L1020) |
+| `lsm/path_rmdir` | `hearth_rmdir` | [`HearthAV/core/bpf/gate.bpf.c:1027`](../../core/bpf/gate.bpf.c#L1027) |
+| `lsm/path_rename` | `hearth_rename` | [`HearthAV/core/bpf/gate.bpf.c:1034`](../../core/bpf/gate.bpf.c#L1034) |
+| `lsm/path_link` | `hearth_link` | [`HearthAV/core/bpf/gate.bpf.c:1045`](../../core/bpf/gate.bpf.c#L1045) |
+| `lsm/sb_mount` | `hearth_sb_mount` | [`HearthAV/core/bpf/gate.bpf.c:1059`](../../core/bpf/gate.bpf.c#L1059) |
+| `?lsm/move_mount` | `hearth_move_mount` | [`HearthAV/core/bpf/gate.bpf.c:1092`](../../core/bpf/gate.bpf.c#L1092) |
 | `kprobe/nft_do_chain` | `udp_packet` | [`HearthAV/core/bpf/include/udp_reporting.h:138`](../../core/bpf/include/udp_reporting.h#L138) |
 | `kretprobe/nft_do_chain` | `udp_verdict` | [`HearthAV/core/bpf/include/udp_reporting.h:179`](../../core/bpf/include/udp_reporting.h#L179) |
 | `cgroup/connect4` | `cg_connect4` | [`HearthAV/core/bpf/net_cgroup_fallback.bpf.c:24`](../../core/bpf/net_cgroup_fallback.bpf.c#L24) |
