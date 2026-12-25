@@ -367,7 +367,7 @@ flowchart LR
 | [`build-core.py`](../../packaging/build-core.py) | 151 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../packaging/build-setup.py) | 417 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../packaging/check-source.py) | 111 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
-| [`installer.py`](../../packaging/installer.py) | 623 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
+| [`installer.py`](../../packaging/installer.py) | 624 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 373 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../packaging/portable.py) | 336 | 4 | 2 | `FFI` `subproc` | 8 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../packaging/release-sign.py) | 103 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |

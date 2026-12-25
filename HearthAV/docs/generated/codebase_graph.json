@@ -5404,7 +5404,7 @@
         "portable",
         "voices"
       ],
-      "loc": 623,
+      "loc": 624,
       "long_functions": [],
       "name": "installer",
       "path": "HearthAV/packaging/installer.py",
@@ -8301,17 +8301,17 @@
         },
         {
           "kind": "deferred",
-          "line": 404,
+          "line": 405,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 526,
+          "line": 527,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 563,
+          "line": 564,
           "target": "src/monitoring/deception.py"
         }
       ],
