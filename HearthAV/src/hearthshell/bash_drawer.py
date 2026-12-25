@@ -426,10 +426,21 @@ class Drawer:
             title_lbl.set_text(f"Blast radius: {rev.replace('_', ' ')} · {priv.replace('_', '/')} scope")
             title_lbl.show()
         if detail_lbl is not None:
-            detail_parts = [str(blast_radius.get("summary") or "")]
+            summary = str(blast_radius.get("summary") or "").strip()
+            # Drop the leading "rev · priv scope · " prefix already shown in blast_title.
+            prefix = f"{rev.replace('_', ' ').capitalize()} · {priv.replace('_', '/')} scope"
+            if summary.lower().startswith(prefix.lower()):
+                summary = summary[len(prefix):].lstrip(" ·—-")
+            lines = [summary] if summary else []
             if alts:
-                detail_parts.append(f"Safer alternative: {str(alts[0].get('command', ''))[:140]}")
-            detail_lbl.set_text(" — ".join(p for p in detail_parts if p)[:280])
+                alt_cmd = str(alts[0].get("command", "")).strip()
+                if len(alt_cmd) > 160:
+                    alt_cmd = alt_cmd[:157].rsplit(" ", 1)[0] + "…"
+                lines.append(f"Safer alternative: {alt_cmd}")
+            detail_text = "\n".join(lines)
+            if len(detail_text) > 360:
+                detail_text = detail_text[:357].rsplit(" ", 1)[0] + "…"
+            detail_lbl.set_text(detail_text)
             detail_lbl.show()
         blast_box.show()
 
@@ -633,7 +644,15 @@ class Drawer:
         self.note.set_text(note_text)
         title, desc, role, symbol = VERDICTS.get(tier, VERDICTS["unknown"])
         if isinstance(tldr, str) and tldr.strip():
-            desc = tldr.strip()[:220]
+            cleaned = tldr.strip()
+            # Convert inline markdown `code` spans to readable quotes in GTK labels.
+            out_parts = cleaned.split("`")
+            if len(out_parts) >= 3 and len(out_parts) % 2 == 1:
+                rebuilt = []
+                for idx, chunk in enumerate(out_parts):
+                    rebuilt.append(f"“{chunk}”" if idx % 2 == 1 else chunk)
+                cleaned = "".join(rebuilt)
+            desc = cleaned[:240]
         self.set_status(title, desc, role, symbol)
         self._render_cert_box(cert_summary)
         self._render_blast_box(blast_radius, safe_alternatives)

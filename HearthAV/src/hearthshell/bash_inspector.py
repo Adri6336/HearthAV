@@ -151,7 +151,13 @@ class WarmBrokerPool:
     def inspect_drawer(self, text):
         result = self.inspect_raw(text, compact=True)
         tier, steps = display_report(result)
-        return tier, steps, step_badges(result, steps)
+        meta = {
+            "tldr": result.get("tldr"),
+            "rating": result.get("rating"),
+            "blast_radius": result.get("blast_radius"),
+            "safe_alternatives": result.get("safe_alternatives"),
+        }
+        return tier, steps, step_badges(result, steps), meta
 
     def close(self):
         with self._lock:
@@ -1045,10 +1051,21 @@ class Inspector:
         self.working = False
         if self.serial == seq:
             remote_urls = _extract_remote_urls_for_drawer(self.pending or "")
-            if remote_urls:
-                self.drawer.result(*result, remote_urls=remote_urls)
+            kwargs = {}
+            if len(result) == 4 and isinstance(result[3], dict):
+                pos_args = result[:3]
+                meta = result[3]
+                for key in ("tldr", "rating", "blast_radius", "safe_alternatives", "cert_summary"):
+                    if meta.get(key) is not None:
+                        kwargs[key] = meta[key]
             else:
-                self.drawer.result(*result)
+                pos_args = result
+            if remote_urls:
+                kwargs["remote_urls"] = remote_urls
+            if kwargs:
+                self.drawer.result(*pos_args, **kwargs)
+            else:
+                self.drawer.result(*pos_args)
         if self.queued == self.serial:
             self.queued = None
             self.start()

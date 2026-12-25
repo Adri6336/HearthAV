@@ -1938,7 +1938,7 @@
           },
           {
             "file": "src/hearthshell/bash_inspector.py",
-            "line": 1445,
+            "line": 1462,
             "symbol": "bash_inspector.watch_consent"
           },
           {
@@ -2521,7 +2521,7 @@
       "imports": [
         "alloy"
       ],
-      "loc": 723,
+      "loc": 742,
       "long_functions": [],
       "name": "bash_drawer",
       "path": "HearthAV/src/hearthshell/bash_drawer.py",
@@ -2600,7 +2600,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1613,
+      "loc": 1630,
       "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/src/hearthshell/bash_inspector.py",
@@ -9320,107 +9320,107 @@
         },
         {
           "kind": "deferred",
-          "line": 252,
+          "line": 258,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
-          "line": 392,
+          "line": 398,
           "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "deferred",
-          "line": 393,
+          "line": 399,
           "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 394,
+          "line": 400,
           "target": "src/hearthshell/hearthshell_detonate.py"
         },
         {
           "kind": "deferred",
-          "line": 395,
+          "line": 401,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 396,
+          "line": 402,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 397,
+          "line": 403,
           "target": "src/hearthshell/hearthshell_sandbox.py"
         },
         {
           "kind": "deferred",
-          "line": 582,
+          "line": 588,
           "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
-          "line": 648,
+          "line": 654,
           "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
-          "line": 1060,
+          "line": 1077,
           "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 1143,
+          "line": 1160,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 1172,
+          "line": 1189,
           "target": "src/hearthshell/bash_drawer.py"
         },
         {
           "kind": "deferred",
-          "line": 1364,
+          "line": 1381,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 1407,
+          "line": 1424,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1436,
+          "line": 1453,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1447,
+          "line": 1464,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1558,
+          "line": 1575,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1559,
+          "line": 1576,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1569,
+          "line": 1586,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 1577,
+          "line": 1594,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1602,
+          "line": 1619,
           "target": "src/hearthshell/bash_gnome.py"
         }
       ],

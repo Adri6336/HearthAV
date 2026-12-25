@@ -53,19 +53,23 @@ No scanner runs with administrator rights. ClamAV, the Rust background scanner (
 ### 2. Explains copied terminal commands (`Bash Inspector`)
 A common scam ("ClickFix") skips file downloads altogether. A fake pop-up on a webpage tells you to copy a "fix" and paste it into your terminal, hiding malicious code inside the text.
 
-When you copy a shell command on a supported 64-bit Intel/AMD Linux desktop, HearthAV clears your clipboard, checks the text locally without ever running it, and opens a side drawer showing invisible characters and a plain-English **What it would do** list. Its offline dictionary covers over 400 Linux tools and 900 options with no internet calls. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
+When you copy a terminal command on a supported 64-bit Intel/AMD Linux desktop, HearthAV distinguishes real commands from ordinary prose, Markdown, JSON, SQL, logs, or source code so everyday copying stays quiet. For real commands (including broken pastes, mixed text, invisible characters, homoglyphs, and obfuscated scripts), HearthAV clears your clipboard, analyzes the text locally inside its locked Landlock + seccomp sandbox without ever running it, and opens a side drawer showing:
+
+* **Deep offline understanding:** A zero-copy offline dictionary covering **2,170+ Linux and PowerShell-on-Linux tools, 3,700+ flags/subcommands, and 350+ binary capabilities**—with deterministic static unfolding for **Bash, PowerShell-on-Linux (`pwsh`), Python, Node/Bun/Deno, Perl, Ruby, PHP, Lua, and `gawk`**, plus **Docker/Kubernetes/Helm/`pip`/`npm`/`uv`/Make/Terraform** escapes and **multi-step kill-chain correlation**. Zero internet calls happen by default.
+* **Risk-prioritized plain-English breakdown & Blast Radius:** Surfaces hidden threats at the top of **What it would do** (even when buried behind dozens of harmless setup commands), summarizes **Blast radius & reversibility**, assigns a **5-axis A–F safety grade**, and suggests **validated safer alternatives**.
+* **Opt-in TLS certificate & remote chain inspection:** When a copied command pulls scripts from the internet (`curl | sh`, `irm | iex`, multi-hop installers), you can click **Inspect remote chain & cert…** to grade the server's X.509 certificate (**A–F**), check for HTTPS downgrades, cross-organization redirects, and User-Agent cloaking, expand and inspect remote stages inside the sandbox, and generate a hash-pinned safe download command. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a dangerous download-and-run command with numbered plain-English steps and a green Discard command button" width="410"><br>
-  <sub>Bash Inspector breaking down a copied download-and-run command locally before anything can run.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a critical multi-threat command with TLS Certificate Grade F, Blast radius and safer alternative, 5-axis A-F rating, numbered plain-English steps, an opt-in Inspect remote chain and cert button, and a green Discard command button" width="420"><br>
+  <sub>Bash Inspector breaking down a copied download-and-persist command locally—showing TLS certificate grade, blast radius, safer alternative, risk-prioritized steps, and opt-in remote chain inspection before anything can run.</sub>
 </p>
 
 <details>
-<summary><b>GNOME Wayland setup &amp; deeper checks with <code>hearthav inspect-cmd</code></b></summary>
+<summary><b>GNOME Wayland setup, CLI deep inspection (<code>hearthav inspect-cmd</code>) &amp; research papers</b></summary>
 
 * On **GNOME Wayland**, setup installs and turns on the HearthAV GNOME extension when you select Bash Inspector. **Sign out and back in** after installing or updating so GNOME loads it.
-* Running `hearthav inspect-cmd "<command>"` in a terminal adds extra checks: local alias or `$PATH` hijacking, download-source verification, an **A–F safety grade**, and optional `--fetch-remote` / `--pin` non-executing previewing (off by default so nothing goes online unless you ask; downloaded bytes up to 16 MB are parsed inside HearthShell's locked worker, though `--fetch-remote` makes the HTTPS download from your user account).
-* A very fast paste can beat the clipboard drawer, and third-party clipboard history managers may keep a copy. Right now, the A–F grade and remote preview run only through `hearthav inspect-cmd`.
+* Running `hearthav inspect-cmd "<command>"` in a terminal provides the same multi-dialect analysis, blast-radius summary, MITRE ATT&CK Linux mapping, local alias or `$PATH` hijacking checks, **A–F safety grade**, and optional `--expand-chain` / `--fetch-remote` / `--pin` non-executing remote inspection (strictly off by default so nothing goes online unless you ask; downloaded bytes are stream-capped and parsed inside HearthShell's locked Landlock + seccomp worker, though opt-in fetching makes the HTTPS request from your user account).
+* A very fast paste can beat the clipboard drawer, and third-party clipboard history managers may keep a copy. See the [HearthAV Research Hub](research/README.md) for the KVM VM adversarial benchmarks, Red-Team audits, and [HearthShell v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md) & [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md) technical papers.
 
 </details>
 
