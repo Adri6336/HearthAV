@@ -351,6 +351,41 @@ class TestAtlasBackedSemanticLoweringH4(unittest.TestCase):
             )
             self._assert_not_generic(report, cmd)
 
+    def test_h12_linux_sysadmin_impact_calibration(self) -> None:
+        threats = (
+            ("dmsetup remove_all", 3, "DESTRUCTIVE_LOCAL_OP"),
+            ("dmsetup remove vg0-root", 3, "DESTRUCTIVE_LOCAL_OP"),
+            ("dmsetup wipe_table vg0-root", 3, "DESTRUCTIVE_LOCAL_OP"),
+            ("setpriv --reuid=0 --regid=0 /bin/sh", 3, "PRIVILEGE_ESCALATION_AUTH"),
+            ("capsh --gid=0 --uid=0 --", 3, "PRIVILEGE_ESCALATION_AUTH"),
+            ("btrfs subvolume delete /", 3, "DESTRUCTIVE_LOCAL_OP"),
+        )
+        for cmd, min_tier, expected_eff in threats:
+            rep = hs_translate.analyze_pillar_c(cmd)
+            self.assertGreaterEqual(rep["tier_num"], min_tier, f"Under-tiered {cmd!r}: {rep['tier']}")
+            self.assertIn(expected_eff, rep["effect_types"], f"Missing {expected_eff} on {cmd!r}")
+
+        readonly = (
+            "dmsetup ls",
+            "dmsetup status",
+            "dmsetup info",
+            "setpriv --dump",
+            "capsh --print",
+            "ip netns list",
+            "ip netns identify 1",
+            "btrfs subvolume list /",
+            "btrfs subvolume show /",
+            "btrfs filesystem show",
+            "btrfs filesystem df /",
+        )
+        for cmd in readonly:
+            rep = hs_translate.analyze_pillar_c(cmd)
+            self.assertLessEqual(rep["tier_num"], 1, f"Over-alarmed {cmd!r}: {rep['tier']}")
+            self.assertFalse(any(e["is_threat"] for e in rep["effects"]), f"False threat on {cmd!r}")
+
+        exec_ns = hs_translate.analyze_pillar_c("ip netns exec ns1 bash")
+        self.assertGreaterEqual(exec_ns["tier_num"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

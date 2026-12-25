@@ -541,12 +541,14 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
     if "`" not in line or "```" in line:
         return False
     stripped = line.strip()
-    for m in BACKTICK_SPAN_RE.finditer(line):
+    for idx, m in enumerate(BACKTICK_SPAN_RE.finditer(line)):
+        if idx >= 128:
+            break
         inner = m.group(1).strip()
         if not inner:
             continue
         is_whole = stripped == m.group(0)
-        pre = line[: m.start()].rstrip()
+        pre = line[max(0, m.start() - 64) : m.start()].rstrip()
         after_assign = bool(pre) and pre[-1] == "=" and bool(re.search(r"[A-Za-z_]\w*=$", pre))
         parts = inner.split()
         cmd = parts[0].rsplit("/", 1)[-1]

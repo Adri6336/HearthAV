@@ -14,6 +14,8 @@ MAX_TOKENS = 65_536
 MAX_AST_DEPTH = 64
 MAX_AST_NODES = 16_384
 MAX_HEREDOC_BYTES = 131_072
+MAX_SUB_SCRIPTS = 64
+MAX_CMD_WORDS = 2048
 
 _ASSIGN_NAME_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([^\]]*)\])?(\+?=)(.*)$", re.DOTALL)
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -593,6 +595,7 @@ class _ParseContext:
         self._sub_parser = sub_parser
         self.token_count = 0
         self.node_count = 0
+        self.sub_script_count = 0
         self.anomalies: list[str] = []
         self._anomaly_set: set[str] = set()
         self.budget_exceeded = False
@@ -621,6 +624,12 @@ class _ParseContext:
 
 
     def parse_sub_script(self, src: str, depth: int) -> Script:
+        if self.budget_exceeded:
+            return Script(statements=[], budget_exceeded=True)
+        self.sub_script_count += 1
+        if self.sub_script_count > MAX_SUB_SCRIPTS:
+            self.add_anomaly("MAX_SUB_SCRIPTS_EXCEEDED", budget=True)
+            return Script(statements=[], budget_exceeded=True)
         if self._sub_parser is not None:
             return self._sub_parser(src, depth, self)
         return Script(statements=[])

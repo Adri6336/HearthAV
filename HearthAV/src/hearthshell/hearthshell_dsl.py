@@ -879,7 +879,16 @@ def _explain_python_ast(code: str) -> DslAnalysis:
         risk_notes.append("Uses dynamic Python code evaluation (`eval`/`exec`).")
         impact = max(impact, 3)
         is_threat = True
-    has_exec = bool(imports & {"subprocess", "pty"} or calls & {"system", "popen", "Popen", "run", "call", "check_output", "spawn"})
+    has_exec = bool(
+        imports & {"subprocess", "pty"}
+        or calls & {
+            "system", "popen", "Popen", "run", "call", "check_output", "check_call",
+            "getoutput", "getstatusoutput", "spawn", "fork", "forkexec", "fork_exec",
+            "execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe",
+            "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
+            "posix_spawn", "posix_spawnp",
+        }
+    )
     has_net = bool(imports & {"socket", "urllib", "requests", "http", "ftplib", "smtplib"} or urls)
     if has_exec:
         actions.append("spawns external system commands")
@@ -924,6 +933,8 @@ def explain_inline_interpreter(cmd: str, args: list[str]) -> DslAnalysis:
         for i, a in enumerate(args):
             if a == "-m" and i + 1 < len(args):
                 mod = args[i + 1]
+                if any(x in ("-h", "--help") for x in args[i + 2 :]):
+                    return DslAnalysis("python", f"Displays help information for Python module `{_safe(mod, 48)}`.", impact=0)
                 mod_desc = _PY_STDLIB_MODULE_ROLES.get(mod)
                 if mod_desc:
                     return DslAnalysis("python", f"Runs Python module `{_safe(mod, 40)}`, which {mod_desc}.", impact=0 if mod in ("json.tool", "site", "sysconfig", "unittest") else 1)

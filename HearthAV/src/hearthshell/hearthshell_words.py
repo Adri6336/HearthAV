@@ -710,7 +710,7 @@ def _decompose_double_quoted_parts(inner: str, depth: int, ctx: _ParseContext) -
             parts.append(LiteralPart("".join(lit)))
             lit.clear()
 
-    while i < n:
+    while i < n and not ctx.budget_exceeded:
         ch = inner[i]
         if ch == "\\" and i + 1 < n:
             nxt = inner[i + 1]
@@ -854,7 +854,7 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             parts.append(LiteralPart("".join(lit)))
             lit.clear()
 
-    while i < n:
+    while i < n and not ctx.budget_exceeded:
         ch = raw[i]
         if ch == "\\" and i + 1 < n:
             nxt = raw[i + 1]

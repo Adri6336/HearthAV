@@ -264,6 +264,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     import hearthshell_parser as hs_parser  # noqa: F401
     import hearthshell_pdg as hs_pdg  # noqa: F401
     import hearthshell_powershell as hs_powershell  # noqa: F401
+    import hearthshell_powershell_rules as hs_powershell_rules  # noqa: F401
     import hearthshell_probe_bridge as hs_probe
     import hearthshell_probe_extract as hs_probe_extract  # noqa: F401
     import hearthshell_provenance as hs_prov  # noqa: F401

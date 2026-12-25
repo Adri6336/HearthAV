@@ -877,11 +877,25 @@ class _ToolsAndExecMixin:
         has_py_mod = False
         if is_py:
             mod_name = ""
+            mod_idx = -1
             for i, a in enumerate(args):
                 if a == "-m" and i + 1 < len(args):
                     mod_name = args[i + 1]
+                    mod_idx = i + 1
                     has_py_mod = True
                     break
+            if has_py_mod and any(a in ("-h", "--help") for a in args[mod_idx + 1 :]):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"{b} -m {mod_name}",
+                    summary=f"Displays command-line help for Python module `{_safe(mod_name)}` (read-only).",
+                    targets=[],
+                    evidence=f"py_mod_help:{mod_name}",
+                )
+                return
             if mod_name in ("http.server", "SimpleHTTPServer"):
                 serve_port: int | None = None
                 serve_dir = ""
@@ -1459,3 +1473,183 @@ class _ToolsAndExecMixin:
         if b == "journalctl":
             return f"Views system logs using `journalctl`{admin_note}."
         return f"Runs read-only local command `{_safe(b)}`{admin_note}."
+
+    def _lower_linux_sysadmin_ops(
+        self, b: str, low: str, args: list[str], lid: int, via_admin: bool, admin_note: str
+    ) -> bool:
+        """Precise subcommand/flag lowering for dmsetup, setpriv, capsh, ip netns, and btrfs."""
+        non_flags = [a for a in args if a and not a.startswith("-")]
+
+        if low == "dmsetup":
+            sub = non_flags[0].lower() if non_flags else ""
+            if sub in ("remove_all", "remove", "wipe_table", "clear"):
+                sev = "CRITICAL" if sub == "remove_all" else "HIGH"
+                self._add_effect(
+                    effect_type=EFFECT_DESTRUCTIVE_LOCAL_OP,
+                    severity=sev,
+                    is_threat=True,
+                    layer_id=lid,
+                    command=f"dmsetup {sub}",
+                    summary=f"Destructively removes or wipes Linux device-mapper mappings (`dmsetup {_safe(sub)}`){admin_note}.",
+                    targets=[sub] + non_flags[1:3],
+                    evidence=f"dmsetup_destructive:{sub}",
+                )
+                return True
+            if sub in ("ls", "status", "info", "table", "deps", "targets", "version", "export"):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"dmsetup {sub}",
+                    summary=f"Inspects Linux device-mapper mappings (read-only) using `dmsetup {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[1:3],
+                    evidence=f"dmsetup_readonly:{sub}",
+                )
+                return True
+            return False
+
+        if low == "setpriv":
+            priv_flags = (
+                "--reuid", "--ruid", "--euid", "--regid", "--rgid", "--egid",
+                "--inh-caps", "--ambient-caps", "--bounding-set",
+                "--clear-groups", "--keep-groups", "--groups",
+                "--selinux-label", "--apparmor-profile",
+            )
+            has_priv_flag = any(a == f or a.startswith(f + "=") for a in args for f in priv_flags)
+            if not has_priv_flag and any(a in ("-d", "--dump") for a in args):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command="setpriv --dump",
+                    summary="Displays current process privilege state (read-only) using `setpriv --dump`.",
+                    targets=[],
+                    evidence="setpriv_dump",
+                )
+                return True
+            shells = {"sh", "bash", "dash", "zsh", "ksh", "ash", "fish", "python", "python3"}
+            has_shell = any(tok.rsplit("/", 1)[-1].lower() in shells for tok in non_flags)
+            targets_root = any(
+                a in ("--reuid=0", "--ruid=0", "--euid=0", "--regid=0", "--rgid=0", "--egid=0", "--reuid=root", "--euid=root")
+                or (a in ("--reuid", "--ruid", "--euid", "--regid", "--rgid", "--egid") and i + 1 < len(args) and args[i + 1] in ("0", "root"))
+                for i, a in enumerate(args)
+            )
+            if has_priv_flag or has_shell:
+                self._add_effect(
+                    effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    severity="CRITICAL" if (targets_root and has_shell) else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="setpriv",
+                    summary=f"Alters Linux process UID/GID or capabilities via `setpriv`{admin_note}" + (" and spawns an elevated shell." if has_shell else "."),
+                    targets=args[:4],
+                    evidence="setpriv_privesc",
+                )
+                return True
+            return False
+
+        if low == "capsh":
+            has_priv = any(a.startswith(("--gid=", "--uid=", "--caps=", "--inh=", "--addamb=", "--user=")) for a in args)
+            if not has_priv and any(a == "--print" or a.startswith(("--decode=", "--supports=")) for a in args):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command="capsh",
+                    summary="Inspects Linux process capabilities (read-only) using `capsh`.",
+                    targets=[],
+                    evidence="capsh_readonly",
+                )
+                return True
+            if has_priv:
+                is_root = any(a in ("--uid=0", "--gid=0") for a in args)
+                self._add_effect(
+                    effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    severity="CRITICAL" if is_root and "--" in args else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="capsh",
+                    summary=f"Modifies Linux UID/GID or capabilities and launches a shell via `capsh`{admin_note}.",
+                    targets=args[:4],
+                    evidence="capsh_privesc",
+                )
+                return True
+            return False
+
+        if low == "ip" and non_flags and non_flags[0].lower() == "netns":
+            sub = non_flags[1].lower() if len(non_flags) >= 2 else "list"
+            if sub in ("list", "ls", "identify", "pids", "list-id"):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"ip netns {sub}",
+                    summary=f"Lists or inspects Linux network namespaces (read-only) using `ip netns {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[2:4],
+                    evidence=f"ip_netns_readonly:{sub}",
+                )
+                return True
+            if sub == "exec" and "exec" in args:
+                e_idx = args.index("exec")
+                ns_name = args[e_idx + 1] if e_idx + 1 < len(args) else ""
+                inner_toks = args[e_idx + 2 :]
+                inner_cmd = " ".join(inner_toks)
+                sub_thr = self._analyze_inline_shell_payload(inner_cmd, lid) if inner_cmd else False
+                if not sub_thr:
+                    self._add_effect(
+                        effect_type=EFFECT_BENIGN_LOCAL_OP,
+                        severity="HIGH" if via_admin else "MEDIUM",
+                        is_threat=False,
+                        layer_id=lid,
+                        command="ip netns exec",
+                        summary=f"Executes `{_safe(inner_cmd or 'a command', max_len=80)}` inside network namespace `{_safe(ns_name, max_len=40)}` using `ip netns exec`{admin_note}.",
+                        targets=[t for t in (ns_name, inner_cmd) if t][:2],
+                        evidence="ip_netns_exec",
+                    )
+                return True
+            return False
+
+        if low == "btrfs" and non_flags:
+            grp = non_flags[0].lower()
+            sub = non_flags[1].lower() if len(non_flags) >= 2 else ""
+            is_ro = (
+                (grp in ("subvolume", "sub") and sub in ("list", "show", "get-default", "find-new"))
+                or (grp in ("filesystem", "fi") and sub in ("show", "df", "du", "usage"))
+                or (grp in ("device", "dev") and sub in ("stats", "usage"))
+                or (grp in ("scrub", "balance") and sub == "status")
+                or (grp == "qgroup" and sub == "show")
+                or grp == "version"
+            )
+            if is_ro:
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"btrfs {grp} {sub}".strip(),
+                    summary=f"Inspects Btrfs filesystem/subvolume metadata (read-only) using `btrfs {_safe(grp)} {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[2:4],
+                    evidence=f"btrfs_readonly:{grp}:{sub}",
+                )
+                return True
+            if (grp in ("subvolume", "sub") and sub in ("delete", "del")) or (
+                grp in ("device", "dev") and sub in ("delete", "del", "remove")
+            ):
+                tgts = non_flags[2:]
+                crit = any(_normalize_rm_target(t) in _CRITICAL_RM_ROOTS for t in tgts)
+                self._add_effect(
+                    effect_type=EFFECT_DESTRUCTIVE_LOCAL_OP,
+                    severity="CRITICAL" if crit else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command=f"btrfs {grp} {sub}",
+                    summary=f"Destructively deletes Btrfs {grp} ({_fmt_list_safe(tgts, limit=2) or 'target'}) using `btrfs {_safe(grp)} {_safe(sub)}`{admin_note}.",
+                    targets=tgts[:3] or [sub],
+                    evidence=f"btrfs_destructive:{grp}:{sub}",
+                )
+                return True
+        return False
