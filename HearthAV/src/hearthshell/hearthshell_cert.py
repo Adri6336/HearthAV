@@ -22,12 +22,15 @@ import hashlib
 import ipaddress
 import os
 from pathlib import Path
+import posixpath
 import re
 from typing import Any
 import urllib.parse
 
 import hearthshell_lex as hs_lex
 import hearthshell_url_policy as hs_url_policy
+
+_is_ip_literal_any_format = hs_url_policy.is_ip_literal_any_format
 
 _CLEAN_OPENSSL_ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "OPENSSL_CONF": "/dev/null"}
 _CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
@@ -74,6 +77,7 @@ _RE_POWERSHELL_WEAK_TLS = re.compile(
 _RE_PY_VERIFY_FALSE = re.compile(r"\bverify\s*=\s*False\b")
 _RE_PY_UNVERIFIED_CTX = re.compile(r"\b_create_unverified_context\b")
 _RE_PY_CERT_NONE = re.compile(r"\b(?:ssl\.)?CERT_NONE\b")
+_RE_PY_VERIFY_MODE_ZERO = re.compile(r"\bverify_mode\s*=\s*0\b")
 _RE_PY_NO_HOSTNAME = re.compile(r"\bcheck_hostname\s*=\s*False\b")
 _RE_PY_HTTPSVERIFY = re.compile(r"\bPYTHONHTTPSVERIFY\s*=\s*['\"]?0\b")
 _RE_NODE_TLS_ZERO = re.compile(r"\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0\b")
@@ -113,12 +117,24 @@ def _safe(text: str, max_len: int = 160) -> str:
     return rendered[:max_len] + ("..." if len(rendered) > max_len else "")
 
 
+def _has_ca_path_traversal(path_str: str) -> bool:
+    p = path_str.strip().strip("'\"")
+    if not p or "\x00" in p or "\\" in p:
+        return True
+    return ".." in p.split("/")
+
+
 def _is_untrusted_ca_path(path_str: str) -> bool:
     p = path_str.strip().strip("'\"")
-    if not p:
+    if not p or not p.startswith("/") or _has_ca_path_traversal(p):
         return True
-    if any(p.startswith(pfx) for pfx in _TRUSTED_CA_PREFIXES):
-        return False
+    norm = posixpath.normpath(p)
+    if _has_ca_path_traversal(norm):
+        return True
+    for pfx in _TRUSTED_CA_PREFIXES:
+        pfx_clean = pfx.rstrip("/")
+        if norm == pfx_clean or norm.startswith(pfx_clean + "/"):
+            return False
     return True
 
 
@@ -252,6 +268,8 @@ def _scan_language_and_ca_patterns(command_text: str, add_finding: Any) -> dict[
          "Python `ssl._create_unverified_context` disables TLS certificate verification."),
         (_RE_PY_CERT_NONE, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `ssl.CERT_NONE` disables TLS certificate verification."),
+        (_RE_PY_VERIFY_MODE_ZERO, "tls_disabled", "tls_verify_disabled", "HIGH",
+         "Python `verify_mode = 0` disables TLS certificate verification."),
         (_RE_PY_NO_HOSTNAME, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `check_hostname = False` disables TLS hostname verification."),
         (_RE_PY_HTTPSVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
@@ -287,20 +305,22 @@ def _scan_language_and_ca_patterns(command_text: str, add_finding: Any) -> dict[
         ca_path = m.group(1)
         if _is_untrusted_ca_path(ca_path):
             flags["rogue_ca"] = True
+            trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
             add_finding(
                 "rogue_custom_ca",
                 "HIGH",
-                f"Uses custom/untrusted Certificate Authority file `{_safe(ca_path, 96)}` (`--cacert`/`--ca-certificate`), overriding system root trust.",
+                f"Uses custom/untrusted Certificate Authority file `{_safe(ca_path, 96)}`{trav} (`--cacert`/`--ca-certificate`), overriding system root trust.",
                 _safe(m.group(0), 100),
             )
     for m in _RE_ENV_CA_OVERRIDE.finditer(command_text):
         var_name, ca_path = m.group(1), m.group(2)
         if _is_untrusted_ca_path(ca_path):
             flags["rogue_ca"] = True
+            trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
             add_finding(
                 "rogue_custom_ca",
                 "HIGH",
-                f"`{var_name}` points to custom/untrusted Certificate Authority `{_safe(ca_path, 96)}`, overriding system root trust.",
+                f"`{var_name}` points to custom/untrusted Certificate Authority `{_safe(ca_path, 96)}`{trav}, overriding system root trust.",
                 _safe(m.group(0), 100),
             )
     if _RE_CA_STORE_WRITE.search(command_text) or _RE_CA_UPDATE_CMD.search(command_text):
@@ -491,13 +511,11 @@ def validate_tls_target(
     ):
         return False, f"SSRF firewall blocked internal hostname `{host}`.", []
 
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-        if _ip_is_forbidden_ssrf(str(ip)):
-            return False, f"SSRF firewall blocked private/internal IP `{host}`.", []
-        return False, f"Refusing direct IP literal `{host}` (requires verified domain name).", []
-    except ValueError:
-        pass
+    is_ip_lit, canon_ip = _is_ip_literal_any_format(host)
+    if is_ip_lit:
+        if canon_ip and _ip_is_forbidden_ssrf(canon_ip):
+            return False, f"SSRF firewall blocked private/internal IP literal `{host}` ({canon_ip}).", []
+        return False, f"Refusing direct/non-canonical IP literal `{host}` (requires verified domain name).", []
 
     if port not in (443, 8443):
         return False, f"Refusing non-standard HTTPS port `{port}`.", []
