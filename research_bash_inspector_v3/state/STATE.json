@@ -2,19 +2,49 @@
   "program": "HearthShell Bash Inspector v3 \u2014 Scientific Improvement Program",
   "branch": "research/bash-inspector-v3",
   "started_at": "2026-12-25 13:58:01 UTC",
-  "updated_at": "2026-12-25 13:58:01 UTC",
+  "updated_at": "2026-12-25 14:26:45 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Infrastructure & Reusable KVM VM Lab",
+  "current_phase": "Phase 2 \u00b7 Running Cycle 0 Baseline inside Hardware KVM VM",
   "vm_lab": {
-    "status": "BUILDING",
-    "isolation": "Hardware KVM (QEMU 8.2 + Linux 6.8 KVM kernel + -nic none + RO SquashFS/tmpfs)",
-    "kernel": "pending build",
-    "runs_completed": 0,
-    "last_run_at": null
+    "status": "READY",
+    "isolation": "Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none)",
+    "kernel": "Linux 6.8.0-163-generic (x86_64)",
+    "runs_completed": 3,
+    "last_run_at": "2026-12-25 14:26:45 UTC"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "non_cli_fpr_pct": 30.49,
+      "cli_recall_pct": 94.76,
+      "gate_precision_pct": 90.71,
+      "gate_f1_pct": 92.69,
+      "threat_detection_pct": 66.76,
+      "benign_specificity_pct": 93.06,
+      "obfuscation_recovery_pct": 83.33,
+      "polyglot_ps_py_pct": 40.18,
+      "vocabulary_coverage_pct": 90.91,
+      "cert_judgment_pct": 50.0,
+      "atlas_commands": 411,
+      "atlas_flags": 908,
+      "atlas_capabilities": 105,
+      "overall_score_pct": 73.17
+    },
+    "current": {
+      "non_cli_fpr_pct": 30.49,
+      "cli_recall_pct": 94.76,
+      "gate_precision_pct": 90.71,
+      "gate_f1_pct": 92.69,
+      "threat_detection_pct": 66.76,
+      "benign_specificity_pct": 93.06,
+      "obfuscation_recovery_pct": 83.33,
+      "polyglot_ps_py_pct": 40.18,
+      "vocabulary_coverage_pct": 90.91,
+      "cert_judgment_pct": 50.0,
+      "atlas_commands": 411,
+      "atlas_flags": 908,
+      "atlas_capabilities": 105,
+      "overall_score_pct": 73.17
+    }
   },
   "agents": [
     {
@@ -26,14 +56,14 @@
     {
       "name": "VM Lab Architect",
       "branch": "research/bi-v3/vm-lab",
-      "status": "PENDING",
-      "focus": "Reusable hardware-isolated KVM QEMU test VM + local TLS PKI"
+      "status": "MERGED",
+      "focus": "Merged 4 atomic commits (0.9s KVM boot, Landlock v4, 10 TLS/PKI scenarios)"
     },
     {
       "name": "Adversarial Corpus & Benchmark Scientist",
       "branch": "research/bi-v3/corpus-adversarial",
-      "status": "PENDING",
-      "focus": "600+ case ground-truth corpus across 10 adversarial categories"
+      "status": "MERGED",
+      "focus": "Merged 679 validated ground-truth cases across 10 adversarial categories"
     },
     {
       "name": "Gate & Classifier Engineer",
@@ -71,12 +101,37 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v3",
-        "sha": "8332d8c",
-        "when": "30 minutes ago",
-        "subject": "docs: remove obsolete audit journals and archived audit reports"
+        "sha": "032fde9",
+        "when": "9 seconds ago",
+        "subject": "fix(benchmark): wire LocalTLSTestLab loopback PKI scenarios to hearthshell_vm_lab"
+      },
+      {
+        "name": "research/bi-v3/corpus-adversarial",
+        "sha": "e690651",
+        "when": "88 seconds ago",
+        "subject": "research(corpus-v3): add deterministic benchmark runner and master_corpus.json (679 cases)"
+      },
+      {
+        "name": "research/bi-v3/vm-lab",
+        "sha": "8e47fc8",
+        "when": "14 minutes ago",
+        "subject": "feat(vm-lab): add end-to-end KVM smoke test suite and lab documentation"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 12,
+    "recent_commits": [
+      "032fde9 (HEAD -> research/bash-inspector-v3) fix(benchmark): wire LocalTLSTestLab loopback PKI scenarios to hearthshell_vm_lab",
+      "357c4e1 merge(corpus): integrate 679-case adversarial corpus and deterministic benchmark runner",
+      "e690651 (research/bi-v3/corpus-adversarial) research(corpus-v3): add deterministic benchmark runner and master_corpus.json (679 cases)",
+      "d3a189d research(corpus-v3): add categories 6-10 and corpus builder (679 validated cases)",
+      "58cd41d merge(vm-lab): integrate reusable hardware-isolated KVM QEMU testing environment",
+      "8e47fc8 (research/bi-v3/vm-lab) feat(vm-lab): add end-to-end KVM smoke test suite and lab documentation",
+      "713b43f feat(vm-lab): add air-gapped loopback TLS/PKI test harness (10 scenarios)",
+      "6168b1f research(corpus-v3): add schema and adversarial categories 1-5 (381 cases)",
+      "0d70bec feat(vm-lab): add reusable KVM VM runner CLI and Python API",
+      "e20f0d5 feat(vm-lab): add hardware-isolated KVM QEMU test VM image and guest initramfs",
+      "8c64486 (subagent-VM-Lab-Architect-vm-architect-a645f00e, subagent-Adversarial-Corpus-Scientist-corpus-scientist-04dc7547) fix(research-gui): require Gdk 3.0 before importing gi.repository.Gdk",
+      "6bf04b3 research(bash-inspector-v3): initialize scientific state tracker and live GTK3 research viewer"
+    ]
   }
 }
