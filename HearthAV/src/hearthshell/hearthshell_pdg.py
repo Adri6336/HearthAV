@@ -375,8 +375,8 @@ def _extract_delegated_subcommand(
             return "REMOTE_SSH", host, None, shell_str
         return "", "", None, None
 
-    # 4. Docker / Podman run|exec, kubectl exec
-    if binary in ("docker", "podman") and subcommand in ("run", "exec"):
+    # 4. Docker / Podman / nerdctl run|exec, kubectl exec|debug
+    if binary in ("docker", "podman", "nerdctl") and subcommand in ("run", "exec"):
         opts_with_val = {
             "-v", "--volume", "--mount", "-p", "--publish", "-e", "--env", "--env-file",
             "-u", "--user", "-w", "--workdir", "--name", "--network", "--net", "--pid",

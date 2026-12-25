@@ -15,6 +15,7 @@ from typing import Any
 
 import hearthshell_actionable as hs_act
 import hearthshell_deobf as hs_deobf
+import hearthshell_killchain as hs_kc
 import hearthshell_lex as hs_lex
 import hearthshell_nlg as hs_nlg
 import hearthshell_parser as hs_parser
@@ -157,7 +158,61 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self._curl_stdin_exfil_done: set[int] = set()
         self.powershell_analysis: list[dict[str, Any]] = []
         self.python_analysis: list[dict[str, Any]] = []
+        self.polyglot_analysis: list[dict[str, Any]] = []
+        self.kill_chains: list[dict[str, Any]] = []
+        self._has_ast_loop: bool = False
+        self._awk_pipe_handled: set[int] = set()
         self._ps_handled_standalone: bool = False
+
+    def _merge_polyglot_result(self, poly_res: dict[str, Any] | None, lid: int) -> bool:
+        """Merge a structured result from `hearthshell_polyglot_rt` into Pillar C state."""
+        if not poly_res:
+            return False
+        if poly_res.get("decoded_layers") or poly_res.get("is_threat"):
+            self.polyglot_analysis.append(
+                {
+                    "runtime": poly_res.get("runtime", ""),
+                    "is_threat": bool(poly_res.get("is_threat")),
+                    "decoded_layers": list(poly_res.get("decoded_layers") or []),
+                    "embedded_shell_commands": list(poly_res.get("embedded_shell_commands") or []),
+                    "iocs": dict(poly_res.get("iocs") or {}),
+                }
+            )
+        for eff in poly_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "polyglot_rt"),
+            )
+        iocs = poly_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(poly_res.get("files_read") or [])
+        self.files_written_or_deleted.update(poly_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(poly_res.get("persistence_locations") or [])
+        for hb in poly_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in poly_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                self._analyze_inline_shell_payload(sh_cmd, lid)
+        return True
 
     def _analyze_inline_shell_payload(self, payload_text: str, lid: int) -> bool:
         """Bounded recursive sub-analysis for shell strings inside LOTL proxies (flock/script/env -S)."""
@@ -200,6 +255,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.ports.update(sub_tr.ports)
         if sub_tr.python_analysis:
             self.python_analysis.extend(sub_tr.python_analysis)
+        if sub_tr.polyglot_analysis:
+            self.polyglot_analysis.extend(sub_tr.polyglot_analysis)
         for h in sub_tr.hidden_behaviors:
             self._add_hidden(h)
         return found_threat
@@ -849,6 +906,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in self._root_ast.statements:
                 kind = type(statement).__name__
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -869,6 +928,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in root_ast.get("statements", []):
                 kind = statement.get("type")
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -1526,6 +1587,36 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self._lower_commands()
         self._apply_stealth_background_postpass()
 
+        # 1b. Cross-step compound kill-chain correlation (H16)
+        self._position = -1
+        kc_list, kc_effects, kc_hidden = hs_kc.correlate_kill_chains(
+            self.effects,
+            self._all_cmds or list(self.pillar_b.get("recovered_commands", [])),
+            pillar_b=self.pillar_b,
+            files_read=self.files_read,
+            files_written=self.files_written_or_deleted,
+            persistence_locations=self.persistence_locations,
+            sensitive_paths=self.sensitive_paths,
+            network_targets=self.network_targets,
+            processes_or_services_affected=self.processes_or_services_affected,
+            tainted_files=self.tainted_files,
+            has_loop=self._has_ast_loop,
+        )
+        self.kill_chains = kc_list
+        for ce in kc_effects:
+            self._add_effect(
+                effect_type=str(ce["effect_type"]),
+                severity=str(ce["severity"]),
+                is_threat=True,
+                layer_id=0,
+                command=str(ce["command"]),
+                summary=str(ce["summary"]),
+                targets=list(ce.get("targets") or []),
+                evidence=str(ce.get("evidence") or "kill_chain"),
+            )
+        for kh in kc_hidden:
+            self._add_hidden(kh)
+
         # 2. Sort effects strictly by descending risk severity (H6 Risk Hoisting!),
         # preserving original execution order deterministically within equal severity tiers.
         indexed_effects = [(idx, e.to_dict()) for idx, e in enumerate(self.effects)]
@@ -1718,6 +1809,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             },
             **({"powershell_analysis": list(self.powershell_analysis)} if self.powershell_analysis else {}),
             **({"python_analysis": list(self.python_analysis)} if self.python_analysis else {}),
+            **({"polyglot_analysis": list(self.polyglot_analysis)} if self.polyglot_analysis else {}),
+            **({"kill_chains": list(self.kill_chains)} if self.kill_chains else {}),
             "pillar_b": self.pillar_b,
         }
 

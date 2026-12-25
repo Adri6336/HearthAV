@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 import hearthshell_atlas as hs_atlas
+import hearthshell_polyglot_rt as hs_poly
 import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
@@ -67,6 +68,8 @@ from hearthshell_translate_rules import (
     _SED_STANDALONE_E_RE,
     _SHELL_BINS,
     _SPOOF_FLAG_INFO,
+    _SSHD_CONFIG_PATH_RE,
+    _SSHD_WEAKEN_DIRECTIVE_RE,
     _SUDOERS_PATH_RE,
     _SYSTEM_PACKAGE_MANAGERS,
     _TUNNEL_BINS,
@@ -89,6 +92,7 @@ from hearthshell_translate_rules import (
     _is_benign_ro_bwrap,
     _is_benign_xdg_mime_default,
     _is_ip,
+    _is_restrictive_permission_hardening,
     _is_risky_modprobe,
     _is_sensitive_mount_target,
     _is_suid_sgid_chmod,
@@ -219,6 +223,19 @@ class _CommandsLoweringMixin:
                     steps=(f"Downloads code from `{target_label}`.",
                            f"Sends the download straight to `{_safe(exec_bin)}` to run it{admin}."),
                 )
+            elif fetch_idx is None:
+                awk_idx = next((i for i, b in enumerate(bins) if b in hs_poly.AWK_BINS), None)
+                if awk_idx is not None:
+                    awk_sink = next((i for i, b in enumerate(bins) if i > awk_idx and b in _EXEC_SINK_BINS), None)
+                    if awk_sink is not None:
+                        awk_res = hs_poly.analyze_awk_command(
+                            bins[awk_idx],
+                            [str(x) for x in pipe[awk_idx].get("argv", [])[1:]],
+                            piped_to_exec=True,
+                            exec_sink=bins[awk_sink],
+                        )
+                        if self._merge_polyglot_result(awk_res, lid):
+                            self._awk_pipe_handled.add(id(pipe[awk_idx]))
 
             # 2. Reverse shell pipeline: cat <fifo> | sh | nc/openssl OR openssl s_client | sh
             has_shell = any(b in _SHELL_BINS for b in bins)
@@ -333,9 +350,13 @@ class _CommandsLoweringMixin:
                         layer_id=lid,
                         command="crontab",
                         summary=(
-                            f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` so commands run automatically on a timer."
-                            if cron_hosts
-                            else "Installs a scheduled cron job so commands run automatically on a timer."
+                            f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` to download and execute a remote payload automatically."
+                            if (cron_hosts and cron_has_rce)
+                            else (
+                                f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` so commands run automatically on a timer."
+                                if cron_hosts
+                                else "Installs a scheduled cron job so commands run automatically on a timer."
+                            )
                         ),
                         targets=["crontab"] + cron_hosts,
                         evidence="pipe:crontab_install",
@@ -652,20 +673,33 @@ class _CommandsLoweringMixin:
                         re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", payload_blob, re.IGNORECASE)
                         and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", payload_blob, re.IGNORECASE)
                     )
+                    has_revshell_payload = bool(
+                        re.search(r"/dev/(?:tcp|udp)/[^\s/]+/[0-9]+", payload_blob)
+                        or re.search(r"\b(?:nc|ncat)\b[^\n]*\s-e\b|\bsocat\b[^\n]*EXEC:", payload_blob, re.IGNORECASE)
+                    )
                     refs_tainted = any(
                         tf.rsplit("/", 1)[-1] in payload_blob
                         for tf in self.tainted_files
                         if tf.rsplit("/", 1)[-1]
                     )
-                    if has_rce_payload or refs_tainted:
+                    if has_rce_payload or has_revshell_payload or refs_tainted:
                         p_sev = "CRITICAL"
+                    detail_clause = (
+                        " to download and execute a remote payload automatically."
+                        if has_rce_payload
+                        else (
+                            " embedding a `/dev/tcp` reverse shell payload."
+                            if has_revshell_payload
+                            else " so hidden commands run automatically later."
+                        )
+                    )
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
                         severity=p_sev,
                         is_threat=True,
                         layer_id=lid,
                         command=f"{b} {op} {tgt}",
-                        summary=f"Persists attacker configuration by writing to {p_desc} (`{_safe(tgt)}`) so hidden commands run automatically later.",
+                        summary=f"Persists attacker configuration by writing to {p_desc} (`{_safe(tgt)}`){detail_clause}",
                         targets=[tgt] + extra_iocs[:4],
                         evidence=f"redir_persistence:{tgt}",
                     )
@@ -673,6 +707,36 @@ class _CommandsLoweringMixin:
                     self.sensitive_paths.add(tgt)
                     emitted_threat = True
                     continue
+
+                # SSH daemon config weakening via output redirection
+                if _SSHD_CONFIG_PATH_RE.match(tgt):
+                    sshd_chunks = [str(rr.get("target", "")) for rr in redirs if str(rr.get("op", "")) in ("<<", "<<<")]
+                    if b in ("echo", "printf"):
+                        sshd_chunks.extend(a.replace("\\n", "\n") for a in cmd_args)
+                    if _SSHD_WEAKEN_DIRECTIVE_RE.search("\n".join(sshd_chunks)):
+                        self._add_effect(
+                            effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                            severity="HIGH",
+                            is_threat=True,
+                            layer_id=lid,
+                            command=f"{b} {op} {tgt}",
+                            summary=f"Weakens SSH daemon security configuration (`{_safe(tgt)}`) to permit weaker or root authentication.",
+                            targets=[tgt],
+                            evidence="sshd_weaken_redir",
+                        )
+                        self.sensitive_paths.add(tgt)
+                        emitted_threat = True
+                        continue
+
+                # Terraform HCL local-exec provisioner written via heredoc/echo
+                if tgt.lower().endswith((".tf", ".tf.json", ".hcl")):
+                    hcl_chunks = [str(rr.get("target", "")) for rr in redirs if str(rr.get("op", "")) in ("<<", "<<<")]
+                    if b in ("echo", "printf"):
+                        hcl_chunks.extend(a.replace("\\n", "\n") for a in cmd_args)
+                    tf_res = hs_poly.analyze_terraform_hcl("\n".join(hcl_chunks), target_file=tgt)
+                    if self._merge_polyglot_result(tf_res, lid):
+                        emitted_threat = True
+                        continue
 
                 # Package repository & signing keyring trust tampering
                 repo_desc = _match_repo_trust_path(tgt)
@@ -834,7 +898,12 @@ class _CommandsLoweringMixin:
             if cand_path.startswith("@"):
                 cand_path = cand_path[1:]
             cred_desc = _match_credential_path(cand_path)
-            if cred_desc is not None and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
+            is_chmod_hardening = False
+            if b == "chmod" and cred_desc is not None:
+                chmod_pos = [x for x in args if not x.startswith("-")]
+                if chmod_pos and _is_restrictive_permission_hardening(chmod_pos[0]):
+                    is_chmod_hardening = True
+            if cred_desc is not None and not is_chmod_hardening and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
                 self.files_read.add(cand_path)
                 self.sensitive_paths.add(cand_path)
                 self._add_effect(
@@ -1003,6 +1072,18 @@ class _CommandsLoweringMixin:
             return True
         if b == "history":
             self._lower_history(args, lid)
+            return True
+        if b == "journalctl" and any(a.startswith(("--vacuum-time", "--vacuum-size", "--vacuum-files")) for a in args):
+            self._add_effect(
+                effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="journalctl --vacuum",
+                summary="Purges systemd journal logs (`journalctl --vacuum-*`) to erase forensic activity traces.",
+                targets=["/var/log/journal"],
+                evidence="journal_vacuum",
+            )
             return True
         if b == "unset":
             if any(a in ("HISTFILE", "HISTSIZE", "HISTFILESIZE") for a in args):
@@ -1179,8 +1260,21 @@ class _CommandsLoweringMixin:
                 evidence="pass_read",
             )
             return True
+        if b in hs_poly.AWK_BINS:
+            if cmd is not None and id(cmd) in self._awk_pipe_handled:
+                return True
+            if self._merge_polyglot_result(hs_poly.analyze_awk_command(b, args), lid):
+                return True
+        if b == "helm" and self._merge_polyglot_result(hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin), lid):
+            return True
+        if b in ("cmake", "terraform", "tofu", "ansible", "ansible-playbook", "nix", "nix-shell"):
+            if self._merge_polyglot_result(hs_poly.analyze_build_iac_command(b, args, redirs=redirs), lid):
+                return True
+        if b in hs_poly.CONTAINER_K8S_BINS:
+            if self._merge_polyglot_result(hs_poly.analyze_container_or_k8s(b, args, redirs=redirs), lid):
+                return True
         if b in _PACKAGE_MANAGERS:
-            self._lower_package_manager(b, args, lid, via_admin)
+            self._lower_package_manager(b, args, lid, via_admin, cmd=cmd)
             return True
         if b == "find":
             self._lower_find(args, lid, via_admin)
@@ -1266,7 +1360,7 @@ class _CommandsLoweringMixin:
                     evidence="local_file_write",
                 )
             return
-        if b in ("docker", "podman", "kubectl"):
+        if b in ("docker", "podman", "kubectl", "nerdctl", "ctr"):
             self._lower_container_command_with_atlas(b, args, lid, via_admin)
             return
         if b == "export" and args:

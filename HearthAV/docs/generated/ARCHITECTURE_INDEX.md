@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **137** (106,428 LOC) / **120** test suites |
+| Root Python Modules (non-test / test) | **139** (109,172 LOC) / **121** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,530 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **137/137** (100%) / **30.4%** / **42.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **139/139** (100%) / **30.9%** / **42.8%** |
 
 ## 3. Subsystem Context Graph
 
@@ -99,8 +99,8 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **9** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
+| Python | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | **9** | `bash_inspector` | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | Python | [`preferences.py`](../../src/audit_policy/preferences.py) | **9** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
-| Python | [`alloy.py`](../../src/desktop_ui/alloy.py) | **8** | `desktop_ux` | Shared chrome for GTK 3 and the unprivileged installer. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
@@ -130,7 +130,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`137/137`)
+  - Python module docstrings: **100% required** (`139/139`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
@@ -138,14 +138,14 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | :--- | :---: | :--- | :--- |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,971** | `audit_policy_integrity` | — |
+| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,938** | `bash_inspector` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
 | [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | **1,850** | `bash_inspector` | — |
-| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,844** | `bash_inspector` | — |
-| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,754** | `bash_inspector` | — |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,847** | `bash_inspector` | — |
+| [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,843** | `bash_inspector` | — |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **1,731** | `bash_inspector` | — |
-| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,719** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1346-L1659) (314) |
-| [`hearthshell_deobf_emulators.py`](../../src/hearthshell/hearthshell_deobf_emulators.py) | **1,708** | `bash_inspector` | — |
+| [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | **1,726** | `bash_inspector` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 
