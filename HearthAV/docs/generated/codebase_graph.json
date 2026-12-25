@@ -1336,84 +1336,6 @@
         "line": 10
       },
       {
-        "assertion": "sizeof(hi_file_id_t) == 72",
-        "file": "HearthAV/hi_core.h",
-        "label": "hi_file_id_t ABI",
-        "line": 73
-      },
-      {
-        "assertion": "sizeof(hi_copy_result_t) == 160",
-        "file": "HearthAV/hi_core.h",
-        "label": "hi_copy_result_t ABI",
-        "line": 74
-      },
-      {
-        "assertion": "sizeof(hi_kill_result_t) == 24",
-        "file": "HearthAV/hi_core.h",
-        "label": "hi_kill_result_t ABI",
-        "line": 75
-      },
-      {
-        "assertion": "sizeof(struct hs_atlas_header) == 64U",
-        "file": "HearthAV/hs_atlas.h",
-        "label": "hs_atlas_header wire ABI must be 64 bytes",
-        "line": 139
-      },
-      {
-        "assertion": "sizeof(struct hs_atlas_cmd_rec) == 32U",
-        "file": "HearthAV/hs_atlas.h",
-        "label": "hs_atlas_cmd_rec wire ABI must be 32 bytes",
-        "line": 140
-      },
-      {
-        "assertion": "sizeof(struct hs_atlas_flag_rec) == 24U",
-        "file": "HearthAV/hs_atlas.h",
-        "label": "hs_atlas_flag_rec wire ABI must be 24 bytes",
-        "line": 141
-      },
-      {
-        "assertion": "sizeof(struct hs_atlas_cap_rec) == 24U",
-        "file": "HearthAV/hs_atlas.h",
-        "label": "hs_atlas_cap_rec wire ABI must be 24 bytes",
-        "line": 142
-      },
-      {
-        "assertion": "sizeof(struct hs_landlock_ruleset_attr) == 48",
-        "file": "HearthAV/hs_confinement.h",
-        "label": "hs_landlock_ruleset_attr ABI size mismatch",
-        "line": 135
-      },
-      {
-        "assertion": "sizeof(struct hs_landlock_path_beneath_attr) == 12",
-        "file": "HearthAV/hs_confinement.h",
-        "label": "hs_landlock_path_beneath_attr ABI size mismatch",
-        "line": 136
-      },
-      {
-        "assertion": "sizeof(struct hs_confinement_status) == 56",
-        "file": "HearthAV/hs_confinement.h",
-        "label": "hs_confinement_status ABI size mismatch",
-        "line": 137
-      },
-      {
-        "assertion": "sizeof(hs_finding_t) == 24",
-        "file": "HearthAV/hs_lex_core.h",
-        "label": "hs_finding_t ABI size mismatch",
-        "line": 165
-      },
-      {
-        "assertion": "sizeof(hs_scan_result_t) == 3480",
-        "file": "HearthAV/hs_lex_core.h",
-        "label": "hs_scan_result_t ABI size mismatch",
-        "line": 166
-      },
-      {
-        "assertion": "sizeof(hs_bench_result_t) == 56",
-        "file": "HearthAV/hs_lex_core.h",
-        "label": "hs_bench_result_t ABI size mismatch",
-        "line": 167
-      },
-      {
         "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
         "file": "HearthAV/lsm/config.c",
         "label": "reader count",
@@ -1430,6 +1352,84 @@
         "file": "HearthAV/lsm/gate.h",
         "label": "legacy policy ABI",
         "line": 63
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_header) == 64U",
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "label": "hs_atlas_header wire ABI must be 64 bytes",
+        "line": 139
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cmd_rec) == 32U",
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "label": "hs_atlas_cmd_rec wire ABI must be 32 bytes",
+        "line": 140
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_flag_rec) == 24U",
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "label": "hs_atlas_flag_rec wire ABI must be 24 bytes",
+        "line": 141
+      },
+      {
+        "assertion": "sizeof(struct hs_atlas_cap_rec) == 24U",
+        "file": "HearthAV/native/hearthshell/hs_atlas.h",
+        "label": "hs_atlas_cap_rec wire ABI must be 24 bytes",
+        "line": 142
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_ruleset_attr) == 48",
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "label": "hs_landlock_ruleset_attr ABI size mismatch",
+        "line": 135
+      },
+      {
+        "assertion": "sizeof(struct hs_landlock_path_beneath_attr) == 12",
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "label": "hs_landlock_path_beneath_attr ABI size mismatch",
+        "line": 136
+      },
+      {
+        "assertion": "sizeof(struct hs_confinement_status) == 56",
+        "file": "HearthAV/native/hearthshell/hs_confinement.h",
+        "label": "hs_confinement_status ABI size mismatch",
+        "line": 137
+      },
+      {
+        "assertion": "sizeof(hs_finding_t) == 24",
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "label": "hs_finding_t ABI size mismatch",
+        "line": 165
+      },
+      {
+        "assertion": "sizeof(hs_scan_result_t) == 3480",
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "label": "hs_scan_result_t ABI size mismatch",
+        "line": 166
+      },
+      {
+        "assertion": "sizeof(hs_bench_result_t) == 56",
+        "file": "HearthAV/native/hearthshell/hs_lex_core.h",
+        "label": "hs_bench_result_t ABI size mismatch",
+        "line": 167
+      },
+      {
+        "assertion": "sizeof(hi_file_id_t) == 72",
+        "file": "HearthAV/native/immune/hi_core.h",
+        "label": "hi_file_id_t ABI",
+        "line": 73
+      },
+      {
+        "assertion": "sizeof(hi_copy_result_t) == 160",
+        "file": "HearthAV/native/immune/hi_core.h",
+        "label": "hi_copy_result_t ABI",
+        "line": 74
+      },
+      {
+        "assertion": "sizeof(hi_kill_result_t) == 24",
+        "file": "HearthAV/native/immune/hi_core.h",
+        "label": "hi_kill_result_t ABI",
+        "line": 75
       },
       {
         "assertion": "sizeof(struct event) == 88",
@@ -1457,12 +1457,12 @@
         "code": [
           {
             "file": "scanner.py",
-            "line": 1305,
+            "line": 1316,
             "symbol": "scanner.FileInspection"
           },
           {
             "file": "scanner.py",
-            "line": 1466,
+            "line": 1477,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -1853,12 +1853,12 @@
         "tests": [
           {
             "file": "test_hearthshell_v2.py",
-            "line": 498,
+            "line": 499,
             "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_url_policy_pure_aggregation_cap_and_fallback"
           },
           {
             "file": "test_hearthshell_v2.py",
-            "line": 549,
+            "line": 550,
             "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"
           }
         ]
@@ -1887,7 +1887,7 @@
           },
           {
             "file": "test_hearth_immune.py",
-            "line": 107,
+            "line": 110,
             "symbol": "test_hearth_immune.TestHearthImmuneProduction.test_preferences_fail_closed_validation_and_legacy_migration"
           }
         ]
@@ -1938,7 +1938,7 @@
           },
           {
             "file": "bash_inspector.py",
-            "line": 1433,
+            "line": 1446,
             "symbol": "bash_inspector.watch_consent"
           },
           {
@@ -2570,7 +2570,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1601,
+      "loc": 1614,
       "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/bash_inspector.py",
@@ -2718,7 +2718,7 @@
         "recovery",
         "scanner"
       ],
-      "loc": 149,
+      "loc": 155,
       "long_functions": [],
       "name": "build-offline",
       "path": "HearthAV/build-offline.py",
@@ -2739,7 +2739,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 144,
+      "loc": 147,
       "long_functions": [],
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
@@ -2793,7 +2793,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 109,
+      "loc": 114,
       "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/check-source.py",
@@ -3291,7 +3291,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1957,
+      "loc": 1959,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/guard.py",
@@ -3400,7 +3400,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1471,
+      "loc": 1478,
       "long_functions": [
         {
           "end_line": 1142,
@@ -3783,7 +3783,7 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [],
-      "loc": 670,
+      "loc": 681,
       "long_functions": [],
       "name": "hearthshell_atlas",
       "path": "HearthAV/hearthshell_atlas.py",
@@ -3948,7 +3948,7 @@
         "hearthshell_url_policy"
       ],
       "imports": [],
-      "loc": 369,
+      "loc": 380,
       "long_functions": [],
       "name": "hearthshell_lex",
       "path": "HearthAV/hearthshell_lex.py",
@@ -4186,7 +4186,7 @@
         "bash_wayland"
       ],
       "imports": [],
-      "loc": 1506,
+      "loc": 1517,
       "long_functions": [],
       "name": "hearthshell_sandbox",
       "path": "HearthAV/hearthshell_sandbox.py",
@@ -4221,11 +4221,11 @@
         "hearthshell_translate",
         "hearthshell_url_policy"
       ],
-      "loc": 754,
+      "loc": 760,
       "long_functions": [
         {
-          "end_line": 750,
-          "line": 232,
+          "end_line": 756,
+          "line": 238,
           "loc": 519,
           "name": "_main"
         }
@@ -4328,7 +4328,7 @@
         "monitor"
       ],
       "imports": [],
-      "loc": 856,
+      "loc": 868,
       "long_functions": [],
       "name": "hi_bindings",
       "path": "HearthAV/hi_bindings.py",
@@ -4775,7 +4775,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 468,
+      "loc": 480,
       "long_functions": [],
       "name": "offline",
       "path": "HearthAV/offline.py",
@@ -4891,7 +4891,7 @@
       "imports": [
         "guard"
       ],
-      "loc": 352,
+      "loc": 357,
       "long_functions": [],
       "name": "package",
       "path": "HearthAV/package.py",
@@ -4926,7 +4926,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 313,
+      "loc": 321,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/portable.py",
@@ -5121,10 +5121,10 @@
       "public_functions": 6,
       "runtime_paths": [],
       "so_targets": [
-        "HearthAV/libhi_core.so",
-        "HearthAV/libhs_atlas.so",
-        "HearthAV/libhs_confinement.so",
-        "HearthAV/libhs_lex_core.so"
+        "HearthAV/prebuilt/libhi_core.so",
+        "HearthAV/prebuilt/libhs_atlas.so",
+        "HearthAV/prebuilt/libhs_confinement.so",
+        "HearthAV/prebuilt/libhs_lex_core.so"
       ],
       "summary": "Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin.",
       "tests": [
@@ -5312,7 +5312,7 @@
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1551,
+      "loc": 1562,
       "long_functions": [],
       "name": "scanner",
       "path": "HearthAV/scanner.py",
@@ -6534,52 +6534,52 @@
         },
         {
           "kind": "deferred",
-          "line": 1220,
+          "line": 1233,
           "target": "bash_drawer.py"
         },
         {
           "kind": "deferred",
-          "line": 1353,
+          "line": 1366,
           "target": "hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 1395,
+          "line": 1408,
           "target": "events.py"
         },
         {
           "kind": "deferred",
-          "line": 1424,
+          "line": 1437,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1435,
+          "line": 1448,
           "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1546,
+          "line": 1559,
           "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1547,
+          "line": 1560,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1557,
+          "line": 1570,
           "target": "bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 1565,
+          "line": 1578,
           "target": "events.py"
         },
         {
           "kind": "deferred",
-          "line": 1590,
+          "line": 1603,
           "target": "bash_gnome.py"
         }
       ],
@@ -6988,7 +6988,7 @@
         },
         {
           "kind": "subprocess",
-          "line": 49,
+          "line": 54,
           "target": "build-offline.py"
         }
       ],
@@ -7455,12 +7455,12 @@
         },
         {
           "kind": "deferred",
-          "line": 1304,
+          "line": 1311,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1381,
+          "line": 1388,
           "target": "preferences_store.py"
         }
       ],
@@ -7984,67 +7984,67 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 246,
+          "line": 252,
           "target": "hearthshell_atlas.py"
         },
         {
           "kind": "deferred",
-          "line": 247,
+          "line": 253,
           "target": "hearthshell_binary_explain.py"
         },
         {
           "kind": "deferred",
-          "line": 248,
+          "line": 254,
           "target": "hearthshell_deobf.py"
         },
         {
           "kind": "deferred",
-          "line": 249,
+          "line": 255,
           "target": "hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
-          "line": 250,
+          "line": 256,
           "target": "hearthshell_lex.py"
         },
         {
           "kind": "deferred",
-          "line": 251,
+          "line": 257,
           "target": "hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
-          "line": 252,
+          "line": 258,
           "target": "hearthshell_parser.py"
         },
         {
           "kind": "deferred",
-          "line": 253,
+          "line": 259,
           "target": "hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
-          "line": 254,
+          "line": 260,
           "target": "hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
-          "line": 255,
+          "line": 261,
           "target": "hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 256,
+          "line": 262,
           "target": "hearthshell_rating.py"
         },
         {
           "kind": "deferred",
-          "line": 257,
+          "line": 263,
           "target": "hearthshell_translate.py"
         },
         {
           "kind": "deferred",
-          "line": 258,
+          "line": 264,
           "target": "hearthshell_url_policy.py"
         }
       ],
@@ -8873,12 +8873,12 @@
         },
         {
           "kind": "deferred",
-          "line": 454,
+          "line": 465,
           "target": "hearthprobe.py"
         },
         {
           "kind": "deferred",
-          "line": 1480,
+          "line": 1491,
           "target": "scan_preflight.py"
         }
       ],
@@ -9078,53 +9078,53 @@
       ],
       "role": "runtime"
     },
-    "sound_design/orbit.py": {
+    "steam.py": {
+      "owner": "desktop_ux",
+      "references": [],
+      "role": "runtime"
+    },
+    "system/sound_design/orbit.py": {
       "owner": "desktop_ux",
       "references": [
         {
           "kind": "module",
           "line": 10,
-          "target": "sound_design/synthesize.py"
+          "target": "system/sound_design/synthesize.py"
         }
       ],
       "role": "build"
     },
-    "sound_design/render.py": {
+    "system/sound_design/render.py": {
       "owner": "desktop_ux",
       "references": [
         {
           "kind": "module",
           "line": 8,
-          "target": "sound_design/score.py"
+          "target": "system/sound_design/score.py"
         },
         {
           "kind": "module",
           "line": 9,
-          "target": "sound_design/synthesize.py"
+          "target": "system/sound_design/synthesize.py"
         }
       ],
       "role": "build"
     },
-    "sound_design/score.py": {
+    "system/sound_design/score.py": {
       "owner": "desktop_ux",
       "references": [],
       "role": "build"
     },
-    "sound_design/synthesize.py": {
+    "system/sound_design/synthesize.py": {
       "owner": "desktop_ux",
       "references": [
         {
           "kind": "module",
           "line": 5,
-          "target": "sound_design/score.py"
+          "target": "system/sound_design/score.py"
         }
       ],
       "role": "build"
-    },
-    "steam.py": {
-      "owner": "desktop_ux",
-      "references": [],
-      "role": "runtime"
     },
     "test_adaptive.py": {
       "owner": null,
@@ -10544,12 +10544,12 @@
         },
         {
           "kind": "deferred",
-          "line": 159,
+          "line": 162,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 170,
+          "line": 173,
           "target": "bash_gnome.py"
         }
       ],
@@ -10656,17 +10656,17 @@
         },
         {
           "kind": "deferred",
-          "line": 499,
+          "line": 500,
           "target": "hearthshell_url_policy.py"
         },
         {
           "kind": "subprocess",
-          "line": 892,
+          "line": 893,
           "target": "hearthav"
         },
         {
           "kind": "subprocess",
-          "line": 901,
+          "line": 902,
           "target": "hearthav"
         }
       ],
@@ -13346,7 +13346,7 @@
         },
         {
           "kind": "subprocess",
-          "line": 363,
+          "line": 366,
           "target": "package.py"
         }
       ],
@@ -14028,7 +14028,7 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "sound_design"
+        "system/sound_design"
       ],
       "systemd_units": [
         "system/hearthav-notify.service"
@@ -14036,7 +14036,7 @@
     },
     {
       "c_files": [
-        "engine.c"
+        "native/scanner/engine.c"
       ],
       "id": "scanning_engines",
       "name": "Static Scanning Engines (HearthProbe, ClamAV & ML)",
@@ -14099,13 +14099,13 @@
     },
     {
       "c_files": [
-        "hs_atlas.c",
-        "hs_atlas.h",
-        "hs_confinement.c",
-        "hs_confinement.h",
-        "hs_lex_core.c",
-        "hs_lex_core.h",
-        "hs_sandbox_launcher.c"
+        "native/hearthshell/hs_atlas.c",
+        "native/hearthshell/hs_atlas.h",
+        "native/hearthshell/hs_confinement.c",
+        "native/hearthshell/hs_confinement.h",
+        "native/hearthshell/hs_lex_core.c",
+        "native/hearthshell/hs_lex_core.h",
+        "native/hearthshell/hs_sandbox_launcher.c"
       ],
       "id": "bash_inspector",
       "name": "HearthShell Bash Clipboard Inspector",
@@ -14143,8 +14143,8 @@
     },
     {
       "c_files": [
-        "hi_core.c",
-        "hi_core.h"
+        "native/immune/hi_core.c",
+        "native/immune/hi_core.h"
       ],
       "id": "hearth_immune",
       "name": "HearthImmune Active Healing & Persistence",
@@ -14247,7 +14247,7 @@
     },
     {
       "c_files": [
-        "shield.c"
+        "native/shield/shield.c"
       ],
       "id": "legacy_kernel_confinement",
       "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
@@ -14281,7 +14281,7 @@
     },
     {
       "c_files": [
-        "offline-reader.c"
+        "native/offline/offline-reader.c"
       ],
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",

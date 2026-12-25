@@ -148,7 +148,7 @@ def format_depends(dependencies, *, bytecode=False, version_info=None):
 
 CLAMAV_MIN = clamav_floor()
 CLAMAV_PKG = clamav_runtime_package(allow_subprocess=False)
-PACKAGE = ROOT/f"hearthav_{guard.RELEASE}_{ARCH}.deb"
+PACKAGE = (ROOT / "prebuilt" if (ROOT / "prebuilt").is_dir() else ROOT) / f"hearthav_{guard.RELEASE}_{ARCH}.deb"
 DEPENDENCIES = {"python3":"3.10", "python3-gi":"", "gir1.2-gtk-3.0":"", "librsvg2-common":"", "systemd":"249",
                 CLAMAV_PKG:CLAMAV_MIN, "clamav":CLAMAV_MIN, "clamav-freshclam":CLAMAV_MIN, "libnotify-bin":""}
 if guard.LSM:
@@ -227,7 +227,12 @@ def files():
                 raise ValueError("Unsupported LSM build marker")
             data[path] = contents
         else:
-            data[path] = (ROOT/src).read_bytes()
+            candidate = ROOT / src
+            if not candidate.is_file():
+                flat = ROOT / Path(src).name
+                if flat.is_file():
+                    candidate = flat
+            data[path] = candidate.read_bytes()
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():
         if path.endswith(".py") or path in (guard.LIB+"/hearthav", guard.SESSION_COMMAND):

@@ -456,12 +456,24 @@ def _encode_path(path: str | os.PathLike[str], name: str = "path") -> bytes:
     return raw
 
 
+def _default_hi_core_path(here: Path | None = None) -> Path:
+    base = (Path(__file__).resolve().parent if here is None else here)
+    direct = base / "libhi_core.so"
+    if direct.is_file():
+        return direct
+    for root in (base, base.parent.parent if base.parent.name == "src" else base):
+        cand = root / "prebuilt" / "libhi_core.so"
+        if cand.is_file():
+            return cand
+    return direct
+
+
 class HICore:
     """Thread-safe typed wrapper around libhi_core.so."""
 
     def __init__(self, lib_path: Path | None = None) -> None:
         if lib_path is None:
-            lib_path = Path(__file__).resolve().parent / "libhi_core.so"
+            lib_path = _default_hi_core_path()
         self.lib_path = Path(lib_path)
         self._lib = ctypes.CDLL(str(self.lib_path), use_errno=True)
         self._bind_signatures()

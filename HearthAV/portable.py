@@ -251,7 +251,15 @@ def source_path(name):
     direct = ROOT / name
     if direct.is_file():
         return direct
-    for subdir in ("docs/guides",):
+    for subdir in (
+        "docs/guides",
+        "native/scanner",
+        "native/shield",
+        "native/offline",
+        "native/immune",
+        "native/hearthshell",
+        "prebuilt",
+    ):
         candidate = ROOT / subdir / name
         if candidate.is_file():
             return candidate
@@ -299,7 +307,7 @@ def main():
     else:
         info = report()
         try:
-            if (ROOT / "hearth-engine").is_file():
+            if source_path("hearth-engine").is_file():
                 database_report(info)
         except OSError:
             info["worker"] = "Couldn’t inspect the local worker. Check file and directory permissions."

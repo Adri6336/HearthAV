@@ -54,7 +54,7 @@ sudo mount -t iso9660 -o loop,ro,nosuid,nodev,exec /path/to/HearthAV-offline-too
 (cd /mnt/hearthav-tools && sha256sum -c checksums)
 ~~~
 
-Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](../../../offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](../../guides/SECURITY.md#offline-reader) describes the privilege boundary.
+Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](../../../native/offline/offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](../../guides/SECURITY.md#offline-reader) describes the privilege boundary.
 
 ### Separate Linux boot volume
 

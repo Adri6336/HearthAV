@@ -413,11 +413,22 @@ def digest(fd, size):
     return h.hexdigest()
 
 
+def _engine_bin():
+    direct = HERE / "hearth-engine"
+    if direct.is_file():
+        return direct
+    for root in (HERE, HERE.parent.parent if HERE.parent.name == "src" else HERE):
+        cand = root / "prebuilt" / "hearth-engine"
+        if cand.is_file():
+            return cand
+    return direct
+
+
 @functools.lru_cache(maxsize=1)
 def database_directory():
     if HERE == Path("/usr/lib/hearthav"):
         return Path("/var/lib/clamav")
-    path = Path(subprocess.check_output([str(HERE/"hearth-engine"), "--database-directory"],
+    path = Path(subprocess.check_output([str(_engine_bin()), "--database-directory"],
                 cwd="/",env={"PATH":"/usr/bin:/bin","LANG":"C"},timeout=5,text=True).strip())
     if not path.is_absolute() or ".." in path.parts or path == Path("/"):
         raise RuntimeError("Invalid ClamAV database path")
@@ -522,7 +533,7 @@ class Engine(_ScanChannel):
             self.tmp = tempfile.TemporaryDirectory(prefix="hearthav-", dir="/tmp")
             self.sock, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
             with child, contextlib.ExitStack() as stack:
-                command = [str(HERE / "hearth-engine"), self.tmp.name]
+                command = [str(_engine_bin()), self.tmp.name]
                 shared = ()
                 if self._daily:
                     command.append("--daily-pattern" if self._pattern else "--daily-hash")

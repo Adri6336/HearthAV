@@ -18,7 +18,7 @@ You can cancel before setup starts. Once you continue, it downloads the software
 
 On a fresh install, guided setup plays [Orbit](system/orbit.wav) once when the scanner passes and setup finishes without warnings. The single-account system installer waits for its startup and health checks to pass. The full 5.83-second First Light chime continues if you immediately open HearthAV or close setup. **Silent** mutes it. Updates and manual scanner tests keep their usual feedback.
 
-To reproduce the chime from the [score](sound_design/orbit.py) with NumPy and SciPy, run `python3 sound_design/orbit.py /tmp/orbit.wav` from this directory. These dependencies are only for sound design.
+To reproduce the chime from the [score](system/sound_design/orbit.py) with NumPy and SciPy, run `python3 sound_design/orbit.py /tmp/orbit.wav` from this directory. These dependencies are only for sound design.
 
 ## Tested Linux systems
 

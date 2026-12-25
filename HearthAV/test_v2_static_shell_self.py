@@ -623,7 +623,7 @@ class V2HearthShellAndConfinementTests(unittest.TestCase):
                     mock_cdll.assert_not_called()
 
         # 2. hs_confinement.c supports AUDIT_ARCH_RISCV64 and AUDIT_ARCH_PPC64LE
-        src = (Path(__file__).resolve().parent / "hs_confinement.c").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "native/hearthshell/hs_confinement.c").read_text(encoding="utf-8")
         self.assertIn("AUDIT_ARCH_RISCV64", src)
         self.assertIn("AUDIT_ARCH_PPC64LE", src)
 

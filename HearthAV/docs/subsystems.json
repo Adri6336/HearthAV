@@ -141,7 +141,7 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "sound_design"
+        "system/sound_design"
       ],
       "c_files": [],
       "systemd_units": [
@@ -174,7 +174,7 @@
       ],
       "subdirs": [],
       "c_files": [
-        "engine.c"
+        "native/scanner/engine.c"
       ],
       "systemd_units": []
     },
@@ -243,13 +243,13 @@
       "rust_bins": [],
       "subdirs": [],
       "c_files": [
-        "hs_atlas.c",
-        "hs_atlas.h",
-        "hs_confinement.c",
-        "hs_confinement.h",
-        "hs_lex_core.c",
-        "hs_lex_core.h",
-        "hs_sandbox_launcher.c"
+        "native/hearthshell/hs_atlas.c",
+        "native/hearthshell/hs_atlas.h",
+        "native/hearthshell/hs_confinement.c",
+        "native/hearthshell/hs_confinement.h",
+        "native/hearthshell/hs_lex_core.c",
+        "native/hearthshell/hs_lex_core.h",
+        "native/hearthshell/hs_sandbox_launcher.c"
       ],
       "systemd_units": [
         "system/hearthav-bash-inspector.service"
@@ -272,8 +272,8 @@
       "rust_bins": [],
       "subdirs": [],
       "c_files": [
-        "hi_core.c",
-        "hi_core.h"
+        "native/immune/hi_core.c",
+        "native/immune/hi_core.h"
       ],
       "systemd_units": []
     },
@@ -379,7 +379,7 @@
         "sensor"
       ],
       "c_files": [
-        "shield.c"
+        "native/shield/shield.c"
       ],
       "systemd_units": [
         "exec-gate/hearthav-exec-gate.service",
@@ -420,7 +420,7 @@
         "rescue"
       ],
       "c_files": [
-        "offline-reader.c"
+        "native/offline/offline-reader.c"
       ],
       "systemd_units": [
         "offline_boot/hearthav-offline.service",

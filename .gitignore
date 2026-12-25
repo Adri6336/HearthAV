@@ -26,11 +26,12 @@ quarantine/
 /research_bash_inspector/blue/hs_sandbox_launcher
 /research_bash_inspector/arena/fuzz_hearthshell_c11
 /HearthAV/libhs_*.so
+/HearthAV/prebuilt/libhs_*.so
 # The system installer compares these release helpers to the Debian payload.
-!/HearthAV/libhs_lex_core.so
-!/HearthAV/libhs_confinement.so
-!/HearthAV/libhs_atlas.so
-!/HearthAV/libhi_core.so
+!/HearthAV/prebuilt/libhs_lex_core.so
+!/HearthAV/prebuilt/libhs_confinement.so
+!/HearthAV/prebuilt/libhs_atlas.so
+!/HearthAV/prebuilt/libhi_core.so
 /research_immune/STOP
 /research_immune/blue/*.so
 /research_immune/blue/asan_smoke

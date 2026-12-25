@@ -27,12 +27,17 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hs_*.h", "hs_atlas.bin", "hi_core.h", "hearthav", "LICENSE", "install.sh",
+        for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "install.sh",
                         "uninstall.sh", "build.sh", "build-shield.sh", "build-hearthshell.sh",
-                        "build-bpf.sh", "build-offline-reader.sh",
-                        "build-immune.sh", "hearthav-offline-reader"):
+                        "build-bpf.sh", "build-offline-reader.sh", "build-immune.sh"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
+        shutil.copytree(ROOT / "native", work / "native")
+        (work / "prebuilt").mkdir()
+        for art in ("hs_atlas.bin", "hearthav-offline-reader"):
+            src_art = ROOT / "prebuilt" / art
+            if src_art.is_file():
+                shutil.copy(src_art, work / "prebuilt" / art)
         (work / "docs" / "guides").mkdir(parents=True, exist_ok=True)
         for guide in ("AUDIT.md", "PORTABLE.md", "OFFLINE-STARTUP.md", "WEB.md"):
             src_guide = ROOT / "docs" / "guides" / guide

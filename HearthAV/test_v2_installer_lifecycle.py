@@ -882,7 +882,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
                 self.assertIn("Landlock", problem)
 
         sandbox_c = (ROOT / "sandbox" / "sandbox.c").read_text(encoding="utf-8")
-        shield_c = (ROOT / "shield.c").read_text(encoding="utf-8")
+        shield_c = (ROOT / "native/shield/shield.c").read_text(encoding="utf-8")
         self.assertIn("abi < 1", sandbox_c)
         self.assertIn("abi >= 2", sandbox_c)
         self.assertIn("abi >= 3", sandbox_c)

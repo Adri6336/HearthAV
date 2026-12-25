@@ -172,8 +172,19 @@ class HsBenchResult(ctypes.Structure):
     ]
 
 
+def _resolve_native(here: Path, name: str) -> Path:
+    direct = here / name
+    if direct.is_file():
+        return direct
+    for root in (here, here.parent.parent if here.parent.name == "src" else here):
+        cand = root / "prebuilt" / name
+        if cand.is_file():
+            return cand
+    return direct
+
+
 _BLUE_DIR = Path(__file__).resolve().parent
-_SO_PATH = _BLUE_DIR / "libhs_lex_core.so"
+_SO_PATH = _resolve_native(_BLUE_DIR, "libhs_lex_core.so")
 _LIB_CACHE: ctypes.CDLL | None = None
 
 

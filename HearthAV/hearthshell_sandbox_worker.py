@@ -201,6 +201,12 @@ def _write_frame(fd: int, payload_obj: dict[str, Any]) -> None:
 def _load_confinement_lib(blue_dir: Path) -> ctypes.CDLL:
     so_path = blue_dir / "libhs_confinement.so"
     if not so_path.is_file():
+        for root in (blue_dir, blue_dir.parent.parent if blue_dir.parent.name == "src" else blue_dir):
+            cand = root / "prebuilt" / "libhs_confinement.so"
+            if cand.is_file():
+                so_path = cand
+                break
+    if not so_path.is_file():
         raise FileNotFoundError(f"Missing confinement library: {so_path}")
     lib = ctypes.CDLL(str(so_path), use_errno=True)
 

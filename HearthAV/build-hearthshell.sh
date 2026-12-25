@@ -20,11 +20,21 @@ build() {
     -Wl,-z,relro,-z,now,-z,noexecstack "$@" -o "$tmp/$output"
   chmod 0755 "$tmp/$output"
 }
-build libhs_lex_core.so -fPIC -shared hs_lex_core.c
-build libhs_confinement.so -fPIC -shared hs_confinement.c
-build libhs_atlas.so -fPIC -shared hs_atlas.c
-build hs_sandbox_launcher -fPIE -pie hs_sandbox_launcher.c hs_confinement.c
-mv -f -- "$tmp"/* .
+if [ -d native/hearthshell ]; then
+  src=native/hearthshell
+else
+  src=.
+fi
+if [ -d prebuilt ] && [ -d native ]; then
+  outdir=prebuilt
+else
+  outdir=.
+fi
+build libhs_lex_core.so -fPIC -shared "$src/hs_lex_core.c"
+build libhs_confinement.so -fPIC -shared "$src/hs_confinement.c"
+build libhs_atlas.so -fPIC -shared "$src/hs_atlas.c"
+build hs_sandbox_launcher -fPIE -pie "$src/hs_sandbox_launcher.c" "$src/hs_confinement.c"
+mv -f -- "$tmp"/* "$outdir/"
 if [ -f tools/build_hs_atlas.py ]; then
-  python3 -IB tools/build_hs_atlas.py -o hs_atlas.bin
+  python3 -IB tools/build_hs_atlas.py -o "$outdir/hs_atlas.bin"
 fi

@@ -9,12 +9,22 @@ case "$(uname -m)" in
 esac
 tmp=$(mktemp -d ./immune-build.XXXXXXXX)
 trap 'rm -f -- "$tmp/libhi_core.so"; rmdir "$tmp"' EXIT
+if [ -f native/immune/hi_core.c ]; then
+  src=native/immune/hi_core.c
+else
+  src=hi_core.c
+fi
+if [ -d prebuilt ] && [ -d native ]; then
+  dest=prebuilt/libhi_core.so
+else
+  dest=libhi_core.so
+fi
 if [ "${HEARTH_VERBOSE:-}" = 1 ]; then
-  echo "[build] Compiling HearthImmune native library (hi_core.c -> libhi_core.so)..."
+  echo "[build] Compiling HearthImmune native library ($src -> $dest)..."
 fi
 cc -std=c11 -D_GNU_SOURCE -O2 -fPIC -shared -Wall -Wextra -Werror \
   -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 \
   -Wl,-z,relro,-z,now,-z,noexecstack \
-  hi_core.c -o "$tmp/libhi_core.so"
+  "$src" -o "$tmp/libhi_core.so"
 chmod 0755 "$tmp/libhi_core.so"
-mv -f -- "$tmp/libhi_core.so" .
+mv -f -- "$tmp/libhi_core.so" "$dest"

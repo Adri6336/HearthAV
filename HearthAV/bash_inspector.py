@@ -1203,10 +1203,23 @@ class Inspector:
 def available():
     import guard
     here = Path(__file__).resolve().parent
+
+    def _helper_path(name):
+        direct = here / name
+        if direct.is_file():
+            return direct
+        if name != "hearthshell_sandbox_worker.py":
+            for root in (here, here.parent.parent if here.parent.name == "src" else here):
+                cand = root / "prebuilt" / name
+                if cand.is_file():
+                    return cand
+        return direct
+
     helpers = (*guard.SHELL_NATIVE, "hearthshell_sandbox_worker.py")
+    launcher = _helper_path("hs_sandbox_launcher")
     return (os.uname().machine in ("x86_64", "aarch64", "riscv64", "ppc64le")
-            and all((here / f).is_file() and os.access(here / f, os.R_OK) for f in helpers)
-            and os.access(here / "hs_sandbox_launcher", os.X_OK))
+            and all(_helper_path(f).is_file() and os.access(_helper_path(f), os.R_OK) for f in helpers)
+            and os.access(launcher, os.X_OK))
 
 
 def wayland():

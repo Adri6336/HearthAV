@@ -30,7 +30,7 @@ def source_index(core=None):
     for name in sorted(names | set(RUNTIME)):
         if not name.endswith(".py") and name != "engine.c":
             continue
-        with (ROOT / name).open("rb") as stream:
+        with portable.source_path(name).open("rb") as stream:
             fd = stream.fileno()
             st = os.fstat(fd)
             findings = scanner.inspect_static(Path(name), fd, st, offline=True)
@@ -67,7 +67,10 @@ def tools_iso(dest, scanner):
         for name in (*RUNTIME, "hearth-engine"):
             shutil.copy(scanner / name, folder / name)
         for name in ("offline.py", "hearthav-offline-reader"):
-            shutil.copy(ROOT / name, folder / name)
+            src = ROOT / name
+            if not src.is_file():
+                src = ROOT / "prebuilt" / name
+            shutil.copy(src, folder / name)
         sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                        for p in sorted(folder.iterdir()))
         (folder / "checksums").write_text(sums, encoding="ascii")
@@ -100,7 +103,10 @@ def build(dest, headers=None, core=None, iso=None):
             scanner = lib / "runtime"
             scanner.mkdir(parents=True, mode=0o755)
             for name in ("build.sh", "engine.c"):
-                shutil.copy(ROOT / name, work)
+                src = ROOT / name
+                if not src.is_file():
+                    src = ROOT / "native/scanner" / name
+                shutil.copy(src, Path(work) / name)
             subprocess.run(["sh", str(Path(work) / "build.sh"), *([str(headers.resolve())] if headers else [])],
                            check=True, env={**os.environ, "HEARTH_OFFLINE_BUILD": "1"})
             shutil.copyfile(Path(work) / "hearth-engine", scanner / "hearth-engine")

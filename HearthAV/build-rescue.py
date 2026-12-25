@@ -46,7 +46,10 @@ def stage(target, definitions, core=None):
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):
         shutil.copyfile(ROOT / "system" / name, target / "assets" / name)
     for name in ("build.sh", "engine.c", "rescue_iso.py"):
-        shutil.copyfile(ROOT / name, target / name)
+        src = ROOT / name
+        if not src.is_file() and name == "engine.c":
+            src = ROOT / "native/scanner/engine.c"
+        shutil.copyfile(src, target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
         shutil.copyfile(LIVE / name, target / name)
     shutil.copyfile(ROOT / "offline_boot/rescue-options", target / "cmdline")

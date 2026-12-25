@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Standalone native reply tests. Build with the same headers and library as engine.c.
 #define main engine_main
-#include "engine.c"
+#include "native/scanner/engine.c"
 #undef main
 #include <assert.h>
 

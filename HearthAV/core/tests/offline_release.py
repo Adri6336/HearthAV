@@ -31,7 +31,12 @@ def check(release, core, work):
     subprocess.run(["dpkg-deb", "-x", package, work / "deb"], check=True)
     runtime = work / "deb/usr/lib/hearthav-offline/runtime"
     files = {name: runtime / name for name in (*RUNTIME, "hearth-engine")}
-    files.update({name: app / name for name in ("offline.py", "hearthav-offline-reader")})
+    files.update({
+        "offline.py": app / "offline.py",
+        "hearthav-offline-reader": (app / "prebuilt/hearthav-offline-reader"
+                                    if (app / "prebuilt/hearthav-offline-reader").is_file()
+                                    else app / "hearthav-offline-reader"),
+    })
     assert {p.name for p in disc.iterdir()} == set(files) | {"checksums"}
     sums = []
     for name, source in sorted(files.items()):

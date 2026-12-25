@@ -46,14 +46,16 @@ CORE_ROLES = {"sensor": ("sensor", "all", "Kernel event stream connected"),
               "protect": ("guard", "main", "Core file and executable mapping policy active")}
 CORE_UID = re.compile(r"[1-9][0-9]{3}|[1-5][0-9]{4}")
 SOURCES = {f"{LIB}/{name}": name for name in (
-    "guard.py", "notify.py", "hearthav", "hearth-engine", "decisions.py", "audit_records.py", "audit.py",
+    "guard.py", "notify.py", "hearthav", "decisions.py", "audit_records.py", "audit.py",
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
-    "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
+    "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop_status.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception.py", "trap_alerts.py", "hearthprobe.py", "hearthprobe_containers.py",
     "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}
+SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
+SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
 SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
 SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
@@ -112,10 +114,10 @@ SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
 SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "libhs_atlas.so", "hs_sandbox_launcher")
 for module in SHELL_MODULES:
     SOURCES[f"{LIB}/{module}.py"] = module+".py"
-SOURCES[LIB+"/hs_atlas.bin"] = "hs_atlas.bin"
+SOURCES[LIB+"/hs_atlas.bin"] = "prebuilt/hs_atlas.bin"
 if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
     for helper in SHELL_NATIVE:
-        SOURCES[LIB+"/"+helper] = helper
+        SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
         EXEC.add(LIB+"/"+helper)
 IMMUNE_MODULES = ("hi_bindings", "hearth_immune_reflex", "hearth_immune_shadow",
                   "hearth_immune_persist", "hearth_immune_verify", "hearth_immune")
@@ -124,7 +126,7 @@ for module in IMMUNE_MODULES:
     SOURCES[f"{LIB}/{module}.py"] = module+".py"
 if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
     for helper in IMMUNE_NATIVE:
-        SOURCES[LIB+"/"+helper] = helper
+        SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
         EXEC.add(LIB+"/"+helper)
 BYTECODE = {}
 if SYSTEM:

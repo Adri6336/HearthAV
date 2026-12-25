@@ -1195,7 +1195,7 @@ h = hashlib.sha256()
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
 names = {
     "build-rescue.py", "rescue_iso.py", "build-offline.py", "offline_report.py",
-    "alloy.py", "voices.py", "engine.c", "build.sh",
+    "alloy.py", "voices.py", "native/scanner/engine.c", "build.sh",
     "system/hearthav.svg", "system/alloy.svg", "system/voices.zip",
     *recovery.RUNTIME, *portable.sources(),
 }

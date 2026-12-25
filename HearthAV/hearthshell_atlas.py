@@ -81,9 +81,20 @@ _CMD_FMT = "<IIIIIIHBBI"
 _FLAG_FMT = "<IIIBBHII"
 _CAP_FMT = "<IIIIBBHI"
 
+def _resolve_native(here: Path, name: str) -> Path:
+    direct = here / name
+    if direct.is_file():
+        return direct
+    for root in (here, here.parent.parent if here.parent.name == "src" else here):
+        cand = root / "prebuilt" / name
+        if cand.is_file():
+            return cand
+    return direct
+
+
 _HERE = Path(__file__).resolve().parent
-DEFAULT_ATLAS_BIN = _HERE / "hs_atlas.bin"
-DEFAULT_ATLAS_SO = _HERE / "libhs_atlas.so"
+DEFAULT_ATLAS_BIN = _resolve_native(_HERE, "hs_atlas.bin")
+DEFAULT_ATLAS_SO = _resolve_native(_HERE, "libhs_atlas.so")
 
 MAX_MANPAGE_RAW_BYTES = 262_144
 MAX_MANPAGE_TEXT_BYTES = 524_288

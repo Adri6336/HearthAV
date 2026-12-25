@@ -79,9 +79,12 @@ class TestHearthImmuneProduction(unittest.TestCase):
         self.assertTrue(hearth_immune.available())
         core = hi_bindings.get_core()
         self.assertEqual(core.abi_version(), hi_bindings.HI_ABI_VERSION)
+        expected_lib = Path(hearth_immune.__file__).resolve().parent / "libhi_core.so"
+        if not expected_lib.is_file():
+            expected_lib = Path(hearth_immune.__file__).resolve().parent / "prebuilt" / "libhi_core.so"
         self.assertEqual(
             core.lib_path.resolve(),
-            (Path(hearth_immune.__file__).resolve().parent / "libhi_core.so").resolve(),
+            expected_lib.resolve(),
         )
 
         # Packaging & integrity inventory checks

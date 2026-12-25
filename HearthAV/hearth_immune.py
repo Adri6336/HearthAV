@@ -1287,7 +1287,14 @@ def available() -> bool:
     """Return True iff 64-bit Linux native libhi_core.so is present and matches HI-ABI-001."""
     if sys.platform != "linux" or platform.machine() not in SUPPORTED_ARCHES:
         return False
-    lib_path = Path(__file__).resolve().parent / "libhi_core.so"
+    here = Path(__file__).resolve().parent
+    lib_path = here / "libhi_core.so"
+    if not lib_path.is_file():
+        for root in (here, here.parent.parent if here.parent.name == "src" else here):
+            cand = root / "prebuilt" / "libhi_core.so"
+            if cand.is_file():
+                lib_path = cand
+                break
     if not lib_path.is_file() or lib_path.is_symlink():
         return False
     try:

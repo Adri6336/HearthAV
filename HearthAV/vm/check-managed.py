@@ -322,10 +322,13 @@ def prepare(base, guest, args):
     SHIELD["stage"](base, guest)
     work = base/"src"
     work.mkdir()
-    for pattern in ("*.py", "engine.c", "shield.c", "build.sh", "hearthav", "LICENSE",
-                    "build-hearthshell.sh", "hs_*.c", "hs_*.h"):
+    for pattern in ("*.py", "build.sh", "hearthav", "LICENSE", "build-hearthshell.sh", "build-immune.sh"):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
+    for sub in ("scanner", "shield", "hearthshell", "immune"):
+        for source in (ROOT / "native" / sub).iterdir():
+            if source.is_file():
+                shutil.copy(source, work / source.name)
     shutil.copytree(ROOT/"system", work/"system")
     if args.system_gate:
         shutil.copytree(ROOT/"exec-gate", work/"exec-gate")

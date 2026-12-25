@@ -8,7 +8,7 @@ static int marks;
 static int fake_mark(int group, unsigned flags, uint64_t mask, int fd, const char *name);
 #define fanotify_mark(...) fake_mark(__VA_ARGS__)
 #define main shield_main
-#include "shield.c"
+#include "native/shield/shield.c"
 #undef main
 
 static int fake_mark(int group, unsigned flags, uint64_t mask, int fd, const char *name) {

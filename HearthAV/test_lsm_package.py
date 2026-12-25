@@ -66,7 +66,7 @@ class Packages(Temporary):
                 continue
             path.parent.mkdir(parents=True, exist_ok=True)
             # Stand-in ELF files check the package layout only. No helper runs.
-            original = "hearth-engine" if src in ("hearth-gate", "hearth-desk") else src
+            original = "prebuilt/hearth-engine" if src in ("hearth-gate", "hearth-desk") else src
             shutil.copyfile(ROOT / original, path)
         return policy, build
 
@@ -79,11 +79,11 @@ class Packages(Temporary):
         shutil.copytree(ROOT/"python-policy", self.source/"python-policy")
         # Stand-in ELF objects check file inventory only. The VM builds and
         # exercises the actual helper and interpreter extension.
-        shutil.copyfile(ROOT/"hearth-engine", self.source/guard.SITE_SO)
+        shutil.copyfile(ROOT/"prebuilt/hearth-engine", self.source/guard.SITE_SO)
         _, orphan = self.build_inputs(False)
         with self.assertRaisesRegex(ValueError, "execution gate"):
             orphan.files()
-        shutil.copyfile(ROOT/"hearth-engine", self.source/"hearth-exec-gate")
+        shutil.copyfile(ROOT/"prebuilt/hearth-engine", self.source/"hearth-exec-gate")
         policy, build = self.build_inputs(False)
         self.assertTrue(policy.SYSTEM and policy.SYSTEM_PYTHON)
         self.assertFalse(any("wants/"+policy.EXEC_GATE in key for key in policy.LINKS))
@@ -126,7 +126,7 @@ class Packages(Temporary):
         marker.write_bytes(raw)
         # Exercise the package validation using the rebuilt native binary
         # as a stand-in for this edition's separate Python executable.
-        shutil.copyfile(ROOT/"hearth-engine", self.source/"hearth-python3")
+        shutil.copyfile(ROOT/"prebuilt/hearth-engine", self.source/"hearth-python3")
         policy, build = self.build_inputs(False)
         self.assertTrue(policy.SESSION)
         self.assertFalse(policy.LSM)

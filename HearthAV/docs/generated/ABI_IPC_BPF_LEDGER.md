@@ -216,22 +216,22 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:95`](../../core/bpf/include/wall.h#L95) |
 | `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:27`](../../core/bpf/sock_kill.bpf.c#L27) |
 | `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:10`](../../core/bpf/wall_xdp.bpf.c#L10) |
-| `hi_file_id_t ABI` | `sizeof(hi_file_id_t) == 72` | [`HearthAV/hi_core.h:73`](../../hi_core.h#L73) |
-| `hi_copy_result_t ABI` | `sizeof(hi_copy_result_t) == 160` | [`HearthAV/hi_core.h:74`](../../hi_core.h#L74) |
-| `hi_kill_result_t ABI` | `sizeof(hi_kill_result_t) == 24` | [`HearthAV/hi_core.h:75`](../../hi_core.h#L75) |
-| `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/hs_atlas.h:139`](../../hs_atlas.h#L139) |
-| `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/hs_atlas.h:140`](../../hs_atlas.h#L140) |
-| `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/hs_atlas.h:141`](../../hs_atlas.h#L141) |
-| `hs_atlas_cap_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_cap_rec) == 24U` | [`HearthAV/hs_atlas.h:142`](../../hs_atlas.h#L142) |
-| `hs_landlock_ruleset_attr ABI size mismatch` | `sizeof(struct hs_landlock_ruleset_attr) == 48` | [`HearthAV/hs_confinement.h:135`](../../hs_confinement.h#L135) |
-| `hs_landlock_path_beneath_attr ABI size mismatch` | `sizeof(struct hs_landlock_path_beneath_attr) == 12` | [`HearthAV/hs_confinement.h:136`](../../hs_confinement.h#L136) |
-| `hs_confinement_status ABI size mismatch` | `sizeof(struct hs_confinement_status) == 56` | [`HearthAV/hs_confinement.h:137`](../../hs_confinement.h#L137) |
-| `hs_finding_t ABI size mismatch` | `sizeof(hs_finding_t) == 24` | [`HearthAV/hs_lex_core.h:165`](../../hs_lex_core.h#L165) |
-| `hs_scan_result_t ABI size mismatch` | `sizeof(hs_scan_result_t) == 3480` | [`HearthAV/hs_lex_core.h:166`](../../hs_lex_core.h#L166) |
-| `hs_bench_result_t ABI size mismatch` | `sizeof(hs_bench_result_t) == 56` | [`HearthAV/hs_lex_core.h:167`](../../hs_lex_core.h#L167) |
 | `reader count` | `sizeof(paths)/sizeof(*paths) == INTERPRETERS` | [`HearthAV/lsm/config.c:51`](../../lsm/config.c#L51) |
 | `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/lsm/gate.h:43`](../../lsm/gate.h#L43) |
 | `legacy policy ABI` | `sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640` | [`HearthAV/lsm/gate.h:63`](../../lsm/gate.h#L63) |
+| `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/native/hearthshell/hs_atlas.h:139`](../../native/hearthshell/hs_atlas.h#L139) |
+| `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/native/hearthshell/hs_atlas.h:140`](../../native/hearthshell/hs_atlas.h#L140) |
+| `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/native/hearthshell/hs_atlas.h:141`](../../native/hearthshell/hs_atlas.h#L141) |
+| `hs_atlas_cap_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_cap_rec) == 24U` | [`HearthAV/native/hearthshell/hs_atlas.h:142`](../../native/hearthshell/hs_atlas.h#L142) |
+| `hs_landlock_ruleset_attr ABI size mismatch` | `sizeof(struct hs_landlock_ruleset_attr) == 48` | [`HearthAV/native/hearthshell/hs_confinement.h:135`](../../native/hearthshell/hs_confinement.h#L135) |
+| `hs_landlock_path_beneath_attr ABI size mismatch` | `sizeof(struct hs_landlock_path_beneath_attr) == 12` | [`HearthAV/native/hearthshell/hs_confinement.h:136`](../../native/hearthshell/hs_confinement.h#L136) |
+| `hs_confinement_status ABI size mismatch` | `sizeof(struct hs_confinement_status) == 56` | [`HearthAV/native/hearthshell/hs_confinement.h:137`](../../native/hearthshell/hs_confinement.h#L137) |
+| `hs_finding_t ABI size mismatch` | `sizeof(hs_finding_t) == 24` | [`HearthAV/native/hearthshell/hs_lex_core.h:165`](../../native/hearthshell/hs_lex_core.h#L165) |
+| `hs_scan_result_t ABI size mismatch` | `sizeof(hs_scan_result_t) == 3480` | [`HearthAV/native/hearthshell/hs_lex_core.h:166`](../../native/hearthshell/hs_lex_core.h#L166) |
+| `hs_bench_result_t ABI size mismatch` | `sizeof(hs_bench_result_t) == 56` | [`HearthAV/native/hearthshell/hs_lex_core.h:167`](../../native/hearthshell/hs_lex_core.h#L167) |
+| `hi_file_id_t ABI` | `sizeof(hi_file_id_t) == 72` | [`HearthAV/native/immune/hi_core.h:73`](../../native/immune/hi_core.h#L73) |
+| `hi_copy_result_t ABI` | `sizeof(hi_copy_result_t) == 160` | [`HearthAV/native/immune/hi_core.h:74`](../../native/immune/hi_core.h#L74) |
+| `hi_kill_result_t ABI` | `sizeof(hi_kill_result_t) == 24` | [`HearthAV/native/immune/hi_core.h:75`](../../native/immune/hi_core.h#L75) |
 | `binary stream ABI` | `sizeof(struct event) == 88` | [`HearthAV/sensor/event.h:28`](../../sensor/event.h#L28) |
 | `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/sensor/policy.h:19`](../../sensor/policy.h#L19) |
 | `component map capacity` | `sizeof(labels)/sizeof(*labels) <= 128` | [`HearthAV/sensor/sensor.c:152`](../../sensor/sensor.c#L152) |

@@ -39,7 +39,7 @@ if git ls-files --error-unmatch -- HearthAV/core/tests/worker_controls.py >/dev/
 fi
 # Copy tracked working files only. No old packages, private state or Cargo targets.
 git ls-files -z -- README.md HearthAV "${test_modules[@]}" \
-    ':!HearthAV/*.deb' ':!HearthAV/LICENSE' | tar -cf - --null -T - | tar -xf - -C "$out"
+    ':!HearthAV/*.deb' ':!HearthAV/prebuilt/*.deb' ':!HearthAV/LICENSE' | tar -cf - --null -T - | tar -xf - -C "$out"
 for module in "${test_modules[@]}"; do
     if [[ ! -f "$out/$module" || -L "$out/$module" ]]; then
         echo "Missing tracked test module: $module" >&2
@@ -73,7 +73,8 @@ setup_args=(--core "$core" --offline HearthAV-Offline-amd64.deb --rescue "$rescu
 /usr/bin/python3 -IB HearthAV/build-setup.py "${setup_args[@]}" HearthAV-Setup.run
 
 # Keep the installer beside the source directory so install.sh finds the full bundle.
-version=$(dpkg-deb --field HearthAV/hearthav_*_amd64.deb Version)
+deb_path=$(find HearthAV -maxdepth 2 -name 'hearthav_*_amd64.deb' | head -n 1)
+version=$(dpkg-deb --field "$deb_path" Version)
 if [[ $(sh HearthAV/install.sh --version) != "HearthAV $version" ||
       $(HearthAV/hearthav --version) != "HearthAV $version" ]]; then
     echo 'Installer, desktop and Debian package versions must match.' >&2

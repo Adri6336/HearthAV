@@ -119,7 +119,19 @@ PROTECTED = re.compile(r"etc/(?:sudoers|sudoers\.d/README)|boot/(?:vmlinuz|Syste
 # Additional single-component /etc/sudoers.d/* drop-ins handled explicitly in Survey (O-03).
 SUDOERS_DROPIN = re.compile(r"etc/sudoers\.d/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}")
 HASH = re.compile(r"[0-9a-f]{64}")
-READER = Path(__file__).resolve().with_name("hearthav-offline-reader")
+def _default_reader():
+    here = Path(__file__).resolve().parent
+    direct = here / "hearthav-offline-reader"
+    if direct.is_file():
+        return direct
+    for base in (here, here.parent.parent if here.parent.name == "src" else here):
+        cand = base / "prebuilt" / "hearthav-offline-reader"
+        if cand.is_file():
+            return cand
+    return direct
+
+
+READER = _default_reader()
 
 
 def trusted_reader(path, excluded):

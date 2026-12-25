@@ -98,7 +98,7 @@ class AuditStaticShellTests(unittest.TestCase):
     # AUD-001: engine.c _Thread_local static char sample[]
     # ------------------------------------------------------------------
     def test_aud001_engine_c_thread_local_and_live_concurrency(self):
-        src = (Path(__file__).resolve().parent / "engine.c").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent / "native/scanner/engine.c").read_text(encoding="utf-8")
         self.assertIn("_Thread_local static char sample[PREFIX+1];", src)
 
         db_dir = Path("/var/lib/clamav")

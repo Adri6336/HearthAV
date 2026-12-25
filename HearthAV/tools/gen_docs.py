@@ -773,11 +773,19 @@ def audit_classification(manifest: dict, py_mods: dict, rust_items: dict, trust:
         if u not in actual_units:
             errors.append(f"Stale systemd unit in subsystems.json: HearthAV/{u} does not exist")
 
-    # Check for unclassified root C/H files (non-test)
+    # Check for unclassified root or native/ C/H files (non-test)
+    native_c_files: list[str] = []
     for f in sorted(os.listdir(HEARTH_ROOT)):
         if f.endswith((".c", ".h")) and not f.startswith("test_"):
-            if f not in c_to_sub:
-                errors.append(f"Unclassified root C/H file: HearthAV/{f} — add it to HearthAV/docs/subsystems.json")
+            native_c_files.append(f)
+    native_dir = HEARTH_ROOT / "native"
+    if native_dir.is_dir():
+        for p in sorted(native_dir.rglob("*")):
+            if p.is_file() and p.suffix in {".c", ".h"} and not p.name.startswith("test_"):
+                native_c_files.append(p.relative_to(HEARTH_ROOT).as_posix())
+    for f in native_c_files:
+        if f not in c_to_sub:
+            errors.append(f"Unclassified C/H file: HearthAV/{f} — add it to HearthAV/docs/subsystems.json")
 
     # Enforce privilege-tier consistency: units holding Linux capabilities must belong to a privileged-kernel subsystem.
     sub_privilege = {sub["id"]: sub["privilege"] for sub in subs}

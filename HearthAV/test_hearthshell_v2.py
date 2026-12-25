@@ -277,7 +277,8 @@ class TestC11KnowledgeAtlas(unittest.TestCase):
         self.assertGreaterEqual(cap.risk_level, 3)
 
     def test_corrupted_atlas_crc_rejected(self):
-        orig = (ROOT / "hs_atlas.bin").read_bytes()
+        atlas_bin = ROOT / "prebuilt/hs_atlas.bin" if (ROOT / "prebuilt/hs_atlas.bin").is_file() else ROOT / "hs_atlas.bin"
+        orig = atlas_bin.read_bytes()
         tampered = bytearray(orig)
         tampered[-10] ^= 0xFF
         with tempfile.TemporaryDirectory() as td:

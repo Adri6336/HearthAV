@@ -1340,7 +1340,9 @@ def build_atlas_bytes() -> tuple[bytes, dict[str, int]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compile HearthShell zero-copy binary atlas.")
-    default_out = Path(__file__).resolve().parent.parent / "hs_atlas.bin"
+    hearth_root = Path(__file__).resolve().parent.parent
+    default_out = (hearth_root / "prebuilt" / "hs_atlas.bin"
+                   if (hearth_root / "prebuilt").is_dir() else hearth_root / "hs_atlas.bin")
     parser.add_argument("-o", "--output", type=Path, default=default_out)
     args = parser.parse_args()
     data, stats = build_atlas_bytes()

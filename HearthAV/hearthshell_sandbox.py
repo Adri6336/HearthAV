@@ -45,10 +45,21 @@ DEFAULT_NOFILE = 64                       # RLIMIT_NOFILE = 64
 DEFAULT_TIMEOUT_S = 2.5                   # Parent wall-clock watchdog
 DEFAULT_STARTUP_TIMEOUT_S = 6.0
 
+def _resolve_launcher(blue_dir: Path) -> Path:
+    direct = blue_dir / "hs_sandbox_launcher"
+    if direct.is_file():
+        return direct
+    for root in (blue_dir, blue_dir.parent.parent if blue_dir.parent.name == "src" else blue_dir):
+        cand = root / "prebuilt" / "hs_sandbox_launcher"
+        if cand.is_file():
+            return cand
+    return direct
+
+
 _BLUE_DIR = Path(__file__).resolve().parent
-DEFAULT_LAUNCHER_BIN = _BLUE_DIR / "hs_sandbox_launcher"
+DEFAULT_LAUNCHER_BIN = _resolve_launcher(_BLUE_DIR)
 DEFAULT_WORKER_SCRIPT = _BLUE_DIR / "hearthshell_sandbox_worker.py"
-DEFAULT_HEARTHAV_DIR = _BLUE_DIR
+DEFAULT_HEARTHAV_DIR = _BLUE_DIR.parent.parent if _BLUE_DIR.parent.name == "src" else _BLUE_DIR
 DEFAULT_RUST_WORKER_BIN = Path("/usr/lib/hearthav-core/hearth-scan-worker")
 if not DEFAULT_RUST_WORKER_BIN.exists():
     DEFAULT_RUST_WORKER_BIN = DEFAULT_HEARTHAV_DIR / "core" / "target" / "release" / "hearth-scan-worker"
