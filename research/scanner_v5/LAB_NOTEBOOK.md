@@ -1,8 +1,8 @@
 # HearthAV Custom Scanner v5 (Session 3) — Scientific Lab Notebook (Excl. ClamAV)
 
 - **Branch:** `research/scanner-v5`
-- **Status:** `RUNNING` — Phase 5 · Blue-Team Root-Cause Hardening (H8a Python/Pipeline/Context + H8b Rust Parity)
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 22:50:22 UTC
+- **Status:** `RUNNING` — Phase 6 · Law 5 Independent Read-Only Red-Team Generalization Audit (H9)
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 23:02:20 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 6)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)
@@ -34,7 +34,8 @@
 | **H7** | S3_C3_REDTEAM_AUDIT | **REJECTED** | `research/scan-v5/redteam` | `87314ef` | Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) |
 | **H8a** | S3_C4_BLUE_HARDENING | **ACCEPTED** | `research/scan-v5/blue-py-hardening` | `0a2df6a` | Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3) |
 | **H8b** | S3_C4_BLUE_HARDENING | **ACCEPTED** | `research/scan-v5/blue-rs-hardening` | `cd2f06e` | Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1) |
-| **H9** | S3_C5_GENERALIZATION_AUDIT | **TESTING** | `research/scan-v5/redteam-gen` | `—` | Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes) |
+| **H9** | S3_C5_GENERALIZATION_AUDIT | **REJECTED** | `research/scan-v5/redteam-gen` | `064768d` | Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes) |
+| **H10** | S3_C5_FINAL_VERIFIED | **TESTING** | `research/scanner-v5` | `—` | Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) |
 
 ### H1: Bounded 4 MiB Archive Sampling, Anti-Short-Circuit Fusion, AGENT_COMMENT Linearization & Contextual Coverage Mapping [REVISED]
 
@@ -129,12 +130,20 @@
 - **Null Hypothesis (H0):** H0: Rust hardening introduces panics/warnings/FPs, exceeds 2500 LOC, or diverges from Python hearthprobe.
 - **Acceptance Criteria:** 
 
-### H9: Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes) [TESTING]
+### H9: Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes) [REJECTED]
 
-- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/scan-v5/redteam-gen` · **Commit:** `pending`
+- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/scan-v5/redteam-gen` · **Commit:** `064768d`
 - **Problem:** Passing the 90 H7 Red-Team probes after Blue-Team remediation does not by itself rule out probe-specific overfitting (Law 5).
 - **Hypothesis:** Blue-Team structural fixes (H8a+H8b) genuinely remediated all 14 root-cause classes and will generalize to 16+ brand-new unseen adversarial probes (0/571 SHA-256 overlap vs internal corpus + H7 wargame) testing the exact same 14 bug classes with novel syntax, languages, escape sequences, and benign twins across both Python KVM VM and Rust Docker.
 - **Null Hypothesis (H0):** H0: Blue-Team fixes overfitted the 90 H7 probes and fail on brand-new unseen variants of the same 14 root-cause classes.
+- **Acceptance Criteria:** 
+
+### H10: Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) [TESTING]
+
+- **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/scanner-v5` · **Commit:** `pending`
+- **Problem:** H9 Law 5 unseen generalization audit exposed 5 surgical residual defects across Python and Rust: decoded child-layer POSIX unquoting (GEN_02), benign fixed-argv pytest subprocess interaction (GEN_13), dyn_path .exists() guard (GEN_14), expression-based copy-backup write_bytes (GEN_15), and T4 corroboration threshold (GEN_19).
+- **Hypothesis:** Fixing all 5 structural root causes across Python and Rust brings H9 unseen generalization to 20/20 (100% recall, 0% FP, 100% parity), preserves 100% on the 481-case corpus (static_p99 <= 40ms) and 90-probe H7 suite, and passes a final 10-probe unseen Red-Team Law 5 audit (GEN_21..GEN_30) with unconditional ACCEPT.
+- **Null Hypothesis (H0):** H0: Fixing the 5 H9 residuals regresses the 481-case corpus, H7 suite, or fails on fresh unseen GEN_21..GEN_30 probes.
 - **Acceptance Criteria:** 
 
 ## VM Benchmark Cycles

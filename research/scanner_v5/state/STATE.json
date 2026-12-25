@@ -2,7 +2,7 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 22:50:22 UTC",
+  "updated_at": "2026-12-25 23:02:20 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 6 \u00b7 Law 5 Independent Read-Only Red-Team Generalization Audit (H9)",
   "vm_lab": {
@@ -94,50 +94,56 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "9e142d7",
-        "when": "2 minutes ago",
-        "subject": "merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)"
+        "sha": "ab83197",
+        "when": "0 seconds ago",
+        "subject": "merge(scan-v5/redteam-gen): preserve H9 Law 5 unseen generalization audit (REJECT, 5 residual fixes)"
+      },
+      {
+        "name": "research/scan-v5/redteam-gen",
+        "sha": "064768d",
+        "when": "52 seconds ago",
+        "subject": "audit(scan-v5): H9 Law 5 unseen generalization audit (20 probes, 0/571 SHA-256 overlap, REJECT \u2014 5 residual defects)"
       },
       {
         "name": "research/scan-v5/blue-py-hardening",
         "sha": "0a2df6a",
-        "when": "2 minutes ago",
+        "when": "14 minutes ago",
         "subject": "H8a: Blue-Team Python & context structural hardening for Scanner v5"
       },
       {
         "name": "research/scan-v5/blue-rs-hardening",
         "sha": "cd2f06e",
-        "when": "11 minutes ago",
+        "when": "23 minutes ago",
         "subject": "hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)"
       },
       {
         "name": "research/scan-v5/redteam",
         "sha": "87314ef",
-        "when": "39 minutes ago",
+        "when": "51 minutes ago",
         "subject": "audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)"
       },
       {
         "name": "research/scan-v5/rust-parity",
         "sha": "2498065",
-        "when": "57 minutes ago",
+        "when": "69 minutes ago",
         "subject": "feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)"
       },
       {
         "name": "research/scan-v5/probe-deep-engine",
         "sha": "d8a8ee8",
-        "when": "77 minutes ago",
+        "when": "89 minutes ago",
         "subject": "feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests"
       },
       {
         "name": "research/scan-v5/pipeline-reliability",
         "sha": "3bbe0b2",
-        "when": "82 minutes ago",
+        "when": "2 hours ago",
         "subject": "test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination"
       },
       {
         "name": "research/scan-v5/explain-context",
         "sha": "6177ee9",
-        "when": "85 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)"
       },
       {
@@ -147,9 +153,12 @@
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 26,
+    "commits_ahead_of_main": 29,
     "recent_commits": [
-      "9e142d7 (HEAD -> research/scanner-v5) merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)",
+      "ab83197 (HEAD -> research/scanner-v5) merge(scan-v5/redteam-gen): preserve H9 Law 5 unseen generalization audit (REJECT, 5 residual fixes)",
+      "064768d (research/scan-v5/redteam-gen) audit(scan-v5): H9 Law 5 unseen generalization audit (20 probes, 0/571 SHA-256 overlap, REJECT \u2014 5 residual defects)",
+      "6455b3c (subagent-Independent-Red-Team-Generalization-Auditor-self-62af188e) chore(scan-v5): record S3_C4_BLUE_HARDENED (100% corpus + 90/90 Red-Team), accept H8a/H8b & register H9 Law 5 generalization audit",
+      "9e142d7 merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)",
       "0a2df6a (research/scan-v5/blue-py-hardening) H8a: Blue-Team Python & context structural hardening for Scanner v5",
       "d9785e8 merge(scan-v5/blue-rs-hardening): integrate H8b Rust hearth-probe Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, 0 panics)",
       "cd2f06e (research/scan-v5/blue-rs-hardening) hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)",

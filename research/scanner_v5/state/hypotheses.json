@@ -205,14 +205,30 @@
     "id": "H9",
     "cycle": "S3_C5_GENERALIZATION_AUDIT",
     "title": "Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes)",
-    "status": "TESTING",
+    "status": "REJECTED",
     "owner_agent": "Independent Red-Team Reviewer",
     "branch": "research/scan-v5/redteam-gen",
     "problem": "Passing the 90 H7 Red-Team probes after Blue-Team remediation does not by itself rule out probe-specific overfitting (Law 5).",
     "hypothesis": "Blue-Team structural fixes (H8a+H8b) genuinely remediated all 14 root-cause classes and will generalize to 16+ brand-new unseen adversarial probes (0/571 SHA-256 overlap vs internal corpus + H7 wargame) testing the exact same 14 bug classes with novel syntax, languages, escape sequences, and benign twins across both Python KVM VM and Rust Docker.",
     "null_hypothesis": "H0: Blue-Team fixes overfitted the 90 H7 probes and fail on brand-new unseen variants of the same 14 root-cause classes.",
     "success_criteria": "Strictly read-only over HearthAV/; 0/571 SHA-256 overlap; unconditional ACCEPT verdict from Independent Red-Team Reviewer across BOTH the 90-probe H7 suite AND the 16+ brand-new unseen generalization probes (>=95% recall, 0% FP, 100% sanitization/context, 0 crashes/panics, >=95% Py<->Rust parity).",
-    "updated_at": "2026-12-25 22:50:22 UTC",
-    "created_at": "2026-12-25 22:50:22 UTC"
+    "updated_at": "2026-12-25 23:02:20 UTC",
+    "created_at": "2026-12-25 23:02:20 UTC",
+    "commit_sha": "064768d",
+    "result_summary": "INDEPENDENT RED-TEAM LAW 5 VERDICT: REJECT (0/571 SHA-256 overlap, 20 brand-new unseen probes, strictly read-only over HearthAV/). 10/14 root-cause classes generalized 100% cleanly (Rust unseen recall 10/10=100%, PyHP 9/10=90%, Stress 100%, Parity 19/20=95%, H7 90/90=100%), and Law 5 caught 5 exact residual edge defects: GEN_02 (Py Stage 1 skips POSIX word-unquoting on decoded child layers), GEN_13 (benign fixed-argv subprocess.run in pytest disables WAF test-literal suppression), GEN_14 (dyn_path missing .exists() guard in Py+Rust), GEN_15 (inspection.has_inplace_crypto_rewrite fallback on Path(entry.path).read_bytes + (vault/...).write_bytes), GEN_19 (corroborated archive.private_stores_v2 7.5->8.4 is 0.1 shy of T4 8.5)."
+  },
+  {
+    "id": "H10",
+    "cycle": "S3_C5_FINAL_VERIFIED",
+    "title": "Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust)",
+    "status": "TESTING",
+    "owner_agent": "Coordinator (Principal Investigator)",
+    "branch": "research/scanner-v5",
+    "problem": "H9 Law 5 unseen generalization audit exposed 5 surgical residual defects across Python and Rust: decoded child-layer POSIX unquoting (GEN_02), benign fixed-argv pytest subprocess interaction (GEN_13), dyn_path .exists() guard (GEN_14), expression-based copy-backup write_bytes (GEN_15), and T4 corroboration threshold (GEN_19).",
+    "hypothesis": "Fixing all 5 structural root causes across Python and Rust brings H9 unseen generalization to 20/20 (100% recall, 0% FP, 100% parity), preserves 100% on the 481-case corpus (static_p99 <= 40ms) and 90-probe H7 suite, and passes a final 10-probe unseen Red-Team Law 5 audit (GEN_21..GEN_30) with unconditional ACCEPT.",
+    "null_hypothesis": "H0: Fixing the 5 H9 residuals regresses the 481-case corpus, H7 suite, or fails on fresh unseen GEN_21..GEN_30 probes.",
+    "success_criteria": "481-case corpus 100.00% (static_p99 <= 40ms); H7 90/90 100%; H9 20/20 100%; final Red-Team GEN_21..GEN_30 unconditional ACCEPT; all Python & Rust unit/doc/clippy/gen_docs gates PASS.",
+    "updated_at": "2026-12-25 23:02:20 UTC",
+    "created_at": "2026-12-25 23:02:20 UTC"
   }
 ]
