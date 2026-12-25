@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import hearthshell_parser as hs_parser
+import hearthshell_powershell as hs_ps
+import hearthshell_python_ast as hs_py
 from hearthshell_deobf_builtins import _BuiltinsAndWrappersMixin
 from hearthshell_deobf_cmds import _CommandHandlersMixin
 from hearthshell_deobf_emulators import (
@@ -457,9 +459,16 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
             prefix_map[vname] = vval.text
             prefix_raw_words[vname] = (vval, raw_w)
 
-        # 4. Expand command words
+        # 4. Expand command words (preserve verbatim PowerShell -c script payloads without Bash $var/backtick mangling)
+        pwsh_raw_after = self._pwsh_verbatim_arg_start(cmd.words)
         argv_vals: list[AbsVal] = []
         for idx, w in enumerate(cmd.words):
+            if pwsh_raw_after is not None and idx >= pwsh_raw_after:
+                raw_s = w.raw
+                if len(raw_s) >= 2 and raw_s[0] == raw_s[-1] and raw_s[0] in ("'", '"'):
+                    raw_s = raw_s[1:-1]
+                argv_vals.append(AbsVal.concrete(raw_s))
+                continue
             expanded = self._eval_word_multi(w, cmd_env, layer_id, depth, is_cmd_pos=(idx == 0 and not argv_vals))
             argv_vals.extend(expanded)
 
@@ -495,8 +504,8 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         for r in cmd.redirections:
             tval = self._eval_word_single(r.target, cmd_env, layer_id, depth)
             redir_summaries.append({"op": r.operator, "target": tval.text})
-            # Track persistent FD bindings opened via `exec N< <(...)` / `exec N<<< ...` / `exec N<&M`.
-            if head == "exec" and r.fd is not None and r.fd >= 0:
+            # Track persistent FD bindings opened via `exec N< ...` or command-scoped `N<<< ...` (e.g. `sh /dev/fd/3 3<<< ...`).
+            if r.fd is not None and ((head == "exec" and r.fd >= 0) or r.fd >= 3):
                 if r.operator in ("<", "<>"):
                     if tval.text in env.written_files:
                         bound = env.written_files[tval.text].copy()
@@ -519,9 +528,11 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
                     if hs_v.has_hard_taint():
                         env.fd_tainted[r.fd] = set(hs_v.taint_sources)
                         env.tainted_files[f"/dev/fd/{r.fd}"] = set(hs_v.taint_sources)
+                        env.tainted_files[f"/proc/self/fd/{r.fd}"] = set(hs_v.taint_sources)
                     else:
                         env.fd_written[r.fd] = hs_v
                         env.written_files[f"/dev/fd/{r.fd}"] = hs_v
+                        env.written_files[f"/proc/self/fd/{r.fd}"] = hs_v
                 elif r.operator == "<&" and tval.text.isdigit():
                     src_fd = int(tval.text)
                     if src_fd in env.fd_written:
@@ -692,6 +703,29 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
     def _format_raw_cmd(self, cmd: hs_parser.SimpleCommand) -> str:
         parts = [w.raw for w in cmd.words]
         return " ".join(parts)
+
+    @staticmethod
+    def _pwsh_verbatim_arg_start(words: list[hs_parser.Word]) -> int | None:
+        """Return arg index after `pwsh`/`powershell` `-c`/`-Command` to preserve PS `$var`/backticks."""
+        if not words:
+            return None
+        pwsh_idx: int | None = None
+        for idx, w in enumerate(words[:6]):
+            tok = w.raw.strip("'\"").rsplit("/", 1)[-1].lower()
+            if hs_ps.is_powershell_command(tok):
+                pwsh_idx = idx
+                break
+            if idx == 0 and tok not in ("sudo", "nohup", "env", "doas", "pkexec", "setsid", "timeout"):
+                return None
+        if pwsh_idx is None:
+            return None
+        for j in range(pwsh_idx + 1, len(words)):
+            flag = words[j].raw.strip("'\"").lower()
+            if flag in ("-c", "-command") or (flag.startswith("-co") and "-command".startswith(flag)):
+                if j + 1 < len(words) and words[j + 1].raw.strip("'\"") != "-":
+                    return j + 1
+                return None
+        return None
 
     # ------------------------------------------------------------------------
     # Strict Per-AST-Node Benign eval Allowlist (RS-05)
@@ -1029,8 +1063,12 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
                 return self._cmd_slice_stream(head, argv, stdin)
             return AbsVal.opaque(f"host_file:{head}")
 
-        # ---- Embedded Interpreters (python3 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
-        if head in _EMBEDDED_INTERPRETERS:
+        # ---- PowerShell-on-Linux (`pwsh`, `powershell`, `powershell.exe`) ----
+        if hs_ps.is_powershell_command(head):
+            return self._cmd_powershell(head, argv, env, stdin, layer_id)
+
+        # ---- Embedded Interpreters (python3/3.12 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
+        if head in _EMBEDDED_INTERPRETERS or hs_py.is_python_command(head):
             return self._cmd_embedded_interpreter(head, argv, argv_vals, env, stdin, layer_id, depth)
 
         # ---- Network Downloaders (Track tainted_files for RS-06 + Remote Fetch Taint for H4!) ----
@@ -1066,6 +1104,185 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         # Default unknown external command -> opaque stdout
         return AbsVal.opaque(f"unknown_cmd:{head}")
 
+    def _cmd_powershell(
+        self,
+        head: str,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+    ) -> AbsVal:
+        """Handle `pwsh`/`powershell` stdin taint, tainted script files, and artifact extraction."""
+        st_txt = stdin.text if (stdin is not None and stdin.known) else ""
+        if stdin is not None and (stdin.has_hard_taint() or not stdin.known):
+            inv_chk = hs_ps.unwrap_pwsh_invocation(argv)
+            if not inv_chk["script_text"] or inv_chk["reads_stdin"]:
+                self._add_opaque_event(
+                    sink=f"| {head}",
+                    reason="tainted_or_opaque_stream_into_interpreter",
+                    taint_sources=stdin.taint_sources or {"opaque_stdin"},
+                    layer_id=layer_id,
+                )
+                return AbsVal.opaque(f"pipe_{head}_opaque")
+        inv = hs_ps.unwrap_pwsh_invocation(argv, stdin_text=st_txt)
+        if inv["file_target"] and inv["file_target"] in env.tainted_files:
+            self._add_opaque_event(
+                sink=head,
+                reason="interpreter_exec_of_tainted_file",
+                taint_sources=env.tainted_files[inv["file_target"]],
+                layer_id=layer_id,
+                detail=inv["file_target"],
+            )
+        if inv["script_text"].strip():
+            self._add_artifact(
+                inv["script_text"].encode("utf-8", errors="replace"),
+                artifact_type="powershell",
+                ext="ps1",
+                source_transform=f"{head} -EncodedCommand" if inv["encoded_command"] else f"{head} -c",
+                layer_id=layer_id,
+            )
+            if inv["reads_stdin"] and self.recovered_commands:
+                self.recovered_commands[-1]["stdin_text"] = inv["script_text"][:8192]
+        return AbsVal.opaque(f"interp_stdout:{head}")
+
+
+
+# ============================================================================
+# Broken-Paste Normalization & Visual-Spoofing De-Spoof Recovery (H7)
+# ============================================================================
+
+_HOMOGLYPH_TRANS = str.maketrans(
+    {
+        "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c",
+        "\u0443": "y", "\u0445": "x", "\u0455": "s", "\u0456": "i", "\u0458": "j",
+        "\u04cf": "l", "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K",
+        "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P", "\u0421": "C",
+        "\u0422": "T", "\u0425": "X", "\u03b1": "a", "\u03b5": "e", "\u03b9": "i",
+        "\u03ba": "k", "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c4": "t",
+        "\u03c5": "u", "\u03c7": "x", "\u0391": "A", "\u0392": "B", "\u0395": "E",
+        "\u039a": "K", "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P",
+        "\u03a4": "T", "\u03a7": "X",
+    }
+)
+
+_DESPOOF_TRIGGER_FLAGS: frozenset[str] = frozenset(
+    {
+        "HS_SPOOF_ANSI_CSI",
+        "HS_SPOOF_ANSI_CONCEAL",
+        "HS_SPOOF_ANSI_CURSOR_ERASE",
+        "HS_SPOOF_ANSI_OSC",
+        "HS_SPOOF_OSC_TITLE",
+        "HS_SPOOF_OSC8_HYPERLINK",
+        "HS_SPOOF_OSC52_CLIPBOARD",
+        "HS_SPOOF_ANSI_DCS_APC_SOS_PM",
+        "HS_SPOOF_BRACKETED_PASTE_BREAK",
+        "HS_SPOOF_BIDI_OVERRIDE",
+        "HS_SPOOF_ZERO_WIDTH",
+        "HS_SPOOF_NONSTANDARD_NEWLINE",
+        "HS_SPOOF_HOMOGLYPH",
+    }
+)
+
+_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_ANSI_DCS_RE = re.compile(r"\x1b[PX^_][^\x1b]*(?:\x1b\\|$)")
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-9;?]*[ -/]*[@-~]")
+_INVIS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad\u034f\u061c]")
+
+_BOX_BORDER_LINE_RE = re.compile(r"^[ \t]*[┌┐└┘├┤┬┴┼─━═╭╮╯╰]+[ \t]*$")
+_KALI_TOP_RE = re.compile(r"^[ \t]*┌──\([^)\n]+\)-\[[^\]\n]*\][ \t]*$")
+_KALI_BOT_RE = re.compile(r"^[ \t]*└─[$#%][ \t]+")
+_USER_HOST_PROMPT_RE = re.compile(
+    r"^[ \t]*(?:\([A-Za-z0-9._-]+\)[ \t]+)?[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:[^\s$#]*[$#][ \t]+"
+)
+_PS_PROMPT_RE = re.compile(r"^[ \t]*PS[ \t]+[^\s>]+>[ \t]+")
+_LINE_NUM_PREFIX_RE = re.compile(r"^[ \t]*\d{1,4}(?::[ \t]+|\.[ \t]+(?=[$#%][ \t]))")
+_ROOT_PROMPT_CMDS: frozenset[str] = frozenset(
+    {
+        "rm", "chmod", "chown", "cat", "curl", "wget", "apt", "apt-get", "dnf", "yum",
+        "pacman", "systemctl", "service", "useradd", "usermod", "passwd", "iptables",
+        "ufw", "mount", "dd", "mkfs", "tar", "find", "cp", "mv", "tee", "echo", "shred",
+        "kill", "pkill", "ip", "ss", "ls", "df", "lsblk", "sudo", "bash", "sh", "python3",
+    }
+)
+
+
+def _normalize_broken_paste_text(logical_text: str) -> str:
+    """Normalize copy-paste formatting artifacts (prompts, smart quotes, NBSP, box borders, wraps).
+
+    Runs strictly AFTER Pillar A raw byte forensics so zero spoofing indicators are ever lost.
+    """
+    if not logical_text or len(logical_text) > hs_parser.MAX_INPUT_BYTES:
+        return logical_text
+
+    # 1. Smart quotes & non-breaking spaces -> ASCII equivalents
+    txt = (
+        logical_text.replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u00a0", " ")
+        .replace("\u2007", " ")
+        .replace("\u202f", " ")
+    )
+
+    raw_lines = txt.split("\n")
+    non_empty = [ln for ln in raw_lines if ln.strip()]
+    all_hash_prompt = bool(non_empty) and all(
+        ln.lstrip().startswith("# ") and not ln.lstrip().startswith("#!") for ln in non_empty
+    )
+    if all_hash_prompt:
+        first_toks = [ln.lstrip()[2:].strip().split(None, 1)[0].rsplit("/", 1)[-1] for ln in non_empty if ln.lstrip()[2:].strip()]
+        if not first_toks or not all(t in _ROOT_PROMPT_CMDS for t in first_toks):
+            all_hash_prompt = False
+
+    cleaned_lines: list[str] = []
+    prev_ended_backslash = False
+    for ln in raw_lines:
+        if _BOX_BORDER_LINE_RE.match(ln) or _KALI_TOP_RE.match(ln):
+            prev_ended_backslash = False
+            continue
+        cur = ln
+        # Strip box-drawing vertical pane edges `│ ... │` or `│ ...`
+        stripped_edge = cur.strip()
+        if stripped_edge.startswith(("│", "┃", "║")):
+            cur = stripped_edge.lstrip("│┃║").rstrip("│┃║").strip()
+        cur = _KALI_BOT_RE.sub("", cur, count=1)
+        cur = _LINE_NUM_PREFIX_RE.sub("", cur, count=1)
+        cur = _PS_PROMPT_RE.sub("", cur, count=1)
+        cur = _USER_HOST_PROMPT_RE.sub("", cur, count=1)
+        if re.match(r"^[ \t]*[$%][ \t]+", cur):
+            cur = re.sub(r"^[ \t]*[$%][ \t]+", "", cur, count=1)
+        elif all_hash_prompt and cur.lstrip().startswith("# "):
+            cur = cur.lstrip()[2:]
+        elif prev_ended_backslash and re.match(r"^[ \t]*>[ \t]+", cur):
+            cur = re.sub(r"^[ \t]*>[ \t]+", "", cur, count=1)
+
+        # Rejoin wrapped leading pipe onto previous non-empty line (`curl ... \n| sudo bash`)
+        if cleaned_lines and re.match(r"^[ \t]*\|(?![|])", cur) and not cleaned_lines[-1].rstrip().endswith("\\"):
+            cleaned_lines[-1] = cleaned_lines[-1].rstrip() + " " + cur.lstrip()
+        else:
+            cleaned_lines.append(cur)
+        prev_ended_backslash = cur.rstrip().endswith("\\")
+
+    out = "\n".join(cleaned_lines)
+    # Rejoin hard-wrapped download output path: `curl ... -o /tmp/\nagent` -> `-o /tmp/agent`
+    out = re.sub(r"((?:-[oO]|--output|--output-document)[ \t]+/[^\s\n]+/)\n([A-Za-z0-9._-]+)", r"\1\2", out)
+    return out
+
+
+def _despoof_text_for_recovery(logical_text: str, spoof_flags: list[str]) -> str | None:
+    """Strip ANSI, BiDi, zero-width, non-standard newlines, and homoglyphs to recover hidden commands."""
+    if not (set(spoof_flags) & _DESPOOF_TRIGGER_FLAGS):
+        return None
+    txt = logical_text
+    txt = _ANSI_OSC_RE.sub("", txt)
+    txt = _ANSI_DCS_RE.sub("", txt)
+    txt = _ANSI_CSI_RE.sub("", txt)
+    txt = txt.replace("\u2028", "\n").replace("\u2029", "\n").replace("\u0085", "\n")
+    txt = _INVIS_RE.sub("", txt)
+    if "HS_SPOOF_HOMOGLYPH" in spoof_flags:
+        txt = txt.translate(_HOMOGLYPH_TRANS)
+    return txt if txt != logical_text and txt.strip() else None
 
 
 # ============================================================================
@@ -1093,21 +1310,34 @@ def analyze_pillar_b(
         data, serialize_ast=serialize_ast, return_ast=True
     )
     logical_text = pillar_a["visual_forensics"]["actual_logical_command"]
+    norm_text = _normalize_broken_paste_text(logical_text)
     raw_decoded = data[:hs_parser.MAX_INPUT_BYTES].decode("utf-8", errors="replace")
-    if logical_text == raw_decoded:
+    if norm_text == raw_decoded:
         root_ast = parsed_ast
     else:
-        root_ast = hs_parser.parse_bash(logical_text)
+        root_ast = hs_parser.parse_bash(norm_text)
 
     evaluator = _SymbolicEvaluator(pillar_a)
     root_layer, _ = evaluator.unwrap_script_layer(
-        source_text=logical_text,
+        source_text=norm_text,
         parent_layer_id=None,
         transform_chain=["raw_input"],
         depth=0,
         env=evaluator.root_env,
         preparsed_ast=root_ast,
     )
+
+    # When visual spoofing / ANSI / BiDi / zero-width / nonstandard-newline / homoglyphs were
+    # detected on raw bytes, ALSO unwrap the de-spoofed command intent cleanly into Layer 1!
+    despoofed = _despoof_text_for_recovery(norm_text, list(pillar_a.get("spoof_flags", [])))
+    if despoofed is not None:
+        evaluator.unwrap_script_layer(
+            source_text=despoofed,
+            parent_layer_id=0,
+            transform_chain=["despoof_visual_homoglyph"],
+            depth=1,
+            env=evaluator.root_env.clone(),
+        )
 
     # Flatten shadowed commands deterministically
     shadowed_flat: list[dict[str, Any]] = []
@@ -1133,6 +1363,7 @@ def analyze_pillar_b(
         "input_sha256": pillar_a["input_sha256"],
         "input_bytes_len": pillar_a["input_bytes_len"],
         "pillar_a": pillar_a,
+        "normalized_logical_text": norm_text[:8192],
         "provenance_tree": root_layer.to_dict() if root_layer is not None else {},
         "layers": [
             {

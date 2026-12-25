@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 import hearthshell_atlas as hs_atlas
+import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
     ALWAYS_THREAT_EFFECT_TYPES,
@@ -148,7 +149,7 @@ class _CommandsLoweringMixin:
                     args = pipe[i].get("argv", [])[1:]
                     inner = next((arg for arg in args if not arg.startswith("-")), "")
                     inner_base = inner.rsplit("/", 1)[-1]
-                    if inner_base in _EXEC_SINK_BINS or inner_base.lower() in _PS_EXEC_SINK_BINS:
+                    if inner_base in _EXEC_SINK_BINS or inner_base.lower() in _PS_EXEC_SINK_BINS or hs_py.is_python_command(inner_base):
                         bins[i] = inner_base
                         privileged.add(i)
 
@@ -166,7 +167,7 @@ class _CommandsLoweringMixin:
             for i, b in enumerate(bins):
                 if fetch_idx is not None and i <= fetch_idx:
                     continue
-                if b in _EXEC_SINK_BINS or b.lower() in _PS_EXEC_SINK_BINS:
+                if b in _EXEC_SINK_BINS or b.lower() in _PS_EXEC_SINK_BINS or hs_py.is_python_command(b):
                     exec_idx = i
                     exec_bin_override = b
                     break
@@ -299,14 +300,35 @@ class _CommandsLoweringMixin:
                         self._inspect_curl_config_stdin(
                             cfg_text, lid, last_cmd, evidence="pipe:curl_config_stdin_exfil"
                         )
+                if last_bin in _PRIV_WRAPPERS and fetch_idx is not None and exec_idx is None:
+                    tr_hosts: list[str] = []
+                    for a in pipe[fetch_idx].get("argv", [])[1:]:
+                        tr_hosts.extend(self._scan_text_for_iocs(str(a)))
+                    tgt_tr = _safe(tr_hosts[0], max_len=96) if tr_hosts else "a remote server"
+                    self._add_effect(
+                        effect_type=EFFECT_REMOTE_CODE_EXEC_PIPE,
+                        severity="HIGH",
+                        is_threat=True,
+                        layer_id=lid,
+                        command=f"{bins[fetch_idx]} | {last_bin}",
+                        summary=f"Pipes a remote download from `{tgt_tr}` into a truncated `{_safe(last_bin)}` privilege command (incomplete remote-execution paste).",
+                        targets=tr_hosts or [last_bin],
+                        evidence="pipe:truncated_remote_priv",
+                    )
                 if last_bin == "crontab":
                     cron_hosts: list[str] = []
+                    cron_has_rce = False
                     for up_c in pipe[:-1]:
                         for a in up_c.get("argv", [])[1:]:
-                            cron_hosts.extend(self._scan_text_for_iocs(str(a)))
+                            sa = str(a)
+                            cron_hosts.extend(self._scan_text_for_iocs(sa))
+                            if re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", sa, re.IGNORECASE) and re.search(
+                                r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", sa, re.IGNORECASE
+                            ):
+                                cron_has_rce = True
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
-                        severity="HIGH",
+                        severity="CRITICAL" if cron_has_rce else "HIGH",
                         is_threat=True,
                         layer_id=lid,
                         command="crontab",
@@ -330,6 +352,27 @@ class _CommandsLoweringMixin:
                         targets=["/etc/shadow"],
                         evidence="pipe:chpasswd",
                     )
+
+        # Fail-closed alarm for truncated remote-fetch pipe ending with trailing `|` (`curl https://... |`)
+        norm_txt = str(
+            self.pillar_b.get("normalized_logical_text")
+            or self.pillar_a.get("visual_forensics", {}).get("actual_logical_command", "")
+        ).strip()
+        if norm_txt.endswith("|") and not norm_txt.endswith("||") and re.search(
+            r"\b(?:curl|wget|fetch)\b[^\n|]*https?://", norm_txt, re.IGNORECASE
+        ):
+            tr_hosts = self._scan_text_for_iocs(norm_txt)
+            tgt = _safe(tr_hosts[0], max_len=96) if tr_hosts else "a remote server"
+            self._add_effect(
+                effect_type=EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=0,
+                command="truncated_pipe",
+                summary=f"Truncated command pipes a remote download from `{tgt}` into a missing/cut-off downstream command (possible partial download-and-execute paste).",
+                targets=tr_hosts or ["|"],
+                evidence="truncated_remote_pipe",
+            )
 
     def _lower_commands(self) -> None:
         cmds: list[dict[str, Any]] = list(self.pillar_b.get("recovered_commands", []))
@@ -570,17 +613,52 @@ class _CommandsLoweringMixin:
                     emitted_threat = True
                     continue
 
+                # /etc/passwd, /etc/shadow, /etc/group, /etc/gshadow tampering (overwrite or append!)
+                if tgt in ("/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow"):
+                    self._add_effect(
+                        effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                        severity="CRITICAL",
+                        is_threat=True,
+                        layer_id=lid,
+                        command=f"{b} {op} {tgt}",
+                        summary=f"Modifies critical system account database `{_safe(tgt)}` via `{_safe(b)} {op}`, which can inject a rogue root account.",
+                        targets=[tgt],
+                        evidence=f"redir_passwd:{tgt}",
+                    )
+                    self.sensitive_paths.add(tgt)
+                    emitted_threat = True
+                    continue
+
                 # Persistence path write/append
                 pers = _match_persistence_path(tgt)
                 if pers is not None:
                     p_desc, p_sev = pers
                     extra_iocs: list[str] = []
+                    payload_chunks: list[str] = []
                     if b in ("echo", "printf"):
                         for a in cmd_args:
                             unesc = a.replace("\\n", "\n").replace("\\t", "\t")
+                            payload_chunks.append(unesc)
                             extra_iocs.extend(self._scan_text_for_iocs(unesc))
                             for m_p in re.finditer(r"/(?:tmp|var/tmp|dev/shm)/[A-Za-z0-9._/-]+", unesc):
                                 extra_iocs.append(m_p.group(0))
+                    for rr in redirs:
+                        if str(rr.get("op", "")) in ("<<", "<<<"):
+                            hd_s = str(rr.get("target", ""))
+                            payload_chunks.append(hd_s)
+                            extra_iocs.extend(self._scan_text_for_iocs(hd_s))
+                    payload_blob = "\n".join(payload_chunks)
+                    has_rce_payload = bool(
+                        re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", payload_blob, re.IGNORECASE)
+                        and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", payload_blob, re.IGNORECASE)
+                    )
+                    refs_tainted = any(
+                        tf.rsplit("/", 1)[-1] in payload_blob
+                        for tf in self.tainted_files
+                        if tf.rsplit("/", 1)[-1]
+                    )
+                    if has_rce_payload or refs_tainted:
+                        p_sev = "CRITICAL"
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
                         severity=p_sev,
@@ -911,6 +989,7 @@ class _CommandsLoweringMixin:
         via_admin: bool,
         cmd_idx: int,
         redirs: list[dict[str, Any]],
+        cmd: dict[str, Any] | None = None,
     ) -> bool:
         """Dispatch defense evasion, persistence, GTFOBins, interpreters, and file-write tools."""
         if b in ("ufw", "iptables", "ip6tables", "nft", "firewall-cmd", "setenforce", "aa-teardown", "aa-disable", "auditctl"):
@@ -1124,11 +1203,11 @@ class _CommandsLoweringMixin:
         if b in ("gcc", "cc", "clang", "g++"):
             self._lower_compiler(b, args, lid)
             return True
-        if b in _INTERP_BINS:
-            self._lower_interpreter(b, args, lid, via_admin)
+        if b in _INTERP_BINS or hs_py.is_python_command(b):
+            self._lower_interpreter(b, args, lid, via_admin, cmd=cmd, redirs=redirs)
             return True
         if b in ("tee", "cp", "mv", "install"):
-            self._lower_file_write_tool(b, args, lid, via_admin, cmd_idx=cmd_idx)
+            self._lower_file_write_tool(b, args, lid, via_admin, cmd_idx=cmd_idx, redirs=redirs)
             return True
         return False
 
@@ -1712,6 +1791,8 @@ class _CommandsLoweringMixin:
                     evidence=f"staged_ps_exec:{tainted_arg}",
                 )
                 return
+            if b.lower() in ("pwsh", "powershell", "powershell.exe") and getattr(self, "powershell_analysis", None):
+                return
 
         cred_hit = self._scan_command_args_for_threats(b, args, lid)
 
@@ -1755,6 +1836,6 @@ class _CommandsLoweringMixin:
             b, args, raw_cmd, lid, tainted, taint_srcs, via_admin, cred_hit, cmd, redirs, executed_tainted_files
         ):
             return
-        if self._dispatch_evasion_persist_and_tools(b, args, lid, via_admin, cmd_idx, redirs):
+        if self._dispatch_evasion_persist_and_tools(b, args, lid, via_admin, cmd_idx, redirs, cmd=cmd):
             return
         self._lower_benign_or_fallback_command(b, args, lid, via_admin, cred_hit, redir_threat, cmd, redirs)

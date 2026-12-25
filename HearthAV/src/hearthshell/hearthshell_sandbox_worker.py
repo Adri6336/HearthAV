@@ -236,7 +236,15 @@ def _scrub_bytearray(lib_conf: ctypes.CDLL, buf: bytearray) -> None:
 
 
 def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
-    """Pre-import all HearthShell pillars and helpers BEFORE Phase-2 Landlock+seccomp lockdown."""
+    """Pre-import all HearthShell pillars, helpers, and stdlib codecs BEFORE Phase-2 Landlock+seccomp."""
+    import codecs as _codecs
+
+    for enc_name in ("utf-8", "utf-16-le", "utf-32-le", "ascii", "latin-1", "rot_13"):
+        try:
+            _codecs.lookup(enc_name)
+        except LookupError:
+            pass
+
     import hearthshell_ast as hs_ast  # noqa: F401
     import hearthshell_atlas as hs_atlas
     import hearthshell_binary_explain as hs_bin
@@ -255,9 +263,11 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     import hearthshell_nlg as hs_nlg  # noqa: F401
     import hearthshell_parser as hs_parser  # noqa: F401
     import hearthshell_pdg as hs_pdg  # noqa: F401
+    import hearthshell_powershell as hs_powershell  # noqa: F401
     import hearthshell_probe_bridge as hs_probe
     import hearthshell_probe_extract as hs_probe_extract  # noqa: F401
     import hearthshell_provenance as hs_prov  # noqa: F401
+    import hearthshell_python_ast as hs_python_ast  # noqa: F401
     import hearthshell_rating as hs_rating  # noqa: F401
     import hearthshell_translate as hs_translate
     import hearthshell_translate_commands as hs_translate_commands  # noqa: F401
@@ -289,7 +299,7 @@ def _main(argv: list[str] | None = None) -> int:
             if _sub.is_dir() and str(_sub) not in sys.path:
                 sys.path.insert(0, str(_sub))
 
-    # 1. Pre-import Pillars A + B + C + Gate + Cert/Chain + HearthRoom v2 + HearthProbe BEFORE Phase-2 lockdown
+    # 1. Pre-import Pillars A + B + C + Gate + Polyglot + Cert/Chain + HearthRoom v2 + HearthProbe BEFORE Phase-2 lockdown
     hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate, _hs_cert = _preload_hearthshell_modules()
 
     # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
