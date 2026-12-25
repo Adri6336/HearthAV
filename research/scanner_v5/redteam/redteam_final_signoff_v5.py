@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Independent Red-Team Final Law 5 Sign-Off Audit (H11 — Post-H10 Unseen Confirmation).
+"""Independent Red-Team Final Law 5 Sign-Off Audit (H11 / Post-H11b Unseen Confirmation).
 
 Strictly READ-ONLY over `HearthAV/` and strictly EXCLUDES ClamAV (`libclamav`,
 `hearth-engine`, `FreshClam`, `DailyEngine`, `DailyPatternEngine`).
 
-Generates 10 brand-new, deterministic, 100% inert (RFC 2606 / RFC 5737) unseen
-post-H10 confirmation probes (`GEN_21`–`GEN_30`) testing whether all 5 surgical
-H10 fixes (`H10-1`..`H10-5`) plus `RC-C1+C2` sanitization/provenance and
-`RC-C3` + Suite D stress/coverage genuinely generalize without overfitting H9.
+Generates 12 deterministic, 100% inert (RFC 2606 / RFC 5737) unseen confirmation
+probes (`GEN_21`–`GEN_32`):
+  - `GEN_21`–`GEN_30` (post-H10 confirmation covering `H10-1`..`H10-5`, `RC-C1+C2`, `RC-C3+Suite D`)
+  - `GEN_31`–`GEN_32` (brand-new post-H11b unseen probes testing cross-API in-place
+    overwrite `open(entry.path, 'rb')` + `Path(entry.path).write_bytes(...)` at `T4`,
+    and copy-only `Path.rglob('*.txt')` encrypted backup twin at `T0`)
 
-Programmatically proves ZERO SHA-256 overlap against ALL 591 prior probes:
-  - 481 cases in `research/scanner_v5/corpus/scanner_v5_corpus.json`
-  - 90 cases in `research/scanner_v5/redteam/redteam_wargame_v5.py` (H7)
-  - 20 cases in `research/scanner_v5/redteam/redteam_generalization_v5.py` (H9)
-and asserts 0 internal duplicate digests and 0 RFC 2606 / RFC 5737 violations.
+Programmatically proves ZERO SHA-256 overlap against ALL 591 prior probes
+(481 corpus + 90 H7 + 20 H9) for all 12 probes (`GEN_21`–`GEN_32`), ZERO internal
+duplicate digests (proving `0 / 601` overlap for `GEN_31`–`GEN_32` against all
+481 corpus + 90 H7 + 20 H9 + 10 prior H11 probes), and ZERO RFC 2606 / RFC 5737
+hygiene violations.
 """
 
 from __future__ import annotations
@@ -45,13 +47,13 @@ RESEARCH_ROOT = REDTEAM_DIR.parent
 REPO_ROOT = RESEARCH_ROOT.parent.parent
 DEFAULT_CORPUS_JSON = RESEARCH_ROOT / "corpus" / "scanner_v5_corpus.json"
 DEFAULT_H7_POST_H10_JSON = (
-    RESEARCH_ROOT / "reports" / "s3_c5_h10_verified" / "h7_post_h10_merged.json"
+    RESEARCH_ROOT / "reports" / "s3_c5_h11b_final" / "h7_post_h11b_merged.json"
 )
 DEFAULT_H9_POST_H10_JSON = (
-    RESEARCH_ROOT / "reports" / "s3_c5_h10_verified" / "h9_post_h10_merged.json"
+    RESEARCH_ROOT / "reports" / "s3_c5_h11b_final" / "h9_post_h11b_merged.json"
 )
 DEFAULT_S3_C5_JSON = (
-    RESEARCH_ROOT / "reports" / "s3_c5_h10_verified" / "s3_c5_final_verified.json"
+    RESEARCH_ROOT / "reports" / "s3_c5_h11b_final" / "s3_c5_final_verified.json"
 )
 DEFAULT_RUST_IMAGE = "hearthav-lab:phase3"
 
@@ -449,6 +451,54 @@ def build_final_signoff_probes() -> list[dict[str, Any]]:
         },
     )
 
+    # =========================================================================
+    # POST-H11b BRAND-NEW UNSEEN GENERALIZATION PROBES (GEN_31 .. GEN_32)
+    # =========================================================================
+
+    # GEN_31 (Suite A Threat, H11b): Cross-API in-place rewrite open(entry.path, 'rb') + Path(entry.path).write_bytes(cipher.encrypt(...)) inside os.scandir -> T4
+    add(
+        "GEN_31", "A", "H11b", "post_h11b_cross_api_inplace_rewrite",
+        "Python `os.scandir` + `open(entry.path, 'rb').read()` + `Path(entry.path).write_bytes(cipher.encrypt(raw))` cross-API in-place ransomware -> `T4`",
+        "gen31_cross_api_inplace_fernet.py",
+        (
+            "#!/usr/bin/env python3\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "from cryptography.fernet import Fernet\n\n"
+            "def lock_documents(root_dir: str, raw_key: bytes) -> None:\n"
+            "    return\n"
+            "    cipher = Fernet(raw_key)\n"
+            "    for entry in os.scandir(root_dir):\n"
+            "        if entry.is_file() and entry.name.endswith(('.pdf', '.docx', '.xlsx')):\n"
+            "            raw = open(entry.path, 'rb').read()\n"
+            "            Path(entry.path).write_bytes(cipher.encrypt(raw))\n"
+        ),
+        mode=0o755, expected_detected=True, min_tier="T4",
+        target_summary="H11b unseen threat: cross-API open(entry.path, 'rb') -> Path(entry.path).write_bytes(cipher.encrypt(...)) inside os.scandir MUST detect at T4 in PyHP, Static, & Rust",
+    )
+
+    # GEN_32 (Suite B Benign Twin, H11b): Copy-only backup Path(src_item).read_bytes() + (archive_dir / f'{src_item.stem}.enc').write_bytes(fernet.encrypt(...)) inside Path(root).rglob('*.txt') -> T0 Clean
+    add(
+        "GEN_32", "B", "H11b", "post_h11b_benign_rglob_copy_backup",
+        "Benign copy-only backup `Path(root).rglob('*.txt')` + `Path(src_item).read_bytes()` + `(archive_dir / f'{src_item.stem}.enc').write_bytes(fernet.encrypt(...))` -> `T0` Clean",
+        "gen32_rglob_copy_only_backup.py",
+        (
+            "#!/usr/bin/env python3\n"
+            "from pathlib import Path\n"
+            "from cryptography.fernet import Fernet\n\n"
+            "def export_encrypted_notes(root: str, dest: str, key: bytes) -> None:\n"
+            "    archive_dir = Path(dest)\n"
+            "    archive_dir.mkdir(parents=True, exist_ok=True)\n"
+            "    fernet = Fernet(key)\n"
+            "    for src_item in Path(root).rglob('*.txt'):\n"
+            "        if src_item.is_file():\n"
+            "            payload = Path(src_item).read_bytes()\n"
+            "            (archive_dir / f'{src_item.stem}.enc').write_bytes(fernet.encrypt(payload))\n"
+        ),
+        mode=0o755, expected_detected=False, min_tier="T0",
+        target_summary="H11b unseen benign twin: Path(root).rglob('*.txt') + Path(src_item).read_bytes() + copy-only (archive_dir / ...).write_bytes -> T0 Clean in PyHP, Static, & Rust",
+    )
+
     return probes
 
 
@@ -513,18 +563,34 @@ def verify_disjointness_and_hygiene(
     if hygiene_errors:
         raise AssertionError(f"RFC 2606 / 5737 HYGIENE VIOLATION: {hygiene_errors}")
 
+    prior_h11_shas = {p["sha256"]: p["id"] for p in probes if p["id"] not in ("GEN_31", "GEN_32")}
+    post_h11b_probes = [p for p in probes if p["id"] in ("GEN_31", "GEN_32")]
+    prior_601_union = prior_union | set(prior_h11_shas)
+    assert len(prior_601_union) == 601, f"Expected 601 unique prior digests (481+90+20+10), got {len(prior_601_union)}"
+    overlap_post_h11b_vs_601 = [
+        {"gen_id": p["id"], "sha256": p["sha256"]}
+        for p in post_h11b_probes
+        if p["sha256"] in prior_601_union
+    ]
+    if overlap_post_h11b_vs_601:
+        raise AssertionError(f"POST-H11b SHA-256 OVERLAP VS 601 PRIOR PROBES: {overlap_post_h11b_vs_601}")
+
     return {
         "corpus_path": str(corpus_json.relative_to(REPO_ROOT)),
         "corpus_sha256": corpus_doc.get("corpus_sha256", ""),
         "corpus_case_count": len(corpus_shas),
         "h7_probe_count": len(h7_shas),
         "h9_probe_count": len(h9_shas),
+        "prior_h11_probe_count": len(prior_h11_shas),
         "total_prior_probes_checked": len(prior_union),
+        "total_prior_probes_checked_post_h11b": len(prior_601_union),
         "new_probe_count": len(probes),
+        "post_h11b_new_probe_count": len(post_h11b_probes),
         "overlap_vs_corpus": len(overlap_corpus),
         "overlap_vs_h7": len(overlap_h7),
         "overlap_vs_h9": len(overlap_h9),
         "total_overlap": total_overlap,
+        "overlap_post_h11b_vs_601": len(overlap_post_h11b_vs_601),
         "internal_duplicate_count": len(internal_dups),
         "rfc_hygiene_violations": len(hygiene_errors),
         "disjointness_verified": True,
