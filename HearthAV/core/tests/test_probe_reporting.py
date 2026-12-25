@@ -209,25 +209,25 @@ class Reporting(unittest.TestCase):
 
     def test_output_budget_charged_before_deduplication(self):
         part = random.Random(991).randbytes(512 * 1024)
-        for count in (8, 9):
+        for count in (16, 17):
             name = f"repeated-{count}.zip"
             (self.root / name).write_bytes(zipped([(f"part-{i}.dat", part) for i in range(count)]))
             row, = self.query("--content-only", name)
-            self.assertEqual(row["incomplete"], count > 8)
-            if count > 8:
-                self.assertIn("budget:max_total_extracted:4194304", row["coverage_gaps"])
+            self.assertEqual(row["incomplete"], count > 16)
+            if count > 16:
+                self.assertIn("budget:max_total_extracted:8388608", row["coverage_gaps"])
 
     def test_wrapped_tar_shares_budget_and_repeated_gzip_reuses_work(self):
         data = random.Random(52).randbytes(8192) * 58
         body = tar([("notes.dat", data)])
-        for count in (4, 5):
+        for count in (8, 9):
             entries = [(f"day-{i}.tar.gz", gzip.compress(body, mtime=i)) for i in range(count)]
             work = sum(len(gz) + len(body) + len(data) for _, gz in entries)
-            self.assertEqual(work > 4 * 1024**2, count == 5)
+            self.assertEqual(work > 8 * 1024**2, count == 9)
             path = self.root / f"days-{count}.zip"
             path.write_bytes(zipped(entries))
             row, = self.query("--content-only", path.name)
-            self.assertEqual(row["incomplete"], count == 5)
+            self.assertEqual(row["incomplete"], count == 9)
         member = gzip.compress(data, mtime=0)
         repeated = self.root / "same.zip"
         repeated.write_bytes(zipped([(f"part-{i}.gz", member) for i in range(12)]))

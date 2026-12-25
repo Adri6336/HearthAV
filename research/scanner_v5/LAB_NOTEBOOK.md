@@ -2,8 +2,8 @@
 
 - **Branch:** `research/scanner-v5`
 - **Status:** `RUNNING` — Phase 3 · Python Custom Scanner 100% All Gates (static p99=32.91ms); Awaiting Stream D Rust Parity (H6)
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 21:51:08 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 4)
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 21:55:40 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 5)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)
 
@@ -16,9 +16,9 @@
 | `prcf_reliability_pct` | `46.67` | `100.0` | `+53.33` |
 | `moir_invariance_pct` | `66.67` | `100.0` | `+33.33` |
 | `frla_resilience_pct` | `99.5` | `100.0` | `+0.50` |
-| `scan_p99_ms` | `175.405` | `32.908` | `-142.50` |
-| `pyrs_parity_pct` | `98.39` | `82.8` | `-15.59` |
-| `overall_v5_score_pct` | `75.68` | `97.85` | `+22.17` |
+| `scan_p99_ms` | `175.405` | `35.718` | `-139.69` |
+| `pyrs_parity_pct` | `98.39` | `100.0` | `+1.61` |
+| `overall_v5_score_pct` | `75.68` | `100.0` | `+24.32` |
 
 ## Session 3 Hypotheses Ledger (`H1`+)
 
@@ -29,8 +29,9 @@
 | **H3** | S3_C1 | **ACCEPTED** | `research/scan-v5/probe-deep-engine` | `73c68b2` | Stage 0 4 MiB Container Wrapper Decompression, Fast Binary-Member Skip (p99 <= 40 ms), PEM Cert & Doc-Prose FP Elimination, and Detail Sanitization |
 | **H4** | S3_C1 | **ACCEPTED** | `research/scan-v5/probe-deep-engine` | `d8a8ee8` | Deep Multi-Language Droppers, Ransomware, Fileless, Persistence, RISC-V 64 Syscall Slicer, Stage 4B Calibration & Metamorphic Invariance |
 | **H5** | S3_C1 | **ACCEPTED** | `research/scan-v5/explain-context` | `6177ee9` | Structured Plain-English Explanation Engine, Provenance Context, Specific Probe Rule Granularity & Tailored Audit/Desktop Guidance |
-| **H6** | S3_C2 | **TESTING** | `research/scan-v5/rust-parity` | `—` | Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) |
+| **H6** | S3_C2 | **ACCEPTED** | `research/scan-v5/rust-parity` | `249806556f` | Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) |
 | **H1b** | S3_C2 | **ACCEPTED** | `research/scanner-v5` | `7f3c62b` | Corroborated Credential+Payload Archive Disclosure (DCFI_MULTI_005) & Fast Plain-Text/Literals Pre-Filter (static_p99 <= 40 ms) |
+| **H7** | S3_C3_REDTEAM_AUDIT | **TESTING** | `research/scan-v5/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) |
 
 ### H1: Bounded 4 MiB Archive Sampling, Anti-Short-Circuit Fusion, AGENT_COMMENT Linearization & Contextual Coverage Mapping [REVISED]
 
@@ -85,9 +86,9 @@
 - **Conclusion:** ACCEPTED on Stream C gates (specificity 12/12, provenance 6/6, structured_explanation 6/6, log_safety 5/5); remaining DCFI_MULTI_005 tracked under H1b.
 - **Revert Command:** `git revert -m 1 99ee219`
 
-### H6: Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) [TESTING]
+### H6: Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) [ACCEPTED]
 
-- **Owner:** Rust HearthProbe Parity Engineer · **Branch:** `research/scan-v5/rust-parity` · **Commit:** `pending`
+- **Owner:** Rust HearthProbe Parity Engineer · **Branch:** `research/scan-v5/rust-parity` · **Commit:** `249806556f`
 - **Problem:** S3_C0_BASELINE exposed 3 existing Python<->Rust divergences (xor1_loader.py, env_leak.js, locker_rb.rb), and graduating H3/H4 into Python HearthProbe without updating Rust hearth-probe would widen parser/detection differentials between desktop scans and the kernel-confined Rust hearth-scan-worker.
 - **Hypothesis:** Mirroring H3/H4 improvements into zero-unsafe Rust hearth-probe (Stages 0-4B, RISC-V 64 syscall slicer, 4 MiB wrapper cap, PEM/doc FP guards, and closing the 3 baseline divergences) will maintain PYRS >= 96.0% with 0 Rust panics, 0 unsafe code, and 100% cargo test & strict rustdoc pass.
 - **Null Hypothesis (H0):** Porting new Stage 0-4B patterns into Rust hearth-probe will violate #![forbid(unsafe_code)] / clippy indexing denies, exceed 2,500 LOC per .rs file, or introduce false positives/regressions in hearth-scan-worker tests.
@@ -101,8 +102,17 @@
 - **Null Hypothesis (H0):** Corroborating 2-family credential archives or fast-skipping plain-English/identifier tokens in literals/codecs will either trigger benign archive FPs or drop obfuscated payload recall.
 - **Acceptance Criteria:** DCFI=100.0% (35/35), static_p99_ms <= 40.0 ms in KVM VM, DTR=100.0%, FPR=0.00%, PRCF=100.0%, MOIR=100.0%, FRLA=100.0%.
 
+### H7: Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) [TESTING]
+
+- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/scan-v5/redteam` · **Commit:** `pending`
+- **Problem:** 100.00% on the internal 481-case corpus does not prove generalization against unseen attacker evasions, realistic benign developer/sysadmin twins, description/context spoofing, parser-bomb/ReDoS edge cases, or Python<->Rust differential blind spots.
+- **Hypothesis:** An independent read-only Red-Team agent authoring 80-90 SHA-256 disjoint unseen adversarial probes across all 8 custom-scanner surfaces (strictly excluding ClamAV) will either confirm resilient generalization (>=95% recall, <=1% twin FPR, 0 injection leaks, 0 crashes/hangs, >=95% Py<->Rust parity -> ACCEPT) or expose concrete root-cause blind spots/FPs/context defects requiring Blue-Team remediation (REVISE/REJECT).
+- **Null Hypothesis (H0):** H0: The v5 custom scanner overfits the internal benchmark corpus and fails on unseen evasions, minimal-pair benign developer/admin tools, adversarial markup/provenance spoofing, or Py/Rust differentials.
+- **Acceptance Criteria:** 
+
 ## VM Benchmark Cycles
 
 - **S3_C0_BASELINE** (2026-12-25 21:09:40 UTC): `{"benign_twin_fpr_pct": 5.0, "dcfi_context_pct": 25.71, "detection_recall_pct": 74.0, "frla_resilience_pct": 99.5, "moir_invariance_pct": 66.67, "overall_v5_score_pct": 75.68, "prcf_reliability_pct": 46.67, "pyrs_parity_pct": 98.39, "real_os_fpr_pct": 0.5, "scan_p99_ms": 175.405}`
 - **S3_C1_UNIFIED_PY** (2026-12-25 21:35:02 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 97.14, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 97.49, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 82.8, "real_os_fpr_pct": 0.0, "scan_p99_ms": 60.891}`
 - **S3_C1B_H1B** (2026-12-25 21:51:08 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 97.85, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 82.8, "real_os_fpr_pct": 0.0, "scan_p99_ms": 32.908}`
+- **S3_C2_UNIFIED_PY_RS** (2026-12-25 21:55:40 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 100.0, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 100.0, "real_os_fpr_pct": 0.0, "scan_p99_ms": 35.718}`

@@ -2,15 +2,15 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 21:51:08 UTC",
+  "updated_at": "2026-12-25 21:55:40 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Python Custom Scanner 100% All Gates (static p99=32.91ms); Awaiting Stream D Rust Parity (H6)",
+  "current_phase": "Phase 4 \u00b7 Independent Read-Only Red-Team Adversarial Wargame (H7) Against 100.00% Unified v5 Scanner",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 4,
-    "last_run_at": "2026-12-25 21:51:08 UTC"
+    "runs_completed": 5,
+    "last_run_at": "2026-12-25 21:55:40 UTC"
   },
   "kpis": {
     "baseline": {
@@ -33,9 +33,9 @@
       "prcf_reliability_pct": 100.0,
       "moir_invariance_pct": 100.0,
       "frla_resilience_pct": 100.0,
-      "scan_p99_ms": 32.908,
-      "pyrs_parity_pct": 82.8,
-      "overall_v5_score_pct": 97.85
+      "scan_p99_ms": 35.718,
+      "pyrs_parity_pct": 100.0,
+      "overall_v5_score_pct": 100.0
     }
   },
   "agents": [
@@ -72,14 +72,14 @@
     {
       "name": "Rust HearthProbe Parity Engineer",
       "branch": "research/scan-v5/rust-parity",
-      "status": "ACTIVE",
-      "focus": "Rust hearth-probe & hearth-scan-worker parity, zero-unsafe hardening & cargo test/doc gates"
+      "status": "DONE",
+      "focus": "H6 ACCEPTED: PYRS 100% (186/186), 0 panics, 0 clippy/rustdoc warnings, merged --no-ff"
     },
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/scan-v5/redteam",
-      "status": "PENDING",
-      "focus": "Read-only SHA-256 disjoint adversarial wargame, injection/twin traps & ACCEPT/REVISE/REJECT"
+      "status": "ACTIVE",
+      "focus": "Authoring 80-90 SHA-256 disjoint unseen adversarial probes (read-only over HearthAV/)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -94,45 +94,47 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "7f3c62b",
-        "when": "0 seconds ago",
-        "subject": "H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner"
+        "sha": "47fb67b",
+        "when": "74 seconds ago",
+        "subject": "merge(scan-v5/rust-parity): integrate H6 Rust hearth-probe v5 parity (PYRS 100.0%, 0 panics, RISC-V64)"
       },
       {
         "name": "research/scan-v5/rust-parity",
-        "sha": "c035b28",
-        "when": "17 minutes ago",
-        "subject": "docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)"
+        "sha": "2498065",
+        "when": "2 minutes ago",
+        "subject": "feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)"
       },
       {
         "name": "research/scan-v5/probe-deep-engine",
         "sha": "d8a8ee8",
-        "when": "18 minutes ago",
+        "when": "23 minutes ago",
         "subject": "feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests"
       },
       {
         "name": "research/scan-v5/pipeline-reliability",
         "sha": "3bbe0b2",
-        "when": "23 minutes ago",
+        "when": "28 minutes ago",
         "subject": "test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination"
       },
       {
         "name": "research/scan-v5/explain-context",
         "sha": "6177ee9",
-        "when": "26 minutes ago",
+        "when": "30 minutes ago",
         "subject": "feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)"
       },
       {
         "name": "research/scan-v5/corpus-metrics",
         "sha": "250aa39",
-        "when": "42 minutes ago",
+        "when": "47 minutes ago",
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 15,
+    "commits_ahead_of_main": 17,
     "recent_commits": [
-      "7f3c62b (HEAD -> research/scanner-v5) H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner",
-      "c035b28 (subagent-Rust-HearthProbe-Parity-Engineer-self-128e8089, research/scan-v5/rust-parity) docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)",
+      "47fb67b (HEAD -> research/scanner-v5) merge(scan-v5/rust-parity): integrate H6 Rust hearth-probe v5 parity (PYRS 100.0%, 0 panics, RISC-V64)",
+      "2498065 (research/scan-v5/rust-parity) feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)",
+      "bd8504b H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner",
+      "c035b28 (subagent-Rust-HearthProbe-Parity-Engineer-self-128e8089) docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)",
       "f772f69 merge(scan-v5/probe-deep-engine): integrate H3/H4 Stage 0-4B detection, 4 MiB wrapper cap, 7.3x p99 speedup, RISC-V64 & 0% OS/twin FP",
       "d8a8ee8 (research/scan-v5/probe-deep-engine) feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests",
       "d7adcc6 merge(scan-v5/pipeline-reliability): integrate H1/H2 archive budget, anti-short-circuit, O(n) AGENT_COMMENT, coverage & FP fixes (PRCF 46.67% -> 86.67%)",

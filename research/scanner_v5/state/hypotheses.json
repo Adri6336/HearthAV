@@ -124,14 +124,16 @@
     "title": "Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity)",
     "owner_agent": "Rust HearthProbe Parity Engineer",
     "branch": "research/scan-v5/rust-parity",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "S3_C0_BASELINE exposed 3 existing Python<->Rust divergences (xor1_loader.py, env_leak.js, locker_rb.rb), and graduating H3/H4 into Python HearthProbe without updating Rust hearth-probe would widen parser/detection differentials between desktop scans and the kernel-confined Rust hearth-scan-worker.",
     "hypothesis": "Mirroring H3/H4 improvements into zero-unsafe Rust hearth-probe (Stages 0-4B, RISC-V 64 syscall slicer, 4 MiB wrapper cap, PEM/doc FP guards, and closing the 3 baseline divergences) will maintain PYRS >= 96.0% with 0 Rust panics, 0 unsafe code, and 100% cargo test & strict rustdoc pass.",
     "null_hypothesis": "Porting new Stage 0-4B patterns into Rust hearth-probe will violate #![forbid(unsafe_code)] / clippy indexing denies, exceed 2,500 LOC per .rs file, or introduce false positives/regressions in hearth-scan-worker tests.",
     "acceptance_criteria": "PYRS >= 96.0%, 0 Rust panics, cargo test --workspace --locked --offline PASS, RUSTDOCFLAGS=\"-D warnings\" cargo doc PASS, all .rs files <= 2,500 LOC.",
     "mechanism": "HearthAV/core/crates/hearth-probe/src/{lib.rs, stage0/, stage1/, stage2/, stage3/, stage4_ml.rs}.",
-    "updated_at": "2026-12-25 21:35:44 UTC",
-    "created_at": "2026-12-25 21:35:44 UTC"
+    "updated_at": "2026-12-25 21:55:40 UTC",
+    "created_at": "2026-12-25 21:55:40 UTC",
+    "commit_sha": "249806556f",
+    "result_summary": "ACCEPTED in offline Rust lab + KVM VM (S3_C2_UNIFIED_PY_RS): PYRS 100.00% (186/186, 0 panics), exact tier agreement 184/186 (98.92%), Rust DTR 100/100, Rust Benign-Twin FPR 0/60, Real Ubuntu CA cert sweep 0/112 FPs, hearth-probe 26/26 & hearth-scan-worker 14/14 cargo tests PASS, RUSTDOCFLAGS=\"-D warnings\" cargo doc 0 warnings, clippy -D warnings 0 warnings, #![forbid(unsafe_code)]. Unified Overall v5 Composite reached 100.00% (static p99=35.72ms, hp p99=23.48ms)."
   },
   {
     "id": "H1b",
@@ -150,5 +152,19 @@
     "created_at": "2026-12-25 21:51:08 UTC",
     "result_summary": "ACCEPTED in KVM VM (S3_C1B_H1B): DTR 100.00% (100/100), Benign-Twin FPR 0.00% (0/60), Real-OS FPR 0.00% (0/200), DCFI 100.00% (35/35, corroborated 2-family archive cred+payload), PRCF 100.00% (30/30), MOIR 100.00% (12/12, 60/60), FRLA 100.00% (200/200, 0 crashes, 0 hangs), static_p99_ms=32.91ms (hp_p99=23.64ms, 5.3x faster than 175.41ms C0 baseline; <=40.0ms gate PASSED). 1,490/1,490 Python unit tests + gen_docs.py --check PASS.",
     "commit_sha": "7f3c62b"
+  },
+  {
+    "id": "H7",
+    "cycle": "S3_C3_REDTEAM_AUDIT",
+    "title": "Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes)",
+    "status": "TESTING",
+    "owner_agent": "Independent Red-Team Reviewer",
+    "branch": "research/scan-v5/redteam",
+    "problem": "100.00% on the internal 481-case corpus does not prove generalization against unseen attacker evasions, realistic benign developer/sysadmin twins, description/context spoofing, parser-bomb/ReDoS edge cases, or Python<->Rust differential blind spots.",
+    "hypothesis": "An independent read-only Red-Team agent authoring 80-90 SHA-256 disjoint unseen adversarial probes across all 8 custom-scanner surfaces (strictly excluding ClamAV) will either confirm resilient generalization (>=95% recall, <=1% twin FPR, 0 injection leaks, 0 crashes/hangs, >=95% Py<->Rust parity -> ACCEPT) or expose concrete root-cause blind spots/FPs/context defects requiring Blue-Team remediation (REVISE/REJECT).",
+    "null_hypothesis": "H0: The v5 custom scanner overfits the internal benchmark corpus and fails on unseen evasions, minimal-pair benign developer/admin tools, adversarial markup/provenance spoofing, or Py/Rust differentials.",
+    "success_criteria": "Strictly read-only over HearthAV/ (git diff HearthAV/ == empty); 0 SHA-256 overlap with scanner_v5_corpus.json; executed in KVM VM + offline Rust lab; formal ACCEPT / REVISE / REJECT verdict saved under research/scanner_v5/redteam/.",
+    "updated_at": "2026-12-25 21:55:40 UTC",
+    "created_at": "2026-12-25 21:55:40 UTC"
   }
 ]
