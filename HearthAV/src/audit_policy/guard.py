@@ -54,7 +54,8 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "script_guest.py", "core_alerts.py", "correlation.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py",
     "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py", "hearthprobe_containers.py",
-    "hearthprobe_deobfuscate.py", "hearthprobe_acg.py",
+    "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
+    "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
     "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py", "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py",
     "hearthprobe_ml.py")}
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"

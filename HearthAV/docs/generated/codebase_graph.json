@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 115,
-      "mod_total": 115,
+      "mod_doc": 117,
+      "mod_total": 117,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
-      "pub_fn_total": 1646
+      "pub_fn_total": 1651
     },
-    "python_modules": 115,
+    "python_modules": 117,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,12 +2263,13 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 352,
+    "root_import_pairs": 354,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
       "hearthprobe",
       "hearthprobe_acg",
+      "hearthprobe_acg_rules",
       "hearthprobe_archive_formats",
       "hearthprobe_binary",
       "hearthprobe_binary_bytecode",
@@ -2277,6 +2278,7 @@
       "hearthprobe_binary_elf",
       "hearthprobe_container_common",
       "hearthprobe_containers",
+      "hearthprobe_deobf_codecs",
       "hearthprobe_deobfuscate",
       "hearthprobe_ml",
       "hearthprobe_polyglot",
@@ -3529,7 +3531,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1964,
+      "loc": 1965,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -3845,20 +3847,15 @@
       "imported_by": [
         "hearthprobe"
       ],
-      "imports": [],
-      "loc": 2072,
-      "long_functions": [
-        {
-          "end_line": 1547,
-          "line": 1114,
-          "loc": 434,
-          "name": "_extract_view_capabilities"
-        }
+      "imports": [
+        "hearthprobe_acg_rules"
       ],
+      "loc": 1208,
+      "long_functions": [],
       "name": "hearthprobe_acg",
       "path": "HearthAV/src/scanning/hearthprobe_acg.py",
       "public_classes": 0,
-      "public_functions": 4,
+      "public_functions": 3,
       "rel": "src/scanning/hearthprobe_acg.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3868,6 +3865,27 @@
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/scanning/test_scanner_contract.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_acg_rules": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_acg"
+      ],
+      "imports": [],
+      "loc": 1049,
+      "long_functions": [],
+      "name": "hearthprobe_acg_rules",
+      "path": "HearthAV/src/scanning/hearthprobe_acg_rules.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "rel": "src/scanning/hearthprobe_acg_rules.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Stage 2 ACG capability regex tables, language detection, and text normalization helpers.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4036,6 +4054,7 @@
         "hearthprobe_archive_formats",
         "hearthprobe_binary_elf",
         "hearthprobe_containers",
+        "hearthprobe_deobf_codecs",
         "hearthprobe_polyglot"
       ],
       "imports": [],
@@ -4057,8 +4076,7 @@
       "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
-        "hearthprobe",
-        "hearthprobe_deobfuscate"
+        "hearthprobe"
       ],
       "imports": [
         "hearthprobe_archive_formats",
@@ -4089,6 +4107,29 @@
       "uses_ctypes": true,
       "uses_subprocess": false
     },
+    "hearthprobe_deobf_codecs": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_deobfuscate"
+      ],
+      "imports": [
+        "hearthprobe_container_common"
+      ],
+      "loc": 1008,
+      "long_functions": [],
+      "name": "hearthprobe_deobf_codecs",
+      "path": "HearthAV/src/scanning/hearthprobe_deobf_codecs.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/scanning/hearthprobe_deobf_codecs.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthprobe_deobfuscate": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -4096,27 +4137,14 @@
         "hearthprobe"
       ],
       "imports": [
-        "hearthprobe_containers"
+        "hearthprobe_deobf_codecs"
       ],
-      "loc": 2088,
-      "long_functions": [
-        {
-          "end_line": 2015,
-          "line": 1682,
-          "loc": 334,
-          "name": "deobfuscate_views"
-        },
-        {
-          "end_line": 1186,
-          "line": 854,
-          "loc": 333,
-          "name": "_normalize_and_fold"
-        }
-      ],
+      "loc": 1194,
+      "long_functions": [],
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/src/scanning/hearthprobe_deobfuscate.py",
       "public_classes": 0,
-      "public_functions": 1,
+      "public_functions": 6,
       "rel": "src/scanning/hearthprobe_deobfuscate.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -5528,7 +5556,7 @@
       "imports": [
         "scanner"
       ],
-      "loc": 1092,
+      "loc": 1093,
       "long_functions": [],
       "name": "recovery",
       "path": "HearthAV/src/offline_rescue/recovery.py",
@@ -6744,6 +6772,13 @@
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py",
       "setup": "hearthprobe_acg.py"
     },
+    "src/scanning/hearthprobe_acg_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_acg_rules.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_acg_rules.py",
+      "portable": "hearthprobe_acg_rules.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg_rules.py",
+      "setup": "hearthprobe_acg_rules.py"
+    },
     "src/scanning/hearthprobe_archive_formats.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_archive_formats.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_archive_formats.py",
@@ -6799,6 +6834,13 @@
       "portable": "hearthprobe_containers.py",
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_containers.py",
       "setup": "hearthprobe_containers.py"
+    },
+    "src/scanning/hearthprobe_deobf_codecs.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_deobf_codecs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_deobf_codecs.py",
+      "portable": "hearthprobe_deobf_codecs.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobf_codecs.py",
+      "setup": "hearthprobe_deobf_codecs.py"
     },
     "src/scanning/hearthprobe_deobfuscate.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_deobfuscate.py",
@@ -9620,7 +9662,7 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 600,
+          "line": 601,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -9678,6 +9720,17 @@
       "role": "runtime"
     },
     "src/scanning/hearthprobe_acg.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/scanning/hearthprobe_acg_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_acg_rules.py": {
       "owner": "scanning_engines",
       "references": [],
       "role": "runtime"
@@ -9798,13 +9851,24 @@
       ],
       "role": "runtime"
     },
+    "src/scanning/hearthprobe_deobf_codecs.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/scanning/hearthprobe_container_common.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/scanning/hearthprobe_deobfuscate.py": {
       "owner": "scanning_engines",
       "references": [
         {
           "kind": "module",
-          "line": 23,
-          "target": "src/scanning/hearthprobe_containers.py"
+          "line": 21,
+          "target": "src/scanning/hearthprobe_deobf_codecs.py"
         }
       ],
       "role": "runtime"
@@ -13114,17 +13178,17 @@
         },
         {
           "kind": "deferred",
-          "line": 199,
+          "line": 201,
           "target": "src/scanning/hearthprobe_deobfuscate.py"
         },
         {
           "kind": "deferred",
-          "line": 200,
+          "line": 202,
           "target": "src/scanning/hearthprobe_containers.py"
         },
         {
           "kind": "deferred",
-          "line": 258,
+          "line": 260,
           "target": "src/scanning/hearthprobe_binary.py"
         }
       ],
@@ -15053,6 +15117,7 @@
         "freshclam_status",
         "hearthprobe",
         "hearthprobe_acg",
+        "hearthprobe_acg_rules",
         "hearthprobe_archive_formats",
         "hearthprobe_binary",
         "hearthprobe_binary_bytecode",
@@ -15061,6 +15126,7 @@
         "hearthprobe_binary_elf",
         "hearthprobe_container_common",
         "hearthprobe_containers",
+        "hearthprobe_deobf_codecs",
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
         "hearthprobe_polyglot",

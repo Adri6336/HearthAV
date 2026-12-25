@@ -27,7 +27,8 @@ RUNTIME = ("recovery.py", "scanner.py", "scan_files.py", "inspection.py", "mount
            "self_identity.py",
            "hearthprobe.py",
            "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py",
-           "hearthprobe_containers.py", "hearthprobe_deobfuscate.py", "hearthprobe_acg.py",
+           "hearthprobe_containers.py", "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
+           "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
            "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py",
            "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
 SCRIPT = HERE / "recovery.py"

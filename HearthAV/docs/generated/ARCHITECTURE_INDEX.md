@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **115** (92,872 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **117** (93,173 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,360 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **115/115** (100%) / **29.1%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **117/117** (100%) / **29.0%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -135,12 +135,12 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../src/hearthshell/hearthshell_translate.py#L2410-L2956) (547) |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | **2,447** | `bash_inspector` | [`analyze_pillar_d`](../../src/hearthshell/hearthshell_probe_bridge.py#L1972-L2447) (476), [`build_probe_views`](../../src/hearthshell/hearthshell_probe_bridge.py#L1474-L1863) (390) |
-| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | **2,088** | `scanning_engines` | [`deobfuscate_views`](../../src/scanning/hearthprobe_deobfuscate.py#L1682-L2015) (334), [`_normalize_and_fold`](../../src/scanning/hearthprobe_deobfuscate.py#L854-L1186) (333) |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **2,072** | `scanning_engines` | [`_extract_view_capabilities`](../../src/scanning/hearthprobe_acg.py#L1114-L1547) (434) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,964** | `audit_policy_integrity` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,965** | `audit_policy_integrity` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
+| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,719** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1346-L1659) (314) |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | **1,619** | `bash_inspector` | — |
 
 ## 7. Canonical Verification & Doc Commands
 

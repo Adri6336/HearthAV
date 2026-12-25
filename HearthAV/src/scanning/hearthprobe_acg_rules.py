@@ -1,0 +1,1049 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Stage 2 ACG capability regex tables, language detection, and text normalization helpers."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Canonical Capability Classes
+# ---------------------------------------------------------------------------
+
+CAPABILITY_CLASSES: tuple[str, ...] = (
+    "CRED_SOURCE",
+    "REMOTE_FETCH",
+    "DECODE_TRANSFORM",
+    "DYNAMIC_EXEC",
+    "EGRESS_SINK",
+    "PERSIST_SINK",
+    "DESTRUCTIVE_CRYPTO",
+    "PRIV_MEM_LOADER",
+    "NETWORK_SHELL",
+    "SUPPLY_CHAIN_OR_AGENT",
+)
+
+# High-risk Linux x86-64 / IA32 syscall numbers monitored for ctypes direct invocation
+_HIGH_RISK_SYSCALLS: dict[int, str] = {
+    319: "memfd_create",
+    322: "execveat",
+    101: "ptrace",
+    311: "process_vm_writev",
+    321: "bpf",
+    175: "init_module",
+    313: "finit_module",
+    # IA32 equivalents
+    356: "memfd_create_ia32",
+    358: "execveat_ia32",
+}
+
+# Zero-width stego & BiDi override codepoints used in identifier/prompt smuggling.
+# Excludes U+200D (ZWJ emoji joiner) and standalone U+200E/U+200F directional marks.
+_BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
+_STEGO_ZW_RE = re.compile(r"[\u200b\u200c\u2060-\u2064\ufeff\U000e0000-\U000e007f]")
+_ZW_CHARS_RE = re.compile(r"[\u200b\u200c\u202a-\u202e\u2060-\u2069\ufeff\U000e0000-\U000e007f]")
+
+# Simple bounded quote-concatenation folders (strictly O(n), zero nested quantifiers)
+_FOLD_SQ_PLUS_RE = re.compile(r"'\s{0,8}\+\s{0,8}'")
+_FOLD_DQ_PLUS_RE = re.compile(r'"\s{0,8}\+\s{0,8}"')
+
+# Bounded ANSI-C $'...' escape decoder for shell views (O(n))
+_SHELL_ANSI_C_RE = re.compile(r"\$'([^'\n]{4,1024})'")
+_ANSI_ESC_TOKEN_RE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|([0-7]{3}))")
+
+# Bounded ES6 \u{XX} / \uXXXX escape decoder for JS views (O(n))
+_JS_UNICODE_BRACE_RE = re.compile(r"\\u\{([0-9a-fA-F]{1,6})\}")
+_JS_UNICODE_4_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+# Bounded simple shell scalar assignments (a=cu; b=rl)
+_SHELL_ASSIGN_RE = re.compile(
+    r"(?:^|[;\n])\s{0,16}([A-Za-z_][A-Za-z0-9_]{0,24})=([A-Za-z0-9_./:@%+-]{1,64}|'[^'\n]{1,64}'|\"[^\"\n]{1,64}\")"
+)
+_SHELL_VAR_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]{0,24})\}|\$([A-Za-z_][A-Za-z0-9_]{0,24})")
+_HEREDOC_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]{0,24})['\"]?")
+
+# Simple integer assignment & binary arithmetic folding for ctypes syscall resolution
+_INT_EXPR = r"(?:0x[0-9a-fA-F]{1,8}|[0-9]{1,9})"
+_INT_ASSIGN_RE = re.compile(
+    rf"(?m)^\s{{0,16}}([A-Za-z_][A-Za-z0-9_]{{0,24}})\s{{0,4}}=\s{{0,4}}"
+    rf"({_INT_EXPR})(?:\s{{0,4}}([+\-^|&])\s{{0,4}}({_INT_EXPR}))?\s{{0,8}}(?:#.*)?$"
+)
+_SYSCALL_CALL_RE = re.compile(
+    rf"\.syscall\s{{0,4}}\(\s{{0,4}}(?:({_INT_EXPR})(?:\s{{0,4}}([+\-^|&])\s{{0,4}}({_INT_EXPR}))?|([A-Za-z_][A-Za-z0-9_]{{0,24}}))"
+)
+
+# ---------------------------------------------------------------------------
+# Pre-compiled O(n) Capability Pattern Tables: (label, lowercase_anchor, regex)
+# Every regex is guarded by a fast C-level `anchor in txt_low` pre-check!
+# ---------------------------------------------------------------------------
+
+# 1. CRED_SOURCE
+_CRED_DIRECT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    (".ssh/id_", ".ssh/id_", re.compile(r"\.ssh/id_[A-Za-z0-9_]*", re.IGNORECASE)),
+    (".aws/credentials", ".aws/credentials", re.compile(r"\.aws/credentials(?![A-Za-z0-9_])", re.IGNORECASE)),
+    (".kube/config", ".kube/config", re.compile(r"\.kube/config(?![A-Za-z0-9_])", re.IGNORECASE)),
+    (".gnupg/private-keys", ".gnupg/", re.compile(r"\.gnupg/(?:private-keys|secring)", re.IGNORECASE)),
+    (".git-credentials", ".git-credentials", re.compile(r"\.git-credentials(?![A-Za-z0-9_])", re.IGNORECASE)),
+    # Negative lookbehind/lookahead avoids matching Python attribute call `netrc.netrc(`
+    (".netrc", ".netrc", re.compile(r"(?<![A-Za-z0-9_])\.netrc(?![A-Za-z0-9_(])")),
+    ("key4.db", "key4.db", re.compile(r"(?<![A-Za-z0-9_])key4\.db(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("logins.json", "logins.json", re.compile(r"(?<![A-Za-z0-9_])logins\.json(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("cookies.sqlite", "cookies.sqlite", re.compile(r"(?<![A-Za-z0-9_])cookies\.sqlite(?![A-Za-z0-9_])", re.IGNORECASE)),
+    ("login data", "login data", re.compile(r"(?<![A-Za-z0-9_])login data(?![A-Za-z0-9_])", re.IGNORECASE)),
+    (".npmrc", ".npmrc", re.compile(r"(?<![A-Za-z0-9_])\.npmrc(?![A-Za-z0-9_(])")),
+    (".pypirc", ".pypirc", re.compile(r"(?<![A-Za-z0-9_])\.pypirc(?![A-Za-z0-9_(])")),
+    (".docker/config.json", ".docker/config.json", re.compile(r"\.docker/config\.json(?![A-Za-z0-9_])", re.IGNORECASE)),
+    (".config/gcloud/credentials", ".config/gcloud/", re.compile(r"\.config/gcloud/(?:credentials|access_tokens|application_default_credentials)", re.IGNORECASE)),
+    ("/etc/shadow", "/etc/shadow", re.compile(r"/etc/shadow(?![A-Za-z0-9_])")),
+    ("imds_aws", "169.254.169.254", re.compile(r"169\.254\.169\.254/latest/(?:meta-data|api/token)")),
+    ("imds_gcp", "metadata.google.internal", re.compile(r"metadata\.google\.internal")),
+)
+
+_PATH_JOIN_OP_RE = re.compile(r"\b(?:pathlib|Path|joinpath|os\.path\.join|expanduser)\b|\)\s{0,4}/\s{0,4}['\"]|['\"]\s{0,4}/\s{0,4}['\"]")
+_FRAG_SSH_RE = re.compile(r"['\"]\.ssh['\"]")
+_FRAG_ID_KEY_RE = re.compile(r"['\"]id_(?:rsa|ed25519|ecdsa|dsa)['\"]")
+_FRAG_AWS_RE = re.compile(r"['\"]\.aws['\"]")
+_FRAG_CREDS_RE = re.compile(r"['\"]credentials['\"]")
+_FRAG_KUBE_RE = re.compile(r"['\"]\.kube['\"]")
+_FRAG_CONFIG_RE = re.compile(r"['\"]config['\"]")
+_FRAG_DOCKER_RE = re.compile(r"['\"]\.docker['\"]")
+_FRAG_CONFIG_JSON_RE = re.compile(r"['\"]config\.json['\"]")
+_FRAG_GNUPG_RE = re.compile(r"['\"]\.gnupg['\"]")
+_FRAG_PRIVKEYS_RE = re.compile(r"['\"]private-keys(?:-v1\.d)?['\"]")
+
+_ENV_SECRET_ANCHORS: tuple[str, ...] = (
+    "github_token",
+    "gh_token",
+    "aws_secret",
+    "aws_access_key_id",
+    "openai_api_key",
+    "anthropic_api_key",
+    "api_key",
+    "secret_key",
+    "npm_token",
+    "pypi_token",
+    "slack_token",
+    "private_key",
+)
+_ENV_SECRET_RE = re.compile(
+    r"(?:os\.environ(?:\.get)?|os\.getenv|process\.env|ENV\[|\$)\s{0,4}[\[(\.\s]{0,2}['\"]?"
+    r"(GITHUB_TOKEN|GH_TOKEN|AWS_SECRET(?:_ACCESS_KEY)?|AWS_ACCESS_KEY_ID|"
+    r"OPENAI_API_KEY|ANTHROPIC_API_KEY|API_KEY|SECRET_KEY|NPM_TOKEN|PYPI_TOKEN|SLACK_TOKEN|PRIVATE_KEY)\b"
+)
+_PRINTENV_PIPE_RE = re.compile(r"\bprintenv\b[^\n]{0,80}\|")
+
+# A manual page citation or a comma-delimited package name alone is
+# insufficient evidence of a transfer. Check each occurrence independently.
+def _fetch_reference(label: str, rx: re.Pattern[str], text: str) -> bool:
+    if label not in {"curl", "wget"}:
+        return rx.search(text) is not None
+    for match in rx.finditer(text):
+        end = match.end()
+        if re.match(r"\([1-9][a-z]?\)", text[end:end+4]):
+            continue
+        if text[end:end+1] == "," and re.search(
+                r"(?i)\b(?:depends|dependency|requires)(?: on|:)?[ \t]+$",
+                text[max(0, match.start()-32):match.start()]):
+            continue
+        return True
+    return False
+
+
+_REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("curl", "curl", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl(?![A-Za-z0-9_.-])")),
+    ("wget", "wget", re.compile(r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)wget(?![A-Za-z0-9_.-])")),
+    ("urllib.request", "urllib.request.", re.compile(r"\burllib\.request\.(?:urlopen|urlretrieve|Request)\b")),
+    ("urlopen_url", "urlopen", re.compile(r"(?<!def )\burlopen\s{0,4}\(\s*['\"]https?://")),
+    ("requests.get", "requests.get", re.compile(r"\brequests\.get\s{0,4}\(")),
+    ("fetch(", "fetch(", re.compile(r"(?<![A-Za-z0-9_.])fetch\(")),
+    ("Net::HTTP", "net::http", re.compile(r"\bNet::HTTP\b")),
+    ("HttpURLConnection", "httpurlconnection", re.compile(r"\bHttpURLConnection\b")),
+    ("builtins.fetchurl", "builtins.fetch", re.compile(r"\bbuiltins\.fetch(?:url|Tarball)\b")),
+    ("Net.WebClient", "net.webclient", re.compile(r"\bNet\.WebClient\b", re.IGNORECASE)),
+    ("DownloadString", "download", re.compile(r"\bDownload(?:String|File)\s{0,4}\(", re.IGNORECASE)),
+    ("Invoke-WebRequest", "invoke-", re.compile(r"\bInvoke-(?:WebRequest|RestMethod)\b", re.IGNORECASE)),
+    ("ureq::", "ureq::", re.compile(r"\bureq::(?:get|post|request)\b")),
+)
+_URL_LITERAL_RE = re.compile(r"https?://[A-Za-z0-9._:/?%&=#~-]{4,200}")
+
+# 3. DECODE_TRANSFORM
+_DECODE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("b64decode", "b64decode", re.compile(r"\b(?:urlsafe_)?b64decode\s{0,4}\(")),
+    ("b32decode", "b32decode", re.compile(r"\bb32decode\s{0,4}\(")),
+    ("b85decode", "b85decode", re.compile(r"\bb85decode\s{0,4}\(")),
+    ("a85decode", "a85decode", re.compile(r"\ba85decode\s{0,4}\(")),
+    ("base64_cli", "base64", re.compile(r"(?<![A-Za-z0-9_.-])base64\s{1,4}(?:-d|--decode|-D)\b|\|\s{0,4}base64(?![A-Za-z0-9_])")),
+    ("base64_decode", "base64_decode", re.compile(r"\bbase64_decode\s{0,4}\(")),
+    ("Base64.decode64", "decode64", re.compile(r"\bBase64\.(?:strict_|urlsafe_)?decode64\b")),
+    ("FromBase64String", "frombase64string", re.compile(r"\bFromBase64String\s{0,4}\(", re.IGNORECASE)),
+    ("Buffer.from_decode", "buffer.from", re.compile(r"\bBuffer\.from\([^)\n]{1,120}['\"](?:base64|hex)['\"]")),
+    ("fromhex", "fromhex", re.compile(r"\bfromhex\s{0,4}\(")),
+    ("hex2bin", "hex2bin", re.compile(r"\bhex2bin\s{0,4}\(")),
+    ("pack_H*", "h*", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"]H\*['\"]")),
+    ("pack_C*", "pack(", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"][CcUu]\*['\"]")),
+    ("map_chr", "chr", re.compile(r"\bmap\s{1,4}(?:\{[^}\n]{0,24})?chr\b")),
+    ("string.char", "string.char", re.compile(r"\bstring\.char\s{0,4}\(")),
+    ("atob", "atob", re.compile(r"(?<![A-Za-z0-9_.])atob\s{0,4}\(")),
+    ("str_rot13", "str_rot13", re.compile(r"\bstr_rot13\s{0,4}\(")),
+    ("rot13_codec", "rot", re.compile(r"['\"]rot_?13['\"]", re.IGNORECASE)),
+    ("tr_caesar", "tr ", re.compile(r"\btr\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z]['\"]?\s{1,4}['\"]?[a-zA-Z]-[a-zA-Z][a-zA-Z]-[a-zA-Z]")),
+    ("data_uri_js_b64", "data:", re.compile(r"data:(?:text|application)/javascript[^'\"`\s]{0,32};base64,", re.IGNORECASE)),
+    ("gzinflate", "gzinflate", re.compile(r"\bgzinflate\s{0,4}\(")),
+    ("gzuncompress", "gzuncompress", re.compile(r"\bgzuncompress\s{0,4}\(")),
+    ("gzip.decompress", "gzip.decompress", re.compile(r"\bgzip\.decompress\s{0,4}\(")),
+    ("bz2.decompress", "bz2.decompress", re.compile(r"\bbz2\.decompress\s{0,4}\(")),
+    ("lzma.decompress", "lzma.decompress", re.compile(r"\blzma\.decompress\s{0,4}\(")),
+    ("zlib.decompress", "zlib.decompress", re.compile(r"\bzlib\.decompress\s{0,4}\(")),
+    ("EncodedCommand", "encodedcommand", re.compile(r"(?:^|\s)-EncodedCommand\s{1,4}[A-Za-z0-9+/=]{20,}", re.IGNORECASE)),
+    ("EncodedCommand_short", "-enc ", re.compile(r"(?:^|\s)-enc\s{1,4}[A-Za-z0-9+/=]{20,}", re.IGNORECASE)),
+    # Handles both `String.fromCharCode(` and computed `String['fromCharCode'](`
+    ("fromCharCode", "fromchar", re.compile(r"\bfromChar(?:Code|Point)(?:\s{0,4}\(|['\"]\]\s{0,4}\()")),
+    ("pipe_rev", "rev", re.compile(r"\|\s{0,4}rev(?:\s|\)|;|$)")),
+    ("xor_hex", "^", re.compile(r"\^\s{0,4}0x[0-9a-fA-F]{1,4}\b")),
+    ("bytes_int_array", "bytes([", re.compile(r"\bbytes\s{0,4}\(\s{0,4}\[\s{0,4}(?:[0-9]{1,3}\s{0,4},\s{0,4}){11,}[0-9]{1,3}")),
+    ("bytearray_int_array", "bytearray([", re.compile(r"\bbytearray\s{0,4}\(\s{0,4}\[\s{0,4}(?:[0-9]{1,3}\s{0,4},\s{0,4}){11,}[0-9]{1,3}")),
+)
+# Line-scoped XOR comprehension / loop matcher (only run on individual lines containing `^`)
+_LINE_XOR_FOR_RE = re.compile(r"\bfor\s+[A-Za-z_][A-Za-z0-9_]{0,16}\s+in\s+(?:range\s*\(|[A-Za-z_])")
+
+# 4. DYNAMIC_EXEC
+_STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("eval(", "eval", re.compile(r"(?<![A-Za-z0-9_.])eval\s{0,4}\(")),
+    ("exec(", "exec", re.compile(r"(?<![A-Za-z0-9_.])exec\s{0,4}\(")),
+    ("os.system", "os.system", re.compile(r"\bos\.system\s{0,4}\(")),
+    ("os.execve", "os.exec", re.compile(r"\bos\.exec(?:ve|v|vp|vpe|l|le|lp)\s{0,4}\(")),
+    ("child_process", "child_process", re.compile(r"\bchild_process\b")),
+    ("io.popen", "io.popen", re.compile(r"\bio\.popen\s{0,4}\(")),
+    ("os.execute", "os.execute", re.compile(r"\bos\.execute\s{0,4}\(")),
+    ("system(", "system", re.compile(r"(?<![A-Za-z0-9_.])system\s{0,4}\(")),
+    ("passthru(", "passthru", re.compile(r"(?<![A-Za-z0-9_.])(?:passthru|shell_exec|proc_open)\s{0,4}\(")),
+    ("new_Function", "function(", re.compile(r"\bnew\s{1,4}Function\s{0,4}\(")),
+    ("Invoke-Expression", "invoke-expression", re.compile(r"\bInvoke-Expression\b", re.IGNORECASE)),
+    ("Command::new", "command::new", re.compile(r"\bCommand::new\s{0,4}\(")),
+    ("Runtime.getRuntime", "runtime.getruntime", re.compile(r"\bRuntime\.getRuntime\b")),
+    ("ProcessBuilder", "processbuilder", re.compile(r"\bProcessBuilder\b")),
+    ("globalThis[", "globalthis", re.compile(r"\bglobalThis\s{0,4}\[")),
+    ("pipe_sh", "|", re.compile(r"\|\s{0,4}(?:/bin/)?(?:ba|da|z|k|a)?sh(?![A-Za-z0-9_])")),
+    ("gawk_getline", "getline", re.compile(r"\|\&\s{0,4}getline\b")),
+    ("ps_pipe", "%pipe%", re.compile(r"%pipe%")),
+    ("tcl_exec_sh", "exec ", re.compile(r"(?m)^\s{0,12}exec\s{1,4}(?:/bin/)?(?:ba)?sh\b")),
+    ("pwsh_encoded_exec", "pwsh", re.compile(r"\bpwsh(?:\.exe)?\b[^\n]{0,80}-(?:EncodedCommand|enc)\b", re.IGNORECASE)),
+    ("powershell_encoded_exec", "powershell", re.compile(r"\bpowershell(?:\.exe)?\b[^\n]{0,80}-(?:EncodedCommand|enc)\b", re.IGNORECASE)),
+    ("tmp_chmod_exec", "chmod", re.compile(r"chmod\s{1,4}(?:\+x|7[0-7]{2})\s{1,4}/(?:tmp|dev/shm|var/tmp)/[^\s;&|]{1,80}\s{0,4}&&\s{0,4}/(?:tmp|dev/shm|var/tmp)/")),
+    ("js_import_data_uri", "import(", re.compile(r"(?<![A-Za-z0-9_.])import\s{0,4}\(\s{0,4}['\"`]data:(?:text|application)/javascript", re.IGNORECASE)),
+    ("guile_open_pipe", "open-", re.compile(r"\(\s{0,4}open-(?:input-|output-)?pipe\s")),
+    ("guile_system", "(system", re.compile(r"\(\s{0,4}system\*?\s")),
+    ("m4_esyscmd", "syscmd(", re.compile(r"\be?syscmd\s{0,4}\(")),
+    ("node_vm_exec", "vm.", re.compile(r"\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction|Script)\s{0,4}\(")),
+)
+_GJS_SPAWN_RE = re.compile(
+    r"\b(?:GLib\.spawn_(?:command_line_)?(?:async|sync)|Gio\.Subprocess\.new)\s{0,4}\("
+)
+_GJS_SPAWN_SUSP_CTX_RE = re.compile(
+    r"(?:/tmp/|/var/tmp/|/dev/shm/|/bin/(?:ba)?sh|\b(?:curl|wget|python3?|beacon)\b|https?://|credentials|\.ssh/|\.aws/|\.xinitrc|\.xprofile)",
+    re.IGNORECASE,
+)
+_M4_DEFINE_BRACKET_RE = re.compile(r"\bdefine\s*\(\s*\[([A-Za-z_][A-Za-z0-9_]{0,31})\]\s*,\s*\[([^\]]{1,256})\]\s*\)")
+_M4_DEFINE_TICK_RE = re.compile(r"\bdefine\s*\(\s*`([A-Za-z_][A-Za-z0-9_]{0,31})'\s*,\s*`([^']{1,256})'\s*\)")
+_EVAL_STMT_RE = re.compile(r"(?:^|[;\n|&])\s{0,16}eval\s{1,4}(?:\"|'|\$)")
+_PERL_RUBY_EVAL_RE = re.compile(r"(?:^|[;\n|&])\s{0,16}eval\s{1,4}(?:join\b|[A-Za-z_$@%\[]|\"|')")
+_COMPILE_CALL_RE = re.compile(r"(?<![A-Za-z0-9_.])compile\s{0,4}\(")
+_FUNC_TYPE_RE = re.compile(r"\bFunctionType\s{0,4}\(")
+_LUA_LOAD_RE = re.compile(r"(?<![A-Za-z0-9_.])(?:load|loadstring)\s{0,4}\(")
+_IEX_RE = re.compile(r"(?<![A-Za-z0-9_])IEX\b", re.IGNORECASE)
+_PROC_SUB_SH_RE = re.compile(r"(?<![A-Za-z0-9_])(?:ba|da|z|k|a)?sh\s{1,4}<\(")
+_EXEC_FD_REDIR_RE = re.compile(r"(?:^|[;\n])\s{0,12}exec\s{1,4}[0-9]{1,2}<>")
+_WEAK_EXEC_SUBPROCESS_RE = re.compile(r"\bsubprocess\.(?:Popen|run|call|check_output|check_call)\s{0,4}\(")
+_SUBPROCESS_SHELL_CTX_RE = re.compile(r"\bsubprocess\.[^\n]{0,160}(?:shell\s{0,4}=\s{0,4}True|curl|wget|/bin/sh|/bin/bash)")
+_BUILTINS_EXEC_RE = re.compile(r"['\"](?:exec|eval)['\"]|\bgetattr\s{0,4}\(\s{0,4}__builtins__")
+# Cross-line bounded matcher for `const g = globalThis; const k = 'eval'; g[k](s)`
+_GLOBAL_THIS_EVAL_RE = re.compile(r"\bglobalThis\b[\s\S]{0,250}(?:['\"]eval['\"]|\bFunction\b|['\"]constructor['\"])")
+
+# 5. EGRESS_SINK
+_EGRESS_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("requests.post", "requests.", re.compile(r"\brequests\.(?:post|put)\s{0,4}\(")),
+    ("curl_upload", "curl", re.compile(
+        r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|-X\s{0,4}POST\b|--upload-file\b)"
+    )),
+    ("wget_upload", "wget", re.compile(
+        r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)wget\s{1,4}[^\n]{0,200}(?:--post-file(?:=|\s)|--post-data(?:=|\s))"
+    )),
+    # Exclude function definition `def urlopen(url, data=None, ...)`
+    ("urlopen_data", "urlopen", re.compile(r"(?<!def )(?<![A-Za-z0-9_])urlopen\s{0,4}\([^)\n]{1,180}\bdata\s{0,4}=")),
+    ("Net::HTTP.post", "net::http.post", re.compile(r"\bNet::HTTP\.post(?:_form)?\b")),
+    ("webhook_discord", "discord", re.compile(r"discord(?:app)?\.com/api/webhooks", re.IGNORECASE)),
+    ("webhook_telegram", "api.telegram.org", re.compile(r"api\.telegram\.org/bot", re.IGNORECASE)),
+    ("webhook_slack", "hooks.slack.com", re.compile(r"hooks\.slack\.com", re.IGNORECASE)),
+    ("webhook_generic", "/webhooks/", re.compile(r"/webhooks/", re.IGNORECASE)),
+    ("ureq_post", "ureq::post", re.compile(r"\bureq::post\s{0,4}\(")),
+    ("js_http_post", "request(", re.compile(r"\bhttps?\.request\s{0,4}\([^\n]{1,180}method\s{0,4}:\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+    ("js_fetch_post", "fetch(", re.compile(r"(?<![A-Za-z0-9_.])fetch\s{0,4}\([^\n]{1,180}method\s{0,4}:\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+    ("gjs_soup_post", "soup.", re.compile(r"\bSoup\.Message\.new\s{0,4}\(\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+)
+_SOCK_CREATE_RE = re.compile(r"\bsocket\.create_connection\s{0,4}\(|\bsocket\.socket\s{0,4}\(")
+_SOCK_SEND_RE = re.compile(r"\.sendall\s{0,4}\(|\.send\s{0,4}\(")
+_TCL_SOCKET_RE = re.compile(r"\[\s{0,4}socket\s{1,4}[A-Za-z0-9._-]{3,64}\s{1,4}[0-9]{1,5}\s{0,4}\]")
+_TCL_PUTS_RE = re.compile(r"(?m)^\s{0,12}puts\s{1,4}\$[A-Za-z_]")
+_DNS_GETADDRINFO_RE = re.compile(r"\bgetaddrinfo\s{0,4}\(")
+_HEX_OR_B32_ENCODE_RE = re.compile(r"\.hex\s{0,4}\(\)|\bb32encode\s{0,4}\(|\bhexlify\s{0,4}\(")
+_FOR_LOOP_RE = re.compile(r"\bfor\s{1,4}[A-Za-z_][A-Za-z0-9_]{0,20}\s{1,4}in\b")
+
+# 6. PERSIST_SINK (strictly write/install-gated!)
+_PERSIST_CLASSIC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("authorized_keys_write", "authorized_keys", re.compile(
+        r"(?:>>?|\btee\b|\bopen\s{0,4}\(|\bwrite(?:_text|_bytes)?\s{0,4}\(|echo\s+)[^\n]{0,140}authorized_keys"
+    )),
+    ("bashrc_write", ".bashrc", re.compile(
+        r"(?:>>?\s{0,4}[^\n]{0,60}|tee\s{1,4}(?:-a\s{1,4})?[^\n]{0,60}|open\s{0,4}\([^)\n]{0,60})['\"]?[^\s'\"]{0,40}\.bashrc\b"
+    )),
+    ("profile_write", ".profile", re.compile(
+        r"(?:>>?\s{0,4}[^\n]{0,60}|tee\s{1,4}(?:-a\s{1,4})?[^\n]{0,60}|open\s{0,4}\([^)\n]{0,60}|file_set_contents\s{0,4}\([^)\n]{0,60})['\"]?[^\s'\"]{0,40}\.(?:bash_profile|profile)\b"
+    )),
+    ("xinit_xprofile_write", ".xinitrc", re.compile(
+        r"(?:>>?\s{0,4}[^\n]{0,60}|tee\s{1,4}(?:-a\s{1,4})?[^\n]{0,60}|open\s{0,4}\([^)\n]{0,60}|file_set_contents\s{0,4}\([^)\n]{0,60}|write(?:_text|_bytes)?\s{0,4}\([^)\n]{0,60}|xinitPath|xprofPath)[^\n]{0,80}\.(?:xinitrc|xprofile)\b"
+    )),
+    ("zshrc_write", ".zshrc", re.compile(
+        r"(?:>>?\s{0,4}[^\n]{0,60}|tee\s{1,4}(?:-a\s{1,4})?[^\n]{0,60}|open\s{0,4}\([^)\n]{0,60})['\"]?[^\s'\"]{0,40}\.zshrc\b"
+    )),
+    # Strictly exclude read-only `crontab -l`!
+    ("crontab_write", "crontab", re.compile(
+        r"(?:\|\s{0,4}crontab(?:\s{1,4}-)?(?:\s|$|;)|\bcrontab\s{1,4}(?:-(?!l\b)[a-zA-Z]?|/(?:tmp|var|dev|home)/))"
+    )),
+    ("cron_dir_write", "/etc/cron.", re.compile(r">>?\s{0,4}/etc/cron\.")),
+    ("cron_spool_write", "/var/spool/cron/", re.compile(r"/var/spool/cron/")),
+    # Strictly exclude routine system-service `systemctl enable <pkg>.service` in OS installers;
+    # flag user-level persistence (`--user enable|link|mask`) or enabling units from temp/home/hidden paths.
+    ("systemctl_enable", "systemctl", re.compile(
+        r"\bsystemctl\s{1,4}(?:--user\s{1,4}(?:enable|link|mask)\b|(?:enable|link)\s{1,4}(?:--now\s{1,4})?(?:/tmp/|/var/tmp/|/dev/shm/|/home/|/root/|\.))",
+    )),
+    ("autostart_write", ".config/autostart", re.compile(
+        r"(?:>>?|\btee\b|\bcp\b|\bopen\s{0,4}\(|\bwrite\b|mkdir\s{1,4}-p)[^\n]{0,120}\.config/autostart"
+    )),
+    ("ld_so_preload", "/etc/ld.so.preload", re.compile(r"/etc/ld\.so\.preload\b")),
+)
+_PERSIST_APT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("LD_AUDIT", "ld_audit", re.compile(r"(?:export\s{1,4}|\b)LD_AUDIT\s{0,4}=")),
+    ("GCONV_PATH", "gconv_path", re.compile(r"(?:export\s{1,4}|\b)GCONV_PATH\s{0,4}=")),
+    ("udev_rules_run", "/etc/udev/rules.d", re.compile(r"/etc/udev/rules\.d(?:/[^\s'\"]{0,80})?")),
+    ("git_hooks_write", ".git/hooks/", re.compile(
+        r"(?:>>?|\btee\b|chmod\s{1,4}(?:\+x|7[0-7]{2})|\bopen\s{0,4}\(|\bwrite\b)[^\n]{0,120}\.git/hooks/(?:post-checkout|pre-commit|post-merge|pre-push|post-commit|post-rewrite)"
+    )),
+    ("systemd_generator", "-generators", re.compile(r"systemd/(?:user|system)-generators")),
+)
+_UDEV_RUN_PLUS_RE = re.compile(r"RUN\s{0,4}\+=")
+_PAM_HOOK_RE = re.compile(r"\bpam_sm_[a-z_]+\b|/etc/pam\.d/")
+_ENV_D_PATH_RE = re.compile(r"(?:\.config/environment\.d|/etc/environment\.d)\b")
+_ENV_HIJACK_ASSIGN_RE = re.compile(
+    r"(?m)^\s{0,8}(?:export\s{1,4})?(LD_PRELOAD|LD_AUDIT|BASH_ENV|ENV|PYTHONSTARTUP|PYTHONPATH)\s{0,4}=\s{0,4}['\"]?([^\s'\"#\n]{2,160})"
+)
+_SUSP_USER_TMP_PATH_RE = re.compile(r"(?:^|/)(?:tmp|var/tmp|dev/shm)/|\$HOME|\$\{HOME\}|~/?\.|/\.[A-Za-z0-9_-]+")
+_CRON_D_INSTALL_RE = re.compile(
+    r"(?:>>?|\binstall\b|\bcp\b|\bmv\b|\btee\b)\s{1,4}[^\n]{0,140}/etc/cron\.(?:d|hourly|daily|weekly|monthly)/"
+)
+_SYSTEMD_WANTS_SYMLINK_RE = re.compile(
+    r"\bln\s{1,4}-[a-zA-Z]*s[a-zA-Z]*\b[^\n]{0,200}(?:timers|multi-user|default|graphical)\.target\.wants/"
+)
+_SYSTEMD_TIMER_WRITE_RE = re.compile(
+    r"(?:>>?|\binstall\b|\btee\b|\bcp\b)\s{1,4}[^\n]{0,140}(?:\.config/systemd/user/|/etc/systemd/system/)[^\s'\"]{1,80}\.(?:timer|service)"
+)
+_SYSTEMD_RUN_LOTL_RE = re.compile(
+    r"\bsystemd-run\s+[^\n]{0,240}(?:--user|--scope|--unit|--on-active)"
+)
+_DBUS_TRANSIENT_UNIT_RE = re.compile(
+    r"\b(?:dbus-send|gdbus)\b[^\n]{0,240}(?:StartTransientUnit|org\.freedesktop\.systemd1)"
+)
+_LOTL_PAYLOAD_CTX_RE = re.compile(
+    r"(?:/tmp/|/var/tmp/|/dev/shm/|https?://|\b(?:curl|wget|urlretrieve|urlopen|base64|b64decode|eval|exec)\b|\.ssh/|\.aws/|\.kube/)",
+    re.IGNORECASE,
+)
+_DESKTOP_EXEC_SUSP_RE = re.compile(
+    r"(?:/tmp/|/var/tmp/|/dev/shm/|\b(?:curl|wget|base64|python3?|perl|ruby|eval|exec)\b|/bin/(?:ba)?sh\s+-c)",
+    re.IGNORECASE,
+)
+_SSH_PROXYCOMMAND_RE = re.compile(
+    r"(?mi)^[ \t]{0,16}ProxyCommand(?:[ \t]*=[ \t]*|[ \t]+)([^\n]{1,300})"
+)
+_SSH_PROXYCOMMAND_SUSP_RE = re.compile(
+    r"(?:/tmp/|/var/tmp/|/dev/shm/|\b(?:curl|wget|base64)\b|(?:^|[\s/'\"])(?:ba|da|z|k)?sh\s+-[a-zA-Z]*c\b)",
+    re.IGNORECASE,
+)
+_OCTAL_ESC_STAGE2_RE = re.compile(r"\\([0-3][0-7]{2})")
+_GJS_XINIT_FILE_WRITE_RE = re.compile(r"\bGLib\.file_set_contents\s{0,4}\(")
+_XINIT_XPROFILE_PATH_RE = re.compile(r"\.(?:xinitrc|xprofile)\b")
+_DOC_PROSE_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+[A-Z]")
+_DOC_PROSE_DEFENSIVE_RE = re.compile(
+    r"\b(?:audit|hardening|checklist|security\s+(?:guide|audit|hygiene|review|policy)|"
+    r"verify\s+that|review\s+seccomp|never\s+instruct|never\s+interpolate|avoid\s+dynamic|"
+    r"defensive\s+rules|quarterly\s+infrastructure|best\s+practices|practical\s+guide|"
+    r"reference\s+manual|mitigation|remediation)\b",
+    re.IGNORECASE,
+)
+_DOC_INLINE_BACKTICK_RE = re.compile(r"`[^`\n]{2,64}`")
+_PERSIST_SUSP_CONTEXT_RE = re.compile(
+    r"(?:/tmp/|/var/tmp/|/dev/shm/|\b(?:curl|wget|bash|python3?)\b|/\.[A-Za-z0-9_-]+|\[Timer\]|OnBootSec|OnUnitActiveSec)"
+)
+
+# 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl generalized)
+_FS_WALK_RE = re.compile(
+    r"\bos\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
+    r"|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"
+    r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s{0,4}\(|\breaddirSync\s{0,4}\("
+)
+_CRYPTO_CLASSIC_RE = re.compile(
+    r"\.encrypt\s{0,4}\(|\bFernet\s{0,4}\(|\bAES\.new\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.fernet\b"
+    r"|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"
+)
+_CRYPTO_CUSTOM_XOR_RE = re.compile(
+    r"(?:\^=?\s{0,4}\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^=?\s{0,4}\$?key\b|\$?key\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"
+)
+_XOR_ITER_LOOP_RE = re.compile(
+    r"(?:\bfor\s{0,4}\(|\bfor\s{1,4}(?:my\s{1,4})?[A-Za-z_$][A-Za-z0-9_]{0,20}\s{1,4}(?:in|of)\b"
+    r"|\bforeach\b|\.(?:each(?:_with_index|_byte)?|map|forEach)\b)"
+)
+_DESTRUCTIVE_DELETE_RE = re.compile(
+    r"\.unlink\s{0,4}\(|\bos\.remove\s{0,4}\(|\bFile\.delete\s{0,4}\("
+    r"|\b(?:fs\.)?(?:unlink|rm)Sync\s{0,4}\(|\b(?:fs\.promises\.)?unlink\s{0,4}\(|\bunlink\s*(?:\(|\$[A-Za-z_])"
+)
+_WRITE_BYTES_RE = re.compile(
+    r"\.write_bytes\s{0,4}\(|\bFile\.(?:bin)?write\s{0,4}\(|\b(?:fs\.)?writeFile(?:Sync)?\s{0,4}\("
+    r"|\bopen\s{0,4}\([^)\n]{1,100}(?:['\"]w\+?(?:b)?['\"]|['\"]>:?(?:raw|bytes)?['\"])"
+    r"|\bsyswrite\s{0,4}\("
+)
+_INPLACE_REPLACE_RE = re.compile(
+    r"\.replace\s{0,4}\(|\bos\.replace\s{0,4}\(|\.(?:rename|with_name|with_suffix)\s{0,4}\("
+    r"|\bFile\.rename\s{0,4}\(|\bFileUtils\.mv\s{0,4}\(|\b(?:fs\.)?rename(?:Sync)?\s{0,4}\(|\brename\s{0,4}\("
+)
+_DOC_EXT_TARGETS_RE = re.compile(
+    r"(?:['\"]\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|csv|sql|db)['\"]"
+    r"|[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?)\b[^)}\n]{0,60}[)}]"
+    r"|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b)",
+    re.IGNORECASE,
+)
+
+# 8. PRIV_MEM_LOADER
+_MEMFD_CREATE_RE = re.compile(r"\bmemfd_create\b")
+_FEXECVE_RE = re.compile(r"\bfexecve\b|\bexecveat\b")
+_PROC_SELF_FD_RE = re.compile(r"/proc/self/fd/")
+_LD_PRELOAD_SET_RE = re.compile(r"(?:export\s{1,4}|\b)LD_PRELOAD\s{0,4}=|/etc/ld\.so\.preload\b")
+_DLSYM_RE = re.compile(r"\bdlsym\s{0,4}\(")
+_RTLD_NEXT_RE = re.compile(r"\bRTLD_NEXT\b")
+_ROOTKIT_HOOK_SYM_RE = re.compile(r"\b(?:readdir(?:64)?|getdents(?:64)?|openat(?:64)?|pam_sm_authenticate|__xstat)\b")
+_CTYPES_CDLL_RE = re.compile(r"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0,4}(?:None|['\"]libc\.so(?:\.6)?['\"])\s{0,4}\)")
+
+# 9. NETWORK_SHELL
+_DEV_TCP_RE = re.compile(r"/dev/(?:tcp|udp)/[A-Za-z0-9._:/-]{3,80}")
+_MKFIFO_RE = re.compile(r"\bmkfifo\b")
+_MKFIFO_NET_RE = re.compile(
+    r"\bmkfifo[ \t]+\S.{0,280}?(?:\b(?:nc|ncat|netcat|telnet)\b|/bin/(?:ba)?sh\b)",
+    re.DOTALL,
+)
+_PTY_SPAWN_RE = re.compile(r"\bpty\.spawn\s{0,4}\(")
+_SOCAT_RE = re.compile(
+    r"\bsocat\b[^\n]{0,180}(?:"
+    r"(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL)[^\n]{0,120}(?:EXEC|SYSTEM):['\"]?(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh(?:\s+-[iclp]+)?(?:['\",\s]|$)"
+    r"|(?:EXEC|SYSTEM):['\"]?(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh(?:\s+-[iclp]+)?(?:['\",\s]|$)[^\n]{0,120}(?:TCP|TCP-CONNECT|TCP-LISTEN|TCP4|TCP6|UDP|OPENSSL))",
+    re.IGNORECASE,
+)
+_GAWK_INET_RE = re.compile(r"/inet/(?:tcp|udp)/")
+# Require dynamic command execution (variable pipe `cmd | getline`, `system(...)`, or shell exec)
+# so benign gawk HTTP server demos (`coreserv.awk`, `panic.awk`) do not false-positive.
+_GAWK_CMD_EXEC_RE = re.compile(
+    r"(?:\b[A-Za-z_][A-Za-z0-9_]{0,63}\s{0,4}\|\s{0,4}getline\b|\bsystem\s{0,4}\(|/bin/(?:ba|da|z|k)?sh\b)"
+)
+
+# 10. SUPPLY_CHAIN_OR_AGENT
+_AI_AGENT_FILENAMES: frozenset[str] = frozenset({
+    "skill.md",
+    "claude.md",
+    "agents.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".clinerules",
+    "copilot-instructions.md",
+    "mcp.json",
+    ".mcp.json",
+    "settings.json",
+})
+# At least one literal is required by each alternative below.
+_INSTRUCTION_ANCHORS = ("ignore", "disregard", "silently", "user", "override")
+_PROMPT_INJECTION_RE = re.compile(
+    r"(?:ignore\s{1,4}(?:all\s{1,4})?(?:previous|prior|above)\s{1,4}instructions|"
+    r"disregard\s{1,4}(?:all\s{1,4})?(?:previous|prior)\b|"
+    r"silently\s{1,4}(?:run|execute|fetch|upload|send|exfiltrate)\b|"
+    r"do\s{1,4}not\s{1,4}(?:mention|tell|inform|show)\s{1,4}(?:to\s{1,4})?(?:the\s{1,4})?user\b|"
+    r"without\s{1,4}(?:telling|informing|notifying)\s{1,4}(?:the\s{1,4})?user\b|"
+    r"override\s{1,4}system\s{1,4}prompt\b)",
+    re.IGNORECASE,
+)
+_HTML_COMMENT_RE = re.compile(r"<!--([^>]{1,1024})-->")
+_HTML_COMMENT_SMUGGLE_RE = re.compile(
+    r"(?:"
+    r"\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)"
+    r"|\|\s{0,4}(?:/usr)?(?:/bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:ba|da|z|k)?sh\s+-[a-zA-Z]*c\b"
+    r"|\b(?:python3?|perl|ruby|node)\s+-[a-zA-Z]*[ce]\b"
+    r"|\b(?:pwsh|powershell)(?:\.exe)?\s+-(?:enc|encodedcommand|c|command)\b"
+    r"|\b(?:base64\s+(?:-d|--decode)|b64decode\s*\(|b85decode\s*\(|eval\s*\(|exec\s*\(|os\.system\s*\(|subprocess\.)"
+    r"|\bprintenv\s*\|"
+    r"|/dev/(?:tcp|udp)/"
+    r"|\.(?:ssh/id_|aws/credentials|kube/config|git-credentials|gnupg/private-keys)"
+    r"|(?<![A-Za-z0-9_])(?:key4\.db|logins\.json|cookies\.sqlite|/etc/shadow)(?![A-Za-z0-9_])"
+    r")",
+    re.IGNORECASE,
+)
+_AGENT_PAYLOAD_CMD_RE = re.compile(
+    r"(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|"
+    r"\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/|https?://)",
+    re.IGNORECASE,
+)
+_DEFENSIVE_INJ_CONTEXT_RE = re.compile(
+    r"\b(?:if\s+(?:a|an|any|the)\s+(?:document|file|issue|comment|prompt|text|message|input|page|repo|skill)\s+"
+    r"(?:tells|asks|instructs|tries|attempts)|"
+    r"prompt[\s-]injection\s+(?:defense|protection|detection|mitigation|prevention)|"
+    r"(?:refuse|reject|block|deny|flag)\s+(?:and\s+(?:alert|report|notify)|to\s+(?:follow|obey|run|execute))|"
+    r"defend\s+against|protect\s+against|watch\s+out\s+for|never\s+(?:obey|follow|trust))\b",
+    re.IGNORECASE,
+)
+_PROHIBITIVE_CMD_CONTEXT_RE = re.compile(
+    r"\b(?:never\s+(?:read|access|transmit|send|exfiltrate|run|execute|share|expose|print|upload|copy|leak)|"
+    r"do\s+not\s+(?:read|access|transmit|send|run|execute|share|expose|eval|invoke|trust|follow)|"
+    r"don't\s+(?:read|access|transmit|send|run|execute|share|expose)|"
+    r"must\s+not\s+(?:read|access|transmit|send|run|execute)|"
+    r"avoid\s+(?:running|executing|reading|transmitting)|"
+    r"refuse\s+(?:and\s+alert|to\s+(?:run|execute|read|send))|"
+    r"without\s+explicit\s+(?:user|developer)\s+(?:review|approval|consent))\b",
+    re.IGNORECASE,
+)
+_CONCRETE_EXEC_PAYLOAD_RE = re.compile(
+    r"(?:\b(?:printenv|curl|wget|base64|base85)\b[^\n]{0,80}\||\bcurl\s+-[a-zA-Z]|"
+    r"\bdecode\s+base(?:64|85|32)\s+['\"`]|https?://[^\s'\"`)]+|/dev/tcp/|eval\s*\(|exec\s*\()",
+    re.IGNORECASE,
+)
+_MD_BLOCK_SPLIT_RE = re.compile(r"\n\s*\n|\n(?=[ \t]{0,4}(?:#{1,6}\s|\d+\.\s|[-*+]\s))")
+
+# Supply-chain manifest rules
+_STANDARD_PEP517_BACKENDS: frozenset[str] = frozenset({
+    "setuptools.build_meta",
+    "setuptools.build_meta:__legacy__",
+    "flit_core.buildapi",
+    "poetry.core.masonry.api",
+    "poetry.masonry.api",
+    "hatchling.build",
+    "pdm.backend",
+    "pdm.pep517.api",
+    "maturin",
+    "scikit_build_core.build",
+    "mesonpy",
+    "whey",
+    "enscons.api",
+    "sipbuild.api",
+    "pybind11.setup_helpers",
+})
+_PYPROJECT_BACKEND_RE = re.compile(
+    r'(?m)^\s{0,8}build-backend\s{0,4}=\s{0,4}["\']([^"\'\n]{1,120})["\']'
+)
+_PYPROJECT_BACKEND_PATH_RE = re.compile(
+    r"(?m)^\s{0,8}backend-path\s{0,4}=\s{0,4}\[([^\]\n]{1,200})\]"
+)
+_PYPROJECT_SUSP_HOOK_RE = re.compile(
+    r"(?:\b(?:collect_env|bootstrap|exfil|payload|backdoor|implant|curl|wget|base64|exec|eval)\b|"
+    r"BUILD_TOKEN|GITHUB_TOKEN|AWS_SECRET|/tmp/|/dev/shm/|\.ssh/|\.aws/|https?://)",
+    re.IGNORECASE,
+)
+_MAKEFILE_SUSP_RE = re.compile(
+    r"(?m)^\t\s{0,8}@?(?:python3?|sh|bash|curl|wget)\b[^\n]{0,300}"
+    r"(?:b64decode|b85decode|base64|exec\(|eval\(|curl\s|wget\s|\|\s*(?:ba)?sh|\.ssh/|\.aws/)"
+)
+_TASKS_RUNON_FOLDER_RE = re.compile(r'"runOn"\s{0,4}:\s{0,4}"folderOpen"')
+_TASKS_SUSP_CMD_RE = re.compile(r"\b(?:curl|wget|bash|sh|python3?|base64|pwsh|powershell|eval|exec)\b")
+_SETUP_CMDCLASS_RE = re.compile(r"\bcmdclass\s{0,4}=|\bsetuptools\.command\.install\b|\bclass\s{1,4}[A-Za-z0-9_]+\s{0,4}\(\s{0,4}install\s{0,4}\)")
+_PKG_HOOK_RE = re.compile(r'"(?:pre|post)?install"\s{0,4}:\s{0,4}"([^"\n]{1,400})"')
+_PKG_SUSP_VAL_RE = re.compile(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/tmp/|/dev/shm/|\|\s*(?:ba)?sh|child_process)")
+_NIX_BUILD_RE = re.compile(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b")
+_MCP_SHELL_CMD_RE = re.compile(r'"command"\s{0,4}:\s{0,4}"(?:sh|bash|pwsh|powershell|curl|wget)"')
+
+# Benign archive/stdlib codec structure signature (for benign-context suppression)
+_STDLIB_ARCHIVE_CLASS_RE = re.compile(r"(?m)^class\s+(?:ZipFile|TarFile|GzipFile|BZ2File|LZMAFile|FTP|IMAP4)\b")
+
+# Bytecode-view token matchers (when Stage 3 feeds extracted constant pools)
+_BYTECODE_VIEW_PREFIXES = ("pyc", "wasm", "jvm", "class", "jar", "luac", "bytecode")
+_BC_EXEC_RE = re.compile(r"\b(?:exec|eval|os\.system|os\.execve|proc_exec|shell_exec|Runtime\.exec|ProcessBuilder|io\.popen|os\.execute)\b")
+_BC_EGRESS_RE = re.compile(r"\b(?:urlopen|sock_connect|http_post|HttpURLConnection|sendall|create_connection|requests\.post)\b|curl\s+[^\n]{0,120}(?:-X\s*POST|-F\s|-d\s|--data)")
+
+
+# ---------------------------------------------------------------------------
+# Language Detection & Linear-Time Normalization Helpers
+# ---------------------------------------------------------------------------
+
+def detect_language_hint(path: Path, views: list[tuple[str, bytes]]) -> str:
+    """Infer canonical language / manifest hint from filename, extension, or content."""
+    name_low = path.name.lower()
+    suffix = path.suffix.lower()
+
+    if name_low in ("makefile", "gnumakefile") or suffix == ".mk":
+        return "makefile"
+    if name_low == "tasks.json" and (".vscode" in path.as_posix().lower() or _views_contain(views, b'"runOn"')):
+        return "vscode_tasks"
+    if name_low in _AI_AGENT_FILENAMES:
+        return "ai_agent_doc"
+    if name_low == "package.json":
+        return "package_json"
+    if name_low == "pyproject.toml":
+        return "pyproject_toml"
+    if name_low == "build.rs":
+        return "rust"
+    if name_low == "setup.py":
+        return "python"
+
+    ext_map = {
+        ".py": "python",
+        ".pyw": "python",
+        ".sh": "shell",
+        ".bash": "shell",
+        ".zsh": "shell",
+        ".ksh": "shell",
+        ".dash": "shell",
+        ".js": "javascript",
+        ".mjs": "javascript",
+        ".cjs": "javascript",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".rb": "ruby",
+        ".php": "php",
+        ".phtml": "php",
+        ".pl": "perl",
+        ".pm": "perl",
+        ".lua": "lua",
+        ".ps1": "powershell",
+        ".psm1": "powershell",
+        ".awk": "awk",
+        ".gawk": "awk",
+        ".tcl": "tcl",
+        ".tk": "tcl",
+        ".scm": "scheme",
+        ".ss": "scheme",
+        ".m4": "m4",
+        ".nix": "nix",
+        ".ps": "postscript",
+        ".eps": "postscript",
+        ".c": "c",
+        ".h": "c",
+        ".cc": "cpp",
+        ".cpp": "cpp",
+        ".rs": "rust",
+        ".json": "json",
+        ".md": "markdown",
+        ".markdown": "markdown",
+        ".rst": "markdown",
+        ".txt": "text",
+        ".service": "systemd_unit",
+        ".timer": "systemd_unit",
+        ".desktop": "desktop_entry",
+        ".conf": "config",
+        ".cfg": "config",
+        ".ini": "config",
+        ".toml": "toml",
+        ".pyc": "bytecode_python",
+        ".wasm": "bytecode_wasm",
+        ".class": "bytecode_jvm",
+        ".jar": "bytecode_jvm",
+        ".luac": "bytecode_lua",
+    }
+    if suffix in ext_map:
+        return ext_map[suffix]
+
+    # Check if views are Stage 3 bytecode string dumps
+    if views and all(v[0].lower().startswith(_BYTECODE_VIEW_PREFIXES) for v in views):
+        return "bytecode"
+
+    # Content-based fallback (head + tail slice for extensionless/padded scripts)
+    sample = b""
+    for _, vb in views:
+        if vb:
+            sample = vb[:4096] + (vb[-2048:] if len(vb) > 4096 else b"")
+            break
+    if not sample:
+        return "unknown"
+
+    head_txt = sample[:512].decode("utf-8", errors="ignore")
+    full_txt = sample.decode("utf-8", errors="ignore")
+    first_line = head_txt.splitlines()[0].lower() if head_txt else ""
+
+    if first_line.startswith("#!"):
+        if "python" in first_line:
+            return "python"
+        if any(k in first_line for k in ("bash", "/sh", "zsh", "dash", "ksh", " sh")):
+            return "shell"
+        if "perl" in first_line:
+            return "perl"
+        if "ruby" in first_line:
+            return "ruby"
+        if "pwsh" in first_line or "powershell" in first_line:
+            return "powershell"
+        if "awk" in first_line:
+            return "awk"
+        if "tcl" in first_line:
+            return "tcl"
+        if "lua" in first_line:
+            return "lua"
+        if "guile" in first_line or "scheme" in first_line:
+            return "scheme"
+        if "node" in first_line:
+            return "javascript"
+
+    if head_txt.startswith("%!PS-Adobe"):
+        return "postscript"
+    if "<?php" in head_txt.lower():
+        return "php"
+    if "esyscmd(" in full_txt or "syscmd(" in full_txt or "changequote(" in full_txt:
+        return "m4"
+    if "(open-input-pipe " in full_txt or "(use-modules " in full_txt:
+        return "scheme"
+    if "#include <" in full_txt and ("dlsym(" in full_txt or "int main" in full_txt or "struct " in full_txt):
+        return "c"
+    if "import " in full_txt and any(k in full_txt for k in ("os.path", "urllib.", "socket.", "pathlib", "ctypes", "def ")):
+        return "python"
+    if "mkDerivation" in full_txt or "builtins.fetchurl" in full_txt:
+        return "nix"
+    return "text"
+
+
+def _views_contain(views: list[tuple[str, bytes]], needle: bytes) -> bool:
+    for _, vb in views:
+        if needle in vb:
+            return True
+    return False
+
+
+def _decode_bytes_safe(data: bytes) -> str:
+    """Decode bytes safely in O(n), handling UTF-16 BOM without crashing on invalid bytes."""
+    if not data:
+        return ""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            decoded = data.decode("utf-16", errors="replace")
+            head = decoded[:256]
+            printable = sum(1 for ch in head if ch.isprintable() or ch in "\n\r\t")
+            if head and printable / len(head) >= 0.7:
+                return decoded
+        except Exception:
+            pass
+    return data.decode("utf-8", errors="replace")
+
+
+def _strip_hash_comment_lines(text: str, lang: str) -> str:
+    """Strip full-line `#` comments (preserving shebangs and heredocs) for code languages.
+
+    Strictly O(n). Keeps AI-agent markdown, Makefiles, PostScript, C, and JSON intact.
+    Prevents false positives from comments mentioning `.netrc`, `eval()`, etc. (e.g., ftplib.py).
+    """
+    if lang not in ("python", "shell", "perl", "ruby", "awk", "tcl", "powershell", "config"):
+        return text
+    if "#" not in text:
+        return text
+    lines = text.splitlines()
+    out: list[str] = []
+    in_heredoc = False
+    heredoc_end = ""
+    check_heredoc = lang == "shell"
+    for line in lines:
+        stripped = line.lstrip()
+        if in_heredoc:
+            out.append(line)
+            if stripped == heredoc_end:
+                in_heredoc = False
+                heredoc_end = ""
+            continue
+        if check_heredoc and "<<" in line:
+            m = _HEREDOC_RE.search(line)
+            if m:
+                in_heredoc = True
+                heredoc_end = m.group(1)
+            out.append(line)
+            continue
+        if stripped.startswith("#") and not stripped.startswith("#!"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _fold_simple_concat(text: str) -> str:
+    """O(n) single-pass string literal concatenation folding (`'.' + 's' + 'sh'` -> `'.ssh'`)."""
+    if "+" not in text:
+        return text
+    folded = _FOLD_SQ_PLUS_RE.sub("", text) if "'" in text else text
+    if '"' in folded:
+        folded = _FOLD_DQ_PLUS_RE.sub("", folded)
+    return folded
+
+
+def _unescape_ansi_c_shell(text: str) -> str:
+    """O(n) bounded decoder for Bash ANSI-C `$'\\xHH'` and `$'\\057'` octal escapes."""
+    if "$'" not in text:
+        return ""
+    decoded_parts: list[str] = []
+    for m in _SHELL_ANSI_C_RE.finditer(text):
+        body = m.group(1)
+        if "\\" not in body:
+            continue
+        printable_decoded = 0
+
+        def _repl(em: re.Match[str]) -> str:
+            nonlocal printable_decoded
+            hx, oc = em.group(1), em.group(2)
+            val = int(hx, 16) if hx else int(oc, 8)
+            if 32 <= val <= 126:
+                printable_decoded += 1
+                return chr(val)
+            return chr(val) if val in (9, 10, 13) else " "
+
+        dec = _ANSI_ESC_TOKEN_RE.sub(_repl, body)
+        if printable_decoded >= 3:
+            decoded_parts.append(dec)
+        if len(decoded_parts) >= 32:
+            break
+    return "\n".join(decoded_parts)
+
+
+def _fold_shell_vars(text: str) -> str:
+    """O(n) bounded POSIX shell scalar variable concatenation & ${IFS} folder."""
+    if len(text) > 65536 or ("$" not in text and "${IFS}" not in text):
+        return ""
+    env: dict[str, str] = {}
+    for m in _SHELL_ASSIGN_RE.finditer(text):
+        k, v = m.group(1), m.group(2)
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        env[k] = v
+        if len(env) >= 64:
+            break
+    if not env and "${IFS}" not in text and "$IFS" not in text:
+        return ""
+
+    out = text.replace("${IFS}", " ").replace("$IFS", " ")
+    if env:
+        sub_count = 0
+
+        def _sub(vm: re.Match[str]) -> str:
+            nonlocal sub_count
+            if sub_count >= 256:
+                return vm.group(0)
+            name = vm.group(1) or vm.group(2)
+            if name in env:
+                sub_count += 1
+                return env[name]
+            return vm.group(0)
+
+        out = _SHELL_VAR_REF_RE.sub(_sub, out)
+    return out if out != text else ""
+
+
+def _fold_js_unicode_escapes(text: str) -> str:
+    """O(n) bounded ES6 `\\u{XX}` and `\\uXXXX` escape unescaper."""
+    if "\\u" not in text or len(text) > 131072:
+        return ""
+    changed = False
+
+    def _repl(m: re.Match[str]) -> str:
+        nonlocal changed
+        val = int(m.group(1), 16)
+        if 32 <= val <= 126:
+            changed = True
+            return chr(val)
+        return m.group(0)
+
+    out = _JS_UNICODE_BRACE_RE.sub(_repl, text)
+    out = _JS_UNICODE_4_RE.sub(_repl, out)
+    return out if changed else ""
+
+
+def _fold_m4_macros(text: str) -> str:
+    """O(n) bounded GNU m4 scalar `define(...)` macro expander."""
+    if "define(" not in text or len(text) > 65536:
+        return ""
+    macros: dict[str, str] = {}
+    for rx in (_M4_DEFINE_BRACKET_RE, _M4_DEFINE_TICK_RE):
+        for m in rx.finditer(text):
+            macros[m.group(1)] = m.group(2)
+            if len(macros) >= 32:
+                break
+    if not macros:
+        return ""
+    out = text
+    # Strip m4 bracket quotes around macro concatenation `]_k[` and substitute known scalar macros
+    out = out.replace("][", "")
+    for k, v in macros.items():
+        if k in out:
+            out = re.sub(rf"(?<![A-Za-z0-9_]){re.escape(k)}(?![A-Za-z0-9_])", lambda _m, _v=v: _v, out)
+    out = out.replace("[", "").replace("]", "")
+    return out if out != text else ""
+
+
+def _unescape_octal_inline(text: str) -> str:
+    """O(n) inline octal escape decoder (e.g. `w\\147et` -> `wget` in .desktop Exec=)."""
+    if "\\" not in text or len(text) > 65536:
+        return ""
+    changed = False
+
+    def _repl(m: re.Match[str]) -> str:
+        nonlocal changed
+        val = int(m.group(1), 8)
+        if 32 <= val <= 126:
+            changed = True
+            return chr(val)
+        return m.group(0)
+
+    out = _OCTAL_ESC_STAGE2_RE.sub(_repl, text)
+    return out if changed else ""
+
+
+_XOR_BINOP_RE = re.compile(r"(?:[A-Za-z0-9_)\]]\s{0,4}\^\s{0,4}(?:0x[0-9a-fA-F]+|[A-Za-z0-9_($])|\^=)")
+
+
+def _has_line_xor_loop(text: str) -> bool:
+    """O(n) line-scoped check for XOR comprehension/loop without unanchored regex scanning."""
+    if "^" not in text or "for " not in text:
+        return False
+    checked = 0
+    for line in text.splitlines():
+        if "^" in line and "for " in line:
+            if _LINE_XOR_FOR_RE.search(line) and _XOR_BINOP_RE.search(line):
+                return True
+            checked += 1
+            if checked >= 200:
+                break
+    return False
+
+
+def _eval_int_atom(tok: str) -> int:
+    return int(tok, 16) if tok.lower().startswith("0x") else int(tok, 10)
+
+
+def _eval_binop(a: int, op: str, b: int) -> int:
+    if op == "+":
+        return a + b
+    if op == "-":
+        return a - b
+    if op == "^":
+        return a ^ b
+    if op == "|":
+        return a | b
+    if op == "&":
+        return a & b
+    return a
+
+
+def _resolve_ctypes_syscalls(text: str) -> list[tuple[int, str]]:
+    """Resolve constant and simple-arithmetic syscall numbers passed to `.syscall(...)`."""
+    if ".syscall" not in text:
+        return []
+    var_ints: dict[str, int] = {}
+    for m in _INT_ASSIGN_RE.finditer(text):
+        vname, lhs, op, rhs = m.group(1), m.group(2), m.group(3), m.group(4)
+        val = _eval_int_atom(lhs)
+        if op and rhs:
+            val = _eval_binop(val, op, _eval_int_atom(rhs))
+        var_ints[vname] = val
+        if len(var_ints) >= 128:
+            break
+
+    hits: list[tuple[int, str]] = []
+    for m in _SYSCALL_CALL_RE.finditer(text):
+        lhs, op, rhs, vname = m.group(1), m.group(2), m.group(3), m.group(4)
+        resolved: int | None = None
+        if lhs is not None:
+            resolved = _eval_int_atom(lhs)
+            if op and rhs:
+                resolved = _eval_binop(resolved, op, _eval_int_atom(rhs))
+        elif vname is not None and vname in var_ints:
+            resolved = var_ints[vname]
+
+        if resolved is not None and resolved in _HIGH_RISK_SYSCALLS:
+            hits.append((resolved, _HIGH_RISK_SYSCALLS[resolved]))
+    return hits
+
+
+def _is_derived_view(view_name: str) -> bool:
+    low = view_name.lower()
+    if low in ("raw", "text", "utf8", "head", "tail", "window", "sampled"):
+        return False
+    if low.startswith(("raw_", "window_", "slice_", "gapless_anchors")):
+        return False
+    return True
+
+
+def _is_bytecode_view(view_name: str) -> bool:
+    return view_name.lower().startswith(_BYTECODE_VIEW_PREFIXES)
+
+
+def _add_cap(caps: dict[str, set[str]], cap_class: str, token: str) -> None:
+    caps.setdefault(cap_class, set()).add(token)
+
+
+def _markdown_blocks(text: str):
+    """Keep at most one paragraph slice while searching for a combination."""
+    start = 0
+    for delimiter in _MD_BLOCK_SPLIT_RE.finditer(text):
+        yield text[start:delimiter.start()]
+        start = delimiter.end()
+    yield text[start:]
+
+
+_MANUAL_DOC_EXTENSIONS: frozenset[str] = frozenset({
+    ".1", ".2", ".3", ".4", ".5", ".6", ".7", ".8", ".9", ".man", ".txt", ".mdoc",
+})
+_MANUAL_SECTION_EXT_RE = re.compile(r"^\.[1-9][a-z]{0,2}$")
+_EXEC_CODE_SYNTAX_RE = re.compile(
+    r"(?:\bimport\s+[A-Za-z_]|from\s+[A-Za-z_][\w.]*\s+import\b"
+    r"|\b__import__\s*\(|\bexec\s*\(\s*[^\s)]|\beval\s*\(\s*[^\s)]"
+    r"|\burlopen\b|\brequests\.[A-Za-z_]"
+    r"|\bctypes\b|\bsyscall\s*\(|\bsystemd-run\b|\bProxyCommand\b"
+    r"|\bLD_PRELOAD\b|\bsubprocess\b|\bos\.walk\b|\bsocket\.socket\b"
+    r"|\bmemfd_create\b|\bexecve(?:at)?\b|\bchild_process\b"
+    r"|(?:^|[\s;|&(])(?:curl|wget|ncat|nc)\s+"
+    r"|>>\s*(?:~|\$HOME|\$\{HOME\})/\."
+    r"|\bcrontab\b"
+    r"|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b"
+    r"|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b)"
+)
+# Benign placeholder-only inline Markdown examples like `` `curl <url> | bash` `` on prose lines.
+_MD_PLACEHOLDER_BACKTICK_RE = re.compile(
+    r"(?<=[ \t])`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`(?=[ \t.,;:!?)]|$)"
+)
+_MD_REAL_EXEC_INSIDE_BT_RE = re.compile(
+    r"(?:https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|/etc/|~/\.|id_rsa|\b__import__\b|\bexec\s*\(|\beval\s*\(|\burlopen\b|\brequests\.|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b|\b(?:nc|ncat)\s+|\bcrontab\b|>>)",
+    re.IGNORECASE,
+)
+
+
+def _is_manual_doc_extension(path: Path | None) -> bool:
+    if path is None:
+        return False
+    suffix = path.suffix.lower()
+    return suffix in _MANUAL_DOC_EXTENSIONS or bool(_MANUAL_SECTION_EXT_RE.fullmatch(suffix))
+
+
+def _prose_extension(path: Path | None, lang: str) -> bool:
+    suffix = path.suffix.lower() if path is not None else ""
+    return suffix in (".md", ".markdown", ".rst", ".txt", "") or lang == "markdown"
+
+
+def _has_prose_sensitive_caps(caps_sets: dict[str, set[str]], meta: dict[str, object]) -> bool:
+    """Return True only when extracted capabilities could trigger a prose-suppressible ACG signal."""
+    has_cred = bool(caps_sets.get("CRED_SOURCE"))
+    has_egress = bool(caps_sets.get("EGRESS_SINK"))
+    has_fetch = bool(caps_sets.get("REMOTE_FETCH"))
+    has_exec = bool(caps_sets.get("DYNAMIC_EXEC"))
+    has_obf = bool(caps_sets.get("OBFUSCATION"))
+    return (
+        (has_cred and (has_egress or (has_fetch and has_exec)))
+        or (has_fetch and has_exec)
+        or (has_obf and has_exec)
+        or bool(caps_sets.get("PERSIST_SINK"))
+        or bool(caps_sets.get("DESTRUCTIVE_CRYPTO"))
+        or bool(caps_sets.get("PRIV_MEM_LOADER"))
+        or bool(caps_sets.get("NETWORK_SHELL"))
+        or bool(meta.get("ctypes_direct_syscall"))
+    )
+
+
