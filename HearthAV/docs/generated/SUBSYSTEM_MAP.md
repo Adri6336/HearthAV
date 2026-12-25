@@ -226,8 +226,8 @@ flowchart LR
 | [`guard.py`](../../guard.py) | 1957 | 25 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../preferences.py) | 232 | 7 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
-| [`preferences_store.py`](../../preferences_store.py) | 327 | 2 | 4 | — | 4 | Typed preferences schema, validation and verified read-only access. |
+| [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences_store.py`](../../preferences_store.py) | 327 | 3 | 4 | — | 4 | Typed preferences schema, validation and verified read-only access. |
 | [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)

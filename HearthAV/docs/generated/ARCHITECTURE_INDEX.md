@@ -102,8 +102,8 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`inspection.py`](../../inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
-| Python | [`preferences.py`](../../preferences.py) | **7** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| Python | [`preferences.py`](../../preferences.py) | **6** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |

@@ -678,13 +678,13 @@ class ImmuneEngine:
     # Fail-Closed Preferences Validation (Invariant I2)
     # ------------------------------------------------------------------
     def authorize_preferences(self, prefs: dict[str, Any] | None) -> bool:
-        """Fail-closed validation aligned with HearthAV/preferences.py."""
+        """Fail-closed validation aligned with HearthAV/preferences_store.py."""
         if type(prefs) is not dict or not prefs:
             return False
         try:
-            from . import preferences as _prefs_mod
+            from . import preferences_store as _prefs_mod
         except ImportError:
-            import preferences as _prefs_mod
+            import preferences_store as _prefs_mod
 
         allowed_keys = set(_prefs_mod.DEFAULTS.keys()) | _IMMUNE_EXTRA_PREF_KEYS
         # Strictly reject unexpected keys (no paths, commands, callbacks, or rule code)
@@ -1378,9 +1378,9 @@ def cli(argv: list[str]) -> int:
         abi_ver = get_core().abi_version() if avail else None
         enabled = False
         try:
-            import preferences  # type: ignore[import-not-found]
+            import preferences_store  # type: ignore[import-not-found]
 
-            enabled = bool(preferences.read().get("immune_heal", False))
+            enabled = bool(preferences_store.read().get("immune_heal", False))
         except Exception:
             enabled = False
         baseline_present = (sdir / "baseline" / "baseline_manifest.json").is_file()

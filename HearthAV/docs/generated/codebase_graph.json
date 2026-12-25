@@ -1659,6 +1659,109 @@
           }
         ]
       }
+    ],
+    "Settings validation and activation": [
+      {
+        "code": [
+          {
+            "file": "preferences_store.py",
+            "line": 59,
+            "symbol": "preferences_store.validate"
+          },
+          {
+            "file": "preferences_store.py",
+            "line": 120,
+            "symbol": "preferences_store._current"
+          }
+        ],
+        "step": "Validate typed settings and cross-field constraints fail-closed",
+        "tests": [
+          {
+            "file": "test_policy.py",
+            "line": 523,
+            "symbol": "test_policy.Policy.test_preferences_store_schema_validation_rules"
+          },
+          {
+            "file": "test_hearth_immune.py",
+            "line": 107,
+            "symbol": "test_hearth_immune.TestHearthImmuneProduction.test_preferences_fail_closed_validation_and_legacy_migration"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "preferences.py",
+            "line": 113,
+            "symbol": "preferences.save"
+          },
+          {
+            "file": "preferences.py",
+            "line": 68,
+            "symbol": "preferences._stage_preferences"
+          },
+          {
+            "file": "preferences.py",
+            "line": 93,
+            "symbol": "preferences._publish_staged"
+          }
+        ],
+        "step": "Stage, commit SQLite binding, then atomically publish preferences.json",
+        "tests": [
+          {
+            "file": "test_policy.py",
+            "line": 419,
+            "symbol": "test_policy.Policy.test_save_commits_sqlite_before_atomic_rename"
+          },
+          {
+            "file": "test_policy.py",
+            "line": 269,
+            "symbol": "test_policy.Policy.test_preferences_synced_before_commit_but_not_heartbeats"
+          },
+          {
+            "file": "test_setup_protection.py",
+            "line": 95,
+            "symbol": "test_setup_protection.Protection.test_stale_settings_or_downloads_cannot_authorize_new_actions"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "preferences_store.py",
+            "line": 283,
+            "symbol": "preferences_store.read"
+          },
+          {
+            "file": "bash_inspector.py",
+            "line": 1433,
+            "symbol": "bash_inspector.watch_consent"
+          },
+          {
+            "file": "hearth_immune.py",
+            "line": 680,
+            "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
+          }
+        ],
+        "step": "Verify saved consent in long-running clipboard and immune consumers",
+        "tests": [
+          {
+            "file": "test_bash_wayland.py",
+            "line": 480,
+            "symbol": "test_bash_wayland.Gnome.test_console_reuses_log_for_opt_out_check"
+          },
+          {
+            "file": "test_bash_wayland.py",
+            "line": 492,
+            "symbol": "test_bash_wayland.Gnome.test_unavailable_consent_monitor_or_thread_stops_listener"
+          },
+          {
+            "file": "test_setup_protection.py",
+            "line": 107,
+            "symbol": "test_setup_protection.Protection.test_tampered_choices_are_not_reauthorized_by_setup"
+          }
+        ]
+      }
     ]
   },
   "cli_and_prefs": {
@@ -1959,8 +2062,7 @@
         "hearth_immune",
         "hearth_immune_persist",
         "hearth_immune_shadow",
-        "hearth_immune_verify",
-        "preferences"
+        "hearth_immune_verify"
       ],
       [
         "hearthshell_binary_explain",
@@ -1982,10 +2084,6 @@
       [
         "audit.py",
         "investigation.py"
-      ],
-      [
-        "hearth_immune.py",
-        "preferences.py"
       ]
     ],
     "scanner_reachable_root_modules": [
@@ -2984,7 +3082,7 @@
         "hearth_immune_shadow",
         "hearth_immune_verify",
         "hi_bindings",
-        "preferences",
+        "preferences_store",
         "scanner"
       ],
       "loc": 1471,
@@ -4324,7 +4422,6 @@
         "audit",
         "browser",
         "desktop",
-        "hearth_immune",
         "monitor",
         "response",
         "setup_desktop"
@@ -4379,6 +4476,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
+        "hearth_immune",
         "preferences"
       ],
       "imports": [
@@ -6516,12 +6614,12 @@
         {
           "kind": "deferred",
           "line": 685,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
           "line": 687,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
@@ -6531,7 +6629,7 @@
         {
           "kind": "deferred",
           "line": 1381,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         }
       ],
       "role": "runtime"

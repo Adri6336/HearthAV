@@ -2,12 +2,10 @@
   "schema_version": 1,
   "reviewed_cyclic_imports": {
     "audit.py": ["investigation.py"],
-    "hearth_immune.py": ["preferences.py"],
     "hearthshell_binary_explain.py": ["hearthshell_translate.py"],
     "hearthshell_provenance.py": ["hearthshell_binary_explain.py", "hearthshell_translate.py"],
     "hearthshell_translate.py": ["hearthshell_provenance.py"],
-    "investigation.py": ["audit.py"],
-    "preferences.py": ["hearth_immune.py"]
+    "investigation.py": ["audit.py"]
   },
   "python_test_links": {
     "test_storage_reliability.py": ["hearthav"],
@@ -51,6 +49,23 @@
         "step": "Reassess and recheck proof, lease, definitions and grant inside the final restore transaction",
         "code": ["vault.restore", "intake_policy.Decision.authorize"],
         "tests": ["test_intake.HeldFiles.test_native_or_executable_text_requires_independent_approval", "test_intake.HeldRestoreBoundaryTests.test_replacement_destination_refuses_restore_and_keeps_hold"]
+      }
+    ],
+    "Settings validation and activation": [
+      {
+        "step": "Validate typed settings and cross-field constraints fail-closed",
+        "code": ["preferences_store.validate", "preferences_store._current"],
+        "tests": ["test_policy.Policy.test_preferences_store_schema_validation_rules", "test_hearth_immune.TestHearthImmuneProduction.test_preferences_fail_closed_validation_and_legacy_migration"]
+      },
+      {
+        "step": "Stage, commit SQLite binding, then atomically publish preferences.json",
+        "code": ["preferences.save", "preferences._stage_preferences", "preferences._publish_staged"],
+        "tests": ["test_policy.Policy.test_save_commits_sqlite_before_atomic_rename", "test_policy.Policy.test_preferences_synced_before_commit_but_not_heartbeats", "test_setup_protection.Protection.test_stale_settings_or_downloads_cannot_authorize_new_actions"]
+      },
+      {
+        "step": "Verify saved consent in long-running clipboard and immune consumers",
+        "code": ["preferences_store.read", "bash_inspector.watch_consent", "hearth_immune.ImmuneEngine.authorize_preferences"],
+        "tests": ["test_bash_wayland.Gnome.test_console_reuses_log_for_opt_out_check", "test_bash_wayland.Gnome.test_unavailable_consent_monitor_or_thread_stops_listener", "test_setup_protection.Protection.test_tampered_choices_are_not_reauthorized_by_setup"]
       }
     ]
   },
