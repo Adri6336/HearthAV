@@ -877,11 +877,25 @@ class _ToolsAndExecMixin:
         has_py_mod = False
         if is_py:
             mod_name = ""
+            mod_idx = -1
             for i, a in enumerate(args):
                 if a == "-m" and i + 1 < len(args):
                     mod_name = args[i + 1]
+                    mod_idx = i + 1
                     has_py_mod = True
                     break
+            if has_py_mod and any(a in ("-h", "--help") for a in args[mod_idx + 1 :]):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"{b} -m {mod_name}",
+                    summary=f"Displays command-line help for Python module `{_safe(mod_name)}` (read-only).",
+                    targets=[],
+                    evidence=f"py_mod_help:{mod_name}",
+                )
+                return
             if mod_name in ("http.server", "SimpleHTTPServer"):
                 serve_port: int | None = None
                 serve_dir = ""

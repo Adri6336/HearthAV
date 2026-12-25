@@ -64,6 +64,83 @@ MAX_PY_STEPS = 2048
 _PY_BIN_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|pypy3?)$", re.IGNORECASE)
 _UNKNOWN = object()
 
+_PY_SHELL_EXEC_FUNCS: frozenset[str] = frozenset(
+    {
+        "os.system", "os.popen", "system", "popen",
+        "subprocess.run", "subprocess.Popen", "subprocess.call",
+        "subprocess.check_output", "subprocess.check_call",
+        "subprocess.getoutput", "subprocess.getstatusoutput",
+        "pty.spawn", "pty.fork",
+        "os.execl", "os.execle", "os.execlp", "os.execlpe",
+        "os.execv", "os.execve", "os.execvp", "os.execvpe",
+        "execl", "execle", "execlp", "execlpe",
+        "execv", "execve", "execvp", "execvpe",
+        "os.spawnl", "os.spawnle", "os.spawnlp", "os.spawnlpe",
+        "os.spawnv", "os.spawnve", "os.spawnvp", "os.spawnvpe",
+        "spawnl", "spawnle", "spawnlp", "spawnlpe",
+        "spawnv", "spawnve", "spawnvp", "spawnvpe",
+        "os.posix_spawn", "os.posix_spawnp", "posix_spawn", "posix_spawnp",
+        "os.forkexec", "_posixsubprocess.fork_exec",
+    }
+)
+
+
+def _extract_exec_spawn_payloads(cname: str, args: list[Any]) -> list[str]:
+    """Extract shell commands and `-c` payloads from `os.exec*`/`os.spawn*`/`subprocess` args."""
+    out: list[str] = []
+    short = cname.rsplit(".", 1)[-1]
+
+    def _from_argv(argv_seq: list[str]) -> None:
+        cleaned = [x for x in argv_seq if isinstance(x, str) and x.strip()]
+        if not cleaned:
+            return
+        for idx, tok in enumerate(cleaned):
+            if tok in ("-c", "-lc") and idx + 1 < len(cleaned):
+                out.append(cleaned[idx + 1])
+                return
+        out.append(" ".join(cleaned))
+
+    if short.startswith("spawnl"):
+        # os.spawnl*(mode, path, arg0, arg1, ...)
+        str_tail = [a for a in args[2:] if isinstance(a, str)]
+        if str_tail:
+            _from_argv(str_tail)
+        elif len(args) >= 2 and isinstance(args[1], str) and args[1].strip():
+            out.append(args[1])
+        return out
+
+    if short.startswith("spawnv"):
+        # os.spawnv*(mode, path, argv[, env])
+        if len(args) >= 3 and isinstance(args[2], (list, tuple)):
+            _from_argv([x for x in args[2] if isinstance(x, str)])
+        if not out and len(args) >= 2 and isinstance(args[1], str) and args[1].strip():
+            out.append(args[1])
+        return out
+
+    if short.startswith(("execv", "posix_spawn")) or short == "fork_exec":
+        # os.execv*(path, argv) / os.posix_spawn*(path, argv, env)
+        if len(args) >= 2 and isinstance(args[1], (list, tuple)):
+            _from_argv([x for x in args[1] if isinstance(x, str)])
+        if not out and args and isinstance(args[0], str) and args[0].strip():
+            out.append(args[0])
+        return out
+
+    if short.startswith("execl"):
+        # os.execl*(path, arg0, arg1, ...)
+        str_tail = [a for a in args[1:] if isinstance(a, str)]
+        if str_tail:
+            _from_argv(str_tail)
+        elif args and isinstance(args[0], str) and args[0].strip():
+            out.append(args[0])
+        return out
+
+    if args:
+        if isinstance(args[0], str) and args[0].strip():
+            out.append(args[0])
+        elif isinstance(args[0], (list, tuple)):
+            _from_argv([x for x in args[0] if isinstance(x, str)])
+    return out
+
 
 def is_python_command(binary: str) -> bool:
     """Return True for `python`, `python2`, `python3`, `python3.12`, `pypy3`, etc."""
@@ -183,6 +260,8 @@ class _LayerAnalyzer:
                         self.vars[tgt.id] = val
                 elif isinstance(tgt, ast.Attribute) and tgt.attr == "check_hostname" and val is False:
                     self.tls_bypass_markers.append("check_hostname=False")
+                elif isinstance(tgt, ast.Attribute) and tgt.attr == "verify_mode" and val == 0:
+                    self.tls_bypass_markers.append("verify_mode=0")
             return
         if isinstance(stmt, ast.AugAssign) and isinstance(stmt.target, ast.Name):
             cur = self.vars.get(stmt.target.id, _UNKNOWN)
@@ -244,17 +323,26 @@ class _LayerAnalyzer:
                 return key
         if isinstance(node, ast.Call):
             cname = self._resolve_name(node.func)
-            if cname in ("__import__", "importlib.import_module") and node.args:
+            if cname in (
+                "__import__",
+                "builtins.__import__",
+                "__builtins__.__import__",
+                "importlib.import_module",
+            ) and node.args:
                 mod = self._eval_expr(node.args[0])
                 if isinstance(mod, str) and mod:
                     self.obf_tags.add("OBF_PYTHON_DYNAMIC_IMPORT")
                     return mod
-            if cname == "getattr" and len(node.args) >= 2:
+            if cname in ("getattr", "builtins.getattr", "__builtins__.getattr") and len(node.args) >= 2:
                 obj_name = self._resolve_name(node.args[0])
                 attr = self._eval_expr(node.args[1])
                 if isinstance(attr, str) and attr:
                     self.obf_tags.add("OBF_PYTHON_GETATTR_DISPATCH")
                     return f"{obj_name}.{attr}" if obj_name else attr
+            if cname in ("vars", "builtins.vars", "__builtins__.vars") and node.args:
+                obj_name = self._resolve_name(node.args[0])
+                if obj_name:
+                    return f"{obj_name}.__dict__"
         return ""
 
     def _eval_expr(self, node: ast.expr) -> Any:
@@ -511,7 +599,10 @@ class _LayerAnalyzer:
     def _record_behavioral_call(
         self, cname: str, meth: str, args: list[Any], kwargs: dict[str, Any]
     ) -> None:
-        if cname in ("exec", "eval", "builtins.exec", "builtins.eval"):
+        if cname in (
+            "exec", "eval", "builtins.exec", "builtins.eval",
+            "__builtins__.exec", "__builtins__.eval",
+        ):
             self.has_exec_or_eval = True
             if args and isinstance(args[0], (str, bytes)):
                 code_s = args[0].decode("utf-8", errors="replace") if isinstance(args[0], bytes) else args[0]
@@ -519,17 +610,11 @@ class _LayerAnalyzer:
                     self.nested_python.append((cname, code_s))
             return
 
-        if cname in (
-            "os.system", "os.popen", "subprocess.run", "subprocess.Popen",
-            "subprocess.call", "subprocess.check_output", "subprocess.check_call",
-            "pty.spawn", "os.execv", "os.execve", "os.execl",
-        ):
+        if cname in _PY_SHELL_EXEC_FUNCS:
             self.has_shell_spawn = True
-            if args:
-                if isinstance(args[0], str) and args[0].strip():
-                    self.shell_payloads.append(args[0])
-                elif isinstance(args[0], (list, tuple)) and all(isinstance(x, str) for x in args[0]):
-                    self.shell_payloads.append(" ".join(args[0]))
+            for payload in _extract_exec_spawn_payloads(cname, args):
+                if payload not in self.shell_payloads:
+                    self.shell_payloads.append(payload)
             return
 
         if cname in ("shutil.rmtree", "rmtree") and args and isinstance(args[0], str):
@@ -545,6 +630,11 @@ class _LayerAnalyzer:
             if cname in ("requests.post", "requests.put") or "data" in kwargs or "json" in kwargs:
                 self.has_network_send = True
             return
+        if cname in ("http.client.HTTPConnection", "http.client.HTTPSConnection", "HTTPConnection", "HTTPSConnection"):
+            if args and isinstance(args[0], str) and args[0].strip():
+                scheme = "https" if "HTTPS" in cname else "http"
+                self.download_urls.append(f"{scheme}://{args[0].strip()}")
+            return
         if cname in ("urllib.request.urlretrieve", "urlretrieve"):
             if args and isinstance(args[0], str):
                 self.download_urls.append(args[0])
@@ -559,6 +649,12 @@ class _LayerAnalyzer:
             self.has_socket_connect = True
         if meth in ("send", "sendall", "sendto"):
             self.has_network_send = True
+        if meth == "request" and (
+            (args and isinstance(args[0], str) and args[0].upper() in ("POST", "PUT", "PATCH"))
+            or len(args) >= 3
+            or "body" in kwargs
+        ):
+            self.has_network_send = True
         if cname in ("ctypes.CDLL", "CDLL", "marshal.loads", "pickle.loads") or meth in ("memfd_create", "execveat", "syscall"):
             self.has_mem_loader = True
         if cname in ("ssl._create_unverified_context", "_create_unverified_context"):
@@ -567,6 +663,13 @@ class _LayerAnalyzer:
     def _eval_method_call(self, recv: Any, meth: str, args: list[Any]) -> Any:
         if any(a is _UNKNOWN for a in args):
             return _UNKNOWN
+        if meth == "joinpath" and isinstance(recv, str) and args and all(isinstance(a, str) for a in args):
+            joined = recv.rstrip("/")
+            for seg in args:
+                joined = seg if seg.startswith("/") else f"{joined}/{seg.lstrip('/')}"
+            if len(self.string_literals) < 256:
+                self.string_literals.append(joined[:4096])
+            return joined[:MAX_STRING_LEN]
         if meth == "join" and isinstance(recv, str) and len(args) == 1 and isinstance(args[0], (list, tuple)):
             if all(isinstance(x, str) for x in args[0]):
                 return recv.join(args[0])[:MAX_STRING_LEN]
