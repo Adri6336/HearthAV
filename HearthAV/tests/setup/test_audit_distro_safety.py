@@ -472,7 +472,11 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
             + _paths.source_path("desktop_widgets.py").read_text(encoding="utf-8")
         )
         setup_ui_src = _paths.source_path("setup_ui.py").read_text(encoding="utf-8")
-        setup_src = _paths.source_path("setup_desktop.py").read_text(encoding="utf-8")
+        setup_src = (
+            _paths.source_path("setup_desktop.py").read_text(encoding="utf-8")
+            + "\n"
+            + _paths.source_path("setup_plan.py").read_text(encoding="utf-8")
+        )
         for text in (desktop_src, setup_ui_src, setup_src):
             self.assertIn("hearthav immune", text)
         self.assertIn("graduated containment", desktop_src)

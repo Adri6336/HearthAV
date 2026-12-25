@@ -135,9 +135,12 @@
         "notify",
         "offline_ui",
         "setup_apt",
-        "setup_rollback",
+        "setup_bootloader",
         "setup_core",
+        "setup_deb",
         "setup_desktop",
+        "setup_plan",
+        "setup_rollback",
         "setup_ui",
         "steam",
         "voices"

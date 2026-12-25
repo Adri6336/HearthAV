@@ -59,7 +59,7 @@ class SourceBundle(unittest.TestCase):
         self.source = self.home / "Hearth AV"
         self.bundle = self.home / "HearthAV-Setup.run"
         portable.stage(self.source)
-        for name in ("install.sh", "setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py",
+        for name in ("install.sh", "setup_desktop.py", "setup_bootloader.py", "setup_deb.py", "setup_plan.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py",
                      "gate_eligibility.py", "steam.py", "freshclam_status.py", "rescue_iso.py", "build-setup.py", "system/orbit.wav"):
             shutil.copyfile(portable.source_path(name), self.source / name)
         subprocess.run([sys.executable, "-IB", self.source / "build-setup.py", self.bundle],

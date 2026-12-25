@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 102,
-      "mod_total": 102,
+      "mod_doc": 105,
+      "mod_total": 105,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
-      "pub_fn_total": 1618
+      "pub_fn_total": 1625
     },
-    "python_modules": 102,
+    "python_modules": 105,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 316,
+    "root_import_pairs": 330,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2865,7 +2865,7 @@
         "desktop_status",
         "events",
         "monitor",
-        "setup_desktop"
+        "setup_plan"
       ],
       "imports": [
         "correlation"
@@ -3247,7 +3247,7 @@
         "preferences",
         "preferences_store",
         "response",
-        "setup_desktop",
+        "setup_plan",
         "vault"
       ],
       "imports": [
@@ -3328,6 +3328,7 @@
       "imported_by": [
         "installer",
         "setup_desktop",
+        "setup_plan",
         "setup_rollback"
       ],
       "imports": [],
@@ -3438,7 +3439,9 @@
         "preferences_store",
         "response",
         "scan_preflight",
+        "setup_deb",
         "setup_desktop",
+        "setup_plan",
         "setup_ui",
         "vault",
         "web_reputation"
@@ -5161,7 +5164,8 @@
         "desktop_widgets",
         "monitor",
         "response",
-        "setup_desktop"
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [
         "bash_inspector",
@@ -5662,7 +5666,8 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "setup_desktop"
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [],
       "loc": 145,
@@ -5681,12 +5686,37 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "setup_bootloader": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [
+        "setup_core"
+      ],
+      "loc": 299,
+      "long_functions": [],
+      "name": "setup_bootloader",
+      "path": "HearthAV/src/setup/setup_bootloader.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "rel": "src/setup/setup_bootloader.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "setup_core": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
         "build-setup",
-        "setup_desktop"
+        "setup_bootloader",
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [],
       "loc": 1008,
@@ -5715,6 +5745,30 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "setup_deb": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [
+        "guard",
+        "setup_plan"
+      ],
+      "loc": 550,
+      "long_functions": [],
+      "name": "setup_deb",
+      "path": "HearthAV/src/setup/setup_deb.py",
+      "public_classes": 0,
+      "public_functions": 7,
+      "rel": "src/setup/setup_deb.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Strict bounded .deb archive verification and offline/Rescue package staging helpers.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
     "setup_desktop": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -5724,9 +5778,7 @@
       "imports": [
         "bash_gnome",
         "bash_inspector",
-        "core_alerts",
         "deception",
-        "events",
         "freshclam_status",
         "gate_eligibility",
         "guard",
@@ -5735,24 +5787,26 @@
         "rescue_iso",
         "scanner",
         "setup_apt",
+        "setup_bootloader",
         "setup_core",
+        "setup_deb",
+        "setup_plan",
         "setup_rollback",
         "setup_ui",
         "steam",
         "voices"
       ],
-      "loc": 3351,
+      "loc": 1997,
       "long_functions": [],
       "name": "setup_desktop",
       "path": "HearthAV/src/setup/setup_desktop.py",
-      "public_classes": 4,
-      "public_functions": 81,
+      "public_classes": 0,
+      "public_functions": 55,
       "rel": "src/setup/setup_desktop.py",
       "runtime_paths": [
         "/run/hearthd",
         "/run/ostree-booted",
         "/run/systemd/system",
-        "/var/lib/clamav",
         "/var/lib/hearthav-offline/pending.json"
       ],
       "so_targets": [],
@@ -5778,11 +5832,47 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "setup_plan": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_deb",
+        "setup_desktop"
+      ],
+      "imports": [
+        "core_alerts",
+        "events",
+        "freshclam_status",
+        "guard",
+        "preferences",
+        "setup_apt",
+        "setup_core",
+        "setup_rollback",
+        "steam",
+        "voices"
+      ],
+      "loc": 644,
+      "long_functions": [],
+      "name": "setup_plan",
+      "path": "HearthAV/src/setup/setup_plan.py",
+      "public_classes": 4,
+      "public_functions": 25,
+      "rel": "src/setup/setup_plan.py",
+      "runtime_paths": [
+        "/var/lib/clamav"
+      ],
+      "so_targets": [],
+      "summary": "Installer option models, distro/package planning, progress Guide, and completion summaries.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
     "setup_rollback": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "setup_desktop"
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [
         "freshclam_status"
@@ -5837,7 +5927,8 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "setup_desktop"
+        "setup_desktop",
+        "setup_plan"
       ],
       "imports": [],
       "loc": 182,
@@ -5944,6 +6035,7 @@
         "notify",
         "offline_ui",
         "setup_desktop",
+        "setup_plan",
         "setup_ui"
       ],
       "imports": [],
@@ -6455,11 +6547,20 @@
     "src/setup/setup_apt.py": {
       "setup": "setup_apt.py"
     },
+    "src/setup/setup_bootloader.py": {
+      "setup": "setup_bootloader.py"
+    },
     "src/setup/setup_core.py": {
       "setup": "setup_core.py"
     },
+    "src/setup/setup_deb.py": {
+      "setup": "setup_deb.py"
+    },
     "src/setup/setup_desktop.py": {
       "setup": "setup_desktop.py"
+    },
+    "src/setup/setup_plan.py": {
+      "setup": "setup_plan.py"
     },
     "src/setup/setup_rollback.py": {
       "setup": "setup_rollback.py"
@@ -9328,9 +9429,36 @@
       "references": [],
       "role": "runtime"
     },
+    "src/setup/setup_bootloader.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "src/setup/setup_core.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "src/setup/setup_core.py": {
       "owner": "desktop_ux",
       "references": [],
+      "role": "runtime"
+    },
+    "src/setup/setup_deb.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/setup/setup_plan.py"
+        }
+      ],
       "role": "runtime"
     },
     "src/setup/setup_desktop.py": {
@@ -9392,74 +9520,150 @@
           "target": "src/scanning/freshclam_status.py"
         },
         {
+          "kind": "module",
+          "line": 52,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "module",
+          "line": 53,
+          "target": "src/setup/setup_deb.py"
+        },
+        {
+          "kind": "module",
+          "line": 54,
+          "target": "src/setup/setup_plan.py"
+        },
+        {
+          "kind": "module",
+          "line": 55,
+          "target": "src/setup/setup_bootloader.py"
+        },
+        {
+          "kind": "module",
+          "line": 60,
+          "target": "src/setup/setup_deb.py"
+        },
+        {
+          "kind": "module",
+          "line": 67,
+          "target": "src/setup/setup_plan.py"
+        },
+        {
           "kind": "deferred",
-          "line": 856,
+          "line": 533,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 907,
-          "target": "src/audit_policy/preferences.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 908,
+          "line": 534,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 983,
+          "line": 609,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2177,
+          "line": 982,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 2317,
+          "line": 1122,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2425,
+          "line": 1225,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2762,
+          "line": 1531,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 2814,
+          "line": 1583,
           "target": "src/hearthshell/bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2819,
+          "line": 1588,
           "target": "src/monitoring/deception.py"
         },
         {
+          "kind": "conditional",
+          "line": 1985,
+          "target": "src/setup/setup_ui.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/setup/setup_plan.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/setup/setup_apt.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/setup/setup_core.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/setup/setup_rollback.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/desktop_ui/steam.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/scanning/freshclam_status.py"
+        },
+        {
           "kind": "deferred",
-          "line": 2828,
+          "line": 397,
+          "target": "src/audit_policy/preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 520,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 2849,
+          "line": 541,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 2948,
+          "line": 630,
           "target": "src/audit_policy/core_alerts.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 3339,
-          "target": "src/setup/setup_ui.py"
         }
       ],
       "role": "runtime"
@@ -14333,9 +14537,12 @@
         "notify",
         "offline_ui",
         "setup_apt",
-        "setup_rollback",
+        "setup_bootloader",
         "setup_core",
+        "setup_deb",
         "setup_desktop",
+        "setup_plan",
+        "setup_rollback",
         "setup_ui",
         "steam",
         "voices"

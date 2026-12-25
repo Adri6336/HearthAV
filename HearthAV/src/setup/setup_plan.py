@@ -1,0 +1,644 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Installer option models, distro/package planning, progress Guide, and completion summaries."""
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
+import errno
+import io
+from itertools import chain
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import textwrap
+
+import guard
+from guard import check_folder
+import setup_apt
+import setup_core as core
+import setup_rollback
+import steam
+import voices
+from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
+
+APP = Path.home() / ".local/share/hearthav-desktop"
+PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+_ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+
+
+def _safe_log_line(raw):
+    text = _ANSI_ESCAPE.sub("", str(raw))
+    text = "".join(c if (c.isprintable() or c == "\t") else " " for c in text)
+    return text.rstrip()[:400]
+
+
+def family(info, atomic=False):
+    # SteamOS is Arch-based. Never try a host package manager on its system image.
+    name = info.get("ID", "").lower()
+    if name == "steamos":
+        return "steam"
+    variant = info.get("VARIANT_ID", "").lower()
+    if atomic or variant.endswith("-atomic") or variant in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
+        raise ValueError("This read-only Linux edition needs a separate package. No system changes were made.")
+    # ID_LIKE is a fallback. Do not guess which manager to authorize on a
+    # derivative that advertises two incompatible package families.
+    managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
+    if name in managers:
+        return managers[name]
+    likes = info.get("ID_LIKE", "").lower().split()
+    matches = {managers[key] for key in likes if key in managers}
+    major = info.get("VERSION_ID", "").partition(".")[0]
+    if not (matches - {"dnf"}) and (name == "rhel" or (matches == {"dnf"} and "rhel" in likes)):
+        if major == "10":
+            return "dnf-el10"
+        if major == "9":
+            return "dnf-el9"
+    if len(matches) == 1:
+        return matches.pop()
+    raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
+                     "See PORTABLE.md for other systems.")
+
+
+def shortcut(steam_os, *, app=None):
+    # A legacy filesystem codec may represent valid UTF-8 bytes with
+    # surrogate escapes. The desktop entry must name those exact bytes.
+    target_app = APP if app is None else app
+    try:
+        app_str = os.fsencode(target_app).decode("utf-8")
+    except UnicodeError:
+        raise ValueError("Desktop shortcuts need a home folder name encoded in UTF-8.") from None
+    if re.search(r'[%\x00-\x1f"\x60$\\:]', app_str):
+        raise ValueError("This home folder name cannot be used safely in a desktop shortcut.")
+    command = f'/usr/bin/python3 -IB "{app_str}/steam.py"' if steam_os else f'"{app_str}/hearthav" gui'
+    return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
+            f"Exec={command}\nIcon={app_str}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
+
+
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
+
+
+def _is_safe_pycache_entry(rel_parts, path):
+    """Allow Python-generated __pycache__/*.pyc entries without trusting symlinks or foreign files."""
+    if len(rel_parts) == 1 and rel_parts[0] == "__pycache__":
+        st = path.lstat()
+        return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not (st.st_mode & 0o002)
+    if len(rel_parts) == 2 and rel_parts[0] == "__pycache__" and rel_parts[1].endswith(".pyc"):
+        st = path.lstat()
+        return stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+    if len(rel_parts) == 2 and rel_parts == ("system", "__pycache__"):
+        st = path.lstat()
+        return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not (st.st_mode & 0o002)
+    if len(rel_parts) == 3 and rel_parts[:2] == ("system", "__pycache__") and rel_parts[2].endswith(".pyc"):
+        st = path.lstat()
+        return stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
+    return False
+
+
+def _clean_pycache(folder):
+    """Safely remove user-owned __pycache__ directories and .pyc files inside APP."""
+    uid = os.getuid()
+    for cache_dir in (folder / "__pycache__", folder / "system" / "__pycache__"):
+        if not os.path.lexists(cache_dir):
+            continue
+        try:
+            cst = cache_dir.lstat()
+        except OSError:
+            continue
+        if not stat.S_ISDIR(cst.st_mode) or cst.st_uid != uid:
+            continue
+        with suppress(OSError):
+            for item in list(cache_dir.iterdir()):
+                try:
+                    ist = item.lstat()
+                except OSError:
+                    continue
+                if stat.S_ISREG(ist.st_mode) and ist.st_uid == uid and ist.st_nlink == 1 and item.name.endswith(".pyc"):
+                    item.unlink()
+            cache_dir.rmdir()
+
+
+def executable(path):
+    try:
+        return Path(path).is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def approval_route(*, preview, graphical):
+    """Check only the actual helpers. A file cannot establish administrator consent."""
+    terminal = executable("/usr/bin/sudo")
+    window = executable("/usr/bin/pkexec")
+    if not terminal and not window:
+        raise ValueError("Administrator approval is needed. Check sudo or pkexec, or ask someone you trust for help.")
+    if not preview:
+        if graphical and not window:
+            raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
+        if not graphical and not terminal:
+            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask someone you trust for help.")
+    if not window:
+        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
+    if not terminal:
+        return "Administrator approval needs pkexec. Use graphical setup."
+    return "Setup will request administrator approval."
+
+
+def dialog_text(text):
+    """Only escape characters a fallback dialog's argument encoding cannot carry."""
+    encoding = sys.getfilesystemencoding()
+    return text.encode(encoding, "backslashreplace").decode(encoding)
+
+
+def print_status(text, *, error=False):
+    # An imported guide may be writing to a legacy stream supplied by a caller.
+    stream = sys.stderr if error else sys.stdout
+    if isinstance(stream, io.TextIOWrapper):
+        text = text.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
+    print(text, file=stream, flush=True)
+
+
+class Guide:
+    def __init__(self, terminal):
+        self.ui = None
+        self.progress = None
+        if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+            self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
+
+    def message(self, text, *, action=None, error=False, attention=False, fresh_install=False):
+        self.finish()
+        print_status(text, error=error)
+        if fresh_install and not (error or attention):
+            voices.play("install-ready")
+        if self.ui:
+            text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
+            if self.ui.endswith("zenity"):
+                args = ["--question" if action else "--error" if error else "--info",
+                        "--no-markup", "--width=460", "--text", text]
+                if action:
+                    args += ["--default-cancel", "--cancel-label", "Cancel", "--ok-label", action]
+            else:
+                args = ["--yesno" if action else "--error" if error else "--msgbox", text]
+                if action:
+                    args += ["--yes-label", action, "--no-label", "Cancel"]
+            return subprocess.run([self.ui, "--title", "HearthAV setup", *args]).returncode == 0
+        if action:
+            if not sys.stdin.isatty():
+                raise ValueError("Open a terminal in this folder and run setup with --terminal.")
+            return input(f"\n{action}? [y/N] ").strip().lower() in ("y", "yes")
+        return True
+
+    def edition(self, options):
+        # Keep the current combination first, including scanner-only users who enabled sign-in checks in GTK.
+        labels = {
+            "Unified with sign-in scans": Options(True, True, options.desktop, options.wall, options.gate),
+            "Unified without sign-in scans": Options(True, False, options.desktop, options.wall, options.gate),
+            "File scanner with sign-in scans": Options(False, True, options.desktop),
+            "File scanner without sign-in scans": Options(False, False, options.desktop),
+        }
+        choices = sorted(labels, key=lambda name: labels[name] != options)
+        if self.ui.endswith("zenity"):
+            args = ["--list", "--column=Choose protection", "--height=270", *choices]
+        else:
+            args = ["--menu", "Choose protection", *[x for name in choices for x in (name, name)]]
+        result = subprocess.run([self.ui, "--title", "HearthAV setup", *args], capture_output=True, text=True)
+        return labels.get(result.stdout.strip()) if result.returncode == 0 else None
+
+    def maintenance(self):
+        if self.ui.endswith("zenity"):
+            options = ["--list", "--title=HearthAV setup", "--column=Choose what to do",
+                       "--width=380", "--height=230", "Update or repair", "Remove HearthAV"]
+        else:
+            options = ["--title", "HearthAV setup", "--menu", "Choose what to do",
+                       "update", "Update or repair", "remove", "Remove HearthAV"]
+        result = subprocess.run([self.ui, *options], stdout=subprocess.PIPE, text=True)
+        if result.returncode == 0:
+            return {"update": "update", "Update or repair": "update", "remove": "remove",
+                    "Remove HearthAV": "remove"}.get(result.stdout.strip())
+
+    def log(self, text):
+        for line in str(text).splitlines():
+            clean = _safe_log_line(line)
+            if clean:
+                print_status(clean)
+
+    def step(self, text, percent=None):
+        prefix = f"[{int(round(percent)):>3d}%] " if percent is not None else ""
+        print_status(prefix + text)
+        if not self.ui:
+            return
+        text = dialog_text(text)
+        if self.ui.endswith("zenity"):
+            if not self.progress:
+                args = [self.ui, "--progress", "--title=HearthAV setup", "--width=460",
+                        "--auto-close", "--no-cancel"]
+                if percent is None:
+                    args.append("--pulsate")
+                self.progress = subprocess.Popen(args, stdin=subprocess.PIPE, text=True)
+            try:
+                if percent is not None:
+                    self.progress.stdin.write(f"{max(0, min(99, int(round(percent))))}\n")
+                self.progress.stdin.write("# " + text + "\n")
+                self.progress.stdin.flush()
+            except BrokenPipeError:
+                self.progress = None
+                raise ValueError("The progress window closed. Run setup again to continue.") from None
+        else:
+            subprocess.run([self.ui, "--title", "HearthAV setup", "--passivepopup", prefix + text, "8"])
+
+    def finish(self):
+        if self.progress:
+            job, self.progress = self.progress, None
+            job.stdin.close()
+            job.wait(timeout=10)
+
+
+class FreshClamBusy(ValueError):
+    """Another FreshClam updater already holds the database lock."""
+
+
+def native_plan(kind, unified=False, *, missing_fn, wait_update_plan_fn):
+    """Update only ClamAV and its updater, plus missing desktop dependencies.
+
+    The development package pulls in its matching runtime library. Naming
+    these packages explicitly also upgrades an already complete installation.
+    """
+    packages = missing_fn(kind, unified)
+    engine = ("libclamav-dev" if kind == "apt" else "clamav-devel", "clamav-freshclam")
+    present = [name for name in engine if name not in packages]
+    if kind == "apt":
+        apt = setup_apt.command()
+        commands = [[*apt, "update"], [*apt, "-y", "--no-remove", "install", *packages, *present]]
+    else:
+        commands = []
+        if packages:
+            commands.append(["/usr/bin/dnf", "-y", "--refresh", "install", *packages])
+        # An empty DNF upgrade would update the entire distribution.
+        if present:
+            commands.append(["/usr/bin/dnf", "-y", "--refresh", "upgrade", *present])
+    commands.extend(wait_update_plan_fn(installing="clamav-freshclam" in packages))
+    return packages, commands
+
+
+def update_plan(*, installing=False, read_units_fn=None):
+    # Debian 13 can enable BOTH the daemon and the boot/daily job on package
+    # installation. They compete for the same log lock, including at reboot.
+    units = (read_units_fn or read_units)()
+    daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
+    daemon_name = daemon.name or UPDATER
+    timer_name = timer.name or TIMER
+    once_name = once.name or ONCE
+    jobs = [
+        (timer_name if unit == TIMER else once_name)
+        for unit in (TIMER, ONCE)
+        if units[unit].enabled
+    ]
+    if timer.active and not timer.enabled:
+        raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
+    if once.active and not once.enabled and (daemon.enabled or not timer.active):
+        raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
+    if daemon.enabled and jobs:
+        return [[SYSTEMCTL, "disable", "--now", *jobs],
+                [SYSTEMCTL, "start", daemon_name]]
+    if jobs:
+        # Keep a working distribution timer. Don't start a second downloader.
+        if daemon.active or not timer.active:
+            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
+        problems = guard.definitions()
+        if problems:
+            # On a fresh Debian 13 timer-only host, the timer is active while initial
+            # databases are still missing. Trigger the oneshot service once instead of
+            # failing setup or starting a competing daemon.
+            if any(issue.endswith("_database_missing") for issue in problems):
+                if once.active:
+                    raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
+                if once.available:
+                    return [[SYSTEMCTL, "start", once_name]]
+            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
+    elif not daemon.available and not installing:
+        raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
+    elif not (daemon.enabled and daemon.active):
+        return [[SYSTEMCTL, "enable", "--now", daemon_name]]
+    return []
+
+
+def _ready_definition_summary(folder=Path("/var/lib/clamav")):
+    ready = 0
+    parts = []
+    for base in ("main", "daily", "bytecode"):
+        found = None
+        for ext in (".cvd", ".cld"):
+            p = folder / (base + ext)
+            try:
+                st = p.lstat()
+                if stat.S_ISREG(st.st_mode) and st.st_size > 0:
+                    found = (p.name, st.st_size / (1024 * 1024))
+                    break
+            except OSError:
+                continue
+        if found:
+            ready += 1
+            parts.append(f"{found[0]} ({found[1]:.1f} MiB)")
+        else:
+            parts.append(f"{base} (pending)")
+    return ready, ", ".join(parts)
+
+
+def _authorization(guide):
+    if guide.ui:
+        return ["/usr/bin/pkexec"]
+    # The live source installer has already prompted and owns the terminal.
+    if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":
+        return ["/usr/bin/sudo", "-n", "--"]
+    return ["/usr/bin/sudo", "--"]
+
+
+@contextmanager
+def native_transaction(guide, commands):
+    # The source wrapper starts some of these services before it builds the
+    # bundle. It owns the earlier snapshot and still has its sudo ticket.
+    if not commands or os.environ.get("HEARTH_SOURCE_INSTALL") == "1":
+        yield
+        return
+    before = setup_rollback.services()
+    try:
+        yield
+    except BaseException as exc:
+        warnings = []
+        setup_rollback.restore_services(before, _authorization(guide), warnings.append)
+        if any(command[0] != SYSTEMCTL for command in commands):
+            warnings.append("Distribution package updates and threat databases may remain.")
+        if warnings:
+            raise ValueError(f"{exc} " + " ".join(warnings)) from exc
+        raise
+
+@dataclass
+class Protection:
+    expected: dict
+    root: Path | None
+    enhanced: bool
+    inspector: bool
+    quarantine: bool
+    pause: bool
+    can_inspect: bool
+    saved: bool
+    immune_heal: bool = False
+    can_immune: bool = False
+
+    @property
+    def folder(self):
+        if self.root and self.root.is_relative_to(Path.home()):
+            return "~/" + str(self.root.relative_to(Path.home()))
+        return str(self.root) if self.root else "Downloads"
+
+    def changes(self):
+        import preferences
+        result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine,
+                      pause_process=self.pause, immune_heal=self.immune_heal)
+        if self.enhanced:
+            result.update(preferences.ENHANCED)
+        elif all(self.expected[key] == value for key, value in preferences.ENHANCED.items()):
+            result.update({key: preferences.DEFAULTS[key] for key in preferences.ENHANCED})
+        if self.pause or self.immune_heal:
+            result["watch_processes"] = True
+        return result
+
+    def describe(self):
+        parts = []
+        if self.enhanced:
+            parts.append("Enhanced monitoring uses higher sensitivity, deeper checks and more power.")
+        if self.inspector:
+            parts.append("Bash inspector checks copied text locally and clears recognized commands during review. "
+                         "Setup adds the GNOME extension on GNOME Wayland if needed.")
+        if self.quarantine or self.pause:
+            actions = []
+            if self.quarantine:
+                actions.append("quarantine eligible downloads")
+            if self.pause:
+                actions.append("pause matching apps for about five seconds")
+            parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
+                         + " and ".join(actions) + ". False positives are possible.")
+        if self.immune_heal:
+            parts.append("Active immune healing prepares the HearthImmune baseline for on-demand "
+                         "verification and surgical recovery via 'hearthav immune' (live background "
+                         "auto-healing is not active in the file monitor yet).")
+        return " ".join(parts)
+
+
+@dataclass
+class Options:
+    unified: bool = False
+    watch: bool = False
+    desktop: bool = False
+    wall: str = "off"
+    gate: str = "off"
+    # The desktop protection profile is applied separately from the core modes.
+    protection: Protection | None = field(default=None, compare=False, repr=False)
+    offline: bool = field(default=False, compare=False, repr=False)
+    rescue: bool = field(default=False, compare=False, repr=False)
+    notes: list = field(default_factory=list, compare=False, repr=False)
+    warnings: list = field(default_factory=list, compare=False, repr=False)
+
+def launcher_path():
+    return Path.home() / ".local/bin/hearthav"
+
+
+def _install_dir(folder, created):
+    """Record only directories we actually create, including missing parents."""
+    check_folder(folder)
+    if os.path.lexists(folder):
+        return
+    _install_dir(folder.parent, created)
+    folder.mkdir()
+    if created is not None:
+        created.append((folder, identity(folder.lstat())[:2]))
+
+
+def _remove_empty_dir(folder, original):
+    check_folder(folder)
+    try:
+        if identity(folder.lstat())[:2] == original:
+            folder.rmdir()
+    except OSError as exc:
+        if exc.errno not in (errno.ENOENT, errno.ENOTEMPTY):
+            raise
+
+
+
+def write_new_entry(path, data, *, executable=False):
+    """Keep an incomplete shortcut or service file from blocking the next setup."""
+    with path.open("x+b", buffering=0) as out:
+        fd = out.fileno()
+
+        def unchanged(length):
+            # The unbuffered descriptor pins this file and records our actual write offset.
+            info = os.fstat(fd)
+            return (info.st_uid == os.getuid() and info.st_nlink == 1
+                    and info.st_size == length <= len(data)
+                    and os.pread(fd, len(data) + 1, 0) == data[:length]
+                    and identity(path.lstat()) == identity(info))
+
+        try:
+            if out.write(data) != len(data):
+                raise OSError(errno.EIO, "Incomplete setup entry. Check free space and retry.")
+            if executable:
+                os.fchmod(fd, 0o700)
+            os.fsync(fd)
+            if not unchanged(len(data)):
+                raise ValueError(f"The file at {path} changed during setup. Review it before continuing.")
+        except BaseException:
+            with suppress(OSError):
+                if unchanged(out.tell()):
+                    path.unlink()
+            raise
+
+def _app_contents(folder):
+    return {path.relative_to(folder): identity(path.lstat()) for path in folder.rglob("*")}
+
+
+def systemd_boot_ready(loader_efivar):
+    """Verify UEFI boot with systemd-boot (LoaderInfo efivar or bootctl is-installed)."""
+    if not Path("/sys/firmware/efi/efivars").is_dir() or not Path("/usr/bin/bootctl").is_file():
+        return False
+    if loader_efivar.exists():
+        return True
+    try:
+        res = subprocess.run(
+            ["/usr/bin/bootctl", "is-installed"],
+            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=5,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        return res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def background_warning(running_watch_fn):
+    """Refresh the startup observation after any final core transaction."""
+    import events
+    try:
+        data = running_watch_fn()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        data = None
+    if not data or not events._display_fields(data):
+        return "Setup couldn’t confirm current background checks."
+    browser = data.get("browser", {})
+    if (data["coverage_errors"] or not data["audit"]["valid"] or guard.intrusion_trap_gap(data)
+            or browser.get("state") == "partial" or browser.get("gaps")
+            or any(data.get(key) for key in ("config_error", "profile_error", "xdg_changed", "on_demand"))):
+        return "The background scanner reported limited coverage."
+    return None
+
+
+def completion(options, *, activation_only=False, background_warning_fn=None):
+    """Installation has committed. Separate that result from current service observations."""
+    text = ("BPF LSM protection is active." if activation_only
+            else "HearthAV was installed. The scanner passed its test.")
+    warnings = list(options.warnings)
+    if options.unified:
+        import core_alerts
+        status = core_alerts.current_status()
+        mode = status["mode"]
+        if mode in ("lsm", "cgroup") and status.get("partial") is not False:
+            warnings.append("Kernel monitoring has limited coverage." if mode == "lsm" else
+                            "Only network monitoring is supported, and its coverage is incomplete.")
+        elif mode == "lsm":
+            text += " Kernel monitoring is running."
+        elif mode == "cgroup":
+            text += " This Linux kernel supports limited network monitoring only."
+        else:
+            warnings.append("The unified core couldn’t confirm monitoring.")
+        if mode in ("lsm", "cgroup") and not status.get("control"):
+            text += " Linux is managing your firewall separately."
+        for key, product, selected in (("wall", "HearthWall", options.wall), ("gate", "HearthGate", options.gate)):
+            if selected == "off":
+                continue
+            report = status.get(key) or {}
+            if not report.get("active") or not report.get("healthy"):
+                warnings.append(f"{product} could not confirm complete coverage.")
+            elif key == "wall" and selected == "autonomous" and report.get("mode") == "shadow":
+                warnings.append("HearthWall is observing only. Confirm a blocking profile in Network before "
+                                "it can restrict connections.")
+            elif report.get("mode") != selected:
+                warnings.append(f"{product} is not running in the selected mode.")
+            else:
+                text += f" {product} · {core_alerts.defense_summary(status, key)}."
+    if options.watch:
+        text += " Setup enabled sign-in checks."
+        if warning := background_warning_fn():
+            warnings.append(warning)
+        else:
+            text += " Background checks are running."
+    else:
+        text += " Background checks are off."
+    if options.notes:
+        text += " " + " ".join(options.notes)
+    if warnings:
+        text += "\n\nWARNING\n" + " ".join(warnings) + " Check Advanced and Activity before relying on protection."
+    else:
+        text += " Try Quick scan or choose Scan a folder for a specific location."
+    return text, bool(warnings)
+
+def _source_result(options):
+    """Report the choices actually committed by the GUI to the source installer."""
+    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
+        return
+    path = Path(os.environ.get("HEARTH_RESULT", ""))
+    if not path.is_absolute():
+        return
+    profile = options.protection
+    gate_code = {"off": 0, "enforce": 1, "shadow": 2}.get(options.gate, 0) if options.unified else 0
+    flags = (options.unified, options.watch, options.rescue, options.desktop,
+             profile and profile.enhanced, profile and profile.inspector,
+             profile and profile.quarantine, profile and profile.pause,
+             profile and profile.immune_heal)
+    fields = [*(int(bool(flag)) for flag in flags), gate_code]
+    try:
+        write_new_entry(path, (" ".join(str(value) for value in fields) + "\n").encode())
+    except (OSError, ValueError) as exc:
+        options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
+
+
+def _defer_install_chime():
+    """Hand off the terminal fresh-install chime so the source wrapper plays it at 100%."""
+    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
+        return False
+    raw = os.environ.get("HEARTH_CHIME_FILE", "")
+    path = Path(raw) if raw else None
+    if path is None or not path.is_absolute():
+        return False
+    try:
+        write_new_entry(path, b"install-ready\n")
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _core_already_activated(before, wall, gate):
+    """Return True when hearthd is already live in BPF LSM mode with the requested defenses."""
+    if not before.unified or before.wall != wall or before.gate != gate:
+        return False
+    try:
+        fd = os.open(core.CONFIG / "kernel", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            if stream.read(16) != b"lsm\n":
+                return False
+    except OSError:
+        return False
+    import core_alerts
+    status = core_alerts.current_status()
+    if status.get("mode") != "lsm" or status.get("partial") is not False:
+        return False
+    for key, selected in (("wall", wall), ("gate", gate)):
+        if selected == "off":
+            continue
+        report = status.get(key) or {}
+        if not report.get("active") or not report.get("healthy"):
+            return False
+        if key == "wall" and selected == "autonomous" and report.get("mode") not in ("autonomous", "shadow"):
+            return False
+        if key != "wall" and report.get("mode") != selected:
+            return False
+    return True

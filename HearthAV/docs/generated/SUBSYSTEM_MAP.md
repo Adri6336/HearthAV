@@ -100,13 +100,16 @@ flowchart LR
 | [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1371 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 911 | 2 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
-| [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
-| [`setup_core.py`](../../src/setup/setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 3351 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 2 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
+| [`setup_bootloader.py`](../../src/setup/setup_bootloader.py) | 299 | 1 | 1 | — | 0 | GRUB, kernel-cmdline BPF LSM configuration, HearthWall mode checks, and user autostart cleanup. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1008 | 4 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_deb.py`](../../src/setup/setup_deb.py) | 550 | 1 | 2 | `subproc` | 0 | Strict bounded .deb archive verification and offline/Rescue package staging helpers. |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 1997 | 1 | 19 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_plan.py`](../../src/setup/setup_plan.py) | 644 | 2 | 10 | `subproc` | 0 | Installer option models, distro/package planning, progress Guide, and completion summaries. |
+| [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_ui.py`](../../src/setup/setup_ui.py) | 546 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
-| [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 1 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
-| [`voices.py`](../../src/desktop_ui/voices.py) | 259 | 10 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
+| [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 2 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
+| [`voices.py`](../../src/desktop_ui/voices.py) | 259 | 11 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
 
 ## 3. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)
 
@@ -118,7 +121,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
+| [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 4 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
 | [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 4418 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
@@ -232,10 +235,10 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1961 | 27 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1961 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 8 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 327 | 3 | 4 | — | 3 | Typed preferences schema, validation and verified read-only access. |
 | [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1268 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
@@ -434,8 +437,11 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/scanning/scanner.py`](../../src/scanning/scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
 | [`src/setup/gate_eligibility.py`](../../src/setup/gate_eligibility.py) | — | — | gate_eligibility.py | — | — | — |
 | [`src/setup/setup_apt.py`](../../src/setup/setup_apt.py) | — | — | setup_apt.py | — | — | — |
+| [`src/setup/setup_bootloader.py`](../../src/setup/setup_bootloader.py) | — | — | setup_bootloader.py | — | — | — |
 | [`src/setup/setup_core.py`](../../src/setup/setup_core.py) | — | — | setup_core.py | — | — | — |
+| [`src/setup/setup_deb.py`](../../src/setup/setup_deb.py) | — | — | setup_deb.py | — | — | — |
 | [`src/setup/setup_desktop.py`](../../src/setup/setup_desktop.py) | — | — | setup_desktop.py | — | — | — |
+| [`src/setup/setup_plan.py`](../../src/setup/setup_plan.py) | — | — | setup_plan.py | — | — | — |
 | [`src/setup/setup_rollback.py`](../../src/setup/setup_rollback.py) | — | — | setup_rollback.py | — | — | — |
 | [`src/setup/setup_ui.py`](../../src/setup/setup_ui.py) | — | — | setup_ui.py | — | — | — |
 | [`src/unified_core/correlation.py`](../../src/unified_core/correlation.py) | /usr/lib/hearthav/correlation.py | correlation.py | correlation.py | — | — | — |

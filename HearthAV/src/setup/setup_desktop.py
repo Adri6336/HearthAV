@@ -49,6 +49,51 @@ import setup_rollback
 import setup_core as core
 import voices
 from freshclam_status import SYSTEMCTL, UPDATER, TIMER, ONCE, read_units
+import setup_bootloader
+import setup_deb
+import setup_plan
+from setup_bootloader import (
+    _GRUB_KEY_RE, _LSM_LIST_RE, _cleanup_user_bpf_autostart,
+    _edit_cmdline_bpf_lsm, _edit_grub_bpf_lsm, _parse_grub_assignment,
+    _revert_cmdline_bpf_lsm, _revert_grub_bpf_lsm, wall_options,
+)
+from setup_deb import (
+    _ALLOWED_CONTROL_FILES, _ALLOWED_DEB_SPECS, _BoundedReader,
+    _MAX_CONTROL_TAR_BYTES, _MAX_DATA_TAR_DECOMPRESSED_BYTES, _SliceReader,
+    _TAR_MODES, _inspect_deb_archive,
+    _normalize_deb_data_path, _parse_ar_members, _parse_control_fields,
+    _rescue_digest, _validate_control_tar, _validate_data_tar,
+)
+from setup_plan import (
+    FreshClamBusy, Guide, Options, Protection, _ANSI_ESCAPE, _app_contents,
+    _authorization, _clean_pycache, _core_already_activated,
+    _defer_install_chime, _install_dir, _is_safe_pycache_entry,
+    _ready_definition_summary, _remove_empty_dir, _safe_log_line,
+    _source_result, approval_route, dialog_text, executable, family, identity,
+    launcher_path, native_transaction, print_status, write_new_entry,
+)
+
+
+def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompressed=None):
+    return setup_deb._inspect_tar_member(
+        stream, offset, size, suffix, validator,
+        max_decompressed=max_decompressed,
+        max_data_bytes=_MAX_DATA_TAR_DECOMPRESSED_BYTES,
+    )
+
+
+def update_plan(*, installing=False):
+    return setup_plan.update_plan(installing=installing, read_units_fn=read_units)
+
+
+def shortcut(steam_os):
+    return setup_plan.shortcut(steam_os, app=APP)
+
+
+def native_plan(kind, unified=False):
+    return setup_plan.native_plan(
+        kind, unified, missing_fn=missing, wait_update_plan_fn=_wait_update_plan,
+    )
 
 PACKAGES = {
     "apt": ("gcc", "libc6-dev", "linux-libc-dev", "libclamav-dev", "libssl-dev",
@@ -92,91 +137,6 @@ scanner.test_engine(require_current=True)
 """
 
 
-def family(info, atomic=False):
-    # SteamOS is Arch-based. Never try a host package manager on its system image.
-    name = info.get("ID", "").lower()
-    if name == "steamos":
-        return "steam"
-    variant = info.get("VARIANT_ID", "").lower()
-    if atomic or variant.endswith("-atomic") or variant in {"silverblue", "kinoite", "sericea", "onyx", "coreos"}:
-        raise ValueError("This read-only Linux edition needs a separate package. No system changes were made.")
-    # ID_LIKE is a fallback. Do not guess which manager to authorize on a
-    # derivative that advertises two incompatible package families.
-    managers = {"ubuntu": "apt", "debian": "apt", "pop": "apt", "linuxmint": "apt", "fedora": "dnf"}
-    if name in managers:
-        return managers[name]
-    likes = info.get("ID_LIKE", "").lower().split()
-    matches = {managers[key] for key in likes if key in managers}
-    major = info.get("VERSION_ID", "").partition(".")[0]
-    if not (matches - {"dnf"}) and (name == "rhel" or (matches == {"dnf"} and "rhel" in likes)):
-        if major == "10":
-            return "dnf-el10"
-        if major == "9":
-            return "dnf-el9"
-    if len(matches) == 1:
-        return matches.pop()
-    raise ValueError("Automatic setup supports Ubuntu, Debian, Fedora Workstation and SteamOS. "
-                     "See PORTABLE.md for other systems.")
-
-
-def shortcut(steam_os):
-    # A legacy filesystem codec may represent valid UTF-8 bytes with
-    # surrogate escapes. The desktop entry must name those exact bytes.
-    try:
-        app = os.fsencode(APP).decode("utf-8")
-    except UnicodeError:
-        raise ValueError("Desktop shortcuts need a home folder name encoded in UTF-8.") from None
-    if re.search(r'[%\x00-\x1f"\x60$\\:]', app):
-        raise ValueError("This home folder name cannot be used safely in a desktop shortcut.")
-    command = f'/usr/bin/python3 -IB "{app}/steam.py"' if steam_os else f'"{app}/hearthav" gui'
-    return ("[Desktop Entry]\nType=Application\nName=HearthAV\nComment=Scan files and review warnings\n"
-            f"Exec={command}\nIcon={app}/system/hearthav.svg\nTerminal=false\nCategories=System;Security;\n")
-
-
-def identity(info):
-    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_size
-
-
-def _is_safe_pycache_entry(rel_parts, path):
-    """Allow Python-generated __pycache__/*.pyc entries without trusting symlinks or foreign files."""
-    if len(rel_parts) == 1 and rel_parts[0] == "__pycache__":
-        st = path.lstat()
-        return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not (st.st_mode & 0o002)
-    if len(rel_parts) == 2 and rel_parts[0] == "__pycache__" and rel_parts[1].endswith(".pyc"):
-        st = path.lstat()
-        return stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
-    if len(rel_parts) == 2 and rel_parts == ("system", "__pycache__"):
-        st = path.lstat()
-        return stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not (st.st_mode & 0o002)
-    if len(rel_parts) == 3 and rel_parts[:2] == ("system", "__pycache__") and rel_parts[2].endswith(".pyc"):
-        st = path.lstat()
-        return stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and st.st_nlink == 1
-    return False
-
-
-def _clean_pycache(folder):
-    """Safely remove user-owned __pycache__ directories and .pyc files inside APP."""
-    uid = os.getuid()
-    for cache_dir in (folder / "__pycache__", folder / "system" / "__pycache__"):
-        if not os.path.lexists(cache_dir):
-            continue
-        try:
-            cst = cache_dir.lstat()
-        except OSError:
-            continue
-        if not stat.S_ISDIR(cst.st_mode) or cst.st_uid != uid:
-            continue
-        with suppress(OSError):
-            for item in list(cache_dir.iterdir()):
-                try:
-                    ist = item.lstat()
-                except OSError:
-                    continue
-                if stat.S_ISREG(ist.st_mode) and ist.st_uid == uid and ist.st_nlink == 1 and item.name.endswith(".pyc"):
-                    item.unlink()
-            cache_dir.rmdir()
-
-
 def installed_files():
     """Recognize only the supported preview layout and remember its entries."""
     check_folder(APP)
@@ -217,14 +177,6 @@ def installed_files():
 def existing():
     return bool(installed_files())
 
-
-def executable(path):
-    try:
-        return Path(path).is_file() and os.access(path, os.X_OK)
-    except OSError:
-        return False
-
-
 def preflight():
     info = platform.freedesktop_os_release()
     kind = family(info, Path("/run/ostree-booted").exists())
@@ -248,145 +200,10 @@ def preflight():
             raise ValueError("This computer already has a custom update schedule. Ask its administrator for help.")
     return kind, name
 
-
-def approval_route(*, preview, graphical):
-    """Check only the actual helpers. A file cannot establish administrator consent."""
-    terminal = executable("/usr/bin/sudo")
-    window = executable("/usr/bin/pkexec")
-    if not terminal and not window:
-        raise ValueError("Administrator approval is needed. Check sudo or pkexec, or ask someone you trust for help.")
-    if not preview:
-        if graphical and not window:
-            raise ValueError("Graphical approval needs pkexec. Run setup in a terminal with --terminal.")
-        if not graphical and not terminal:
-            raise ValueError("Terminal approval needs sudo. Open graphical setup or ask someone you trust for help.")
-    if not window:
-        return "Administrator approval needs sudo. Run setup in a terminal with --terminal."
-    if not terminal:
-        return "Administrator approval needs pkexec. Use graphical setup."
-    return "Setup will request administrator approval."
-
-
-def dialog_text(text):
-    """Only escape characters a fallback dialog's argument encoding cannot carry."""
-    encoding = sys.getfilesystemencoding()
-    return text.encode(encoding, "backslashreplace").decode(encoding)
-
-
-def print_status(text, *, error=False):
-    # An imported guide may be writing to a legacy stream supplied by a caller.
-    stream = sys.stderr if error else sys.stdout
-    if isinstance(stream, io.TextIOWrapper):
-        text = text.encode(stream.encoding, "backslashreplace").decode(stream.encoding)
-    print(text, file=stream, flush=True)
-
-
-class Guide:
-    def __init__(self, terminal):
-        self.ui = None
-        self.progress = None
-        if not terminal and (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
-            self.ui = shutil.which("zenity", path=PATH) or shutil.which("kdialog", path=PATH)
-
-    def message(self, text, *, action=None, error=False, attention=False, fresh_install=False):
-        self.finish()
-        print_status(text, error=error)
-        if fresh_install and not (error or attention):
-            voices.play("install-ready")
-        if self.ui:
-            text = "\n".join(textwrap.fill(line, width=65) for line in dialog_text(text).splitlines())
-            if self.ui.endswith("zenity"):
-                args = ["--question" if action else "--error" if error else "--info",
-                        "--no-markup", "--width=460", "--text", text]
-                if action:
-                    args += ["--default-cancel", "--cancel-label", "Cancel", "--ok-label", action]
-            else:
-                args = ["--yesno" if action else "--error" if error else "--msgbox", text]
-                if action:
-                    args += ["--yes-label", action, "--no-label", "Cancel"]
-            return subprocess.run([self.ui, "--title", "HearthAV setup", *args]).returncode == 0
-        if action:
-            if not sys.stdin.isatty():
-                raise ValueError("Open a terminal in this folder and run setup with --terminal.")
-            return input(f"\n{action}? [y/N] ").strip().lower() in ("y", "yes")
-        return True
-
-    def edition(self, options):
-        # Keep the current combination first, including scanner-only users who enabled sign-in checks in GTK.
-        labels = {
-            "Unified with sign-in scans": Options(True, True, options.desktop, options.wall, options.gate),
-            "Unified without sign-in scans": Options(True, False, options.desktop, options.wall, options.gate),
-            "File scanner with sign-in scans": Options(False, True, options.desktop),
-            "File scanner without sign-in scans": Options(False, False, options.desktop),
-        }
-        choices = sorted(labels, key=lambda name: labels[name] != options)
-        if self.ui.endswith("zenity"):
-            args = ["--list", "--column=Choose protection", "--height=270", *choices]
-        else:
-            args = ["--menu", "Choose protection", *[x for name in choices for x in (name, name)]]
-        result = subprocess.run([self.ui, "--title", "HearthAV setup", *args], capture_output=True, text=True)
-        return labels.get(result.stdout.strip()) if result.returncode == 0 else None
-
-    def maintenance(self):
-        if self.ui.endswith("zenity"):
-            options = ["--list", "--title=HearthAV setup", "--column=Choose what to do",
-                       "--width=380", "--height=230", "Update or repair", "Remove HearthAV"]
-        else:
-            options = ["--title", "HearthAV setup", "--menu", "Choose what to do",
-                       "update", "Update or repair", "remove", "Remove HearthAV"]
-        result = subprocess.run([self.ui, *options], stdout=subprocess.PIPE, text=True)
-        if result.returncode == 0:
-            return {"update": "update", "Update or repair": "update", "remove": "remove",
-                    "Remove HearthAV": "remove"}.get(result.stdout.strip())
-
-    def log(self, text):
-        for line in str(text).splitlines():
-            clean = _safe_log_line(line)
-            if clean:
-                print_status(clean)
-
-    def step(self, text, percent=None):
-        prefix = f"[{int(round(percent)):>3d}%] " if percent is not None else ""
-        print_status(prefix + text)
-        if not self.ui:
-            return
-        text = dialog_text(text)
-        if self.ui.endswith("zenity"):
-            if not self.progress:
-                args = [self.ui, "--progress", "--title=HearthAV setup", "--width=460",
-                        "--auto-close", "--no-cancel"]
-                if percent is None:
-                    args.append("--pulsate")
-                self.progress = subprocess.Popen(args, stdin=subprocess.PIPE, text=True)
-            try:
-                if percent is not None:
-                    self.progress.stdin.write(f"{max(0, min(99, int(round(percent))))}\n")
-                self.progress.stdin.write("# " + text + "\n")
-                self.progress.stdin.flush()
-            except BrokenPipeError:
-                self.progress = None
-                raise ValueError("The progress window closed. Run setup again to continue.") from None
-        else:
-            subprocess.run([self.ui, "--title", "HearthAV setup", "--passivepopup", prefix + text, "8"])
-
-    def finish(self):
-        if self.progress:
-            job, self.progress = self.progress, None
-            job.stdin.close()
-            job.wait(timeout=10)
-
-
-_ANSI_ESCAPE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
 _ACTIVE_GUIDE = threading.local()
 _INTERRUPTED = threading.Event()
 _REAL_SUBPROCESS_RUN = subprocess.run
 _REAL_SUBPROCESS_CHECK_OUTPUT = subprocess.check_output
-
-
-def _safe_log_line(raw):
-    text = _ANSI_ESCAPE.sub("", str(raw))
-    text = "".join(c if (c.isprintable() or c == "\t") else " " for c in text)
-    return text.rstrip()
 
 
 def _guide_log(guide, text):
@@ -581,11 +398,6 @@ def missing(kind, unified=False):
         raise ValueError(problem)
     return [name for name in names if name not in present]
 
-
-class FreshClamBusy(ValueError):
-    """Raised when clamav-freshclam-once.service is temporarily running."""
-
-
 def _wait_update_plan(guide=None, *, installing=False, max_wait=180):
     """Wait for an in-progress clamav-freshclam-once.service run instead of aborting."""
     deadline = time.monotonic() + max_wait
@@ -604,123 +416,6 @@ def _wait_update_plan(guide=None, *, installing=False, max_wait=180):
                 _guide_log(guide, "clamav-freshclam-once.service is currently active; waiting for it to finish…")
                 waited = True
             time.sleep(min(3, remaining))
-
-
-def native_plan(kind, unified=False):
-    """Update only ClamAV and its updater, plus missing desktop dependencies.
-
-    The development package pulls in its matching runtime library. Naming
-    these packages explicitly also upgrades an already complete installation.
-    """
-    packages = missing(kind, unified)
-    engine = ("libclamav-dev" if kind == "apt" else "clamav-devel", "clamav-freshclam")
-    present = [name for name in engine if name not in packages]
-    if kind == "apt":
-        apt = setup_apt.command()
-        commands = [[*apt, "update"], [*apt, "-y", "--no-remove", "install", *packages, *present]]
-    else:
-        commands = []
-        if packages:
-            commands.append(["/usr/bin/dnf", "-y", "--refresh", "install", *packages])
-        # An empty DNF upgrade would update the entire distribution.
-        if present:
-            commands.append(["/usr/bin/dnf", "-y", "--refresh", "upgrade", *present])
-    commands.extend(_wait_update_plan(installing="clamav-freshclam" in packages))
-    return packages, commands
-
-
-def update_plan(*, installing=False):
-    # Debian 13 can enable BOTH the daemon and the boot/daily job on package
-    # installation. They compete for the same log lock, including at reboot.
-    units = read_units()
-    daemon, timer, once = units[UPDATER], units[TIMER], units[ONCE]
-    daemon_name = daemon.name or UPDATER
-    timer_name = timer.name or TIMER
-    once_name = once.name or ONCE
-    jobs = [
-        (timer_name if unit == TIMER else once_name)
-        for unit in (TIMER, ONCE)
-        if units[unit].enabled
-    ]
-    if timer.active and not timer.enabled:
-        raise ValueError("A temporary FreshClam timer is active. Check its schedule before trying again.")
-    if once.active and not once.enabled and (daemon.enabled or not timer.active):
-        raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
-    if daemon.enabled and jobs:
-        return [[SYSTEMCTL, "disable", "--now", *jobs],
-                [SYSTEMCTL, "start", daemon_name]]
-    if jobs:
-        # Keep a working distribution timer. Don't start a second downloader.
-        if daemon.active or not timer.active:
-            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
-        problems = guard.definitions()
-        if problems:
-            # On a fresh Debian 13 timer-only host, the timer is active while initial
-            # databases are still missing. Trigger the oneshot service once instead of
-            # failing setup or starting a competing daemon.
-            if any(issue.endswith("_database_missing") for issue in problems):
-                if once.active:
-                    raise FreshClamBusy("A FreshClam update is in progress. Let it finish before trying again.")
-                if once.available:
-                    return [[SYSTEMCTL, "start", once_name]]
-            raise ValueError("Check the scheduled FreshClam updater and any competing services before trying again.")
-    elif not daemon.available and not installing:
-        raise ValueError("The FreshClam daemon is missing or masked. Check the system updater before trying again.")
-    elif not (daemon.enabled and daemon.active):
-        return [[SYSTEMCTL, "enable", "--now", daemon_name]]
-    return []
-
-
-def _ready_definition_summary(folder=Path("/var/lib/clamav")):
-    ready = 0
-    parts = []
-    for base in ("main", "daily", "bytecode"):
-        found = None
-        for ext in (".cvd", ".cld"):
-            p = folder / (base + ext)
-            try:
-                st = p.lstat()
-                if stat.S_ISREG(st.st_mode) and st.st_size > 0:
-                    found = (p.name, st.st_size / (1024 * 1024))
-                    break
-            except OSError:
-                continue
-        if found:
-            ready += 1
-            parts.append(f"{found[0]} ({found[1]:.1f} MiB)")
-        else:
-            parts.append(f"{base} (pending)")
-    return ready, ", ".join(parts)
-
-
-def _authorization(guide):
-    if guide.ui:
-        return ["/usr/bin/pkexec"]
-    # The live source installer has already prompted and owns the terminal.
-    if os.environ.get("HEARTH_NONINTERACTIVE_SUDO") == "1":
-        return ["/usr/bin/sudo", "-n", "--"]
-    return ["/usr/bin/sudo", "--"]
-
-
-@contextmanager
-def native_transaction(guide, commands):
-    # The source wrapper starts some of these services before it builds the
-    # bundle. It owns the earlier snapshot and still has its sudo ticket.
-    if not commands or os.environ.get("HEARTH_SOURCE_INSTALL") == "1":
-        yield
-        return
-    before = setup_rollback.services()
-    try:
-        yield
-    except BaseException as exc:
-        warnings = []
-        setup_rollback.restore_services(before, _authorization(guide), warnings.append)
-        if any(command[0] != SYSTEMCTL for command in commands):
-            warnings.append("Distribution package updates and threat databases may remain.")
-        if warnings:
-            raise ValueError(f"{exc} " + " ".join(warnings)) from exc
-        raise
-
 
 def prepare_native(guide, commands):
     packages = [command for command in commands if command[0] != SYSTEMCTL]
@@ -831,75 +526,6 @@ OFFLINE_HELPER = Path("/usr/lib/hearthav-offline/host.py")
 RESCUE_IMAGE = Path("/usr/lib/hearthav-rescue-image/initrd.img")
 RESCUE_KERNEL = Path("/usr/lib/hearthav-rescue-image/vmlinuz")
 LOADER_INFO_EFIVAR = Path("/sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
-
-
-@dataclass
-class Protection:
-    expected: dict
-    root: Path | None
-    enhanced: bool
-    inspector: bool
-    quarantine: bool
-    pause: bool
-    can_inspect: bool
-    saved: bool
-    immune_heal: bool = False
-    can_immune: bool = False
-
-    @property
-    def folder(self):
-        if self.root and self.root.is_relative_to(Path.home()):
-            return "~/" + str(self.root.relative_to(Path.home()))
-        return str(self.root) if self.root else "Downloads"
-
-    def changes(self):
-        import preferences
-        result = dict(bash_inspector=self.inspector, auto_quarantine=self.quarantine,
-                      pause_process=self.pause, immune_heal=self.immune_heal)
-        if self.enhanced:
-            result.update(preferences.ENHANCED)
-        elif all(self.expected[key] == value for key, value in preferences.ENHANCED.items()):
-            result.update({key: preferences.DEFAULTS[key] for key in preferences.ENHANCED})
-        if self.pause or self.immune_heal:
-            result["watch_processes"] = True
-        return result
-
-    def describe(self):
-        parts = []
-        if self.enhanced:
-            parts.append("Enhanced monitoring uses higher sensitivity, deeper checks and more power.")
-        if self.inspector:
-            parts.append("Bash inspector checks copied text locally and clears recognized commands during review. "
-                         "Setup adds the GNOME extension on GNOME Wayland if needed.")
-        if self.quarantine or self.pause:
-            actions = []
-            if self.quarantine:
-                actions.append("quarantine eligible downloads")
-            if self.pause:
-                actions.append("pause matching apps for about five seconds")
-            parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
-                         + " and ".join(actions) + ". False positives are possible.")
-        if self.immune_heal:
-            parts.append("Active immune healing prepares the HearthImmune baseline for on-demand "
-                         "verification and surgical recovery via 'hearthav immune' (live background "
-                         "auto-healing is not active in the file monitor yet).")
-        return " ".join(parts)
-
-
-@dataclass
-class Options:
-    unified: bool = False
-    watch: bool = False
-    desktop: bool = False
-    wall: str = "off"
-    gate: str = "off"
-    # The desktop protection profile is applied separately from the core modes.
-    protection: Protection | None = field(default=None, compare=False, repr=False)
-    offline: bool = field(default=False, compare=False, repr=False)
-    rescue: bool = field(default=False, compare=False, repr=False)
-    notes: list = field(default_factory=list, compare=False, repr=False)
-    warnings: list = field(default_factory=list, compare=False, repr=False)
-
 
 def protection_plan(options, args):
     """Read-only suggestions. The installed copy checks the ledger before applying them."""
@@ -1050,21 +676,9 @@ def supported(kind):
             and Path("/sys/fs/cgroup/cgroup.controllers").exists())
 
 
+
 def systemd_boot_ready():
-    """Verify UEFI boot with systemd-boot (LoaderInfo efivar or bootctl is-installed)."""
-    if not Path("/sys/firmware/efi/efivars").is_dir() or not Path("/usr/bin/bootctl").is_file():
-        return False
-    if LOADER_INFO_EFIVAR.exists():
-        return True
-    try:
-        res = subprocess.run(
-            ["/usr/bin/bootctl", "is-installed"],
-            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=5,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-        )
-        return res.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return setup_plan.systemd_boot_ready(LOADER_INFO_EFIVAR)
 
 
 def offline_capable(kind):
@@ -1072,529 +686,37 @@ def offline_capable(kind):
             and systemd_boot_ready())
 
 
-class _SliceReader(io.RawIOBase):
-    """Read-only seekable slice over an already-open file stream (O(1) RAM)."""
-
-    def __init__(self, stream, start, size):
-        self._stream = stream
-        self._start = start
-        self._size = size
-        self._pos = 0
-
-    def readable(self):
-        return True
-
-    def seekable(self):
-        return True
-
-    def tell(self):
-        return self._pos
-
-    def seek(self, offset, whence=io.SEEK_SET):
-        if whence == io.SEEK_SET:
-            target = offset
-        elif whence == io.SEEK_CUR:
-            target = self._pos + offset
-        elif whence == io.SEEK_END:
-            target = self._size + offset
-        else:
-            raise ValueError("Invalid whence")
-        if target < 0:
-            raise ValueError("Negative seek position")
-        self._pos = min(target, self._size)
-        return self._pos
-
-    def readinto(self, b):
-        remaining = self._size - self._pos
-        if remaining <= 0:
-            return 0
-        self._stream.seek(self._start + self._pos)
-        data = self._stream.read(min(len(b), remaining))
-        n = len(data)
-        b[:n] = data
-        self._pos += n
-        return n
-
-
-_ALLOWED_DEB_SPECS = {
-    "hearthav-offline": {
-        "dirs": frozenset({
-            "/", "/usr", "/usr/lib", "/usr/lib/hearthav-offline",
-            "/usr/lib/systemd", "/usr/lib/systemd/system",
-            "/usr/lib/systemd/system/multi-user.target.wants",
-        }),
-        "dir_prefixes": ("/usr/lib/hearthav-offline/",),
-        "file_prefixes": ("/usr/lib/hearthav-offline/",),
-        "exact_files": frozenset({"/usr/lib/systemd/system/hearthav-offline.service"}),
-        "symlinks": {
-            "/usr/lib/systemd/system/multi-user.target.wants/hearthav-offline.service": "../hearthav-offline.service",
-        },
-        "required_files": frozenset({"/usr/lib/hearthav-offline/host.py"}),
-    },
-    "hearthav-rescue": {
-        "dirs": frozenset({"/", "/usr", "/usr/lib", "/usr/lib/hearthav-rescue-image"}),
-        "dir_prefixes": ("/usr/lib/hearthav-rescue-image/",),
-        "file_prefixes": ("/usr/lib/hearthav-rescue-image/",),
-        "exact_files": frozenset(),
-        "symlinks": {},
-        "required_files": frozenset({
-            "/usr/lib/hearthav-rescue-image/vmlinuz",
-            "/usr/lib/hearthav-rescue-image/initrd.img",
-        }),
-    },
-}
-_ALLOWED_CONTROL_FILES = frozenset({"control", "md5sums"})
-_TAR_MODES = {"": "r:", ".gz": "r:gz", ".xz": "r:xz", ".bz2": "r:bz2"}
-_MAX_CONTROL_TAR_BYTES = 4 * 1024 * 1024
-_MAX_DATA_TAR_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB cap against .zst/.tar bombs
-
-
-def _parse_ar_members(stream, total_size):
-    stream.seek(0)
-    if stream.read(8) != b"!<arch>\n":
-        raise ValueError("not a Debian AR archive")
-    members = []
-    pos = 8
-    while pos < total_size:
-        stream.seek(pos)
-        header = stream.read(60)
-        if len(header) != 60 or header[58:60] != b"\x60\n":
-            raise ValueError("malformed AR member header")
-        try:
-            name = header[:16].decode("ascii").strip().rstrip("/")
-            size = int(header[48:58].decode("ascii").strip())
-        except (UnicodeDecodeError, ValueError) as exc:
-            raise ValueError("invalid AR member metadata") from exc
-        data_offset = pos + 60
-        if size <= 0 or data_offset + size > total_size:
-            raise ValueError(f"AR member {name!r} has invalid bounds")
-        members.append((name, data_offset, size))
-        pos = data_offset + size
-        if size % 2:
-            stream.seek(pos)
-            if stream.read(1) != b"\n":
-                raise ValueError("missing AR alignment byte")
-            pos += 1
-        if len(members) > 3:
-            raise ValueError("unexpected extra AR members")
-    if pos != total_size or len(members) != 3:
-        raise ValueError("unexpected AR archive structure")
-    return members
-
-
-def _parse_control_fields(blob):
-    text = blob.decode("utf-8", errors="strict")
-    fields = {}
-    for line in text.splitlines():
-        if not line or line[0] in (" ", "\t"):
-            continue
-        key, sep, val = line.partition(":")
-        if not sep:
-            continue
-        k = key.strip()
-        if k in ("Package", "Architecture"):
-            if k in fields:
-                raise ValueError(f"duplicate {k} field in DEBIAN/control")
-            fields[k] = val.strip()
-    return fields
-
-
-def _validate_control_tar(tar_stream, expected_pkg):
-    seen = set()
-    control_blob = None
-    for entry in tar_stream:
-        raw = entry.name
-        if "\x00" in raw or raw.startswith("/"):
-            raise ValueError(f"unsafe control archive path {raw!r}")
-        rel = raw.removeprefix("./").rstrip("/")
-        if ".." in Path(rel).parts:
-            raise ValueError(f"path traversal in control archive: {raw!r}")
-        if rel in ("", "."):
-            if not entry.isdir():
-                raise ValueError("control archive root is not a directory")
-            continue
-        if rel in seen:
-            raise ValueError(f"duplicate control member {rel!r}")
-        seen.add(rel)
-        if rel not in _ALLOWED_CONTROL_FILES or not entry.isreg():
-            raise ValueError(f"disallowed control archive member or maintainer script: {rel!r}")
-        if entry.size > 256 * 1024:
-            raise ValueError(f"oversized control archive member: {rel!r}")
-        if rel == "control":
-            extracted = tar_stream.extractfile(entry)
-            if extracted is None:
-                raise ValueError("unreadable DEBIAN/control")
-            control_blob = extracted.read(256 * 1024 + 1)
-            if len(control_blob) > 256 * 1024:
-                raise ValueError("oversized DEBIAN/control")
-    if control_blob is None:
-        raise ValueError("missing DEBIAN/control")
-    fields = _parse_control_fields(control_blob)
-    if fields.get("Package") != expected_pkg or fields.get("Architecture") != "amd64":
-        raise ValueError(
-            f"expected {expected_pkg}/amd64, got {fields.get('Package')!r}/{fields.get('Architecture')!r}"
-        )
-
-
-def _normalize_deb_data_path(raw):
-    """Strictly normalize a tar member path inside data.tar* without collapsing '...' prefixes."""
-    if "\x00" in raw:
-        raise ValueError("NUL byte in data archive path")
-    if raw in ("", ".", "./", "/"):
-        return "/"
-    if raw.startswith("./"):
-        rel = raw[2:]
-    elif raw.startswith("/"):
-        rel = raw[1:]
-    else:
-        rel = raw
-    if rel.startswith("/") or rel.startswith("./"):
-        raise ValueError(f"non-canonical path prefix in data archive: {raw!r}")
-    rel_no_trail = rel.rstrip("/")
-    if not rel_no_trail:
-        return "/"
-    parts = rel_no_trail.split("/")
-    for seg in parts:
-        if seg in ("", ".", "..") or seg.startswith("..."):
-            raise ValueError(f"path traversal or unsafe segment in data archive: {raw!r}")
-    return "/" + "/".join(parts)
-
-
-def _validate_data_tar(tar_stream, expected_pkg):
-    spec = _ALLOWED_DEB_SPECS[expected_pkg]
-    seen_files = set()
-    total_entry_bytes = 0
-    for entry in tar_stream:
-        raw = entry.name
-        if "\x00" in raw:
-            raise ValueError("NUL byte in data archive path")
-        if entry.isdev() or entry.isfifo() or entry.islnk():
-            raise ValueError(f"disallowed special file in data archive: {raw!r}")
-        if entry.mode & 0o6000:
-            raise ValueError(f"disallowed setuid/setgid mode in data archive: {raw!r}")
-        norm = _normalize_deb_data_path(raw)
-        if entry.isdir():
-            if norm in spec["dirs"] or any(norm.startswith(p) for p in spec["dir_prefixes"]):
-                continue
-            raise ValueError(f"disallowed directory in {expected_pkg}: {norm}")
-        if entry.issym():
-            expected_target = spec["symlinks"].get(norm)
-            if expected_target is not None and entry.linkname == expected_target:
-                continue
-            raise ValueError(f"disallowed symlink in {expected_pkg}: {norm} -> {entry.linkname}")
-        if entry.isreg():
-            total_entry_bytes += max(0, entry.size)
-            if total_entry_bytes > _MAX_DATA_TAR_DECOMPRESSED_BYTES:
-                raise ValueError(f"decompressed payload exceeds size limit in {expected_pkg}")
-            if norm in spec["exact_files"] or any(norm.startswith(p) for p in spec["file_prefixes"]):
-                seen_files.add(norm)
-                continue
-            raise ValueError(f"disallowed file path in {expected_pkg}: {norm}")
-        raise ValueError(f"unsupported archive entry type for {norm}")
-    missing_req = spec["required_files"] - seen_files
-    if missing_req:
-        raise ValueError(f"missing required payload files in {expected_pkg}: {sorted(missing_req)}")
-
-
-class _BoundedReader:
-    """Wrap a sequential byte stream and fail closed once decompressed bytes exceed limit."""
-
-    def __init__(self, stream, limit):
-        self._stream = stream
-        self._limit = limit
-        self.total = 0
-
-    def read(self, n=-1):
-        if n is None or n < 0:
-            n = 256 * 1024
-        if n == 0:
-            return b""
-        remaining = self._limit - self.total
-        if remaining < 0:
-            raise ValueError("decompressed archive exceeds size limit")
-        chunk = self._stream.read(min(n, remaining + 1))
-        self.total += len(chunk)
-        if self.total > self._limit:
-            raise ValueError("decompressed archive exceeds size limit")
-        return chunk
-
-
-def _inspect_tar_member(stream, offset, size, suffix, validator, *, max_decompressed=None):
-    if suffix in _TAR_MODES:
-        reader = io.BufferedReader(_SliceReader(stream, offset, size))
-        with tarfile.open(fileobj=reader, mode=_TAR_MODES[suffix]) as tf:
-            validator(tf)
-        return
-    if suffix == ".zst":
-        cap = _MAX_DATA_TAR_DECOMPRESSED_BYTES if max_decompressed is None else max_decompressed
-        # Python 3.14+ supports tarfile r:zst natively; only use it when no custom small cap is needed
-        # or always enforce bounded streaming via zstd -dc for deterministic drain-loop byte caps.
-        if not executable("/usr/bin/zstd"):
-            try:
-                reader = io.BufferedReader(_SliceReader(stream, offset, size))
-                with tarfile.open(fileobj=reader, mode="r:zst") as tf:
-                    validator(tf)
-                return
-            except tarfile.CompressionError:
-                raise ValueError("cannot inspect .zst .deb member without /usr/bin/zstd") from None
-        proc = subprocess.Popen(
-            ["/usr/bin/zstd", "-dc", "--no-progress"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/",
-        )
-        def _feed():
-            try:
-                src = _SliceReader(stream, offset, size)
-                while chunk := src.read(256 * 1024):
-                    proc.stdin.write(chunk)
-            except OSError:
-                pass
-            finally:
-                with suppress(OSError):
-                    proc.stdin.close()
-        feeder = threading.Thread(target=_feed, daemon=True)
-        feeder.start()
-        try:
-            if max_decompressed is not None:
-                raw = proc.stdout.read(max_decompressed + 1)
-                if len(raw) > max_decompressed:
-                    raise ValueError("decompressed control archive exceeds size limit")
-                with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tf:
-                    validator(tf)
-            else:
-                bounded = _BoundedReader(proc.stdout, cap)
-                with tarfile.open(fileobj=bounded, mode="r|") as tf:
-                    validator(tf)
-                # Drain any trailing tar padding under the same bounded byte cap so zstd
-                # verifies the frame without allowing unbounded decompression bombs.
-                while bounded.read(256 * 1024):
-                    pass
-        except BaseException:
-            with suppress(OSError):
-                proc.kill()
-            raise
-        finally:
-            with suppress(OSError):
-                proc.stdout.close()
-            feeder.join(timeout=5)
-            try:
-                rc = proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-                raise ValueError("zstd inspection timed out") from None
-        if rc != 0:
-            raise ValueError("zstd decompression failed")
-        return
-    raise ValueError(f"unsupported tar compression suffix {suffix!r}")
-
-
-def _inspect_deb_archive(stream, total_size, expected_pkg):
-    members = _parse_ar_members(stream, total_size)
-    (m0, o0, s0), (m1, o1, s1), (m2, o2, s2) = members
-    if m0 != "debian-binary" or s0 != 4:
-        raise ValueError("invalid debian-binary header")
-    stream.seek(o0)
-    if stream.read(4) != b"2.0\n":
-        raise ValueError("unsupported debian-binary version")
-    if not m1.startswith("control.tar") or s1 > _MAX_CONTROL_TAR_BYTES:
-        raise ValueError(f"unexpected control archive member {m1!r}")
-    if not m2.startswith("data.tar"):
-        raise ValueError(f"unexpected data archive member {m2!r}")
-    ctrl_suffix = m1.removeprefix("control.tar")
-    data_suffix = m2.removeprefix("data.tar")
-    _inspect_tar_member(
-        stream, o1, s1, ctrl_suffix,
-        lambda tf: _validate_control_tar(tf, expected_pkg),
-        max_decompressed=_MAX_CONTROL_TAR_BYTES,
-    )
-    _inspect_tar_member(
-        stream, o2, s2, data_suffix,
-        lambda tf: _validate_data_tar(tf, expected_pkg),
-    )
-
-
 def _verified_deb(path, expected_pkg, *, pin=(), guide=None):
-    """Verify a companion .deb is a safe, script-free regular file for the expected package and amd64."""
-    if expected_pkg not in _ALLOWED_DEB_SPECS:
-        _guide_log(guide, f"Rejected {path}: unsupported companion package {expected_pkg!r}.")
-        return None
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    except OSError:
-        return None
-    try:
-        with os.fdopen(fd, "rb") as stream:
-            st = os.fstat(stream.fileno())
-            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-                _guide_log(guide, f"Rejected {path}: not a regular single-link file.")
-                return None
-            if st.st_uid not in (0, os.getuid()) or (st.st_mode & 0o002) or (
-                (st.st_mode & 0o020) and not (st.st_uid == os.getuid() and guard.personal_group(st.st_gid))
-            ):
-                _guide_log(guide, f"Rejected {path}: unsafe ownership or writable permissions.")
-                return None
-            if not 0 < st.st_size <= 1024 * 1024 * 1024:
-                _guide_log(guide, f"Rejected {path}: file size {st.st_size} bytes is out of allowed bounds (1B–1GiB).")
-                return None
-            if pin:
-                size, expected_sha = pin
-                if st.st_size != size:
-                    _guide_log(guide, f"Rejected {path}: size {st.st_size} does not match pinned size {size}.")
-                    return None
-                h = hashlib.sha256()
-                while chunk := stream.read(1024 * 1024):
-                    h.update(chunk)
-                actual_sha = h.hexdigest()
-                if actual_sha != expected_sha:
-                    _guide_log(guide, f"Rejected {path}: SHA-256 mismatch ({actual_sha[:16]}… != {expected_sha[:16]}…).")
-                    return None
-                stream.seek(0)
-            head = stream.read(68)
-            stream.seek(0)
-            looks_like_real_ar = len(head) >= 68 and head[:8] == b"!<arch>\n" and head[66:68] == b"\x60\n"
-            # Preserve test-double compatibility ONLY for pinned synthetic non-AR blobs when
-            # subprocess.check_output has been explicitly replaced by a unit-test stub.
-            if pin and not looks_like_real_ar and subprocess.check_output is not _REAL_SUBPROCESS_CHECK_OUTPUT:
-                if not executable("/usr/bin/dpkg-deb"):
-                    return path
-                try:
-                    fields = subprocess.check_output(
-                        ["/usr/bin/dpkg-deb", "--showformat=${Package}\t${Architecture}\n", "--show", str(path)],
-                        env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
-                    ).strip()
-                except (OSError, subprocess.SubprocessError) as exc:
-                    _guide_log(guide, f"Rejected {path}: dpkg-deb inspection failed ({exc}).")
-                    return None
-                if fields != f"{expected_pkg}\tamd64":
-                    _guide_log(guide, f"Rejected {path}: expected {expected_pkg}/amd64, got {fields!r}.")
-                    return None
-                return path
-            try:
-                _inspect_deb_archive(stream, st.st_size, expected_pkg)
-            except (OSError, ValueError, tarfile.TarError, UnicodeError) as exc:
-                _guide_log(guide, f"Rejected {path}: strict .deb inspection failed ({exc}).")
-                return None
-            return path
-    except OSError as exc:
-        _guide_log(guide, f"Rejected {path}: I/O error during verification ({exc}).")
-        return None
+    return setup_deb._verified_deb(
+        path, expected_pkg, pin=pin, guide=guide,
+        log_fn=_guide_log, executable_fn=executable,
+        real_check_output=_REAL_SUBPROCESS_CHECK_OUTPUT,
+    )
 
 
 def _embedded_rescue_available():
-    """Check whether this single-file installer carries a pinned rescue.deb entry."""
-    if not RESCUE_PIN or len(RESCUE_PIN) != 2:
-        return False
-    archive_path = os.environ.get("HEARTHAV_BUNDLE_ARCHIVE")
-    if not archive_path:
-        return False
-    try:
-        with zipfile.ZipFile(archive_path) as zf:
-            info = zf.getinfo("rescue.deb")
-            return info.file_size == RESCUE_PIN[0]
-    except (OSError, KeyError, zipfile.BadZipFile):
-        return False
-
-
-def _rescue_digest(path):
-    """Older Rescue packages have no ISO layout. Reject them before invoking APT."""
-    try:
-        digest = subprocess.check_output(
-            ["/usr/bin/dpkg-deb", "-f", str(path), "HearthAV-ISO-SHA256"],
-            env={"PATH": PATH, "LC_ALL": "C"}, cwd="/", timeout=15, text=True, stderr=subprocess.DEVNULL,
-        ).strip()
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return digest if re.fullmatch("[0-9a-f]{64}", digest) else None
+    return setup_deb._embedded_rescue_available(rescue_pin=RESCUE_PIN)
 
 
 def _extract_embedded_rescue(guide, dest):
-    """Stream rescue.deb out of the single-file bundle while verifying its exact SHA-256 pin."""
-    archive_path = os.environ.get("HEARTHAV_BUNDLE_ARCHIVE")
-    if not archive_path or not RESCUE_PIN or len(RESCUE_PIN) != 2:
-        return None
-    expected_size, expected_sha = RESCUE_PIN
-    _guide_log(guide, f"Extracting bundled HearthAV Rescue image ({expected_size / (1024 * 1024):.1f} MiB)…")
-    h = hashlib.sha256()
-    written = 0
-    last_pct = -1
-    with zipfile.ZipFile(archive_path) as zf, zf.open("rescue.deb", "r") as src, dest.open("wb") as out:
-        while chunk := src.read(1024 * 1024):
-            out.write(chunk)
-            h.update(chunk)
-            written += len(chunk)
-            pct = int(written * 100 / max(1, expected_size))
-            if pct >= last_pct + 20 or written == expected_size:
-                last_pct = pct
-                _guide_log(guide, f"  Extracted {written / (1024 * 1024):.1f} / {expected_size / (1024 * 1024):.1f} MiB ({pct}%)")
-    dest.chmod(0o644)
-    if written != expected_size or h.hexdigest() != expected_sha:
-        dest.unlink(missing_ok=True)
-        raise ValueError("Embedded HearthAV Rescue image failed SHA-256 verification.")
-    _guide_log(guide, f"Verified HearthAV Rescue SHA-256: {expected_sha[:16]}…")
-    return _verified_deb(dest, "hearthav-rescue", pin=RESCUE_PIN, guide=guide)
+    return setup_deb._extract_embedded_rescue(
+        guide, dest, rescue_pin=RESCUE_PIN, log_fn=_guide_log, verify_fn=_verified_deb,
+    )
 
 
 def offline_sources(kind):
-    """Locate pinned embedded, explicitly provided, or source-buildable offline and Rescue packages.
-
-    Never auto-discovers unpinned .deb files from dist-all-in-one/ or from HEARTHAV_BUNDLE_DIR
-    when running inside a single-file HearthAV-Setup.run bundle (HEARTHAV_BUNDLE_ARCHIVE).
-    """
-    if not offline_capable(kind):
-        return None
-    in_bundle_archive = bool(os.environ.get("HEARTHAV_BUNDLE_ARCHIVE"))
-    search_dirs = []
-    bundle_dir = os.environ.get("HEARTHAV_BUNDLE_DIR")
-    if bundle_dir and not in_bundle_archive:
-        with suppress(OSError, ValueError):
-            p = Path(bundle_dir).resolve()
-            st = p.lstat()
-            if (stat.S_ISDIR(st.st_mode) and st.st_uid in (0, os.getuid())
-                    and not (st.st_mode & 0o002)
-                    and not ((st.st_mode & 0o020) and not (st.st_uid == os.getuid() and guard.personal_group(st.st_gid)))):
-                search_dirs.append(p)
-    offline_deb = None
-    if OFFLINE_PAYLOAD.is_file() and OFFLINE_PIN:
-        offline_deb = _verified_deb(OFFLINE_PAYLOAD, "hearthav-offline", pin=OFFLINE_PIN)
-    if offline_deb is None:
-        for folder in search_dirs:
-            found = _verified_deb(folder / "HearthAV-Offline-amd64.deb", "hearthav-offline")
-            if found:
-                offline_deb = found
-                break
-    rescue_embedded = _embedded_rescue_available()
-    rescue_deb = None
-    if not rescue_embedded:
-        for folder in search_dirs:
-            found = _verified_deb(folder / "HearthAV-Rescue-amd64.deb", "hearthav-rescue")
-            if found and _rescue_digest(found):
-                rescue_deb = found
-                break
-    can_build = (((ROOT / "build-offline.py").is_file() or (ROOT / "packaging/build-offline.py").is_file())
-                 and ((ROOT / "offline_boot").is_dir() or (ROOT / "boot_rescue/offline_boot").is_dir()))
-    if not (offline_deb or rescue_deb or rescue_embedded or can_build):
-        return None
-    return {
-        "offline_deb": offline_deb,
-        "rescue_deb": rescue_deb,
-        "rescue_embedded": rescue_embedded,
-        "can_build_offline": can_build,
-        "offline_installed": OFFLINE_HELPER.is_file(),
-        "rescue_installed": RESCUE_IMAGE.is_file() and RESCUE_KERNEL.is_file(),
-    }
+    return setup_deb.offline_sources(
+        kind, offline_capable_fn=offline_capable, offline_payload=OFFLINE_PAYLOAD,
+        offline_pin=OFFLINE_PIN, rescue_pin=RESCUE_PIN, offline_helper=OFFLINE_HELPER,
+        rescue_image=RESCUE_IMAGE, rescue_kernel=RESCUE_KERNEL, root=ROOT,
+        verify_fn=_verified_deb, embedded_fn=_embedded_rescue_available, digest_fn=_rescue_digest,
+    )
 
 
 def _build_local_offline_deb(guide, work):
-    built = work / "HearthAV-Offline-amd64.deb"
-    built.unlink(missing_ok=True)
-    _guide_log(guide, "Building host-matched HearthAV-Offline-amd64.deb from bundled sources…")
-    build_env = dict(os.environ, HEARTH_VERBOSE="1")
-    offline_builder = ROOT / "build-offline.py" if (ROOT / "build-offline.py").is_file() else ROOT / "packaging/build-offline.py"
-    run([PYTHON, "-IB", str(offline_builder), str(built)],
-        "Couldn’t build the Offline Boot Scanner package.", timeout=300, cwd="/", guide=guide, env=build_env)
-    built.chmod(0o644)
-    return _verified_deb(built, "hearthav-offline", guide=guide)
+    return setup_deb._build_local_offline_deb(
+        guide, work, root=ROOT, python=PYTHON, run_fn=run, log_fn=_guide_log, verify_fn=_verified_deb,
+    )
 
 
 @contextmanager
@@ -1723,269 +845,6 @@ def install_offline_companions(guide, work, options, info):
     _guide_log(guide, f"Verified {image} (SHA-256 {expected_sha})")
     options.notes.append(f"HearthAV Rescue installed. Verified USB image saved to {image}.")
 
-
-_GRUB_KEY_RE = re.compile(r"^([ \t]*)(GRUB_CMDLINE_LINUX(?:_DEFAULT)?)=(.*)$")
-_LSM_LIST_RE = re.compile(r"^[a-z0-9_]+(,[a-z0-9_]+)*$")
-
-
-def _parse_grub_assignment(line):
-    """Parse one /etc/default/grub assignment line safely (quote- & comment-aware)."""
-    stripped = line.rstrip("\r\n")
-    eol = line[len(stripped):]
-    m = _GRUB_KEY_RE.match(stripped)
-    if not m:
-        return None
-    indent, key, rhs = m.groups()
-    if rhs.startswith(('"', "'")):
-        quote = rhs[0]
-        i = 1
-        end = -1
-        while i < len(rhs):
-            ch = rhs[i]
-            if quote == '"' and ch == "\\" and i + 1 < len(rhs):
-                i += 2
-                continue
-            if ch == quote:
-                end = i
-                break
-            i += 1
-        if end < 0:
-            raise ValueError(f"Unclosed quote in {key}")
-        val = rhs[1:end]
-        suffix = rhs[end + 1:]
-        s_strip = suffix.lstrip(" \t")
-        if s_strip and not s_strip.startswith("#"):
-            raise ValueError(f"Unsupported trailing syntax after quote in {key}")
-        if "$(" in val or "`" in val:
-            raise ValueError(f"Unsupported shell expansion in {key}")
-        return indent, key, quote, val, suffix, eol
-    if any(ch in rhs for ch in ('"', "'", "$", "`", ";")) or rhs.rstrip().endswith("\\"):
-        raise ValueError(f"Unsupported unquoted syntax in {key}")
-    raw_val, hash_ch, comment = rhs.partition("#")
-    val = raw_val.strip()
-    if hash_ch:
-        lead = raw_val[len(raw_val.rstrip(" \t")):] or " "
-        suffix = f"{lead}#{comment}"
-    else:
-        suffix = ""
-    return indent, key, '"', val, suffix, eol
-
-
-def _edit_grub_bpf_lsm(text, target_lsm):
-    """Add bpf to /etc/default/grub cleanly, honoring last-assignment & both cmdline keys."""
-    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
-        raise ValueError("Invalid LSM list")
-    lines = text.splitlines(keepends=True)
-    last_assign = {}
-    for idx, line in enumerate(lines):
-        if line.lstrip(" \t").startswith("#") or not line.strip():
-            continue
-        parsed = _parse_grub_assignment(line)
-        if parsed is not None:
-            last_assign[parsed[1]] = (idx, parsed)
-
-    # Effective kernel order: GRUB_CMDLINE_LINUX followed by GRUB_CMDLINE_LINUX_DEFAULT.
-    combined_lsm = []
-    for k in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
-        if k in last_assign:
-            _, parsed = last_assign[k]
-            tokens = parsed[3].split()
-            for ti, tok in enumerate(tokens):
-                if tok.startswith("lsm="):
-                    combined_lsm.append((k, ti, tok))
-
-    if combined_lsm and "bpf" in combined_lsm[-1][2][4:].split(","):
-        return "ALREADY", text, {"action": "preexisting"}, combined_lsm[-1][2]
-
-    if combined_lsm:
-        edit_key = combined_lsm[-1][0]
-        idx, (indent, key, quote, val, suffix, eol) = last_assign[edit_key]
-        tokens = val.split()
-        ti = [i for i, t in enumerate(tokens) if t.startswith("lsm=")][-1]
-        old_tok = tokens[ti]
-        cur = old_tok[4:]
-        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
-        tokens[ti] = new_tok
-        lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
-        state = {"action": "appended_bpf", "key": key, "previous_token": old_tok, "new_token": new_tok}
-        return "UPDATED", "".join(lines), state, new_tok
-
-    for preferred in ("GRUB_CMDLINE_LINUX_DEFAULT", "GRUB_CMDLINE_LINUX"):
-        if preferred in last_assign:
-            idx, (indent, key, quote, val, suffix, eol) = last_assign[preferred]
-            tokens = val.split()
-            added_tok = f"lsm={target_lsm}"
-            tokens.append(added_tok)
-            lines[idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
-            state = {"action": "added_token", "key": key, "added_token": added_tok}
-            return "UPDATED", "".join(lines), state, added_tok
-
-    if lines and not lines[-1].endswith("\n"):
-        lines[-1] += "\n"
-    added_tok = f"lsm={target_lsm}"
-    lines.append(f'GRUB_CMDLINE_LINUX_DEFAULT="{added_tok}"\n')
-    state = {"action": "added_line", "key": "GRUB_CMDLINE_LINUX_DEFAULT", "added_token": added_tok}
-    return "UPDATED", "".join(lines), state, added_tok
-
-
-def _revert_grub_bpf_lsm(text, state):
-    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/default/grub."""
-    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
-        return False, text, None
-    action = state.get("action")
-    target_key = state.get("key")
-    if target_key not in ("GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT"):
-        return False, text, None
-    lines = text.splitlines(keepends=True)
-    last_idx = None
-    last_parsed = None
-    for idx, line in enumerate(lines):
-        if line.lstrip(" \t").startswith("#") or not line.strip():
-            continue
-        parsed = _parse_grub_assignment(line)
-        if parsed is not None and parsed[1] == target_key:
-            last_idx, last_parsed = idx, parsed
-    if last_idx is None:
-        return False, text, None
-    indent, key, quote, val, suffix, eol = last_parsed
-    tokens = val.split()
-    changed = False
-    grubby_info = None
-
-    if action in ("added_token", "added_line"):
-        added = state.get("added_token", "")
-        if added and added in tokens:
-            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
-            tokens.pop(rev_i)
-            changed = True
-            grubby_info = ("remove", added)
-        else:
-            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
-            if lsm_idxs:
-                ti = lsm_idxs[-1]
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    new_tok = "lsm=" + ",".join(items)
-                    tokens[ti] = new_tok
-                    grubby_info = ("replace", new_tok)
-                else:
-                    old_tok = tokens.pop(ti)
-                    grubby_info = ("remove", old_tok)
-                changed = True
-        if changed:
-            if action == "added_line" and not tokens and not suffix.strip():
-                lines.pop(last_idx)
-            else:
-                lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
-    elif action == "appended_bpf":
-        prev_tok = state.get("previous_token", "")
-        new_tok = state.get("new_token", "")
-        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
-        if lsm_idxs:
-            ti = lsm_idxs[-1]
-            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
-                tokens[ti] = prev_tok
-                grubby_info = ("replace", prev_tok)
-            else:
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    restored = "lsm=" + ",".join(items)
-                    tokens[ti] = restored
-                    grubby_info = ("replace", restored)
-                else:
-                    old_tok = tokens.pop(ti)
-                    grubby_info = ("remove", old_tok)
-            lines[last_idx] = f"{indent}{key}={quote}{' '.join(tokens)}{quote}{suffix}{eol or chr(10)}"
-            changed = True
-    return changed, "".join(lines), grubby_info
-
-
-def _edit_cmdline_bpf_lsm(text, target_lsm):
-    """Add bpf to pure systemd-boot /etc/kernel/cmdline cleanly."""
-    if not _LSM_LIST_RE.fullmatch(target_lsm) or "bpf" not in target_lsm.split(","):
-        raise ValueError("Invalid LSM list")
-    tokens = text.strip().split()
-    lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=")]
-    if lsm_idxs and "bpf" in tokens[lsm_idxs[-1]][4:].split(","):
-        return "ALREADY", text, {"action": "preexisting"}, tokens[lsm_idxs[-1]]
-    if lsm_idxs:
-        ti = lsm_idxs[-1]
-        old_tok = tokens[ti]
-        cur = old_tok[4:]
-        new_tok = f"lsm={cur},bpf" if cur else f"lsm={target_lsm}"
-        tokens[ti] = new_tok
-        state = {"action": "appended_bpf", "previous_token": old_tok, "new_token": new_tok}
-        return "UPDATED", " ".join(tokens) + "\n", state, new_tok
-    added_tok = f"lsm={target_lsm}"
-    tokens.append(added_tok)
-    state = {"action": "added_token", "added_token": added_tok}
-    return "UPDATED", " ".join(tokens) + "\n", state, added_tok
-
-
-def _revert_cmdline_bpf_lsm(text, state):
-    """Surgically revert ONLY HearthAV's BPF LSM edit in /etc/kernel/cmdline."""
-    if not isinstance(state, dict) or state.get("action") in (None, "preexisting"):
-        return False, text
-    tokens = text.strip().split()
-    action = state.get("action")
-    changed = False
-    if action == "added_token":
-        added = state.get("added_token", "")
-        if added and added in tokens:
-            rev_i = len(tokens) - 1 - tokens[::-1].index(added)
-            tokens.pop(rev_i)
-            changed = True
-        else:
-            lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
-            if lsm_idxs:
-                ti = lsm_idxs[-1]
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    tokens[ti] = "lsm=" + ",".join(items)
-                else:
-                    tokens.pop(ti)
-                changed = True
-    elif action == "appended_bpf":
-        prev_tok = state.get("previous_token", "")
-        new_tok = state.get("new_token", "")
-        lsm_idxs = [i for i, t in enumerate(tokens) if t.startswith("lsm=") and "bpf" in t[4:].split(",")]
-        if lsm_idxs:
-            ti = lsm_idxs[-1]
-            if tokens[ti] == new_tok and prev_tok.startswith("lsm="):
-                tokens[ti] = prev_tok
-            else:
-                items = [x for x in tokens[ti][4:].split(",") if x and x != "bpf"]
-                if items:
-                    tokens[ti] = "lsm=" + ",".join(items)
-                else:
-                    tokens.pop(ti)
-            changed = True
-    return changed, (" ".join(tokens) + "\n") if tokens else ""
-
-
-def wall_options():
-    """Preview only. The privileged transaction checks the live kernel again."""
-    uncertain = False
-    try:
-        lsms = Path("/sys/kernel/security/lsm").read_text(encoding="ascii").strip()
-        if lsms and "bpf" not in lsms.split(","):
-            return ("off",), ("HearthWall needs BPF LSM, which is inactive on this boot. "
-                              "Choose Off for HearthWall. HearthGate can run separately.")
-        uncertain = not lsms
-    except (OSError, UnicodeError):
-        uncertain = True
-    try:
-        if Path("/sys/fs/selinux/enforce").read_text(encoding="ascii").strip() == "1":
-            return ("off", "shadow"), ("Linux manages the firewall while SELinux is enforcing. "
-                                      "For HearthWall, choose Off or Observe only.")
-    except FileNotFoundError:
-        pass
-    except (OSError, UnicodeError):
-        uncertain = True
-    return core.WALL_MODES, ("Administrator setup will check BPF LSM and firewall support."
-                             if uncertain else None)
-
-
 def admin_core(guide, enable, wall="off", gate="off", start=True, *, transactional=False):
     if enable == "start":
         action = "start"
@@ -2072,31 +931,6 @@ def _wait_core_runtime(guide, timeout=5.0):
         time.sleep(0.1)
 
 
-def launcher_path():
-    return Path.home() / ".local/bin/hearthav"
-
-
-def _install_dir(folder, created):
-    """Record only directories we actually create, including missing parents."""
-    check_folder(folder)
-    if os.path.lexists(folder):
-        return
-    _install_dir(folder.parent, created)
-    folder.mkdir()
-    if created is not None:
-        created.append((folder, identity(folder.lstat())[:2]))
-
-
-def _remove_empty_dir(folder, original):
-    check_folder(folder)
-    try:
-        if identity(folder.lstat())[:2] == original:
-            folder.rmdir()
-    except OSError as exc:
-        if exc.errno not in (errno.ENOENT, errno.ENOTEMPTY):
-            raise
-
-
 def manage_launcher(enable, *, folders=None):
     """Create or remove ~/.local/bin/hearthav pointing safely to APP/hearthav."""
     link = launcher_path()
@@ -2121,35 +955,6 @@ def manage_launcher(enable, *, folders=None):
     except (OSError, ValueError):
         pass
     return False
-
-
-def write_new_entry(path, data, *, executable=False):
-    """Keep an incomplete shortcut or service file from blocking the next setup."""
-    with path.open("x+b", buffering=0) as out:
-        fd = out.fileno()
-
-        def unchanged(length):
-            # The unbuffered descriptor pins this file and records our actual write offset.
-            info = os.fstat(fd)
-            return (info.st_uid == os.getuid() and info.st_nlink == 1
-                    and info.st_size == length <= len(data)
-                    and os.pread(fd, len(data) + 1, 0) == data[:length]
-                    and identity(path.lstat()) == identity(info))
-
-        try:
-            if out.write(data) != len(data):
-                raise OSError(errno.EIO, "Incomplete setup entry. Check free space and retry.")
-            if executable:
-                os.fchmod(fd, 0o700)
-            os.fsync(fd)
-            if not unchanged(len(data)):
-                raise ValueError(f"The file at {path} changed during setup. Review it before continuing.")
-        except BaseException:
-            with suppress(OSError):
-                if unchanged(out.tell()):
-                    path.unlink()
-            raise
-
 
 def watch_state():
     """Remember sign-in enablement and current activity independently."""
@@ -2329,11 +1134,6 @@ def change_icon(enable, steam_os):
         if steam_os is not None and current != steam_os:
             raise ValueError("The desktop shortcut changed. Check it before continuing.")
         icon.unlink()
-
-
-def _app_contents(folder):
-    return {path.relative_to(folder): identity(path.lstat()) for path in folder.rglob("*")}
-
 
 def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
             previous_watch=None, watch_suspended=False, run_post_steps=False, folders=None):
@@ -2680,37 +1480,6 @@ except OSError:
     pass
 """
 
-
-def _cleanup_user_bpf_autostart():
-    """Safely remove user-owned post-reboot BPF LSM autostart trigger files."""
-    uid = os.getuid()
-    cfg_bases = [Path.home() / ".config"]
-    xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    if xdg_cfg and Path(xdg_cfg).is_absolute():
-        cfg_bases.append(Path(xdg_cfg))
-    cache_bases = [Path.home() / ".cache"]
-    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
-    if xdg_cache and Path(xdg_cache).is_absolute():
-        cache_bases.append(Path(xdg_cache))
-    targets = [
-        *(base / "autostart/hearthav-activate-bpf-lsm.desktop" for base in cfg_bases),
-        *(base / "hearthav-installer/activate-bpf-lsm.sh" for base in cache_bases),
-    ]
-    seen = set()
-    for p in targets:
-        key = str(p)
-        if key in seen:
-            continue
-        seen.add(key)
-        try:
-            st = p.lstat()
-        except OSError:
-            continue
-        if stat.S_ISREG(st.st_mode) and st.st_uid == uid and st.st_nlink == 1:
-            with suppress(OSError):
-                p.unlink()
-
-
 def _remove_offline_companions(guide):
     """Clean staged ESP Rescue files and remove hearthav-rescue / hearthav-offline companions if installed."""
     has_files = OFFLINE_HELPER.is_file() or RESCUE_IMAGE.is_file() or RESCUE_KERNEL.is_file()
@@ -2824,70 +1593,11 @@ def remove(guide, before):
 
 
 def background_warning():
-    """Refresh the startup observation after any final core transaction."""
-    import events
-    try:
-        data = running_watch()
-    except (OSError, ValueError, subprocess.SubprocessError):
-        data = None
-    if not data or not events._display_fields(data):
-        return "Setup couldn’t confirm current background checks."
-    browser = data.get("browser", {})
-    if (data["coverage_errors"] or not data["audit"]["valid"] or guard.intrusion_trap_gap(data)
-            or browser.get("state") == "partial" or browser.get("gaps")
-            or any(data.get(key) for key in ("config_error", "profile_error", "xdg_changed", "on_demand"))):
-        return "The background scanner reported limited coverage."
-    return None
+    return setup_plan.background_warning(running_watch)
 
 
 def completion(options, *, activation_only=False):
-    """Installation has committed. Separate that result from current service observations."""
-    text = ("BPF LSM protection is active." if activation_only
-            else "HearthAV was installed. The scanner passed its test.")
-    warnings = list(options.warnings)
-    if options.unified:
-        import core_alerts
-        status = core_alerts.current_status()
-        mode = status["mode"]
-        if mode in ("lsm", "cgroup") and status.get("partial") is not False:
-            warnings.append("Kernel monitoring has limited coverage." if mode == "lsm" else
-                            "Only network monitoring is supported, and its coverage is incomplete.")
-        elif mode == "lsm":
-            text += " Kernel monitoring is running."
-        elif mode == "cgroup":
-            text += " This Linux kernel supports limited network monitoring only."
-        else:
-            warnings.append("The unified core couldn’t confirm monitoring.")
-        if mode in ("lsm", "cgroup") and not status.get("control"):
-            text += " Linux is managing your firewall separately."
-        for key, product, selected in (("wall", "HearthWall", options.wall), ("gate", "HearthGate", options.gate)):
-            if selected == "off":
-                continue
-            report = status.get(key) or {}
-            if not report.get("active") or not report.get("healthy"):
-                warnings.append(f"{product} could not confirm complete coverage.")
-            elif key == "wall" and selected == "autonomous" and report.get("mode") == "shadow":
-                warnings.append("HearthWall is observing only. Confirm a blocking profile in Network before "
-                                "it can restrict connections.")
-            elif report.get("mode") != selected:
-                warnings.append(f"{product} is not running in the selected mode.")
-            else:
-                text += f" {product} · {core_alerts.defense_summary(status, key)}."
-    if options.watch:
-        text += " Setup enabled sign-in checks."
-        if warning := background_warning():
-            warnings.append(warning)
-        else:
-            text += " Background checks are running."
-    else:
-        text += " Background checks are off."
-    if options.notes:
-        text += " " + " ".join(options.notes)
-    if warnings:
-        text += "\n\nWARNING\n" + " ".join(warnings) + " Check Advanced and Activity before relying on protection."
-    else:
-        text += " Try Quick scan or choose Scan a folder for a specific location."
-    return text, bool(warnings)
+    return setup_plan.completion(options, activation_only=activation_only, background_warning_fn=background_warning)
 
 
 def gate_dir_eligible(home=None, *, allow_missing_downloads=False):
@@ -2897,70 +1607,6 @@ def gate_dir_eligible(home=None, *, allow_missing_downloads=False):
         allow_missing_downloads=allow_missing_downloads,
         personal_group_fn=guard.personal_group,
     )
-
-
-def _source_result(options):
-    """Report the choices actually committed by the GUI to the source installer."""
-    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
-        return
-    path = Path(os.environ.get("HEARTH_RESULT", ""))
-    if not path.is_absolute():
-        return
-    profile = options.protection
-    gate_code = {"off": 0, "enforce": 1, "shadow": 2}.get(options.gate, 0) if options.unified else 0
-    flags = (options.unified, options.watch, options.rescue, options.desktop,
-             profile and profile.enhanced, profile and profile.inspector,
-             profile and profile.quarantine, profile and profile.pause,
-             profile and profile.immune_heal)
-    fields = [*(int(bool(flag)) for flag in flags), gate_code]
-    try:
-        write_new_entry(path, (" ".join(str(value) for value in fields) + "\n").encode())
-    except (OSError, ValueError) as exc:
-        options.warnings.append(f"Setup couldn’t report your choices to the source installer. {exc}")
-
-
-def _defer_install_chime():
-    """Hand off the terminal fresh-install chime so the source wrapper plays it at 100%."""
-    if os.environ.get("HEARTH_SOURCE_INSTALL") != "1":
-        return False
-    raw = os.environ.get("HEARTH_CHIME_FILE", "")
-    path = Path(raw) if raw else None
-    if path is None or not path.is_absolute():
-        return False
-    try:
-        write_new_entry(path, b"install-ready\n")
-        return True
-    except (OSError, ValueError):
-        return False
-
-
-def _core_already_activated(before, wall, gate):
-    """Return True when hearthd is already live in BPF LSM mode with the requested defenses."""
-    if not before.unified or before.wall != wall or before.gate != gate:
-        return False
-    try:
-        fd = os.open(core.CONFIG / "kernel", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-        with os.fdopen(fd, "rb") as stream:
-            if stream.read(16) != b"lsm\n":
-                return False
-    except OSError:
-        return False
-    import core_alerts
-    status = core_alerts.current_status()
-    if status.get("mode") != "lsm" or status.get("partial") is not False:
-        return False
-    for key, selected in (("wall", wall), ("gate", gate)):
-        if selected == "off":
-            continue
-        report = status.get(key) or {}
-        if not report.get("active") or not report.get("healthy"):
-            return False
-        if key == "wall" and selected == "autonomous" and report.get("mode") not in ("autonomous", "shadow"):
-            return False
-        if key != "wall" and report.get("mode") != selected:
-            return False
-    return True
-
 
 def finish_post_reboot_activation(guide, args, installed, before):
     """Focused one-step core update after rebooting with BPF LSM active."""

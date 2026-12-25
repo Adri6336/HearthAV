@@ -127,7 +127,7 @@ OFFLINE_BUILD_FILES = (
 
 
 def desktop_sources():
-    files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py", "gate_eligibility.py", "steam.py",
+    files = portable.sources() | {"setup_desktop.py", "setup_bootloader.py", "setup_deb.py", "setup_plan.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py", "gate_eligibility.py", "steam.py",
                                   "freshclam_status.py", "rescue_iso.py", "system/orbit.wav"}
     if all(portable.source_path(name).is_file() for name in OFFLINE_BUILD_FILES):
         files |= set(OFFLINE_BUILD_FILES)
