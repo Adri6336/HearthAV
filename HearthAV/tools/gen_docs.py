@@ -656,8 +656,8 @@ def extract_cli_and_prefs() -> dict:
                 "privilege": access,
             })
 
-    # Parse preferences.py DEFAULTS, ENHANCED, CHOICES via AST
-    pref_path = HEARTH_ROOT / "preferences.py"
+    # Parse preferences_store.py DEFAULTS, ENHANCED, CHOICES via AST
+    pref_path = HEARTH_ROOT / "preferences_store.py"
     ptree = ast.parse(pref_path.read_text(encoding="utf-8", errors="replace"), filename=str(pref_path))
     prefs_data: dict[str, dict] = {}
     for node in ptree.body:
@@ -1199,7 +1199,7 @@ def render_cli_and_policy(cli: dict, manifest: dict) -> str:
         GENERATED_HEADER,
         "# HearthAV Live CLI, Preferences & Research Graduation Surface",
         "",
-        "Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences.py`](../../preferences.py).",
+        "Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences_store.py`](../../preferences_store.py).",
         "",
         "## 1. User CLI (`hearthav`)",
         "",
@@ -1221,7 +1221,7 @@ def render_cli_and_policy(cli: dict, manifest: dict) -> str:
 
     lines += [
         "",
-        "## 3. Typed User Preferences (`preferences.py`)",
+        "## 3. Typed User Preferences (`preferences_store.py`)",
         "",
         "| Setting Key | Default (`DEFAULTS`) | Guided Enhanced (`ENHANCED`) | Allowed `CHOICES` |",
         "| :--- | :---: | :---: | :--- |",

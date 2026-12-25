@@ -1,288 +1,68 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Local typed preferences. No paths, shell commands, callbacks or rule code."""
+"""Preferences save, setup activation and CLI coordination over preferences_store."""
 from contextlib import closing, suppress
 import json
 import os
 from pathlib import Path
 import tempfile
-import time
-import weakref
-import guard
+
 import ledger
+import preferences_store as store
 import scanner
-from scanner import STATE, regular, stamp
+from scanner import STATE
 
-DEFAULTS = dict(
-    energy="adaptive",
-    sensitivity="balanced",
-    learn=True,
-    watch_processes=True,
-    inspect_maps=True,
-    developer_watch=True,
-    browser_watch=True,
-    bash_inspector=False,
-    pause_process=False,
-    auto_quarantine=False,
-    immune_heal=False,
-    sweep_minutes=15,
-    process_seconds=3,
-    batch_size=300,
-    burst_count=30,
-    deep_review=True,
-)
-# Only guided setup can preselect this profile. A missing or invalid
-# preferences file must never authorize clipboard inspection or containment.
-ENHANCED = dict(
-    energy="performance", sensitivity="sensitive", learn=True, watch_processes=True,
-    inspect_maps=True, developer_watch=True, browser_watch=True, deep_review=True,
-    sweep_minutes=5, process_seconds=2, batch_size=600, burst_count=15,
-)
-
-CHOICES = dict(
-    energy=("adaptive", "performance", "economy"),
-    sensitivity=("cautious", "balanced", "sensitive"),
-    sweep_minutes=(5, 15, 30, 60),
-    process_seconds=(2, 3, 5, 10),
-    batch_size=(50, 150, 300, 600),
-    burst_count=(15, 30, 60, 120),
-)
-NAME = "preferences.json"
-MISMATCH = "Settings could not be verified. Review the activity log before using hearthav settings reset."
+DEFAULTS = store.DEFAULTS
+ENHANCED = store.ENHANCED
+CHOICES = store.CHOICES
+NAME = store.NAME
+MISMATCH = store.MISMATCH
+PERIODIC_FULL_VERIFY_SECONDS = store.PERIODIC_FULL_VERIFY_SECONDS
+_SNAPSHOT_CACHE = store._SNAPSHOT_CACHE
+_power_value = store._power_value
+battery = store.battery
+schedule = store.schedule
 
 
 def validate(data):
-    if type(data) is not dict or set(data) - DEFAULTS.keys():
-        raise ValueError("Unrecognized setting")
-    for key, value in data.items():
-        if type(value) is not type(DEFAULTS[key]) or (key in CHOICES and value not in CHOICES[key]):
-            raise ValueError("Invalid setting for " + key)
-    if data.get("pause_process") and data.get("watch_processes") is False:
-        raise ValueError("Process monitoring is required to pause a running download")
-    if data.get("immune_heal") and data.get("watch_processes") is False:
-        raise ValueError("Process monitoring is required for active immune healing")
-    return DEFAULTS | data
+    return store.validate(data, defaults=DEFAULTS, choices=CHOICES)
 
 
 def private_json(name, limit=16384):
-    with regular(STATE / name) as fd:
-        st = os.fstat(fd)
-        if (
-            st.st_uid != os.getuid()
-            or st.st_mode & 0o077
-            or st.st_nlink != 1
-            or not 0 < st.st_size <= limit
-        ):
-            raise ValueError("Expected a private, bounded data file")
-        raw = os.pread(fd, limit + 1, 0)
-        if len(raw) != st.st_size or stamp(st) != stamp((STATE / name).lstat()):
-            raise ValueError("Data file changed during read")
-        return json.loads(raw)
+    return store.private_json(name, limit=limit, state=STATE)
 
 
 def _legacy_binding(db):
-    """Reconstruct 4.0 changes from a verified, complete journal, never from the file."""
-    # 4.0 ledger.add overwrote the preferences digest with its own policy digest.
-    values = None
-    for actor, body in db.execute(
-        "SELECT actor,data FROM activity WHERE action='preferences_saved' ORDER BY seq LIMIT ?",
-        (ledger.MAX_BACKLOG + 100,),
-    ):
-        if values is None:
-            if db.execute("SELECT baseline FROM activity_meta WHERE id=1").fetchone()[0]:
-                raise ValueError(MISMATCH)
-            values = DEFAULTS
-        changes = json.loads(body).get("changes")
-        if actor != "user" or type(changes) is not dict or not changes:
-            raise ValueError(MISMATCH)
-        values = validate(values | changes)
-    return ledger.digest(values) if values is not None else None
+    return store._legacy_binding(db, defaults=DEFAULTS, choices=CHOICES)
 
 
 def _digest(values, root):
-    if values["auto_quarantine"] or values["pause_process"]:
-        if root is None:
-            raise ValueError("Automatic response requires an eligible Downloads folder.")
-        if root != scanner.HOME / "Downloads":
-            return ledger.digest([values, str(root)])
-    return ledger.digest(values)
+    return store._digest(values, root)
 
 
 def _current(db, root):
-    """Called only after verifying the chain in this same writer transaction."""
-    if not db.in_transaction:
-        raise RuntimeError("Settings read outside transaction")
-    row = ledger.preference_binding(db)
-    expected = row[0] if row else _legacy_binding(db)
-    try:
-        stored = private_json(NAME)
-        values = validate(stored)
-    except FileNotFoundError:
-        if expected is None:
-            return DEFAULTS.copy()
-        raise ValueError(MISMATCH) from None
-    if _digest(values, root) != expected:
-        # Older verified files may predate bash_inspector and/or immune_heal.
-        # Accept only the original binding with the absent key(s) omitted, leaving them off.
-        matched = False
-        for omit in (("immune_heal",), ("bash_inspector",), ("bash_inspector", "immune_heal")):
-            if any(k in stored for k in omit):
-                continue
-            previous = {k: v for k, v in values.items() if k not in omit}
-            if _digest(previous, root) == expected:
-                matched = True
-                break
-        if not matched:
-            raise ValueError(MISMATCH)
-    if not row:
-        ledger.add(db, "preferences_migrated", "system", preferences=expected)
-    return values
+    return store._current(db, root, state=STATE, defaults=DEFAULTS, choices=CHOICES, reader=private_json)
 
 
 def allows_response(db, options, path):
     """Compare against the verified snapshot, including any intervening opt-out."""
-    if not db.in_transaction or not ledger.verify(db)["valid"]:
-        return False
-    return verified_response(db, options, path)
+    return store.allows_response(db, options, path, state=STATE, defaults=DEFAULTS, choices=CHOICES, reader=private_json)
 
 
 def verified_response(db, options, path):
     """Use only inside the caller's verified writer transaction."""
-    # Authorize this path and check the consent digest with the same root snapshot.
-    root = scanner.response_root()
-    if root is None or root not in path.parents:
-        return False
-    try:
-        current = _current(db, root)
-    except (OSError, ValueError, RecursionError):
-        return False
-    return current == options and (current["auto_quarantine"] or current["pause_process"])
-
-
-PERIODIC_FULL_VERIFY_SECONDS = 60.0
-_SNAPSHOT_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+    return store.verified_response(db, options, path, state=STATE, defaults=DEFAULTS, choices=CHOICES, reader=private_json)
 
 
 def _pref_stamp():
-    try:
-        return stamp((STATE / NAME).lstat())
-    except OSError:
-        return None
+    return store._pref_stamp(state=STATE)
 
 
 def snapshot(log, *, periodic=False):
-    """One audit pass per monitor tick. Serialize file reads against settings saves.
-
-    When periodic=True and neither the database (PRAGMA data_version + head) nor
-    preferences.json/response_root changed within PERIODIC_FULL_VERIFY_SECONDS,
-    verify the guard checkpoint and history file under BEGIN DEFERRED without
-    acquiring a writer lock or re-hashing the full chain.
-    """
-    with log.lock, log.db as db:
-        if periodic:
-            cached = _SNAPSHOT_CACHE.get(log)
-            if cached is not None:
-                c_ver, c_seq, c_head, c_stamp, c_root, c_at, c_check, c_values = cached
-                now = time.monotonic()
-                if (now - c_at) < PERIODIC_FULL_VERIFY_SECONDS:
-                    db.execute("BEGIN DEFERRED")
-                    try:
-                        ver = db.execute("PRAGMA data_version").fetchone()[0]
-                        meta = db.execute(
-                            "SELECT sequence, head FROM activity_meta WHERE id=1"
-                        ).fetchone()
-                        cur_stamp = _pref_stamp()
-                        cur_root = scanner.response_root()
-                        if (
-                            ver == c_ver
-                            and meta is not None
-                            and meta[0] == c_seq
-                            and meta[1] == c_head
-                            and cur_stamp == c_stamp
-                            and cur_root == c_root
-                        ):
-                            if not log.history_current():
-                                db.rollback()
-                                _SNAPSHOT_CACHE.pop(log, None)
-                                return {"valid": False, "issue": "history_replaced"}, None
-                            try:
-                                pin = guard.local_anchor()
-                            except ValueError:
-                                db.rollback()
-                                _SNAPSHOT_CACHE.pop(log, None)
-                                return {"valid": False, "issue": "checkpoint_unavailable"}, None
-                            issue = ledger.checkpoint_issue(db, pin)
-                            if issue:
-                                db.rollback()
-                                _SNAPSHOT_CACHE.pop(log, None)
-                                return {"valid": False, "issue": issue}, None
-                            check_copy = dict(
-                                c_check,
-                                verified_sequence=pin["sequence"] if pin else 0,
-                                verified_head=pin["head"] if pin else ledger.ZERO,
-                            )
-                            db.commit()
-                            return check_copy, c_values.copy()
-                    except (OSError, ValueError, RecursionError):
-                        _SNAPSHOT_CACHE.pop(log, None)
-                    if db.in_transaction:
-                        db.commit()
-
-        check = log.begin_verified()
-        if check["valid"]:
-            try:
-                root = scanner.response_root()
-                before_stamp = _pref_stamp()
-                try:
-                    values = _current(db, root)
-                except ValueError:
-                    # A concurrent save commits SQLite before renaming preferences.json;
-                    # retry once only if the file actually rotated during our read.
-                    if _pref_stamp() != before_stamp:
-                        values = _current(db, root)
-                    else:
-                        raise
-            except (OSError, ValueError, RecursionError):
-                _SNAPSHOT_CACHE.pop(log, None)
-            else:
-                if not log.history_current():
-                    # The read can also migrate a previously verified legacy setting.
-                    db.rollback()
-                    _SNAPSHOT_CACHE.pop(log, None)
-                    return {"valid": False, "issue": "history_replaced"}, None
-                try:
-                    ver = db.execute("PRAGMA data_version").fetchone()[0]
-                    meta = db.execute(
-                        "SELECT sequence, head FROM activity_meta WHERE id=1"
-                    ).fetchone()
-                    if meta is not None:
-                        _SNAPSHOT_CACHE[log] = (
-                            ver,
-                            meta[0],
-                            meta[1],
-                            _pref_stamp(),
-                            root,
-                            time.monotonic(),
-                            dict(check),
-                            values.copy(),
-                        )
-                except (OSError, ValueError):
-                    _SNAPSHOT_CACHE.pop(log, None)
-                return check, values
-        else:
-            _SNAPSHOT_CACHE.pop(log, None)
-        return check, None
+    return store.snapshot(log, periodic=periodic, state=STATE, defaults=DEFAULTS, choices=CHOICES, reader=private_json)
 
 
 def read(log=None):
-    import events
-
-    if log is None:
-        with closing(events.Log()) as log:
-            return read(log)
-    _, values = snapshot(log)
-    if values is None:
-        raise ValueError(MISMATCH)
-    return values
+    return store.read(log, state=STATE, defaults=DEFAULTS, choices=CHOICES, reader=private_json)
 
 
 def _stage_preferences(updated, events):
@@ -397,41 +177,6 @@ def save(changes, log, *, reset=False, expected=None, approved_root=None, initia
             if staged is not None:
                 _discard_staged(*staged)
             raise
-
-
-def _power_value(path):
-    try:
-        with path.open("rb", buffering=0) as source:
-            return source.read(64).strip()
-    except FileNotFoundError:
-        return None
-
-
-def battery(root=Path("/sys/class/power_supply")):
-    """Ignore peripheral batteries. Older system supplies may omit scope."""
-    try:
-        for item in root.iterdir():
-            try:
-                if (_power_value(item / "status") == b"Discharging"
-                        and _power_value(item / "scope") != b"Device"):
-                    return True
-            except OSError:
-                continue  # One unavailable supply must not hide another.
-    except OSError:
-        pass
-    return False
-
-
-def schedule(p, discharging):
-    eco = p["energy"] == "economy" or (p["energy"] == "adaptive" and discharging)
-    return dict(
-        economy=eco,
-        sweep=p["sweep_minutes"] * 60 * (2 if eco else 1),
-        batch=min(p["batch_size"], 75) if eco else p["batch_size"],
-        interval=p["process_seconds"] * (2 if eco else 1),
-        mappings=6 if eco else 18,
-        idle=0.025 if eco else 0,
-    )
 
 
 def apply_setup(expected, changes, root):

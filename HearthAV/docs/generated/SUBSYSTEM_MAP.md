@@ -122,7 +122,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1551 | 21 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1551 | 22 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -222,11 +222,12 @@ flowchart LR
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../events.py) | 884 | 13 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
+| [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`guard.py`](../../guard.py) | 1957 | 25 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
-| [`ledger.py`](../../ledger.py) | 275 | 9 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 26 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
+| [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
+| [`preferences.py`](../../preferences.py) | 232 | 8 | 6 | — | 27 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences_store.py`](../../preferences_store.py) | 327 | 1 | 4 | — | 2 | Typed preferences schema, validation and verified read-only access. |
 | [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
@@ -398,6 +399,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`offline_ui.py`](../../offline_ui.py) | /usr/lib/hearthav/offline_ui.py | offline_ui.py | — | — | — |
 | [`portable.py`](../../portable.py) | — | portable.py | — | — | — |
 | [`preferences.py`](../../preferences.py) | /usr/lib/hearthav/preferences.py | preferences.py | — | — | — |
+| [`preferences_store.py`](../../preferences_store.py) | /usr/lib/hearthav/preferences_store.py | preferences_store.py | — | — | — |
 | [`preservation.py`](../../preservation.py) | /usr/lib/hearthav/preservation.py | preservation.py | /usr/lib/hearthav-offline/runtime/preservation.py | /usr/lib/hearthav-rescue/preservation.py | — |
 | [`recovery.py`](../../recovery.py) | — | — | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
 | [`rescue/app.py`](../../rescue/app.py) | — | — | — | /usr/lib/hearthav-rescue/app.py | — |

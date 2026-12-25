@@ -42,6 +42,22 @@ class AutoDocumentationDrift(unittest.TestCase):
         self.assertIn("MESSAGE_ID=", journal["exec"])
         self.assertEqual(units["system/hearthav-monitor@.service"]["identity"], "%i")
 
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
+    def test_extracted_preferences_match_live_schema(self):
+        from tools import gen_docs
+        import preferences
+        import preferences_store
+
+        extracted = gen_docs.extract_cli_and_prefs()["preferences"]
+        self.assertEqual(extracted["DEFAULTS"], preferences_store.DEFAULTS)
+        self.assertEqual(extracted["ENHANCED"], preferences_store.ENHANCED)
+        self.assertEqual(extracted["CHOICES"], preferences_store.CHOICES)
+        self.assertEqual(preferences.DEFAULTS, preferences_store.DEFAULTS)
+        self.assertEqual(preferences.ENHANCED, preferences_store.ENHANCED)
+        self.assertEqual(preferences.CHOICES, preferences_store.CHOICES)
+        for opt_in in ("bash_inspector", "pause_process", "auto_quarantine", "immune_heal"):
+            self.assertIs(extracted["DEFAULTS"][opt_in], False)
+
     def test_generated_docs_and_links_are_fresh(self):
         if not GEN_DOCS.is_file() or not MANIFEST.is_file():
             self.skipTest("Running outside full repository checkout (no docs/tools tree).")

@@ -289,6 +289,7 @@
         "investigation",
         "ledger",
         "preferences",
+        "preferences_store",
         "self_identity"
       ],
       "rust_crates": [],

@@ -4,7 +4,7 @@
 
 # HearthAV Live CLI, Preferences & Research Graduation Surface
 
-Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences.py`](../../preferences.py).
+Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences_store.py`](../../preferences_store.py).
 
 ## 1. User CLI (`hearthav`)
 
@@ -64,7 +64,7 @@ Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core
 | `["unlock","--reason","upgrade","--signed","-"]` | root (`admin` IPC) |
 | `["run","--zone","offline",project,"--",command,rest @ ..]` | see handler |
 
-## 3. Typed User Preferences (`preferences.py`)
+## 3. Typed User Preferences (`preferences_store.py`)
 
 | Setting Key | Default (`DEFAULTS`) | Guided Enhanced (`ENHANCED`) | Allowed `CHOICES` |
 | :--- | :---: | :---: | :--- |

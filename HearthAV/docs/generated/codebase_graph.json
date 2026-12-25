@@ -1489,7 +1489,7 @@
           },
           {
             "file": "preferences.py",
-            "line": 148,
+            "line": 51,
             "symbol": "preferences.verified_response"
           }
         ],
@@ -1933,14 +1933,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 93,
-      "mod_total": 93,
+      "mod_doc": 94,
+      "mod_total": 94,
       "pub_cls_doc": 57,
       "pub_cls_total": 164,
-      "pub_fn_doc": 467,
-      "pub_fn_total": 1598
+      "pub_fn_doc": 469,
+      "pub_fn_total": 1605
     },
-    "python_modules": 93,
+    "python_modules": 94,
     "python_tests": 113,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -1973,7 +1973,7 @@
         "investigation"
       ]
     ],
-    "root_import_pairs": 276,
+    "root_import_pairs": 280,
     "runtime_cycles": [
       [
         "bash_inspector.py",
@@ -2717,6 +2717,7 @@
         "intake",
         "monitor",
         "preferences",
+        "preferences_store",
         "response",
         "setup_desktop",
         "vault"
@@ -2870,7 +2871,7 @@
         "notify",
         "package",
         "portable",
-        "preferences",
+        "preferences_store",
         "response",
         "scan_preflight",
         "setup_desktop",
@@ -3939,6 +3940,7 @@
         "intake_policy",
         "investigation",
         "preferences",
+        "preferences_store",
         "response",
         "vault"
       ],
@@ -4333,19 +4335,19 @@
       "imports": [
         "bash_inspector",
         "events",
-        "guard",
         "hearth_immune",
         "ledger",
+        "preferences_store",
         "scanner"
       ],
-      "loc": 487,
+      "loc": 232,
       "name": "preferences",
       "path": "HearthAV/preferences.py",
       "public_classes": 0,
-      "public_functions": 11,
+      "public_functions": 9,
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Local typed preferences. No paths, shell commands, callbacks or rule code.",
+      "summary": "Preferences save, setup activation and CLI coordination over preferences_store.",
       "tests": [
         "test_adaptive.py",
         "test_adaptive_restart.py",
@@ -4356,6 +4358,7 @@
         "test_behavior_contract.py",
         "test_browser_coverage.py",
         "test_cold_response.py",
+        "test_doc_generation.py",
         "test_energy.py",
         "test_fast_detection.py",
         "test_hearth_immune.py",
@@ -4373,6 +4376,32 @@
         "vm/cold.py",
         "vm/desktop_lifecycle.py",
         "vm/quarantine.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "preferences_store": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "preferences"
+      ],
+      "imports": [
+        "events",
+        "guard",
+        "ledger",
+        "scanner"
+      ],
+      "loc": 327,
+      "name": "preferences_store",
+      "path": "HearthAV/preferences_store.py",
+      "public_classes": 0,
+      "public_functions": 9,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Typed preferences schema, validation and verified read-only access.",
+      "tests": [
+        "test_doc_generation.py",
+        "test_policy.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -4612,6 +4641,7 @@
         "monitor",
         "portable",
         "preferences",
+        "preferences_store",
         "recovery",
         "response",
         "script_guest",
@@ -5328,6 +5358,10 @@
     "preferences.py": {
       "desktop": "/usr/lib/hearthav/preferences.py",
       "portable": "preferences.py"
+    },
+    "preferences_store.py": {
+      "desktop": "/usr/lib/hearthav/preferences_store.py",
+      "portable": "preferences_store.py"
     },
     "preservation.py": {
       "desktop": "/usr/lib/hearthav/preservation.py",
@@ -7595,6 +7629,67 @@
       "references": [
         {
           "kind": "module",
+          "line": 9,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "preferences_store.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 114,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 143,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 184,
+          "target": "bash_inspector.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 185,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 186,
+          "target": "hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 208,
+          "target": "events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 224,
+          "target": "bash_inspector.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "preferences_store.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
           "line": 10,
           "target": "guard.py"
         },
@@ -7615,43 +7710,8 @@
         },
         {
           "kind": "deferred",
-          "line": 277,
+          "line": 284,
           "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 334,
-          "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 363,
-          "target": "hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 439,
-          "target": "bash_inspector.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 440,
-          "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 441,
-          "target": "hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 463,
-          "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 479,
-          "target": "bash_inspector.py"
         }
       ],
       "role": "runtime"
@@ -9151,6 +9211,21 @@
           "kind": "deferred",
           "line": 32,
           "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 47,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 48,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 49,
+          "target": "preferences_store.py"
         }
       ],
       "role": "test"
@@ -10385,6 +10460,11 @@
           "kind": "module",
           "line": 24,
           "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 524,
+          "target": "preferences_store.py"
         }
       ],
       "role": "test"
@@ -13106,6 +13186,7 @@
         "investigation",
         "ledger",
         "preferences",
+        "preferences_store",
         "self_identity"
       ],
       "rust_bins": [],

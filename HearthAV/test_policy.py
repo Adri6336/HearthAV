@@ -520,6 +520,26 @@ class Policy(unittest.TestCase):
             self.assertIn("Preferences", send.call_args.args[1])
             spawn.assert_not_called()
 
+    def test_preferences_store_schema_validation_rules(self):
+        import preferences_store as store
+
+        self.assertEqual(store.validate({}), store.DEFAULTS)
+        for bad in (
+            "not-a-dict",
+            {"unknown_setting": True},
+            {"bash_inspector": 1},
+            {"auto_quarantine": 0},
+            {"immune_heal": 1},
+            {"energy": "turbo"},
+            {"sweep_minutes": 7},
+            {"pause_process": True, "watch_processes": False},
+            {"immune_heal": True, "watch_processes": False},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                store.validate(bad)
+        for opt_in in ("bash_inspector", "pause_process", "auto_quarantine", "immune_heal"):
+            self.assertIs(store.DEFAULTS[opt_in], False)
+
 
 if __name__ == "__main__":
     unittest.main()

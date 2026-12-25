@@ -50,7 +50,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
+    "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception.py", "trap_alerts.py", "hearthprobe.py", "hearthprobe_containers.py",
     "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}
@@ -145,7 +145,7 @@ if LSM or SESSION or SYSTEM_PYTHON:
     # Only the version-pinned editions ship checked-hash bytecode. Each
     # entry is independently authenticated along with the source file.
     for module in ("scanner", "scan_files", "scan_preflight", "inspection", "mountpolicy", "events", "decisions",
-                   "ledger", "preservation", "intake_policy", "vault", "notify", "preferences",
+                   "ledger", "preservation", "intake_policy", "vault", "notify", "preferences_store", "preferences",
                    *SHELL_MODULES, *IMMUNE_MODULES):
         BYTECODE[f"{LIB}/__pycache__/{module}.{_PY_TAG}.pyc"] = f"{LIB}/{module}.py"
     SOURCES.update({cache: SOURCES[src] for cache, src in BYTECODE.items()})

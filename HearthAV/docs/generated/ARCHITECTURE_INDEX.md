@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **93** (90,964 LOC) / **113** test suites |
+| Root Python Modules (non-test / test) | **94** (91,036 LOC) / **113** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,345 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **93/93** (100%) / **29.2%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **94/94** (100%) / **29.2%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -49,7 +49,7 @@ flowchart LR
     audit_policy_integrity -->|3 py imports| desktop_ux
     audit_policy_integrity -->|1 py imports| hearth_immune
     audit_policy_integrity -->|4 py imports| monitoring_response
-    audit_policy_integrity -->|7 py imports| scanning_engines
+    audit_policy_integrity -->|8 py imports| scanning_engines
     audit_policy_integrity -->|1 py imports| unified_core_bpf
     bash_inspector -->|4 py imports| audit_policy_integrity
     bash_inspector -->|1 py imports| build_release_qa
@@ -95,11 +95,11 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
 | Python | [`guard.py`](../../guard.py) | **25** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
-| Python | [`scanner.py`](../../scanner.py) | **21** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
-| Python | [`events.py`](../../events.py) | **13** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
+| Python | [`scanner.py`](../../scanner.py) | **22** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
+| Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **10** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
-| Python | [`ledger.py`](../../ledger.py) | **9** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
-| Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Local typed preferences. No paths, shell commands, callbacks or rule code. |
+| Python | [`ledger.py`](../../ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
+| Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`inspection.py`](../../inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
