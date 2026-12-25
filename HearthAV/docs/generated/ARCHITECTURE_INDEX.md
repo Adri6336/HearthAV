@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **124** (93,774 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **129** (94,212 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,360 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **124/124** (100%) / **29.0%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **129/129** (100%) / **29.0%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -95,12 +95,12 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../src/audit_policy/events.py) | **17** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **12** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
+| Python | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **11** | `bash_inspector` | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **9** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`preferences.py`](../../src/audit_policy/preferences.py) | **9** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Python | [`alloy.py`](../../src/desktop_ui/alloy.py) | **8** | `desktop_ux` | Shared chrome for GTK 3 and the unprivileged installer. |
-| Python | [`inspection.py`](../../src/scanning/inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
@@ -131,16 +131,16 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | **7,568** | `bash_inspector` | [`_dispatch_wrapper`](../../src/hearthshell/hearthshell_deobf.py#L6329-L6677) (349) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,967** | `audit_policy_integrity` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,969** | `audit_policy_integrity` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,719** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1346-L1659) (314) |
+| [`hearthshell_deobf_emulators.py`](../../src/hearthshell/hearthshell_deobf_emulators.py) | **1,708** | `bash_inspector` | — |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **1,702** | `bash_inspector` | — |
+| [`hearthshell_deobf_env.py`](../../src/hearthshell/hearthshell_deobf_env.py) | **1,627** | `bash_inspector` | — |
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | **1,619** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,618** | `scanning_engines` | — |
-| [`scanner.py`](../../src/scanning/scanner.py) | **1,563** | `scanning_engines` | — |
 
 ## 7. Canonical Verification & Doc Commands
 

@@ -260,6 +260,11 @@ def _main(argv: list[str] | None = None) -> int:
     import hearthshell_atlas as hs_atlas
     import hearthshell_binary_explain as hs_bin  # noqa: F401
     import hearthshell_deobf as hs_deobf  # noqa: F401
+    import hearthshell_deobf_builtins as hs_deobf_builtins  # noqa: F401
+    import hearthshell_deobf_cmds as hs_deobf_cmds  # noqa: F401
+    import hearthshell_deobf_emulators as hs_deobf_emulators  # noqa: F401
+    import hearthshell_deobf_env as hs_deobf_env  # noqa: F401
+    import hearthshell_deobf_expand as hs_deobf_expand  # noqa: F401
     import hearthshell_dsl as hs_dsl  # noqa: F401
     import hearthshell_lex as hs_lex
     import hearthshell_nlg as hs_nlg  # noqa: F401

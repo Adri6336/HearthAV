@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 124,
-      "mod_total": 124,
+      "mod_doc": 129,
+      "mod_total": 129,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
       "pub_fn_total": 1654
     },
-    "python_modules": 124,
+    "python_modules": 129,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 375,
+    "root_import_pairs": 396,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3531,7 +3531,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1967,
+      "loc": 1969,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -4306,25 +4306,21 @@
         "hearthshell_translate_tools"
       ],
       "imports": [
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_deobf_expand",
         "hearthshell_parser"
       ],
-      "loc": 7568,
-      "long_functions": [
-        {
-          "end_line": 6677,
-          "line": 6329,
-          "loc": 349,
-          "name": "_dispatch_wrapper"
-        }
-      ],
+      "loc": 1166,
+      "long_functions": [],
       "name": "hearthshell_deobf",
       "path": "HearthAV/src/hearthshell/hearthshell_deobf.py",
-      "public_classes": 3,
-      "public_functions": 30,
+      "public_classes": 1,
+      "public_functions": 3,
       "rel": "src/hearthshell/hearthshell_deobf.py",
-      "runtime_paths": [
-        "/run/shm"
-      ],
+      "runtime_paths": [],
       "so_targets": [],
       "summary": "Bounded symbolic evaluation and recovery of encoded shell commands.",
       "tests": [
@@ -4333,6 +4329,140 @@
         "tests/scanning/test_scan_audit.py",
         "tests/setup/test_v2_reverify_py.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_deobf_builtins": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_deobf",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_parser"
+      ],
+      "loc": 1320,
+      "long_functions": [],
+      "name": "hearthshell_deobf_builtins",
+      "path": "HearthAV/src/hearthshell/hearthshell_deobf_builtins.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_deobf_builtins.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_deobf_cmds": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_deobf",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_parser"
+      ],
+      "loc": 807,
+      "long_functions": [],
+      "name": "hearthshell_deobf_cmds",
+      "path": "HearthAV/src/hearthshell/hearthshell_deobf_cmds.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_deobf_cmds.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar B command stream, codec, remote-fetch, and embedded interpreter handlers.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_deobf_emulators": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_deobf",
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_deobf_env",
+        "hearthshell_parser"
+      ],
+      "loc": 1708,
+      "long_functions": [],
+      "name": "hearthshell_deobf_emulators",
+      "path": "HearthAV/src/hearthshell/hearthshell_deobf_emulators.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "rel": "src/hearthshell/hearthshell_deobf_emulators.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar B safe static emulators (printf, tr, sed, awk, xxd, Python/Perl/JS/Ruby).",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_deobf_env": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_deobf",
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_expand",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_parser"
+      ],
+      "loc": 1627,
+      "long_functions": [],
+      "name": "hearthshell_deobf_env",
+      "path": "HearthAV/src/hearthshell/hearthshell_deobf_env.py",
+      "public_classes": 2,
+      "public_functions": 24,
+      "rel": "src/hearthshell/hearthshell_deobf_env.py",
+      "runtime_paths": [
+        "/run/shm"
+      ],
+      "so_targets": [],
+      "summary": "HearthShell Pillar B abstract values, environment, glob/IFS/pattern ops, and arithmetic evaluator.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_deobf_expand": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_deobf",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_deobf_env",
+        "hearthshell_parser"
+      ],
+      "loc": 1371,
+      "long_functions": [],
+      "name": "hearthshell_deobf_expand",
+      "path": "HearthAV/src/hearthshell/hearthshell_deobf_expand.py",
+      "public_classes": 0,
+      "public_functions": 2,
+      "rel": "src/hearthshell/hearthshell_deobf_expand.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4493,6 +4623,11 @@
       "has_typed_ffi": false,
       "imported_by": [
         "hearthshell_deobf",
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_deobf_expand",
         "hearthshell_pdg",
         "hearthshell_probe_extract",
         "hearthshell_sandbox_worker",
@@ -4698,6 +4833,11 @@
         "hearthshell_atlas",
         "hearthshell_binary_explain",
         "hearthshell_deobf",
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_deobf_expand",
         "hearthshell_dsl",
         "hearthshell_lex",
         "hearthshell_nlg",
@@ -4715,12 +4855,12 @@
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
-      "loc": 774,
+      "loc": 779,
       "long_functions": [
         {
-          "end_line": 770,
+          "end_line": 775,
           "line": 238,
-          "loc": 533,
+          "loc": 538,
           "name": "_main"
         }
       ],
@@ -6723,6 +6863,31 @@
       "desktop": "/usr/lib/hearthav/hearthshell_deobf.py",
       "portable": "hearthshell_deobf.py",
       "setup": "hearthshell_deobf.py"
+    },
+    "src/hearthshell/hearthshell_deobf_builtins.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_builtins.py",
+      "portable": "hearthshell_deobf_builtins.py",
+      "setup": "hearthshell_deobf_builtins.py"
+    },
+    "src/hearthshell/hearthshell_deobf_cmds.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_cmds.py",
+      "portable": "hearthshell_deobf_cmds.py",
+      "setup": "hearthshell_deobf_cmds.py"
+    },
+    "src/hearthshell/hearthshell_deobf_emulators.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_emulators.py",
+      "portable": "hearthshell_deobf_emulators.py",
+      "setup": "hearthshell_deobf_emulators.py"
+    },
+    "src/hearthshell/hearthshell_deobf_env.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_env.py",
+      "portable": "hearthshell_deobf_env.py",
+      "setup": "hearthshell_deobf_env.py"
+    },
+    "src/hearthshell/hearthshell_deobf_expand.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_deobf_expand.py",
+      "portable": "hearthshell_deobf_expand.py",
+      "setup": "hearthshell_deobf_expand.py"
     },
     "src/hearthshell/hearthshell_detonate.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_detonate.py",
@@ -8848,8 +9013,118 @@
       "references": [
         {
           "kind": "module",
-          "line": 17,
+          "line": 20,
           "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/hearthshell/hearthshell_deobf_builtins.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/hearthshell/hearthshell_deobf_cmds.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
+        },
+        {
+          "kind": "module",
+          "line": 54,
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
+        },
+        {
+          "kind": "module",
+          "line": 110,
+          "target": "src/hearthshell/hearthshell_deobf_expand.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_deobf_builtins.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
+        },
+        {
+          "kind": "module",
+          "line": 63,
+          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_deobf_cmds.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
+        },
+        {
+          "kind": "module",
+          "line": 66,
+          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_deobf_emulators.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_deobf_env.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_deobf_expand.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
         }
       ],
       "role": "runtime"
@@ -9099,81 +9374,106 @@
         {
           "kind": "deferred",
           "line": 263,
-          "target": "src/hearthshell/hearthshell_dsl.py"
+          "target": "src/hearthshell/hearthshell_deobf_builtins.py"
         },
         {
           "kind": "deferred",
           "line": 264,
-          "target": "src/hearthshell/hearthshell_lex.py"
+          "target": "src/hearthshell/hearthshell_deobf_cmds.py"
         },
         {
           "kind": "deferred",
           "line": 265,
-          "target": "src/hearthshell/hearthshell_nlg.py"
+          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
         },
         {
           "kind": "deferred",
           "line": 266,
-          "target": "src/hearthshell/hearthshell_parser.py"
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
         },
         {
           "kind": "deferred",
           "line": 267,
-          "target": "src/hearthshell/hearthshell_pdg.py"
+          "target": "src/hearthshell/hearthshell_deobf_expand.py"
         },
         {
           "kind": "deferred",
           "line": 268,
-          "target": "src/hearthshell/hearthshell_probe_bridge.py"
+          "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
           "line": 269,
-          "target": "src/hearthshell/hearthshell_probe_extract.py"
+          "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "deferred",
           "line": 270,
-          "target": "src/hearthshell/hearthshell_provenance.py"
+          "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
           "line": 271,
-          "target": "src/hearthshell/hearthshell_rating.py"
+          "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "deferred",
           "line": 272,
-          "target": "src/hearthshell/hearthshell_translate.py"
+          "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
           "line": 273,
-          "target": "src/hearthshell/hearthshell_translate_commands.py"
+          "target": "src/hearthshell/hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
           "line": 274,
-          "target": "src/hearthshell/hearthshell_translate_net.py"
+          "target": "src/hearthshell/hearthshell_probe_extract.py"
         },
         {
           "kind": "deferred",
           "line": 275,
-          "target": "src/hearthshell/hearthshell_translate_rules.py"
+          "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
           "line": 276,
-          "target": "src/hearthshell/hearthshell_translate_tools.py"
+          "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
           "line": 277,
-          "target": "src/hearthshell/hearthshell_url_policy.py"
+          "target": "src/hearthshell/hearthshell_translate.py"
         },
         {
           "kind": "deferred",
           "line": 278,
+          "target": "src/hearthshell/hearthshell_translate_commands.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 279,
+          "target": "src/hearthshell/hearthshell_translate_net.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 280,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 281,
+          "target": "src/hearthshell/hearthshell_translate_tools.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 282,
+          "target": "src/hearthshell/hearthshell_url_policy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 283,
           "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
@@ -15552,6 +15852,11 @@
         "hearthshell_atlas",
         "hearthshell_binary_explain",
         "hearthshell_deobf",
+        "hearthshell_deobf_builtins",
+        "hearthshell_deobf_cmds",
+        "hearthshell_deobf_emulators",
+        "hearthshell_deobf_env",
+        "hearthshell_deobf_expand",
         "hearthshell_detonate",
         "hearthshell_dsl",
         "hearthshell_lex",

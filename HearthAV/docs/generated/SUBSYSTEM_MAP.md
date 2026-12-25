@@ -196,20 +196,25 @@ flowchart LR
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 622 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 681 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
-| [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 7568 | 4 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
+| [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1166 | 4 | 6 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
+| [`hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | 1320 | 2 | 3 | — | 0 | HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin. |
+| [`hearthshell_deobf_cmds.py`](../../src/hearthshell/hearthshell_deobf_cmds.py) | 807 | 2 | 3 | — | 0 | HearthShell Pillar B command stream, codec, remote-fetch, and embedded interpreter handlers. |
+| [`hearthshell_deobf_emulators.py`](../../src/hearthshell/hearthshell_deobf_emulators.py) | 1708 | 4 | 2 | — | 0 | HearthShell Pillar B safe static emulators (printf, tr, sed, awk, xxd, Python/Perl/JS/Ruby). |
+| [`hearthshell_deobf_env.py`](../../src/hearthshell/hearthshell_deobf_env.py) | 1627 | 6 | 1 | — | 0 | HearthShell Pillar B abstract values, environment, glob/IFS/pattern ops, and arithmetic evaluator. |
+| [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1371 | 2 | 2 | — | 0 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 12 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1702 | 6 | 3 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1702 | 11 | 3 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1106 | 1 | 4 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 774 | 0 | 20 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 779 | 0 | 25 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1221 | 2 | 1 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1314 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
@@ -254,7 +259,7 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1967 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1969 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -407,6 +412,11 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | /usr/lib/hearthav/hearthshell_atlas.py | hearthshell_atlas.py | hearthshell_atlas.py | — | — | — |
 | [`src/hearthshell/hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | /usr/lib/hearthav/hearthshell_binary_explain.py | hearthshell_binary_explain.py | hearthshell_binary_explain.py | — | — | — |
 | [`src/hearthshell/hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | /usr/lib/hearthav/hearthshell_deobf.py | hearthshell_deobf.py | hearthshell_deobf.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | /usr/lib/hearthav/hearthshell_deobf_builtins.py | hearthshell_deobf_builtins.py | hearthshell_deobf_builtins.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf_cmds.py`](../../src/hearthshell/hearthshell_deobf_cmds.py) | /usr/lib/hearthav/hearthshell_deobf_cmds.py | hearthshell_deobf_cmds.py | hearthshell_deobf_cmds.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf_emulators.py`](../../src/hearthshell/hearthshell_deobf_emulators.py) | /usr/lib/hearthav/hearthshell_deobf_emulators.py | hearthshell_deobf_emulators.py | hearthshell_deobf_emulators.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf_env.py`](../../src/hearthshell/hearthshell_deobf_env.py) | /usr/lib/hearthav/hearthshell_deobf_env.py | hearthshell_deobf_env.py | hearthshell_deobf_env.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | /usr/lib/hearthav/hearthshell_deobf_expand.py | hearthshell_deobf_expand.py | hearthshell_deobf_expand.py | — | — | — |
 | [`src/hearthshell/hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | /usr/lib/hearthav/hearthshell_detonate.py | hearthshell_detonate.py | hearthshell_detonate.py | — | — | — |
 | [`src/hearthshell/hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | /usr/lib/hearthav/hearthshell_dsl.py | hearthshell_dsl.py | hearthshell_dsl.py | — | — | — |
 | [`src/hearthshell/hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | /usr/lib/hearthav/hearthshell_lex.py | hearthshell_lex.py | hearthshell_lex.py | — | — | — |
