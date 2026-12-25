@@ -2,7 +2,7 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 22:12:02 UTC",
+  "updated_at": "2026-12-25 22:12:38 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 5 \u00b7 Blue-Team Root-Cause Hardening (H8a Python/Pipeline/Context + H8b Rust Parity)",
   "vm_lab": {
@@ -85,7 +85,7 @@
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/scan-v5/blue-hardening",
       "status": "ACTIVE",
-      "focus": "Root-cause remediation of all 14 Red-Team bug classes (H8a Python/Context + H8b Rust)"
+      "focus": "Running parallel H8a (Python/Pipeline/Context) + H8b (Rust hearth-probe) remediation"
     }
   ],
   "git": {
@@ -94,14 +94,14 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "ab81097",
-        "when": "1 second ago",
-        "subject": "merge(scan-v5/redteam): preserve independent read-only H7 Red-Team audit (REJECT, 14 root-cause classes)"
+        "sha": "eb2e13a",
+        "when": "36 seconds ago",
+        "subject": "chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook"
       },
       {
         "name": "research/scan-v5/redteam",
         "sha": "87314ef",
-        "when": "54 seconds ago",
+        "when": "2 minutes ago",
         "subject": "audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)"
       },
       {
@@ -131,13 +131,14 @@
       {
         "name": "research/scan-v5/corpus-metrics",
         "sha": "250aa39",
-        "when": "63 minutes ago",
+        "when": "64 minutes ago",
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 20,
+    "commits_ahead_of_main": 21,
     "recent_commits": [
-      "ab81097 (HEAD -> research/scanner-v5) merge(scan-v5/redteam): preserve independent read-only H7 Red-Team audit (REJECT, 14 root-cause classes)",
+      "eb2e13a (HEAD -> research/scanner-v5) chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook",
+      "ab81097 merge(scan-v5/redteam): preserve independent read-only H7 Red-Team audit (REJECT, 14 root-cause classes)",
       "87314ef (research/scan-v5/redteam) audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)",
       "170ba0b (subagent-Independent-Red-Team-Reviewer-self-4fb7a746) chore(scan-v5): record S3_C2_UNIFIED_PY_RS (100.00%), accept H6, align 8MiB probe test & register H7 Red-Team audit",
       "47fb67b merge(scan-v5/rust-parity): integrate H6 Rust hearth-probe v5 parity (PYRS 100.0%, 0 panics, RISC-V64)",

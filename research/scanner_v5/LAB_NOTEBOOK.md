@@ -1,8 +1,8 @@
 # HearthAV Custom Scanner v5 (Session 3) — Scientific Lab Notebook (Excl. ClamAV)
 
 - **Branch:** `research/scanner-v5`
-- **Status:** `RUNNING` — Phase 4 · Independent Read-Only Red-Team Adversarial Wargame (H7) Against 100.00% Unified v5 Scanner
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 22:12:01 UTC
+- **Status:** `RUNNING` — Phase 5 · Blue-Team Root-Cause Hardening (H8a Python/Pipeline/Context + H8b Rust Parity)
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 22:12:37 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 5)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)
@@ -32,6 +32,8 @@
 | **H6** | S3_C2 | **ACCEPTED** | `research/scan-v5/rust-parity` | `249806556f` | Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) |
 | **H1b** | S3_C2 | **ACCEPTED** | `research/scanner-v5` | `7f3c62b` | Corroborated Credential+Payload Archive Disclosure (DCFI_MULTI_005) & Fast Plain-Text/Literals Pre-Filter (static_p99 <= 40 ms) |
 | **H7** | S3_C3_REDTEAM_AUDIT | **REJECTED** | `research/scan-v5/redteam` | `87314ef` | Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) |
+| **H8a** | S3_C4_BLUE_HARDENING | **TESTING** | `research/scan-v5/blue-py-hardening` | `—` | Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3) |
+| **H8b** | S3_C4_BLUE_HARDENING | **TESTING** | `research/scan-v5/blue-rs-hardening` | `—` | Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1) |
 
 ### H1: Bounded 4 MiB Archive Sampling, Anti-Short-Circuit Fusion, AGENT_COMMENT Linearization & Contextual Coverage Mapping [REVISED]
 
@@ -108,6 +110,22 @@
 - **Problem:** 100.00% on the internal 481-case corpus does not prove generalization against unseen attacker evasions, realistic benign developer/sysadmin twins, description/context spoofing, parser-bomb/ReDoS edge cases, or Python<->Rust differential blind spots.
 - **Hypothesis:** An independent read-only Red-Team agent authoring 80-90 SHA-256 disjoint unseen adversarial probes across all 8 custom-scanner surfaces (strictly excluding ClamAV) will either confirm resilient generalization (>=95% recall, <=1% twin FPR, 0 injection leaks, 0 crashes/hangs, >=95% Py<->Rust parity -> ACCEPT) or expose concrete root-cause blind spots/FPs/context defects requiring Blue-Team remediation (REVISE/REJECT).
 - **Null Hypothesis (H0):** H0: The v5 custom scanner overfits the internal benchmark corpus and fails on unseen evasions, minimal-pair benign developer/admin tools, adversarial markup/provenance spoofing, or Py/Rust differentials.
+- **Acceptance Criteria:** 
+
+### H8a: Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3) [TESTING]
+
+- **Owner:** Blue-Team Python Hardening Engineer · **Branch:** `research/scan-v5/blue-py-hardening` · **Commit:** `pending`
+- **Problem:** Independent Red-Team Audit (H7) returned REJECT on 90 SHA-256 disjoint unseen probes, exposing 14 root-cause classes across Python HearthProbe, scanner.py, hearthprobe_explain.py, and audit_records.py (Suite A 18.75%, Suite B FPR 58.33%, Suite C 68.42%).
+- **Hypothesis:** Fixing all 13 Python/context root-cause classes structurally (without signature overfitting) will raise Red-Team Suite A recall to >=96%, cut Suite B benign-twin FPR to <=2% (target 0%), raise Suite C context/sanitization to 100%, preserve 100% Suite D & 100% internal 481-case corpus metrics with KVM static_p99 <= 40.0ms, AND generalize to brand-new unseen Red-Team generalization probes.
+- **Null Hypothesis (H0):** H0: Fixes overfit the 90 H7 probes, regress the 481-case corpus or KVM static_p99 > 40ms, or fail Red-Team unseen generalization.
+- **Acceptance Criteria:** 
+
+### H8b: Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1) [TESTING]
+
+- **Owner:** Blue-Team Rust Hardening Engineer · **Branch:** `research/scan-v5/blue-rs-hardening` · **Commit:** `pending`
+- **Problem:** Independent Red-Team Audit (H7) exposed Rust hearth-probe unseen recall 21.88% (7/32), benign-twin FPR 50.00% (12/24), and 5 hard Py<->Rust verdict divergences + 1 signal divergence (Suite E parity 94.44% < 95.0% gate).
+- **Hypothesis:** Structurally fixing all Rust-side root-cause classes (RC-A1..A7, RC-B1..B3, RC-E1) in hearth-probe Stages 0-4B will raise Rust Red-Team recall >=96%, cut Rust benign-twin FPR to 0%, bring Suite E Py<->Rust parity >=98% (target 100%) and maintain 100% (186/186) internal parity, 0 panics, 0 clippy/rustdoc warnings, and #![forbid(unsafe_code)].
+- **Null Hypothesis (H0):** H0: Rust hardening introduces panics/warnings/FPs, exceeds 2500 LOC, or diverges from Python hearthprobe.
 - **Acceptance Criteria:** 
 
 ## VM Benchmark Cycles

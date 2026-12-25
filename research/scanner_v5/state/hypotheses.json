@@ -168,5 +168,33 @@
     "created_at": "2026-12-25 22:12:01 UTC",
     "commit_sha": "87314ef",
     "result_summary": "INDEPENDENT RED-TEAM VERDICT: REJECT (0/481 SHA-256 overlap, 90 unseen probes, strictly read-only over HearthAV/). Exposed genuine overfitting behind our 100% internal score: Suite A unseen recall 18.75% (6/32; PyHP 6/32, Static 12/32, Rust 7/32), Suite B realistic benign-twin FPR 58.33% (14/24; PyHP 10/24, Static 14/24, Rust 12/24), Suite C context/sanitization 68.42% (13/19; 4 sanitization leaks, 1 ]-provenance bug, 1 opaque >4MiB coverage bug), Suite D fuzz/ReDoS 100.0% (15/15, 0 crashes/panics/hangs, max 81.9ms/Rust 30.8ms), Suite E Py<->Rust parity 94.44% (85/90, 0 panics, 5 hard verdict diffs + 1 signal diff). 14 general root-cause bug classes (RC-A1..A7, RC-B1..B3, RC-C1..C3, RC-E1) handed to Blue-Team Hardening (H8a/H8b)."
+  },
+  {
+    "id": "H8a",
+    "cycle": "S3_C4_BLUE_HARDENING",
+    "title": "Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3)",
+    "status": "TESTING",
+    "owner_agent": "Blue-Team Python Hardening Engineer",
+    "branch": "research/scan-v5/blue-py-hardening",
+    "problem": "Independent Red-Team Audit (H7) returned REJECT on 90 SHA-256 disjoint unseen probes, exposing 14 root-cause classes across Python HearthProbe, scanner.py, hearthprobe_explain.py, and audit_records.py (Suite A 18.75%, Suite B FPR 58.33%, Suite C 68.42%).",
+    "hypothesis": "Fixing all 13 Python/context root-cause classes structurally (without signature overfitting) will raise Red-Team Suite A recall to >=96%, cut Suite B benign-twin FPR to <=2% (target 0%), raise Suite C context/sanitization to 100%, preserve 100% Suite D & 100% internal 481-case corpus metrics with KVM static_p99 <= 40.0ms, AND generalize to brand-new unseen Red-Team generalization probes.",
+    "null_hypothesis": "H0: Fixes overfit the 90 H7 probes, regress the 481-case corpus or KVM static_p99 > 40ms, or fail Red-Team unseen generalization.",
+    "success_criteria": "481-case KVM VM: 100% DTR/DCFI/PRCF/MOIR/FRLA, 0% Twin & Real-OS FPR, static_p99 <= 40.0ms; Red-Team Python KVM VM: Suite A >= 96%, Suite B FPR <= 2%, Suite C = 100%, Suite D = 100%; gen_docs --check & unit suites PASS.",
+    "updated_at": "2026-12-25 22:12:37 UTC",
+    "created_at": "2026-12-25 22:12:37 UTC"
+  },
+  {
+    "id": "H8b",
+    "cycle": "S3_C4_BLUE_HARDENING",
+    "title": "Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1)",
+    "status": "TESTING",
+    "owner_agent": "Blue-Team Rust Hardening Engineer",
+    "branch": "research/scan-v5/blue-rs-hardening",
+    "problem": "Independent Red-Team Audit (H7) exposed Rust hearth-probe unseen recall 21.88% (7/32), benign-twin FPR 50.00% (12/24), and 5 hard Py<->Rust verdict divergences + 1 signal divergence (Suite E parity 94.44% < 95.0% gate).",
+    "hypothesis": "Structurally fixing all Rust-side root-cause classes (RC-A1..A7, RC-B1..B3, RC-E1) in hearth-probe Stages 0-4B will raise Rust Red-Team recall >=96%, cut Rust benign-twin FPR to 0%, bring Suite E Py<->Rust parity >=98% (target 100%) and maintain 100% (186/186) internal parity, 0 panics, 0 clippy/rustdoc warnings, and #![forbid(unsafe_code)].",
+    "null_hypothesis": "H0: Rust hardening introduces panics/warnings/FPs, exceeds 2500 LOC, or diverges from Python hearthprobe.",
+    "success_criteria": "Offline cargo test & cargo doc -D warnings & clippy -D warnings PASS; 186/186 internal parity; Red-Team Rust Suite A >= 96%, Suite B 0/24 FP, Suite D 15/15 (0 panics), Suite E >= 98%, 0/112 Ubuntu CA cert FPs.",
+    "updated_at": "2026-12-25 22:12:37 UTC",
+    "created_at": "2026-12-25 22:12:37 UTC"
   }
 ]
