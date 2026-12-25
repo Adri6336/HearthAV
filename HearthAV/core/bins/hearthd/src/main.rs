@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
+//! Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI.
+//!
+//! Runs under `hearthd.service` (`CAP_BPF`, `CAP_PERFMON`, `CAP_NET_ADMIN`) or `hearth-gate.service`
+//! (`CAP_SYS_ADMIN`, `CAP_DAC_READ_SEARCH`), enforcing `SO_PEERCRED`-authenticated Unix SEQPACKET IPC
+//! and Landlock/seccomp confinement on capability-free helper workers.
 #![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]
 use hearth_fusion::{Card, Pipeline};
 use serde_json::{json, Value};

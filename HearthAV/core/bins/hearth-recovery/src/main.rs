@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
+//! Early-boot firewall recovery helper (`CAP_NET_ADMIN`, `#![forbid(unsafe_code)]`).
+//!
+//! Reads root-owned `/etc/hearthd/firewall` with `O_NOFOLLOW`, honors kernel `hearth.safemode=1`
+//! overrides, and restores the last confirmed nftables ruleset before ordinary network traffic starts.
 #![forbid(unsafe_code)]
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read};

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
+//! Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets.
+//!
+//! Mediates root-only policy edits, HearthWall/HearthGate controls, firewall handle queries,
+//! per-account alert streams, and isolated `hearth-online@` job binding.
 mod defenses;
 mod delivery;
 mod vpn;

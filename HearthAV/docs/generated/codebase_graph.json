@@ -1107,27 +1107,27 @@
       "client_sites": [
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 46,
+          "line": 50,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 114,
+          "line": 118,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 121,
+          "line": 125,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 124,
+          "line": 128,
           "name": "alerts"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 200,
+          "line": 204,
           "name": "apps"
         },
         {
@@ -1166,27 +1166,27 @@
       "ctl_sites": [
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 46,
+          "line": 50,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 114,
+          "line": 118,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 121,
+          "line": 125,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 124,
+          "line": 128,
           "name": "alerts"
         },
         {
           "file": "HearthAV/core/bins/hearth-ctl/src/main.rs",
-          "line": 200,
+          "line": 204,
           "name": "apps"
         }
       ],
@@ -2253,8 +2253,8 @@
       "pub_doc": 667,
       "pub_total": 1386,
       "rs_files": 166,
-      "rs_loc": 111345,
-      "rs_mod_doc": 144
+      "rs_loc": 111358,
+      "rs_mod_doc": 147
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -13211,10 +13211,10 @@
         "hearth-trust"
       ],
       "kind": "bin",
-      "loc": 1114,
+      "loc": 1118,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
-      "summary": "(no module //! doc)"
+      "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
     },
     "hearth-dns": {
       "depended_by": [
@@ -13382,10 +13382,10 @@
         "hearth-netlink"
       ],
       "kind": "bin",
-      "loc": 326,
+      "loc": 330,
       "name": "hearth-recovery",
       "path": "HearthAV/core/bins/hearth-recovery",
-      "summary": "(no module //! doc)"
+      "summary": "Early-boot firewall recovery helper (`CAP_NET_ADMIN`, `#![forbid(unsafe_code)]`)."
     },
     "hearth-scan-worker": {
       "depended_by": [],
@@ -13470,10 +13470,10 @@
         "hearth-wall"
       ],
       "kind": "bin",
-      "loc": 9263,
+      "loc": 9268,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
-      "summary": "(no module //! doc)"
+      "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
     }
   },
   "schema_version": 1,
