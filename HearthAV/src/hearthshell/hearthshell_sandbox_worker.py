@@ -248,6 +248,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any]:
     import hearthshell_deobf_expand as hs_deobf_expand  # noqa: F401
     import hearthshell_dsl as hs_dsl
     import hearthshell_gate as hs_gate  # noqa: F401
+    import hearthshell_gate_rules as hs_gate_rules  # noqa: F401
     import hearthshell_lex as hs_lex
     import hearthshell_nlg as hs_nlg  # noqa: F401
     import hearthshell_parser as hs_parser  # noqa: F401
