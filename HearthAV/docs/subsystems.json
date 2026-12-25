@@ -139,6 +139,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthshell_v4",
       "reason": "Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/scanner_v5",
+      "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -521,6 +526,18 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/scanner_v5",
+      "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
+      "status": "active-research",
+      "report": "research/scanner_v5/DEFENSE_METRICS_SPEC.md",
+      "target_subsystems": [
+        "scanning_engines",
+        "audit_policy_integrity",
+        "desktop_ux"
+      ],
+      "notes": "Extended scientific R&D strictly excluding ClamAV: HearthProbe Stages 0-4B, scanner.py reliability/sampling/FP hardening, structured plain-English descriptions & provenance context, and Rust hearth-probe parity."
+    },
     {
       "dir": "research/hearthshell_v4",
       "name": "HearthShell v4 Moved-Goalpost Defense Indicators R&D (Session 2)",

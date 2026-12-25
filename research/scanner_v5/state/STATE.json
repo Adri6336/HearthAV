@@ -1,0 +1,83 @@
+{
+  "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
+  "branch": "research/scanner-v5",
+  "started_at": "2026-12-25 20:49:20 UTC",
+  "updated_at": "2026-12-25 20:49:20 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Booted Scientific Toolkit & 8 Custom-Scanner Defense Metrics (Excl. ClamAV)",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
+    "kernel": "Linux 6.8.0-163-generic (KVM)",
+    "runs_completed": 1,
+    "last_run_at": "2026-12-25 20:49:20 UTC"
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/scanner-v5",
+      "status": "ACTIVE",
+      "focus": "Session 3 orchestration, hypothesis design, KVM & Rust verification, --no-ff merges"
+    },
+    {
+      "name": "Scanner Metrics & Corpus Scientist",
+      "branch": "research/scan-v5/corpus-metrics",
+      "status": "PENDING",
+      "focus": "10-family threat corpus, minimal-pair benign twins, DCFI/PRCF/MOIR/FRLA/PYRS runner & C0 baseline"
+    },
+    {
+      "name": "Pipeline Reliability & FP Engineer",
+      "branch": "research/scan-v5/pipeline-reliability",
+      "status": "PENDING",
+      "focus": "Fix scanner.py short-circuit, archive sampling >512KiB, naive regex FPs & coverage fidelity"
+    },
+    {
+      "name": "HearthProbe Deep Engine Engineer",
+      "branch": "research/scan-v5/probe-deep-engine",
+      "status": "PENDING",
+      "focus": "HearthProbe Stages 0-4B: containers/polyglots, deobf, ACG threats, ELF/bytecode & MOIR invariance"
+    },
+    {
+      "name": "Description, Context & UX Engineer",
+      "branch": "research/scan-v5/explain-context",
+      "status": "PENDING",
+      "focus": "Structured explanations, provenance, blast-radius, specific rule IDs, RULE_GUIDANCE, CLI/GUI context"
+    },
+    {
+      "name": "Rust HearthProbe Parity Engineer",
+      "branch": "research/scan-v5/rust-parity",
+      "status": "PENDING",
+      "focus": "Rust hearth-probe & hearth-scan-worker parity, zero-unsafe hardening & cargo test/doc gates"
+    },
+    {
+      "name": "Independent Red-Team Reviewer",
+      "branch": "research/scan-v5/redteam",
+      "status": "PENDING",
+      "focus": "Read-only SHA-256 disjoint adversarial wargame, injection/twin traps & ACCEPT/REVISE/REJECT"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/scan-v5/blue-hardening",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team findings & generalization verification"
+    }
+  ],
+  "git": {
+    "current_branch": "research/scanner-v5",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/scanner-v5",
+        "sha": "ee6bde2",
+        "when": "10 minutes ago",
+        "subject": "docs(readme): update Bash Inspector screenshot, description, and live Drawer Blast-Radius polish"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

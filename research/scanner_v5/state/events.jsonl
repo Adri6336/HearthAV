@@ -1,0 +1,1 @@
+{"ts": "2026-12-25 20:49:20 UTC", "kind": "PROGRAM_INIT", "actor": "Coordinator", "message": "Initialized HearthAV Custom Scanner v5 (Session 3) research program on research/scanner-v5 (strictly excluding ClamAV) with 8 quantitative defense & context metrics (DTR, FPR, DCFI, PRCF, MOIR, FRLA, PYRS, ZREG).", "details": {}}
