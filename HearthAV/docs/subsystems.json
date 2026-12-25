@@ -240,6 +240,7 @@
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
+        "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",
         "hearthshell_deobf",
@@ -251,12 +252,14 @@
         "hearthshell_parser",
         "hearthshell_pdg",
         "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_provenance",
         "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
-        "hearthshell_url_policy"
+        "hearthshell_url_policy",
+        "hearthshell_words"
       ],
       "rust_crates": [],
       "rust_bins": [],

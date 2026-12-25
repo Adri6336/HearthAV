@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 117,
-      "mod_total": 117,
+      "mod_doc": 120,
+      "mod_total": 120,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
-      "pub_fn_total": 1651
+      "pub_fn_total": 1654
     },
-    "python_modules": 117,
+    "python_modules": 120,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 354,
+    "root_import_pairs": 361,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3803,7 +3803,7 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "monitor",
         "scanner"
       ],
@@ -4206,6 +4206,29 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthshell_ast": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_parser",
+        "hearthshell_sandbox_worker",
+        "hearthshell_words"
+      ],
+      "imports": [],
+      "loc": 622,
+      "long_functions": [],
+      "name": "hearthshell_ast",
+      "path": "HearthAV/src/hearthshell/hearthshell_ast.py",
+      "public_classes": 30,
+      "public_functions": 36,
+      "rel": "src/hearthshell/hearthshell_ast.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar A AST node definitions, bounds, and shared parse context.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthshell_atlas": {
       "ffi_mode": "typed",
       "has_typed_ffi": true,
@@ -4277,7 +4300,7 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_sandbox_worker",
         "hearthshell_translate"
       ],
@@ -4380,7 +4403,7 @@
         "hearthshell_local_context",
         "hearthshell_nlg",
         "hearthshell_parser",
-        "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_provenance",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
@@ -4469,19 +4492,21 @@
       "imported_by": [
         "hearthshell_deobf",
         "hearthshell_pdg",
-        "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_sandbox_worker",
         "hearthshell_translate"
       ],
       "imports": [
-        "hearthshell_lex"
+        "hearthshell_ast",
+        "hearthshell_lex",
+        "hearthshell_words"
       ],
-      "loc": 3308,
+      "loc": 1702,
       "long_functions": [],
       "name": "hearthshell_parser",
       "path": "HearthAV/src/hearthshell/hearthshell_parser.py",
-      "public_classes": 30,
-      "public_functions": 47,
+      "public_classes": 0,
+      "public_functions": 9,
       "rel": "src/hearthshell/hearthshell_parser.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4533,37 +4558,48 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [
-        "hearthprobe",
         "hearthshell_binary_explain",
-        "hearthshell_deobf",
-        "hearthshell_lex",
-        "hearthshell_parser",
+        "hearthshell_probe_extract",
         "hearthshell_rating",
         "hearthshell_translate"
       ],
-      "loc": 2447,
-      "long_functions": [
-        {
-          "end_line": 2447,
-          "line": 1972,
-          "loc": 476,
-          "name": "analyze_pillar_d"
-        },
-        {
-          "end_line": 1863,
-          "line": 1474,
-          "loc": 390,
-          "name": "build_probe_views"
-        }
-      ],
+      "loc": 1106,
+      "long_functions": [],
       "name": "hearthshell_probe_bridge",
       "path": "HearthAV/src/hearthshell/hearthshell_probe_bridge.py",
-      "public_classes": 1,
-      "public_functions": 5,
+      "public_classes": 0,
+      "public_functions": 4,
       "rel": "src/hearthshell/hearthshell_probe_bridge.py",
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Check recovered commands and embedded data with HearthProbe in memory.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_probe_extract": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_probe_bridge",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthprobe",
+        "hearthshell_deobf",
+        "hearthshell_lex",
+        "hearthshell_parser"
+      ],
+      "loc": 1442,
+      "long_functions": [],
+      "name": "hearthshell_probe_extract",
+      "path": "HearthAV/src/hearthshell/hearthshell_probe_extract.py",
+      "public_classes": 1,
+      "public_functions": 3,
+      "rel": "src/hearthshell/hearthshell_probe_extract.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction.",
       "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -4655,6 +4691,7 @@
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
+        "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",
         "hearthshell_deobf",
@@ -4664,17 +4701,19 @@
         "hearthshell_parser",
         "hearthshell_pdg",
         "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_provenance",
         "hearthshell_rating",
         "hearthshell_translate",
-        "hearthshell_url_policy"
+        "hearthshell_url_policy",
+        "hearthshell_words"
       ],
-      "loc": 767,
+      "loc": 770,
       "long_functions": [
         {
-          "end_line": 763,
+          "end_line": 766,
           "line": 238,
-          "loc": 526,
+          "loc": 529,
           "name": "_main"
         }
       ],
@@ -4764,6 +4803,30 @@
       "tests": [
         "tests/hearthshell/test_hearthshell_v2.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_words": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_parser",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_ast"
+      ],
+      "loc": 1090,
+      "long_functions": [],
+      "name": "hearthshell_words",
+      "path": "HearthAV/src/hearthshell/hearthshell_words.py",
+      "public_classes": 0,
+      "public_functions": 3,
+      "rel": "src/hearthshell/hearthshell_words.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -6536,6 +6599,11 @@
       "portable": "bash_wayland.py",
       "setup": "bash_wayland.py"
     },
+    "src/hearthshell/hearthshell_ast.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_ast.py",
+      "portable": "hearthshell_ast.py",
+      "setup": "hearthshell_ast.py"
+    },
     "src/hearthshell/hearthshell_atlas.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_atlas.py",
       "portable": "hearthshell_atlas.py",
@@ -6591,6 +6659,11 @@
       "portable": "hearthshell_probe_bridge.py",
       "setup": "hearthshell_probe_bridge.py"
     },
+    "src/hearthshell/hearthshell_probe_extract.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_probe_extract.py",
+      "portable": "hearthshell_probe_extract.py",
+      "setup": "hearthshell_probe_extract.py"
+    },
     "src/hearthshell/hearthshell_provenance.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_provenance.py",
       "portable": "hearthshell_provenance.py",
@@ -6620,6 +6693,11 @@
       "desktop": "/usr/lib/hearthav/hearthshell_url_policy.py",
       "portable": "hearthshell_url_policy.py",
       "setup": "hearthshell_url_policy.py"
+    },
+    "src/hearthshell/hearthshell_words.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_words.py",
+      "portable": "hearthshell_words.py",
+      "setup": "hearthshell_words.py"
     },
     "src/immune/hearth_immune.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune.py",
@@ -8604,6 +8682,11 @@
       ],
       "role": "runtime"
     },
+    "src/hearthshell/hearthshell_ast.py": {
+      "owner": "bash_inspector",
+      "references": [],
+      "role": "runtime"
+    },
     "src/hearthshell/hearthshell_atlas.py": {
       "owner": "bash_inspector",
       "references": [],
@@ -8735,8 +8818,18 @@
       "references": [
         {
           "kind": "module",
-          "line": 10,
+          "line": 15,
           "target": "src/hearthshell/hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/hearthshell/hearthshell_ast.py"
+        },
+        {
+          "kind": "module",
+          "line": 60,
+          "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
       "role": "runtime"
@@ -8767,13 +8860,34 @@
       "references": [
         {
           "kind": "module",
-          "line": 14,
-          "target": "src/scanning/hearthprobe.py"
+          "line": 16,
+          "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "module",
+          "line": 17,
+          "target": "src/hearthshell/hearthshell_rating.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/hearthshell/hearthshell_translate.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/hearthshell/hearthshell_probe_extract.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_probe_extract.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
           "line": 15,
-          "target": "src/hearthshell/hearthshell_binary_explain.py"
+          "target": "src/scanning/hearthprobe.py"
         },
         {
           "kind": "module",
@@ -8789,16 +8903,6 @@
           "kind": "module",
           "line": 18,
           "target": "src/hearthshell/hearthshell_parser.py"
-        },
-        {
-          "kind": "module",
-          "line": 19,
-          "target": "src/hearthshell/hearthshell_rating.py"
-        },
-        {
-          "kind": "module",
-          "line": 20,
-          "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
       "role": "runtime"
@@ -8850,67 +8954,82 @@
         {
           "kind": "deferred",
           "line": 259,
-          "target": "src/hearthshell/hearthshell_atlas.py"
+          "target": "src/hearthshell/hearthshell_ast.py"
         },
         {
           "kind": "deferred",
           "line": 260,
-          "target": "src/hearthshell/hearthshell_binary_explain.py"
+          "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "deferred",
           "line": 261,
-          "target": "src/hearthshell/hearthshell_deobf.py"
+          "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "deferred",
           "line": 262,
-          "target": "src/hearthshell/hearthshell_dsl.py"
+          "target": "src/hearthshell/hearthshell_deobf.py"
         },
         {
           "kind": "deferred",
           "line": 263,
-          "target": "src/hearthshell/hearthshell_lex.py"
+          "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
           "line": 264,
-          "target": "src/hearthshell/hearthshell_nlg.py"
+          "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "deferred",
           "line": 265,
-          "target": "src/hearthshell/hearthshell_parser.py"
+          "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
           "line": 266,
-          "target": "src/hearthshell/hearthshell_pdg.py"
+          "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "deferred",
           "line": 267,
-          "target": "src/hearthshell/hearthshell_probe_bridge.py"
+          "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
           "line": 268,
-          "target": "src/hearthshell/hearthshell_provenance.py"
+          "target": "src/hearthshell/hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
           "line": 269,
-          "target": "src/hearthshell/hearthshell_rating.py"
+          "target": "src/hearthshell/hearthshell_probe_extract.py"
         },
         {
           "kind": "deferred",
           "line": 270,
-          "target": "src/hearthshell/hearthshell_translate.py"
+          "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
           "line": 271,
+          "target": "src/hearthshell/hearthshell_rating.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 272,
+          "target": "src/hearthshell/hearthshell_translate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 273,
           "target": "src/hearthshell/hearthshell_url_policy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 274,
+          "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
       "role": "runtime"
@@ -8968,6 +9087,17 @@
           "kind": "deferred",
           "line": 134,
           "target": "src/monitoring/web_reputation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_words.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "src/hearthshell/hearthshell_ast.py"
         }
       ],
       "role": "runtime"
@@ -15199,6 +15329,7 @@
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
+        "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",
         "hearthshell_deobf",
@@ -15210,12 +15341,14 @@
         "hearthshell_parser",
         "hearthshell_pdg",
         "hearthshell_probe_bridge",
+        "hearthshell_probe_extract",
         "hearthshell_provenance",
         "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
-        "hearthshell_url_policy"
+        "hearthshell_url_policy",
+        "hearthshell_words"
       ],
       "rust_bins": [],
       "rust_crates": [],

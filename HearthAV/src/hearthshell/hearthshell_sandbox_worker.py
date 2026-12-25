@@ -256,6 +256,7 @@ def _main(argv: list[str] | None = None) -> int:
                 sys.path.insert(0, str(_sub))
 
     # 1. Pre-import Pillars A + B + C + HearthRoom v2 + confined Python HearthProbe BEFORE Phase-2 lockdown
+    import hearthshell_ast as hs_ast  # noqa: F401
     import hearthshell_atlas as hs_atlas
     import hearthshell_binary_explain as hs_bin  # noqa: F401
     import hearthshell_deobf as hs_deobf  # noqa: F401
@@ -265,10 +266,12 @@ def _main(argv: list[str] | None = None) -> int:
     import hearthshell_parser as hs_parser  # noqa: F401
     import hearthshell_pdg as hs_pdg  # noqa: F401
     import hearthshell_probe_bridge as hs_probe
+    import hearthshell_probe_extract as hs_probe_extract  # noqa: F401
     import hearthshell_provenance as hs_prov  # noqa: F401
     import hearthshell_rating as hs_rating  # noqa: F401
     import hearthshell_translate as hs_translate
     import hearthshell_url_policy as hs_url_policy  # noqa: F401
+    import hearthshell_words as hs_words  # noqa: F401
 
     # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
     # before Phase-2 revokes filesystem access.

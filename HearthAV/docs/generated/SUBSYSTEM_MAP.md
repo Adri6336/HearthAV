@@ -193,6 +193,7 @@ flowchart LR
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1619 | 4 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
+| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 622 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 681 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 7568 | 3 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
@@ -201,15 +202,17 @@ flowchart LR
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 11 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 3308 | 5 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1702 | 5 | 3 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
-| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 2447 | 1 | 7 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
+| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1106 | 1 | 4 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
+| [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 767 | 0 | 13 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 770 | 0 | 16 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 5795 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 409 | 3 | 2 | — | 1 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
+| [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1090 | 2 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 6. HearthImmune Active Healing & Persistence (`hearth_immune`)
 
@@ -396,6 +399,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | /usr/lib/hearthav/bash_gnome.py | bash_gnome.py | bash_gnome.py | — | — | — |
 | [`src/hearthshell/bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | /usr/lib/hearthav/bash_inspector.py | bash_inspector.py | bash_inspector.py | — | — | [`hearthav-bash-inspector.service`](../../system/hearthav-bash-inspector.service) |
 | [`src/hearthshell/bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | /usr/lib/hearthav/bash_wayland.py | bash_wayland.py | bash_wayland.py | — | — | — |
+| [`src/hearthshell/hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | /usr/lib/hearthav/hearthshell_ast.py | hearthshell_ast.py | hearthshell_ast.py | — | — | — |
 | [`src/hearthshell/hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | /usr/lib/hearthav/hearthshell_atlas.py | hearthshell_atlas.py | hearthshell_atlas.py | — | — | — |
 | [`src/hearthshell/hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | /usr/lib/hearthav/hearthshell_binary_explain.py | hearthshell_binary_explain.py | hearthshell_binary_explain.py | — | — | — |
 | [`src/hearthshell/hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | /usr/lib/hearthav/hearthshell_deobf.py | hearthshell_deobf.py | hearthshell_deobf.py | — | — | — |
@@ -407,12 +411,14 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | /usr/lib/hearthav/hearthshell_parser.py | hearthshell_parser.py | hearthshell_parser.py | — | — | — |
 | [`src/hearthshell/hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | /usr/lib/hearthav/hearthshell_pdg.py | hearthshell_pdg.py | hearthshell_pdg.py | — | — | — |
 | [`src/hearthshell/hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | /usr/lib/hearthav/hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | — | — | — |
+| [`src/hearthshell/hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | /usr/lib/hearthav/hearthshell_probe_extract.py | hearthshell_probe_extract.py | hearthshell_probe_extract.py | — | — | — |
 | [`src/hearthshell/hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | /usr/lib/hearthav/hearthshell_provenance.py | hearthshell_provenance.py | hearthshell_provenance.py | — | — | — |
 | [`src/hearthshell/hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | /usr/lib/hearthav/hearthshell_rating.py | hearthshell_rating.py | hearthshell_rating.py | — | — | — |
 | [`src/hearthshell/hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | /usr/lib/hearthav/hearthshell_sandbox.py | hearthshell_sandbox.py | hearthshell_sandbox.py | — | — | — |
 | [`src/hearthshell/hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | /usr/lib/hearthav/hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | — | — | — |
 | [`src/hearthshell/hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | /usr/lib/hearthav/hearthshell_translate.py | hearthshell_translate.py | hearthshell_translate.py | — | — | — |
 | [`src/hearthshell/hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | /usr/lib/hearthav/hearthshell_url_policy.py | hearthshell_url_policy.py | hearthshell_url_policy.py | — | — | — |
+| [`src/hearthshell/hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | /usr/lib/hearthav/hearthshell_words.py | hearthshell_words.py | hearthshell_words.py | — | — | — |
 | [`src/immune/hearth_immune.py`](../../src/immune/hearth_immune.py) | /usr/lib/hearthav/hearth_immune.py | hearth_immune.py | hearth_immune.py | — | — | — |
 | [`src/immune/hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | /usr/lib/hearthav/hearth_immune_persist.py | hearth_immune_persist.py | hearth_immune_persist.py | — | — | — |
 | [`src/immune/hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | /usr/lib/hearthav/hearth_immune_reflex.py | hearth_immune_reflex.py | hearth_immune_reflex.py | — | — | — |
