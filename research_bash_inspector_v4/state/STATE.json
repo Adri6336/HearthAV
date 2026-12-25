@@ -2,19 +2,41 @@
   "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
   "branch": "research/bash-inspector-v4",
   "started_at": "2026-12-25 18:39:35 UTC",
-  "updated_at": "2026-12-25 18:39:35 UTC",
+  "updated_at": "2026-12-25 19:01:34 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Defining 7 Moved-Goalpost Defense Indicators & Launching Session 2",
+  "current_phase": "Cycles 1\u20133 \u00b7 Parallel Multi-Agent Engineering (H13\u2013H19)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
-    "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 1,
-    "last_run_at": "2026-12-25 18:39:35 UTC"
+    "kernel": "Linux 6.8.0-163-generic (x86_64)",
+    "runs_completed": 2,
+    "last_run_at": "2026-12-25 19:01:34 UTC"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "efi_disclosure_pct": 27.5,
+      "mir_invariance_pct": 65.0,
+      "plrd_polyglot_cloud_pct": 36.92,
+      "kcc_killchain_pct": 42.0,
+      "benign_twin_spec_pct": 95.45,
+      "adss_actionable_pct": 0.0,
+      "sclh_live_hostility_pct": 83.33,
+      "tldc_resilience_pct": 97.7,
+      "tldc_p99_ms": 154.77,
+      "overall_v4_score_pct": 51.26
+    },
+    "current": {
+      "efi_disclosure_pct": 27.5,
+      "mir_invariance_pct": 65.0,
+      "plrd_polyglot_cloud_pct": 36.92,
+      "kcc_killchain_pct": 42.0,
+      "benign_twin_spec_pct": 95.45,
+      "adss_actionable_pct": 0.0,
+      "sclh_live_hostility_pct": 83.33,
+      "tldc_resilience_pct": 97.7,
+      "tldc_p99_ms": 154.77,
+      "overall_v4_score_pct": 51.26
+    }
   },
   "agents": [
     {
@@ -26,8 +48,8 @@
     {
       "name": "Defense Metrics & Adversarial Suite Scientist",
       "branch": "research/bi-v4/corpus-v4-metrics",
-      "status": "PENDING",
-      "focus": "7-indicator v4 defense corpus, metamorphic clusters, 18-scenario PKI & local-context VM lab"
+      "status": "MERGED",
+      "focus": "Merged 7-indicator suite, 18-scenario PKI lab & S2_C0_BASELINE (51.26%)"
     },
     {
       "name": "Explanation Fidelity & Actionable Defense Engineer",
@@ -65,19 +87,31 @@
     "base_branch": "research/bash-inspector-v3",
     "research_branches": [
       {
-        "name": "research/bash-inspector-v3",
-        "sha": "0fbdc32",
-        "when": "16 minutes ago",
-        "subject": "chore(research): sync consolidated single-branch tracker state"
+        "name": "research/bash-inspector-v4",
+        "sha": "de6d6a0",
+        "when": "0 seconds ago",
+        "subject": "merge(corpus-v4): integrate 7-indicator moved-goalpost suite, 18-scenario PKI lab, and S2_C0_BASELINE"
       },
       {
-        "name": "research/bash-inspector-v4",
+        "name": "research/bi-v4/corpus-v4-metrics",
+        "sha": "11111d8",
+        "when": "53 seconds ago",
+        "subject": "feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics"
+      },
+      {
+        "name": "research/bash-inspector-v3",
         "sha": "0fbdc32",
-        "when": "16 minutes ago",
+        "when": "38 minutes ago",
         "subject": "chore(research): sync consolidated single-branch tracker state"
       }
     ],
-    "commits_ahead_of_v3": 0,
-    "recent_commits": []
+    "commits_ahead_of_v3": 5,
+    "recent_commits": [
+      "de6d6a0 (HEAD -> research/bash-inspector-v4) merge(corpus-v4): integrate 7-indicator moved-goalpost suite, 18-scenario PKI lab, and S2_C0_BASELINE",
+      "11111d8 (research/bi-v4/corpus-v4-metrics) feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics",
+      "8eb67be feat(research-v4): add 290-case 5-indicator v4 defense corpus builder and SHA-256 JSON",
+      "9393da3 test(vm-lab): extend loopback TLS/PKI harness to 18 hostile scenarios and pack research_bash_inspector_v4",
+      "df33fbb (subagent-Defense-Metrics---Suite-Scientist-v4-corpus-scientist-9fe48a05) chore(research-v4): initialize Session 2 moved-goalpost defense program, metrics spec, and live GTK3 viewer"
+    ]
   }
 }
