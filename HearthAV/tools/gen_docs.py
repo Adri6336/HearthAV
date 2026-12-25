@@ -757,8 +757,10 @@ def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
     allow = {(r["source"], r["target"]): r["reason"] for r in manifest.get("allowlisted_research_refs", [])}
     entrypoints = {HEARTH_ROOT / name for sub in manifest["subsystems"] for name in sub.get("py_entrypoints", ())}
     ref_re = re.compile(r"research(?:_[a-z_]+)?/[A-Za-z0-9_./-]+")
+    join_re = re.compile(r"""['"](research(?:_[a-z_]+)?)['"]\s*/\s*['"]([A-Za-z0-9_./-]+)['"]""")
     found: list[dict] = []
     violations: list[str] = []
+    used_allow: set[tuple[str, str]] = set()
 
     for root, dirs, files in os.walk(HEARTH_ROOT):
         dirs[:] = [d for d in dirs if d not in {"target", "__pycache__", "docs"}]
@@ -768,13 +770,17 @@ def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
                 continue
             rel = rel_repo(p)
             txt = p.read_text(encoding="utf-8", errors="replace")
-            for target in sorted(set(ref_re.findall(txt))):
+            targets = set(ref_re.findall(txt)) | {f"{a}/{b}" for a, b in join_re.findall(txt)}
+            for target in sorted(targets):
                 key = (rel, target)
                 if key in allow:
+                    used_allow.add(key)
                     found.append({"source": rel, "target": target, "status": "allowlisted", "reason": allow[key]})
                 else:
                     found.append({"source": rel, "target": target, "status": "unallowlisted", "reason": "Add to allowlisted_research_refs or decouple"})
                     violations.append(f"Unallowlisted production->research reference: {rel} -> {target}")
+    for source, target in sorted(set(allow) - used_allow):
+        violations.append(f"Stale allowlisted_research_refs entry in subsystems.json: {source} -> {target}")
     return found, violations
 
 

@@ -29,6 +29,15 @@ class PythonGraph(unittest.TestCase):
             script.write_text("#!/bin/sh\n")
             with self.assertRaisesRegex(ValueError, "Missing Python entrypoints"):
                 graph.python_paths(root, {"launch"})
+            stale_manifest = {
+                "subsystems": [{"py_entrypoints": []}],
+                "allowlisted_research_refs": [
+                    {"source": "HearthAV/gone.py", "target": "research" + "/unused", "reason": "stale"}
+                ],
+            }
+            with patch.object(gen_docs, "HEARTH_ROOT", root), patch.object(gen_docs, "REPO_ROOT", root.parent):
+                _, stale_errors = gen_docs.audit_research_boundary(stale_manifest)
+            self.assertTrue(any("Stale allowlisted_research_refs" in e for e in stale_errors), stale_errors)
 
     def test_vm_helpers_count_as_test_launchers(self):
         tree = ast.parse('subprocess.run([sys.executable, ROOT / "hearthav"])')

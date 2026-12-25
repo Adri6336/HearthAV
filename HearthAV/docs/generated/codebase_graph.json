@@ -3532,7 +3532,7 @@
       "imports": [
         "hearthprobe_containers"
       ],
-      "loc": 4413,
+      "loc": 4418,
       "name": "hearthprobe_binary",
       "path": "HearthAV/hearthprobe_binary.py",
       "public_classes": 0,
@@ -3560,7 +3560,7 @@
         "hearthprobe_deobfuscate"
       ],
       "imports": [],
-      "loc": 3054,
+      "loc": 3059,
       "name": "hearthprobe_containers",
       "path": "HearthAV/hearthprobe_containers.py",
       "public_classes": 0,
@@ -3590,7 +3590,7 @@
       "imports": [
         "hearthprobe_containers"
       ],
-      "loc": 2083,
+      "loc": 2088,
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/hearthprobe_deobfuscate.py",
       "public_classes": 0,
@@ -13124,46 +13124,10 @@
       "target": "research_offline_boot/blue/hearthboot_crossview.py"
     },
     {
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning).",
-      "source": "HearthAV/hearthprobe_binary.py",
+      "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
+      "source": "HearthAV/test_crossview_snap.py",
       "status": "allowlisted",
-      "target": "research/corpus/benign/benign_lookalikes"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning).",
-      "source": "HearthAV/hearthprobe_binary.py",
-      "status": "allowlisted",
-      "target": "research/corpus/benign_system_list.json"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning).",
-      "source": "HearthAV/hearthprobe_binary.py",
-      "status": "allowlisted",
-      "target": "research/corpus/redteam/compiled_binaries"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning).",
-      "source": "HearthAV/hearthprobe_binary.py",
-      "status": "allowlisted",
-      "target": "research/corpus/redteam/dos_fuzz"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning).",
-      "source": "HearthAV/hearthprobe_binary.py",
-      "status": "allowlisted",
-      "target": "research/corpus/redteam/exotic_languages"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path).",
-      "source": "HearthAV/hearthprobe_deobfuscate.py",
-      "status": "allowlisted",
-      "target": "research/corpus"
-    },
-    {
-      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path).",
-      "source": "HearthAV/hearthprobe_containers.py",
-      "status": "allowlisted",
-      "target": "research/corpus"
+      "target": "research_offline_boot/blue"
     },
     {
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",

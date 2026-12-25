@@ -117,9 +117,9 @@ flowchart LR
 | [`freshclam_status.py`](../../freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
 | [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
 | [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4413 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 3054 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
-| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2083 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
+| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4418 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
+| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 3059 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2088 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |

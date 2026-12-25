@@ -3005,9 +3005,14 @@ def inspect_containers_and_carve(path: Path, data: bytes) -> dict:
 # Self-Test Suite (Run directly against corpus fixtures)
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
+    import sys
     import time
 
-    corpus_root = Path("/home/self/Repo/Security/HearthAV Research 1/research/corpus")
+    if len(sys.argv) != 2:
+        raise SystemExit(f"usage: {sys.argv[0]} <corpus_dir>")
+    corpus_root = Path(sys.argv[1]).resolve()
+    if not corpus_root.is_dir():
+        raise SystemExit(f"corpus directory not found: {corpus_root}")
     test_cases = [
         ("redteam/obfuscation/polyglot_png_elf.png", "polyglot.png_trailing_elf", True),
         ("redteam/obfuscation/polyglot_pdf_zip.pdf", "polyglot.pdf_appended_zip", True),

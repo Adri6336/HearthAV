@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **98** (91,505 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **98** (91,520 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,345 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
@@ -115,13 +115,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
 | `HearthAV/check-source.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
-| `HearthAV/hearthprobe_binary.py` | `research/corpus/benign/benign_lookalikes` | `allowlisted` | Standalone __main__ self-benchmark block only (never executed during runtime scanning). |
-| `HearthAV/hearthprobe_binary.py` | `research/corpus/benign_system_list.json` | `allowlisted` | Standalone __main__ self-benchmark block only (never executed during runtime scanning). |
-| `HearthAV/hearthprobe_binary.py` | `research/corpus/redteam/compiled_binaries` | `allowlisted` | Standalone __main__ self-benchmark block only (never executed during runtime scanning). |
-| `HearthAV/hearthprobe_binary.py` | `research/corpus/redteam/dos_fuzz` | `allowlisted` | Standalone __main__ self-benchmark block only (never executed during runtime scanning). |
-| `HearthAV/hearthprobe_binary.py` | `research/corpus/redteam/exotic_languages` | `allowlisted` | Standalone __main__ self-benchmark block only (never executed during runtime scanning). |
-| `HearthAV/hearthprobe_deobfuscate.py` | `research/corpus` | `allowlisted` | Standalone __main__ self-benchmark block only (auditor note: hardcoded local path). |
-| `HearthAV/hearthprobe_containers.py` | `research/corpus` | `allowlisted` | Standalone __main__ self-benchmark block only (auditor note: hardcoded local path). |
+| `HearthAV/test_crossview_snap.py` | `research_offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 

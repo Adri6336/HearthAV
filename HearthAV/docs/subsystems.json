@@ -101,48 +101,13 @@
     },
     {
       "source": "HearthAV/test_crossview_snap.py",
-      "target": "research_offline_boot/blue/hearthboot_crossview.py",
+      "target": "research_offline_boot/blue",
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
     },
     {
       "source": "HearthAV/crossview_snap.py",
       "target": "research_offline_boot/blue/hearthboot_crossview.py",
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_binary.py",
-      "target": "research/corpus/benign/benign_lookalikes",
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_binary.py",
-      "target": "research/corpus/benign_system_list.json",
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_binary.py",
-      "target": "research/corpus/redteam/compiled_binaries",
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_binary.py",
-      "target": "research/corpus/redteam/dos_fuzz",
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_binary.py",
-      "target": "research/corpus/redteam/exotic_languages",
-      "reason": "Standalone __main__ self-benchmark block only (never executed during runtime scanning)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_containers.py",
-      "target": "research/corpus",
-      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path)."
-    },
-    {
-      "source": "HearthAV/hearthprobe_deobfuscate.py",
-      "target": "research/corpus",
-      "reason": "Standalone __main__ self-benchmark block only (auditor note: hardcoded local path)."
     },
     {
       "source": "HearthAV/core/tests/worker_controls.py",

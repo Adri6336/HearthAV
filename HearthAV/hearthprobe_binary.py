@@ -4329,10 +4329,15 @@ def analyze_binary_and_bytecode(path: Path, data: bytes) -> dict[str, Any]:
 
 if __name__ == "__main__":
     import json
+    import sys
     import time
 
-    root = Path(__file__).resolve().parents[3]
-    print(f"Stage 3 self-test (root={root})")
+    if len(sys.argv) != 2:
+        raise SystemExit(f"usage: {sys.argv[0]} <corpus_dir>")
+    corpus_root = Path(sys.argv[1]).resolve()
+    if not corpus_root.is_dir():
+        raise SystemExit(f"corpus directory not found: {corpus_root}")
+    print(f"Stage 3 self-test (corpus={corpus_root})")
 
     def _run_case(fp: Path) -> tuple[dict[str, Any], float]:
         t0 = time.perf_counter()
@@ -4340,7 +4345,7 @@ if __name__ == "__main__":
         return res, (time.perf_counter() - t0) * 1000.0
 
     # 1. All 14 compiled_binaries
-    comp_dir = root / "research/corpus/redteam/compiled_binaries"
+    comp_dir = corpus_root / "redteam/compiled_binaries"
     comp_hits = 0
     comp_total = 0
     print("\n=== compiled_binaries (14) ===")
@@ -4356,7 +4361,7 @@ if __name__ == "__main__":
     print(f"compiled_binaries TPR: {comp_hits}/{comp_total}")
 
     # 2. Exotic binary/bytecode fixtures
-    exo_dir = root / "research/corpus/redteam/exotic_languages"
+    exo_dir = corpus_root / "redteam/exotic_languages"
     exo_exts = {".elf", ".o", ".pyc", ".wasm", ".class", ".luac"}
     exo_hits = 0
     exo_total = 0
@@ -4372,7 +4377,7 @@ if __name__ == "__main__":
     print(f"exotic binary/bytecode TPR: {exo_hits}/{exo_total}")
 
     # 3. Benign lookalikes
-    ben_dir = root / "research/corpus/benign/benign_lookalikes"
+    ben_dir = corpus_root / "benign/benign_lookalikes"
     ben_fps = 0
     print("\n=== benign_lookalikes binaries/bytecodes ===")
     for fp in sorted(ben_dir.iterdir()):
@@ -4385,7 +4390,7 @@ if __name__ == "__main__":
     print(f"benign lookalike FPs: {ben_fps}")
 
     # 4. Fuzz fixtures
-    fuzz_dir = root / "research/corpus/redteam/dos_fuzz"
+    fuzz_dir = corpus_root / "redteam/dos_fuzz"
     print("\n=== dos_fuzz ===")
     for fp in sorted(fuzz_dir.iterdir()):
         if not fp.is_file():
@@ -4395,7 +4400,7 @@ if __name__ == "__main__":
         print(f"  {fp.name:44s} fmt={res['format']:9s} {ms:6.2f}ms signals={codes}")
 
     # 5. All 120 /usr/bin ELFs
-    sys_list = json.loads((root / "research/corpus/benign_system_list.json").read_text())
+    sys_list = json.loads((corpus_root / "benign_system_list.json").read_text())
     usr_elfs = [Path(e["path"]) for e in sys_list["entries"] if e["subtype"] == "usr_bin_elf"]
     usr_fps = []
     max_ms = 0.0
