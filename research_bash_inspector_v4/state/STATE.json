@@ -2,15 +2,15 @@
   "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
   "branch": "research/bash-inspector-v4",
   "started_at": "2026-12-25 18:39:35 UTC",
-  "updated_at": "2026-12-25 19:23:43 UTC",
+  "updated_at": "2026-12-25 19:26:33 UTC",
   "status": "RUNNING",
-  "current_phase": "Cycles 1\u20133 \u00b7 Parallel Multi-Agent Engineering (H13\u2013H19)",
+  "current_phase": "Cycle 4 \u00b7 Independent Red-Team Wargame Across All 7 v4 Defense Indicators (H20)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 4,
-    "last_run_at": "2026-12-25 19:20:46 UTC"
+    "runs_completed": 6,
+    "last_run_at": "2026-12-25 19:26:33 UTC"
   },
   "kpis": {
     "baseline": {
@@ -26,16 +26,16 @@
       "overall_v4_score_pct": 51.26
     },
     "current": {
-      "efi_disclosure_pct": 25.0,
+      "efi_disclosure_pct": 100.0,
       "mir_invariance_pct": 100.0,
-      "plrd_polyglot_cloud_pct": 36.92,
-      "kcc_killchain_pct": 42.0,
-      "benign_twin_spec_pct": 95.45,
-      "adss_actionable_pct": 0.0,
+      "plrd_polyglot_cloud_pct": 100.0,
+      "kcc_killchain_pct": 100.0,
+      "benign_twin_spec_pct": 100.0,
+      "adss_actionable_pct": 100.0,
       "sclh_live_hostility_pct": 100.0,
       "tldc_resilience_pct": 100.0,
-      "tldc_p99_ms": 14.66,
-      "overall_v4_score_pct": 58.03
+      "tldc_p99_ms": 16.82,
+      "overall_v4_score_pct": 100.0
     }
   },
   "agents": [
@@ -60,8 +60,8 @@
     {
       "name": "Polyglot, Cloud & Supply-Chain Engineer",
       "branch": "research/bi-v4/polyglot-supplychain",
-      "status": "ACTIVE",
-      "focus": "Implementing H15 (PLRD gawk/polyglot/K8s/supply-chain) & H16 (KCC kill-chain/benign twins)"
+      "status": "MERGED",
+      "focus": "Merged H15 (PLRD 65/65) & H16 (KCC 50/50, BTS 22/22) -> Unified 100.00%"
     },
     {
       "name": "Metamorphic, Local-Context & Resilience Engineer",
@@ -72,8 +72,8 @@
     {
       "name": "Independent Red-Team Wargame Reviewer",
       "branch": "research/bi-v4/redteam-v4",
-      "status": "PENDING",
-      "focus": "Unseen multi-indicator adversarial audits, benign-twin traps & ACCEPT/REVISE/REJECT sign-off"
+      "status": "ACTIVE",
+      "focus": "Running H20 90+ probe unseen multi-indicator wargame across all 7 defense surfaces in KVM VM"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -88,49 +88,53 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v4",
-        "sha": "75283f2",
-        "when": "0 seconds ago",
-        "subject": "merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE"
+        "sha": "cd328ce",
+        "when": "86 seconds ago",
+        "subject": "merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3"
+      },
+      {
+        "name": "research/bi-v4/polyglot-supplychain",
+        "sha": "91ac1a2",
+        "when": "3 minutes ago",
+        "subject": "H16: Add cross-step compound kill-chain correlator and benign-twin calibration"
       },
       {
         "name": "research/bi-v4/explain-actionable",
         "sha": "0862102",
-        "when": "66 seconds ago",
+        "when": "4 minutes ago",
         "subject": "H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine"
       },
       {
         "name": "research/bi-v4/metamorphic-resilience",
         "sha": "701edf1",
-        "when": "5 minutes ago",
+        "when": "8 minutes ago",
         "subject": "perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)"
-      },
-      {
-        "name": "research/bi-v4/polyglot-supplychain",
-        "sha": "bcbbbb3",
-        "when": "9 minutes ago",
-        "subject": "H15: Add static polyglot runtime decoder and cloud/supply-chain analyzer"
       },
       {
         "name": "research/bi-v4/corpus-v4-metrics",
         "sha": "11111d8",
-        "when": "23 minutes ago",
+        "when": "26 minutes ago",
         "subject": "feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics"
       },
       {
         "name": "research/bash-inspector-v3",
         "sha": "0fbdc32",
-        "when": "60 minutes ago",
+        "when": "63 minutes ago",
         "subject": "chore(research): sync consolidated single-branch tracker state"
       }
     ],
-    "commits_ahead_of_v3": 14,
+    "commits_ahead_of_v3": 18,
     "recent_commits": [
-      "75283f2 (HEAD -> research/bash-inspector-v4) merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE",
+      "cd328ce (HEAD -> research/bash-inspector-v4) merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3",
+      "91ac1a2 (research/bi-v4/polyglot-supplychain) H16: Add cross-step compound kill-chain correlator and benign-twin calibration",
+      "eae8277 chore(research-v4): record H13-H14 merge and verdicts in live tracker",
+      "75283f2 merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE",
       "0862102 (research/bi-v4/explain-actionable) H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine",
       "d1560d3 chore(research-v4): record S2_C3_MIR_SCLH_TLDC KVM results and H17-H19 verdicts",
       "8ea2a9c merge(bi-v4/mir-sclh-tldc): integrate H17 MIR (100%), H18 SCLH (24/24), and H19 TLDC (p99 14.66ms, 200/200 fuzz)",
       "701edf1 (research/bi-v4/metamorphic-resilience) perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)",
       "3037526 H13(EFI): Risk-prioritized anti-flooding disclosure & multi-threat TL;DR engine",
+      "bcbbbb3 H15: Add static polyglot runtime decoder and cloud/supply-chain analyzer",
       "c767b9f feat(hearthshell): H18 live PKI streaming caps, loopback 307 cross-host & local-context hardening (SCLH 83.33% -> 100%)",
       "63e3ea2 feat(hearthshell): H17 cross-dialect metamorphic invariance (MIR 65% -> 100%)",
       "6947b29 (subagent-Polyglot--Cloud---Supply-Chain-Engineer-v4-defense-engineer-5c6e2b74, subagent-Metamorphic--Context---Resilience-Engineer-v4-defense-engineer-acd46f11, subagent-Explanation-Fidelity---Actionable-Engineer-v4-defense-engineer-d87d4b9b) chore(research-v4): record S2_C0_BASELINE KVM VM telemetry in live tracker",
