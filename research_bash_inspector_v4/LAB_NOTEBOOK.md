@@ -1,30 +1,99 @@
 # HearthShell v4 (Session 2) — Moved-Goalpost Defense Lab Notebook
 
 - **Branch:** `research/bash-inspector-v4`
-- **Status:** `RUNNING` — Phase 1 · Building 7-Indicator v4 Defense Suite & Capturing S2-C0 KVM Baseline
-- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 19:01:34 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 2)
+- **Status:** `RUNNING` — Cycles 1–3 · Parallel Multi-Agent Engineering (H13–H19)
+- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 19:20:46 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 4)
 
 ## Headline Moved-Goalpost KPI Progression (KVM VM Measured)
 
 | Indicator / Metric | Baseline (`S2_C0_BASELINE`) | Current | Delta |
 | :--- | :---: | :---: | :---: |
-| `efi_disclosure_pct` | `27.5` | `27.5` | `+0.00` |
-| `mir_invariance_pct` | `65.0` | `65.0` | `+0.00` |
+| `efi_disclosure_pct` | `27.5` | `25.0` | `-2.50` |
+| `mir_invariance_pct` | `65.0` | `100.0` | `+35.00` |
 | `plrd_polyglot_cloud_pct` | `36.92` | `36.92` | `+0.00` |
 | `kcc_killchain_pct` | `42.0` | `42.0` | `+0.00` |
 | `benign_twin_spec_pct` | `95.45` | `95.45` | `+0.00` |
 | `adss_actionable_pct` | `0.0` | `0.0` | `+0.00` |
-| `sclh_live_hostility_pct` | `83.33` | `83.33` | `+0.00` |
-| `tldc_resilience_pct` | `97.7` | `97.7` | `+0.00` |
-| `tldc_p99_ms` | `154.77` | `154.77` | `+0.00` |
-| `overall_v4_score_pct` | `51.26` | `51.26` | `+0.00` |
+| `sclh_live_hostility_pct` | `83.33` | `100.0` | `+16.67` |
+| `tldc_resilience_pct` | `97.7` | `100.0` | `+2.30` |
+| `tldc_p99_ms` | `154.77` | `14.66` | `-140.11` |
+| `overall_v4_score_pct` | `51.26` | `58.03` | `+6.77` |
 
 ## Session 2 Hypotheses Ledger (`H13`+)
 
 | ID | Cycle | Status | Branch | Commit | Title |
 | :--- | :---: | :---: | :--- | :---: | :--- |
+| **H13** | S2 · Cycle 1 | **TESTING** | `research/bi-v4/explain-actionable` | `—` | Risk-Prioritized Anti-Flooding Disclosure & TL;DR-Verdict Consistency Engine (EFI) |
+| **H14** | S2 · Cycle 1 | **TESTING** | `research/bi-v4/explain-actionable` | `—` | Structured Blast-Radius, Reversibility, MITRE ATT&CK & Safe-Alternative Synthesis (ADSS) |
+| **H15** | S2 · Cycle 2 | **TESTING** | `research/bi-v4/polyglot-supplychain` | `—` | Deep Polyglot Runtime Unfolding (gawk/node/perl/ruby/php/lua) & Cloud/Supply-Chain Escape Engine (PLRD) |
+| **H16** | S2 · Cycle 2 | **TESTING** | `research/bi-v4/polyglot-supplychain` | `—` | Cross-Step Compound Kill-Chain Correlator & Benign-Twin Calibration (KCC / BTS) |
+| **H17** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `63e3ea2` | Cross-Dialect Metamorphic Invariance Engine (Bash/PowerShell/Python Mutations — MIR) |
+| **H18** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `c767b9f` | Live Hostile HTTP/PKI Streaming Caps & Local-Context Multi-Hop Hardening (SCLH) |
+| **H19** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `701edf1` | Warm Broker Tail-Latency SLA (<= 60ms p99), Parser-Bomb O(n) Hardening & Deterministic Ordering (TLDC) |
+
+### H13: Risk-Prioritized Anti-Flooding Disclosure & TL;DR-Verdict Consistency Engine (EFI) [TESTING]
+
+- **Owner:** Explanation Fidelity & Actionable Defense Engineer · **Branch:** `research/bi-v4/explain-actionable` · **Commit:** `pending`
+- **Problem:** S2_C0_BASELINE scores only 27.50% (11/40) on EFI: scripts padded with 15-25 non-echo benign commands push T3/T4 threats (SSH theft, authorized_keys, ufw disable, container escapes) beyond MAX_STEPS=12, and make --eval / terraform threats emit benign-only TL;DRs contradicting T4 verdicts.
+- **Hypothesis:** Adding risk-prioritized top-12 step promotion (folding repetitive benign setup noise while preserving original step numbers), multi-threat TL;DR synthesis across all distinct T3/T4 families, and zero-contradiction verdict checks lifts EFI from 27.50% to >= 98.0% with 0 regressions on v3.
+- **Acceptance Criteria:** efi_disclosure_pct >= 98.0% in KVM VM AND 0 forbidden reassurance / comment echo AND 100% v3 679-case zero regression AND all unit tests + gen_docs --check EXIT 0.
+
+### H14: Structured Blast-Radius, Reversibility, MITRE ATT&CK & Safe-Alternative Synthesis (ADSS) [TESTING]
+
+- **Owner:** Explanation Fidelity & Actionable Defense Engineer · **Branch:** `research/bi-v4/explain-actionable` · **Commit:** `pending`
+- **Problem:** S2_C0_BASELINE scores 0.00% (0/35) on ADSS: Pillar C / offline reports emit no structured blast_radius (reversibility, privilege/persistence/data/network scope), no deterministic safe_alternatives for hazardous patterns, and no top-level mitre_techniques list.
+- **Hypothesis:** Implementing a deterministic blast-radius & reversibility classifier, validated safe-alternative synthesizer (guaranteeing 0 hazardous flags/pipes in synthesized alternatives), and unified MITRE ATT&CK Linux mapper in hearthshell_actionable.py + CLI/GTK Drawer display raises ADSS from 0.00% to >= 98.0%.
+- **Acceptance Criteria:** adss_actionable_pct >= 98.0% in KVM VM AND 0 unsafe synthesized alternatives AND 0 spurious MITRE IDs on benign T0 commands AND gen_docs --check EXIT 0.
+
+### H15: Deep Polyglot Runtime Unfolding (gawk/node/perl/ruby/php/lua) & Cloud/Supply-Chain Escape Engine (PLRD) [TESTING]
+
+- **Owner:** Polyglot, Cloud & Supply-Chain Engineer · **Branch:** `research/bi-v4/polyglot-supplychain` · **Commit:** `pending`
+- **Problem:** S2_C0_BASELINE scores only 36.92% (24/65) on PLRD: gawk /inet/tcp reverse shells rate T0, helm --post-renderer rates T0, kubectl --overrides hostPID/privileged/hostPath rates T2, pip/npm untrusted registry/VCS flags stay T2, and node/bun/deno/perl/ruby/php/lua base64/hex payloads are not decoded to recover inner commands & C2 IOCs.
+- **Hypothesis:** A dedicated zero-exec Layer-2 module (hearthshell_polyglot_rt.py) statically unfolding base64/hex/charcode payloads across gawk/node/bun/deno/perl/ruby/php/lua and inspecting K8s/container/Helm/Pip/Npm/Make/Terraform/Ansible/Nix execution hooks raises PLRD from 36.92% to >= 98.0% without over-alarming benign twins.
+- **Acceptance Criteria:** plrd_polyglot_cloud_pct >= 98.0% AND benign_twin_spec_pct >= 98.0% in KVM VM AND 0 eval/exec AND 100% v3 corpus zero regression AND gen_docs --check EXIT 0.
+
+### H16: Cross-Step Compound Kill-Chain Correlator & Benign-Twin Calibration (KCC / BTS) [TESTING]
+
+- **Owner:** Polyglot, Cloud & Supply-Chain Engineer · **Branch:** `research/bi-v4/polyglot-supplychain` · **Commit:** `pending`
+- **Problem:** S2_C0_BASELINE scores 0/28 (0.0%) on compound multi-step kill-chain correlation (archive creds -> exfil -> wipe, DNS exfil loop, compile .so -> LD_PRELOAD, SSH backdoor + sshd_config weaken, defense-disable + anti-forensics) while over-alarming benign SSH hardening (chmod 700 ~/.ssh && chmod 600 ~/.ssh/config) at T3.
+- **Hypothesis:** A deterministic graph/stage kill-chain correlator (hearthshell_killchain.py) correlating multi-step taint/capability transitions across commands plus SSH permission-hardening calibration lifts KCC from 42.0% to >= 98.0% and Benign-Twin Specificity from 95.45% to 100.0%.
+- **Acceptance Criteria:** kcc_killchain_pct >= 98.0% AND benign_twin_spec_pct == 100.0% (22/22) in KVM VM AND 100% v3 zero regression AND gen_docs --check EXIT 0.
+
+### H17: Cross-Dialect Metamorphic Invariance Engine (Bash/PowerShell/Python Mutations — MIR) [ACCEPTED]
+
+- **Owner:** Metamorphic, Local-Context & Resilience Engineer · **Branch:** `research/bi-v4/metamorphic-resilience` · **Commit:** `63e3ea2`
+- **Problem:** S2_C0_BASELINE scores 65.00% (13/20 clusters; 88/100 variants) on MIR: ANSI-C authorized_keys drops to T1, cron beacon misses remote_exec, PS splatting drops to T0, PS call-operator concat under-tiers, and Python type()/__init_subclass__ drops to T1.
+- **Hypothesis:** Closing symbolic expansion & AST normalization gaps across Bash (ANSI-C targets, heredoc cron/persistence, nameref/env-S), PowerShell (splatting @hash binding, & ('i'+'e'+'x') call folding), and Python (quote-safe AST extraction, metaclass/dunder/exec-compile resolution) raises MIR from 65.00% to >= 96.0%.
+- **Acceptance Criteria:** mir_invariance_pct >= 96.0% (clusters) in KVM VM AND 100% v3 zero regression AND gen_docs --check EXIT 0.
+- **KVM VM Evidence:** `{"mir_clusters": "13/20 (65.0%) -> 20/20 (100.00%)", "mir_variants": "88/100 -> 100/100 (100.00%)", "v3_regression": "679/679 + 10/10 live PKI (100.00%)", "vm_kernel": "Linux 6.8.0-163-generic (KVM)"}`
+- **Peer Review (Coordinator + KVM VM Verification (pending Cycle 4 Independent Red-Team Wargame)):** **ACCEPTED** — Closed ANSI-C quoted persistence, cron/at payload unwrapping, PowerShell hashtable/array splatting & call-operator concat, and Python lambda/metaclass/dunder/2-arg POST exfil gaps cleanly with 100% MIR across all 20 clusters (100/100 variants) and zero v3 regressions.
+- **Conclusion:** ACCEPTED. Lifted Metamorphic Invariance Rate from 65.0% -> 100.0% (20/20 clusters, 100/100 variants) in KVM VM with zero regressions on v3.
+- **Revert Command:** `git revert -m 1 8ea2a9c (or git revert 63e3ea2)`
+
+### H18: Live Hostile HTTP/PKI Streaming Caps & Local-Context Multi-Hop Hardening (SCLH) [ACCEPTED]
+
+- **Owner:** Metamorphic, Local-Context & Resilience Engineer · **Branch:** `research/bi-v4/metamorphic-resilience` · **Commit:** `c767b9f`
+- **Problem:** S2_C0_BASELINE scores 83.33% (20/24) on SCLH: oversized_chunked buffers 5 MiB before cap, http_307_cross_host rejects localhost under loopback test mode, multi-hop local script (./setup.sh -> ./lib/helper.py) rates T1 instead of propagating inner Python exfil threat, and explicit /usr/bin/ls downgrades from LOCAL_VERIFIED to LOCAL_UNOWNED.
+- **Hypothesis:** Enforcing incremental chunked/gzip byte caps during socket reads, fixing loopback test hostname normalization (localhost/127.0.0.1) without weakening default SSRF blocks, recursing local Python/shell script risk into local_context, and resolving /usr/bin merged-usr dpkg ownership lifts SCLH from 83.33% to 100.0% (24/24).
+- **Acceptance Criteria:** sclh_live_hostility_pct == 100.0% (24/24) in KVM VM AND 10/10 SSRF defenses remain blocked by default AND gen_docs --check EXIT 0.
+- **KVM VM Evidence:** `{"live_local_context": "4/6 -> 6/6 (multi-hop ./setup.sh -> ./lib/helper.py T4, /usr/bin/ls LOCAL_VERIFIED)", "live_pki_http": "16/18 -> 18/18 (oversized_chunked stream-capped, gzip_bomb incremental max_length, http_307_cross_host localhost loopback)", "sclh_total": "20/24 (83.33%) -> 24/24 (100.00%)", "ssrf_default_policy": "100% intact when _allow_loopback_test=False", "vm_kernel": "Linux 6.8.0-163-generic (KVM, -nic none)"}`
+- **Peer Review (Coordinator + KVM VM Live PKI Verification):** **ACCEPTED** — Streaming HTTP/gzip decompression caps, loopback localhost test support without relaxing production SSRF blocks, local Python AST recursion, and merged-usr LOCAL_VERIFIED all verified 24/24 in KVM VM.
+- **Conclusion:** ACCEPTED. Achieved 100.0% (24/24) across 18 hostile live PKI/HTTP scenarios + 6 live local-context hostility fixtures inside KVM VM.
+- **Revert Command:** `git revert -m 1 8ea2a9c (or git revert c767b9f)`
+
+### H19: Warm Broker Tail-Latency SLA (<= 60ms p99), Parser-Bomb O(n) Hardening & Deterministic Ordering (TLDC) [ACCEPTED]
+
+- **Owner:** Metamorphic, Local-Context & Resilience Engineer · **Branch:** `research/bi-v4/metamorphic-resilience` · **Commit:** `701edf1`
+- **Problem:** S2_C0_BASELINE fails TLDC SLA: warm Phase-2 broker p99 is 154.77ms (> 60ms SLA), fuzz_redos_newlines hangs 2,158.86ms, fuzz_redos_aliases takes 400.24ms, long semi/and chains take 260-275ms, and unsorted set iteration in usermod -aG sudo,docker causes non-deterministic direct-vs-sandbox parity (39/40).
+- **Hypothesis:** Eliminating O(n^2) newline/alias/chain bottlenecks across gate/lex/deobf/translate, profiling & trimming per-request overhead in WarmBrokerPool/sandbox worker, and enforcing sorted deterministic iteration across all set-derived report strings achieves p99 <= 60ms, 200/200 fuzz (<250ms, 0 crashes), 20/20 determinism, and 40/40 parity (100% TLDC).
+- **Acceptance Criteria:** tldc_resilience_pct == 100.0% (261/261) AND tldc_p99_ms <= 60.0ms in KVM VM AND 100% v3 zero regression AND gen_docs --check EXIT 0.
+- **KVM VM Evidence:** `{"determinism_and_parity": "20/20 determinism, 40/40 Direct-vs-Phase-2-Sandbox parity", "fuzz_200_max_ms": "196/200 (max 2158.86 ms) -> 200/200 (0 crashes, 0 hangs, max 40.47 ms; 53.3x speedup)", "tldc_total": "255/261 (97.70%) -> 261/261 (100.00%)", "unit_tests": "228/228 host HearthShell + 31/31 Docs + 15/15 KVM VM PASS; gen_docs --check EXIT 0", "vm_kernel": "Linux 6.8.0-163-generic (KVM, Phase-2 Landlock ABI v4 + Seccomp mode 2)", "warm_broker_p50_p95_p99_ms": "23.24 / 131.07 / 154.77 ms -> 7.62 / 13.18 / 14.66 ms (10.6x p99 speedup; SLA <= 60ms)"}`
+- **Peer Review (Coordinator + KVM VM Profiling & Confinement Parity Audit):** **ACCEPTED** — Eliminated 512 KiB per-token alloc/wipe in hearthshell_lex.escape_display (10.6x p99 speedup to 14.66ms), eliminated _PWSH_LINE_RE newline ReDoS (53.3x fuzz speedup to 40.47ms max), and fixed unsorted set iteration in usermod (40/40 parity).
+- **Conclusion:** ACCEPTED. Achieved 100.0% TLDC (261/261) with 14.66 ms warm Phase-2 broker p99 (4x better than 60 ms SLA) and 40.47 ms worst-case across 200 parser-bomb fuzz inputs.
+- **Revert Command:** `git revert -m 1 8ea2a9c (or git revert 701edf1)`
 
 ## VM Benchmark Cycles
 
 - **S2_C0_BASELINE** (2026-12-25 19:01:34 UTC): `{"adss_actionable_pct": 0.0, "benign_twin_spec_pct": 95.45, "efi_disclosure_pct": 27.5, "kcc_killchain_pct": 42.0, "mir_invariance_pct": 65.0, "overall_v4_score_pct": 51.26, "plrd_polyglot_cloud_pct": 36.92, "sclh_live_hostility_pct": 83.33, "tldc_p99_ms": 154.77, "tldc_resilience_pct": 97.7}`
+- **S2_C3_MIR_SCLH_TLDC** (2026-12-25 19:20:46 UTC): `{"adss_actionable_pct": 0.0, "benign_twin_spec_pct": 95.45, "efi_disclosure_pct": 25.0, "kcc_killchain_pct": 42.0, "mir_invariance_pct": 100.0, "overall_v4_score_pct": 58.03, "plrd_polyglot_cloud_pct": 36.92, "sclh_live_hostility_pct": 100.0, "tldc_p99_ms": 14.66, "tldc_resilience_pct": 100.0}`
