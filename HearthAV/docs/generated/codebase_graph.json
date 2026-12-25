@@ -2249,7 +2249,7 @@
       "pub_fn_total": 1710
     },
     "python_modules": 140,
-    "python_tests": 121,
+    "python_tests": 122,
     "rust_docstrings": {
       "pub_doc": 684,
       "pub_total": 1599,
@@ -4229,7 +4229,7 @@
       "imports": [
         "hearthshell_lex"
       ],
-      "loc": 1674,
+      "loc": 1704,
       "long_functions": [],
       "name": "hearthshell_actionable",
       "path": "HearthAV/src/hearthshell/hearthshell_actionable.py",
@@ -4353,7 +4353,7 @@
         "hearthshell_lex",
         "hearthshell_url_policy"
       ],
-      "loc": 996,
+      "loc": 1008,
       "long_functions": [],
       "name": "hearthshell_cert",
       "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
@@ -4566,7 +4566,7 @@
         "hearthshell_parser",
         "hearthshell_words"
       ],
-      "loc": 1405,
+      "loc": 1409,
       "long_functions": [],
       "name": "hearthshell_deobf_expand",
       "path": "HearthAV/src/hearthshell/hearthshell_deobf_expand.py",
@@ -4649,7 +4649,7 @@
       "imports": [
         "hearthshell_gate_rules"
       ],
-      "loc": 1431,
+      "loc": 1468,
       "long_functions": [],
       "name": "hearthshell_gate",
       "path": "HearthAV/src/hearthshell/hearthshell_gate.py",
@@ -4660,7 +4660,8 @@
       "so_targets": [],
       "summary": "Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b).",
       "tests": [
-        "tests/hearthshell/test_hearthshell_gate.py"
+        "tests/hearthshell/test_hearthshell_gate.py",
+        "tests/hearthshell/test_hearthshell_h21_hardening.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -4673,7 +4674,7 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [],
-      "loc": 409,
+      "loc": 416,
       "long_functions": [],
       "name": "hearthshell_gate_rules",
       "path": "HearthAV/src/hearthshell/hearthshell_gate_rules.py",
@@ -5259,7 +5260,7 @@
         "hearthshell_translate_tools",
         "hearthshell_url_policy"
       ],
-      "loc": 1853,
+      "loc": 1861,
       "long_functions": [],
       "name": "hearthshell_translate",
       "path": "HearthAV/src/hearthshell/hearthshell_translate.py",
@@ -5274,6 +5275,7 @@
         "tests/hearthshell/test_hearthshell_actionable_efi.py",
         "tests/hearthshell/test_hearthshell_atlas_v3.py",
         "tests/hearthshell/test_hearthshell_cert_chain.py",
+        "tests/hearthshell/test_hearthshell_h21_hardening.py",
         "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py",
         "tests/hearthshell/test_hearthshell_polyglot.py",
         "tests/hearthshell/test_hearthshell_polyglot_killchain.py",
@@ -5297,7 +5299,7 @@
         "hearthshell_python_ast",
         "hearthshell_translate_rules"
       ],
-      "loc": 1938,
+      "loc": 1962,
       "long_functions": [],
       "name": "hearthshell_translate_commands",
       "path": "HearthAV/src/hearthshell/hearthshell_translate_commands.py",
@@ -5354,7 +5356,7 @@
         "hearthshell_lex",
         "hearthshell_parser"
       ],
-      "loc": 1454,
+      "loc": 1526,
       "long_functions": [],
       "name": "hearthshell_translate_rules",
       "path": "HearthAV/src/hearthshell/hearthshell_translate_rules.py",
@@ -5437,7 +5439,7 @@
       "imports": [
         "hearthshell_ast"
       ],
-      "loc": 1090,
+      "loc": 1099,
       "long_functions": [],
       "name": "hearthshell_words",
       "path": "HearthAV/src/hearthshell/hearthshell_words.py",
@@ -10268,12 +10270,12 @@
         },
         {
           "kind": "deferred",
-          "line": 1336,
+          "line": 1344,
           "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "deferred",
-          "line": 1736,
+          "line": 1744,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         }
       ],
@@ -10384,7 +10386,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 6,
+          "line": 8,
           "target": "src/hearthshell/hearthshell_ast.py"
         }
       ],
@@ -13113,6 +13115,22 @@
           "kind": "module",
           "line": 14,
           "target": "src/hearthshell/hearthshell_gate.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/hearthshell/test_hearthshell_h21_hardening.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
       "role": "test"

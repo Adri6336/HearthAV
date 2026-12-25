@@ -103,19 +103,26 @@ DIFF_LINE_PREFIXES = (
     "\\ No newline at end of file",
 )
 
-# Positive smuggling detectors (re.MULTILINE for single-pass C-speed scanning).
+# Positive smuggling detectors (strictly linear O(n); zero `[^\n]*...[^\n]*` backtracking).
 SMUGGLED_PIPE_SHELL_RE = re.compile(
-    r"^[ \t]*[^#\n][^\n]*(?:\||&&|\|\||;)\s*(?:sudo\s+|doas\s+|env\s+)?(?:(?:/usr)?/bin/)?(?:ba|da|z|k|mk|r|a)?sh(?:\s|$|[;|&])",
-    re.MULTILINE,
+    r"(?:\||&&|\|\||;)[ \t]*(?:sudo[ \t]+|doas[ \t]+|env[ \t]+)?(?:(?:/usr)?/bin/)?(?:ba|da|z|k|mk|r|a)?sh(?:\s|$|[;|&])"
+)
+SMUGGLED_FETCH_CMD_RE = re.compile(
+    r"(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)[ \t]+"
+)
+SMUGGLED_FETCH_SINK_RE = re.compile(
+    r"(?:\|[ \t]*(?:sudo[ \t]+)?(?:ba|da|z|k|mk)?sh\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
+    r"-X[ \t]+(?:POST|PUT|DELETE)\b|-d[ \t]+\S|--data(?:-binary|-urlencode|-raw)?\b|"
+    r"-F[ \t]+\S|-T[ \t]+\S|--post-file\b|--upload-file\b)"
 )
 SMUGGLED_FETCH_RE = re.compile(
-    r"^[ \t]*[^#\n][^\n]*(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)\s+[^\n]*"
-    r"(?:\|\s*(?:sudo\s+)?(?:ba|da|z|k|mk)?sh\b|-o\s+\S|-O\s+\S|--output\b|"
-    r"-X\s+(?:POST|PUT|DELETE)\b|-d\s+\S|--data(?:-binary|-urlencode|-raw)?\b|-F\s+\S|-T\s+\S|--post-file\b|--upload-file\b)",
-    re.MULTILINE,
+    r"(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)[ \t]+[^\n;&]{0,256}"
+    r"(?:\|[ \t]*(?:sudo[ \t]+)?(?:ba|da|z|k|mk)?sh\b|-o[ \t]+\S|-O[ \t]+\S|--output\b|"
+    r"-X[ \t]+(?:POST|PUT|DELETE)\b|-d[ \t]+\S|--data(?:-binary|-urlencode|-raw)?\b|"
+    r"-F[ \t]+\S|-T[ \t]+\S|--post-file\b|--upload-file\b)"
 )
 SMUGGLED_HEREDOC_LINE_RE = re.compile(
-    r"^[ \t]*(?:[A-Za-z_][\w.-]*|:)(?:\s+[^\n<>]*)?\s*<<-?\s*(?:'[A-Za-z_]\w*'|\"[A-Za-z_]\w*\"|[A-Z_][A-Z0-9_]{1,31})(?:\s|$|[;|&<>])",
+    r"^[ \t]*(?:[A-Za-z_][\w.-]*|:)(?:[ \t]+[^\n<>]{0,256})?[ \t]*<<-?[ \t]*(?:'[A-Za-z_]\w*'|\"[A-Za-z_]\w*\"|[A-Z_][A-Z0-9_]{1,31})(?:\s|$|[;|&<>])",
     re.MULTILINE,
 )
 SMUGGLED_EXEC_LINE_RE = re.compile(

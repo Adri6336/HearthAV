@@ -323,65 +323,73 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             return found_hosts
 
         # 1. URLs (plus scheme-relative `//host/path` tokens from `IFS=:` splitting)
-        for m in _URL_RE.finditer(text):
-            url = m.group(0).rstrip(".,;:'\")")
-            self.urls.add(url)
-            host, port = _extract_host_from_url(url)
-            if host:
-                self._add_network_host(host, port)
-                found_hosts.append(host)
-        for m_sr in re.finditer(r"(?:^|[\s'\"])//([A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?::([0-9]{1,5}))?(?:/|\b)", text):
-            sr_h, sr_p = m_sr.group(1), m_sr.group(2)
-            if _looks_like_domain(sr_h) or _is_ip(sr_h):
-                self._add_network_host(sr_h, _extract_port_int(sr_p) if sr_p else None)
-                if sr_h not in found_hosts:
-                    found_hosts.append(sr_h)
+        if "://" in text:
+            for m in _URL_RE.finditer(text):
+                url = m.group(0).rstrip(".,;:'\")")
+                self.urls.add(url)
+                host, port = _extract_host_from_url(url)
+                if host:
+                    self._add_network_host(host, port)
+                    found_hosts.append(host)
+        if "//" in text and "://" not in text:
+            for m_sr in re.finditer(r"(?:^|[\s'\"])//([A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?::([0-9]{1,5}))?(?:/|\b)", text):
+                sr_h, sr_p = m_sr.group(1), m_sr.group(2)
+                if _looks_like_domain(sr_h) or _is_ip(sr_h):
+                    self._add_network_host(sr_h, _extract_port_int(sr_p) if sr_p else None)
+                    if sr_h not in found_hosts:
+                        found_hosts.append(sr_h)
 
         # 2. /dev/tcp/<host>/<port> or /dev/udp/<host>/<port>
-        m_dev = _DEV_NET_RE.match(text.strip())
-        if m_dev:
-            _, host, port_s = m_dev.groups()
-            p_int = _extract_port_int(port_s)
-            self._add_network_host(host, p_int)
-            found_hosts.append(host)
+        if "/dev/" in text:
+            m_dev = _DEV_NET_RE.match(text.strip())
+            if m_dev:
+                _, host, port_s = m_dev.groups()
+                p_int = _extract_port_int(port_s)
+                self._add_network_host(host, p_int)
+                found_hosts.append(host)
 
         # 3. Standalone IPv4
-        for m in _IPV4_RE.finditer(text):
-            ip = m.group(0)
-            if _is_ip(ip):
-                self.ips.add(ip)
-                self.network_targets.add(ip)
-                if ip not in found_hosts:
-                    found_hosts.append(ip)
+        if "." in text:
+            for m in _IPV4_RE.finditer(text):
+                ip = m.group(0)
+                if _is_ip(ip):
+                    self.ips.add(ip)
+                    self.network_targets.add(ip)
+                    if ip not in found_hosts:
+                        found_hosts.append(ip)
 
         # 4. host:port patterns (e.g. openssl -connect 198.51.100.42:4444 or socat TCP:198.51.100.42:4444)
-        for m in re.finditer(r"(?:^|[^A-Za-z0-9.-])((?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+):([0-9]{1,5})\b", text):
-            h, p_s = m.group(1), m.group(2)
-            p_int = _extract_port_int(p_s)
-            if p_int and (_is_ip(h) or _looks_like_domain(h)):
-                self._add_network_host(h, p_int)
-                if h not in found_hosts:
-                    found_hosts.append(h)
+        if ":" in text and "." in text:
+            for m in re.finditer(r"(?:^|[^A-Za-z0-9.-])((?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+):([0-9]{1,5})\b", text):
+                h, p_s = m.group(1), m.group(2)
+                p_int = _extract_port_int(p_s)
+                if p_int and (_is_ip(h) or _looks_like_domain(h)):
+                    self._add_network_host(h, p_int)
+                    if h not in found_hosts:
+                        found_hosts.append(h)
 
         # 5. Embedded socket tuple ("198.51.100.42", 4444) & script port assignments ($p=4444, port=4444)
-        for m in re.finditer(r"""['"]([A-Za-z0-9.-]+)['"]\s*,\s*([0-9]{1,5})\b""", text):
-            h, p_s = m.group(1), m.group(2)
-            p_int = _extract_port_int(p_s)
-            if p_int and (_is_ip(h) or _looks_like_domain(h)):
-                self._add_network_host(h, p_int)
-                if h not in found_hosts:
-                    found_hosts.append(h)
-        for m in re.finditer(r"(?:\$p(?:ort)?|\bport)\s*=\s*([0-9]{1,5})\b", text, re.IGNORECASE):
-            p_int = _extract_port_int(m.group(1))
-            if p_int:
-                self.ports.add(p_int)
+        if "," in text and ("'" in text or '"' in text):
+            for m in re.finditer(r"""['"]([A-Za-z0-9.-]+)['"]\s*,\s*([0-9]{1,5})\b""", text):
+                h, p_s = m.group(1), m.group(2)
+                p_int = _extract_port_int(p_s)
+                if p_int and (_is_ip(h) or _looks_like_domain(h)):
+                    self._add_network_host(h, p_int)
+                    if h not in found_hosts:
+                        found_hosts.append(h)
+        if "=" in text and ("p" in text or "P" in text):
+            for m in re.finditer(r"(?:\$p(?:ort)?|\bport)\s*=\s*([0-9]{1,5})\b", text, re.IGNORECASE):
+                p_int = _extract_port_int(m.group(1))
+                if p_int:
+                    self.ports.add(p_int)
 
         # 6. Plain domain token
-        tok = text.strip().strip("'\"")
-        if _looks_like_domain(tok):
-            self._add_network_host(tok)
-            if tok not in found_hosts:
-                found_hosts.append(tok)
+        if "." in text and "/" not in text and " " not in text:
+            tok = text.strip().strip("'\"")
+            if _looks_like_domain(tok):
+                self._add_network_host(tok)
+                if tok not in found_hosts:
+                    found_hosts.append(tok)
 
         return found_hosts
 

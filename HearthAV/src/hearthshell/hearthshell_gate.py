@@ -107,7 +107,9 @@ from hearthshell_gate_rules import (
     SMART_QUOTE_TRANS,
     SMUGGLED_DANGEROUS_CLI_LINE_RE,
     SMUGGLED_EXEC_LINE_RE,
+    SMUGGLED_FETCH_CMD_RE,
     SMUGGLED_FETCH_RE,
+    SMUGGLED_FETCH_SINK_RE,
     SMUGGLED_HEREDOC_LINE_RE,
     SMUGGLED_PIPE_SHELL_RE,
     SQL_START_RE,
@@ -978,13 +980,48 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 # Stage 1: Fail-Safe Whole-Document Structural Veto (with Anti-Smuggling)
 # ---------------------------------------------------------------------------
 
+def _is_comment_line_at(text: str, pos: int) -> bool:
+    """Return True if the line containing `pos` starts with `#` (ignoring leading horizontal space)."""
+    ls = text.rfind("\n", 0, pos) + 1
+    i = ls
+    while i < pos and text[i] in " \t":
+        i += 1
+    return i < len(text) and text[i] == "#"
+
+
+def _has_smuggled_fetch_linear(trimmed: str) -> bool:
+    """Strictly O(n) single-pass-per-line check for curl/wget fetch+sink smuggling.
+
+    Mathematically equivalent to finding any `(curl|wget|...)` followed by a sink flag/pipe
+    on the same non-comment line: because `i_min <= i < j`, checking ONLY the first fetch
+    keyword per line guarantees at most 2 linear scans total even on 256 KiB single-line bombs.
+    """
+    pos = 0
+    n = len(trimmed)
+    while pos < n:
+        nl = trimmed.find("\n", pos)
+        end = n if nl == -1 else nl
+        # Skip leading whitespace / comment lines in O(1)
+        i = pos
+        while i < end and trimmed[i] in " \t":
+            i += 1
+        if i < end and trimmed[i] != "#":
+            m_cmd = SMUGGLED_FETCH_CMD_RE.search(trimmed, i, end)
+            if m_cmd is not None and SMUGGLED_FETCH_SINK_RE.search(trimmed, m_cmd.end(), end) is not None:
+                return True
+        pos = end + 1
+    return False
+
+
 def _has_smuggled_shell_exec(trimmed: str) -> bool:
     """Return True if payload contains active shell execution that Stage 1 must NEVER veto."""
     if _has_real_dollar_cmdsubst(trimmed) or _has_real_backtick_cmdsubst(trimmed):
         return True
-    if ("|" in trimmed or ";" in trimmed or "&" in trimmed) and SMUGGLED_PIPE_SHELL_RE.search(trimmed):
-        return True
-    if ("curl" in trimmed or "wget" in trimmed or "aria2c" in trimmed or "axel" in trimmed) and SMUGGLED_FETCH_RE.search(trimmed):
+    if "|" in trimmed or ";" in trimmed or "&" in trimmed:
+        for m in SMUGGLED_PIPE_SHELL_RE.finditer(trimmed):
+            if not _is_comment_line_at(trimmed, m.start()):
+                return True
+    if ("curl" in trimmed or "wget" in trimmed or "aria2c" in trimmed or "axel" in trimmed) and _has_smuggled_fetch_linear(trimmed):
         return True
     if "<<" in trimmed and SMUGGLED_HEREDOC_LINE_RE.search(trimmed):
         return True

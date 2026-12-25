@@ -178,7 +178,7 @@ def _scan_curl_and_axel_segments(
             idx += 1
         if idx >= len(tokens):
             continue
-        cmd = Path(tokens[idx]).name.lower()
+        cmd = tokens[idx].rsplit("/", 1)[-1].lower()
         if cmd not in ("curl", "axel"):
             continue
         i = idx + 1
@@ -247,83 +247,91 @@ def _scan_language_and_ca_patterns(command_text: str, add_finding: Any) -> dict[
         "weak_tls_protocol": False,
         "ssh_host_key_disabled": False,
     }
-    curl_dis, curl_weak = _scan_curl_and_axel_segments(command_text, add_finding)
-    flags["tls_disabled"] |= curl_dis
-    flags["weak_tls_protocol"] |= curl_weak
+    low = command_text.lower()
+    if "curl" in low or "axel" in low:
+        curl_dis, curl_weak = _scan_curl_and_axel_segments(command_text, add_finding)
+        flags["tls_disabled"] |= curl_dis
+        flags["weak_tls_protocol"] |= curl_weak
 
-    checks: tuple[tuple[re.Pattern[str], str, str, str, str], ...] = (
-        (_RE_WGET_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
+    checks: tuple[tuple[str, re.Pattern[str], str, str, str, str], ...] = (
+        ("no-check-certificate", _RE_WGET_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`wget --no-check-certificate` disables TLS certificate verification (vulnerable to MITM)."),
-        (_RE_ARIA2_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("check-certificate", _RE_ARIA2_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`aria2c --check-certificate=false` disables TLS certificate verification."),
-        (_RE_POWERSHELL_SKIP, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("skipcertificatecheck", _RE_POWERSHELL_SKIP, "tls_disabled", "tls_verify_disabled", "HIGH",
          "PowerShell `-SkipCertificateCheck` disables TLS certificate verification."),
-        (_RE_POWERSHELL_CALLBACK, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("cert", _RE_POWERSHELL_CALLBACK, "tls_disabled", "tls_verify_disabled", "HIGH",
          "PowerShell overrides certificate validation (`ServerCertificateValidationCallback` / `TrustAllCertsPolicy`)."),
-        (_RE_POWERSHELL_SPM_WEAK, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("servicepointmanager", _RE_POWERSHELL_SPM_WEAK, "tls_disabled", "tls_verify_disabled", "HIGH",
          "PowerShell `ServicePointManager` disables TLS certificate validation."),
-        (_RE_PY_VERIFY_FALSE, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("verify", _RE_PY_VERIFY_FALSE, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `verify=False` disables TLS certificate verification (vulnerable to MITM)."),
-        (_RE_PY_UNVERIFIED_CTX, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("_create_unverified_context", _RE_PY_UNVERIFIED_CTX, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `ssl._create_unverified_context` disables TLS certificate verification."),
-        (_RE_PY_CERT_NONE, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("cert_none", _RE_PY_CERT_NONE, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `ssl.CERT_NONE` disables TLS certificate verification."),
-        (_RE_PY_VERIFY_MODE_ZERO, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("verify_mode", _RE_PY_VERIFY_MODE_ZERO, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `verify_mode = 0` disables TLS certificate verification."),
-        (_RE_PY_NO_HOSTNAME, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("check_hostname", _RE_PY_NO_HOSTNAME, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Python `check_hostname = False` disables TLS hostname verification."),
-        (_RE_PY_HTTPSVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("pythonhttpsverify", _RE_PY_HTTPSVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`PYTHONHTTPSVERIFY=0` disables Python HTTPS certificate verification."),
-        (_RE_NODE_TLS_ZERO, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("node_tls_reject_unauthorized", _RE_NODE_TLS_ZERO, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`NODE_TLS_REJECT_UNAUTHORIZED=0` disables Node.js TLS certificate verification globally."),
-        (_RE_NODE_REJECT_FALSE, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("rejectunauthorized", _RE_NODE_REJECT_FALSE, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Node.js `rejectUnauthorized: false` disables TLS certificate verification."),
-        (_RE_GIT_ENV_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("git_ssl_no_verify", _RE_GIT_ENV_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`GIT_SSL_NO_VERIFY=true` disables Git TLS certificate verification."),
-        (_RE_GIT_CFG_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("sslverify", _RE_GIT_CFG_NOVERIFY, "tls_disabled", "tls_verify_disabled", "HIGH",
          "Git `http.sslVerify=false` disables Git TLS certificate verification."),
-        (_RE_PIP_TRUSTED_HOST_FLAG, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("trusted-host", _RE_PIP_TRUSTED_HOST_FLAG, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`pip --trusted-host` bypasses TLS certificate verification for package downloads."),
-        (_RE_PIP_TRUSTED_HOST_ENV, "tls_disabled", "tls_verify_disabled", "HIGH",
+        ("pip_trusted_host", _RE_PIP_TRUSTED_HOST_ENV, "tls_disabled", "tls_verify_disabled", "HIGH",
          "`PIP_TRUSTED_HOST` bypasses TLS certificate verification for pip package installs."),
-        (_RE_WGET_WEAK_TLS, "weak_tls_protocol", "weak_tls_protocol", "MEDIUM",
+        ("secure-protocol", _RE_WGET_WEAK_TLS, "weak_tls_protocol", "weak_tls_protocol", "MEDIUM",
          "`wget --secure-protocol` forces deprecated weak TLS/SSL protocol."),
-        (_RE_POWERSHELL_WEAK_TLS, "weak_tls_protocol", "weak_tls_protocol", "MEDIUM",
+        ("securityprotocol", _RE_POWERSHELL_WEAK_TLS, "weak_tls_protocol", "weak_tls_protocol", "MEDIUM",
          "PowerShell `SecurityProtocol` enables deprecated weak SSLv3/TLS 1.0 protocol."),
-        (_RE_SSH_NO_STRICT, "ssh_host_key_disabled", "ssh_host_key_disabled", "MEDIUM",
+        ("stricthostkeychecking", _RE_SSH_NO_STRICT, "ssh_host_key_disabled", "ssh_host_key_disabled", "MEDIUM",
          "SSH `StrictHostKeyChecking=no` disables host-key verification (vulnerable to SSH MITM)."),
-        (_RE_SSH_NULL_HOSTS, "ssh_host_key_disabled", "ssh_host_key_disabled", "MEDIUM",
+        ("userknownhostsfile", _RE_SSH_NULL_HOSTS, "ssh_host_key_disabled", "ssh_host_key_disabled", "MEDIUM",
          "SSH `UserKnownHostsFile=/dev/null` discards host-key verification history."),
     )
-    for pat, key, code, sev, msg in checks:
+    for hint, pat, key, code, sev, msg in checks:
+        if hint not in low:
+            continue
         m = pat.search(command_text)
         if m:
             flags[key] = True
             add_finding(code, sev, msg, _safe(m.group(0), 80))
 
-    for m in _RE_CERT_FILE_FLAG.finditer(command_text):
-        ca_path = m.group(1)
-        if _is_untrusted_ca_path(ca_path):
-            flags["rogue_ca"] = True
-            trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
-            add_finding(
-                "rogue_custom_ca",
-                "HIGH",
-                f"Uses custom/untrusted Certificate Authority file `{_safe(ca_path, 96)}`{trav} (`--cacert`/`--ca-certificate`), overriding system root trust.",
-                _safe(m.group(0), 100),
-            )
-    for m in _RE_ENV_CA_OVERRIDE.finditer(command_text):
-        var_name, ca_path = m.group(1), m.group(2)
-        if _is_untrusted_ca_path(ca_path):
-            flags["rogue_ca"] = True
-            trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
-            add_finding(
-                "rogue_custom_ca",
-                "HIGH",
-                f"`{var_name}` points to custom/untrusted Certificate Authority `{_safe(ca_path, 96)}`{trav}, overriding system root trust.",
-                _safe(m.group(0), 100),
-            )
-    if _RE_CA_STORE_WRITE.search(command_text) or _RE_CA_UPDATE_CMD.search(command_text):
+    if "--ca" in low:
+        for m in _RE_CERT_FILE_FLAG.finditer(command_text):
+            ca_path = m.group(1)
+            if _is_untrusted_ca_path(ca_path):
+                flags["rogue_ca"] = True
+                trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
+                add_finding(
+                    "rogue_custom_ca",
+                    "HIGH",
+                    f"Uses custom/untrusted Certificate Authority file `{_safe(ca_path, 96)}`{trav} (`--cacert`/`--ca-certificate`), overriding system root trust.",
+                    _safe(m.group(0), 100),
+                )
+    if "cert" in low or "ca_bundle" in low or "cainfo" in low:
+        for m in _RE_ENV_CA_OVERRIDE.finditer(command_text):
+            var_name, ca_path = m.group(1), m.group(2)
+            if _is_untrusted_ca_path(ca_path):
+                flags["rogue_ca"] = True
+                trav = " (path traversal detected)" if _has_ca_path_traversal(ca_path) else ""
+                add_finding(
+                    "rogue_custom_ca",
+                    "HIGH",
+                    f"`{var_name}` points to custom/untrusted Certificate Authority `{_safe(ca_path, 96)}`{trav}, overriding system root trust.",
+                    _safe(m.group(0), 100),
+                )
+    if ("ca-cert" in low or "ca-trust" in low or "trust" in low) and (
+        _RE_CA_STORE_WRITE.search(command_text) or _RE_CA_UPDATE_CMD.search(command_text)
+    ):
         flags["rogue_ca"] = True
         flags["ca_store_install"] = True
         add_finding(
@@ -397,7 +405,11 @@ def analyze_command_tls_posture(
                 f"{host}:{port}",
             )
 
-    has_remote_exec = bool(_REMOTE_EXEC_AMPLIFIER_RE.search(text))
+    text_low = text.lower()
+    has_remote_exec = (
+        ("|" in text or "exec" in text_low or "invoke-expression" in text_low or "iex" in text_low)
+        and bool(_REMOTE_EXEC_AMPLIFIER_RE.search(text))
+    )
     sev_order = {"NONE": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
     severity = "NONE"
     for f in findings:
