@@ -4240,7 +4240,7 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [],
-      "loc": 681,
+      "loc": 718,
       "long_functions": [],
       "name": "hearthshell_atlas",
       "path": "HearthAV/src/hearthshell/hearthshell_atlas.py",
@@ -15341,9 +15341,75 @@
       ],
       "role": "test"
     },
-    "tools/build_hs_atlas.py": {
+    "tools/atlas_catalog/__init__.py": {
       "owner": "build_release_qa",
       "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/capabilities.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/constants.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/containers_cloud_db.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/coreutils_posix.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/crypto_secrets_forensics.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/network_firewall_vpn.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/packages_dev_build.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/powershell_linux.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/security_auth_mac.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/storage_fs_disk.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/atlas_catalog/system_kernel_boot.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "build"
+    },
+    "tools/build_hs_atlas.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "tools/atlas_catalog/__init__.py"
+        }
+      ],
       "role": "build"
     },
     "tools/gen_docs.py": {

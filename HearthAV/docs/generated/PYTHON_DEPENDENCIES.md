@@ -221,6 +221,18 @@ Links lead to the first reference in each file. Test references include direct i
 | [`system/sound_design/render.py`](../../system/sound_design/render.py) | `desktop_ux` | build | — | — |
 | [`system/sound_design/score.py`](../../system/sound_design/score.py) | `desktop_ux` | build | [`system/sound_design/render.py`](../../system/sound_design/render.py#L8), [`system/sound_design/synthesize.py`](../../system/sound_design/synthesize.py#L5) | — |
 | [`system/sound_design/synthesize.py`](../../system/sound_design/synthesize.py) | `desktop_ux` | build | [`system/sound_design/orbit.py`](../../system/sound_design/orbit.py#L10), [`system/sound_design/render.py`](../../system/sound_design/render.py#L9) | — |
+| [`tools/atlas_catalog/__init__.py`](../../tools/atlas_catalog/__init__.py) | `build_release_qa` | build | [`tools/build_hs_atlas.py`](../../tools/build_hs_atlas.py#L22) | — |
+| [`tools/atlas_catalog/capabilities.py`](../../tools/atlas_catalog/capabilities.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/constants.py`](../../tools/atlas_catalog/constants.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/containers_cloud_db.py`](../../tools/atlas_catalog/containers_cloud_db.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/coreutils_posix.py`](../../tools/atlas_catalog/coreutils_posix.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/crypto_secrets_forensics.py`](../../tools/atlas_catalog/crypto_secrets_forensics.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/network_firewall_vpn.py`](../../tools/atlas_catalog/network_firewall_vpn.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/packages_dev_build.py`](../../tools/atlas_catalog/packages_dev_build.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/powershell_linux.py`](../../tools/atlas_catalog/powershell_linux.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/security_auth_mac.py`](../../tools/atlas_catalog/security_auth_mac.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/storage_fs_disk.py`](../../tools/atlas_catalog/storage_fs_disk.py) | `build_release_qa` | build | — | — |
+| [`tools/atlas_catalog/system_kernel_boot.py`](../../tools/atlas_catalog/system_kernel_boot.py) | `build_release_qa` | build | — | — |
 | [`tools/build_hs_atlas.py`](../../tools/build_hs_atlas.py) | `build_release_qa` | build | — | — |
 | [`tools/gen_docs.py`](../../tools/gen_docs.py) | `build_release_qa` | build | — | — |
 | [`tools/python_graph.py`](../../tools/python_graph.py) | `build_release_qa` | build | [`tools/gen_docs.py`](../../tools/gen_docs.py#L27) | — |

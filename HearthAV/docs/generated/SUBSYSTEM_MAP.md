@@ -194,7 +194,7 @@ flowchart LR
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1619 | 4 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 622 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
-| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 681 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
+| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 718 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1166 | 4 | 6 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | 1320 | 2 | 3 | — | 0 | HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin. |

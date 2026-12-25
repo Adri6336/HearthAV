@@ -440,14 +440,13 @@ class HearthShellAtlas:
             self._dynamic_manpages.pop(next(iter(self._dynamic_manpages)))
         self._dynamic_manpages[name] = (spec, flags)
 
-    def lookup_cmd(self, name: str) -> CommandSpec | None:
-        if not name or len(name) > 96:
+    def _lookup_cmd_exact(self, token: str) -> CommandSpec | None:
+        if not token:
             return None
-        b = name.rsplit("/", 1)[-1]
         if self._lib is not None and self._native is not None:
             view = _HsAtlasCmdView()
             if self._lib.hs_atlas_lookup_cmd(
-                ctypes.byref(self._native), b.encode("utf-8", errors="ignore"), ctypes.byref(view)
+                ctypes.byref(self._native), token.encode("utf-8", errors="ignore"), ctypes.byref(view)
             ):
                 return CommandSpec(
                     name=(view.name or b"").decode("utf-8", errors="replace"),
@@ -460,19 +459,40 @@ class HearthShellAtlas:
                     base_impact=int(view.base_impact),
                     dsl_kind=int(view.dsl_kind),
                 )
-        elif self._py is not None:
-            hit = self._py.lookup_cmd(b)
+            return None
+        if self._py is not None:
+            return self._py.lookup_cmd(token)
+        return None
+
+    def lookup_cmd(self, name: str) -> CommandSpec | None:
+        if not name or len(name) > 96:
+            return None
+        b = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+        if not b:
+            return None
+        # Build ordered candidate probe sequence: exact -> lowercase -> .exe-stripped
+        candidates: list[str] = [b]
+        b_low = b.lower()
+        if b_low != b:
+            candidates.append(b_low)
+        if b_low.endswith(".exe") and len(b) > 4:
+            stem = b[:-4]
+            if stem not in candidates:
+                candidates.append(stem)
+            stem_low = stem.lower()
+            if stem_low not in candidates:
+                candidates.append(stem_low)
+        for cand in candidates:
+            hit = self._lookup_cmd_exact(cand)
             if hit is not None:
                 return hit
-        dyn = self._dynamic_manpages.get(b)
-        return dyn[0] if dyn is not None else None
+        for cand in candidates:
+            dyn = self._dynamic_manpages.get(cand)
+            if dyn is not None:
+                return dyn[0]
+        return None
 
-    def lookup_flag(self, cmd: CommandSpec, token: str) -> FlagSpec | None:
-        if not token or len(token) > 96:
-            return None
-        if cmd.source == "manpage":
-            dyn = self._dynamic_manpages.get(cmd.name)
-            return dyn[1].get(token) if dyn is not None else None
+    def _lookup_flag_exact(self, cmd: CommandSpec, token: str) -> FlagSpec | None:
         if self._lib is not None and self._native is not None:
             view = _HsAtlasFlagView()
             if self._lib.hs_atlas_lookup_flag(
@@ -493,6 +513,23 @@ class HearthShellAtlas:
             return None
         if self._py is not None:
             return self._py.lookup_flag(cmd.flag_start, cmd.flag_count, token)
+        return None
+
+    def lookup_flag(self, cmd: CommandSpec, token: str) -> FlagSpec | None:
+        if not token or len(token) > 96:
+            return None
+        if cmd.source == "manpage":
+            dyn = self._dynamic_manpages.get(cmd.name)
+            return dyn[1].get(token) if dyn is not None else None
+        if cmd.flag_count <= 0:
+            return None
+        hit = self._lookup_flag_exact(cmd, token)
+        if hit is not None:
+            return hit
+        if cmd.category == "powershell":
+            t_low = token.lower()
+            if t_low != token:
+                return self._lookup_flag_exact(cmd, t_low)
         return None
 
     def lookup_cap(self, symbol: str) -> CapabilitySpec | None:
