@@ -245,6 +245,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
         except LookupError:
             pass
 
+    import hearthshell_actionable as hs_actionable  # noqa: F401
     import hearthshell_ast as hs_ast  # noqa: F401
     import hearthshell_atlas as hs_atlas
     import hearthshell_binary_explain as hs_bin

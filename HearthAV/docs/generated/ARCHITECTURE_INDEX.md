@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **136** (103,735 LOC) / **118** test suites |
+| Root Python Modules (non-test / test) | **137** (104,696 LOC) / **119** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,530 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **136/136** (100%) / **29.8%** / **42.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **137/137** (100%) / **30.2%** / **42.8%** |
 
 ## 3. Subsystem Context Graph
 
@@ -94,7 +94,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`guard.py`](../../src/audit_policy/guard.py) | **29** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../src/audit_policy/events.py) | **17** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
-| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **14** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
+| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **15** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **11** | `bash_inspector` | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
@@ -130,7 +130,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`136/136`)
+  - Python module docstrings: **100% required** (`137/137`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
@@ -141,11 +141,11 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,844** | `bash_inspector` | — |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,735** | `bash_inspector` | — |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **1,731** | `bash_inspector` | — |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,719** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1346-L1659) (314) |
 | [`hearthshell_deobf_emulators.py`](../../src/hearthshell/hearthshell_deobf_emulators.py) | **1,708** | `bash_inspector` | — |
 | [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | **1,701** | `bash_inspector` | — |
-| [`hearthshell_deobf_env.py`](../../src/hearthshell/hearthshell_deobf_env.py) | **1,663** | `bash_inspector` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 

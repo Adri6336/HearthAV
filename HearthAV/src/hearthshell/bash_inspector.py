@@ -579,6 +579,11 @@ def inspect_full(
 def step_badges(result, steps):
     """Match explanations to worker findings, never to keywords in user arguments."""
     badges = {}
+    step_by_core = {}
+    for st in steps:
+        step_by_core[st] = st
+        core = re.sub(r"^\[Step \d+\]\s*", "", st)
+        step_by_core.setdefault(core, st)
     for effect in result.get("effects") or ():
         if not isinstance(effect, dict):
             continue
@@ -595,16 +600,17 @@ def step_badges(result, steps):
             if not isinstance(sentence, str):
                 continue
             body = plain_step(sentence)
-            if body not in steps:
+            matched = step_by_core.get(body)
+            if matched is None:
                 continue
             if kind == "REMOTE_CODE_EXEC_PIPE" and body.startswith("Downloads code from") and effect.get("steps"):
-                badges[body] = ("DOWNLOAD", "caution")
+                badges[matched] = ("DOWNLOAD", "caution")
             elif kind == "REMOTE_CODE_EXEC_PIPE" and body.endswith("with administrator privileges."):
-                badges[body] = ("ADMIN EXEC", "danger")
+                badges[matched] = ("ADMIN EXEC", "danger")
             elif effect.get("is_threat") or severity in ("HIGH", "CRITICAL"):
-                badges[body] = (caption, "danger")
+                badges[matched] = (caption, "danger")
             else:
-                badges.setdefault(body, ("CAUTION", "caution"))
+                badges.setdefault(matched, ("CAUTION", "caution"))
     for step in steps:
         if step.startswith(("Live Rust deep scanner ", "Deep inspection (“HearthProbe”)",
                             "Deep binary analysis (“HearthProbe”)", "Detected a decompression bomb ")):
@@ -614,6 +620,8 @@ def step_badges(result, steps):
 
 def display_report(result):
     """Keep stronger findings visible even when the explanation is partial."""
+    import hearthshell_actionable as hs_act
+
     tier = result["tier"]
     if tier not in ("T0", "T1", "T2", "T3", "T4"):
         raise ValueError("Incomplete inspection")
@@ -631,6 +639,7 @@ def display_report(result):
             shortened = True
         if step:
             visible.append(step)
+    visible = hs_act.hoist_threat_steps_for_display(result, visible)
     effects = result.get("effects")
     no_effects = isinstance(effects, list) and not effects
     effects_malformed = not isinstance(effects, list)
