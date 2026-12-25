@@ -50,7 +50,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "audit_mcp.py", "alert_rules.py", "events.py", "behavior.py", "monitor.py", "scanner.py",
     "scan_files.py", "scan_preflight.py", "vault.py", "self_identity.py",
     "hearth-shield", "inspection.py", "investigation.py", "browser.py", "preservation.py",
-    "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
+    "desktop_status.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake_policy.py", "intake.py", "web_reputation.py",
     "managed.py", "generation.py", "deception.py", "trap_alerts.py", "hearthprobe.py", "hearthprobe_containers.py",
     "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}

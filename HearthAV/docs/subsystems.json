@@ -137,6 +137,7 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_status",
         "installer_tui",
         "notify",
         "offline_ui",

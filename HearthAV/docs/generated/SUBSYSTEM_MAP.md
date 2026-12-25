@@ -90,7 +90,8 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 3932 | 0 | 16 | `subproc` | 13 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop.py`](../../desktop.py) | 3764 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop_status.py`](../../desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
 | [`installer_tui.py`](../../installer_tui.py) | 1368 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
@@ -122,7 +123,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1551 | 22 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1551 | 23 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -220,10 +221,10 @@ flowchart LR
 | [`alert_rules.py`](../../alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
 | [`audit.py`](../../audit.py) | 853 | 3 | 13 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
-| [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
+| [`core_alerts.py`](../../core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1957 | 25 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1957 | 26 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -352,6 +353,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`deception.py`](../../deception.py) | /usr/lib/hearthav/deception.py | deception.py | — | — | — |
 | [`decisions.py`](../../decisions.py) | /usr/lib/hearthav/decisions.py | decisions.py | — | — | — |
 | [`desktop.py`](../../desktop.py) | /usr/lib/hearthav/desktop.py | desktop.py | — | — | — |
+| [`desktop_status.py`](../../desktop_status.py) | /usr/lib/hearthav/desktop_status.py | desktop_status.py | — | — | — |
 | [`events.py`](../../events.py) | /usr/lib/hearthav/events.py | events.py | — | — | — |
 | [`generation.py`](../../generation.py) | /usr/lib/hearthav/generation.py | generation.py | — | — | — |
 | [`guard.py`](../../guard.py) | /usr/lib/hearthav/guard.py | guard.py | — | — | [`hearthav-guard.service`](../../system/hearthav-guard.service), [`hearthav-monitor@.service`](../../system/hearthav-monitor@.service), [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |

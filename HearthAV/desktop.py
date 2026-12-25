@@ -20,6 +20,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib, Pango, Gdk, Gio
 import audit
 import core_alerts
+import desktop_status
 import investigation
 import events
 import guard
@@ -2799,236 +2800,67 @@ class Window(Gtk.Window):
             self.scan_attention = False
             self.review_scan.hide()
         self.managed = d.get("managed") is not None
-        open_counts = d.get("attention_counts", {})
-        urgent = open_counts.get("match", 0)
-        pending = urgent + open_counts.get("review", 0)
-        self.update_alert_count(pending, urgent, show_safe, attention_only)
+        self._last_status_data = d
+        decoy = d.get("deception")
+        ack_fn = getattr(self, "_deception_acknowledged", None)
+        decoy_ack = callable(ack_fn) and ack_fn(d, decoy) is True
+        view = desktop_status.select_dashboard_status(
+            d,
+            boot,
+            hit,
+            shield,
+            system_app=SYSTEM_APP,
+            guided_app=GUIDED_APP,
+            home_only=HOME_ONLY,
+            has_watcher=self.watcher is not None,
+            stopping=bool(self.stopping),
+            watcher_pid=self.watcher.pid if self.watcher is not None else None,
+            zone_warning_visible=bool(self.zone_warning.get_visible()),
+            network_profile=self.network_profile,
+            scan_attention=bool(self.scan_attention),
+            decoy_acknowledged=decoy_ack,
+        )
+        self.update_alert_count(view.pending, view.urgent, show_safe, attention_only)
         self.allow.set_label("Undo safe…" if show_safe else "Mark safe…")
         self.network_status(d)
         self.update_posture(d, boot)
         self.kernel_summary.set_text(core_alerts.coverage_summary(d))
         counts = d.get("counts", {})
-        title = "Background checks are off" if SYSTEM_APP else "Manual scans only"
-        advice = ("Ask your administrator to check the background service." if self.managed else
-                  "Check the background service in Advanced or ask someone you trust for help." if SYSTEM_APP else
-                  "Start watching to check for changes while this window stays open.")
-        scope = "Choose a scan to check your files now."
-        if HOME_ONLY:
-            scope = "Choose a file or folder in your home folder. This checks files only."
-            advice = "System folders, games on other drives and background checks are outside this scan."
-        if self.watcher:
-            title = "Stopping background checks…" if self.stopping else "Starting background checks…"
-            advice = "You can still run a scan."
-        quiet = False
-        context_action = None
-        trap_gap = guard.intrusion_trap_gap(d)
-        folders_changed = d["active"] and d.get("xdg_changed")
-        if d["active"]:
-            scope = "HearthAV is checking common folders for changes."
-            advice = ("Closing this window stops background checks." if self.watcher else
-                      "The background service runs separately from this window.")
-            if d.get("report_incomplete"):
-                title = "Monitor report incomplete"
-                scope = "HearthAV can’t confirm which checks are running."
-                advice = "Check Activity before relying on background checks."
-                context_action = ("Open Activity", "Activity")
-            elif d.get("phase") in ("Scanner stopped", "Stopped"):
-                title = "Background checks have stopped"
-                scope = "New and changed files are not being checked."
-                advice = "Check Activity and restart background checks."
-                context_action = ("Open Activity", "Activity")
-            elif d.get("phase") != "Monitoring":
-                title = "Getting ready to scan…"
-                scope = "Waiting for the background scanner to start."
-            elif d.get("on_demand") and not hit:
-                title = "Limited background scanning"
-                scope = "Only flagged or incomplete files get a full background scan."
-                advice = "Choose Quick scan or select a folder to check for known threats."
-            elif not d.get("engine"):
-                title = "Getting ready to scan…"
-                scope = "Loading the list of known threats. This can take a moment."
-            elif not current_definitions(d.get("db_time")):
-                title = "Threat list needs an update"
-                advice = "Check your internet connection and the FreshClam updater before relying on scans."
-                context_action = ("Check threat list", "Advanced")
-            elif d.get("config_error"):
-                title = "Settings need review"
-                advice = "Saved preferences couldn’t be verified, so HearthAV reverted to alert-only defaults."
-                context_action = ("Open Protection", "Protection")
-            elif d.get("profile_error"):
-                title = "Baseline needs review"
-                advice = "The local behavioral baseline couldn’t be verified. File scanning continues normally."
-                context_action = ("Open Advanced", "Advanced")
-            elif d.get("coverage_errors"):
-                err_n = d["coverage_errors"]
-                title = f"Folder watch limit ({err_n} error{'s' if err_n != 1 else ''})"
-                advice = "Some folders couldn’t be watched (check inotify limits or folder permissions in Advanced)."
-                context_action = ("Check folders", "Advanced")
-            elif d.get("browser", {}).get("state") == "partial" or d.get("browser", {}).get("gaps"):
-                title = "Browser extension check incomplete"
-                advice = "Some browser extension files couldn’t be inspected. File scanning continues."
-                context_action = ("Open Advanced", "Advanced")
-            elif trap_gap:
-                title = "Intrusion trap coverage incomplete"
-                advice = "File scanning continues. Check Activity and open Advanced for details."
-                context_action = ("Check traps", "Advanced")
-            elif folders_changed:
-                title = "Folder locations changed"
-                scope = "Background checks still use the earlier folder list shown in Advanced."
-                advice = "Scan new folders manually. Review the change before restarting the monitor."
-                context_action = ("Check folders", "Advanced")
-            elif not d.get("folders"):
-                title = "Check folder coverage"
-                scope = "The monitor hasn’t reported any watched folders."
-                advice = "Scan important folders manually and review coverage in Advanced."
-                context_action = ("Check folders", "Advanced")
-            else:
-                title = (
-                    "Checking files in the background"
-                    if d.get("pending") or d.get("enumerating")
-                    else "Background checks are on"
-                )
-                quiet = True
-        volume = d.get("volume_policy")
-        gate = d.get("input_gate", {})
-        if (volume == "unavailable" or d.get("kernel_alerts") == "unavailable"
-                or d.get("kernel_denials") == "unavailable"
-                or (shield and shield["state"] in ("stale", "degraded"))
-                or gate.get("state") in ("degraded", "unconfirmed")):
-            reasons = []
-            if volume == "unavailable":
-                reasons.append("Downloads mount")
-            if shield and shield["state"] in ("stale", "degraded"):
-                reasons.append("Fanotify barrier")
-            if gate.get("state") in ("degraded", "unconfirmed"):
-                reasons.append("Interpreter gate")
-            if d.get("kernel_alerts") == "unavailable" or d.get("kernel_denials") == "unavailable":
-                reasons.append("Kernel telemetry")
-            title = (", ".join(reasons) + " unavailable") if reasons else "Some system checks are unavailable"
-            quiet = False
-            advice = ("Check Advanced and ask your administrator for help." if self.managed else
-                      "Open Advanced for details or ask someone you trust for help.")
-            context_action = ("Open Advanced", "Advanced")
-        net = d.get("unified", {})
-        network_hint = None
-        if d["active"] and isinstance(net, dict) and (
-                net.get("mode") in ("unavailable", "safe") or net.get("partial") is True):
-            title, quiet = "Some system checks are unavailable", False
-            network_hint = "Open Network to see which checks are running."
-            if net.get("mode") == "unavailable":
-                network_hint = "No service report for this account. " + (
-                    "Ask your administrator to check enrollment." if self.managed else "Open Network for details.")
-        elif d["active"] and any(core_alerts.defense_gap(net, k) for k in ("wall", "gate")):
-            affected = [name for k, name in (("wall", "HearthWall"), ("gate", "HearthGate"))
-                        if core_alerts.defense_gap(net, k)]
-            title, quiet = "Some system checks are unavailable", False
-            network_hint = "Check " + " and ".join(affected) + " in Advanced under Technical details and coverage."
-        elif quiet and self.zone_warning.get_visible():
-            title, quiet = "An online task is on hold", False
-            network_hint = "Monitoring continues. Check the task before starting it again."
-        elif quiet and self.network_profile == "shadow":
-            title, quiet = "Firewall preview is on", False
-            network_hint = "HearthAV’s firewall isn’t blocking connections. You can end the preview at any time."
-        if d.get("managed") == "unavailable":
-            title, quiet = "Managed protection unavailable", False
-            network_hint = "Keep unfamiliar files closed. Ask your administrator to check protection and recovery."
-        if (quiet or not d["active"]) and pending and not network_hint:
-            quiet = False
-            title = "Review saved alerts" if urgent else "Activity needs review"
-            advice = "Keep flagged files closed. Review the warnings in Activity."
-        elif self.scan_attention and (quiet or title == "Manual scans only"):
-            title, quiet = "Check your last scan", False
-            advice = "Open Activity to review warnings and see which checks were incomplete."
-        if d["active"] and hit:
-            title, quiet = "Review an urgent alert", False
-            scope = "Check the warning in Activity immediately."
-            advice = "Review all related activity and keep flagged files closed."
-            if hit == "clamav.match":
-                title = "Review a signature match"
-                scope = "A file matched a signature. Keep it closed."
-                advice = "Open Activity to review all warnings and quarantine the file if needed."
-            network_hint = None
-        self._last_status_data = d
-        decoy = d.get("deception")
-        ack_fn = getattr(self, "_deception_acknowledged", None)
-        decoy_ack = callable(ack_fn) and ack_fn(d, decoy) is True
-        decoy_major = isinstance(decoy, dict) and decoy.get("major_alert") is True and not decoy_ack
-        major = d["active"] and (hit == "deception.major" or decoy_major)
-        if major:
-            title, quiet = "Critical · Intrusion traps triggered", False
-            scope = "Multiple trap signals suggest unexpected activity. Scans, startup services, or backups can also trigger file traps."
-            network_hint = None
-        if d.get("audit", {}).get("valid") is False:
-            title, quiet = "Critical · Can’t verify activity", False
-            scope = "Your saved history may have changed."
-            advice = "Ask for help before trusting past decisions or changing settings."
-            network_hint = None
-        if boot == "alert":
-            title, quiet = "Critical · Protection check failed", False
-            scope = "HearthAV could not verify its own protection."
-            network_hint = None
-        elif boot == "pending" and not hit and not major and d.get("audit", {}).get("valid") is not False:
-            title, quiet = "Checking startup services", False
-            advice = "Wait for these checks to finish before relying on protection."
-            network_hint = None
-        crisis = major or d.get("audit", {}).get("valid") is False or boot == "alert"
-        critical = crisis or (d["active"] and hit) or urgent
-        manual = title == "Manual scans only"
-        self.title_line.set_text(title)
-        self.show_signal("critical" if critical else "idle" if manual else "active" if quiet else "attention")
-        self.sub.set_text(scope)
-        self.hero_hint.set_text(advice)
-        self.hero_hint.set_visible(not crisis)
-        self.checklist.set_visible(bool(crisis))
-        if crisis:
-            self.first_step.set_text("Disconnect Wi-Fi or unplug Ethernet now." if major else
-                                     "Keep new files closed. Avoid relying on scans." if boot == "alert" else
-                                     "Keep flagged files closed. Verify past safe decisions independently.")
-            self.crisis_review.set_label("Review trap alerts in Activity" if major else "Check recent activity")
-            self.crisis_recovery.set_label("Prepare an offline scan…")
-            self.crisis_dismiss_row.set_visible(bool(major))
-            if major:
+        major = view.major_trap
+        self.title_line.set_text(view.title)
+        self.show_signal(view.severity)
+        self.sub.set_text(view.scope)
+        self.hero_hint.set_text(view.hero_hint)
+        self.hero_hint.set_visible(not view.crisis)
+        self.checklist.set_visible(view.crisis)
+        if view.crisis:
+            self.first_step.set_text(view.first_step)
+            self.crisis_review.set_label(view.crisis_review_label)
+            self.crisis_recovery.set_label(view.crisis_recovery_label)
+            self.crisis_dismiss_row.set_visible(view.show_crisis_dismiss)
+            if view.show_crisis_dismiss:
                 self.crisis_dismiss_row.show_all()
-        self.alert_shortcut.set_visible(bool((pending or hit) and not crisis and not network_hint))
-        self.watch.set_visible(self.watcher is not None or
-                               (not SYSTEM_APP and not HOME_ONLY and not d.get("managed")
-                                and not Path("/usr/lib/hearthav").exists() and not d["active"]
-                                and d.get("audit", {}).get("valid") is not False))
-        watching = (self.watcher and not self.stopping and d.get("active")
-                    and d.get("pid") == self.watcher.pid and d.get("phase") == "Monitoring")
-        if watching and not self.watch_ready and quiet:
+        self.alert_shortcut.set_visible(view.show_alert_shortcut)
+        self.watch.set_visible(view.watch_visible)
+        if view.watching and not self.watch_ready and view.quiet:
             self.watch_ready = True
             voices.play("activate")
-        if watching and self.result.get_text().startswith("Starting checks."):
+        if view.watching and self.result.get_text().startswith("Starting checks."):
             self.result.set_text("Keep this window open to watch for changes.")
         self.watch.set_sensitive(not self.stopping)
         self.watch.set_label("Stop watching" if self.watcher else "Start watching")
-        p = d.get("protections", {})
-        response = (
-            "Automatic response enabled"
-            if (SYSTEM_APP or GUIDED_APP) and (p.get("auto_quarantine") or p.get("pause_process"))
-            else "Alerts only"
-        )
-        self.network_shortcut.set_visible(network_hint is not None)
-        if network_hint:
-            self.hero_hint.set_text(network_hint)
+        self.network_shortcut.set_visible(view.show_network_shortcut)
         if hasattr(self, "context_shortcut"):
-            show_ctx = bool(context_action and not crisis and not network_hint and not (pending or hit))
-            self.context_shortcut.set_visible(show_ctx)
-            if show_ctx:
-                self.context_shortcut.set_label(context_action[0])
-                self._context_target = context_action[1]
-        mode = "Energy saver" if d.get("power", {}).get("economy") else "Normal power"
-        if volume in ("ready", "unavailable") or (shield and shield["state"] != "off"):
-            if volume in ("ready", "unavailable"):
-                policy = "Noexec mount" if volume == "ready" else "Check mount"
-            else:
-                policy = "Downloads barrier" if shield["state"] == "active" else "Check barrier"
-            response = policy if response == "Alerts only" else policy + "\nAuto response"
-        self.sidebar.set_text((response + "\n" + mode) if d["active"] else
-                              "Background checks off" if SYSTEM_APP else "Manual scans")
-        if d.get("report_incomplete"):
-            self.sidebar.set_text("Status unavailable")
+            self.context_shortcut.set_visible(view.show_context_shortcut)
+            if view.show_context_shortcut and view.context_action is not None:
+                self.context_shortcut.set_label(view.context_action[0])
+                self._context_target = view.context_action[1]
+        self.sidebar.set_text(view.sidebar_text)
+        p = d.get("protections", {})
+        folders_changed = bool(d.get("active") and d.get("xdg_changed"))
+        volume = d.get("volume_policy")
+        gate = d.get("input_gate", {})
+        trap_gap = guard.intrusion_trap_gap(d)
         self.metrics.set_visible(bool(d["active"] and not d.get("report_incomplete")))
         apps = "Watching apps" if p.get("watch_processes") and d.get("phase") == "Monitoring" else "App checks off"
         self.metrics.set_text(f"{counts.get('checked', 0):,} files checked"

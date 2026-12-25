@@ -2036,15 +2036,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 94,
-      "mod_total": 94,
-      "pub_cls_doc": 57,
-      "pub_cls_total": 164,
-      "pub_fn_doc": 469,
-      "pub_fn_total": 1605
+      "mod_doc": 95,
+      "mod_total": 95,
+      "pub_cls_doc": 58,
+      "pub_cls_total": 165,
+      "pub_fn_doc": 470,
+      "pub_fn_total": 1606
     },
-    "python_modules": 94,
-    "python_tests": 113,
+    "python_modules": 95,
+    "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -2074,7 +2074,7 @@
         "investigation"
       ]
     ],
-    "root_import_pairs": 280,
+    "root_import_pairs": 284,
     "runtime_cycles": [
       [
         "hearthshell_binary_explain.py",
@@ -2599,6 +2599,7 @@
         "audit",
         "decisions",
         "desktop",
+        "desktop_status",
         "events",
         "monitor",
         "setup_desktop"
@@ -2763,6 +2764,7 @@
         "bash_inspector",
         "bash_wayland",
         "core_alerts",
+        "desktop_status",
         "events",
         "guard",
         "hearth_immune",
@@ -2774,7 +2776,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 3932,
+      "loc": 3764,
       "name": "desktop",
       "path": "HearthAV/desktop.py",
       "public_classes": 1,
@@ -2784,6 +2786,7 @@
       "summary": "GTK desktop console. Heavy reads and scanning stay out of the GTK event loop.",
       "tests": [
         "test_bash_wayland.py",
+        "test_desktop_status.py",
         "test_evidence_review.py",
         "test_investigation.py",
         "test_lifecycle_review.py",
@@ -2799,6 +2802,30 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "desktop_status": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "core_alerts",
+        "guard",
+        "scanner"
+      ],
+      "loc": 338,
+      "name": "desktop_status",
+      "path": "HearthAV/desktop_status.py",
+      "public_classes": 1,
+      "public_functions": 1,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "GTK-free dashboard status selection from sanitized monitor, service and guard snapshots.",
+      "tests": [
+        "test_desktop_status.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "events": {
       "has_typed_ffi": false,
@@ -2955,6 +2982,7 @@
         "bash_inspector",
         "deception",
         "desktop",
+        "desktop_status",
         "events",
         "generation",
         "installer",
@@ -4729,6 +4757,7 @@
         "build-offline",
         "deception",
         "desktop",
+        "desktop_status",
         "events",
         "hearth_immune",
         "intake",
@@ -5250,6 +5279,10 @@
     "desktop.py": {
       "desktop": "/usr/lib/hearthav/desktop.py",
       "portable": "desktop.py"
+    },
+    "desktop_status.py": {
+      "desktop": "/usr/lib/hearthav/desktop_status.py",
+      "portable": "desktop_status.py"
     },
     "events.py": {
       "desktop": "/usr/lib/hearthav/events.py",
@@ -6391,92 +6424,118 @@
         {
           "kind": "module",
           "line": 23,
-          "target": "investigation.py"
+          "target": "desktop_status.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "events.py"
+          "target": "investigation.py"
         },
         {
           "kind": "module",
           "line": 25,
-          "target": "guard.py"
+          "target": "events.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "preferences.py"
+          "target": "guard.py"
         },
         {
           "kind": "module",
           "line": 27,
-          "target": "vault.py"
+          "target": "preferences.py"
         },
         {
           "kind": "module",
           "line": 28,
+          "target": "vault.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "scanner.py"
         },
         {
           "kind": "module",
-          "line": 30,
+          "line": 31,
           "target": "alloy.py"
         },
         {
           "kind": "module",
-          "line": 31,
+          "line": 32,
           "target": "bash_inspector.py"
         },
         {
           "kind": "module",
-          "line": 32,
+          "line": 33,
           "target": "hearth_immune.py"
         },
         {
           "kind": "module",
-          "line": 33,
+          "line": 34,
           "target": "voices.py"
         },
         {
           "kind": "module",
-          "line": 34,
+          "line": 35,
           "target": "offline_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 2343,
+          "line": 2344,
           "target": "bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 2353,
+          "line": 2354,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2382,
+          "line": 2383,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2395,
+          "line": 2396,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2405,
+          "line": 2406,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2437,
+          "line": 2438,
           "target": "bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 2654,
+          "line": 2655,
           "target": "web_reputation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "desktop_status.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 6,
+          "target": "core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 7,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 8,
+          "target": "scanner.py"
         }
       ],
       "role": "runtime"
@@ -9275,6 +9334,22 @@
           "kind": "module",
           "line": 9,
           "target": "scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "test_desktop_status.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "desktop_status.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 181,
+          "target": "desktop.py"
         }
       ],
       "role": "test"
@@ -13116,6 +13191,7 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_status",
         "installer_tui",
         "notify",
         "offline_ui",
