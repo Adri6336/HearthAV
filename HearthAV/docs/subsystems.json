@@ -9,23 +9,23 @@
     "Automatic download quarantine and restore": [
       {
         "step": "Retain matches but withhold automatic action on incomplete coverage",
-        "code": ["scanner.inspect_file", "monitor.Scans.check", "events.Log.emit"],
-        "tests": ["test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"]
+        "code": ["scanner.FileInspection", "scanner.inspect_file", "monitor.should_request_response", "monitor.Scans.check", "events.Log.emit"],
+        "tests": ["test_scan_decisions.ScanDecisionComparison.test_comparison_table_across_scanner_cli_and_monitor", "test_scan_decisions.MonitorRequestPredicateTests.test_request_predicate_requires_every_explicit_fact", "test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"]
       },
       {
-        "step": "Check consent, file identity and verified history before queuing",
-        "code": ["response.request", "preferences.verified_response"],
-        "tests": ["test_response.Responses.test_renewal_requires_current_binding_and_journal", "test_response.Responses.test_policy_disabled"]
+        "step": "Check eligibility, consent, file identity and verified history before queuing",
+        "code": ["response.is_eligible_for_root", "response.request", "preferences_store.verified_response"],
+        "tests": ["test_response.Responses.test_is_eligible_for_root_is_pure_and_unavailable_root_fails_closed", "test_response.Responses.test_renewal_requires_current_binding_and_journal", "test_response.Responses.test_policy_disabled"]
       },
       {
         "step": "Independently rescan and recheck authority before acting",
-        "code": ["response.handle", "response.confirm", "response.confirm_scan"],
-        "tests": ["test_response.Responses.test_incomplete_independent_result_prevents_actions", "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"]
+        "code": ["response.confirms_exact_match", "response.handle", "response.confirm", "response.confirm_scan"],
+        "tests": ["test_response.Responses.test_confirms_exact_match_rejects_partial_wrong_rule_or_missing_stamp", "test_response.Responses.test_incomplete_independent_result_prevents_actions", "test_response.Responses.test_authority_expiry_after_proof_prep_prevents_pause_and_second_claim", "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"]
       },
       {
         "step": "Bind the move to the digest and preserve recovery proof",
         "code": ["vault.isolate", "vault._isolate", "vault.restore"],
-        "tests": ["test_response.Responses.test_quarantine_and_restore", "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions", "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"]
+        "tests": ["test_response.Responses.test_quarantine_and_restore", "test_response.Responses.test_handle_preserves_restorable_proof_when_final_audit_commit_fails", "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions", "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"]
       }
     ],
     "Held file assessment and release": [
@@ -60,6 +60,35 @@
         "step": "Verify saved consent in long-running clipboard and immune consumers",
         "code": ["preferences_store.read", "bash_inspector.watch_consent", "hearth_immune.ImmuneEngine.authorize_preferences"],
         "tests": ["test_bash_wayland.Gnome.test_console_reuses_log_for_opt_out_check", "test_bash_wayland.Gnome.test_unavailable_consent_monitor_or_thread_stops_listener", "test_setup_protection.Protection.test_tampered_choices_are_not_reauthorized_by_setup"]
+      }
+    ],
+    "Dashboard status and redacted audit export": [
+      {
+        "step": "Select dashboard headline, advice and crisis flags from sanitized snapshots without GTK",
+        "code": ["desktop_status.select_dashboard_status", "desktop.Window.apply_status"],
+        "tests": ["test_desktop_status.DashboardStatusSelectionTests.test_boot_alert_invalid_history_and_major_trap_precedence", "test_desktop_status.DashboardStatusSelectionTests.test_delayed_refresh_after_filter_change_or_close_does_not_paint_stale_data"]
+      },
+      {
+        "step": "Serve redacted triage and timeline projections to MCP without importing private export code",
+        "code": ["audit_records.snapshot", "audit.query", "audit.invoke"],
+        "tests": ["test_investigation.Investigation.test_mcp_always_redacted_no_export", "test_investigation.Investigation.test_audit_records_redacted_projection_is_isolated_from_local_export"]
+      },
+      {
+        "step": "Enrich displayed rows locally and write owner-only reports with destination checks",
+        "code": ["investigation.local_view", "investigation.write_report", "investigation.export"],
+        "tests": ["test_evidence_review.Evidence.test_activity_export_no_selection_cancel_and_replaced_record", "test_investigation.Investigation.test_private_export_details_and_content_boundaries"]
+      }
+    ],
+    "Installer gate eligibility and offline URL policy": [
+      {
+        "step": "Evaluate literal home and Downloads metadata consistently across shell and desktop setup",
+        "code": ["gate_eligibility.observe_gate_dirs", "gate_eligibility.evaluate_gate_dir", "gate_eligibility.gate_dir_eligible"],
+        "tests": ["test_v2_installer_lifecycle.TestV2002AndV2006BootloaderAndPostReboot.test_shared_gate_predicate_parity_across_pure_desktop_and_shell", "test_source_bundle.SourceBundle.test_gate_eligibility_helper_is_bundled_without_portable_shipping"]
+      },
+      {
+        "step": "Classify parsed URLs offline with bounded cardinality and Phase-2 worker preloading",
+        "code": ["hearthshell_url_policy.classify_url_offline", "hearthshell_url_policy.summarize_url_provenance"],
+        "tests": ["test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_url_policy_pure_aggregation_cap_and_fallback", "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"]
       }
     ]
   },

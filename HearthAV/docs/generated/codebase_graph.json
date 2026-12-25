@@ -1457,8 +1457,18 @@
         "code": [
           {
             "file": "scanner.py",
+            "line": 1305,
+            "symbol": "scanner.FileInspection"
+          },
+          {
+            "file": "scanner.py",
             "line": 1466,
             "symbol": "scanner.inspect_file"
+          },
+          {
+            "file": "monitor.py",
+            "line": 690,
+            "symbol": "monitor.should_request_response"
           },
           {
             "file": "monitor.py",
@@ -1474,6 +1484,16 @@
         "step": "Retain matches but withhold automatic action on incomplete coverage",
         "tests": [
           {
+            "file": "test_scan_decisions.py",
+            "line": 182,
+            "symbol": "test_scan_decisions.ScanDecisionComparison.test_comparison_table_across_scanner_cli_and_monitor"
+          },
+          {
+            "file": "test_scan_decisions.py",
+            "line": 488,
+            "symbol": "test_scan_decisions.MonitorRequestPredicateTests.test_request_predicate_requires_every_explicit_fact"
+          },
+          {
             "file": "test_response.py",
             "line": 65,
             "symbol": "test_response.CachedResponse.test_cached_coverage_cannot_replace_independent_verification"
@@ -1484,17 +1504,27 @@
         "code": [
           {
             "file": "response.py",
+            "line": 155,
+            "symbol": "response.is_eligible_for_root"
+          },
+          {
+            "file": "response.py",
             "line": 207,
             "symbol": "response.request"
           },
           {
-            "file": "preferences.py",
-            "line": 51,
-            "symbol": "preferences.verified_response"
+            "file": "preferences_store.py",
+            "line": 159,
+            "symbol": "preferences_store.verified_response"
           }
         ],
-        "step": "Check consent, file identity and verified history before queuing",
+        "step": "Check eligibility, consent, file identity and verified history before queuing",
         "tests": [
+          {
+            "file": "test_response.py",
+            "line": 569,
+            "symbol": "test_response.Responses.test_is_eligible_for_root_is_pure_and_unavailable_root_fails_closed"
+          },
           {
             "file": "test_response.py",
             "line": 191,
@@ -1509,6 +1539,11 @@
       },
       {
         "code": [
+          {
+            "file": "response.py",
+            "line": 181,
+            "symbol": "response.confirms_exact_match"
+          },
           {
             "file": "response.py",
             "line": 563,
@@ -1529,8 +1564,18 @@
         "tests": [
           {
             "file": "test_response.py",
+            "line": 583,
+            "symbol": "test_response.Responses.test_confirms_exact_match_rejects_partial_wrong_rule_or_missing_stamp"
+          },
+          {
+            "file": "test_response.py",
             "line": 403,
             "symbol": "test_response.Responses.test_incomplete_independent_result_prevents_actions"
+          },
+          {
+            "file": "test_response.py",
+            "line": 640,
+            "symbol": "test_response.Responses.test_authority_expiry_after_proof_prep_prevents_pause_and_second_claim"
           },
           {
             "file": "test_response.py",
@@ -1565,6 +1610,11 @@
             "symbol": "test_response.Responses.test_quarantine_and_restore"
           },
           {
+            "file": "test_response.py",
+            "line": 668,
+            "symbol": "test_response.Responses.test_handle_preserves_restorable_proof_when_final_audit_commit_fails"
+          },
+          {
             "file": "test_vault_safety.py",
             "line": 347,
             "symbol": "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions"
@@ -1573,6 +1623,99 @@
             "file": "test_vault_restart.py",
             "line": 238,
             "symbol": "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"
+          }
+        ]
+      }
+    ],
+    "Dashboard status and redacted audit export": [
+      {
+        "code": [
+          {
+            "file": "desktop_status.py",
+            "line": 43,
+            "symbol": "desktop_status.select_dashboard_status"
+          },
+          {
+            "file": "desktop.py",
+            "line": 2788,
+            "symbol": "desktop.Window.apply_status"
+          }
+        ],
+        "step": "Select dashboard headline, advice and crisis flags from sanitized snapshots without GTK",
+        "tests": [
+          {
+            "file": "test_desktop_status.py",
+            "line": 96,
+            "symbol": "test_desktop_status.DashboardStatusSelectionTests.test_boot_alert_invalid_history_and_major_trap_precedence"
+          },
+          {
+            "file": "test_desktop_status.py",
+            "line": 169,
+            "symbol": "test_desktop_status.DashboardStatusSelectionTests.test_delayed_refresh_after_filter_change_or_close_does_not_paint_stale_data"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "audit_records.py",
+            "line": 663,
+            "symbol": "audit_records.snapshot"
+          },
+          {
+            "file": "audit.py",
+            "line": 386,
+            "symbol": "audit.query"
+          },
+          {
+            "file": "audit.py",
+            "line": 498,
+            "symbol": "audit.invoke"
+          }
+        ],
+        "step": "Serve redacted triage and timeline projections to MCP without importing private export code",
+        "tests": [
+          {
+            "file": "test_investigation.py",
+            "line": 418,
+            "symbol": "test_investigation.Investigation.test_mcp_always_redacted_no_export"
+          },
+          {
+            "file": "test_investigation.py",
+            "line": 435,
+            "symbol": "test_investigation.Investigation.test_audit_records_redacted_projection_is_isolated_from_local_export"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "investigation.py",
+            "line": 43,
+            "symbol": "investigation.local_view"
+          },
+          {
+            "file": "investigation.py",
+            "line": 299,
+            "symbol": "investigation.write_report"
+          },
+          {
+            "file": "investigation.py",
+            "line": 328,
+            "symbol": "investigation.export"
+          }
+        ],
+        "step": "Enrich displayed rows locally and write owner-only reports with destination checks",
+        "tests": [
+          {
+            "file": "test_evidence_review.py",
+            "line": 422,
+            "symbol": "test_evidence_review.Evidence.test_activity_export_no_selection_cancel_and_replaced_record"
+          },
+          {
+            "file": "test_investigation.py",
+            "line": 197,
+            "symbol": "test_investigation.Investigation.test_private_export_details_and_content_boundaries"
           }
         ]
       }
@@ -1656,6 +1799,67 @@
             "file": "test_intake.py",
             "line": 410,
             "symbol": "test_intake.HeldRestoreBoundaryTests.test_replacement_destination_refuses_restore_and_keeps_hold"
+          }
+        ]
+      }
+    ],
+    "Installer gate eligibility and offline URL policy": [
+      {
+        "code": [
+          {
+            "file": "gate_eligibility.py",
+            "line": 64,
+            "symbol": "gate_eligibility.observe_gate_dirs"
+          },
+          {
+            "file": "gate_eligibility.py",
+            "line": 86,
+            "symbol": "gate_eligibility.evaluate_gate_dir"
+          },
+          {
+            "file": "gate_eligibility.py",
+            "line": 95,
+            "symbol": "gate_eligibility.gate_dir_eligible"
+          }
+        ],
+        "step": "Evaluate literal home and Downloads metadata consistently across shell and desktop setup",
+        "tests": [
+          {
+            "file": "test_v2_installer_lifecycle.py",
+            "line": 546,
+            "symbol": "test_v2_installer_lifecycle.TestV2002AndV2006BootloaderAndPostReboot.test_shared_gate_predicate_parity_across_pure_desktop_and_shell"
+          },
+          {
+            "file": "test_source_bundle.py",
+            "line": 103,
+            "symbol": "test_source_bundle.SourceBundle.test_gate_eligibility_helper_is_bundled_without_portable_shipping"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "hearthshell_url_policy.py",
+            "line": 182,
+            "symbol": "hearthshell_url_policy.classify_url_offline"
+          },
+          {
+            "file": "hearthshell_url_policy.py",
+            "line": 380,
+            "symbol": "hearthshell_url_policy.summarize_url_provenance"
+          }
+        ],
+        "step": "Classify parsed URLs offline with bounded cardinality and Phase-2 worker preloading",
+        "tests": [
+          {
+            "file": "test_hearthshell_v2.py",
+            "line": 498,
+            "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_url_policy_pure_aggregation_cap_and_fallback"
+          },
+          {
+            "file": "test_hearthshell_v2.py",
+            "line": 549,
+            "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"
           }
         ]
       }

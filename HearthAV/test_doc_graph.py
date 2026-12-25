@@ -113,7 +113,9 @@ subprocess.run(["/bin/echo", "other.py"])
 
     def test_isolation_and_build_boundaries(self):
         for start, target in [("notify.py", "decisions.py"), ("notify.py", "scanner.py"),
-                              ("scanner.py", "voices.py"), ("scanner.py", "response.py")]:
+                              ("notify.py", "preferences_store.py"),
+                              ("scanner.py", "voices.py"), ("scanner.py", "response.py"),
+                              ("audit_mcp.py", "investigation.py")]:
             sources = {start: self.source("pkg/helper.py"), "pkg/helper.py": self.source(target, "deferred"),
                        target: self.source()}
             with self.subTest(start=start, target=target), self.assertRaisesRegex(ValueError, target):

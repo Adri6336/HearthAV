@@ -235,8 +235,9 @@ def audit_dependencies(sources, manifest):
 
     scanning = {p for p in runtime if sources[p]["owner"] == "scanning_engines"}
     forbidden = {
-        "notify.py": scanning | {"scanner.py", "decisions.py", "response.py", "preferences.py"},
+        "notify.py": scanning | {"scanner.py", "decisions.py", "response.py", "preferences.py", "preferences_store.py"},
         "scanner.py": {"voices.py", "events.py", "response.py"},
+        "audit_mcp.py": {"investigation.py"},
     }
     for start, denied in forbidden.items():
         if start in edges:
@@ -324,8 +325,11 @@ def report(sources, modules, flows, summary, header):
         "imports. No cycle exists among module-level imports, including conditional ones. "
         "Every cyclic import involving deferred code is reviewed in [subsystems.json](../subsystems.json).", "",
     ]
-    for group in summary["runtime_cycles"]:
-        lines.append("- " + ", ".join(f"[`{p}`](../../{p})" for p in group))
+    if summary["runtime_cycles"]:
+        for group in summary["runtime_cycles"]:
+            lines.append("- " + ", ".join(f"[`{p}`](../../{p})" for p in group))
+    else:
+        lines.append("- None (0 runtime import cycles).")
     for name, rows in flows.items():
         lines += ["", f"## {name}", "", "Reviewed sequence with checked symbol links. "
                   "Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.", "",
