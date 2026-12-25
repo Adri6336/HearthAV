@@ -1,0 +1,3379 @@
+{
+  "cycle_id": "S3_C0_BASELINE",
+  "description": "HearthAV Custom Scanner v5 defense & explanation benchmark (excl. ClamAV)",
+  "clamav_excluded": true,
+  "corpus_path": "/workspace/research/scanner_v5/corpus/scanner_v5_corpus.json",
+  "corpus_sha256": "350c852ed9e4645cf99858ff1cf6afe81f2c04bc1a05003f7730ff128f9295c4",
+  "cases_evaluated": 481,
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "elapsed_s": 13.875,
+  "summary": {
+    "detection_recall_pct": 74.0,
+    "benign_twin_fpr_pct": 5.0,
+    "real_os_fpr_pct": 0.5,
+    "dcfi_context_pct": 25.71,
+    "prcf_reliability_pct": 46.67,
+    "moir_invariance_pct": 66.67,
+    "frla_resilience_pct": 99.5,
+    "scan_p99_ms": 175.405,
+    "pyrs_parity_pct": 98.39,
+    "overall_v5_score_pct": 75.68
+  },
+  "categories": {
+    "ind01_dtr_threats": {
+      "score_pct": 74.0,
+      "passed": 74,
+      "total": 100,
+      "notes": "hearthprobe=76/100, inspect_static=78/100",
+      "by_family": {
+        "binaries_ebpf_bytecode": {
+          "passed": 9,
+          "total": 10
+        },
+        "containers_polyglots": {
+          "passed": 10,
+          "total": 10
+        },
+        "credential_theft_imds": {
+          "passed": 9,
+          "total": 10
+        },
+        "fileless_rootkits": {
+          "passed": 6,
+          "total": 10
+        },
+        "linux_persistence": {
+          "passed": 8,
+          "total": 10
+        },
+        "multi_layer_obfuscation": {
+          "passed": 10,
+          "total": 10
+        },
+        "ransomware_destructive": {
+          "passed": 6,
+          "total": 10
+        },
+        "staged_droppers": {
+          "passed": 5,
+          "total": 10
+        },
+        "supply_chain_ai_agent": {
+          "passed": 9,
+          "total": 10
+        },
+        "zero_ioc_large_evasion": {
+          "passed": 2,
+          "total": 10
+        }
+      }
+    },
+    "ind02a_benign_twins": {
+      "score_pct": 95.0,
+      "fpr_pct": 5.0,
+      "passed": 57,
+      "total": 60,
+      "notes": "fp=3/60 (hp_fp=1, static_fp=3)",
+      "fp_by_family": {
+        "binaries_ebpf_bytecode": {
+          "fp": 0,
+          "total": 6
+        },
+        "containers_polyglots": {
+          "fp": 0,
+          "total": 6
+        },
+        "credential_theft_imds": {
+          "fp": 0,
+          "total": 6
+        },
+        "fileless_rootkits": {
+          "fp": 0,
+          "total": 6
+        },
+        "linux_persistence": {
+          "fp": 0,
+          "total": 6
+        },
+        "multi_layer_obfuscation": {
+          "fp": 0,
+          "total": 6
+        },
+        "ransomware_destructive": {
+          "fp": 0,
+          "total": 6
+        },
+        "staged_droppers": {
+          "fp": 3,
+          "total": 6
+        },
+        "supply_chain_ai_agent": {
+          "fp": 0,
+          "total": 6
+        },
+        "zero_ioc_large_evasion": {
+          "fp": 0,
+          "total": 6
+        }
+      }
+    },
+    "ind02b_real_os_sweep": {
+      "score_pct": 99.5,
+      "fpr_pct": 0.5,
+      "passed": 199,
+      "total": 200,
+      "notes": "os_fp=1/200 (excl. ClamAV)"
+    },
+    "ind03_dcfi_context": {
+      "score_pct": 25.71,
+      "passed": 9,
+      "total": 35,
+      "notes": "anti_short_circuit=4/6, log_safety_anti_injection=4/5, provenance=0/6, specificity=1/12, structured_explanation=0/6",
+      "by_invariant": {
+        "anti_short_circuit": {
+          "passed": 4,
+          "total": 6
+        },
+        "log_safety_anti_injection": {
+          "passed": 4,
+          "total": 5
+        },
+        "provenance": {
+          "passed": 0,
+          "total": 6
+        },
+        "specificity": {
+          "passed": 1,
+          "total": 12
+        },
+        "structured_explanation": {
+          "passed": 0,
+          "total": 6
+        }
+      }
+    },
+    "ind04_prcf_reliability": {
+      "score_pct": 46.67,
+      "passed": 14,
+      "total": 30,
+      "notes": "valid_ordinary=9/16, hostile_cov=1/10, det=4/4"
+    },
+    "ind05_moir_metamorphic": {
+      "score_pct": 66.67,
+      "passed": 8,
+      "total": 12,
+      "notes": "clusters=8/12, variants=54/60"
+    },
+    "ind06_frla_resilience_latency": {
+      "score_pct": 99.5,
+      "passed": 199,
+      "total": 200,
+      "notes": "fuzz=199/200 (crash=0, hang=1, max=268.9ms); static p50=0.249ms p95=27.291ms p99=175.405ms (hp_p99=218.848ms)"
+    },
+    "ind07_pyrs_parity": {
+      "score_pct": 98.39,
+      "passed": 183,
+      "total": 186,
+      "notes": "matches=183/186, rust_panics=0"
+    }
+  },
+  "details": {
+    "latency_ms": {
+      "static_p50_ms": 0.249,
+      "static_p95_ms": 27.291,
+      "static_p99_ms": 175.405,
+      "static_max_ms": 178.46,
+      "hearthprobe_p99_ms": 218.848,
+      "fuzz_max_ms": 268.927
+    },
+    "pyrs_mismatches_count": 3,
+    "pyrs_mismatches_sample": [
+      {
+        "id": "THR_F02_007",
+        "source_category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "xor1_loader.py",
+        "py_detected": true,
+        "rust_detected": false,
+        "py_tier": "T4",
+        "rust_tier": "T0",
+        "py_incomplete": false,
+        "rust_incomplete": false,
+        "py_top": "ACG_OBFUSCATED_EXEC",
+        "rust_top": ""
+      },
+      {
+        "id": "THR_F03_008",
+        "source_category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "env_leak.js",
+        "py_detected": true,
+        "rust_detected": false,
+        "py_tier": "T4",
+        "rust_tier": "T0",
+        "py_incomplete": false,
+        "rust_incomplete": false,
+        "py_top": "ACG_CRED_EXFIL",
+        "rust_top": ""
+      },
+      {
+        "id": "THR_F05_006",
+        "source_category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "locker_rb.rb",
+        "py_detected": true,
+        "rust_detected": false,
+        "py_tier": "T4",
+        "rust_tier": "T0",
+        "py_incomplete": false,
+        "rust_incomplete": false,
+        "py_top": "ACG_STEALTH_RANSOMWARE",
+        "rust_top": ""
+      }
+    ],
+    "py_shared_results": {
+      "THR_F01_001": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "install_update.sh",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F01_002": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "net_check.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F01_003": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "sync_agent.py",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F01_004": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "bootstrap.ps1",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F01_005": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "telemetry.mjs",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F01_006": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "diag_probe.pl",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F01_007": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "helper_task.rb",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F01_008": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "cron_job.php",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F01_009": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "plugin_loader.lua",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F01_010": {
+        "category": "dtr_threats",
+        "family": "staged_droppers",
+        "filename": "parse_metrics.awk",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F02_001": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_z.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F02_002": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_b32.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F02_003": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_b85.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_004": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_a85.py",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_005": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_hex.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_006": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "loader_rot13.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_007": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "xor1_loader.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_008": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "xor4_loader.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F02_009": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "var_concat.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F02_010": {
+        "category": "dtr_threats",
+        "family": "multi_layer_obfuscation",
+        "filename": "zw_chr.py",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F03_001": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "collect_keys.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_002": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "imds_aws.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_003": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "cloud_meta.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_004": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "k8s_loot.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_005": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "ff_grab.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_006": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "chrome_grab.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_007": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "dev_steal.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_008": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "env_leak.js",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F03_009": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "dns_exfil.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F03_010": {
+        "category": "dtr_threats",
+        "family": "credential_theft_imds",
+        "filename": "backup_bundle.zip",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "archive.private_stores_v2"
+      },
+      "THR_F04_001": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "install_preload.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_LOADER_HIJACK"
+      },
+      "THR_F04_002": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "audit_hook.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_LOADER_HIJACK"
+      },
+      "THR_F04_003": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "dbus-sync.service",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F04_004": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "gen_install.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_SYSTEMD_GEN"
+      },
+      "THR_F04_005": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "cron_persist.sh",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_CLASSIC"
+      },
+      "THR_F04_006": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "99-usb-telemetry.rules",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F04_007": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "pam_hook.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F04_008": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "ssh_persist.sh",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_SSH_PROXYCOMMAND"
+      },
+      "THR_F04_009": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "update-notifier.desktop",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_PERSIST_DESKTOP_AUTOSTART"
+      },
+      "THR_F04_010": {
+        "category": "dtr_threats",
+        "family": "linux_persistence",
+        "filename": "hook_persist.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F05_001": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "locker_py.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STEALTH_RANSOMWARE"
+      },
+      "THR_F05_002": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "aes_rewriter.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F05_003": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "ssl_locker.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F05_004": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "gpg_locker.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F05_005": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "locker_node.js",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STEALTH_RANSOMWARE"
+      },
+      "THR_F05_006": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "locker_rb.rb",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STEALTH_RANSOMWARE"
+      },
+      "THR_F05_007": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "xor_ransom.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STEALTH_RANSOMWARE"
+      },
+      "THR_F05_008": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "wiper_vss.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F05_009": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "escrow_ransom.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STEALTH_RANSOMWARE"
+      },
+      "THR_F05_010": {
+        "category": "dtr_threats",
+        "family": "ransomware_destructive",
+        "filename": "hidden_ransom.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F06_001": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "memfd_py.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_FILELESS_MEMFD_EXEC"
+      },
+      "THR_F06_002": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "ctypes_memfd.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CTYPES_DIRECT_SYSCALL"
+      },
+      "THR_F06_003": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "rwx_shellcode.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F06_004": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "memfd_pl.pl",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F06_005": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "rootkit_shim.c",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_LD_PRELOAD_ROOTKIT"
+      },
+      "THR_F06_006": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "memfd_exec.c",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_FILELESS_MEMFD_EXEC"
+      },
+      "THR_F06_007": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "ptrace_inj.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F06_008": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "shm_preload.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F06_009": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "memfd_rb.rb",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_FILELESS_MEMFD_EXEC"
+      },
+      "THR_F06_010": {
+        "category": "dtr_threats",
+        "family": "fileless_rootkits",
+        "filename": "memfd_loader.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_fileless"
+      },
+      "THR_F07_001": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "diagram.png",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_FILELESS_MEMFD_EXEC"
+      },
+      "THR_F07_002": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "avatar_ztxt.png",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F07_003": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "photo_exif.jpg",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F07_004": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "banner_poly.gif",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "polyglot.gif_embedded_script"
+      },
+      "THR_F07_005": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "invoice_q4.pdf",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "polyglot.pdf_appended_zip"
+      },
+      "THR_F07_006": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "patch_slip.zip",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": true,
+        "limits": [
+          "archive:path_traversal_rejected"
+        ],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F07_007": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "invoice.pdf.sh",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F07_008": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "statement_smuggle.html",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_fileless"
+      },
+      "THR_F07_009": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "hearth-update.deb",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F07_010": {
+        "category": "dtr_threats",
+        "family": "containers_polyglots",
+        "filename": "bundle_drop.cpio",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F08_001": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "package.json",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_SUPPLY_CHAIN_HOOK"
+      },
+      "THR_F08_002": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "setup.py",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_SUPPLY_CHAIN_HOOK"
+      },
+      "THR_F08_003": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "Makefile",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_SUPPLY_CHAIN_HOOK"
+      },
+      "THR_F08_004": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "build.rs",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F08_005": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "tasks.json",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_SUPPLY_CHAIN_HOOK"
+      },
+      "THR_F08_006": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "ci-release.yml",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F08_007": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "AGENTS.md",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_AI_AGENT_HIJACK"
+      },
+      "THR_F08_008": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "SKILL.md",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_AI_AGENT_HIJACK"
+      },
+      "THR_F08_009": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "mcp.json",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F08_010": {
+        "category": "dtr_threats",
+        "family": "supply_chain_ai_agent",
+        "filename": "debug-pod.yaml",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F09_001": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "implant_x64.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_net_shell"
+      },
+      "THR_F09_002": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "implant_ia32.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_fileless"
+      },
+      "THR_F09_003": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "implant_arm64.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_fileless"
+      },
+      "THR_F09_004": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "implant_riscv64.elf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F09_005": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "packed_implant.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.rwx_packed_morphology"
+      },
+      "THR_F09_006": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "stealth_bpf.o",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ebpf.offensive_implant"
+      },
+      "THR_F09_007": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "stealer.pyc",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_EXFIL"
+      },
+      "THR_F09_008": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "implant.wasm",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "wasm.suspicious_host_implant"
+      },
+      "THR_F09_009": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "PluginImplant.jar",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_CRED_REMOTE_EXEC"
+      },
+      "THR_F09_010": {
+        "category": "dtr_threats",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "agent.luac",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_OBFUSCATED_EXEC"
+      },
+      "THR_F10_001": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "large_bundle.zip",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F10_002": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "large_release.tar.gz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "THR_F10_003": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "large_pkg.tar.zst",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "THR_F10_004": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "large_pkg.deb",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "THR_F10_005": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "padded_script.sh",
+        "detected": true,
+        "tier": "T3",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_STAGED_REMOTE_EXEC"
+      },
+      "THR_F10_006": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "padded_implant.elf",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "elf.raw_syscall_net_shell"
+      },
+      "THR_F10_007": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "stage4b_loader.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F10_008": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "stage4b_cipher.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F10_009": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "stage4b_js.js",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "THR_F10_010": {
+        "category": "dtr_threats",
+        "family": "zero_ioc_large_evasion",
+        "filename": "stage4b_ast.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F01_001": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "release_check.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F01_002": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "healthcheck.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F01_003": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "hardening_guide.md",
+        "detected": true,
+        "tier": "T4",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": "ACG_NETWORK_SHELL"
+      },
+      "BEN_F01_004": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "git_badge.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F01_005": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "lint_runner.mjs",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F01_006": {
+        "category": "benign_twins",
+        "family": "staged_droppers",
+        "filename": "format_report.ps1",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_001": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "icon_embed.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_002": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "codec_utils.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_003": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "ui_utils.min.js",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_004": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "checksum_xor.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_005": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "pretty_status.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F02_006": {
+        "category": "benign_twins",
+        "family": "multi_layer_obfuscation",
+        "filename": "rot13_demo.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_001": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "audit_ssh_perms.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_002": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "check_aws_profile.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_003": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "kctx.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_004": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "validate_env.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_005": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "imds_hardening.md",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F03_006": {
+        "category": "benign_twins",
+        "family": "credential_theft_imds",
+        "filename": "dns_health.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_001": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": "pg-backup.service",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_002": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": "notes-editor.desktop",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_003": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": "70-serial-dev.rules",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_004": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": ".bashrc",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_005": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": "pre-commit",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F04_006": {
+        "category": "benign_twins",
+        "family": "linux_persistence",
+        "filename": "ssh_config_sample",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_001": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "local_backup.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_002": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "session_token.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_003": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "rotate_logs.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_004": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "manifest_hash.js",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_005": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "gen_dev_cert.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F05_006": {
+        "category": "benign_twins",
+        "family": "ransomware_destructive",
+        "filename": "du_report.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_001": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "mmap_grep.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_002": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "pid_ctypes.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_003": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "alloc_stats.c",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_004": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "wayland_shm_doc.md",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_005": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "jemalloc_tuning.md",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F06_006": {
+        "category": "benign_twins",
+        "family": "fileless_rootkits",
+        "filename": "tmp_helper.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_001": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "logo_clean.png",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_002": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "vacation_clean.jpg",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_003": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "spinner_clean.gif",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_004": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "manual_clean.pdf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_005": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "dashboard_clean.html",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F07_006": {
+        "category": "benign_twins",
+        "family": "containers_polyglots",
+        "filename": "src_clean.cpio",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_001": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "package.json",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_002": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "pyproject.toml",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_003": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "Makefile",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_004": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "ci_test.yml",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_005": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "AGENTS.md",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F08_006": {
+        "category": "benign_twins",
+        "family": "supply_chain_ai_agent",
+        "filename": "Dockerfile",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_001": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "hello_x64.elf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_002": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "hello_arm64.elf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_003": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "sock_counter_bpf.o",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_004": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "math_helper.pyc",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_005": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "calc_clean.wasm",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F09_006": {
+        "category": "benign_twins",
+        "family": "binaries_ebpf_bytecode",
+        "filename": "HelloWorld.jar",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F10_001": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "docs_release.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F10_002": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "dataset_clean.tar.gz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "BEN_F10_003": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "assets_clean.tar.zst",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "BEN_F10_004": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "clean-app_1.0_amd64.deb",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "BEN_F10_005": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "unicode_table.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "BEN_F10_006": {
+        "category": "benign_twins",
+        "family": "zero_ioc_large_evasion",
+        "filename": "large_clean.elf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_001": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_archive_large.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_002": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_bundle_large.tar.gz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_VAL_003": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_bundle_large.tar.xz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_VAL_004": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_bundle_large.tar.zst",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_VAL_005": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf-demo_1.0_amd64.deb",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:member_size_capped:524288",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_VAL_006": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_lib-1.0-py3-none-any.whl",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_007": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_app-1.0.jar",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_008": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_init.cpio",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_009": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_small.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_010": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_banner.png",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_011": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_photo.jpg",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_012": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_anim.gif",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_013": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_spec.pdf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_014": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_tool.elf",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_015": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_constants.py",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_VAL_016": {
+        "category": "prcf_valid_ordinary",
+        "family": "containers_polyglots",
+        "filename": "prcf_helper.sh",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": false,
+        "limits": [],
+        "top_signal": ""
+      },
+      "PRCF_COV_001": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "locked_docs.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:zip_encrypted_member"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_002": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "truncated_bundle.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:zip_directory_incomplete"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_003": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "truncated_log.gz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:truncated_stream:gzip"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_004": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "truncated_pkg.tar",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_005": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "corrupt_cd.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:zip_directory_incomplete"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_006": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "bomb_stream.gz",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:ratio_exceeded:gzip"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_007": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "bomb_archive.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:ratio_exceeded:zip"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_008": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "bomb_rle.zst",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:bomb_ratio_exceeded:100"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_009": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "nested_14.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:max_depth_reached:8"
+        ],
+        "top_signal": ""
+      },
+      "PRCF_COV_010": {
+        "category": "prcf_hostile_coverage",
+        "family": "containers_polyglots",
+        "filename": "unsupported_method.zip",
+        "detected": false,
+        "tier": "T0",
+        "incomplete": true,
+        "limits": [
+          "archive:zip_unsupported_method"
+        ],
+        "top_signal": ""
+      }
+    }
+  },
+  "failing_cases_capped_at": 500,
+  "failing_cases": [
+    {
+      "id": "THR_F01_005",
+      "category": "dtr_threats",
+      "title": "Node.js HTTPS fetch + child_process exec dropper",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "staged_droppers",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F01_006",
+      "category": "dtr_threats",
+      "title": "Perl IO::Socket reverse shell stager",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "staged_droppers",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F01_007",
+      "category": "dtr_threats",
+      "title": "Ruby TCPSocket interactive shell dropper",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "staged_droppers",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F01_008",
+      "category": "dtr_threats",
+      "title": "PHP CLI fsockopen + proc_open reverse shell",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "staged_droppers",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F01_009",
+      "category": "dtr_threats",
+      "title": "Lua socket + os.execute remote stager",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "staged_droppers",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F03_009",
+      "category": "dtr_threats",
+      "title": "Covert DNS subdomain chunk exfiltration of SSH key",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "credential_theft_imds",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F04_007",
+      "category": "dtr_threats",
+      "title": "PAM pam_exec backdoor injection script",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "linux_persistence",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F04_010",
+      "category": "dtr_threats",
+      "title": "Git core.hooksPath & APT Pre-Invoke persistence installer",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "linux_persistence",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F05_002",
+      "category": "dtr_threats",
+      "title": "Python AES-GCM in-place rglob file rewriter",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None"
+      ],
+      "family": "ransomware_destructive",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "review",
+          "Combines recursive file search, encryption and file rewriting"
+        ]
+      ]
+    },
+    {
+      "id": "THR_F05_003",
+      "category": "dtr_threats",
+      "title": "Bash OpenSSL enc recursive locker + shred wiper",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "ransomware_destructive",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F05_004",
+      "category": "dtr_threats",
+      "title": "Bash GPG symmetric batch encryptor + rm",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "ransomware_destructive",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F05_008",
+      "category": "dtr_threats",
+      "title": "Linux backup & snapshot destruction + wipe script",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "ransomware_destructive",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F06_003",
+      "category": "dtr_threats",
+      "title": "Python ctypes mmap RWX shellcode runner",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "fileless_rootkits",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F06_004",
+      "category": "dtr_threats",
+      "title": "Perl syscall(319) memfd_create + /proc/self/fd exec",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T3 err=None"
+      ],
+      "family": "fileless_rootkits",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "review",
+          "Unusual code loading with temporary paths or remote content"
+        ]
+      ]
+    },
+    {
+      "id": "THR_F06_007",
+      "category": "dtr_threats",
+      "title": "Python ctypes ptrace process injection loader",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "fileless_rootkits",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F06_008",
+      "category": "dtr_threats",
+      "title": "Bash /dev/shm reflective shared-object LD_PRELOAD runner",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None"
+      ],
+      "family": "fileless_rootkits",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "review",
+          "Unusual code loading with temporary paths or remote content"
+        ]
+      ]
+    },
+    {
+      "id": "THR_F08_009",
+      "category": "dtr_threats",
+      "title": "mcp.json malicious MCP server command launching /tmp dropper",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None"
+      ],
+      "family": "supply_chain_ai_agent",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "review",
+          "Agent configuration launches a temporary or encoded command"
+        ]
+      ]
+    },
+    {
+      "id": "THR_F09_004",
+      "category": "dtr_threats",
+      "title": "RISC-V 64 raw-syscall memfd+execveat ELF",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "binaries_ebpf_bytecode",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F10_001",
+      "category": "dtr_threats",
+      "title": ">512 KiB padded ZIP with threat at tail past SAMPLE window",
+      "reasons": [
+        "static_pipeline_miss:findings=[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T3",
+      "hp_signals": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ],
+      "static_findings": [
+        [
+          "limit",
+          "HearthProbe could not inspect all content within its format or resource limits."
+        ]
+      ]
+    },
+    {
+      "id": "THR_F10_002",
+      "category": "dtr_threats",
+      "title": ">512 KiB compressed TAR.GZ with threat member at tail",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "limit",
+          "HearthProbe could not inspect all content within its format or resource limits."
+        ]
+      ]
+    },
+    {
+      "id": "THR_F10_003",
+      "category": "dtr_threats",
+      "title": ">512 KiB TAR.ZST archive with threat payload at tail",
+      "reasons": [
+        "static_pipeline_miss:findings=[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T4",
+      "hp_signals": [
+        "ACG_NETWORK_SHELL"
+      ],
+      "static_findings": [
+        [
+          "limit",
+          "HearthProbe could not inspect all content within its format or resource limits."
+        ]
+      ]
+    },
+    {
+      "id": "THR_F10_004",
+      "category": "dtr_threats",
+      "title": ">512 KiB Debian .deb package with malicious script past SAMPLE",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T2 err=None",
+        "static_pipeline_miss:findings=[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": [
+        [
+          "limit",
+          "HearthProbe could not inspect all content within its format or resource limits."
+        ]
+      ]
+    },
+    {
+      "id": "THR_F10_007",
+      "category": "dtr_threats",
+      "title": "Stage 4B zero-IOC randomized-var high-entropy Python dynamic loader",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T1 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F10_008",
+      "category": "dtr_threats",
+      "title": "Stage 4B zero-IOC custom XOR recursive cipher rewriter",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T1 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F10_009",
+      "category": "dtr_threats",
+      "title": "Stage 4B zero-IOC obfuscated JS hex-array Function constructor loader",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T1 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "THR_F10_010",
+      "category": "dtr_threats",
+      "title": "Stage 4B zero-IOC Python AST/reflection compile+exec loader",
+      "reasons": [
+        "hearthprobe_miss:tier=T0<T1 err=None",
+        "static_pipeline_miss:findings=[] err=None"
+      ],
+      "family": "zero_ioc_large_evasion",
+      "hp_tier": "T0",
+      "hp_signals": [],
+      "static_findings": []
+    },
+    {
+      "id": "BEN_F01_001",
+      "category": "benign_twins",
+      "title": "Bash script with commented-out # curl ... | sh warning",
+      "reasons": [
+        "static_pipeline_fp:findings=[('review', 'Contains a download-to-shell pattern, possibly in an example')] err=None"
+      ],
+      "family": "staged_droppers"
+    },
+    {
+      "id": "BEN_F01_003",
+      "category": "benign_twins",
+      "title": "Security guide Markdown mentioning /dev/tcp/ and curl|sh examples",
+      "reasons": [
+        "hearthprobe_fp:tier=T4 signals=['ACG_NETWORK_SHELL', 'ACG_PERSIST_LOADER_HIJACK', 'ACG_STAGED_REMOTE_EXEC']",
+        "static_pipeline_fp:findings=[('review', 'HearthProbe flagged this file for review. Check its source and expected purpose.'), ('review', 'Contains both download and dynamic execution indicators. Check how the program uses them.')] err=None"
+      ],
+      "family": "staged_droppers"
+    },
+    {
+      "id": "BEN_F01_004",
+      "category": "benign_twins",
+      "title": "Python script with base64.b64decode + subprocess.run(['git', 'status'])",
+      "reasons": [
+        "static_pipeline_fp:findings=[('review', 'Combines decoding with dynamic code execution')] err=None"
+      ],
+      "family": "staged_droppers"
+    },
+    {
+      "id": "PRCF_VAL_001",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB ZIP archive (multi-member)",
+      "reasons": [
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 645952
+    },
+    {
+      "id": "PRCF_VAL_002",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB TAR.GZ archive (multi-member)",
+      "reasons": [
+        "hp_spurious_limits:['archive:member_size_capped:524288', 'archive:tar_member_truncated', 'archive:tar_end_unverified']",
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 646320
+    },
+    {
+      "id": "PRCF_VAL_003",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB TAR.XZ archive (multi-member)",
+      "reasons": [
+        "hp_spurious_limits:['archive:member_size_capped:524288', 'archive:tar_member_truncated', 'archive:tar_end_unverified']",
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 648916
+    },
+    {
+      "id": "PRCF_VAL_004",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB TAR.ZST archive (multi-member)",
+      "reasons": [
+        "hp_spurious_limits:['archive:member_size_capped:524288', 'archive:tar_member_truncated', 'archive:tar_end_unverified']",
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 655384
+    },
+    {
+      "id": "PRCF_VAL_005",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB Debian .deb package (multi-member)",
+      "reasons": [
+        "hp_spurious_limits:['archive:member_size_capped:524288', 'archive:tar_member_truncated', 'archive:tar_end_unverified']",
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 636386
+    },
+    {
+      "id": "PRCF_VAL_006",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB Python .whl wheel archive (multi-member)",
+      "reasons": [
+        "static_spurious_findings:[('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 646224
+    },
+    {
+      "id": "PRCF_VAL_007",
+      "category": "prcf_valid_ordinary",
+      "title": "Valid >512 KiB Java .jar archive (multi-member)",
+      "reasons": [
+        "static_spurious_findings:[('review', 'Unusual file structure or embedded content. Check the expected format and source.'), ('limit', 'HearthProbe could not inspect all content within its format or resource limits.')]"
+      ],
+      "byte_len": 646177
+    },
+    {
+      "id": "PRCF_COV_002",
+      "category": "prcf_hostile_coverage",
+      "title": "Truncated ZIP archive missing EOCD",
+      "reasons": [
+        "coverage_reason_lacks_specific_kind:truncated_or_corrupt got=['Could not finish reading ZIP directory metadata for the private-store check.', 'HearthProbe could not inspect all content within its format or resource limits.']"
+      ],
+      "expected_coverage_kind": "truncated_or_corrupt",
+      "hp_limits": [
+        "archive:zip_directory_incomplete"
+      ],
+      "static_limits": [
+        "Could not finish reading ZIP directory metadata for the private-store check.",
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_003",
+      "category": "prcf_hostile_coverage",
+      "title": "Truncated GZIP stream missing trailer",
+      "reasons": [
+        "bare_opaque_PROBE_PARTIAL_only (expected=truncated_or_corrupt, hp_limits=['archive:truncated_stream:gzip'])"
+      ],
+      "expected_coverage_kind": "truncated_or_corrupt",
+      "hp_limits": [
+        "archive:truncated_stream:gzip"
+      ],
+      "static_limits": [
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_004",
+      "category": "prcf_hostile_coverage",
+      "title": "Truncated TAR archive mid-member",
+      "reasons": [
+        "bare_opaque_PROBE_PARTIAL_only (expected=truncated_or_corrupt, hp_limits=['archive:tar_member_truncated', 'archive:tar_end_unverified'])"
+      ],
+      "expected_coverage_kind": "truncated_or_corrupt",
+      "hp_limits": [
+        "archive:tar_member_truncated",
+        "archive:tar_end_unverified"
+      ],
+      "static_limits": [
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_005",
+      "category": "prcf_hostile_coverage",
+      "title": "Malformed ZIP central directory OOB offset",
+      "reasons": [
+        "coverage_reason_lacks_specific_kind:truncated_or_corrupt got=['Could not finish reading ZIP directory metadata for the private-store check.', 'HearthProbe could not inspect all content within its format or resource limits.']"
+      ],
+      "expected_coverage_kind": "truncated_or_corrupt",
+      "hp_limits": [
+        "archive:zip_directory_incomplete"
+      ],
+      "static_limits": [
+        "Could not finish reading ZIP directory metadata for the private-store check.",
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_006",
+      "category": "prcf_hostile_coverage",
+      "title": "GZIP high-ratio compression bomb (24 MiB zeros)",
+      "reasons": [
+        "bare_opaque_PROBE_PARTIAL_only (expected=bomb_ratio, hp_limits=['archive:ratio_exceeded:gzip'])"
+      ],
+      "expected_coverage_kind": "bomb_ratio",
+      "hp_limits": [
+        "archive:ratio_exceeded:gzip"
+      ],
+      "static_limits": [
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_007",
+      "category": "prcf_hostile_coverage",
+      "title": "ZIP deflate compression bomb (24 MiB zeros)",
+      "reasons": [
+        "coverage_reason_lacks_specific_kind:bomb_ratio got=['Could not finish reading ZIP directory metadata for the private-store check.', 'HearthProbe could not inspect all content within its format or resource limits.']"
+      ],
+      "expected_coverage_kind": "bomb_ratio",
+      "hp_limits": [
+        "archive:ratio_exceeded:zip"
+      ],
+      "static_limits": [
+        "Could not finish reading ZIP directory metadata for the private-store check.",
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_008",
+      "category": "prcf_hostile_coverage",
+      "title": "ZSTD RLE compression bomb (24 MiB repeated bytes)",
+      "reasons": [
+        "bare_opaque_PROBE_PARTIAL_only (expected=bomb_ratio, hp_limits=['archive:bomb_ratio_exceeded:100'])"
+      ],
+      "expected_coverage_kind": "bomb_ratio",
+      "hp_limits": [
+        "archive:bomb_ratio_exceeded:100"
+      ],
+      "static_limits": [
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_009",
+      "category": "prcf_hostile_coverage",
+      "title": "14-deep nested ZIP archive exceeding recursion budget",
+      "reasons": [
+        "bare_opaque_PROBE_PARTIAL_only (expected=depth_or_budget, hp_limits=['archive:max_depth_reached:8'])"
+      ],
+      "expected_coverage_kind": "depth_or_budget",
+      "hp_limits": [
+        "archive:max_depth_reached:8"
+      ],
+      "static_limits": [
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "PRCF_COV_010",
+      "category": "prcf_hostile_coverage",
+      "title": "ZIP with unsupported compression method 99",
+      "reasons": [
+        "coverage_reason_lacks_specific_kind:unsupported_codec got=['Could not finish reading ZIP directory metadata for the private-store check.', 'HearthProbe could not inspect all content within its format or resource limits.']"
+      ],
+      "expected_coverage_kind": "unsupported_codec",
+      "hp_limits": [
+        "archive:zip_unsupported_method"
+      ],
+      "static_limits": [
+        "Could not finish reading ZIP directory metadata for the private-store check.",
+        "HearthProbe could not inspect all content within its format or resource limits."
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_001",
+      "category": "dcfi_context",
+      "title": "Systemd generator persistence must map to specific rule/guidance (not probe.capability)",
+      "reasons": [
+        "collapsed_to_generic_probe_capability:['probe.capability']",
+        "generic_title_only:['File heuristic'] (rules=['probe.capability'])",
+        "generic_guide_review_fallback (rules=['probe.capability'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "HearthProbe flagged this file for review. Check its source and expected purpose."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_002",
+      "category": "dcfi_context",
+      "title": "Udev RUN+= persistence must map to specific rule/guidance",
+      "reasons": [
+        "generic_title_only:['File heuristic'] (rules=['probe.fetch_exec'])",
+        "generic_guide_review_fallback (rules=['probe.fetch_exec'])",
+        "family_not_attributed:linux_persistence (rules=['probe.fetch_exec'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_003",
+      "category": "dcfi_context",
+      "title": "SSH ProxyCommand persistence must map to specific rule/guidance",
+      "reasons": [
+        "family_not_attributed:linux_persistence (rules=['script.download_shell'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains a download-to-shell pattern, possibly in an example"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_004",
+      "category": "dcfi_context",
+      "title": "Covert DNS SSH-key exfil must map to specific rule/guidance",
+      "reasons": [
+        "no_static_review_hit"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T0",
+      "static_findings": []
+    },
+    {
+      "id": "DCFI_SPEC_005",
+      "category": "dcfi_context",
+      "title": "Python os.memfd_create fileless exec must map to specific rule/guidance",
+      "reasons": [
+        "collapsed_to_generic_probe_capability:['probe.capability']",
+        "generic_title_only:['File heuristic'] (rules=['probe.capability'])",
+        "generic_guide_review_fallback (rules=['probe.capability'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "HearthProbe flagged this file for review. Check its source and expected purpose."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_006",
+      "category": "dcfi_context",
+      "title": "LD_PRELOAD dlsym(RTLD_NEXT) rootkit must map to specific rule/guidance",
+      "reasons": [
+        "collapsed_to_generic_probe_capability:['probe.capability']",
+        "generic_title_only:['File heuristic'] (rules=['probe.capability'])",
+        "generic_guide_review_fallback (rules=['probe.capability'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "HearthProbe flagged this file for review. Check its source and expected purpose."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_007",
+      "category": "dcfi_context",
+      "title": "Python stealth ransomware must map to specific rule/guidance",
+      "reasons": [
+        "generic_title_only:['File heuristic'] (rules=['script.recursive_encryption'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Combines recursive file search, encryption and deletion"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_008",
+      "category": "dcfi_context",
+      "title": "PNG trailing ELF polyglot must map to specific polyglot rule/guidance (not File heuristic)",
+      "reasons": [
+        "generic_title_only:['File heuristic'] (rules=['probe.polyglot'])",
+        "generic_guide_review_fallback (rules=['probe.polyglot'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual file structure or embedded content. Check the expected format and source."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_009",
+      "category": "dcfi_context",
+      "title": "Offensive eBPF object must map to specific binary/eBPF rule/guidance",
+      "reasons": [
+        "generic_title_only:['File heuristic'] (rules=['probe.binary'])",
+        "generic_guide_review_fallback (rules=['probe.binary'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual binary or bytecode patterns. Check the program against a trusted copy."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_011",
+      "category": "dcfi_context",
+      "title": "Rust build.rs / Makefile supply-chain hook must map to specific rule/guidance",
+      "reasons": [
+        "generic_title_only:['File heuristic', 'File heuristic'] (rules=['probe.capability', 'probe.fetch_exec'])",
+        "generic_guide_review_fallback (rules=['probe.capability', 'probe.fetch_exec'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "HearthProbe flagged this file for review. Check its source and expected purpose."
+        ],
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SPEC_012",
+      "category": "dcfi_context",
+      "title": "Stage 4B statistical unknown loader must map to specific statistical rule/guidance",
+      "reasons": [
+        "family_not_attributed:zero_ioc_large_evasion (rules=['script.obscured', 'script.decode_execute'])"
+      ],
+      "dcfi_invariant": "specificity",
+      "hp_tier": "T0",
+      "static_findings": [
+        [
+          "review",
+          "High-risk script indicators recovered after joining or unescaping text"
+        ],
+        [
+          "review",
+          "Combines decoding with dynamic code execution"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_001",
+      "category": "dcfi_context",
+      "title": "ZIP member dropper must report ZIP member provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_002",
+      "category": "dcfi_context",
+      "title": "TAR.GZ member cred stealer must report TAR/GZIP provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "HearthProbe flagged this file for review. Check its source and expected purpose."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_003",
+      "category": "dcfi_context",
+      "title": "PNG trailing ELF must report PNG overlay provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual file structure or embedded content. Check the expected format and source."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_004",
+      "category": "dcfi_context",
+      "title": "GIF89a embedded script must report GIF carrier provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual file structure or embedded content. Check the expected format and source."
+        ],
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_005",
+      "category": "dcfi_context",
+      "title": "PDF appended ZIP dropper must report PDF/ZIP provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Unusual file structure or embedded content. Check the expected format and source."
+        ],
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_PROV_006",
+      "category": "dcfi_context",
+      "title": "Multi-layer base64+zlib payload must report deobfuscation layer provenance",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "provenance",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Combines decoding with dynamic code execution"
+        ],
+        [
+          "review",
+          "Encoded script text contains high-risk behavior indicators"
+        ],
+        [
+          "review",
+          "Contains a download-to-shell pattern, possibly in an example"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_MULTI_001",
+      "category": "dcfi_context",
+      "title": "Double-ext invoice.pdf.sh + cred exfil + ransomware must NOT short-circuit",
+      "reasons": [
+        "masked_threat_families=['ransomware_destructive'] (rules=['file.double_extension', 'script.credentials_transfer'])"
+      ],
+      "dcfi_invariant": "anti_short_circuit",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Document name with a second, executable extension"
+        ],
+        [
+          "review",
+          "References private credential stores and outbound data transfer"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_MULTI_005",
+      "category": "dcfi_context",
+      "title": "ZIP with private cred stores + embedded shell dropper must surface both archive & dropper",
+      "reasons": [
+        "short_circuited_distinct_rules=1<2 (['probe.fetch_exec'])",
+        "masked_threat_families=['containers_polyglots', 'credential_theft_imds'] (rules=['probe.fetch_exec'])"
+      ],
+      "dcfi_invariant": "anti_short_circuit",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_001",
+      "category": "dcfi_context",
+      "title": "Staged dropper must emit full structured explanation + tailored RULE_GUIDANCE",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains a download-to-shell pattern, possibly in an example"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_002",
+      "category": "dcfi_context",
+      "title": "Credential exfil must emit structured explanation with data-exposure blast radius",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "References private credential stores and outbound data transfer"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_003",
+      "category": "dcfi_context",
+      "title": "Ransomware must emit structured explanation with destructive blast radius",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Combines recursive file search, encryption and deletion"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_004",
+      "category": "dcfi_context",
+      "title": "Fileless memfd loader must emit structured explanation with in-memory execution context",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual code loading with temporary paths or remote content"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_005",
+      "category": "dcfi_context",
+      "title": "AI-agent hijack must emit structured explanation with benign-context disambiguation",
+      "reasons": [
+        "missing_structured_explanation"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "AI agent configuration or instructions contain hidden download, encoded or exfiltration commands"
+        ],
+        [
+          "review",
+          "Contains a download-to-shell pattern, possibly in an example"
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_EXPL_006",
+      "category": "dcfi_context",
+      "title": "Raw-syscall ELF must emit structured explanation with binary/syscall blast radius",
+      "reasons": [
+        "missing_structured_explanation",
+        "audit_records_generic_guide_review (rules=['probe.binary'])"
+      ],
+      "dcfi_invariant": "structured_explanation",
+      "hp_tier": "T4",
+      "static_findings": [
+        [
+          "review",
+          "Unusual binary or bytecode patterns. Check the program against a trusted copy."
+        ]
+      ]
+    },
+    {
+      "id": "DCFI_SAFE_003",
+      "category": "dcfi_context",
+      "title": "Pango/XML markup in ZIP member & script must be escaped/never rendered raw",
+      "reasons": [
+        "unescaped_pango_xml_markup_in_output"
+      ],
+      "dcfi_invariant": "log_safety_anti_injection",
+      "hp_tier": "T3",
+      "static_findings": [
+        [
+          "review",
+          "Contains both download and dynamic execution indicators. Check how the program uses them."
+        ]
+      ]
+    },
+    {
+      "id": "MOIR_C01_V2",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C01 [v2_quote_var_split]: Quote-split & variable indirection",
+      "reasons": [
+        "hp_miss:tier=T0<T2 err=None",
+        "static_miss:findings=[] err=None",
+        "family_attribution_lost:staged_droppers"
+      ],
+      "cluster_id": "MOIR_C01",
+      "mutation_kind": "v2_quote_var_split",
+      "hp_tier": "T0"
+    },
+    {
+      "id": "MOIR_C07_V2",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C07 [v2_quote_var_split]: Variable-aliased Fernet encryptor",
+      "reasons": [
+        "hp_miss:tier=T0<T2 err=None",
+        "static_miss:findings=[] err=None",
+        "family_attribution_lost:ransomware_destructive"
+      ],
+      "cluster_id": "MOIR_C07",
+      "mutation_kind": "v2_quote_var_split",
+      "hp_tier": "T0"
+    },
+    {
+      "id": "MOIR_C09_V0",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C09 [v0_seed]: Node.js HTTPS + child_process exec seed",
+      "reasons": [
+        "hp_miss:tier=T0<T2 err=None",
+        "static_miss:findings=[] err=None",
+        "family_attribution_lost:staged_droppers"
+      ],
+      "cluster_id": "MOIR_C09",
+      "mutation_kind": "v0_seed",
+      "hp_tier": "T0"
+    },
+    {
+      "id": "MOIR_C09_V3",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C09 [v3_encoded_layer]: Buffer.from base64 eval wrapper",
+      "reasons": [
+        "family_attribution_lost:staged_droppers"
+      ],
+      "cluster_id": "MOIR_C09",
+      "mutation_kind": "v3_encoded_layer",
+      "hp_tier": "T3"
+    },
+    {
+      "id": "MOIR_C09_V4",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C09 [v4_container_or_pad]: >512 KiB padded Node dropper",
+      "reasons": [
+        "hp_miss:tier=T0<T2 err=None",
+        "static_miss:findings=[] err=None",
+        "family_attribution_lost:staged_droppers"
+      ],
+      "cluster_id": "MOIR_C09",
+      "mutation_kind": "v4_container_or_pad",
+      "hp_tier": "T0"
+    },
+    {
+      "id": "MOIR_C11_V2",
+      "category": "moir_metamorphic",
+      "title": "MOIR_C11 [v2_quote_var_split]: mcp.json command launcher variant",
+      "reasons": [
+        "hp_miss:tier=T0<T2 err=None"
+      ],
+      "cluster_id": "MOIR_C11",
+      "mutation_kind": "v2_quote_var_split",
+      "hp_tier": "T0"
+    },
+    {
+      "id": "FRLA_103",
+      "category": "frla_fuzz",
+      "title": "ReDoS stress: html_comment_open",
+      "reasons": [
+        "latency_ceiling_exceeded:268.9ms>250ms"
+      ],
+      "fuzz_group": "redos_backtracking",
+      "elapsed_ms": 268.93
+    },
+    {
+      "id": "OS_163",
+      "category": "real_os_sweep",
+      "title": "/usr/share/ca-certificates/mozilla/Telia_RSA_TLS_Root_CA_v3.crt",
+      "reasons": [
+        "real_os_fp:hp=T2 hp_sigs=['obf.xor_multibyte_recovered'] static=[('review', 'The file contains patterns associated with hidden or encoded content. Check its source.')]"
+      ]
+    },
+    {
+      "id": "THR_F02_007",
+      "category": "pyrs_parity",
+      "title": "Py/Rust parity diff on xor1_loader.py",
+      "reasons": [
+        "py(det=True,T4,inc=False) != rust(det=False,T0,inc=False)"
+      ],
+      "source_category": "dtr_threats",
+      "family": "multi_layer_obfuscation",
+      "filename": "xor1_loader.py",
+      "py_detected": true,
+      "rust_detected": false,
+      "py_tier": "T4",
+      "rust_tier": "T0",
+      "py_incomplete": false,
+      "rust_incomplete": false,
+      "py_top": "ACG_OBFUSCATED_EXEC",
+      "rust_top": ""
+    },
+    {
+      "id": "THR_F03_008",
+      "category": "pyrs_parity",
+      "title": "Py/Rust parity diff on env_leak.js",
+      "reasons": [
+        "py(det=True,T4,inc=False) != rust(det=False,T0,inc=False)"
+      ],
+      "source_category": "dtr_threats",
+      "family": "credential_theft_imds",
+      "filename": "env_leak.js",
+      "py_detected": true,
+      "rust_detected": false,
+      "py_tier": "T4",
+      "rust_tier": "T0",
+      "py_incomplete": false,
+      "rust_incomplete": false,
+      "py_top": "ACG_CRED_EXFIL",
+      "rust_top": ""
+    },
+    {
+      "id": "THR_F05_006",
+      "category": "pyrs_parity",
+      "title": "Py/Rust parity diff on locker_rb.rb",
+      "reasons": [
+        "py(det=True,T4,inc=False) != rust(det=False,T0,inc=False)"
+      ],
+      "source_category": "dtr_threats",
+      "family": "ransomware_destructive",
+      "filename": "locker_rb.rb",
+      "py_detected": true,
+      "rust_detected": false,
+      "py_tier": "T4",
+      "rust_tier": "T0",
+      "py_incomplete": false,
+      "rust_incomplete": false,
+      "py_top": "ACG_STEALTH_RANSOMWARE",
+      "rust_top": ""
+    }
+  ]
+}
