@@ -156,9 +156,18 @@ def _detect_typosquat(host: str) -> str | None:
     h = host.lower().rstrip(".")
     if h in _HOST_TO_PROVIDER or h in MULTI_TENANT_HOSTS:
         return None
+    if any(h.endswith("." + target) for target in _TYPOSQUAT_TARGETS):
+        return None
+    h_dotted = h.replace("-", ".")
+    h_no_tld = h_dotted.rsplit(".", 1)[0] if "." in h_dotted else h_dotted
     for target in _TYPOSQUAT_TARGETS:
         if len(target) < 7:
             continue
+        # Catch hyphenated / TLD-appended vendor impersonations (e.g. sh.rustup-rs.com -> sh.rustup.rs)
+        if h_dotted == target or h_no_tld == target:
+            return target
+        if len(h_no_tld) >= 7 and "." in target and _levenshtein(h_no_tld, target, max_dist=1) == 1:
+            return target
         dist = _levenshtein(h, target, max_dist=2)
         if 1 <= dist <= 2:
             # Avoid noisy false positives between short unrelated domains

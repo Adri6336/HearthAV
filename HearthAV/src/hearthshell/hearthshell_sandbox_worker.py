@@ -235,11 +235,13 @@ def _scrub_bytearray(lib_conf: ctypes.CDLL, buf: bytearray) -> None:
     lib_conf.hs_explicit_bzero(ctypes.addressof(c_view), n)
 
 
-def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any]:
-    """Pre-import all HearthShell modules BEFORE Phase-2 Landlock+seccomp lockdown."""
+def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
+    """Pre-import all HearthShell pillars and helpers BEFORE Phase-2 Landlock+seccomp lockdown."""
     import hearthshell_ast as hs_ast  # noqa: F401
     import hearthshell_atlas as hs_atlas
     import hearthshell_binary_explain as hs_bin
+    import hearthshell_cert as hs_cert  # noqa: F401
+    import hearthshell_chain_expand as hs_chain_expand  # noqa: F401
     import hearthshell_deobf as hs_deobf  # noqa: F401
     import hearthshell_deobf_builtins as hs_deobf_builtins  # noqa: F401
     import hearthshell_deobf_cmds as hs_deobf_cmds  # noqa: F401
@@ -264,8 +266,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any]:
     import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
     import hearthshell_url_policy as hs_url_policy  # noqa: F401
     import hearthshell_words as hs_words  # noqa: F401
-
-    return hs_lex, hs_atlas, hs_dsl, hs_bin, hs_probe, hs_translate
+    return hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate, hs_cert
 
 
 def _main(argv: list[str] | None = None) -> int:
@@ -288,8 +289,8 @@ def _main(argv: list[str] | None = None) -> int:
             if _sub.is_dir() and str(_sub) not in sys.path:
                 sys.path.insert(0, str(_sub))
 
-    # 1. Pre-import Pillars A + B + C + Gate + HearthRoom v2 + HearthProbe BEFORE Phase-2 lockdown
-    hs_lex, hs_atlas, hs_dsl, hs_bin, hs_probe, hs_translate = _preload_hearthshell_modules()
+    # 1. Pre-import Pillars A + B + C + Gate + Cert/Chain + HearthRoom v2 + HearthProbe BEFORE Phase-2 lockdown
+    hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate, _hs_cert = _preload_hearthshell_modules()
 
     # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
     # before Phase-2 revokes filesystem access.

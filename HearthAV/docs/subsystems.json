@@ -259,6 +259,8 @@
         "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",
+        "hearthshell_cert",
+        "hearthshell_chain_expand",
         "hearthshell_deobf",
         "hearthshell_deobf_builtins",
         "hearthshell_deobf_cmds",

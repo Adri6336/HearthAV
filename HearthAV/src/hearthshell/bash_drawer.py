@@ -39,6 +39,12 @@ STYLE = b"""
 #hearth .drawer .note {background:#f0ebe7; padding:8px 12px; border-top:1px solid #cfc3c3;
                       font-size:10pt; color:#544a54;}
 #hearth .drawer .note.caution {font-weight:bold; color:@hearth_ochre; background:@hearth_attention;}
+#hearth .drawer .cert {padding:8px 12px; border-top:1px solid #d7ccc8; border-left:4px solid #655871;
+                      background:#f7f2ee; font-size:9.5pt;}
+#hearth .drawer .cert.safe {background:@hearth_verified; border-left-color:#306748;}
+#hearth .drawer .cert.caution {background:@hearth_attention; border-left-color:#af6317;}
+#hearth .drawer .cert.danger {background:@hearth_hazard; border-left-color:@hearth_crimson;}
+#hearth .drawer .cert .cert-title {font-weight:bold; font-size:10pt;}
 #hearth .drawer .step {border-bottom:1px solid #e9e1dd; padding:10px 13px; background:#fffaf4;}
 #hearth .drawer .note {border-radius:0 0 8px 0; border-bottom:0;}
 #hearth .drawer .index {color:#756670; font:9pt "Liberation Mono", Monospace;}
@@ -141,6 +147,8 @@ class Drawer:
         self.animation = None
         self.position = 0
         self.on_close = None
+        self.on_expand_remote = None
+        self._remote_urls = []
         self.busy = False
         self.original = ""
         self.tier = None
@@ -204,6 +212,14 @@ class Drawer:
         words.add(self.detail)
         self.status.pack_start(words, True, True, 0)
         review.add(self.status)
+        self.cert_box = alloy.style(column(2), "cert")
+        self.cert_title = label(role="cert-title")
+        self.cert_detail = label(role="muted")
+        self.cert_box.add(self.cert_title)
+        self.cert_box.add(self.cert_detail)
+        self.cert_box.set_no_show_all(True)
+        self.cert_box.hide()
+        review.add(self.cert_box)
         self.note = label(role="note")
         review.add(self.note)
         self.report = alloy.style(column(), "panel")
@@ -239,6 +255,14 @@ class Drawer:
         self.report.pack_start(self.view, True, True, 0)
         body.pack_start(self.report, True, True, 0)
         actions = alloy.style(alloy.style(column(8), "panel"), "actions")
+        self.expand_btn = Gtk.Button(label="Inspect remote chain & cert…")
+        self.expand_btn.set_tooltip_text(
+            "Opt-in: inspect TLS certificates and expand remote scripts inside the sandbox without running them."
+        )
+        self.expand_btn.connect("clicked", self.request_expand_remote)
+        self.expand_btn.set_no_show_all(True)
+        self.expand_btn.hide()
+        actions.add(self.expand_btn)
         self.verify = Gtk.CheckButton(label="I verified every step and the original text.")
         self.verify.get_child().set_line_wrap(True)
         self.verify.connect("toggled", lambda w: self.copy.set_sensitive(w.get_active()))
@@ -349,9 +373,86 @@ class Drawer:
     def key(self, _, event):
         return event.keyval == Gdk.KEY_Escape and self.close_window()
 
+    def _hide_remote_controls(self):
+        self._remote_urls = []
+        expand_btn = getattr(self, "expand_btn", None)
+        if expand_btn is not None:
+            expand_btn.hide()
+            expand_btn.set_sensitive(True)
+            expand_btn.set_label("Inspect remote chain & cert…")
+        cert_box = getattr(self, "cert_box", None)
+        if cert_box is not None:
+            cert_box.hide()
+
+    def _render_cert_box(self, cert_summary):
+        cert_box = getattr(self, "cert_box", None)
+        if cert_box is None:
+            return
+        certs = [c for c in (cert_summary if isinstance(cert_summary, list) else ([cert_summary] if isinstance(cert_summary, dict) else [])) if isinstance(c, dict)]
+        if not certs:
+            cert_box.hide()
+            return
+        primary = certs[0]
+        status = str(primary.get("status", "unknown"))
+        grade = str(primary.get("cert_grade", "F"))
+        verified = bool(primary.get("verified", False))
+        subj = primary.get("subject") if isinstance(primary.get("subject"), dict) else {}
+        iss = primary.get("issuer") if isinstance(primary.get("issuer"), dict) else {}
+        org = subj.get("O") or subj.get("CN") or primary.get("host") or "unknown"
+        issuer = iss.get("O") or iss.get("CN") or "untrusted"
+        tls_ver = primary.get("tls_version") or "no TLS"
+        days = primary.get("days_remaining")
+        validity = (
+            f"Valid ({days} days left)" if isinstance(days, int) and days >= 0
+            else ("EXPIRED" if primary.get("is_expired") else (primary.get("not_after") or "unverified"))
+        )
+        role = "safe" if (verified and status == "valid") else ("caution" if status == "cross_org_redirect" else "danger")
+        context = cert_box.get_style_context()
+        for name in ("safe", "caution", "danger"):
+            context.remove_class(name)
+        context.add_class(role)
+        title_lbl = getattr(self, "cert_title", None)
+        detail_lbl = getattr(self, "cert_detail", None)
+        if title_lbl is not None:
+            title_lbl.set_text(f"TLS Certificate: Grade {grade} ({status.upper()})")
+        if detail_lbl is not None:
+            warnings = "; ".join(str(f) for f in (primary.get("findings") or [])[:2])
+            detail = f"Org: {org} · Issuer: {issuer} · {tls_ver} · {validity}"
+            if warnings:
+                detail = f"{detail} — {warnings}"
+            detail_lbl.set_text(detail[:260])
+        cert_box.show()
+        if title_lbl is not None:
+            title_lbl.show()
+        if detail_lbl is not None:
+            detail_lbl.show()
+
+    def expanding_remote(self):
+        self.busy = True
+        self.set_status(
+            "Inspecting remote chain…",
+            "Inspecting remote certificate & expanding command chain…",
+            "info",
+            "dialog-information-symbolic",
+        )
+        expand_btn = getattr(self, "expand_btn", None)
+        if expand_btn is not None:
+            expand_btn.set_sensitive(False)
+            expand_btn.set_label("Inspecting remote chain…")
+
+    def request_expand_remote(self, *_):
+        if self.busy:
+            return
+        cb = getattr(self, "on_expand_remote", None)
+        if not callable(cb):
+            return
+        self.expanding_remote()
+        cb()
+
     def loading(self, text=""):
         self.original = text
         self.busy = True
+        self._hide_remote_controls()
         self.set_status("Inspecting command…", "Checking without running it. Escape dismisses without copying.",
                         "info", "dialog-information-symbolic")
         self.note.set_text("Clearing the clipboard…")
@@ -362,6 +463,7 @@ class Drawer:
 
     def unavailable(self):
         self.busy = False
+        self._hide_remote_controls()
         self.set_status("No review available", "Copy up to 256 KiB of plain text and try again. "
                         "Private clipboard formats are skipped.", "caution", "dialog-information-symbolic")
         self.note.set_text("HearthAV didn’t change the clipboard. Escape closes this message.")
@@ -450,10 +552,14 @@ class Drawer:
         self.icon.set_from_icon_name(symbol, Gtk.IconSize.DIALOG)
         alloy.activity(self.spinner, self.busy)
 
-    def result(self, tier, steps, badges=None, *, tldr=None, rating=None):
+    def result(self, tier, steps, badges=None, *, tldr=None, rating=None, remote_urls=None, cert_summary=None):
         self.busy = False
         self.actions(tier)
-        note_text = f"{self.note.get_text()} Escape dismisses without copying."
+        existing_note = str(self.note.get_text() or "")
+        if "Escape dismisses without copying." in existing_note:
+            note_text = existing_note
+        else:
+            note_text = f"{existing_note} Escape dismisses without copying."
         if isinstance(rating, dict) and rating.get("grade"):
             pill_bits = [
                 f"{p['axis']} {p['code']}"
@@ -461,12 +567,28 @@ class Drawer:
                 if isinstance(p, dict) and p.get("axis") and p.get("code")
             ]
             if pill_bits:
-                note_text = f"Grade {rating['grade']} · {' · '.join(pill_bits)} — {note_text}"
+                base_tail = "Escape dismisses without copying." if existing_note.startswith("Grade ") else note_text
+                note_text = f"Grade {rating['grade']} · {' · '.join(pill_bits)} — {base_tail}"
         self.note.set_text(note_text)
-        title, desc, role, symbol = VERDICTS[tier]
+        title, desc, role, symbol = VERDICTS.get(tier, VERDICTS["unknown"])
         if isinstance(tldr, str) and tldr.strip():
             desc = tldr.strip()[:220]
         self.set_status(title, desc, role, symbol)
+        self._render_cert_box(cert_summary)
+        urls = [str(u) for u in (remote_urls or ()) if u]
+        self._remote_urls = urls
+        expand_btn = getattr(self, "expand_btn", None)
+        if expand_btn is not None:
+            if urls:
+                expand_btn.set_label("Inspect remote chain & cert…")
+                expand_btn.set_sensitive(True)
+                expand_btn.show()
+            else:
+                expand_btn.hide()
+        children = self.steps.get_children()
+        if isinstance(children, (list, tuple)):
+            for child in children:
+                child.destroy()
         for i, step in enumerate(steps, 1):
             row = alloy.style(Gtk.Box(spacing=12), "step")
             number = label(f"{i:02d}", "index")
@@ -517,6 +639,7 @@ class Drawer:
     def hide(self):
         alloy.activity(self.spinner, False)
         self.original = ""
+        self._hide_remote_controls()
         self.exact.set_expanded(False)
         self.verify.set_active(False)
         self.verify.hide()
