@@ -25,11 +25,11 @@ When orienting in this repository, follow this strict authority order:
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
 | Root Python Modules (non-test / test) | **141** (114,119 LOC) / **126** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (112,767 LOC across 188 `.rs` files) |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,501 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.4%** / **42.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.4%** / **43.2%** |
 
 ## 3. Subsystem Context Graph
 
@@ -157,13 +157,13 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
 | [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,214** | `hearth-bpf` | `unified_core_bpf` |
+| [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **2,167** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
-| [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **1,982** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
 | [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **1,820** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-crossview/src/persistence/auditors.rs`](../../core/crates/hearth-crossview/src/persistence/auditors.rs) | **1,748** | `hearth-crossview` | `offline_boot_rescue` |
-| [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **1,718** | `hearth-probe` | `scanning_engines` |
-| [`bins/hearthboot-guardian/src/stage2.rs`](../../core/bins/hearthboot-guardian/src/stage2.rs) | **1,687** | `hearthboot-guardian` | `offline_boot_rescue` |
-| [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,665** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **1,738** | `hearth-probe` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands
 

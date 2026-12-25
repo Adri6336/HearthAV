@@ -2,15 +2,15 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 22:12:38 UTC",
+  "updated_at": "2026-12-25 22:50:22 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 5 \u00b7 Blue-Team Root-Cause Hardening (H8a Python/Pipeline/Context + H8b Rust Parity)",
+  "current_phase": "Phase 6 \u00b7 Law 5 Independent Read-Only Red-Team Generalization Audit (H9)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 5,
-    "last_run_at": "2026-12-25 21:55:40 UTC"
+    "runs_completed": 6,
+    "last_run_at": "2026-12-25 22:50:21 UTC"
   },
   "kpis": {
     "baseline": {
@@ -33,7 +33,7 @@
       "prcf_reliability_pct": 100.0,
       "moir_invariance_pct": 100.0,
       "frla_resilience_pct": 100.0,
-      "scan_p99_ms": 35.718,
+      "scan_p99_ms": 37.64,
       "pyrs_parity_pct": 100.0,
       "overall_v5_score_pct": 100.0
     }
@@ -78,14 +78,14 @@
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/scan-v5/redteam",
-      "status": "DONE",
-      "focus": "H7 REJECT (87314ef): exposed 14 root-cause classes across 90 SHA-256 disjoint unseen probes"
+      "status": "ACTIVE",
+      "focus": "Running Law 5 Unseen Generalization Audit (H9, 16+ brand-new unseen probes, 0/571 SHA-256 overlap)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/scan-v5/blue-hardening",
-      "status": "ACTIVE",
-      "focus": "Running parallel H8a (Python/Pipeline/Context) + H8b (Rust hearth-probe) remediation"
+      "status": "DONE",
+      "focus": "H8a (Python/Context) & H8b (Rust) ACCEPTED & merged: 100% on 481-case corpus & 90/90 Red-Team suite"
     }
   ],
   "git": {
@@ -94,50 +94,67 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "eb2e13a",
-        "when": "36 seconds ago",
-        "subject": "chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook"
+        "sha": "9e142d7",
+        "when": "2 minutes ago",
+        "subject": "merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)"
+      },
+      {
+        "name": "research/scan-v5/blue-py-hardening",
+        "sha": "0a2df6a",
+        "when": "2 minutes ago",
+        "subject": "H8a: Blue-Team Python & context structural hardening for Scanner v5"
+      },
+      {
+        "name": "research/scan-v5/blue-rs-hardening",
+        "sha": "cd2f06e",
+        "when": "11 minutes ago",
+        "subject": "hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)"
       },
       {
         "name": "research/scan-v5/redteam",
         "sha": "87314ef",
-        "when": "2 minutes ago",
+        "when": "39 minutes ago",
         "subject": "audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)"
       },
       {
         "name": "research/scan-v5/rust-parity",
         "sha": "2498065",
-        "when": "19 minutes ago",
+        "when": "57 minutes ago",
         "subject": "feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)"
       },
       {
         "name": "research/scan-v5/probe-deep-engine",
         "sha": "d8a8ee8",
-        "when": "39 minutes ago",
+        "when": "77 minutes ago",
         "subject": "feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests"
       },
       {
         "name": "research/scan-v5/pipeline-reliability",
         "sha": "3bbe0b2",
-        "when": "44 minutes ago",
+        "when": "82 minutes ago",
         "subject": "test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination"
       },
       {
         "name": "research/scan-v5/explain-context",
         "sha": "6177ee9",
-        "when": "47 minutes ago",
+        "when": "85 minutes ago",
         "subject": "feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)"
       },
       {
         "name": "research/scan-v5/corpus-metrics",
         "sha": "250aa39",
-        "when": "64 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 21,
+    "commits_ahead_of_main": 26,
     "recent_commits": [
-      "eb2e13a (HEAD -> research/scanner-v5) chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook",
+      "9e142d7 (HEAD -> research/scanner-v5) merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)",
+      "0a2df6a (research/scan-v5/blue-py-hardening) H8a: Blue-Team Python & context structural hardening for Scanner v5",
+      "d9785e8 merge(scan-v5/blue-rs-hardening): integrate H8b Rust hearth-probe Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, 0 panics)",
+      "cd2f06e (research/scan-v5/blue-rs-hardening) hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)",
+      "af71847 (subagent-Blue-Team-Rust-Hardening-Engineer-self-e4bafa05, subagent-Blue-Team-Python-Hardening-Engineer-self-2e87184b) chore(scan-v5): register H8a (Python/Context) and H8b (Rust) Blue-Team hardening hypotheses",
+      "eb2e13a chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook",
       "ab81097 merge(scan-v5/redteam): preserve independent read-only H7 Red-Team audit (REJECT, 14 root-cause classes)",
       "87314ef (research/scan-v5/redteam) audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)",
       "170ba0b (subagent-Independent-Red-Team-Reviewer-self-4fb7a746) chore(scan-v5): record S3_C2_UNIFIED_PY_RS (100.00%), accept H6, align 8MiB probe test & register H7 Red-Team audit",

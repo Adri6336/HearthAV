@@ -2251,10 +2251,10 @@
     "python_modules": 141,
     "python_tests": 126,
     "rust_docstrings": {
-      "pub_doc": 687,
-      "pub_total": 1605,
+      "pub_doc": 700,
+      "pub_total": 1619,
       "rs_files": 188,
-      "rs_loc": 112767,
+      "rs_loc": 115501,
       "rs_mod_doc": 169
     },
     "rust_members": 24,
@@ -17312,15 +17312,15 @@
           "path": "HearthAV/core/crates/hearth-probe/src/codecs.rs"
         },
         {
-          "loc": 1634,
+          "loc": 2004,
           "path": "HearthAV/core/crates/hearth-probe/src/lib.rs"
         },
         {
-          "loc": 1352,
+          "loc": 1356,
           "path": "HearthAV/core/crates/hearth-probe/src/stage0/formats.rs"
         },
         {
-          "loc": 1090,
+          "loc": 1100,
           "path": "HearthAV/core/crates/hearth-probe/src/stage0/mod.rs"
         },
         {
@@ -17332,31 +17332,31 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage0/tests.rs"
         },
         {
-          "loc": 1665,
+          "loc": 1868,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/codecs_xor.rs"
         },
         {
-          "loc": 1483,
+          "loc": 1676,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/mod.rs"
         },
         {
-          "loc": 803,
+          "loc": 1192,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/normalize.rs"
         },
         {
-          "loc": 146,
+          "loc": 232,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/tests.rs"
         },
         {
-          "loc": 1443,
+          "loc": 1738,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs"
         },
         {
-          "loc": 726,
+          "loc": 933,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs"
         },
         {
-          "loc": 977,
+          "loc": 1737,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/rules.rs"
         },
         {
@@ -17364,7 +17364,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage3/bytecode.rs"
         },
         {
-          "loc": 1718,
+          "loc": 1733,
           "path": "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs"
         },
         {
@@ -17372,20 +17372,20 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage3/mod.rs"
         },
         {
-          "loc": 1982,
+          "loc": 2167,
           "path": "HearthAV/core/crates/hearth-probe/src/stage3/slicers.rs"
         },
         {
-          "loc": 704,
+          "loc": 720,
           "path": "HearthAV/core/crates/hearth-probe/src/stage4_ml.rs"
         },
         {
-          "loc": 72,
+          "loc": 73,
           "path": "HearthAV/core/crates/hearth-probe/src/types.rs"
         }
       ],
       "kind": "crate",
-      "loc": 21551,
+      "loc": 24285,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"

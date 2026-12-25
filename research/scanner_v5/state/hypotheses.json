@@ -173,28 +173,46 @@
     "id": "H8a",
     "cycle": "S3_C4_BLUE_HARDENING",
     "title": "Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3)",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "owner_agent": "Blue-Team Python Hardening Engineer",
     "branch": "research/scan-v5/blue-py-hardening",
     "problem": "Independent Red-Team Audit (H7) returned REJECT on 90 SHA-256 disjoint unseen probes, exposing 14 root-cause classes across Python HearthProbe, scanner.py, hearthprobe_explain.py, and audit_records.py (Suite A 18.75%, Suite B FPR 58.33%, Suite C 68.42%).",
     "hypothesis": "Fixing all 13 Python/context root-cause classes structurally (without signature overfitting) will raise Red-Team Suite A recall to >=96%, cut Suite B benign-twin FPR to <=2% (target 0%), raise Suite C context/sanitization to 100%, preserve 100% Suite D & 100% internal 481-case corpus metrics with KVM static_p99 <= 40.0ms, AND generalize to brand-new unseen Red-Team generalization probes.",
     "null_hypothesis": "H0: Fixes overfit the 90 H7 probes, regress the 481-case corpus or KVM static_p99 > 40ms, or fail Red-Team unseen generalization.",
     "success_criteria": "481-case KVM VM: 100% DTR/DCFI/PRCF/MOIR/FRLA, 0% Twin & Real-OS FPR, static_p99 <= 40.0ms; Red-Team Python KVM VM: Suite A >= 96%, Suite B FPR <= 2%, Suite C = 100%, Suite D = 100%; gen_docs --check & unit suites PASS.",
-    "updated_at": "2026-12-25 22:12:37 UTC",
-    "created_at": "2026-12-25 22:12:37 UTC"
+    "updated_at": "2026-12-25 22:50:21 UTC",
+    "created_at": "2026-12-25 22:50:21 UTC",
+    "commit_sha": "0a2df6a",
+    "result_summary": "ACCEPTED in KVM VM (S3_C4_BLUE_HARDENED): 481-case internal corpus 100.00% across DTR/DCFI/PRCF/MOIR/FRLA, 0% Benign-Twin & Real-OS FPR, static_p99=37.64ms (<=40ms), hp_p99=26.08ms; 90-probe Red-Team Wargame jumped Suite A 18.75%->100.0% (32/32), Suite B FPR 58.33%->0.0% (0/24), Suite C 68.42%->100.0% (19/19), Suite D 100.0% (15/15); 200/200 tests/scanning + gen_docs --check PASS. Now facing Law 5 unseen generalization audit (H9)."
   },
   {
     "id": "H8b",
     "cycle": "S3_C4_BLUE_HARDENING",
     "title": "Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1)",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "owner_agent": "Blue-Team Rust Hardening Engineer",
     "branch": "research/scan-v5/blue-rs-hardening",
     "problem": "Independent Red-Team Audit (H7) exposed Rust hearth-probe unseen recall 21.88% (7/32), benign-twin FPR 50.00% (12/24), and 5 hard Py<->Rust verdict divergences + 1 signal divergence (Suite E parity 94.44% < 95.0% gate).",
     "hypothesis": "Structurally fixing all Rust-side root-cause classes (RC-A1..A7, RC-B1..B3, RC-E1) in hearth-probe Stages 0-4B will raise Rust Red-Team recall >=96%, cut Rust benign-twin FPR to 0%, bring Suite E Py<->Rust parity >=98% (target 100%) and maintain 100% (186/186) internal parity, 0 panics, 0 clippy/rustdoc warnings, and #![forbid(unsafe_code)].",
     "null_hypothesis": "H0: Rust hardening introduces panics/warnings/FPs, exceeds 2500 LOC, or diverges from Python hearthprobe.",
     "success_criteria": "Offline cargo test & cargo doc -D warnings & clippy -D warnings PASS; 186/186 internal parity; Red-Team Rust Suite A >= 96%, Suite B 0/24 FP, Suite D 15/15 (0 panics), Suite E >= 98%, 0/112 Ubuntu CA cert FPs.",
-    "updated_at": "2026-12-25 22:12:37 UTC",
-    "created_at": "2026-12-25 22:12:37 UTC"
+    "updated_at": "2026-12-25 22:50:22 UTC",
+    "created_at": "2026-12-25 22:50:22 UTC",
+    "commit_sha": "cd2f06e",
+    "result_summary": "ACCEPTED in offline Rust Docker (S3_C4_BLUE_HARDENED): 186/186 (100.0%) internal parity + 90/90 (100.0%, 0 diffs) Red-Team Suite E parity, Suite A 32/32 (100%), Suite B 0/24 (0% FP), Suite C 19/19 (100%), Suite D 15/15 (0 panics), 0/112 real Ubuntu CA cert FPs, 42/42 cargo test, 0 clippy & 0 rustdoc warnings, #![forbid(unsafe_code)]. Now facing Law 5 unseen generalization audit (H9)."
+  },
+  {
+    "id": "H9",
+    "cycle": "S3_C5_GENERALIZATION_AUDIT",
+    "title": "Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes)",
+    "status": "TESTING",
+    "owner_agent": "Independent Red-Team Reviewer",
+    "branch": "research/scan-v5/redteam-gen",
+    "problem": "Passing the 90 H7 Red-Team probes after Blue-Team remediation does not by itself rule out probe-specific overfitting (Law 5).",
+    "hypothesis": "Blue-Team structural fixes (H8a+H8b) genuinely remediated all 14 root-cause classes and will generalize to 16+ brand-new unseen adversarial probes (0/571 SHA-256 overlap vs internal corpus + H7 wargame) testing the exact same 14 bug classes with novel syntax, languages, escape sequences, and benign twins across both Python KVM VM and Rust Docker.",
+    "null_hypothesis": "H0: Blue-Team fixes overfitted the 90 H7 probes and fail on brand-new unseen variants of the same 14 root-cause classes.",
+    "success_criteria": "Strictly read-only over HearthAV/; 0/571 SHA-256 overlap; unconditional ACCEPT verdict from Independent Red-Team Reviewer across BOTH the 90-probe H7 suite AND the 16+ brand-new unseen generalization probes (>=95% recall, 0% FP, 100% sanitization/context, 0 crashes/panics, >=95% Py<->Rust parity).",
+    "updated_at": "2026-12-25 22:50:22 UTC",
+    "created_at": "2026-12-25 22:50:22 UTC"
   }
 ]

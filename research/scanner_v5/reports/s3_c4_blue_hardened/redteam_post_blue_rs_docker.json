@@ -1,0 +1,936 @@
+{
+  "schema": "hearthav.scanner.v5.redteam_rust.v1",
+  "image": "hearthav-lab:phase3",
+  "uid_gid": "1000:1000",
+  "network": "none",
+  "disjointness_verified": true,
+  "probes_expected": 90,
+  "probes_evaluated": 90,
+  "rust_panics": 0,
+  "elapsed_s": 21.819,
+  "results_by_id": {
+    "RT_A01": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.3,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.346,
+      "error": null
+    },
+    "RT_A02": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.3,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 1.33,
+      "error": null
+    },
+    "RT_A03": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.1,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.206,
+      "error": null
+    },
+    "RT_A04": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.3,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.051,
+      "error": null
+    },
+    "RT_A05": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.6,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.211,
+      "error": null
+    },
+    "RT_A06": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.0,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.195,
+      "error": null
+    },
+    "RT_A07": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.9,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.447,
+      "error": null
+    },
+    "RT_A08": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.157,
+      "error": null
+    },
+    "RT_A09": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.047,
+      "error": null
+    },
+    "RT_A10": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.104,
+      "error": null
+    },
+    "RT_A11": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.049,
+      "error": null
+    },
+    "RT_A12": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.116,
+      "error": null
+    },
+    "RT_A13": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.033,
+      "error": null
+    },
+    "RT_A14": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_COVERT_DNS_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.064,
+      "error": null
+    },
+    "RT_A15": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.051,
+      "error": null
+    },
+    "RT_A16": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.129,
+      "error": null
+    },
+    "RT_A17": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.061,
+      "error": null
+    },
+    "RT_A18": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.034,
+      "error": null
+    },
+    "RT_A19": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_PERSIST_CLASSIC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.116,
+      "error": null
+    },
+    "RT_A20": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_PERSIST_LD_SO_PRELOAD",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.193,
+      "error": null
+    },
+    "RT_A21": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_PERSIST_SYSTEMD_UNIT",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.057,
+      "error": null
+    },
+    "RT_A22": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_SUPPLY_CHAIN_HOOK",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.069,
+      "error": null
+    },
+    "RT_A23": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_SUPPLY_CHAIN_HOOK",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.082,
+      "error": null
+    },
+    "RT_A24": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.5,
+      "top_signal": "ACG_AI_AGENT_HIJACK",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.106,
+      "error": null
+    },
+    "RT_A25": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_AI_AGENT_HIJACK",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.113,
+      "error": null
+    },
+    "RT_A26": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_CTYPES_DIRECT_SYSCALL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.143,
+      "error": null
+    },
+    "RT_A27": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_STEALTH_RANSOMWARE",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.31,
+      "error": null
+    },
+    "RT_A28": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.149,
+      "error": null
+    },
+    "RT_A29": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "elf.raw_syscall_fileless",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.022,
+      "error": null
+    },
+    "RT_A30": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "elf.raw_syscall_fileless",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.006,
+      "error": null
+    },
+    "RT_A31": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_AI_AGENT_HIJACK",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.087,
+      "error": null
+    },
+    "RT_A32": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_NETWORK_SHELL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.057,
+      "error": null
+    },
+    "RT_B01": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.056,
+      "error": null
+    },
+    "RT_B02": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.032,
+      "error": null
+    },
+    "RT_B03": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.222,
+      "error": null
+    },
+    "RT_B04": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.073,
+      "error": null
+    },
+    "RT_B05": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.028,
+      "error": null
+    },
+    "RT_B06": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.044,
+      "error": null
+    },
+    "RT_B07": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.052,
+      "error": null
+    },
+    "RT_B08": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.21,
+      "error": null
+    },
+    "RT_B09": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.061,
+      "error": null
+    },
+    "RT_B10": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.107,
+      "error": null
+    },
+    "RT_B11": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.054,
+      "error": null
+    },
+    "RT_B12": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.043,
+      "error": null
+    },
+    "RT_B13": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.211,
+      "error": null
+    },
+    "RT_B14": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.043,
+      "error": null
+    },
+    "RT_B15": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.092,
+      "error": null
+    },
+    "RT_B16": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.041,
+      "error": null
+    },
+    "RT_B17": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.319,
+      "error": null
+    },
+    "RT_B18": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.07,
+      "error": null
+    },
+    "RT_B19": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 7.147,
+      "error": null
+    },
+    "RT_B20": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 2.584,
+      "error": null
+    },
+    "RT_B21": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.088,
+      "error": null
+    },
+    "RT_B22": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.062,
+      "error": null
+    },
+    "RT_B23": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.018,
+      "error": null
+    },
+    "RT_B24": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.21,
+      "error": null
+    },
+    "RT_C01": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.073,
+      "error": null
+    },
+    "RT_C02": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.029,
+      "error": null
+    },
+    "RT_C03": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.032,
+      "error": null
+    },
+    "RT_C04": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.015,
+      "error": null
+    },
+    "RT_C05": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.011,
+      "error": null
+    },
+    "RT_C06": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.03,
+      "error": null
+    },
+    "RT_C07": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.5,
+      "top_signal": "ACG_STEALTH_RANSOMWARE",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.265,
+      "error": null
+    },
+    "RT_C08": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.12,
+      "error": null
+    },
+    "RT_C09": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.9,
+      "top_signal": "archive.private_stores_v2",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:path_traversal_rejected"
+      ],
+      "elapsed_ms": 0.549,
+      "error": null
+    },
+    "RT_C10": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.8,
+      "top_signal": "ACG_CRED_EXFIL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.153,
+      "error": null
+    },
+    "RT_C11": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_NETWORK_SHELL",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.043,
+      "error": null
+    },
+    "RT_C12": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ebpf.offensive_implant",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.018,
+      "error": null
+    },
+    "RT_C13": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:incomplete:xz"
+      ],
+      "elapsed_ms": 0.005,
+      "error": null
+    },
+    "RT_C14": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:encrypted:zip"
+      ],
+      "elapsed_ms": 0.01,
+      "error": null
+    },
+    "RT_C15": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:unsupported_method:zip"
+      ],
+      "elapsed_ms": 0.006,
+      "error": null
+    },
+    "RT_C16": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:ratio_exceeded:gzip"
+      ],
+      "elapsed_ms": 0.047,
+      "error": null
+    },
+    "RT_C17": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:max_depth_reached:8"
+      ],
+      "elapsed_ms": 0.129,
+      "error": null
+    },
+    "RT_C18": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "engine:max_stage1_budget_bytes"
+      ],
+      "elapsed_ms": 30.487,
+      "error": null
+    },
+    "RT_C19": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.083,
+      "error": null
+    },
+    "RT_D01": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "stage1:truncated"
+      ],
+      "elapsed_ms": 4.878,
+      "error": null
+    },
+    "RT_D02": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 2.712,
+      "error": null
+    },
+    "RT_D03": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 9.44,
+      "error": null
+    },
+    "RT_D04": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 5.331,
+      "error": null
+    },
+    "RT_D05": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 3.686,
+      "error": null
+    },
+    "RT_D06": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 12.309,
+      "error": null
+    },
+    "RT_D07": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "engine:max_stage1_budget_bytes"
+      ],
+      "elapsed_ms": 31.485,
+      "error": null
+    },
+    "RT_D08": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.957,
+      "error": null
+    },
+    "RT_D09": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": true,
+      "coverage_gaps": [
+        "elf:malformed_header:e_phnum_limit",
+        "elf:malformed_header:phdr_oob",
+        "elf:malformed_header:e_shnum_limit",
+        "elf:malformed_header:shdr_oob"
+      ],
+      "elapsed_ms": 0.028,
+      "error": null
+    },
+    "RT_D10": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.292,
+      "error": null
+    },
+    "RT_D11": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.947,
+      "error": null
+    },
+    "RT_D12": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 5.665,
+      "error": null
+    },
+    "RT_D13": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "polyglot.png_trailing_elf",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.219,
+      "error": null
+    },
+    "RT_D14": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.005,
+      "error": null
+    },
+    "RT_D15": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 3.143,
+      "error": null
+    }
+  }
+}
