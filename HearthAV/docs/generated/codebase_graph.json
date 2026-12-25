@@ -15129,6 +15129,11 @@
       ],
       "role": "test"
     },
+    "tests/vm/hearthshell_vm_lab/tls_test_pki.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
     "tests/vm/hearthshell_vm_lab/vm_runner.py": {
       "owner": "build_release_qa",
       "references": [],
