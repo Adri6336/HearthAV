@@ -44,6 +44,7 @@ from hearthprobe_binary_defs import (
     EM_386,
     EM_AARCH64,
     EM_BPF,
+    EM_RISCV,
     EM_X86_64,
     MAX_BYTECODE_SCAN_BYTES,
     MAX_CUSTOM_SEC_BYTES,
@@ -56,6 +57,7 @@ from hearthprobe_binary_defs import (
     MAX_PHNUM,
     MAX_RODATA_XOR_BYTES,
     MAX_SHNUM,
+    MAX_SYSCALL_SITES,
     MIN_OVERLAY_BYTES,
     PF_W,
     PF_X,
@@ -63,6 +65,7 @@ from hearthprobe_binary_defs import (
     PT_GNU_STACK,
     PT_INTERP,
     PT_LOAD,
+    RISCV_BACK_INSNS,
     SHF_EXECINSTR,
     SHF_WRITE,
     SHT_NOBITS,
@@ -73,6 +76,7 @@ from hearthprobe_binary_defs import (
     _IA32_SYSCALL_NAMES,
     _IMDS_MARKERS_LOWER,
     _MASQ_DOC_EXTS,
+    _RISCV_SYSCALL_NAMES,
     _STD_ELF_SEC_PREFIXES,
     _STD_ELF_SECTIONS,
     _STD_INIT_ARRAY_PREFIXES,
@@ -957,9 +961,177 @@ def _analyze_elf_entropy_and_packers(ctx: _ElfContext) -> None:
         )
 
 
-def _has_dangerous_syscall_cluster(caps: set[str]) -> bool:
+def _apply_rvc_16bit(half: int, regs: dict[int, int]) -> None:
+    """Emulate key 16-bit RISC-V Compressed (RVC) register instructions in O(1)."""
+    if half == 0x0001:  # c.nop
+        return
+    if half == 0x9002:  # c.ebreak
+        regs.pop(17, None)
+        return
+    q = half & 0x3
+    f3 = (half >> 13) & 0x7
+    if q == 0x1:
+        rd = (half >> 7) & 0x1F
+        imm6 = (((half >> 12) & 1) << 5) | ((half >> 2) & 0x1F)
+        if imm6 & 0x20:
+            imm6 -= 0x40
+        if f3 == 0 and rd != 0:  # c.addi rd, nzimm
+            if rd in regs:
+                regs[rd] = (regs[rd] + imm6) & 0xFFFFFFFF
+        elif f3 == 1 and rd != 0:  # c.addiw rd, imm (RV64)
+            if rd in regs:
+                regs[rd] = (regs[rd] + imm6) & 0xFFFFFFFF
+        elif f3 == 2 and rd != 0:  # c.li rd, imm
+            regs[rd] = imm6 & 0xFFFFFFFF
+        elif f3 == 3 and rd not in (0, 2):  # c.lui rd, nzimm
+            regs[rd] = (imm6 << 12) & 0xFFFFFFFF
+        elif f3 == 4:
+            sub = (half >> 10) & 0x3
+            rd_p = 8 + ((half >> 7) & 0x7)
+            if sub == 2:  # c.andi
+                if rd_p in regs:
+                    regs[rd_p] = (regs[rd_p] & (imm6 & 0xFFFFFFFF)) & 0xFFFFFFFF
+            elif sub in (0, 1):  # c.srli / c.srai
+                shamt = ((half >> 2) & 0x1F) | (((half >> 12) & 1) << 5)
+                if rd_p in regs:
+                    regs[rd_p] = (regs[rd_p] >> shamt) & 0xFFFFFFFF
+            else:
+                regs.pop(rd_p, None)
+    elif q == 0x2:
+        rd = (half >> 7) & 0x1F
+        rs2 = (half >> 2) & 0x1F
+        if f3 == 0 and rd != 0:  # c.slli
+            shamt = rs2 | (((half >> 12) & 1) << 5)
+            if rd in regs:
+                regs[rd] = (regs[rd] << shamt) & 0xFFFFFFFF
+        elif f3 == 4 and rd != 0:
+            bit12 = (half >> 12) & 1
+            if bit12 == 0 and rs2 != 0:  # c.mv rd, rs2
+                if rs2 in regs:
+                    regs[rd] = regs[rs2]
+                else:
+                    regs.pop(rd, None)
+            elif bit12 == 1 and rs2 != 0:  # c.add rd, rs2
+                if rd in regs and rs2 in regs:
+                    regs[rd] = (regs[rd] + regs[rs2]) & 0xFFFFFFFF
+                else:
+                    regs.pop(rd, None)
+        elif f3 in (2, 3) and rd != 0:  # c.lwsp / c.ldsp
+            regs.pop(rd, None)
+    elif q == 0x0 and f3 in (2, 3):  # c.lw / c.ld
+        rd_p = 8 + ((half >> 2) & 0x7)
+        regs.pop(rd_p, None)
+
+
+def _eval_riscv_window(chunk: bytes, start: int, site: int) -> tuple[int | None, bool]:
+    """Evaluate a variable-length RV64GC (16-bit RVC + 32-bit RV) window ending at `ecall`."""
+    regs: dict[int, int] = {0: 0}
+    pc = start
+    while pc + 2 <= site:
+        half = struct.unpack_from("<H", chunk, pc)[0]
+        if (half & 0x3) != 0x3:
+            _apply_rvc_16bit(half, regs)
+            pc += 2
+            continue
+        if pc + 4 > site:
+            return None, False
+        insn = struct.unpack_from("<I", chunk, pc)[0]
+        pc += 4
+        if insn in (0x00000073, 0x00100073):  # prior ecall / ebreak
+            regs.pop(17, None)
+            continue
+        opcode = insn & 0x7F
+        rd = (insn >> 7) & 0x1F
+        funct3 = (insn >> 12) & 0x7
+        rs1 = (insn >> 15) & 0x1F
+        rs2 = (insn >> 20) & 0x1F
+        if rd == 0:
+            continue
+        if opcode == 0x37:  # lui rd, imm
+            regs[rd] = insn & 0xFFFFF000
+        elif opcode in (0x13, 0x1B):  # OP-IMM / OP-IMM-32
+            imm_i = (insn >> 20) - (0x1000 if (insn >> 31) else 0)
+            if rs1 in regs:
+                base = regs[rs1]
+                if funct3 == 0:  # addi / addiw
+                    regs[rd] = (base + imm_i) & 0xFFFFFFFF
+                elif funct3 == 6:  # ori
+                    regs[rd] = (base | (imm_i & 0xFFFFFFFF)) & 0xFFFFFFFF
+                elif funct3 == 4:  # xori
+                    regs[rd] = (base ^ (imm_i & 0xFFFFFFFF)) & 0xFFFFFFFF
+                elif funct3 == 7:  # andi
+                    regs[rd] = (base & (imm_i & 0xFFFFFFFF)) & 0xFFFFFFFF
+                elif funct3 == 1:  # slli
+                    regs[rd] = (base << ((insn >> 20) & 0x3F)) & 0xFFFFFFFF
+                elif funct3 == 5:  # srli / srai
+                    regs[rd] = (base >> ((insn >> 20) & 0x3F)) & 0xFFFFFFFF
+                else:
+                    regs.pop(rd, None)
+            else:
+                regs.pop(rd, None)
+        elif opcode in (0x33, 0x3B):  # OP / OP-32
+            funct7 = (insn >> 25) & 0x7F
+            if rs1 in regs and rs2 in regs:
+                a, b = regs[rs1], regs[rs2]
+                if funct3 == 0 and funct7 == 0:
+                    regs[rd] = (a + b) & 0xFFFFFFFF
+                elif funct3 == 0 and funct7 == 0x20:
+                    regs[rd] = (a - b) & 0xFFFFFFFF
+                elif funct3 == 4 and funct7 == 0:
+                    regs[rd] = (a ^ b) & 0xFFFFFFFF
+                elif funct3 == 6 and funct7 == 0:
+                    regs[rd] = (a | b) & 0xFFFFFFFF
+                elif funct3 == 7 and funct7 == 0:
+                    regs[rd] = (a & b) & 0xFFFFFFFF
+                else:
+                    regs.pop(rd, None)
+            else:
+                regs.pop(rd, None)
+        elif opcode in (0x03, 0x17, 0x67, 0x6F):  # load / auipc / jalr / jal
+            regs.pop(rd, None)
+    synced = pc == site
+    val = regs.get(17)
+    if val is not None and 0 <= val <= 512:
+        return val, synced
+    if site >= 2:
+        half = struct.unpack_from("<H", chunk, site - 2)[0]
+        if (half & 0xE003) == 0x4001 and ((half >> 7) & 0x1F) == 17:  # c.li a7, imm
+            imm = (((half >> 12) & 1) << 5) | ((half >> 2) & 0x1F)
+            if imm < 32:
+                return imm, True
+    return None, synced
+
+
+def slice_riscv_syscalls(exec_chunks: list[bytes]) -> set[int]:
+    """Bounded O(n) RV64GC (16-bit RVC + 32-bit RV) raw-syscall (`ecall` / `a7`) backward slicer."""
+    found: set[int] = set()
+    sites = 0
+    for chunk in exec_chunks:
+        n = len(chunk)
+        pos = 0
+        while pos + 4 <= n and sites < MAX_SYSCALL_SITES:
+            idx = chunk.find(b"\x73\x00\x00\x00", pos)
+            if idx == -1:
+                break
+            pos = idx + 2
+            if idx & 1:
+                continue
+            sites += 1
+            base_start = max(0, idx - RISCV_BACK_INSNS * 4) & ~1
+            sc, synced = _eval_riscv_window(chunk, base_start, idx)
+            if (sc is None or not synced) and base_start + 2 <= idx:
+                sc2, synced2 = _eval_riscv_window(chunk, base_start + 2, idx)
+                if sc2 is not None and (synced2 or sc is None):
+                    sc = sc2
+            if sc is not None:
+                found.add(sc)
+    return found
+
+
+def _has_dangerous_syscall_cluster(caps: set[str], *, starved_or_stripped: bool = True) -> bool:
     return (
         {"memfd_create", "execveat"}.issubset(caps)
+        or (starved_or_stripped and {"memfd_create", "execve"}.issubset(caps))
         or {"ptrace", "process_vm_writev"}.issubset(caps)
         or {"bpf", "init_module"}.issubset(caps)
         or {"bpf", "finit_module"}.issubset(caps)
@@ -1005,6 +1177,10 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
         arch_label = "AArch64"
         syscalls = slice_arm64_syscalls(ctx.exec_chunks)
         syscall_caps.update(_ARM64_SYSCALL_NAMES[s] for s in syscalls if s in _ARM64_SYSCALL_NAMES)
+    elif ctx.e_machine == EM_RISCV and ctx.endian == "<" and ctx.exec_chunks:
+        arch_label = "RISC-V"
+        syscalls = slice_riscv_syscalls(ctx.exec_chunks)
+        syscall_caps.update(_RISCV_SYSCALL_NAMES[s] for s in syscalls if s in _RISCV_SYSCALL_NAMES)
 
     if syscalls:
         ctx.features["syscalls"] = sorted(syscalls)
@@ -1013,19 +1189,27 @@ def _analyze_elf_syscalls_and_xor(ctx: _ElfContext) -> None:
     if syscall_caps:
         ctx.features["syscall_names"] = sorted(syscall_caps)
 
+    starved_or_stripped = (not ctx.has_symtab) or ctx.import_count <= 24
     eff_arch = (
         "x86-64/IA32-compat"
-        if (arch_label == "x86-64" and ia32_compat_caps and _has_dangerous_syscall_cluster(ia32_compat_caps))
+        if (
+            arch_label == "x86-64"
+            and ia32_compat_caps
+            and _has_dangerous_syscall_cluster(ia32_compat_caps, starved_or_stripped=starved_or_stripped)
+        )
         else arch_label
     )
 
-    if {"memfd_create", "execveat"}.issubset(syscall_caps):
+    if {"memfd_create", "execveat"}.issubset(syscall_caps) or (
+        starved_or_stripped and {"memfd_create", "execve"}.issubset(syscall_caps)
+    ):
+        exec_name = "execveat" if "execveat" in syscall_caps else "execve"
         ctx.signals.append(
             (
                 "elf.raw_syscall_fileless",
                 9.0,
                 "T1620",
-                f"Inline raw {eff_arch} syscalls memfd_create + execveat recovered without symbols",
+                f"Inline raw {eff_arch} syscalls memfd_create + {exec_name} recovered without symbols",
             )
         )
     if {"ptrace", "process_vm_writev"}.issubset(syscall_caps):

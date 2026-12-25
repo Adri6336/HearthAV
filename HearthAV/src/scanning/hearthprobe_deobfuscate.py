@@ -106,6 +106,7 @@ from hearthprobe_deobf_codecs import (
     _extract_shifted_strings,
     _extract_short_key_literals,
     _is_likely_binary_non_script,
+    _is_opaque_binary_blob,
     _is_valid_font_header,
     _is_valid_gif_header,
     _is_valid_squashfs_header,
@@ -851,15 +852,102 @@ class _DeobfState:
         }
 
 
+_SCRIPT_NO_PEM_STRIP_EXTS = frozenset({
+    ".py", ".pyw", ".sh", ".bash", ".zsh", ".ksh", ".dash",
+    ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+    ".ps1", ".psm1", ".pl", ".pm", ".rb", ".php", ".phtml", ".lua", ".awk", ".tcl",
+})
+_SHELL_WORD_EXTS = frozenset({".sh", ".bash", ".zsh", ".ksh", ".dash", ".command", ".service", ".desktop", ""})
+_NON_SHELL_BIN_EXTS = frozenset({".bin", ".dat", ".o", ".a", ".so", ".pyc", ".pyo", ".class", ".wasm"})
+_NON_SHELL_EMBED_HINTS = (
+    "|", "http", "system", "popen", "subprocess", "spawn",
+    "exec", "eval", "getattr", "base64", "chmod", "/tmp/", "/dev/shm/",
+)
+_RE_SHELL_OBF_CAND = re.compile(
+    r"['\"\\](?:(?<=[A-Za-z0-9_]['\"])[A-Za-z0-9_/-]|(?<=')'[A-Za-z]|(?<=\")\"[A-Za-z]"
+    r"|(?<=[A-Za-z0-9_]\\)[A-Za-z]|(?<=[\s;|&]\\)[A-Za-z]{2,}|(?<=^\\)[A-Za-z]{2,})"
+)
+_RE_SHELL_WORD_TOK = re.compile(r"[^\s;|&()`<>]+")
+_RE_SHELL_EMBED_QUOTE_CHARS = re.compile(r"^[A-Za-z0-9_./:'\"\\-]+$")
+_RE_NON_SHELL_CODE_HINT = re.compile(
+    r"(?m)^[ \t]*(?:def |class |from [A-Za-z_]|import [A-Za-z_]|function |const |let |var |<\?php|package |#include\s)"
+)
+
+
+def _unquote_shell_token(tok: str) -> str:
+    """Fold POSIX inline quotes (`c'u'r'l`, `b\"a\"s\"h`) and unquoted `b\\a\\s\\h` escapes in one token."""
+    if "=" in tok or len(tok) < 3 or not _RE_SHELL_EMBED_QUOTE_CHARS.match(tok):
+        return tok
+    out = tok
+    if "'" in out or '"' in out:
+        # Leave pure single-literal strings `'foo'` / `"foo"` untouched; unfold inline quote-splitting.
+        is_pure_quoted = (
+            len(out) >= 2
+            and out[0] == out[-1]
+            and out[0] in ("'", '"')
+            and out.count(out[0]) == 2
+            and (('"') if out[0] == "'" else "'") not in out
+        )
+        if not is_pure_quoted:
+            out = out.replace("'", "").replace('"', "")
+    if "\\" in out:
+        bs_count = out.count("\\")
+        if not (bs_count == 1 and re.search(r"\\[nrtabfv0xuU]", out)):
+            out = out.replace("\\", "")
+    return out if len(out) >= 2 else tok
+
+
+def _fold_posix_shell_words(text: str, is_shell_path: bool) -> str | None:
+    """Fold POSIX inline quote-splitting (`c'u'r'l`, `b\"a\"s\"h`) and unquoted `b\\a\\s\\h` escapes."""
+    if not text or len(text) > MAX_NORM_INPUT_BYTES:
+        return None
+    if "'" not in text and '"' not in text and "\\" not in text:
+        return None
+    head = text[:128].lower()
+    is_shell = is_shell_path or (
+        head.startswith("#!") and any(k in head.splitlines()[0] for k in ("sh", "bash", "zsh", "dash", "ksh"))
+    )
+    if not is_shell:
+        if _RE_NON_SHELL_CODE_HINT.search(text[:2048]):
+            return None
+        low = text.lower()
+        if not any(h in low for h in _NON_SHELL_EMBED_HINTS):
+            return None
+    if not _RE_SHELL_OBF_CAND.search(text):
+        return None
+
+    changed = False
+    out_lines: list[str] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#") or not _RE_SHELL_OBF_CAND.search(line):
+            out_lines.append(line)
+            continue
+
+        def _repl(m: re.Match[str]) -> str:
+            nonlocal changed
+            tok = m.group(0)
+            if "'" not in tok and '"' not in tok and "\\" not in tok:
+                return tok
+            unq = _unquote_shell_token(tok)
+            if unq != tok:
+                changed = True
+            return unq
+
+        out_lines.append(_RE_SHELL_WORD_TOK.sub(_repl, line))
+    return "\n".join(out_lines) if changed else None
+
+
 def _decode_layer_candidates(
     state: _DeobfState,
     depth: int,
     text: str,
     worklist: deque[tuple[int, str, bytes]],
     xor_blobs: list[tuple[bytes, list[bytes]]],
+    *,
+    allow_pem_strip: bool = True,
 ) -> None:
     """Step 4b: Decode multi-codec candidates from a single text layer and enqueue next layers."""
-    candidates = _extract_codec_candidates(text)
+    candidates = _extract_codec_candidates(text, allow_pem_strip=allow_pem_strip)
     if not candidates:
         return
     short_keys: list[bytes] | None = None
@@ -995,12 +1083,15 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
           - "stats": dict -> diagnostic counters (layers_decoded, xor_hits, anchors_hit, etc.)
     """
     _p = Path(path) if not isinstance(path, Path) else path
+    _suffix = _p.suffix.lower()
+    _allow_pem_strip = _suffix not in _SCRIPT_NO_PEM_STRIP_EXTS
+    _is_shell_path = _suffix in _SHELL_WORD_EXTS
     state = _DeobfState()
 
     if not data:
         return state.result()
 
-    if _is_likely_binary_non_script(data):
+    if _is_likely_binary_non_script(data) or _is_opaque_binary_blob(data):
         if len(data) <= MAX_VERBATIM_RAW_BYTES:
             state.add_view("raw", data)
         else:
@@ -1051,6 +1142,14 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
             norm_bounded = norm_bytes[:MAX_NORM_INPUT_BYTES]
             if state.add_view(f"norm:{tag}", norm_bounded, count_budget=False):
                 worklist.append((0, f"norm:{tag}", norm_bounded))
+        if _suffix not in _NON_SHELL_BIN_EXTS:
+            shell_word_src = (norm_bytes or chunk)[:MAX_NORM_INPUT_BYTES].decode("utf-8", errors="ignore")
+            shell_words = _fold_posix_shell_words(shell_word_src, _is_shell_path)
+            if shell_words:
+                sw_bytes = shell_words.encode("utf-8", errors="ignore")
+                if state.add_view(f"norm_shell_words:{tag}", sw_bytes, count_budget=True):
+                    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+                    worklist.append((1, f"norm_shell_words:{tag}", sw_bytes))
         for ftag, fbytes in extra_folded:
             if state.add_view(ftag, fbytes, count_budget=True):
                 state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
@@ -1081,6 +1180,19 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         if not text:
             continue
 
+        if (
+            depth >= 1
+            and not _src_tag.startswith("norm_shell_words:")
+            and _suffix not in _NON_SHELL_BIN_EXTS
+        ):
+            child_shell_words = _fold_posix_shell_words(text, True)
+            if child_shell_words:
+                sw_bytes = child_shell_words.encode("utf-8", errors="ignore")
+                if state.add_view(f"norm_shell_words:L{depth + 1}", sw_bytes, count_budget=True):
+                    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+                    state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth + 1)
+                    worklist.append((depth + 1, f"norm_shell_words:L{depth + 1}", sw_bytes))
+
         for rev_b in _extract_reversed_strings(text):
             if state.add_view(f"reversed:L{depth + 1}", rev_b, count_budget=True):
                 state.stats["reversed_hits"] = int(state.stats["reversed_hits"]) + 1
@@ -1105,7 +1217,9 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
                 )
                 worklist.append((depth + 1, vtag, shifted_b))
 
-        _decode_layer_candidates(state, depth, text, worklist, xor_blobs)
+        _decode_layer_candidates(
+            state, depth, text, worklist, xor_blobs, allow_pem_strip=_allow_pem_strip
+        )
 
     # Step 5: Fast Single-Byte & Multi-Byte Repeating-Key XOR Cryptanalysis
     _run_xor_cryptanalysis_pass(state, xor_blobs)

@@ -17,8 +17,10 @@ from pathlib import Path
 MAX_RECURSION_DEPTH = 8
 MAX_CONSECUTIVE_STREAMS = 8
 MAX_LZMA_MEMORY = 96 * 1024 * 1024  # Includes room for the preset-9 dictionary.
-MAX_TOTAL_EXTRACTED = 4 * 1024 * 1024      # 4 MiB global extracted budget
-MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per member / stream
+MAX_TOTAL_EXTRACTED = 8 * 1024 * 1024      # 8 MiB global extracted budget
+MAX_MEMBER_BYTES = 512 * 1024              # 512 KiB per extracted leaf member
+_DEFAULT_MAX_MEMBER_BYTES = MAX_MEMBER_BYTES
+MAX_CONTAINER_STREAM_BYTES = 4 * 1024 * 1024  # 4 MiB for compressed TAR/AR wrapper streams
 MAX_COMPRESSION_RATIO = 100.0              # Abort immediately when ratio > 100:1
 RATIO_MIN_OUTPUT_BYTES = 64 * 1024         # Enforce ratio check once output >= 64 KiB
 MAX_MEMBERS_INSPECTED = 512                # Max archive members decompressed
@@ -77,6 +79,7 @@ class _ScanState:
     signals: list[tuple[str, float, str]] = field(default_factory=list)
     extracted_views: list[tuple[str, bytes]] = field(default_factory=list)
     limits: list[str] = field(default_factory=list)
+    cred_families: set[str] = field(default_factory=set)
     total_extracted: int = 0
     members_inspected: int = 0
     carved_objects: int = 0
@@ -94,6 +97,13 @@ class _ScanState:
     @property
     def max_member_bytes(self) -> int:
         return MAX_MEMBER_BYTES
+
+    @property
+    def max_container_stream_bytes(self) -> int:
+        mb = self.max_member_bytes
+        if mb < _DEFAULT_MAX_MEMBER_BYTES:
+            return mb
+        return max(mb, MAX_CONTAINER_STREAM_BYTES)
 
     @property
     def max_cd_entries_scanned(self) -> int:
@@ -164,6 +174,12 @@ class _ScanState:
 
     def member_size(self, size: int) -> int:
         take = min(size, self.max_member_bytes, self.remaining_bytes)
+        if take < size:
+            self.add_limit(f"archive:member_size_capped:{take}")
+        return take
+
+    def container_member_size(self, size: int) -> int:
+        take = min(size, self.max_container_stream_bytes, self.remaining_bytes)
         if take < size:
             self.add_limit(f"archive:member_size_capped:{take}")
         return take
@@ -470,11 +486,71 @@ def _tar_checksum_valid(hdr: bytes) -> bool:
 # ---------------------------------------------------------------------------
 # Path Normalization & Private Credential Store Classifier
 # ---------------------------------------------------------------------------
+_HAS_ANSI_RE = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
+_ANSI_STR_TERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
+)
+_ANSI_STR_UNTERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[\x20-\x7e]*"
+)
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
+_ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
+_UNSAFE_DISPLAY_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_AMP_UNESCAPED_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
+
+
+def _strip_ansi_sequences(raw: str) -> str:
+    """Strip 7-bit and 8-bit C1 ECMA-48 CSI/OSC/DCS/SOS/PM/APC sequences in O(n)."""
+    if not _HAS_ANSI_RE.search(raw):
+        return raw
+    clean = _ANSI_STR_TERM_RE.sub("", raw)
+    clean = _ANSI_CSI_RE.sub("", clean)
+    clean = _ANSI_STR_UNTERM_RE.sub("", clean)
+    clean = _ANSI_ESC2_RE.sub("", clean)
+    return clean.replace("\x1b", "")
+
+
+def _escape_unsafe_cp(match: re.Match[str]) -> str:
+    cp = ord(match.group(0))
+    return f"\\U{cp:08x}" if cp > 0xFFFF else f"\\u{cp:04x}"
+
+
+def _sanitize_display_name(raw: str) -> str:
+    """Neutralize Pango/XML tags & entities, ANSI escapes, brackets, controls, and BiDi/Tag chars."""
+    if not raw:
+        return "unnamed"
+    clean = _strip_ansi_sequences(raw)
+    clean = _UNSAFE_DISPLAY_RE.sub(_escape_unsafe_cp, clean)
+    if "[" in clean:
+        clean = clean.replace("[", "%5B")
+    if "]" in clean:
+        clean = clean.replace("]", "%5D")
+    if "&" in clean:
+        clean = _AMP_UNESCAPED_RE.sub("&amp;", clean)
+    if "<" in clean:
+        clean = clean.replace("<", "&lt;")
+    if ">" in clean:
+        clean = clean.replace(">", "&gt;")
+    return clean or "unnamed"
+
+
 def _check_and_sanitize_member_name(raw_name: str) -> tuple[str, bool]:
     """Return (safe_virtual_name, is_path_traversal). Never touches disk."""
-    norm = raw_name.replace("\\", "/")
+    # Strip ECMA-48 escape sequences BEFORE converting `\` -> `/` so 7-bit ST (`\x1b\\`)
+    # terminates DCS/APC/OSC/PM/SOS cleanly instead of splitting the member path.
+    stripped = _strip_ansi_sequences(raw_name)
+    norm = stripped.replace("\\", "/")
+    raw_norm = raw_name.replace("\\", "/")
     is_traversal = False
-    if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha()):
+    if (
+        norm.startswith("/")
+        or raw_norm.startswith("/")
+        or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha())
+        or (len(raw_norm) >= 2 and raw_norm[1] == ":" and raw_norm[0].isalpha())
+        or ".." in raw_norm.split("/")
+    ):
         is_traversal = True
     parts = norm.split("/")
     safe_parts: list[str] = []
@@ -485,7 +561,7 @@ def _check_and_sanitize_member_name(raw_name: str) -> tuple[str, bool]:
         elif p in ("", "."):
             continue
         else:
-            safe_parts.append(p)
+            safe_parts.append(_sanitize_display_name(p))
     safe_name = "/".join(safe_parts) or "unnamed"
     return safe_name, is_traversal
 

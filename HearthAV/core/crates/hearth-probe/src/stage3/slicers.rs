@@ -1566,6 +1566,337 @@ pub(super) fn slice_arm64_syscalls(exec_chunks: &[&[u8]], le: bool) -> HashSet<u
     recovered
 }
 
+pub(super) fn map_riscv_to_x64(nr: u32) -> Option<u32> {
+    match nr {
+        24 => Some(33),          // dup3
+        40 => Some(165),         // mount
+        97 => Some(272),         // unshare
+        105 => Some(175),        // init_module
+        117 => Some(101),        // ptrace
+        198 => Some(41),         // socket
+        203 => Some(42),         // connect
+        221 => Some(59),         // execve
+        226 => Some(10),         // mprotect
+        268 => Some(308),        // setns
+        270 | 271 => Some(311),  // process_vm_writev
+        273 => Some(313),        // finit_module
+        279 => Some(319),        // memfd_create
+        280 => Some(321),        // bpf
+        281 => Some(322),        // execveat
+        282 => Some(323),        // userfaultfd
+        425 => Some(425),        // io_uring_setup
+        _ => None,
+    }
+}
+
+#[inline]
+fn sign_extend_6(imm: u16) -> i64 {
+    if (imm & 0x20) != 0 {
+        i64::from(imm | 0xFFC0) as i16 as i64
+    } else {
+        i64::from(imm & 0x1F)
+    }
+}
+
+/// Evaluate a single RISC-V64 (RV64GC) mixed 16-bit RVC / 32-bit RV instruction stream
+/// from `start` to `site` (guaranteed variable-width boundary aligned to `site`).
+fn eval_riscv_stream(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
+    let mut regs: [Option<u64>; 32] = [None; 32];
+    regs[0] = Some(0); // x0 (zero)
+    let mut pc = start;
+    while pc + 2 <= site {
+        let hw = r_u16(chunk, pc, true).unwrap_or(0);
+        if (hw & 0x3) != 0x3 {
+            // 16-bit compressed RVC instruction (RV64C)
+            pc += 2;
+            let op = hw & 0x3;
+            let funct3 = (hw >> 13) & 0x7;
+            match op {
+                0x0 => {
+                    // Quadrant 0: c.addi4spn / c.lw / c.ld clobber rd' = 8..=15
+                    if matches!(funct3, 0 | 2 | 3) {
+                        let rd_p = 8 + (((hw >> 2) & 0x7) as usize);
+                        reg_set(&mut regs, rd_p, None);
+                    }
+                }
+                0x1 => {
+                    // Quadrant 1: c.nop, c.addi, c.addiw, c.li, c.lui, RVC ALU
+                    let rd = ((hw >> 7) & 0x1F) as usize;
+                    let imm6_raw = (((hw >> 12) & 1) << 5) | ((hw >> 2) & 0x1F);
+                    let imm6 = sign_extend_6(imm6_raw);
+                    match funct3 {
+                        0 | 1 if rd != 0 => {
+                            // c.addi / RV64C c.addiw rd, nzimm (rd==0 is c.nop)
+                            let next_val = reg_get(&regs, rd)
+                                .map(|v| v.wrapping_add(imm6 as u64) & 0xFFFF_FFFF);
+                            reg_set(&mut regs, rd, next_val);
+                        }
+                        2 if rd != 0 => {
+                            // c.li rd, imm
+                            reg_set(&mut regs, rd, Some((imm6 as u64) & 0xFFFF_FFFF));
+                        }
+                        3 if rd != 0 && rd != 2 => {
+                            // c.lui rd, nzimm (rd != 0 && rd != 2)
+                            let val = ((imm6 as u64) << 12) & 0xFFFF_FFFF;
+                            reg_set(&mut regs, rd, Some(val));
+                        }
+                        4 => {
+                            // RVC ALU on rd' = x8..x15
+                            let rd_p = 8 + (((hw >> 7) & 0x7) as usize);
+                            let subop = (hw >> 10) & 0x3;
+                            let shamt = u32::from(imm6_raw & 0x3F);
+                            match subop {
+                                0 | 1 => {
+                                    // c.srli / c.srai
+                                    let next_val = reg_get(&regs, rd_p)
+                                        .map(|v| v.wrapping_shr(shamt) & 0xFFFF_FFFF);
+                                    reg_set(&mut regs, rd_p, next_val);
+                                }
+                                2 => {
+                                    // c.andi
+                                    let next_val = reg_get(&regs, rd_p)
+                                        .map(|v| (v & (imm6 as u64)) & 0xFFFF_FFFF);
+                                    reg_set(&mut regs, rd_p, next_val);
+                                }
+                                3 => {
+                                    // reg-reg: c.sub / c.xor / c.or / c.and / c.subw / c.addw
+                                    let rs2_p = 8 + (((hw >> 2) & 0x7) as usize);
+                                    let bit12 = (hw >> 12) & 1;
+                                    let sub2 = (hw >> 5) & 0x3;
+                                    let next_val = match (reg_get(&regs, rd_p), reg_get(&regs, rs2_p))
+                                    {
+                                        (Some(a), Some(b)) => match (bit12, sub2) {
+                                            (0, 0) | (1, 0) => Some(a.wrapping_sub(b) & 0xFFFF_FFFF),
+                                            (0, 1) => Some((a ^ b) & 0xFFFF_FFFF),
+                                            (0, 2) => Some((a | b) & 0xFFFF_FFFF),
+                                            (0, 3) => Some((a & b) & 0xFFFF_FFFF),
+                                            (1, 1) => Some(a.wrapping_add(b) & 0xFFFF_FFFF),
+                                            _ => None,
+                                        },
+                                        _ => None,
+                                    };
+                                    reg_set(&mut regs, rd_p, next_val);
+                                }
+                                _ => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                0x2 => {
+                    // Quadrant 2: c.slli, c.lwsp/c.ldsp, c.mv, c.add, c.ebreak
+                    let rd = ((hw >> 7) & 0x1F) as usize;
+                    let rs2 = ((hw >> 2) & 0x1F) as usize;
+                    let bit12 = (hw >> 12) & 1;
+                    match funct3 {
+                        0 if rd != 0 => {
+                            // c.slli rd, shamt
+                            let shamt = u32::from((bit12 << 5) | ((hw >> 2) & 0x1F));
+                            let next_val = reg_get(&regs, rd)
+                                .map(|v| v.wrapping_shl(shamt) & 0xFFFF_FFFF);
+                            reg_set(&mut regs, rd, next_val);
+                        }
+                        2 | 3 if rd != 0 => {
+                            // c.lwsp / c.ldsp
+                            reg_set(&mut regs, rd, None);
+                        }
+                        4 => {
+                            if bit12 == 0 {
+                                if rs2 != 0 && rd != 0 {
+                                    // c.mv rd, rs2
+                                    let val = reg_get(&regs, rs2);
+                                    reg_set(&mut regs, rd, val);
+                                }
+                            } else if rd == 0 && rs2 == 0 {
+                                // c.ebreak
+                                reg_set(&mut regs, 17, None);
+                            } else if rs2 != 0 && rd != 0 {
+                                // c.add rd, rs2
+                                let next_val = match (reg_get(&regs, rd), reg_get(&regs, rs2)) {
+                                    (Some(a), Some(b)) => Some(a.wrapping_add(b) & 0xFFFF_FFFF),
+                                    _ => None,
+                                };
+                                reg_set(&mut regs, rd, next_val);
+                            } else if rd != 0 && rs2 == 0 {
+                                // c.jalr
+                                reg_set(&mut regs, 1, None);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+
+        // Standard 32-bit RV instruction
+        if pc + 4 > site {
+            break;
+        }
+        let insn = r_u32(chunk, pc, true).unwrap_or(0);
+        pc += 4;
+        if insn == 0x0000_0073 || insn == 0x0010_0073 {
+            // prior ecall / ebreak clears a7 (x17)
+            reg_set(&mut regs, 17, None);
+            continue;
+        }
+        let opcode = insn & 0x7F;
+        let rd = ((insn >> 7) & 0x1F) as usize;
+        let funct3 = (insn >> 12) & 0x7;
+        let rs1 = ((insn >> 15) & 0x1F) as usize;
+        let rs2 = ((insn >> 20) & 0x1F) as usize;
+        if rd == 0 {
+            continue;
+        }
+        match opcode {
+            0x37 => {
+                // lui rd, imm
+                reg_set(&mut regs, rd, Some(u64::from(insn & 0xFFFF_F000)));
+            }
+            0x13 | 0x1B => {
+                // OP-IMM / OP-IMM-32
+                let imm_i = i64::from((insn as i32) >> 20);
+                let imm_u = (imm_i as u64) & 0xFFFF_FFFF;
+                let shamt = (insn >> 20) & 0x3F;
+                let next_val = reg_get(&regs, rs1).and_then(|base| match funct3 {
+                    0 => Some(base.wrapping_add(imm_i as u64) & 0xFFFF_FFFF), // addi / addiw
+                    6 => Some((base | imm_u) & 0xFFFF_FFFF),                  // ori
+                    4 => Some((base ^ imm_u) & 0xFFFF_FFFF),                  // xori
+                    7 => Some((base & imm_u) & 0xFFFF_FFFF),                  // andi
+                    1 => Some((base.wrapping_shl(shamt)) & 0xFFFF_FFFF),      // slli
+                    5 => Some((base.wrapping_shr(shamt)) & 0xFFFF_FFFF),      // srli / srai
+                    _ => None,
+                });
+                reg_set(&mut regs, rd, next_val);
+            }
+            0x33 | 0x3B => {
+                // OP / OP-32
+                let funct7 = (insn >> 25) & 0x7F;
+                let next_val = match (reg_get(&regs, rs1), reg_get(&regs, rs2)) {
+                    (Some(a), Some(b)) => match (funct3, funct7) {
+                        (0, 0) => Some(a.wrapping_add(b) & 0xFFFF_FFFF),
+                        (0, 0x20) => Some(a.wrapping_sub(b) & 0xFFFF_FFFF),
+                        (4, 0) => Some((a ^ b) & 0xFFFF_FFFF),
+                        (6, 0) => Some((a | b) & 0xFFFF_FFFF),
+                        (7, 0) => Some((a & b) & 0xFFFF_FFFF),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                reg_set(&mut regs, rd, next_val);
+            }
+            0x03 | 0x17 | 0x67 | 0x6F => {
+                // load / auipc / jalr / jal
+                reg_set(&mut regs, rd, None);
+            }
+            _ => {}
+        }
+    }
+    if let Some(val) = reg_get(&regs, 17) {
+        if val <= 512 {
+            return Some(val as u32);
+        }
+    }
+    None
+}
+
+/// Synchronize mixed 16-bit RVC (`(hw & 0x3) != 0x3`) and 32-bit RV instruction
+/// boundaries backward from `site` via O(window) reachability DP so 16-bit compressed
+/// instructions (`c.nop`, `c.li`, `c.mv`) never desync register slicing (`RT_A30`).
+fn eval_riscv_window(chunk: &[u8], win_start: usize, site: usize) -> Option<u32> {
+    if site < win_start + 2 {
+        return None;
+    }
+    let span = site - win_start;
+    let steps = (span / 2).min(RISCV_BACK_INSNS * 2);
+    let aligned_start = site - steps * 2;
+    let mut reaches = [false; RISCV_BACK_INSNS * 2 + 1];
+    if let Some(slot) = reaches.get_mut(steps) {
+        *slot = true;
+    }
+    for k in (0..steps).rev() {
+        let pos = aligned_start + k * 2;
+        let hw = r_u16(chunk, pos, true).unwrap_or(0);
+        let ok = if (hw & 0x3) != 0x3 {
+            reaches.get(k + 1).copied().unwrap_or(false)
+        } else {
+            k + 2 <= steps && reaches.get(k + 2).copied().unwrap_or(false)
+        };
+        if let Some(slot) = reaches.get_mut(k) {
+            *slot = ok;
+        }
+    }
+
+    // Try the earliest synchronized start, and if needed the earliest alternate-parity
+    // synchronized start (handles `aligned_start` cutting across a 32-bit instruction).
+    let mut first_k: Option<usize> = None;
+    let mut alt_k: Option<usize> = None;
+    for k in 0..steps {
+        if reaches.get(k) == Some(&true) {
+            if let Some(fk) = first_k {
+                if (k & 1) != (fk & 1) && alt_k.is_none() {
+                    alt_k = Some(k);
+                    break;
+                }
+            } else {
+                first_k = Some(k);
+            }
+        }
+    }
+    if let Some(fk) = first_k {
+        if let Some(nr) = eval_riscv_stream(chunk, aligned_start + fk * 2, site) {
+            return Some(nr);
+        }
+    }
+    if let Some(ak) = alt_k {
+        if let Some(nr) = eval_riscv_stream(chunk, aligned_start + ak * 2, site) {
+            return Some(nr);
+        }
+    }
+    None
+}
+
+/// Bounded O(n) RISC-V (`EM_RISCV = 243`) little-endian raw-syscall (`ecall` / `a7`) backward slicer
+/// supporting mixed 16-bit RVC and 32-bit RV64GC instructions.
+pub(super) fn slice_riscv_syscalls(exec_chunks: &[&[u8]]) -> HashSet<u32> {
+    let mut recovered = HashSet::new();
+    let mut sites = 0usize;
+    let mut total_bytes = 0usize;
+
+    for &chunk in exec_chunks {
+        if total_bytes >= MAX_EXEC_SCAN_BYTES || sites >= MAX_SYSCALL_SITES {
+            break;
+        }
+        let take = chunk.len().min(MAX_EXEC_SCAN_BYTES - total_bytes);
+        let buf = chunk.get(..take).unwrap_or(chunk);
+        total_bytes += buf.len();
+
+        let mut search = 0usize;
+        while search + 4 <= buf.len() && sites < MAX_SYSCALL_SITES {
+            let Some(rel) = buf
+                .get(search..)
+                .and_then(|s| memmem::find(s, b"\x73\x00\x00\x00"))
+            else {
+                break;
+            };
+            let idx = search + rel;
+            search = idx + 2;
+            if (idx & 1) != 0 {
+                continue;
+            }
+            sites += 1;
+            let win_start = idx.saturating_sub(RISCV_BACK_INSNS * 4) & !1;
+            if let Some(nr) = eval_riscv_window(buf, win_start, idx) {
+                if let Some(mapped) = map_riscv_to_x64(nr) {
+                    recovered.insert(mapped);
+                }
+            }
+        }
+    }
+    recovered
+}
+
 // ---------------------------------------------------------------------------
 // Fast O(n) .rodata / .data XOR Recovery:
 //   (1) Single-Byte Delta-XOR Aho-Corasick

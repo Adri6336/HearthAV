@@ -10,7 +10,8 @@ Welcome to HearthAV's unified research repository. Every scientific investigatio
 | :--- | :--- |
 | **How to do the science, use every tool, & run future research** | [`SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md`](SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md) |
 | **Formal dated research papers (human-first monographs)** | [`papers/`](papers/) |
-| **Latest HearthShell v4 (Session 2) — Moved-Goalpost Defense** | [`hearthshell_v4/`](hearthshell_v4/) ([`FINAL_REPORT_V4.md`](hearthshell_v4/FINAL_REPORT_V4.md), [`DEFENSE_METRICS_SPEC.md`](hearthshell_v4/DEFENSE_METRICS_SPEC.md)) |
+| **Latest Custom Scanner v5 (Session 3) — Detection, Context & Parity (Excl. ClamAV)** | [`scanner_v5/`](scanner_v5/) ([`FINAL_REPORT_V5.md`](scanner_v5/FINAL_REPORT_V5.md), [`DEFENSE_METRICS_SPEC.md`](scanner_v5/DEFENSE_METRICS_SPEC.md)) |
+| **HearthShell v4 (Session 2) — Moved-Goalpost Defense** | [`hearthshell_v4/`](hearthshell_v4/) ([`FINAL_REPORT_V4.md`](hearthshell_v4/FINAL_REPORT_V4.md), [`DEFENSE_METRICS_SPEC.md`](hearthshell_v4/DEFENSE_METRICS_SPEC.md)) |
 | **HearthShell v3 (Session 1) — Gate, Atlas, Polyglot & TLS/PKI** | [`hearthshell_v3/`](hearthshell_v3/) ([`FINAL_REPORT.md`](hearthshell_v3/FINAL_REPORT.md), [`LAB_NOTEBOOK.md`](hearthshell_v3/LAB_NOTEBOOK.md)) |
 | **Reusable air-gapped KVM VM testing lab & 18-scenario PKI harness** | [`../HearthAV/tests/vm/hearthshell_vm_lab/README.md`](../HearthAV/tests/vm/hearthshell_vm_lab/README.md) |
 | **Prior graduated R&D archive (HearthProbe, HearthWall, HearthImmune, HearthBoot, HearthShell v1/v2)** | [`old/README.md`](old/README.md) |
@@ -25,8 +26,20 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── scanner_v5/                                      # Session 3: Custom Scanner v5 R&D (Excl. ClamAV, H1–H11b)
+│   ├── DEFENSE_METRICS_SPEC.md                      #   Formal definitions & gates for DTR, FPR, DCFI, PRCF, MOIR, FRLA, PYRS, ZREG
+│   ├── FINAL_REPORT_V5.md                           #   Executive summary, H1–H11b hypothesis ledger & revertibility map
+│   ├── LAB_NOTEBOOK.md                              #   Auto-rendered chronological lab notebook
+│   ├── corpus/                                      #   481-case corpus, KVM benchmark runner & offline Rust parity harness
+│   ├── gui/                                         #   research_viewer_scanner.py (live GTK 3 dashboard)
+│   ├── redteam/                                     #   3-round Independent Read-Only Red-Team Law 5 audits (H7 90 + H9 20 + H11 12 -> ACCEPT)
+│   ├── reports/                                     #   Captured KVM VM & offline Rust JSON baselines through S3_C5_FINAL_VERIFIED
+│   ├── scripts/                                     #   research_tracker_scanner.py (atomic JSON/JSONL ledger CLI)
+│   └── state/                                       #   Live state files (STATE.json, hypotheses.json, benchmarks.json, events.jsonl)
 │
 ├── hearthshell_v4/                                  # Session 2: 7 Moved-Goalpost Defense Indicators (H13–H21b)
 │   ├── DEFENSE_METRICS_SPEC.md                      #   Formal definitions & thresholds for EFI, MIR, PLRD, KCC, ADSS, SCLH, TLDC
@@ -62,6 +75,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-25** | **Custom Scanner v5 (Session 3, Excl. ClamAV)** | `4.1.0~rc2~dev6.4.5` | 8 custom-scanner metrics: `75.68% → 100.00%`, `DCFI 25.71% → 100.00%`, `PRCF 46.67% → 100.00%`, KVM `static_p99` `175.41 → 37.99 ms` (**4.6×**), `PYRS 100%` (`0` panics), `122/122` unseen Red-Team Law 5 `ACCEPT` (`603/603` total) | [Read Paper](papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md) |
 | **2026-12-25** | **HearthShell v4 (Session 2)** | `4.1.0~rc2~dev6.4.4` | 7 moved-goalpost indicators: `51.26% → 100.00%`, warm Phase-2 broker `p99 = 15.06 ms` (**10.3×**), 200 fuzz `max = 35.64 ms` (**60.6×**), `122/122` unseen Red-Team `ACCEPT`, `100.00%` v3 zero regression | [Read Paper](papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md) |
 | **2026-12-25** | **HearthShell v3 (Session 1)** | `4.1.0~rc2~dev6.4.3` | 679 corpus + 10 live PKI: `73.17% → 100.00%`, Non-CLI FPR `30.49% → 0.00%`, 2,171-cmd C11 `mmap` Atlas (`445 KiB`), `210/210` unseen Red-Team `ACCEPT` | [Read Paper](papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md) |
 | **2026-12-20** | **Linux Immune Healing (Archived)** | `4.1.0~rc2~dev6.4` | Blue-team non-destructive breach remediation doctrine & `HearthImmune` architecture | [Read Monograph](old/core_hearthprobe/LINUX_IMMUNE_HEALING_RESEARCH.md) |
@@ -75,7 +89,10 @@ research/
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
 
-# 2. Launch the Session 2 (v4) Live GTK 3 Scientific Research Viewer
+# 2. Launch the Session 3 (Scanner v5) Live GTK 3 Scientific Research Viewer
+python3 research/scanner_v5/gui/research_viewer_scanner.py
+
+# 3. Launch the Session 2 (v4) Live GTK 3 Scientific Research Viewer
 python3 research/hearthshell_v4/gui/research_viewer_v4.py
 
 # 3. Launch the Session 1 (v3) Live GTK 3 Scientific Research Viewer

@@ -122,6 +122,17 @@ RULE_GUIDANCE = {
         "This file references cloud instance metadata endpoints used to fetch credentials. "
         "Check that you recognize the cloud tool and expect it to use those credentials.",
     ),
+    "file.secret_stores": (
+        "Credential access binary",
+        "This binary references multiple private credential stores alongside network transfer functions. "
+        "Verify the publisher and inspect recent account sessions from a trusted device. "
+        "A static pattern alone cannot prove that credentials were transmitted. " + ACCOUNT_RECOVERY,
+    ),
+    "archive.private_stores": (
+        "Credential store archive",
+        "This ZIP archive lists several types of private credential or key files. "
+        "Confirm that you created or expected this backup; if unexpected, quarantine it and check recent activity.",
+    ),
     "script.download_shell": (
         "Download-to-shell script",
         "This file contains a pattern for sending downloaded content directly to a shell. "
@@ -131,6 +142,55 @@ RULE_GUIDANCE = {
         "Encoded code execution",
         "The script contains patterns for decoding text and executing it dynamically. "
         "Review where the script came from and keep it closed unless you recognize the tool.",
+    ),
+    "script.obscured": (
+        "Obscured script indicators",
+        "High-risk command indicators were recovered after joining split strings or unescaping obfuscated text. "
+        "Keep the script closed and verify its publisher before running it.",
+    ),
+    "script.embedded": (
+        "Encoded embedded script",
+        "Encoded payload text inside this file contains high-risk behavior indicators. "
+        "Keep the file closed until you verify its publisher and inspect why it embeds encoded commands.",
+    ),
+    "script.remote_code": (
+        "Remote code execution script",
+        "This script combines a remote download source with dynamic code execution. "
+        "Inspect the remote URL in a plain text viewer and verify its publisher before running it.",
+    ),
+    "script.credentials_transfer": (
+        "Credential theft script",
+        "This script references private credential stores alongside outbound network transfer. "
+        "Verify the publisher and inspect recent account sessions from a trusted device. "
+        "A text pattern alone cannot prove that credentials were transmitted. " + ACCOUNT_RECOVERY,
+    ),
+    "script.credential_archive": (
+        "Credential collection script",
+        "This script combines private credential store references with file collection and archiving. "
+        "Keep it closed unless it is an authorized backup script you created. "
+        "A text pattern alone cannot prove that credentials were collected. " + ACCOUNT_RECOVERY,
+    ),
+    "script.recursive_encryption": (
+        "Recursive file encryption",
+        "This script combines recursive directory traversal, encryption, and file deletion (a ransomware pattern). "
+        "Keep the file closed, quarantine it if unexpected, and confirm your offline backups are intact.",
+    ),
+    "script.recursive_rewrite": (
+        "Recursive file rewriting",
+        "This script combines recursive directory traversal, encryption, and in-place file rewriting. "
+        "Keep it closed unless it is a known encryption tool you intentionally run, and protect offline backups.",
+    ),
+    "embedded.credential_transfer": (
+        "Embedded credential theft",
+        "Embedded or decoded content inside this file references private credential stores and outbound transfer. "
+        "Keep the file closed, quarantine it if unexpected, and inspect recent account sessions. "
+        "A text pattern alone cannot prove that credentials were transmitted. " + ACCOUNT_RECOVERY,
+    ),
+    "embedded.recursive_encryption": (
+        "Embedded ransomware pattern",
+        "Embedded or decoded content combines recursive file search, encryption, and deletion. "
+        "Keep the file closed and quarantine it immediately; if documents are changing unexpectedly, "
+        "disconnect from the network and protect offline backups.",
     ),
     "script.remote_startup": (
         "Remote access & startup script",
@@ -157,6 +217,12 @@ RULE_GUIDANCE = {
         "The package installation hook references downloading or decoding data. "
         "Check the package name and publisher before installing or running it.",
     ),
+    "developer.token_transfer": (
+        "Developer token transfer",
+        "This file combines developer or cloud token discovery with outbound transfer indicators. "
+        "Verify the publisher and inspect recent account sessions from a trusted device. "
+        "A text pattern alone cannot prove that tokens were transmitted. " + ACCOUNT_RECOVERY,
+    ),
     "developer.agent_command": (
         "AI agent command",
         "An AI coding-agent configuration specifies a temporary or encoded shell command. "
@@ -166,6 +232,103 @@ RULE_GUIDANCE = {
         "Suspicious AI instructions",
         "An AI instruction or config file contains hidden download, encoded, or exfiltration commands. "
         "Inspect it as plain text before letting an AI tool read this folder.",
+    ),
+    "probe.credential_exfil": (
+        "Credential theft pattern",
+        "HearthProbe detected private credential store or cloud-metadata access paired with outbound network transfer. "
+        "Keep the file closed and quarantine it unless you recognize its publisher. "
+        "A static pattern alone cannot prove that credentials left the device. " + ACCOUNT_RECOVERY,
+    ),
+    "probe.dns_exfil": (
+        "Covert DNS exfiltration",
+        "HearthProbe detected local secret or credential access paired with encoded outbound DNS queries. "
+        "Keep the file closed, quarantine it immediately, and inspect resolver logs if it may have run. "
+        "A static pattern alone cannot prove that data left the device. " + ACCOUNT_RECOVERY,
+    ),
+    "probe.ransomware": (
+        "Ransomware encryption pattern",
+        "HearthProbe detected recursive directory traversal combined with encryption or destructive file rewriting. "
+        "Keep the file closed and quarantine it; verify offline backups and isolate the device if unexpected file changes occur.",
+    ),
+    "probe.reverse_shell": (
+        "Interactive reverse shell",
+        "HearthProbe detected an interactive reverse-shell or remote command session pattern. "
+        "Keep the file closed and quarantine it unless you created it for an authorized security test.",
+    ),
+    "probe.fileless_exec": (
+        "Fileless in-memory execution",
+        "HearthProbe detected memfd_create, /proc/self/fd execution, or direct syscall loader techniques designed to run code from memory. "
+        "Keep the file closed and quarantine it unless it belongs to a trusted runtime or container tool.",
+    ),
+    "probe.rootkit": (
+        "Userland rootkit hook",
+        "HearthProbe detected LD_PRELOAD, dlsym(RTLD_NEXT), or dynamic linker hooking indicators used to conceal processes or files. "
+        "Keep the file closed, check /etc/ld.so.preload and shell profiles, and quarantine it unless it is a known profiler or shim.",
+    ),
+    "probe.persistence": (
+        "Persistence mechanism",
+        "HearthProbe detected code that writes or installs startup, systemd generator, udev rule, SSH ProxyCommand, cron, linker, or Git hook persistence. "
+        "Inspect the target configuration path before running the file, and remove any unauthorized startup entry.",
+    ),
+    "probe.supply_chain": (
+        "Build or package hook",
+        "HearthProbe detected a build script, Makefile, package manifest, or container recipe with suspicious command execution hooks. "
+        "Do not build or install this repository until you inspect its build recipe and verify the upstream maintainer.",
+    ),
+    "probe.agent_hijack": (
+        "AI agent prompt hijacking",
+        "HearthProbe detected hidden prompt-injection or command smuggling inside an AI assistant instruction or config file. "
+        "Open it only in a plain text viewer before allowing an IDE or AI coding agent to read this folder.",
+    ),
+    "probe.ebpf_implant": (
+        "eBPF kernel implant",
+        "HearthProbe detected an eBPF object combining kernel hooks with tampering or process-hiding helpers. "
+        "Keep the file closed, verify it against signed distribution packages, and ask an administrator to audit loaded eBPF programs.",
+    ),
+    "probe.archive_traversal": (
+        "Archive path traversal",
+        "HearthProbe detected archive member names attempting to write outside the extraction directory (Zip Slip / path traversal). "
+        "Do not extract this archive; inspect its listing safely or quarantine it.",
+    ),
+    "probe.polyglot": (
+        "Polyglot or disguised file",
+        "HearthProbe detected an executable, archive, or script embedded inside another file format or masquerading behind an unexpected extension. "
+        "Keep the file closed and confirm its expected format and source before opening or extracting it.",
+    ),
+    "probe.obfuscation": (
+        "Multi-layer obfuscated content",
+        "HearthProbe recovered hidden or XOR/multi-layer encoded content inside this file. "
+        "Keep the file closed until you verify its publisher and confirm why the payload is obfuscated.",
+    ),
+    "probe.decode_exec": (
+        "Decode-and-execute pattern",
+        "HearthProbe detected payload decoding or decompression paired with dynamic code execution. "
+        "Inspect the script in a plain text viewer and verify its publisher before running it.",
+    ),
+    "probe.fetch_exec": (
+        "Download-and-execute pattern",
+        "HearthProbe detected remote download indicators paired with direct shell or dynamic execution. "
+        "Do not run the script directly; verify the remote URL and publisher or prefer signed packages.",
+    ),
+    "probe.binary": (
+        "Suspicious binary or bytecode",
+        "HearthProbe detected unusual ELF, bytecode, raw-syscall, W^X segment, or packer indicators. "
+        "Keep the program closed and compare its SHA-256 digest against a trusted distribution package or rebuild from source.",
+    ),
+    "probe.unknown": (
+        "Statistical loader anomaly",
+        "HearthProbe detected a high-entropy statistical loader or custom-cipher anomaly without ordinary plaintext indicators. "
+        "Keep the file closed and verify its publisher and readable source before running it.",
+    ),
+    "probe.archive_names": (
+        "Archive of credential files",
+        "HearthProbe found archive member names matching several private credential stores or account settings. "
+        "Confirm you expected this collection; quarantine it if you did not create or request this backup.",
+    ),
+    "probe.capability": (
+        "High-risk capability pattern",
+        "HearthProbe detected a combination of high-risk static capabilities in this file. "
+        "Keep the file closed, check its publisher and expected purpose, and quarantine it if unexpected.",
     ),
     "adaptive.file": (
         "Unusual file for this PC",
@@ -225,6 +388,83 @@ RULE_GUIDANCE = {
         "Encrypted archive",
         "This archive is password-protected, so HearthAV could not inspect its encrypted contents. "
         "Only extract encrypted archives from senders you trust, then scan the extracted files.",
+    ),
+    "coverage.archive_bomb": (
+        "Possible archive bomb",
+        "This archive's expansion ratio exceeded safe decompression limits, so HearthAV stopped unpacking it. "
+        "Do not extract this archive unless you created it and expect extreme compression.",
+    ),
+    "coverage.archive_corrupt": (
+        "Truncated or corrupt archive",
+        "This archive or container is truncated, malformed, or damaged and could not be fully inspected. "
+        "Do not open or extract it; request a fresh, verified copy from the sender and rescan.",
+    ),
+    "coverage.archive_depth": (
+        "Archive nesting limit reached",
+        "This archive exceeded safe nesting depth or member inspection limits, so inner entries remain uninspected. "
+        "Only unpack deeply nested archives from trusted sources in an isolated folder, then rescan extracted files.",
+    ),
+    "coverage.unsupported_codec": (
+        "Unsupported archive codec",
+        "This archive uses an unsupported compression method or codec that HearthAV could not unpack. "
+        "Verify the sender and, if trusted, unpack in an isolated location and scan the extracted files.",
+    ),
+    "coverage.probe_size": (
+        "File size limit reached",
+        "This file or archive member exceeded HearthProbe's safe in-memory inspection cap and was only partially inspected. "
+        "Verify the publisher and compare its checksum before using it.",
+    ),
+    "coverage.probe": (
+        "Partial HearthProbe inspection",
+        "HearthProbe reached a format or resource boundary while inspecting this file. "
+        "Verify the source or scan an unpacked copy before opening or executing it.",
+    ),
+    "coverage.probe_error": (
+        "HearthProbe check failed",
+        "HearthProbe could not finish static inspection of this file. "
+        "Keep the file closed and run a fresh scan after checking that the file is readable.",
+    ),
+    "coverage.archive_directory": (
+        "Unreadable archive directory",
+        "HearthAV could not finish reading the archive directory metadata for private-store checks. "
+        "Treat the archive as partially inspected and verify its source before extracting.",
+    ),
+    "coverage.embedded": (
+        "Partial embedded review",
+        "Embedded content inspection reached a layer or byte limit or could not decode every inner layer. "
+        "Verify the publisher and inspect the file carefully before running it.",
+    ),
+    "coverage.quick_only": (
+        "Quick rules only",
+        "Only quick static rules ran; the file verdict remains incomplete until a full scan finishes.",
+    ),
+    "coverage.static_rules": (
+        "Static rules failed",
+        "Static file rules could not finish inspecting this file. Keep it closed and rescan.",
+    ),
+    "coverage.file_profile": (
+        "File profile check failed",
+        "The local file profile check could not finish. Retry the scan if the file is unexpected.",
+    ),
+    "coverage.static_read": (
+        "Static inspection read failed",
+        "HearthAV could not read the file sample for static inspection. Verify file permissions and rescan.",
+    ),
+    "coverage.engine_partial": (
+        "Partial signature scan",
+        "The signature engine reported a warning and could not complete the scan. Rescan the file before using it.",
+    ),
+    "coverage.digest": (
+        "File digest unavailable",
+        "HearthAV could not compute a stable file digest. Rescan the file once writes complete.",
+    ),
+    "coverage.identity": (
+        "File identity changed",
+        "The file changed or moved while being verified. Rescan the file at rest before trusting it.",
+    ),
+    "coverage.deep_review": (
+        "Deep sample unavailable",
+        "HearthAV could not read the additional file sample for deep review. Verify the source and rescan.",
     ),
     "coverage.stale": (
         "Threat list out of date",
@@ -311,6 +551,42 @@ def location(raw, *, home=None):
     return "other"
 
 
+_LOCAL_HAS_ANSI_RE = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
+_LOCAL_ANSI_STR_TERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
+)
+_LOCAL_ANSI_STR_UNTERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[\x20-\x7e]*"
+)
+_LOCAL_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
+_LOCAL_ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
+_LOCAL_AMP_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
+
+
+def _safe_local_detail(value, max_len):
+    """Sanitize local detail fields against ANSI escapes, controls, BiDi/Tags, and Pango/XML markup."""
+    text = str(value)
+    if _LOCAL_HAS_ANSI_RE.search(text):
+        text = _LOCAL_ANSI_STR_TERM_RE.sub("", text)
+        text = _LOCAL_ANSI_CSI_RE.sub("", text)
+        text = _LOCAL_ANSI_STR_UNTERM_RE.sub("", text)
+        text = _LOCAL_ANSI_ESC2_RE.sub("", text)
+    text = safe(text)
+    if "&" in text:
+        text = _LOCAL_AMP_RE.sub("&amp;", text)
+    if "<" in text:
+        text = text.replace("<", "&lt;")
+    if ">" in text:
+        text = text.replace(">", "&gt;")
+    if len(text) > max_len:
+        cut = text[:max_len]
+        amp = cut.rfind("&")
+        if amp != -1 and amp >= len(cut) - 4:
+            cut = cut[:amp]
+        return cut
+    return text
+
+
 def record(row, details, *, home=None):
     level = row["level"]
     if level not in LEVELS or not isinstance(row["path"], bytes) or not isinstance(row["reason"], str):
@@ -329,8 +605,8 @@ def record(row, details, *, home=None):
             "subject_ref": hashlib.sha256(raw).hexdigest()[:24],
             "sha256": sha.lower() if HASH.fullmatch(sha) else None}
     if details:
-        item["local_details"] = {"subject": safe(os.fsdecode(raw))[:4096],
-                                 "original_reason": safe(row["reason"])[:1000]}
+        item["local_details"] = {"subject": _safe_local_detail(os.fsdecode(raw), 4096),
+                                 "original_reason": _safe_local_detail(row["reason"], 1000)}
     return item
 
 
@@ -594,7 +870,9 @@ def triage(records, valid, limit):
             "fusion.major", "fw.tamper", "agent.denied", "fw.feed",
             "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",
-            "embedded.recursive_encryption", "coverage.shield", "coverage.preferences"
+            "embedded.recursive_encryption", "coverage.shield", "coverage.preferences",
+            "probe.ransomware", "probe.credential_exfil", "probe.dns_exfil",
+            "probe.ebpf_implant", "probe.rootkit", "probe.fileless_exec", "probe.reverse_shell",
         )
         rank = RANK[item["level"]]
         if item["rule_id"] == "deception.major":

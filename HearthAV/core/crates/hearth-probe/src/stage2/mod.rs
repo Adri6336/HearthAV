@@ -89,6 +89,13 @@ fn synthesize_signals(
             "T1552+T1059".to_string(),
             format!("Credential access combined with remote execution: cred=[{}], fetch=[{}]", sample("CRED_SOURCE", 3), sample("REMOTE_FETCH", 2)),
         ));
+    } else if meta.obfuscated_imds && has_fetch {
+        signals.push((
+            "ACG_CRED_EXFIL".to_string(),
+            8.5,
+            "T1552.005".to_string(),
+            format!("Obfuscated numeric/hex/octal IPv4 cloud IMDS credential harvest: cred=[{}], fetch=[{}]", sample("CRED_SOURCE", 3), sample("REMOTE_FETCH", 2)),
+        ));
     }
 
     // 3. Staged Remote Execution
@@ -183,6 +190,13 @@ fn synthesize_signals(
                 "T1053.003".to_string(),
                 format!("Scheduled cron.d install / systemd wants symlink persistence: [{}]", sample("PERSIST_SINK", 4)),
             ));
+        } else if meta.systemd_unit_exec_hit {
+            signals.push((
+                "ACG_PERSIST_SYSTEMD_UNIT".to_string(),
+                8.0,
+                "T1543.002".to_string(),
+                format!("Systemd service unit launching suspicious ExecStart target: [{}]", sample("PERSIST_SINK", 4)),
+            ));
         } else if ["LD_AUDIT", "GCONV_PATH", "ld_so_preload", "dlsym+RTLD_NEXT+hook", "pam_hook"]
             .iter()
             .any(|k| ptoks.contains(k))
@@ -247,22 +261,24 @@ fn synthesize_signals(
                 "T1620".to_string(),
                 format!("Direct Linux syscall invocation via ctypes for fileless exec: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
-        } else if pm.contains("dlsym+RTLD_NEXT+hook") {
+        } else if pm.contains("dlsym+RTLD_NEXT+hook") || pm.contains("ld_preload_tmp_so") {
+            let is_rtld = pm.contains("dlsym+RTLD_NEXT+hook");
             signals.push((
                 "ACG_LD_PRELOAD_ROOTKIT".to_string(),
-                9.0,
-                "T1014".to_string(),
-                format!("Userland LD_PRELOAD dlsym(RTLD_NEXT) hook: [{}]", sample("PRIV_MEM_LOADER", 4)),
+                if is_rtld { 9.0 } else { 8.0 },
+                if is_rtld { "T1014" } else { "T1574.006" }.to_string(),
+                format!("Userland LD_PRELOAD hook / reflective shared-object loader: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
-        } else if (pm.contains("memfd_create")
-            && (pm.contains("fexecve/execveat") || pm.contains("/proc/self/fd/") || meta.strong_exec))
+        } else if pm.contains("ctypes_mmap_rwx_shellcode")
+            || (pm.contains("memfd_create")
+                && (pm.contains("fexecve/execveat") || pm.contains("/proc/self/fd/") || meta.strong_exec))
             || (pm.contains("fexecve/execveat") && (pm.contains("/proc/self/fd/") || meta.strong_exec))
         {
             signals.push((
                 "ACG_FILELESS_MEMFD_EXEC".to_string(),
                 9.0,
                 "T1620".to_string(),
-                format!("Fileless memfd/fd execution chain: [{}]", sample("PRIV_MEM_LOADER", 4)),
+                format!("Fileless in-memory / RWX shellcode execution chain: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
         }
     }
@@ -471,27 +487,112 @@ fn is_defensive_documentation_prose(
         return false;
     }
     let low = raw_text.to_ascii_lowercase();
+    let is_explicit_md = matches!(ext.as_str(), "md" | "markdown");
+    // On Markdown / prose docs, disambiguate non-fenced inline backticks on defensive/prohibitive
+    // prose lines (e.g., "Detect `bash -i >& /dev/tcp/...`" or "Avoid `curl ... | sh`"), AND on
+    // explicitly defensive SOC/IR/runbook `.md`/`.markdown` docs (zero ZW, zero HTML smuggling,
+    // zero prompt-injection smuggling), treat fenced code blocks preceded by defensive/prohibitive
+    // headings or lead-ins as quoted IOC examples rather than executable code (RT_B10).
+    let exec_check_owned: String;
+    let mut fenced_defensive_lines: HashSet<usize> = HashSet::new();
+    let exec_check_text: &str = if matches!(ext.as_str(), "md" | "markdown" | "rst" | "txt")
+        || lang == "markdown"
+    {
+        let mut in_fence = false;
+        let mut fence_is_defensive = false;
+        let mut last_non_empty_defensive = false;
+        let mut last_heading_defensive = false;
+        let mut cleaned = String::with_capacity(raw_text.len());
+        let has_html_comment = raw_text.contains("<!--");
+        let has_unquoted_pi = s2().re_prompt_inj.is_match(raw_text) && !is_defensive_prompt_doc(raw_text);
+        let allow_defensive_fence = is_explicit_md && !has_html_comment && !has_unquoted_pi;
+
+        for (line_idx, line) in raw_text.lines().enumerate() {
+            let s = line.trim_start();
+            if s.starts_with("```") || s.starts_with("~~~") {
+                if !in_fence {
+                    in_fence = true;
+                    fence_is_defensive = allow_defensive_fence
+                        && (last_non_empty_defensive || last_heading_defensive);
+                } else {
+                    in_fence = false;
+                    fence_is_defensive = false;
+                }
+                cleaned.push_str(line);
+                cleaned.push('\n');
+                continue;
+            }
+            if in_fence {
+                if fence_is_defensive {
+                    fenced_defensive_lines.insert(line_idx);
+                    cleaned.push('\n');
+                } else {
+                    cleaned.push_str(line);
+                    cleaned.push('\n');
+                }
+                continue;
+            }
+            let tr = s.trim();
+            if !tr.is_empty() {
+                let line_def = s2().re_doc_defensive_line.is_match(line)
+                    && !s2().re_prompt_inj.is_match(line);
+                if tr.starts_with('#') {
+                    last_heading_defensive = line_def
+                        || tr.to_ascii_lowercase().contains("incident response")
+                        || tr.to_ascii_lowercase().contains("runbook")
+                        || tr.to_ascii_lowercase().contains("security audit")
+                        || tr.to_ascii_lowercase().contains("detection")
+                        || tr.to_ascii_lowercase().contains("detecting")
+                        || tr.to_ascii_lowercase().contains("remediation")
+                        || tr.to_ascii_lowercase().contains("hardening");
+                }
+                last_non_empty_defensive = line_def;
+            }
+            if line.contains('`')
+                && s2().re_doc_defensive_line.is_match(line)
+                && !s2().re_prompt_inj.is_match(line)
+            {
+                cleaned.push_str(&s2().re_md_inline_backtick.replace_all(line, " "));
+                cleaned.push('\n');
+            } else {
+                cleaned.push_str(line);
+                cleaned.push('\n');
+            }
+        }
+        exec_check_owned = cleaned;
+        exec_check_owned.as_str()
+    } else {
+        raw_text
+    };
+    let exec_low = exec_check_text.to_ascii_lowercase();
     // Reject concrete weaponized smuggling/exfil pipelines (even in Markdown/docs)
-    if low.contains("printenv |")
-        || low.contains("printenv|")
-        || low.contains("base64 -d |")
-        || low.contains("b64decode(")
-        || low.contains("b85decode(")
-        || low.contains("curl -x post")
-        || low.contains("curl -f ")
-        || low.contains("curl -d ")
-        || low.contains("/dev/tcp/")
+    if exec_low.contains("printenv |")
+        || exec_low.contains("printenv|")
+        || exec_low.contains("base64 -d |")
+        || exec_low.contains("b64decode(")
+        || exec_low.contains("b85decode(")
+        || exec_low.contains("curl -x post")
+        || exec_low.contains("curl -f ")
+        || exec_low.contains("curl -d ")
+        || exec_low.contains("/dev/tcp/")
     {
         return false;
     }
     // Concrete remote URLs paired with word-bounded pipe-to-shell or curl upload flags are never benign prose
-    let has_pipe_to_shell = s2().re_pipe_sh.is_match(&low);
-    if meta.has_url
+    let has_pipe_to_shell = s2().re_pipe_sh.is_match(&exec_low);
+    let has_exec_url = if matches!(ext.as_str(), "md" | "markdown" | "rst" | "txt")
+        || lang == "markdown"
+    {
+        s2().re_url_literal.is_match(exec_check_text)
+    } else {
+        meta.has_url
+    };
+    if has_exec_url
         && (has_pipe_to_shell
-            || low.contains("curl -x post")
-            || low.contains("curl -f ")
-            || low.contains("curl -d ")
-            || low.contains("--upload-file"))
+            || exec_low.contains("curl -x post")
+            || exec_low.contains("curl -f ")
+            || exec_low.contains("curl -d ")
+            || exec_low.contains("--upload-file"))
     {
         return false;
     }
@@ -512,7 +613,7 @@ fn is_defensive_documentation_prose(
             .lines()
             .next()
             .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
-    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(raw_text, true) {
+    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(exec_check_text, true) {
         return true;
     }
 
@@ -520,7 +621,7 @@ fn is_defensive_documentation_prose(
     // strict absence of executable code syntax AND high Markdown prose density so a
     // `# Security Audit` comment line can never masquerade as defensive Markdown.
     let strict_untyped = ext.is_empty();
-    if has_executable_code_syntax(raw_text, strict_untyped) {
+    if has_executable_code_syntax(exec_check_text, strict_untyped) {
         return false;
     }
 
@@ -563,6 +664,18 @@ fn is_defensive_documentation_prose(
         "practical guide",
         "reference manual",
         "use `execfile()`",
+        "incident response",
+        "runbook",
+        "watch out for",
+        "never execute",
+        "never run",
+        "do not run",
+        "untrusted ",
+        "prohibit",
+        "security policy",
+        "quarantine",
+        "siem",
+        "detecting",
     ];
     let def_term_hits = DEFENSIVE_PROSE_TERMS
         .iter()
@@ -572,8 +685,8 @@ fn is_defensive_documentation_prose(
         return false;
     }
 
-    // Verify that every line containing a sensitive trigger token either quotes it in backticks/quotes
-    // or carries explicit defensive/prohibitive framing.
+    // Verify that every line containing a sensitive trigger token either quotes it in backticks/quotes,
+    // sits inside a defensive-framed fenced IOC example block, or carries explicit defensive/prohibitive framing.
     const SENSITIVE_TOKS: &[&str] = &[
         "memfd_create",
         "fexecve",
@@ -585,7 +698,10 @@ fn is_defensive_documentation_prose(
         "ld_preload",
         "/dev/tcp/",
     ];
-    for line in raw_text.lines() {
+    for (line_idx, line) in raw_text.lines().enumerate() {
+        if fenced_defensive_lines.contains(&line_idx) {
+            continue;
+        }
         let l_low = line.to_ascii_lowercase();
         let line_has_tok = SENSITIVE_TOKS.iter().any(|&t| l_low.contains(t));
         if !line_has_tok {
@@ -616,6 +732,139 @@ fn is_defensive_documentation_prose(
         }
     }
 
+    true
+}
+
+/// Distinguish inert unit-test fixtures (e.g., `unittest`/`pytest`/Jest/Rust/Go tests checking
+/// WAF/linter string rules like `'curl ... | sh'`) from active droppers (`RT_B06`).
+/// Only suppresses when ALL signals stem from inert quoted shell-CLI strings AND the file
+/// contains ZERO active execution/spawn/network/file-write/decode/reflection APIs.
+fn is_inert_unit_test_fixture(
+    lang: &str,
+    raw_text: &str,
+    capabilities: &BTreeMap<String, Vec<String>>,
+    meta: &AcgMeta,
+) -> bool {
+    if !matches!(lang, "python" | "javascript" | "typescript" | "rust" | "go")
+        || !meta.derived_caps.is_empty()
+        || meta.has_zw
+        || meta.ai_agent_hijack
+        || meta.supply_chain_hit
+        || meta.pyproject_hook_hit
+    {
+        return false;
+    }
+    let code = strip_comments_for_lang(raw_text, lang);
+    let low = code.to_ascii_lowercase();
+
+    let has_test_framework = match lang {
+        "python" => {
+            (low.contains("import unittest")
+                || low.contains("from unittest")
+                || low.contains("import pytest")
+                || low.contains("from pytest")
+                || code.contains("unittest.TestCase")
+                || code.contains("def test_"))
+                && (low.contains("assert") || code.contains("self.assert"))
+        }
+        "javascript" | "typescript" => {
+            (code.contains("describe(") || code.contains("test(") || code.contains("it("))
+                && (code.contains("expect(") || code.contains("assert."))
+        }
+        "rust" => code.contains("#[test]") && code.contains("assert"),
+        "go" => code.contains("func Test") && (code.contains("testing.T") || code.contains("t.Error") || code.contains("t.Fatal")),
+        _ => false,
+    };
+    if !has_test_framework {
+        return false;
+    }
+
+    // Must contain ZERO active execution, process spawn, network, decode, reflection, or file-write APIs
+    const ACTIVE_APIS: &[&str] = &[
+        "subprocess",
+        "os.system",
+        "os.popen",
+        "os.exec",
+        "child_process",
+        "command::new",
+        "exec.command",
+        "urllib",
+        "requests.",
+        "http.client",
+        "httpx.",
+        "aiohttp",
+        "socket.",
+        "pty.spawn",
+        "ctypes",
+        "importlib",
+        "builtins",
+        "__import__",
+        "b64decode",
+        "b32decode",
+        "b85decode",
+        "fromhex",
+        "decompress",
+        "atob(",
+        "buffer.from",
+        "vm.runin",
+        "new function(",
+        "open(",
+        "write_bytes",
+        "write_text",
+        "writefile",
+        "unlink(",
+        "os.remove",
+        "shutil.",
+    ];
+    if ACTIVE_APIS.iter().any(|&api| low.contains(api)) {
+        return false;
+    }
+    if contains_call_bounded(&code, "eval")
+        || contains_call_bounded(&code, "exec")
+        || contains_call_bounded(&code, "compile")
+        || contains_call_bounded(&code, "system")
+    {
+        return false;
+    }
+
+    // Only suppress if all detected DYNAMIC_EXEC / REMOTE_FETCH / NETWORK_SHELL tokens are purely
+    // shell-CLI strings (`curl`, `wget`, `url_literal`, `pipe_sh`, `proc_sub_sh`, `/dev/tcp_or_udp`, `eval_stmt`)
+    // AND every line containing them quotes them inside `'...'` or `"..."`!
+    for (cls, toks) in capabilities {
+        match cls.as_str() {
+            "REMOTE_FETCH" => {
+                if toks.iter().any(|t| !matches!(t.as_str(), "curl" | "wget" | "url_literal")) {
+                    return false;
+                }
+            }
+            "DYNAMIC_EXEC" => {
+                if toks.iter().any(|t| !matches!(t.as_str(), "pipe_sh" | "proc_sub_sh" | "eval_stmt")) {
+                    return false;
+                }
+            }
+            "NETWORK_SHELL" => {
+                if toks.iter().any(|t| !matches!(t.as_str(), "/dev/tcp_or_udp" | "mkfifo+net_shell")) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+
+    for line in code.lines() {
+        let l_low = line.to_ascii_lowercase();
+        if (l_low.contains("curl")
+            || l_low.contains("wget")
+            || l_low.contains("| sh")
+            || l_low.contains("| bash")
+            || l_low.contains("/dev/tcp/"))
+            && !line.contains('\'')
+            && !line.contains('"')
+            && !line.contains('`')
+        {
+            return false;
+        }
+    }
     true
 }
 
@@ -669,7 +918,9 @@ pub fn analyze_script_acg(path: &Path, views: &[(String, Vec<u8>)]) -> Stage2Res
                 .get(..raw_bytes.len().min(65536))
                 .unwrap_or(raw_bytes);
             let raw_doc = String::from_utf8_lossy(capped);
-            if is_defensive_documentation_prose(path, &lang, &raw_doc, &meta) {
+            if is_defensive_documentation_prose(path, &lang, &raw_doc, &meta)
+                || is_inert_unit_test_fixture(&lang, &raw_doc, &capabilities, &meta)
+            {
                 signals.clear();
             }
         }

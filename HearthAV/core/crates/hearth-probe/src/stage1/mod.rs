@@ -195,6 +195,8 @@ struct Stage1Regexes {
     re_data_js_b64: Regex,
     re_b64_multiline_call: Regex,
     re_rev_hint: Regex,
+    re_py_join_chr: Regex,
+    re_py_join_list: Regex,
 }
 
 const HINT_TOKENS: &[&str] = &[
@@ -290,7 +292,9 @@ fn rx() -> &'static Stage1Regexes {
             re_js_shift: compile(r"charCodeAt\s*\([^)]{0,16}\)\s*([+-])\s*([1-9][0-9]?)"),
             re_data_js_b64: compile(r"data:text/javascript;base64,([A-Za-z0-9+/=_-]{16,})"),
             re_b64_multiline_call: compile(r#"(?s)(?:b64decode|decode64|base64_decode|atob)\s*\(\s*(?:b|B)?(?:'''|"""|'|")([A-Za-z0-9+/=\s_-]{24,})(?:'''|"""|'|")"#),
-            re_rev_hint: compile(r"(?:\brev\b|\[::-1\]|\.reverse\s*\(|strrev)"),
+            re_rev_hint: compile(r"(?:\brev\b|\[::-1\]|\.reverse\s*\(|\breversed\s*\(|strrev)"),
+            re_py_join_chr: compile(r#"(?:''|"")\.join\(\s*(?:chr\(\s*[A-Za-z_][A-Za-z0-9_]{0,12}\s*\)\s+for\s+[A-Za-z_][A-Za-z0-9_]{0,12}\s+in\s+|map\(\s*chr\s*,\s*)[\(\[]([0-9a-fA-FxX,\s]{3,1024})[\)\]]\s*\)?\s*\)"#),
+            re_py_join_list: compile(r#"(?:''|"")\.join\(\s*[\[\(](\s*(?:['"][^'"\\\n]{1,8}['"]\s*,\s*){1,64}['"][^'"\\\n]{1,8}['"]\s*,?\s*)[\]\)]\s*\)"#),
         }
     })
 }
@@ -762,7 +766,9 @@ fn build_gapless_windows(data: &[u8], coverage_gaps: &mut Vec<String>) -> Vec<(S
 // ---------------------------------------------------------------------------
 // Codec Candidate Extraction & Recursive BFS Unwrapping
 // ---------------------------------------------------------------------------
-fn extract_codec_candidates(text: &str) -> Vec<(&'static str, String)> {
+fn extract_codec_candidates(path: &Path, raw_text: &str) -> Vec<(&'static str, String)> {
+    let stripped = strip_verified_pem_cert_blocks(path, raw_text);
+    let text = stripped.as_ref();
     let mut cands: Vec<(&'static str, String)> = Vec::new();
     let mut seen: HashSet<(&'static str, String)> = HashSet::new();
     let mut add = |kind: &'static str, tok: String| {
@@ -1021,13 +1027,40 @@ fn extract_codec_candidates(text: &str) -> Vec<(&'static str, String)> {
     cands
 }
 
-fn extract_reversed_strings(text: &str) -> Vec<Vec<u8>> {
+enum ReversedItem {
+    Plain(Vec<u8>),
+    DecodedCompressed(&'static str, Vec<u8>),
+    DecodedBinary(Vec<u8>),
+    XorBlob(Vec<u8>),
+}
+
+fn looks_like_encoded_token(rev: &[u8]) -> bool {
+    if rev.len() < 16 || rev.len() > 90_000 {
+        return false;
+    }
+    let clean_len = rev.iter().filter(|b| !b.is_ascii_whitespace()).count();
+    if clean_len < 16 {
+        return false;
+    }
+    rev.iter().all(|&b| {
+        b.is_ascii_alphanumeric()
+            || b.is_ascii_whitespace()
+            || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_')
+    })
+}
+
+fn extract_reversed_strings(
+    text: &str,
+    has_raw_deflate_hint: bool,
+    coverage_gaps: &mut Vec<String>,
+) -> Vec<ReversedItem> {
     if !text.contains("rev") && !text.contains("[::-1]") {
         return Vec::new();
     }
     if !rx().re_rev_hint.is_match(text) {
         return Vec::new();
     }
+    let has_xor = text.contains('^') || text.contains("xor") || text.contains("XOR");
     let mut results = Vec::new();
     for cap in rx()
         .re_quoted_ml_s
@@ -1035,13 +1068,91 @@ fn extract_reversed_strings(text: &str) -> Vec<Vec<u8>> {
         .chain(rx().re_quoted_ml_d.captures_iter(text))
         .take(32)
     {
-        if let Some(m) = cap.get(1) {
-            let rev: Vec<u8> = m.as_str().bytes().rev().collect();
-            if rx().rev_crib_ac.is_match(&rev) {
-                results.push(rev);
-                if results.len() >= 8 {
-                    break;
+        if results.len() >= 8 {
+            break;
+        }
+        let Some(m) = cap.get(1) else {
+            continue;
+        };
+        let rev: Vec<u8> = m.as_str().bytes().rev().collect();
+        if rx().rev_crib_ac.is_match(&rev) {
+            results.push(ReversedItem::Plain(rev));
+            continue;
+        }
+        // Allow reversed strings forming valid base64 / base32 / hex tokens to be decoded
+        // and inflated (gzip/zlib/bz2/xz/lzma/zstd) without requiring plaintext cribs first!
+        if !looks_like_encoded_token(&rev) {
+            continue;
+        }
+        let Ok(rev_str) = std::str::from_utf8(&rev) else {
+            continue;
+        };
+        let clean_bytes: Vec<u8> = rev
+            .iter()
+            .copied()
+            .filter(|b| !b.is_ascii_whitespace())
+            .collect();
+        let is_hex = clean_bytes.len() >= 24
+            && clean_bytes.len().is_multiple_of(2)
+            && clean_bytes.iter().all(u8::is_ascii_hexdigit);
+        let is_b32 = clean_bytes.len() >= 24
+            && clean_bytes
+                .iter()
+                .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(b) || *b == b'=');
+        let is_b64 = clean_bytes.len() >= 16 && clean_bytes.len() % 4 != 1;
+
+        let mut decoders: [Option<(&'static str, Vec<u8>)>; 3] = [None, None, None];
+        if is_hex {
+            decoders[0] = decode_hex_flex(rev_str).map(|d| ("hex", d));
+        }
+        if is_b32 {
+            decoders[1] = decode_base32(rev_str).map(|d| ("b32", d));
+        }
+        if is_b64 {
+            decoders[2] = decode_base64_flex(rev_str).map(|d| ("b64", d));
+        }
+
+        for item in decoders.into_iter().flatten() {
+            let (kind, mut dec) = item;
+            if dec.len() < 8 {
+                continue;
+            }
+            if dec.len() > MAX_ITEM_DECODED_BYTES {
+                dec.truncate(MAX_ITEM_DECODED_BYTES);
+            }
+            if kind == "b64" {
+                if let Some(u16_utf8) = try_utf16_to_utf8(&dec) {
+                    dec = u16_utf8;
                 }
+            }
+            match try_decompress_decoded(&dec, has_raw_deflate_hint, coverage_gaps) {
+                DecompOutcome::Decompressed(cname, uncomp) => {
+                    if printable_ratio(&uncomp) >= 0.72 {
+                        results.push(ReversedItem::DecodedCompressed(cname, uncomp));
+                        break;
+                    } else if is_binary_or_bytecode(Path::new(""), &uncomp)
+                        || looks_like_container(&uncomp, "")
+                    {
+                        results.push(ReversedItem::DecodedBinary(uncomp));
+                        break;
+                    }
+                }
+                DecompOutcome::DetectedCompressedMagic(_) | DecompOutcome::None => {}
+            }
+            let pr = printable_ratio(&dec);
+            if pr >= 0.78
+                && (rx().rev_crib_ac.is_match(&dec)
+                    || count_xor_cribs(&dec) >= 1
+                    || (dec.len() >= 24 && looks_like_encoded_token(&dec)))
+            {
+                results.push(ReversedItem::Plain(dec));
+                break;
+            } else if is_binary_or_bytecode(Path::new(""), &dec) || looks_like_container(&dec, "") {
+                results.push(ReversedItem::DecodedBinary(dec));
+                break;
+            } else if pr < 0.72 && has_xor {
+                results.push(ReversedItem::XorBlob(dec));
+                break;
             }
         }
     }
@@ -1249,29 +1360,113 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
             root_active_text = Some(active_text.clone());
         }
 
-        // Reversed strings
-        for rev in extract_reversed_strings(&active_text) {
-            let h = fnv1a_64(&rev);
-            if seen_hashes.insert(h) && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES {
-                total_decoded_bytes += rev.len();
-                signals.push((
-                    "obf.reversed_string".to_string(),
-                    3.0,
-                    format!("Recovered reversed command/IOC string ({} B)", rev.len()),
-                ));
-                let rtag = format!("rev_l{}", depth + 1);
-                views.push((rtag.clone(), rev.clone()));
-                queue.push_back((rtag, rev, depth + 1));
-            }
-        }
-
         let has_raw_deflate_hint = active_text.contains("gzinflate")
             || active_text.contains("-15")
             || active_text.contains("MAX_WBITS")
             || active_text.contains("max_wbits");
 
+        // Reversed strings (plaintext cribs AND reversed encoded/compressed tokens)
+        for rev_item in extract_reversed_strings(&active_text, has_raw_deflate_hint, &mut coverage_gaps) {
+            match rev_item {
+                ReversedItem::Plain(rev) => {
+                    let h = fnv1a_64(&rev);
+                    if seen_hashes.insert(h) && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES {
+                        total_decoded_bytes += rev.len();
+                        signals.push((
+                            "obf.reversed_string".to_string(),
+                            3.0,
+                            format!("Recovered reversed command/IOC string ({} B)", rev.len()),
+                        ));
+                        let rtag = format!("rev_l{}", depth + 1);
+                        views.push((rtag.clone(), rev.clone()));
+                        queue.push_back((rtag, rev, depth + 1));
+                    }
+                }
+                ReversedItem::DecodedCompressed(cname, uncomp) => {
+                    let h = fnv1a_64(&uncomp);
+                    if seen_hashes.insert(h) && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES {
+                        total_decoded_bytes += uncomp.len();
+                        signals.push((
+                            "obf.reversed_string".to_string(),
+                            3.0,
+                            format!("Recovered reversed encoded+{cname} payload ({} B)", uncomp.len()),
+                        ));
+                        signals.push((
+                            "obf.compressed_encoded_payload".to_string(),
+                            3.5,
+                            format!("Decompressed {cname} payload inside reversed layer ({} B)", uncomp.len()),
+                        ));
+                        let rtag = format!("rev_{cname}_l{}", depth + 1);
+                        views.push((rtag.clone(), uncomp.clone()));
+                        queue.push_back((rtag, uncomp, depth + 1));
+                    }
+                }
+                ReversedItem::DecodedBinary(bin) => {
+                    if reentry_views.len() < 4 {
+                        let h = fnv1a_64(&bin);
+                        if seen_hashes.insert(h) && total_decoded_bytes < MAX_TOTAL_DECODED_BYTES {
+                            total_decoded_bytes += bin.len();
+                            reentry_views.push((format!("rev_l{}_bin", depth + 1), bin));
+                        }
+                    }
+                }
+                ReversedItem::XorBlob(blob) => {
+                    if xor_candidate_blobs.len() < MAX_XOR_BLOBS {
+                        xor_candidate_blobs.push(blob);
+                    }
+                }
+            }
+        }
+
+        // Unstripped PEM armor payload extraction (e.g., fake ASN.1 DER smuggling in scripts)
+        if active_text.contains("-----BEGIN ") {
+            let pem_stripped = strip_verified_pem_cert_blocks(path, &active_text);
+            for mut pem_raw in extract_unstripped_pem_payloads(pem_stripped.as_ref()) {
+                if total_decoded_bytes >= MAX_TOTAL_DECODED_BYTES {
+                    break;
+                }
+                if let DecompOutcome::Decompressed(cname, uncomp) =
+                    try_decompress_decoded(&pem_raw, has_raw_deflate_hint, &mut coverage_gaps)
+                {
+                    signals.push((
+                        "obf.compressed_encoded_payload".to_string(),
+                        3.5,
+                        format!("Decompressed {cname} payload inside PEM armor ({} B)", uncomp.len()),
+                    ));
+                    pem_raw = uncomp;
+                }
+                let pr = printable_ratio(&pem_raw);
+                if pr >= 0.72 {
+                    if xor_candidate_blobs.len() < MAX_XOR_BLOBS
+                        && count_xor_cribs(&pem_raw) == 0
+                        && (alpha_ratio(&pem_raw) < 0.45 || active_text.contains('^'))
+                    {
+                        xor_candidate_blobs.push(pem_raw.clone());
+                    }
+                    let h = fnv1a_64(&pem_raw);
+                    if seen_hashes.insert(h) {
+                        total_decoded_bytes += pem_raw.len();
+                        let tag = format!("pem_b64_l{}", depth + 1);
+                        views.push((tag.clone(), pem_raw.clone()));
+                        queue.push_back((tag, pem_raw, depth + 1));
+                    }
+                } else if (is_binary_or_bytecode(Path::new(""), &pem_raw)
+                    || looks_like_container(&pem_raw, ""))
+                    && reentry_views.len() < 4
+                {
+                    let h = fnv1a_64(&pem_raw);
+                    if seen_hashes.insert(h) {
+                        total_decoded_bytes += pem_raw.len();
+                        reentry_views.push((format!("pem_b64_l{}_bin", depth + 1), pem_raw));
+                    }
+                } else if xor_candidate_blobs.len() < MAX_XOR_BLOBS {
+                    xor_candidate_blobs.push(pem_raw);
+                }
+            }
+        }
+
         // Extract and decode codec candidates
-        let cands = extract_codec_candidates(&active_text);
+        let cands = extract_codec_candidates(path, &active_text);
         for (kind, tok) in cands {
             if total_decoded_bytes >= MAX_TOTAL_DECODED_BYTES {
                 break;
@@ -1341,6 +1536,16 @@ pub fn deobfuscate_views(path: &Path, data: &[u8]) -> Stage1Result {
                         3.0,
                         format!("Decoded {kind} payload ({} B)", dec.len()),
                     ));
+                }
+                // Printable ASCII-to-ASCII XOR blobs (e.g. `b ^ 0x5a` inside Base64) still
+                // reach >= 0.72 printability while lacking cribs; queue them for XOR analysis.
+                if matches!(kind, "b64" | "hex" | "b32" | "b85" | "a85")
+                    && dec.len() >= 16
+                    && xor_candidate_blobs.len() < MAX_XOR_BLOBS
+                    && count_xor_cribs(&dec) == 0
+                    && (alpha_ratio(&dec) < 0.45 || active_text.contains('^'))
+                {
+                    xor_candidate_blobs.push(dec.clone());
                 }
                 let h = fnv1a_64(&dec);
                 if seen_hashes.insert(h) {

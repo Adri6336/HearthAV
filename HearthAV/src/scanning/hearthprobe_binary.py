@@ -78,6 +78,7 @@ from hearthprobe_binary_defs import (
     EM_386,
     EM_AARCH64,
     EM_BPF,
+    EM_RISCV,
     EM_X86_64,
     MAX_BYTECODE_SCAN_BYTES,
     MAX_BYTECODE_TAIL_BYTES,
@@ -118,6 +119,7 @@ from hearthprobe_binary_elf import (
     _analyze_elf,
     _is_nonstandard_section,
     _is_suspicious_rpath_entry,
+    slice_riscv_syscalls,
 )
 
 __all__ = [
@@ -142,6 +144,7 @@ __all__ = [
     "EM_386",
     "EM_AARCH64",
     "EM_BPF",
+    "EM_RISCV",
     "EM_X86_64",
     "MAX_BYTECODE_SCAN_BYTES",
     "analyze_binary_and_bytecode",
@@ -150,6 +153,7 @@ __all__ = [
     "shannon_entropy",
     "slice_arm64_syscalls",
     "slice_ia32_syscalls",
+    "slice_riscv_syscalls",
     "slice_x64_syscalls",
     "slice_x64_trampoline_and_tables",
 ]

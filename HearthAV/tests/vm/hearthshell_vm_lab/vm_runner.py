@@ -34,6 +34,7 @@ DEFAULT_PACK_ROOTS: tuple[str, ...] = (
     "HearthAV",
     "research/hearthshell_v3",
     "research/hearthshell_v4",
+    "research/scanner_v5",
 )
 
 _EXCLUDED_DIR_NAMES = frozenset({

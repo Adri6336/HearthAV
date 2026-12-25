@@ -1,0 +1,203 @@
+{
+  "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
+  "branch": "research/scanner-v5",
+  "started_at": "2026-12-25 20:49:20 UTC",
+  "updated_at": "2026-12-25 23:28:20 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Unconditional Red-Team Law 5 ACCEPT (603/603 Verified, 1,585/1,585 Py Tests, 0 Panics, Paper Published)",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
+    "kernel": "Linux 6.8.0-163-generic (x86_64)",
+    "runs_completed": 8,
+    "last_run_at": "2026-12-25 23:22:24 UTC"
+  },
+  "kpis": {
+    "baseline": {
+      "detection_recall_pct": 74.0,
+      "benign_twin_fpr_pct": 5.0,
+      "real_os_fpr_pct": 0.5,
+      "dcfi_context_pct": 25.71,
+      "prcf_reliability_pct": 46.67,
+      "moir_invariance_pct": 66.67,
+      "frla_resilience_pct": 99.5,
+      "scan_p99_ms": 175.405,
+      "pyrs_parity_pct": 98.39,
+      "overall_v5_score_pct": 75.68
+    },
+    "current": {
+      "detection_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "real_os_fpr_pct": 0.0,
+      "dcfi_context_pct": 100.0,
+      "prcf_reliability_pct": 100.0,
+      "moir_invariance_pct": 100.0,
+      "frla_resilience_pct": 100.0,
+      "scan_p99_ms": 37.995,
+      "pyrs_parity_pct": 100.0,
+      "overall_v5_score_pct": 100.0
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/scanner-v5",
+      "status": "DONE",
+      "focus": "Session 3 COMPLETE: 75.68% -> 100.00% (603/603 verified, static p99=37.99ms, unconditional Red-Team ACCEPT)"
+    },
+    {
+      "name": "Scanner Metrics & Corpus Scientist",
+      "branch": "research/scan-v5/corpus-metrics",
+      "status": "MERGED",
+      "focus": "10-family threat corpus, minimal-pair benign twins, DCFI/PRCF/MOIR/FRLA/PYRS runner & C0 baseline"
+    },
+    {
+      "name": "Pipeline Reliability & FP Engineer",
+      "branch": "research/scan-v5/pipeline-reliability",
+      "status": "MERGED",
+      "focus": "Fix scanner.py short-circuit, archive sampling >512KiB, naive regex FPs & coverage fidelity"
+    },
+    {
+      "name": "HearthProbe Deep Engine Engineer",
+      "branch": "research/scan-v5/probe-deep-engine",
+      "status": "MERGED",
+      "focus": "HearthProbe Stages 0-4B: containers/polyglots, deobf, ACG threats, ELF/bytecode & MOIR invariance"
+    },
+    {
+      "name": "Description, Context & UX Engineer",
+      "branch": "research/scan-v5/explain-context",
+      "status": "MERGED",
+      "focus": "Structured explanations, provenance, blast-radius, specific rule IDs, RULE_GUIDANCE, CLI/GUI context"
+    },
+    {
+      "name": "Rust HearthProbe Parity Engineer",
+      "branch": "research/scan-v5/rust-parity",
+      "status": "DONE",
+      "focus": "H6 ACCEPTED: PYRS 100% (186/186), 0 panics, 0 clippy/rustdoc warnings, merged --no-ff"
+    },
+    {
+      "name": "Independent Red-Team Reviewer",
+      "branch": "research/scan-v5/redteam",
+      "status": "DONE",
+      "focus": "3 Law 5 rounds (H7 REJECT -> H9 REJECT -> H11 REVISE -> H11b UNCONDITIONAL ACCEPT, 122/122 unseen probes)"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/scan-v5/blue-hardening",
+      "status": "DONE",
+      "focus": "H8a (Python/Context) & H8b (Rust) ACCEPTED & merged: 100% on 481-case corpus & 90/90 Red-Team suite"
+    }
+  ],
+  "git": {
+    "current_branch": "research/scanner-v5",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/scanner-v5",
+        "sha": "378ecc0",
+        "when": "0 seconds ago",
+        "subject": "docs(scan-v5): publish FINAL_REPORT_V5.md, formal research paper & mark Session 3 COMPLETE (603/603 ACCEPT)"
+      },
+      {
+        "name": "research/scan-v5/redteam-final",
+        "sha": "7cf111e",
+        "when": "3 minutes ago",
+        "subject": "audit(scan-v5): H11b final Law 5 sign-off ACCEPT (12/12 unseen probes GEN_21..GEN_32, 0/601 overlap, 603/603 verified)"
+      },
+      {
+        "name": "research/scan-v5/redteam-gen",
+        "sha": "064768d",
+        "when": "27 minutes ago",
+        "subject": "audit(scan-v5): H9 Law 5 unseen generalization audit (20 probes, 0/571 SHA-256 overlap, REJECT \u2014 5 residual defects)"
+      },
+      {
+        "name": "research/scan-v5/blue-py-hardening",
+        "sha": "0a2df6a",
+        "when": "40 minutes ago",
+        "subject": "H8a: Blue-Team Python & context structural hardening for Scanner v5"
+      },
+      {
+        "name": "research/scan-v5/blue-rs-hardening",
+        "sha": "cd2f06e",
+        "when": "49 minutes ago",
+        "subject": "hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)"
+      },
+      {
+        "name": "research/scan-v5/redteam",
+        "sha": "87314ef",
+        "when": "77 minutes ago",
+        "subject": "audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)"
+      },
+      {
+        "name": "research/scan-v5/rust-parity",
+        "sha": "2498065",
+        "when": "2 hours ago",
+        "subject": "feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)"
+      },
+      {
+        "name": "research/scan-v5/probe-deep-engine",
+        "sha": "d8a8ee8",
+        "when": "2 hours ago",
+        "subject": "feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests"
+      },
+      {
+        "name": "research/scan-v5/pipeline-reliability",
+        "sha": "3bbe0b2",
+        "when": "2 hours ago",
+        "subject": "test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination"
+      },
+      {
+        "name": "research/scan-v5/explain-context",
+        "sha": "6177ee9",
+        "when": "2 hours ago",
+        "subject": "feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)"
+      },
+      {
+        "name": "research/scan-v5/corpus-metrics",
+        "sha": "250aa39",
+        "when": "2 hours ago",
+        "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
+      }
+    ],
+    "commits_ahead_of_main": 37,
+    "recent_commits": [
+      "378ecc0 (HEAD -> research/scanner-v5) docs(scan-v5): publish FINAL_REPORT_V5.md, formal research paper & mark Session 3 COMPLETE (603/603 ACCEPT)",
+      "e322e4f merge(scan-v5/redteam-final): preserve final unconditional Law 5 Red-Team ACCEPT sign-off (12/12 GEN_21-32, 603/603 total)",
+      "7cf111e (research/scan-v5/redteam-final) audit(scan-v5): H11b final Law 5 sign-off ACCEPT (12/12 unseen probes GEN_21..GEN_32, 0/601 overlap, 603/603 verified)",
+      "341ad12 H11b: mirror Path(<expr>) and cross-API in-place overwrite tracking across Python & Rust Stage 2 (601/601 = 100%)",
+      "111b1ee merge(scan-v5/redteam-final): preserve H11 Law 5 sign-off audit (REVISE \u2014 9/10 passed, 1 Path(expr) mirror gap on GEN_24)",
+      "8806aff audit(scan-v5): H11 Law 5 final sign-off audit (10 unseen probes, 0/591 SHA-256 overlap, REVISE \u2014 GEN_24 Path(entry.path) blindspot in PyHP & Rust)",
+      "53e75db (subagent-Independent-Red-Team-Final-Sign-Off-Auditor-self-4f0ecc8e) H10: close all 5 Law 5 generalization residuals across Python & Rust (481/481 + 90/90 + 20/20 = 100%, static p99=36.68ms)",
+      "bf9dc44 chore(scan-v5): record honest H9 Law 5 REJECT (5 residual fixes) and register H10",
+      "ab83197 merge(scan-v5/redteam-gen): preserve H9 Law 5 unseen generalization audit (REJECT, 5 residual fixes)",
+      "064768d (research/scan-v5/redteam-gen) audit(scan-v5): H9 Law 5 unseen generalization audit (20 probes, 0/571 SHA-256 overlap, REJECT \u2014 5 residual defects)",
+      "6455b3c (subagent-Independent-Red-Team-Generalization-Auditor-self-62af188e) chore(scan-v5): record S3_C4_BLUE_HARDENED (100% corpus + 90/90 Red-Team), accept H8a/H8b & register H9 Law 5 generalization audit",
+      "9e142d7 merge(scan-v5/blue-py-hardening): integrate H8a Python/context Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, Suite C 19/19)",
+      "0a2df6a (research/scan-v5/blue-py-hardening) H8a: Blue-Team Python & context structural hardening for Scanner v5",
+      "d9785e8 merge(scan-v5/blue-rs-hardening): integrate H8b Rust hearth-probe Red-Team root-cause hardening (Suite A 32/32, Suite B 0/24 FP, 0 panics)",
+      "cd2f06e (research/scan-v5/blue-rs-hardening) hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)",
+      "af71847 (subagent-Blue-Team-Rust-Hardening-Engineer-self-e4bafa05, subagent-Blue-Team-Python-Hardening-Engineer-self-2e87184b) chore(scan-v5): register H8a (Python/Context) and H8b (Rust) Blue-Team hardening hypotheses",
+      "eb2e13a chore(scan-v5): record honest H7 Red-Team REJECT verdict in tracker and lab notebook",
+      "ab81097 merge(scan-v5/redteam): preserve independent read-only H7 Red-Team audit (REJECT, 14 root-cause classes)",
+      "87314ef (research/scan-v5/redteam) audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)",
+      "170ba0b (subagent-Independent-Red-Team-Reviewer-self-4fb7a746) chore(scan-v5): record S3_C2_UNIFIED_PY_RS (100.00%), accept H6, align 8MiB probe test & register H7 Red-Team audit",
+      "47fb67b merge(scan-v5/rust-parity): integrate H6 Rust hearth-probe v5 parity (PYRS 100.0%, 0 panics, RISC-V64)",
+      "2498065 (research/scan-v5/rust-parity) feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)",
+      "bd8504b H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner",
+      "c035b28 (subagent-Rust-HearthProbe-Parity-Engineer-self-128e8089) docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)",
+      "f772f69 merge(scan-v5/probe-deep-engine): integrate H3/H4 Stage 0-4B detection, 4 MiB wrapper cap, 7.3x p99 speedup, RISC-V64 & 0% OS/twin FP",
+      "d8a8ee8 (research/scan-v5/probe-deep-engine) feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests",
+      "d7adcc6 merge(scan-v5/pipeline-reliability): integrate H1/H2 archive budget, anti-short-circuit, O(n) AGENT_COMMENT, coverage & FP fixes (PRCF 46.67% -> 86.67%)",
+      "3bbe0b2 (research/scan-v5/pipeline-reliability) test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination",
+      "0e3be72 scanner(v5/H2): language-aware comment stripping, prose guard, and dynamic subprocess DECODE+EXEC tightening",
+      "99ee219 merge(scan-v5/explain-context): integrate H5 structured explanation, provenance, granular probe rules & audit/UI guidance (DCFI 25.71% -> 88.57%)",
+      "6177ee9 (research/scan-v5/explain-context) feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)",
+      "367310b scanner(v5/H1): bounded 4 MiB archive sampling, anti-short-circuit fusion, O(n) AGENT_COMMENT, contextual coverage limits",
+      "73c68b2 perf(hearthprobe): H3 container wrapper budgets, p99 latency, cert/doc FP & detail sanitization",
+      "409a47e (subagent-Pipeline-Reliability-and-FP-Engineer-self-74b23117, subagent-HearthProbe-Deep-Engine-Engineer-self-75d1c7a6, subagent-Description-Context-and-UX-Engineer-self-42460027) feat(scanner-v5): freeze canonical probe/coverage labels & register hypotheses H1-H6",
+      "0daa892 merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)",
+      "250aa39 (research/scan-v5/corpus-metrics) feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE",
+      "23b5741 (subagent-Scanner-Metrics-and-Corpus-Scientist-self-483ab7c1) chore(scanner-v5): boot scientific methodology, 8-metric spec, live GTK viewer & VM lab registration"
+    ]
+  }
+}

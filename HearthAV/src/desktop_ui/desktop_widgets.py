@@ -346,7 +346,8 @@ def finding(kind, rule=None):
                 "Process activity" if rule.startswith("process.") else
                 "Browser check" if rule.startswith("browser.") else
                 "Bulk document changes" if rule.startswith("activity.") else
-                "File heuristic" if rule.startswith(("file.", "script.", "probe.", "embedded.", "archive.")) else
+                "HearthProbe finding" if rule.startswith("probe.") else
+                "File heuristic" if rule.startswith(("file.", "script.", "embedded.", "archive.")) else
                 FINDINGS.get(kind, ("Check details", ""))[0]
             )
             return title, inv_guide
@@ -401,7 +402,9 @@ def evidence_source(kind, rule):
         return "File pattern"
     if rule.startswith(("adaptive.", "sensor.", "activity.", "process.", "fusion.")):
         return "Behavioral heuristic"
-    if rule.startswith(("file.", "probe.", "script.", "embedded.", "archive.")):
+    if rule.startswith("probe."):
+        return "HearthProbe analysis"
+    if rule.startswith(("file.", "script.", "embedded.", "archive.", "developer.")):
         return "File heuristic"
     if rule.startswith("browser."):
         return "Browser check"
@@ -413,13 +416,22 @@ def evidence_source(kind, rule):
 def intent_question(kind, rule):
     if kind in ("limit", "error"):
         return "Can you check the source or retry with a readable copy?"
-    if (rule or "").startswith("deception."):
+    rule = rule or ""
+    if rule.startswith("deception."):
         return "Did you start a home scan or backup at this time?"
-    if (rule or "").startswith("immune."):
+    if rule.startswith("immune."):
         return "Did you expect this recovery or persistence change?"
-    if kind == "change" or (rule or "").startswith(("browser.", "startup.")):
+    if rule in ("probe.agent_hijack", "developer.agent_hijack", "developer.agent_command"):
+        return "Did you inspect this AI instruction file before opening the project?"
+    if rule in ("probe.supply_chain", "developer.install_hook"):
+        return "Do you trust this package or build repository before running its hooks?"
+    if rule == "probe.persistence":
+        return "Did you intentionally authorize a startup or persistence entry?"
+    if rule in ("probe.ebpf_implant", "probe.rootkit"):
+        return "Was this kernel or system library component installed from a trusted package?"
+    if kind == "change" or rule.startswith(("browser.", "startup.")):
         return "Did you install or update this yourself?"
-    if (rule or "").startswith(("process.", "sensor.", "fw.", "protect.", "journal.", "activity.")):
+    if rule.startswith(("process.", "sensor.", "fw.", "protect.", "journal.", "activity.")):
         return "Did you expect this activity at this time?"
     return "Did you download or update this, and do you trust its source?"
 

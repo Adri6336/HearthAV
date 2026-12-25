@@ -1183,7 +1183,7 @@ pub(super) fn inspect_recursive(data: &[u8], vprefix: &str, depth: usize, state:
         return;
     }
     if data.starts_with(b"\x1f\x8b\x08") {
-        let cap = MAX_MEMBER_BYTES.min(state.remaining_bytes());
+        let cap = MAX_CONTAINER_STREAM_BYTES.min(state.remaining_bytes());
         if cap == 0 {
             state.add_limit(format!("budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}"));
             return;

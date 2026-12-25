@@ -53,6 +53,7 @@ from hearthprobe_container_common import (
     MAX_CD_ENTRIES_SCANNED,
     MAX_COMPRESSION_RATIO,
     MAX_CONSECUTIVE_STREAMS,
+    MAX_CONTAINER_STREAM_BYTES,
     MAX_FAILED_CARVE_PROBES,
     MAX_LZMA_MEMORY,
     MAX_MEMBER_BYTES,
@@ -64,6 +65,7 @@ from hearthprobe_container_common import (
     STREAM_OUT_CHUNK,
     ZIP_PREFIX_BENIGN_EXTS,
     _CRED_FAMILY_PATTERNS,
+    _DEFAULT_MAX_MEMBER_BYTES,
     _MAKESELF_MARKERS,
     _ScanState as _BaseScanState,
     _check_and_sanitize_member_name,
@@ -79,6 +81,7 @@ from hearthprobe_container_common import (
     _is_verified_elf_trailer,
     _looks_like_container,
     _member_priority,
+    _sanitize_display_name,
     _tar_checksum_valid,
     _verified_elf_trailer_end,
     has_archive_header,
@@ -175,7 +178,7 @@ def _decompress_zstd_ctypes(data: bytes, cap: int, state: "_ScanState") -> tuple
             steps += 1
             step_lim = min(STREAM_OUT_CHUNK, cap - produced)
             if step_lim <= 0:
-                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                state.add_limit(f"archive:member_size_capped:{cap}")
                 break
             out_buf = _ZstdOutBuffer(out_addr, step_lim, 0)
             prev_in = in_buf.pos
@@ -193,7 +196,7 @@ def _decompress_zstd_ctypes(data: bytes, cap: int, state: "_ScanState") -> tuple
                     state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
                     return (b"".join(out_chunks), True)
             if produced >= cap and (last_rc != 0 or in_buf.pos < in_buf.size):
-                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                state.add_limit(f"archive:member_size_capped:{cap}")
                 break
             if in_buf.pos == prev_in and out_buf.pos == 0:
                 break
@@ -243,6 +246,12 @@ class _ScanState(_BaseScanState):
         return MAX_MEMBER_BYTES
 
     @property
+    def max_container_stream_bytes(self) -> int:
+        if MAX_MEMBER_BYTES < _DEFAULT_MAX_MEMBER_BYTES:
+            return MAX_MEMBER_BYTES
+        return max(MAX_MEMBER_BYTES, MAX_CONTAINER_STREAM_BYTES)
+
+    @property
     def max_cd_entries_scanned(self) -> int:
         return MAX_CD_ENTRIES_SCANNED
 
@@ -276,7 +285,7 @@ def safe_decompress_stream(
     slice may legitimately include unrelated bytes after its first stream.
     Returns (decompressed_bytes_or_None, aborted_due_to_ratio_or_cap).
     """
-    cap = min(max_output, MAX_MEMBER_BYTES, state.remaining_bytes)
+    cap = min(max_output, state.remaining_bytes)
     if cap <= 0:
         state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
         return None, True
@@ -455,6 +464,8 @@ def _inspect_recursive(
             )
         if not zip_handled and data.startswith(b"PK\x03\x04"):
             state.add_limit("archive:zip_directory_incomplete")
+            _carve_zip_lfh_entries(data, 0, vprefix, depth, state)
+            return
 
     # 2–4. Standalone gzip / bzip2 / XZ. Keep carved-stream validation
     # stricter than dispatch for a recognized but incomplete file header.
@@ -470,7 +481,7 @@ def _inspect_recursive(
                 state.add_limit(f"archive:invalid_header:{codec}")
                 break
             out, _ = safe_decompress_stream(
-                data, codec, MAX_MEMBER_BYTES, state, streams_left=MAX_CONSECUTIVE_STREAMS
+                data, codec, state.max_container_stream_bytes, state, streams_left=MAX_CONSECUTIVE_STREAMS
             )
             if out:
                 name = f"{vprefix}!{label}"
@@ -487,7 +498,7 @@ def _inspect_recursive(
     # Always fail-closed with `archive:unsupported_codec:zstd` when no decoder is available
     # (including inside `.deb` AR members such as `control.tar.zst` / `data.tar.zst`).
     if not zip_handled and data.startswith(b"\x28\xb5\x2f\xfd"):
-        cap = min(MAX_MEMBER_BYTES, state.remaining_bytes)
+        cap = min(state.max_container_stream_bytes, state.remaining_bytes)
         if cap <= 0:
             state.add_limit(f"budget:max_total_extracted:{MAX_TOTAL_EXTRACTED}")
             return
@@ -513,17 +524,21 @@ def _inspect_recursive(
                             data[pos_z : pos_z + STREAM_IN_CHUNK],
                             max_length=min(STREAM_OUT_CHUNK, cap - produced),
                         )
-                        pos_z += STREAM_IN_CHUNK
+                        pos_z = min(len(data), pos_z + STREAM_IN_CHUNK)
                         if part:
                             out_chunks.append(part)
                             produced += len(part)
                             state.total_extracted += len(part)
+                            if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / max(1, pos_z)) > MAX_COMPRESSION_RATIO:
+                                state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                                break
                         if produced >= cap and not decomp.eof:
-                            state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                            state.add_limit(f"archive:member_size_capped:{cap}")
                             break
                 else:
                     dctx = _zstd_pkg.ZstdDecompressor()
-                    with dctx.stream_reader(io.BytesIO(data), closefd=False) as reader:
+                    bio = io.BytesIO(data)
+                    with dctx.stream_reader(bio, closefd=False) as reader:
                         while produced < cap:
                             part = reader.read(min(STREAM_OUT_CHUNK, cap - produced + 1))
                             if not part:
@@ -533,11 +548,19 @@ def _inspect_recursive(
                                 out_chunks.append(part[:take])
                                 produced += take
                                 state.total_extracted += take
-                                state.add_limit(f"archive:member_size_capped:{MAX_MEMBER_BYTES}")
+                                consumed_z = max(1, bio.tell())
+                                if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / consumed_z) > MAX_COMPRESSION_RATIO:
+                                    state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                                else:
+                                    state.add_limit(f"archive:member_size_capped:{cap}")
                                 break
                             out_chunks.append(part)
                             produced += len(part)
                             state.total_extracted += len(part)
+                            consumed_z = max(1, bio.tell())
+                            if produced >= RATIO_MIN_OUTPUT_BYTES and (produced / consumed_z) > MAX_COMPRESSION_RATIO:
+                                state.add_limit(f"archive:bomb_ratio_exceeded:{int(MAX_COMPRESSION_RATIO)}")
+                                break
                 out = b"".join(out_chunks)
             except Exception:
                 state.add_limit("archive:decode_failed:zstd")
@@ -608,11 +631,12 @@ def inspect_containers_and_carve(path: Path, data: bytes) -> dict:
     p = Path(path) if not isinstance(path, Path) else path
     state = _ScanState()
     if data:
-        _inspect_recursive(data, p.name or "root", 0, state, root_path=p)
+        _inspect_recursive(data, _sanitize_display_name(p.name or "root"), 0, state, root_path=p)
     return {
         "signals": state.signals,
         "extracted_views": state.extracted_views,
         "limits": state.limits,
+        "cred_families": sorted(state.cred_families),
     }
 
 

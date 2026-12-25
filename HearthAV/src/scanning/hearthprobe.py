@@ -36,6 +36,12 @@ from hearthprobe_deobfuscate import deobfuscate_views
 from hearthprobe_acg import analyze_script_acg
 from hearthprobe_binary import analyze_binary_and_bytecode
 from hearthprobe_ml import score_unknown_script_obfuscation
+from hearthprobe_explain import (
+    STAGE1_PRIMARY_CODES as _STAGE1_PRIMARY_CODES,
+    explain_scan_result,
+    map_review_reasons as _map_review_reasons,
+    sanitize_display_text,
+)
 
 # ---------------------------------------------------------------------------
 # Hard Engine Resource Budgets (Per File Scan)
@@ -90,17 +96,6 @@ _MITRE_MAP: dict[str, str] = {
     "obf.xor_multibyte_recovered": "T1027",
     "obf.deep_nested_encoding": "T1027",
 }
-
-# Stage 1 signals that are crib-validated or structurally high-confidence standalone.
-# Other Stage 1 syntactic signals act as calibrated corroborating modifiers so
-# ordinary stdlib/completion files (e.g. escape tables, $IFS) maintain 0.00% FPR.
-_STAGE1_PRIMARY_CODES: frozenset[str] = frozenset({
-    "obf.xor_single_byte_recovered",
-    "obf.xor_multibyte_recovered",
-    "obf.deep_nested_encoding",
-    "obf.encoded_elf_payload",
-})
-
 
 def _map_mitre(code: str, existing: str = "") -> str:
     if existing:
@@ -215,7 +210,14 @@ def _fuse_evidence(
         cross_stage_bonus = min(0.8, 0.4 * (len(stages_hit) - 1))
         modifier_bonus = min(0.9, 0.3 * len(modifiers))
         score = min(10.0, round(base + extra_primary + cross_stage_bonus + modifier_bonus, 3))
-        emitted_signals = sorted(all_sigs, key=lambda s: (-s["severity"], s["stage"], s["code"]))
+        ordered = sorted(all_sigs, key=lambda s: (-s["severity"], s["stage"], s["code"]))
+        emitted_signals = [
+            {
+                **sig,
+                "detail": sanitize_display_text(sig.get("detail", ""), max_len=512),
+            }
+            for sig in ordered
+        ]
     else:
         # Uncorroborated Stage 1 syntactic modifiers remain strictly below threshold (< 1.0)
         # so benign system scripts/stdlib/completions maintain 0.00% FPR.
@@ -395,7 +397,7 @@ def scan_bytes(
 
     if len(data) <= 1:
         verdict = "limit" if limits else "clean"
-        return {
+        res = {
             "verdict": verdict,
             "tier": "T0",
             "score": 0.0,
@@ -404,6 +406,8 @@ def scan_bytes(
             "limits": limits,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 4),
         }
+        res["explanation"] = explain_scan_result(res)
+        return res
 
     collected_signals: list[dict[str, Any]] = []
     seen_limits: set[str] = set(limits)
@@ -427,12 +431,21 @@ def scan_bytes(
         })
 
     # Primary File Dispatch (Stage 3 for binary/bytecode, Stage 1+2 for text/script/other)
+    # Skip running the text pipeline over raw outer pure-container binary bytes when Stage 0
+    # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
+    _pure_outer_archive = (
+        bool(s0.get("extracted_views"))
+        and data.startswith((
+            b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
+            b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"070701", b"070702",
+        ))
+    )
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
-    else:
+    elif not _pure_outer_archive:
         _run_text_pipeline(
             p,
             data,
@@ -503,11 +516,30 @@ def scan_bytes(
             stage3_runs += 1
             _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
 
+    # Corroborate 2+ archive private credential families when paired with an active T3+ member threat
+    cred_fams = s0.get("cred_families") or ()
+    if (
+        len(cred_fams) >= 2
+        and any(f in cred_fams for f in ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config"))
+        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
+        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
+    ):
+        collected_signals.append({
+            "code": "archive.private_stores_v2",
+            "severity": 8.0,
+            "mitre": _map_mitre("archive.private_stores_v2"),
+            "detail": (
+                f"Archive combines {len(cred_fams)} private credential families "
+                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
+            ),
+            "stage": "stage0",
+        })
+
     # Stage 4: Calibrated Evidence Fusion
     verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 4)
 
-    return {
+    res = {
         "verdict": verdict,
         "tier": tier,
         "score": score,
@@ -516,6 +548,8 @@ def scan_bytes(
         "limits": limits,
         "elapsed_ms": elapsed_ms,
     }
+    res["explanation"] = explain_scan_result(res)
+    return res
 
 
 def scan_file(path: Path | str) -> dict[str, Any]:
@@ -523,41 +557,6 @@ def scan_file(path: Path | str) -> dict[str, Any]:
     p = path if isinstance(path, Path) else Path(path)
     data, raw_size, limits, _io_err = _safe_read_file(p)
     return scan_bytes(p, data, raw_size=raw_size, initial_limits=limits)
-
-
-def _map_review_reasons(result: dict[str, Any]) -> list[str]:
-    """Map HearthProbe fused verdict into canonical HearthAV inspection.SIGNALS reasons."""
-    if not result.get("detected"):
-        return []
-    import inspection
-
-    reasons: list[str] = []
-    for sig in result.get("signals", ()):
-        code = sig.get("code", "")
-        stage = sig.get("stage", "")
-        if code == "archive.private_stores_v2":
-            reason = inspection.ARCHIVE_NAMES
-        elif code.startswith(("polyglot.", "carve.", "archive.")) or stage == "stage0":
-            reason = inspection.PROBE_POLYGLOT
-        elif code.startswith("stat.") or stage == "stage4b":
-            reason = inspection.PROBE_UNKNOWN
-        elif stage == "stage3" or code.startswith(("elf.", "ebpf.", "wasm.", "pyc.", "jvm.", "lua_bc.", "binary.")):
-            reason = inspection.PROBE_BINARY
-        elif code == "ACG_OBFUSCATED_EXEC":
-            reason = inspection.PROBE_DECODE_EXEC
-        elif code == "ACG_STAGED_REMOTE_EXEC":
-            reason = inspection.PROBE_FETCH_EXEC
-        elif stage == "stage1" or code.startswith("obf."):
-            if code not in _STAGE1_PRIMARY_CODES:
-                continue  # A corroborating syntax hint is not a separate warning.
-            reason = inspection.PROBE_OBFUSCATION
-        else:
-            reason = inspection.PROBE_CAPABILITY
-        if reason not in reasons:
-            reasons.append(reason)
-    if not reasons:
-        reasons.append(inspection.PROBE_CAPABILITY)
-    return reasons
 
 
 def inspect_bytes(path: Path | str, data: bytes, raw_size: int | None = None) -> list[str]:
@@ -628,4 +627,4 @@ def inspect_fd(
     return _map_review_reasons(result)
 
 
-__all__ = ["scan_file", "scan_bytes", "inspect_bytes", "inspect_fd"]
+__all__ = ["scan_file", "scan_bytes", "inspect_bytes", "inspect_fd", "explain_scan_result"]

@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-RELEASE = "4.1.0~rc2~dev6.4.4"
+RELEASE = "4.1.0~rc2~dev6.4.5"
 SYSUSERS = "usr/lib/sysusers.d/hearthav.conf"
 LIB = "usr/lib/hearthav"
 MANIFEST = "usr/share/hearthav/integrity.json"
@@ -57,7 +57,7 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "hearthprobe_deobf_codecs.py", "hearthprobe_deobfuscate.py",
     "hearthprobe_acg_rules.py", "hearthprobe_acg.py",
     "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py", "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py",
-    "hearthprobe_ml.py")}
+    "hearthprobe_ml.py", "hearthprobe_explain.py")}
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"

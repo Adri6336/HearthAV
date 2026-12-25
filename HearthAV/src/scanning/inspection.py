@@ -22,6 +22,11 @@ ARCHIVE_STORES = "ZIP lists several types of private credential files. Check tha
 ARCHIVE_NAMES = "Archive names suggest several credential stores or account settings. Check whether you expected this collection."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
+PROBE_BOMB = "Archive expansion ratio exceeded safe decompression limits (possible compression bomb)."
+PROBE_CORRUPT = "Archive or container structure is truncated, malformed, or corrupted and could not be fully inspected."
+PROBE_DEPTH = "Archive exceeded safe nesting depth or member inspection budget."
+PROBE_CODEC = "Archive uses an unsupported compression method or codec and could not be inspected."
+PROBE_OVERSIZE = "File or archive member exceeded HearthProbe's safe size limit and was only partially inspected."
 TIMESHIFT_SKIPPED = "Skipped Timeshift snapshot directory. Scan the snapshot directory directly to inspect it."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
 RULES_FAILED = "Static file rules could not finish. Rescan required."
@@ -61,6 +66,17 @@ PROBE_FETCH_EXEC = "Contains both download and dynamic execution indicators. Che
 PROBE_CAPABILITY = "HearthProbe flagged this file for review. Check its source and expected purpose."
 PROBE_BINARY = "Unusual binary or bytecode patterns. Check the program against a trusted copy."
 PROBE_UNKNOWN = "The file has an unusual statistical pattern. Check its format and source."
+PROBE_CRED_EXFIL = "Script or file combines private credential access with outbound network transfer."
+PROBE_DNS_EXFIL = "Script or file encodes credential or secret data for covert DNS exfiltration."
+PROBE_RANSOMWARE = "Script or file combines recursive file traversal with encryption or destructive rewriting."
+PROBE_REVERSE_SHELL = "Script or file contains an interactive reverse-shell or remote command session pattern."
+PROBE_FILELESS = "File uses in-memory execution, direct syscalls, or fileless loader techniques."
+PROBE_ROOTKIT = "File contains userland linker hijacking or rootkit hooking indicators."
+PROBE_PERSISTENCE = "File writes or installs startup, scheduled-task, linker, or login persistence mechanisms."
+PROBE_SUPPLY_CHAIN = "Build script, package manifest, or container config contains suspicious command execution hooks."
+PROBE_AGENT_HIJACK = "AI agent instructions or configuration contain hidden prompt-injection or command smuggling."
+PROBE_EBPF_IMPLANT = "eBPF object combines kernel hooks with tampering or process-hiding helpers."
+PROBE_ARCHIVE_TRAVERSAL = "Archive contains path-traversal member names that attempt to write outside the extraction folder."
 
 # Existing local decisions bind the original text as well as the content
 # and path. These five review groups have the same meanings and rule IDs.
@@ -84,6 +100,11 @@ SIGNALS = {
     ARCHIVE_NAMES: "probe.archive_names",
     FAST_ONLY: "coverage.quick_only",
     PROBE_PARTIAL: "coverage.probe",
+    PROBE_BOMB: "coverage.archive_bomb",
+    PROBE_CORRUPT: "coverage.archive_corrupt",
+    PROBE_DEPTH: "coverage.archive_depth",
+    PROBE_CODEC: "coverage.unsupported_codec",
+    PROBE_OVERSIZE: "coverage.probe_size",
     PROBE_FAILED: "coverage.probe_error",
     RULES_FAILED: "coverage.static_rules",
     OBSERVER_FAILED: "coverage.file_profile",
@@ -123,6 +144,17 @@ SIGNALS = {
     PROBE_CAPABILITY: "probe.capability",
     PROBE_BINARY: "probe.binary",
     PROBE_UNKNOWN: "probe.unknown",
+    PROBE_CRED_EXFIL: "probe.credential_exfil",
+    PROBE_DNS_EXFIL: "probe.dns_exfil",
+    PROBE_RANSOMWARE: "probe.ransomware",
+    PROBE_REVERSE_SHELL: "probe.reverse_shell",
+    PROBE_FILELESS: "probe.fileless_exec",
+    PROBE_ROOTKIT: "probe.rootkit",
+    PROBE_PERSISTENCE: "probe.persistence",
+    PROBE_SUPPLY_CHAIN: "probe.supply_chain",
+    PROBE_AGENT_HIJACK: "probe.agent_hijack",
+    PROBE_EBPF_IMPLANT: "probe.ebpf_implant",
+    PROBE_ARCHIVE_TRAVERSAL: "probe.archive_traversal",
 }
 
 # These are textual projections, not a parser or a claim about program semantics.
@@ -138,7 +170,9 @@ _TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
 _MULTILINE_B64 = re.compile(
     rb"(?<![a-zA-Z0-9+/_-])(?:[a-zA-Z0-9+/_-]{8,128}[ \t]{0,8}\r?\n[ \t]{0,16}){1,256}[a-zA-Z0-9+/_-]{4,128}={0,2}"
 )
+_WRAPPED_RUN = re.compile(rb"A{8}[ \t]{0,8}\r?\n")
 _QUOTED = re.compile(rb"""(['"])([a-zA-Z0-9_./:@() \t-]{16,4096})\1""")
+_HEX_ONLY = re.compile(rb"[0-9a-fA-F]+")
 _WHITESPACE = bytes(b" \t\r\n")
 _TOKEN_BYTES = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/_-"
 _TOKEN_RUN = bytes.maketrans(_TOKEN_BYTES, b"A" * len(_TOKEN_BYTES))
@@ -207,17 +241,22 @@ def _literal_candidates(content):
     multiline = b"\n" in content
     single = True
     if len(content) >= 4096:
-        # Regexes require runs of at least 8 and 24 alphabet bytes. For
-        # ordinary prose and source, skip impossible searches with a cheap
-        # byte translation. Overlap by 23 to include every boundary case.
+        # Regexes require runs of at least 8 and 24 alphabet bytes, and wrapped
+        # multi-line blocks require an 8-byte run immediately followed by optional
+        # spaces/tabs and a newline. Overlap by 23 to include every boundary case.
         single = wrapped = False
         for start in range(0, len(content), 65536):
             runs = content[start:start + 65536 + 23].translate(_TOKEN_RUN)
-            if b"A" * 24 in runs:
-                single = wrapped = True
-                break
-            if multiline and b"A" * 8 in runs:
+            if not single and b"A" * 24 in runs:
+                single = True
+            if multiline and not wrapped and (
+                b"AAAAAAAA\n" in runs
+                or b"AAAAAAAA\r" in runs
+                or ((b"AAAAAAAA " in runs or b"AAAAAAAA\t" in runs) and _WRAPPED_RUN.search(runs))
+            ):
                 wrapped = True
+            if single and (not multiline or wrapped):
+                break
         multiline = multiline and wrapped
     if multiline:
         for match in _MULTILINE_B64.finditer(content):
@@ -233,6 +272,7 @@ def _literal_candidates(content):
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
     tried = accepted = encoded = total = 0
+    failed_tokens = set()
     pending = [(data, 1)]
     for content, depth in pending:
         for token in _literal_candidates(content):
@@ -241,7 +281,9 @@ def literals(data):
                 return
             tried += 1
             encoded += length
-            hex_text = length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token)
+            if length % 4 == 1 or token in failed_tokens:
+                continue
+            hex_text = length % 2 == 0 and _HEX_ONLY.fullmatch(token)
             bound = length // 2 if hex_text else len(token.rstrip(b"=")) * 3 // 4
             if total + bound > MAX_DECODED:
                 continue
@@ -251,12 +293,14 @@ def literals(data):
                 else:
                     decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
             except (binascii.Error, ValueError):
+                failed_tokens.add(token)
                 continue
             if not _is_text(decoded):
                 inflated = _maybe_inflate(decoded, MAX_DECODED - total)
                 if inflated and _is_text(inflated):
                     decoded = inflated
                 else:
+                    failed_tokens.add(token)
                     continue
             accepted += 1
             total += len(decoded)
@@ -551,8 +595,217 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
     return (*result, count > 32) if with_span else result
 
 
-_IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")
-_IMDS_KEYWORDS = (b"iam", b"token", b"security-credentials", b"instance/attributes", b"meta-data")
+_IMDS_HOSTS = (
+    b"169.254.169.254", b"169.254.170.2", b"168.63.129.16",
+    b"metadata.google.internal", b"100.100.100.200",
+    b"2852039166", b"0xa9fea9fe", b"0xa9.0xfe.0xa9.0xfe",
+    b"0251.0376.0251.0376", b"025177524776",
+    b"169.254.43518", b"169.16689662", b"a9fe:a9fe",
+)
+_IMDS_KEYWORDS = (
+    b"iam", b"token", b"security-credentials", b"instance/attributes",
+    b"meta-data", b"metadata/identity", b"v2/credentials", b"oauth2/token",
+    b"latest/api/token", b"metadata:true", b"metadata: true",
+)
+_PY_DOC_OPEN_B = re.compile(rb'^[ \t]*[rRuU]{0,2}("""|\'\'\')')
+_PY_DEF_CLASS_B = re.compile(rb"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+")
+_MD_DEFENSIVE_LINE_B = re.compile(
+    rb"\b(?:never|do\s+not|don't|must\s+not|forbid|prohibit|avoid|refuse|block|reject|"
+    rb"detect|alert|watch\s+(?:out\s+)?for|warning|example|hardening|mitigation|remediation)\b",
+    re.IGNORECASE,
+)
+_MD_BT_SPAN_B = re.compile(rb"`[^`\n]{1,160}`")
+_MD_PLACEHOLDER_BT_B = re.compile(rb"`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`")
+_EXISTENCE_ONLY_B = re.compile(
+    rb"(?:\bos\.path\.(?:exists|isfile|isdir|lexists)\s*\(|\bos\.access\s*\("
+    rb"|\.(?:exists|is_file|is_dir)\s*\(\s*\)|\bfs\.exists(?:sync)?\s*\("
+    rb"|\bfile\.(?:exist\?|file\?)|\b(?:file_exists|is_file)\s*\("
+    rb"|\btest\s+-[efdr]\s|\[\s+-[efdr]\s|\[\[\s+-[efdr]\s)"
+)
+_READ_OR_XFER_B = re.compile(
+    rb"(?:\bopen\s*\(|\bread(?:_text|_bytes|file|lines?)?\b|\bfile_get_contents\b|\bfile\.read\b"
+    rb"|\b(?:cat|head|tail|cp|tar|zip|gzip|base64|xxd|curl|wget|scp|rsync|nc|ncat)\b|\bload\s*\()"
+)
+_READ_VAR_B = re.compile(
+    rb"(?:\b([a-z_][a-z0-9_]{0,31})\.read_bytes\s*\("
+    rb"|\bpath\s*\(\s*([^()\n]{1,64})\s*\)\.read_bytes\s*\("
+    rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]r(?:b|t)?['\"])"
+)
+_WRITE_VAR_B = re.compile(
+    rb"(?:\b([a-z_][a-z0-9_]{0,31})\.write_bytes\s*\("
+    rb"|\bpath\s*\(\s*([^()\n]{1,64})\s*\)\.write_bytes\s*\("
+    rb"|\(\s*([^()\n]{1,80})\s*\)\.write_bytes\s*\("
+    rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]w(?:b|t)?['\"])"
+)
+_INPLACE_REPLACE_B = re.compile(
+    rb"(?:\.truncate\s*\(|\bopen\s*\([^)\n]{1,100}['\"](?:r\+b?|rb\+|w\+b?)['\"]"
+    rb"|\bshutil\.move\s*\(|\bos\.(?:rename|replace)\s*\(|\.(?:rename|replace)\s*\()"
+)
+
+
+def strip_python_docstrings_bytes(data: bytes) -> bytes:
+    """Strip genuine module/class/def Python docstrings from raw bytes unless `__doc__` is read."""
+    if (b'"""' not in data and b"'''" not in data) or b"__doc__" in data:
+        return data
+    lines = data.splitlines(keepends=True)
+    out = []
+    expect_doc = True
+    in_sig = False
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        s = line.strip()
+        if not s or s.startswith(b"#"):
+            out.append(line)
+            i += 1
+            continue
+        if in_sig:
+            out.append(line)
+            if s.endswith(b":") or b"):" in s:
+                in_sig = False
+                expect_doc = True
+            i += 1
+            continue
+        if expect_doc:
+            dm = _PY_DOC_OPEN_B.match(line)
+            if dm:
+                q = dm.group(1)
+                rest = line[dm.end():]
+                if q in rest:
+                    after = rest.split(q, 1)[1].strip()
+                    if not after or after.startswith(b"#"):
+                        out.append(b"\n")
+                        expect_doc = False
+                        i += 1
+                        continue
+                else:
+                    end_idx = -1
+                    total = len(line)
+                    j = i + 1
+                    while j < n and (j - i) <= 128 and total < 16384:
+                        total += len(lines[j])
+                        if q in lines[j]:
+                            after = lines[j].split(q, 1)[1].strip()
+                            if not after or after.startswith(b"#"):
+                                end_idx = j
+                            break
+                        j += 1
+                    if end_idx != -1:
+                        out.extend(b"\n" for _ in range(end_idx - i + 1))
+                        expect_doc = False
+                        i = end_idx + 1
+                        continue
+            if s.startswith(b"from __future__ import "):
+                out.append(line)
+                i += 1
+                continue
+        if _PY_DEF_CLASS_B.match(line):
+            out.append(line)
+            if s.endswith(b":"):
+                expect_doc = True
+                in_sig = False
+            else:
+                expect_doc = False
+                in_sig = True
+            i += 1
+            continue
+        expect_doc = False
+        out.append(line)
+        i += 1
+    return b"".join(out)
+
+
+def strip_defensive_md_backticks(content: bytes) -> bytes:
+    """Strip inline backticked examples on defensive/prohibitive prose lines in Markdown."""
+    if b"`" not in content:
+        return content
+    out = []
+    for line in content.splitlines(keepends=True):
+        if b"`" in line and b"<!--" not in line:
+            if _MD_DEFENSIVE_LINE_B.search(line):
+                line = _MD_BT_SPAN_B.sub(b" ", line)
+            else:
+                line = _MD_PLACEHOLDER_BT_B.sub(b" ", line)
+        out.append(line)
+    return b"".join(out)
+
+
+def has_non_existence_secret(content: bytes, literals: tuple[bytes, ...]) -> bool:
+    """Return True if any credential literal appears outside pure existence/stat checks."""
+    for lit in literals:
+        pos = 0
+        while True:
+            idx = content.find(lit, pos)
+            if idx == -1:
+                break
+            line_start = content.rfind(b"\n", 0, idx) + 1
+            line_end = content.find(b"\n", idx + len(lit))
+            if line_end == -1:
+                line_end = len(content)
+            line = content[line_start:line_end]
+            if _EXISTENCE_ONLY_B.search(line) and not _READ_OR_XFER_B.search(line):
+                pos = line_end
+                continue
+            return True
+    return False
+
+
+def has_inplace_crypto_rewrite(content: bytes) -> bool:
+    """Return True if lowercased code truncates, moves/renames, or overwrites the same read target."""
+    if _INPLACE_REPLACE_B.search(content):
+        return True
+    read_targets = {
+        next(g for g in m.groups() if g is not None).strip()
+        for m in _READ_VAR_B.finditer(content)
+    }
+    if not read_targets:
+        return b".write_bytes(" in content and not _WRITE_VAR_B.search(content)
+    for m in _WRITE_VAR_B.finditer(content):
+        wtarget = next(g for g in m.groups() if g is not None).strip()
+        if wtarget in read_targets:
+            return True
+    return False
+
+
+_SH_OBF_CAND_B = re.compile(
+    rb"['\"\\](?:(?<=[A-Za-z0-9_]['\"])[A-Za-z0-9_/-]|(?<=')'[A-Za-z]|(?<=\")\"[A-Za-z]"
+    rb"|(?<=[A-Za-z0-9_]\\)[A-Za-z]|(?<=[\s;|&]\\)[A-Za-z]{2,}|(?<=^\\)[A-Za-z]{2,})"
+)
+_SH_WORD_TOK_B = re.compile(rb"[^\s;|&()`<>]+")
+_SH_EMBED_CHARS_B = re.compile(rb"^[A-Za-z0-9_./:'\"\\-]+$")
+
+
+def fold_shell_word_escapes(data: bytes) -> bytes:
+    """Fold POSIX inline quote-splitting (`c'u'r'l`) and unquoted `b\\a\\s\\h` escapes on shell bytes."""
+    if (b"'" not in data and b'"' not in data and b"\\" not in data) or not _SH_OBF_CAND_B.search(data):
+        return data
+
+    def _unq_tok(m):
+        tok = m.group(0)
+        if (b"'" not in tok and b'"' not in tok and b"\\" not in tok) or b"=" in tok or len(tok) < 3:
+            return tok
+        if not _SH_EMBED_CHARS_B.match(tok):
+            return tok
+        out = tok
+        if b"'" in out or b'"' in out:
+            q0 = out[:1]
+            other = b'"' if q0 == b"'" else b"'"
+            is_pure = q0 in (b"'", b'"') and out[-1:] == q0 and out.count(q0) == 2 and other not in out
+            if not is_pure:
+                out = out.replace(b"'", b"").replace(b'"', b"")
+        if b"\\" in out:
+            if not (out.count(b"\\") == 1 and re.search(rb"\\[nrtabfv0xuU]", out)):
+                out = out.replace(b"\\", b"")
+        return out if len(out) >= 2 else tok
+
+    out_lines = []
+    for line in data.splitlines(keepends=True):
+        if line.lstrip().startswith(b"#") or not _SH_OBF_CAND_B.search(line):
+            out_lines.append(line)
+            continue
+        out_lines.append(_SH_WORD_TOK_B.sub(_unq_tok, line, count=256))
+    return b"".join(out_lines)
 _MKFIFO_LINE = re.compile(rb"\bmkfifo\b[^\n]{0,256}(?:\b(?:nc|ncat|netcat)\b|\|[^\n]{0,128}\b(?:ba|da|z)?sh\b|\b(?:ba|da|z)?sh\b[^\n]{0,64}-i\b)")
 _NETCAT = re.compile(rb"\b(?:nc|ncat|netcat)\b")
 _SOCAT_EXEC = re.compile(rb"\bsocat\b[^\n]{0,256}\bexec:")

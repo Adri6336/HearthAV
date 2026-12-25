@@ -171,7 +171,7 @@ class BufferedCoverage(LocalScan):
                 self.assertEqual(self.scan(), [])
                 for clipped in (data[:10], data[:-4]):
                     self.path.write_bytes(packed(clipped))
-                    self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+                    self.assertIn(("limit", inspection.PROBE_CORRUPT), self.scan())
                     self.assertTrue(scanner.incomplete(self.offline()))
                 self.assertTrue(probe.scan_bytes("stream", data[:-4])["limits"])
 
@@ -241,7 +241,7 @@ class ArchiveBoundaries(LocalScan):
                 self.path.write_bytes(data)
                 self.assertEqual(self.scan(), [])
                 self.path.write_bytes(data * 2)
-                self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+                self.assertIn(("limit", inspection.PROBE_OVERSIZE), self.scan())
 
 
 class ArchiveConsistency(LocalScan):
@@ -278,15 +278,15 @@ class ArchiveConsistency(LocalScan):
                     self.assertTrue(report["limits"])
                     self.assertIn(b"notes", [body for _, body in report["extracted_views"]])
 
-    def test_reviewed_archive_checks_coverage_without_full_reanalysis(self):
+    def test_reviewed_archive_checks_coverage_and_fuses_without_duplicating_names(self):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             for name in (".ssh/id_rsa", ".aws/credentials", ".git-credentials"):
                 zf.writestr(name, b"meeting notes")
         self.path.write_bytes(buf.getvalue())
-        with patch.object(probe, "scan_bytes") as analysis:
+        with patch.object(probe, "scan_bytes", wraps=probe.scan_bytes) as analysis:
             self.assertEqual(self.scan(), [("review", inspection.ARCHIVE_STORES)])
-            analysis.assert_not_called()
+            analysis.assert_called_once()
         with patch.object(probe, "inspect_containers_and_carve", side_effect=ValueError):
             self.assertEqual(self.scan(), [("review", inspection.ARCHIVE_STORES),
                                            ("error", inspection.PROBE_FAILED)])

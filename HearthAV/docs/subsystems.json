@@ -139,6 +139,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthshell_v4",
       "reason": "Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/scanner_v5",
+      "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -201,6 +206,7 @@
         "hearthprobe_containers",
         "hearthprobe_deobf_codecs",
         "hearthprobe_deobfuscate",
+        "hearthprobe_explain",
         "hearthprobe_ml",
         "hearthprobe_polyglot",
         "inspection",
@@ -521,6 +527,18 @@
     }
   ],
   "research_programs": [
+    {
+      "dir": "research/scanner_v5",
+      "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md",
+      "target_subsystems": [
+        "scanning_engines",
+        "audit_policy_integrity",
+        "desktop_ux"
+      ],
+      "notes": "Extended scientific R&D strictly excluding ClamAV (H1-H11b): 75.68% -> 100.00% across 8 custom-scanner metrics (DCFI 100%, PRCF 100%, DTR 100%, Twin/OS FPR 0%, KVM static_p99 37.99ms, PYRS 100% w/ 0 panics) + unconditional Red-Team Law 5 ACCEPT (603/603 verified)."
+    },
     {
       "dir": "research/hearthshell_v4",
       "name": "HearthShell v4 Moved-Goalpost Defense Indicators R&D (Session 2)",

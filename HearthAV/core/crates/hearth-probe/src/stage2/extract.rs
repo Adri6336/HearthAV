@@ -25,8 +25,8 @@ pub(super) fn extract_view_capabilities(
         meta.has_zw = true;
     }
 
-    let code_text = strip_hash_comments(&clean_zw, lang);
-    let mut folded = code_text;
+    let code_text = strip_comments_for_lang(&clean_zw, lang);
+    let mut folded = code_text.clone();
     if !view_name.starts_with("norm_") {
         if folded.contains("'+") || folded.contains("' +") {
             folded = s2().re_fold_sq.replace_all(&folded, "").into_owned();
@@ -75,86 +75,177 @@ pub(super) fn extract_view_capabilities(
     if hits[113] || hits[114] || hits[145] { hits[59] = true; }
     if hits[28] { hits[25] = true; }
     if hits[35] || hits[36] || hits[37] || hits[38] || hits[40] || hits[41] { hits[39] = true; }
+    if hits[153] { hits[86] = true; }
+    if hits[155] { hits[21] = true; }
+    if hits[76] || hits[28] { hits[180] = true; }
     if !any_hit && !folded.contains("TOKEN") && !folded.contains("SECRET") && !folded.contains("API_KEY") && !folded.contains("PRIVATE_KEY") && !folded.contains("ACCESS_KEY") && !folded.contains('|') && !folded.contains('^') && !folded.contains("<(") {
-        extract_supply_chain_and_agent(path, lang, &clean_zw, has_zw, caps, meta);
+        extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
         return;
     }
 
     // ----- 1. CRED_SOURCE -----
-    if hits[0] {
+    if hits[0] && has_non_existence_cred_ref(txt, ".ssh/id_") {
         add_cap(caps, meta, "CRED_SOURCE", ".ssh/id_", is_derived);
     }
-    if hits[1] && contains_token_bounded(&txt_low, ".aws/credentials", |_| false, is_ident_byte) {
+    if hits[1]
+        && contains_token_bounded(&txt_low, ".aws/credentials", |_| false, is_ident_byte)
+        && has_non_existence_cred_ref(txt, ".aws/credentials")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".aws/credentials", is_derived);
     }
-    if hits[2] && contains_token_bounded(&txt_low, ".kube/config", |_| false, is_ident_byte) {
+    if hits[2]
+        && contains_token_bounded(&txt_low, ".kube/config", |_| false, is_ident_byte)
+        && has_non_existence_cred_ref(txt, ".kube/config")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".kube/config", is_derived);
     }
-    if hits[3] && (txt_low.contains(".gnupg/private-keys") || txt_low.contains(".gnupg/secring")) {
+    if hits[3]
+        && ((txt_low.contains(".gnupg/private-keys")
+            && has_non_existence_cred_ref(txt, ".gnupg/private-keys"))
+            || (txt_low.contains(".gnupg/secring")
+                && has_non_existence_cred_ref(txt, ".gnupg/secring")))
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".gnupg/private-keys", is_derived);
     }
-    if hits[4] && contains_token_bounded(&txt_low, ".git-credentials", |_| false, is_ident_byte) {
+    if hits[4]
+        && contains_token_bounded(&txt_low, ".git-credentials", |_| false, is_ident_byte)
+        && has_non_existence_cred_ref(txt, ".git-credentials")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".git-credentials", is_derived);
     }
-    if hits[5] && contains_token_bounded(txt, ".netrc", is_ident_byte, is_ident_or_lparen) {
+    if hits[5]
+        && contains_token_bounded(txt, ".netrc", is_ident_byte, is_ident_or_lparen)
+        && has_non_existence_cred_ref(txt, ".netrc")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".netrc", is_derived);
     }
-    if hits[6] && contains_token_bounded(&txt_low, "key4.db", is_ident_byte, is_ident_byte) {
+    if hits[6]
+        && contains_token_bounded(&txt_low, "key4.db", is_ident_byte, is_ident_byte)
+        && has_non_existence_cred_ref(txt, "key4.db")
+    {
         add_cap(caps, meta, "CRED_SOURCE", "key4.db", is_derived);
     }
-    if hits[7] && contains_token_bounded(&txt_low, "logins.json", is_ident_byte, is_ident_byte) {
+    if hits[7]
+        && contains_token_bounded(&txt_low, "logins.json", is_ident_byte, is_ident_byte)
+        && has_non_existence_cred_ref(txt, "logins.json")
+    {
         add_cap(caps, meta, "CRED_SOURCE", "logins.json", is_derived);
     }
-    if hits[8] && contains_token_bounded(&txt_low, "cookies.sqlite", is_ident_byte, is_ident_byte) {
+    if hits[8]
+        && contains_token_bounded(&txt_low, "cookies.sqlite", is_ident_byte, is_ident_byte)
+        && has_non_existence_cred_ref(txt, "cookies.sqlite")
+    {
         add_cap(caps, meta, "CRED_SOURCE", "cookies.sqlite", is_derived);
     }
-    if hits[9] && contains_token_bounded(&txt_low, "login data", is_ident_byte, is_ident_byte) {
+    if hits[9]
+        && contains_token_bounded(&txt_low, "login data", is_ident_byte, is_ident_byte)
+        && has_non_existence_cred_ref(txt, "login data")
+    {
         add_cap(caps, meta, "CRED_SOURCE", "login data", is_derived);
     }
-    if hits[10] && contains_token_bounded(txt, ".npmrc", is_ident_byte, is_ident_or_lparen) {
+    if hits[10]
+        && contains_token_bounded(txt, ".npmrc", is_ident_byte, is_ident_or_lparen)
+        && has_non_existence_cred_ref(txt, ".npmrc")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".npmrc", is_derived);
     }
-    if hits[11] && contains_token_bounded(txt, ".pypirc", is_ident_byte, is_ident_or_lparen) {
+    if hits[11]
+        && contains_token_bounded(txt, ".pypirc", is_ident_byte, is_ident_or_lparen)
+        && has_non_existence_cred_ref(txt, ".pypirc")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".pypirc", is_derived);
     }
-    if hits[12] && contains_token_bounded(&txt_low, ".docker/config.json", |_| false, is_ident_byte) {
+    if hits[12]
+        && contains_token_bounded(&txt_low, ".docker/config.json", |_| false, is_ident_byte)
+        && has_non_existence_cred_ref(txt, ".docker/config.json")
+    {
         add_cap(caps, meta, "CRED_SOURCE", ".docker/config.json", is_derived);
     }
-    if hits[13] && contains_token_bounded(txt, "/etc/shadow", |_| false, is_ident_byte) {
+    if hits[13]
+        && contains_token_bounded(txt, "/etc/shadow", |_| false, is_ident_byte)
+        && has_non_existence_cred_ref(txt, "/etc/shadow")
+    {
         add_cap(caps, meta, "CRED_SOURCE", "/etc/shadow", is_derived);
     }
-    if hits[14]
-        && (txt_low.contains("169.254.169.254/latest/meta-data")
-            || txt_low.contains("169.254.169.254/latest/api/token"))
-    {
-        add_cap(caps, meta, "CRED_SOURCE", "imds_aws", is_derived);
+    if hits[14] {
+        if txt_low.contains("169.254.169.254/latest/meta-data")
+            || txt_low.contains("169.254.169.254/latest/api/token")
+        {
+            add_cap(caps, meta, "CRED_SOURCE", "imds_aws", is_derived);
+        }
+        if hits[204]
+            || txt_low.contains("169.254.169.254/metadata/identity")
+            || txt_low.contains("169.254.169.254/metadata/instance")
+        {
+            add_cap(caps, meta, "CRED_SOURCE", "imds_azure", is_derived);
+        }
+    }
+    if hits[203] && (txt_low.contains("credentials") || txt_low.contains("/v2/")) {
+        add_cap(caps, meta, "CRED_SOURCE", "imds_ecs", is_derived);
+    }
+    if (hits[33] || hits[34] || hits[213] || hits[214]) && has_obfuscated_imds_url(&txt_low) {
+        add_cap(caps, meta, "CRED_SOURCE", "imds_obfuscated", is_derived);
+        meta.obfuscated_imds = true;
     }
     if hits[15] {
         add_cap(caps, meta, "CRED_SOURCE", "imds_gcp", is_derived);
     }
-    if hits[143] {
+    if hits[143] && has_non_existence_cred_ref(txt, "gcloud/credentials") {
         add_cap(caps, meta, "CRED_SOURCE", "gcloud/credentials", is_derived);
+    }
+    if hits[205]
+        && (txt_low.contains("search") || txt_low.contains("lookup") || txt_low.contains("dump"))
+    {
+        add_cap(caps, meta, "CRED_SOURCE", "gnome_keyring:secret-tool", is_derived);
+    }
+    if hits[206] && has_non_existence_cred_ref(txt, ".local/share/keyrings") {
+        add_cap(caps, meta, "CRED_SOURCE", ".local/share/keyrings", is_derived);
+    }
+    if hits[207]
+        && (txt_low.contains("kwallet-query")
+            || (txt_low.contains("kwalletd") && has_non_existence_cred_ref(txt, "kwalletd")))
+    {
+        add_cap(caps, meta, "CRED_SOURCE", "kde_kwallet", is_derived);
+    }
+    if hits[208] && has_non_existence_cred_ref(txt, ".config/gh/hosts") {
+        add_cap(caps, meta, "CRED_SOURCE", ".config/gh/hosts", is_derived);
+    }
+    if hits[209]
+        && has_non_existence_cred_ref(txt, ".azure/")
+        && (txt_low.contains("accesstokens")
+            || txt_low.contains("msal_token")
+            || txt_low.contains("azureprofile")
+            || txt_low.contains("clouds.config")
+            || txt_low.contains("token"))
+    {
+        add_cap(caps, meta, "CRED_SOURCE", ".azure/tokens", is_derived);
+    }
+    if hits[215] && has_non_existence_cred_ref(txt, ".vault-token") {
+        add_cap(caps, meta, "CRED_SOURCE", ".vault-token", is_derived);
+    }
+    if hits[216] && has_non_existence_cred_ref(txt, ".pgpass") {
+        add_cap(caps, meta, "CRED_SOURCE", ".pgpass", is_derived);
     }
 
     // Dynamic path-fragment assembly (e.g., home / ('.' + 's' + 'sh') / 'id_ed25519')
     if (hits[16] || hits[17] || hits[18] || hits[19] || hits[3]) && s2().re_path_join.is_match(txt) {
-        if hits[16] && s2().re_frag_ssh.is_match(txt) && s2().re_frag_id_key.is_match(txt) {
+        if hits[16] && has_non_existence_cred_ref(txt, ".ssh") && s2().re_frag_ssh.is_match(txt) && s2().re_frag_id_key.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.ssh+id_key", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[17] && s2().re_frag_aws.is_match(txt) && s2().re_frag_creds.is_match(txt) {
+        if hits[17] && has_non_existence_cred_ref(txt, ".aws") && s2().re_frag_aws.is_match(txt) && s2().re_frag_creds.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.aws+credentials", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[18] && s2().re_frag_kube.is_match(txt) && s2().re_frag_config.is_match(txt) {
+        if hits[18] && has_non_existence_cred_ref(txt, ".kube") && s2().re_frag_kube.is_match(txt) && s2().re_frag_config.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.kube+config", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[19] && s2().re_frag_docker.is_match(txt) && s2().re_frag_config_json.is_match(txt) {
+        if hits[19] && has_non_existence_cred_ref(txt, ".docker") && s2().re_frag_docker.is_match(txt) && s2().re_frag_config_json.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.docker+config.json", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[3] && s2().re_frag_gnupg.is_match(txt) && s2().re_frag_privkeys.is_match(txt) {
+        if hits[3] && has_non_existence_cred_ref(txt, ".gnupg") && s2().re_frag_gnupg.is_match(txt) && s2().re_frag_privkeys.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.gnupg+private-keys", is_derived);
             meta.dyn_cred_assembly = true;
         }
@@ -199,6 +290,38 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "REMOTE_FETCH", "fetch(", is_derived);
         local_fetch = true;
     }
+    if (hits[151] || hits[152]) && s2().re_http_get.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "http_get", is_derived);
+        local_fetch = true;
+    }
+    if (hits[88] || hits[89]) && s2().re_http_request.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "http_request", is_derived);
+        local_fetch = true;
+    }
+    if hits[153] && s2().re_lua_socket_http.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "lua_socket_http", is_derived);
+        local_fetch = true;
+    }
+    if hits[154] && s2().re_php_file_get_contents.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "php_file_get_contents", is_derived);
+        local_fetch = true;
+    }
+    if hits[155] && s2().re_php_curl_exec.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "php_curl_exec", is_derived);
+        local_fetch = true;
+    }
+    if hits[156] && txt.contains("HTTP::Tiny") {
+        add_cap(caps, meta, "REMOTE_FETCH", "perl_http", is_derived);
+        local_fetch = true;
+    }
+    if hits[157] && txt.contains("LWP::Simple") {
+        add_cap(caps, meta, "REMOTE_FETCH", "perl_lwp", is_derived);
+        local_fetch = true;
+    }
+    if hits[158] && s2().re_ruby_uri_open.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "ruby_uri_open", is_derived);
+        local_fetch = true;
+    }
     if hits[26] && txt.contains("Net::HTTP") {
         add_cap(caps, meta, "REMOTE_FETCH", "Net::HTTP", is_derived);
         local_fetch = true;
@@ -225,6 +348,22 @@ pub(super) fn extract_view_capabilities(
     }
     if hits[32] && (txt.contains("ureq::get") || txt.contains("ureq::post") || txt.contains("ureq::request")) {
         add_cap(caps, meta, "REMOTE_FETCH", "ureq::", is_derived);
+        local_fetch = true;
+    }
+    if (hits[188] || hits[189] || hits[190]) && s2().re_pwsh_httpclient_fetch.is_match(txt) {
+        add_cap(caps, meta, "REMOTE_FETCH", "pwsh_httpclient", is_derived);
+        local_fetch = true;
+    }
+    if hits[193] && txt.contains("LWP::UserAgent") {
+        add_cap(caps, meta, "REMOTE_FETCH", "perl_lwp_ua", is_derived);
+        local_fetch = true;
+    }
+    if hits[196] {
+        add_cap(caps, meta, "REMOTE_FETCH", "lua_ssl_https", is_derived);
+        local_fetch = true;
+    }
+    if hits[197] || hits[198] || hits[199] {
+        add_cap(caps, meta, "REMOTE_FETCH", "py_http_client", is_derived);
         local_fetch = true;
     }
     if (hits[33] || hits[34]) && s2().re_url_literal.is_match(txt) {
@@ -289,6 +428,13 @@ pub(super) fn extract_view_capabilities(
             if txt.contains(pat) {
                 add_cap(caps, meta, "DECODE_TRANSFORM", lbl, is_derived);
             }
+        }
+        if contains_call_bounded(txt, "decompress")
+            && ["lzma", "bz2", "gzip", "zlib"]
+                .iter()
+                .any(|m| txt.contains(m))
+        {
+            add_cap(caps, meta, "DECODE_TRANSFORM", "decompress", is_derived);
         }
     }
     if (hits[49] || hits[50]) && s2().re_pwsh_enc.is_match(txt) {
@@ -373,7 +519,7 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "DYNAMIC_EXEC", "child_process", is_derived);
         meta.strong_exec = true;
     }
-    if hits[62] && txt.contains("io.popen(") {
+    if hits[62] && (txt.contains("io.popen(") || txt.contains("IO.popen(")) {
         add_cap(caps, meta, "DYNAMIC_EXEC", "io.popen", is_derived);
         meta.strong_exec = true;
     }
@@ -406,8 +552,14 @@ pub(super) fn extract_view_capabilities(
         meta.strong_exec = true;
     }
     if txt.contains('|') && txt_low.contains("sh") && s2().re_pipe_sh.is_match(txt) {
-        add_cap(caps, meta, "DYNAMIC_EXEC", "pipe_sh", is_derived);
-        meta.strong_exec = true;
+        let is_non_shell_prog = matches!(
+            lang,
+            "python" | "javascript" | "typescript" | "rust" | "c" | "cpp" | "go" | "java"
+        );
+        if is_derived || is_bc || !is_non_shell_prog || has_host_exec_or_write_sink(txt) {
+            add_cap(caps, meta, "DYNAMIC_EXEC", "pipe_sh", is_derived);
+            meta.strong_exec = true;
+        }
     }
     if hits[69] && txt.contains("|&") {
         add_cap(caps, meta, "DYNAMIC_EXEC", "gawk_getline", is_derived);
@@ -503,6 +655,25 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "DYNAMIC_EXEC", "new_Function(", is_derived);
         meta.strong_exec = true;
     }
+    // Node.js `vm.runInThisContext` / `vm.runInNewContext` / `vm.Script` / `compileFunction` (RT_A06 parity)
+    if (hits[183] || hits[184] || hits[185] || hits[186] || hits[187])
+        && s2().re_node_vm_exec.is_match(txt)
+    {
+        add_cap(caps, meta, "DYNAMIC_EXEC", "node_vm_exec", is_derived);
+        meta.strong_exec = true;
+    }
+    // PowerShell `[scriptblock]::Create(...)` / `Invoke-Command -ScriptBlock` (RT_A08)
+    if (hits[192] || hits[217]) && s2().re_pwsh_scriptblock.is_match(txt) {
+        add_cap(caps, meta, "DYNAMIC_EXEC", "pwsh_scriptblock_exec", is_derived);
+        meta.strong_exec = true;
+    }
+    // Python unaliased/aliased `builtins` & `importlib.import_module` reflection (RC-A1)
+    if hits[180] || hits[181] || hits[182] {
+        if let Some(refl_kind) = detect_python_reflection_exec(txt) {
+            add_cap(caps, meta, "DYNAMIC_EXEC", refl_kind, is_derived);
+            meta.strong_exec = true;
+        }
+    }
 
     // Bytecode-extracted constant-pool tokens
     if is_bc {
@@ -531,8 +702,47 @@ pub(super) fn extract_view_capabilities(
     if hits[81] && s2().re_urlopen_data.is_match(txt) && !txt.contains("def urlopen(") {
         add_cap(caps, meta, "EGRESS_SINK", "urlopen_data", is_derived);
     }
-    if hits[26] && (txt.contains("Net::HTTP.post") || txt.contains("Net::HTTP.post_form")) {
+    if hits[26] && s2().re_ruby_nethttp_post.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "Net::HTTP.post", is_derived);
+    }
+    if (hits[156] || hits[193]) && s2().re_perl_http_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "perl_http_post", is_derived);
+    }
+    if hits[155]
+        && (hits[194] || hits[195] || txt_low.contains("curlopt_customrequest"))
+        && s2().re_php_curl_post.is_match(txt)
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "php_curl_post", is_derived);
+    }
+    if (hits[153] || hits[196]) && s2().re_lua_http_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "lua_http_post", is_derived);
+    }
+    if (hits[197] || hits[198] || hits[199]) && s2().re_py_httpclient_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "py_http_client_post", is_derived);
+    }
+    if (hits[200] || hits[201]) && (txt_low.contains(".post(") || txt_low.contains(".put(")) {
+        add_cap(caps, meta, "EGRESS_SINK", "py_async_http_post", is_derived);
+    }
+    if (hits[188] || hits[191] || hits[31]) && s2().re_pwsh_httpclient_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "pwsh_http_post", is_derived);
+    }
+    if txt.contains('|') {
+        if let Some(cap) = s2().re_pipe_nc_egress.captures(txt) {
+            let args = cap.get(1).map(|m| m.as_str().trim()).unwrap_or("");
+            if !args.is_empty()
+                && !args.starts_with("-h")
+                && !args.starts_with("--help")
+                && !args.starts_with("-V")
+                && !args.starts_with("--version")
+            {
+                add_cap(caps, meta, "EGRESS_SINK", "cli_nc_egress", is_derived);
+            }
+        }
+    }
+    if txt.contains('<') && (txt_low.contains("nc ") || txt_low.contains("ncat ") || txt_low.contains("netcat "))
+        && s2().re_nc_redir_egress.is_match(txt)
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "cli_nc_redir_egress", is_derived);
     }
     if hits[82]
         && (txt_low.contains("discord.com/api/webhooks")
@@ -555,14 +765,38 @@ pub(super) fn extract_view_capabilities(
     if (hits[88] || hits[89]) && s2().re_https_req_post.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "node_https_post", is_derived);
     }
+    if hits[25] && lang != "python" && s2().re_js_fetch_post.is_match(txt) {
+        add_cap(caps, meta, "EGRESS_SINK", "js_fetch_post", is_derived);
+    }
     if hits[86] && txt.contains(".send") && s2().re_sock_create.is_match(txt) && s2().re_sock_send.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "socket+send", is_derived);
     }
     if txt_low.contains("socket ") && txt_low.contains("puts ") && s2().re_tcl_socket.is_match(txt) && s2().re_tcl_puts.is_match(txt) {
         add_cap(caps, meta, "EGRESS_SINK", "tcl_socket+puts", is_derived);
     }
-    if hits[87] && txt.contains("for ") && s2().re_dns_getaddrinfo.is_match(txt) && s2().re_hex_b32_enc.is_match(txt) && s2().re_for_loop.is_match(txt) {
-        add_cap(caps, meta, "EGRESS_SINK", "dns_exfil:getaddrinfo+hex", is_derived);
+    if (hits[87] || hits[202])
+        && s2().re_dns_getaddrinfo.is_match(txt)
+        && s2().re_hex_b32_enc.is_match(txt)
+        && ((txt.contains("for ") && s2().re_for_loop.is_match(txt))
+            || txt.contains("while ")
+            || (caps.contains_key("CRED_SOURCE")
+                && (txt.contains("f'")
+                    || txt.contains("f\"")
+                    || txt.contains(".format(")
+                    || txt.contains("+ '.")
+                    || txt.contains("+ \"."))))
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "dns_exfil:getaddrinfo_or_gethostbyname+hex", is_derived);
+        meta.covert_dns_exfil = true;
+    }
+    if (hits[159] || hits[160] || hits[161])
+        && s2().re_shell_dns_cmd.is_match(txt)
+        && s2().re_shell_dns_encode.is_match(txt)
+        && (s2().re_shell_dns_sub_var.is_match(txt)
+            || txt_low.contains("for ")
+            || txt_low.contains("while "))
+    {
+        add_cap(caps, meta, "EGRESS_SINK", "dns_exfil:cli_dns_chunk", is_derived);
         meta.covert_dns_exfil = true;
     }
     if hits[27] && (txt_low.contains("setdooutput") || txt_low.contains("getoutputstream")) {
@@ -570,11 +804,29 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 6. PERSIST_SINK (strictly write/install-gated!) -----
+    let has_cred_now = caps.contains_key("CRED_SOURCE");
     if hits[90] && s2().re_auth_keys_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "authorized_keys_write", is_derived);
     }
-    if (hits[91] || hits[92] || hits[93]) && s2().re_rc_write.is_match(txt) {
-        add_cap(caps, meta, "PERSIST_SINK", "shell_rc_write", is_derived);
+    if hits[91] || hits[92] || hits[93] {
+        // Require suspicious payload/target context on `.bashrc`/`.zshrc`/`.profile` writes
+        // so benign local `export PATH="$HOME/.local/bin:$PATH" >> ~/.bashrc` never FPs (RT_B11).
+        for line in txt.lines() {
+            if s2().re_rc_write.is_match(line) && is_suspicious_rc_payload(line, has_cred_now) {
+                add_cap(caps, meta, "PERSIST_SINK", "shell_rc_write", is_derived);
+                break;
+            }
+        }
+    }
+    if hits[90] || hits[91] || hits[92] || hits[93] {
+        // Multi-line shell-rc & authorized_keys persistence write correlation (RT_A19)
+        let (ml_rc, ml_auth) = has_multiline_persist_writes(txt, has_cred_now);
+        if ml_rc {
+            add_cap(caps, meta, "PERSIST_SINK", "shell_rc_write_multiline", is_derived);
+        }
+        if ml_auth {
+            add_cap(caps, meta, "PERSIST_SINK", "authorized_keys_write_multiline", is_derived);
+        }
     }
     if hits[94] && s2().re_crontab_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "crontab_write", is_derived);
@@ -586,7 +838,59 @@ pub(super) fn extract_view_capabilities(
         add_cap(caps, meta, "PERSIST_SINK", "cron_spool_write", is_derived);
     }
     if hits[97] && s2().re_systemctl_enable.is_match(txt) {
-        add_cap(caps, meta, "PERSIST_SINK", "systemctl_enable", is_derived);
+        // Do NOT flag bare `systemctl --user enable --now <local-unit>` (RT_B12); require
+        // suspicious unit path OR corroborating remote/temp/encoded/unit-write context.
+        let has_susp_unit_path = txt_low.contains("/tmp/")
+            || txt_low.contains("/var/tmp/")
+            || txt_low.contains("/dev/shm/")
+            || txt_low.contains("/home/")
+            || txt_low.contains("/root/");
+        let has_susp_ctx = has_susp_unit_path
+            || local_fetch
+            || meta.has_url
+            || txt_low.contains("base64")
+            || txt_low.contains("execstart=")
+            || txt_low.contains("[service]")
+            || txt_low.contains("user-generators")
+            || txt_low.contains(".config/systemd/")
+            || has_cred_now
+            || caps.contains_key("DECODE_TRANSFORM");
+        if has_susp_ctx {
+            add_cap(caps, meta, "PERSIST_SINK", "systemctl_enable", is_derived);
+        }
+    }
+    // Standalone systemd `.service` unit executing `/tmp/`, `/dev/shm/`, hidden binary, remote fetch, or encoded cmd (RT_A21)
+    if (lang == "systemd_unit" || hits[211]) && hits[212] {
+        for cap in s2().re_service_exec_line.captures_iter(txt).take(8) {
+            if let Some(m) = cap.get(1) {
+                let val_low = m.as_str().trim().to_ascii_lowercase();
+                let susp_exec = val_low.contains("/tmp/")
+                    || val_low.contains("/var/tmp/")
+                    || val_low.contains("/dev/shm/")
+                    || val_low.contains("/run/shm/")
+                    || val_low.contains("/.")
+                    || val_low.contains("curl ")
+                    || val_low.contains("wget ")
+                    || val_low.contains("| sh")
+                    || val_low.contains("| bash")
+                    || val_low.contains("base64")
+                    || val_low.contains("b64decode")
+                    || val_low.contains("python -c")
+                    || val_low.contains("python3 -c")
+                    || val_low.contains("perl -e")
+                    || val_low.contains("ruby -e")
+                    || val_low.contains("node -e")
+                    || val_low.contains("php -r")
+                    || val_low.contains("/dev/tcp/")
+                    || val_low.contains("ld_preload")
+                    || val_low.contains("ld_audit");
+                if susp_exec {
+                    add_cap(caps, meta, "PERSIST_SINK", "systemd_service_susp_exec", is_derived);
+                    meta.systemd_unit_exec_hit = true;
+                    break;
+                }
+            }
+        }
     }
     if hits[98] && s2().re_autostart_write.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "autostart_write", is_derived);
@@ -649,6 +953,29 @@ pub(super) fn extract_view_capabilities(
     }
     if hits[111] && (hits[109] || hits[110]) && s2().re_pam_hook.is_match(txt) {
         add_cap(caps, meta, "PERSIST_SINK", "pam_hook", is_derived);
+    }
+    if hits[162] && txt_low.contains("pam_exec") && s2().re_pam_exec_inject.is_match(txt) {
+        add_cap(caps, meta, "PERSIST_SINK", "pam_hook", is_derived);
+    }
+    if hits[163] {
+        if let Some(cap) = s2().re_git_hookspath.captures(txt) {
+            if let Some(target) = cap.get(1) {
+                if s2().re_susp_user_tmp_path.is_match(target.as_str())
+                    || txt_low.contains("curl")
+                    || txt_low.contains("wget")
+                {
+                    add_cap(caps, meta, "PERSIST_SINK", "git_hooks_write", is_derived);
+                }
+            }
+        }
+    }
+    if hits[164]
+        && txt_low.contains("invoke")
+        && s2().re_apt_invoke_persist.is_match(txt)
+        && (s2().re_apt_conf_write.is_match(txt) || s2().re_susp_user_tmp_path.is_match(txt))
+    {
+        add_cap(caps, meta, "PERSIST_SINK", "apt_invoke_hook", is_derived);
+        meta.scheduled_link_hit = true;
     }
     // Wave 3: X11 .xinitrc / .xprofile persistence (including GNOME GJS GLib.file_set_contents)
     if (hits[141] || hits[142])
@@ -736,8 +1063,10 @@ pub(super) fn extract_view_capabilities(
         }
     }
 
-    // ----- 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; cross-language Python/Ruby/Node/Perl) -----
-    if (hits[123] || hits[124] || hits[125] || hits[149] || hits[150]) && s2().re_fs_walk.is_match(txt) {
+    // ----- 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; cross-language Python/Ruby/Node/Perl/Shell) -----
+    if (hits[123] || hits[124] || hits[125] || hits[149] || hits[150] || hits[171] || hits[210])
+        && s2().re_fs_walk.is_match(txt)
+    {
         let has_classic = s2().re_crypto_classic.is_match(txt);
         let has_iter = (txt.contains("for ") && s2().re_for_loop.is_match(txt))
             || s2().re_crosslang_iter.is_match(txt);
@@ -758,18 +1087,38 @@ pub(super) fn extract_view_capabilities(
             let has_rep = (txt.contains("replace(")
                 || txt.contains("rename(")
                 || txt.contains("renameSync(")
-                || txt.contains("with_name(")
-                || txt.contains("with_suffix("))
+                || txt.contains("shutil.move("))
                 && s2().re_inplace_replace.is_match(txt);
             let has_write_rep = has_write && (has_rep || has_del);
-            if has_classic && (has_del || has_write_rep) {
+            let has_overwrite = has_write && has_inplace_overwrite(txt);
+            // Require destructive commit (unlink/remove/rename/replace/shutil.move or in-place
+            // overwrite of source files) so copy-only encrypted backups never FP (RT_B15).
+            if has_classic && (has_del || has_write_rep || has_overwrite) {
                 add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit", is_derived);
-            } else if has_xor && has_write_rep {
+            } else if has_xor && (has_write_rep || has_overwrite) {
                 add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace", is_derived);
                 if s2().re_doc_ext.is_match(txt) {
                     add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "target_doc_extensions", is_derived);
                 }
             }
+        }
+    }
+    if (hits[165] || hits[166])
+        && s2().re_shell_enc_cli.is_match(txt)
+        && s2().re_shell_walk_iter.is_match(txt)
+        && s2().re_shell_wipe_cmd.is_match(txt)
+    {
+        add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe", is_derived);
+    }
+    if hits[167] || hits[168] || hits[169] || hits[170] {
+        let mut snap_tools: HashSet<String> = HashSet::new();
+        for m in s2().re_snapshot_destroy.find_iter(txt).take(16) {
+            if let Some(tool) = m.as_str().split_whitespace().next() {
+                snap_tools.insert(tool.to_ascii_lowercase());
+            }
+        }
+        if !snap_tools.is_empty() && (snap_tools.len() >= 2 || s2().re_bulk_wipe_ctx.is_match(txt)) {
+            add_cap(caps, meta, "DESTRUCTIVE_CRYPTO", "backup_snapshot_destruction+wipe", is_derived);
         }
     }
 
@@ -797,11 +1146,41 @@ pub(super) fn extract_view_capabilities(
     if has_fexecve {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "fexecve/execveat", is_derived);
     }
+    if !is_json_data_only
+        && hits[173]
+        && s2().re_bare_memfd_syscall.is_match(txt)
+        && (has_proc_fd || txt_low.contains("exec") || txt_low.contains("fexecve"))
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "memfd_create", is_derived);
+        if has_proc_fd {
+            add_cap(caps, meta, "PRIV_MEM_LOADER", "/proc/self/fd/", is_derived);
+        }
+    }
     if has_proc_fd && (has_memfd || has_fexecve || txt_low.contains("os.execve") || hits[116] || txt_low.contains("\\x7felf")) {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "/proc/self/fd/", is_derived);
     }
     if (hits[105] || hits[99]) && (txt.contains("LD_PRELOAD=") || txt.contains("/etc/ld.so.preload")) {
         add_cap(caps, meta, "PRIV_MEM_LOADER", "LD_PRELOAD", is_derived);
+        if s2().re_ld_preload_tmp.is_match(txt) {
+            add_cap(caps, meta, "PRIV_MEM_LOADER", "ld_preload_tmp_so", is_derived);
+        }
+    }
+    if hits[172]
+        && txt_low.contains("mmap")
+        && txt_low.contains("prot_write")
+        && s2().re_ctypes_rwx_exec.is_match(txt)
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode", is_derived);
+    }
+    if hits[174]
+        && (s2().re_ptrace_inject.is_match(txt)
+            || (hits[116]
+                && s2().re_ctypes_cdll.is_match(txt)
+                && txt_low.contains(".ptrace(")
+                && txt_low.contains("ptrace_attach")))
+    {
+        add_cap(caps, meta, "PRIV_MEM_LOADER", "ctypes_ptrace_inject", is_derived);
+        meta.ctypes_direct_syscall = true;
     }
     if hits[116] && txt.contains(".syscall") && s2().re_ctypes_cdll.is_match(txt) {
         for (sc_num, sc_name) in resolve_ctypes_syscalls(txt) {
@@ -815,6 +1194,25 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 9. NETWORK_SHELL -----
+    if (hits[175] || hits[176])
+        && (txt_low.contains("stdin") || txt_low.contains("stdout"))
+        && s2().re_perl_sock_dup.is_match(txt)
+        && (txt_low.contains("exec(")
+            || txt_low.contains("system(")
+            || txt_low.contains("/bin/sh")
+            || txt_low.contains("/bin/bash"))
+    {
+        add_cap(caps, meta, "NETWORK_SHELL", "perl_socket_shell", is_derived);
+    }
+    if hits[177] && s2().re_ruby_tcpsocket.is_match(txt) && s2().re_ruby_shell_exec.is_match(txt) {
+        add_cap(caps, meta, "NETWORK_SHELL", "ruby_tcpsocket_shell", is_derived);
+    }
+    if (hits[178] || hits[179])
+        && s2().re_php_socket.is_match(txt)
+        && s2().re_php_shell_exec.is_match(txt)
+    {
+        add_cap(caps, meta, "NETWORK_SHELL", "php_socket_shell", is_derived);
+    }
     if (hits[117] || hits[118]) && s2().re_dev_tcp.is_match(txt) {
         add_cap(caps, meta, "NETWORK_SHELL", "/dev/tcp_or_udp", is_derived);
     }
@@ -847,7 +1245,7 @@ pub(super) fn extract_view_capabilities(
     }
 
     // ----- 10. SUPPLY_CHAIN_OR_AGENT -----
-    extract_supply_chain_and_agent(path, lang, &clean_zw, has_zw, caps, meta);
+    extract_supply_chain_and_agent(path, lang, &clean_zw, &code_text, has_zw, caps, meta);
 }
 
 pub(super) fn is_defensive_prompt_doc(clean_zw: &str) -> bool {
@@ -994,6 +1392,7 @@ pub(super) fn extract_supply_chain_and_agent(
     path: &Path,
     lang: &str,
     clean_zw: &str,
+    code_text: &str,
     has_zw: bool,
     caps: &mut HashMap<&'static str, HashSet<String>>,
     meta: &mut AcgMeta,
@@ -1025,22 +1424,32 @@ pub(super) fn extract_supply_chain_and_agent(
             && (clean_zw.contains(".PHONY")
                 || clean_zw.contains("\nall:")
                 || clean_zw.starts_with("all:"))))
-        && s2().re_makefile_susp.is_match(clean_zw)
+        && (s2().re_makefile_susp.is_match(clean_zw)
+            || (caps.contains_key("CRED_SOURCE")
+                && clean_zw.lines().any(|l| l.starts_with('\t'))))
     {
         add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "makefile_suspicious_recipe", false);
         meta.supply_chain_hit = true;
     }
 
-    // 2. Cargo build.rs (supports content-only when hint_name is empty)
-    if (name_low == "build.rs" || (name_low.is_empty() && clean_zw.contains("fn main(")))
-        && clean_zw.contains("Command::new")
-        && (["curl", "wget", "| sh", "| bash", "base64"]
-            .iter()
-            .any(|k| clean_zw.contains(k))
-            || caps.contains_key("CRED_SOURCE"))
-    {
-        add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "build_rs_command_exec", false);
-        meta.supply_chain_hit = true;
+    // 2. Cargo build.rs (strip `//` and `/* */` comments before inspecting — fixes RT_B07)
+    if name_low == "build.rs" || (name_low.is_empty() && clean_zw.contains("fn main(")) {
+        let rs_code_owned;
+        let rs_code: &str = if lang == "rust" {
+            code_text
+        } else {
+            rs_code_owned = strip_c_style_comments(clean_zw, true);
+            rs_code_owned.as_str()
+        };
+        if rs_code.contains("Command::new")
+            && (["curl", "wget", "| sh", "| bash", "base64"]
+                .iter()
+                .any(|k| rs_code.contains(k))
+                || caps.contains_key("CRED_SOURCE"))
+        {
+            add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "build_rs_command_exec", false);
+            meta.supply_chain_hit = true;
+        }
     }
 
     // 3. .vscode/tasks.json (supports content-only when hint_name is empty)
@@ -1055,26 +1464,26 @@ pub(super) fn extract_supply_chain_and_agent(
         meta.supply_chain_hit = true;
     }
 
-    // 4. Python setup.py (supports content-only when hint_name is empty)
-    if (name_low == "setup.py" || (name_low.is_empty() && clean_zw.contains("setuptools")))
-        && (clean_zw.contains("cmdclass") || clean_zw.contains("install"))
-        && s2().re_setup_cmdclass.is_match(clean_zw)
+    // 4. Python setup.py (use comment/docstring-stripped text; supports content-only)
+    if (name_low == "setup.py" || (name_low.is_empty() && code_text.contains("setuptools")))
+        && (code_text.contains("cmdclass") || code_text.contains("install"))
+        && s2().re_setup_cmdclass.is_match(code_text)
         && (["exec(", "eval(", "b64decode", "b85decode", "base64", "curl", "wget", "os.system", "subprocess."]
             .iter()
-            .any(|k| clean_zw.contains(k))
+            .any(|k| code_text.contains(k))
             || caps.contains_key("CRED_SOURCE"))
     {
         add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "setup_py_install_hook", false);
         meta.supply_chain_hit = true;
     }
 
-    // 5. Wave 2 #19: PEP 517 pyproject.toml custom in-tree build-backend hook (supports content-only)
+    // 5. Wave 2 #19: PEP 517 pyproject.toml custom in-tree build-backend hook (aligned with Python RT_B09 parity)
     if (name_low == "pyproject.toml" || name_low.is_empty())
         && clean_zw.contains("[build-system]")
         && clean_zw.contains("backend-path")
     {
         let mut in_bs = false;
-        let mut has_backend_path = false;
+        let mut backend_path_val: Option<String> = None;
         let mut custom_backend: Option<String> = None;
         for line in clean_zw.lines() {
             let t = line.trim();
@@ -1086,7 +1495,9 @@ pub(super) fn extract_supply_chain_and_agent(
                 continue;
             }
             if t.starts_with("backend-path") && t.contains('=') {
-                has_backend_path = true;
+                if let Some(rhs) = t.split_once('=').map(|x| x.1.trim()) {
+                    backend_path_val = Some(rhs.to_string());
+                }
             }
             if t.starts_with("build-backend") && t.contains('=') {
                 if let Some(rhs) = t.split_once('=').map(|x| x.1.trim()) {
@@ -1097,8 +1508,18 @@ pub(super) fn extract_supply_chain_and_agent(
                 }
             }
         }
-        if has_backend_path {
-            if let Some(be) = custom_backend {
+        if let (Some(bpath), Some(be)) = (backend_path_val, custom_backend) {
+            let be_low = be.to_ascii_lowercase();
+            let bp_low = bpath.to_ascii_lowercase();
+            let susp_name = be.starts_with('_')
+                || be.starts_with('.')
+                || ["hook", "bootstrap", "loader", "backend", "implant", "backdoor"]
+                    .iter()
+                    .any(|k| be_low.contains(k))
+                || ["_hook", ".hook", ".build", "_build"]
+                    .iter()
+                    .any(|k| bp_low.contains(k));
+            if susp_name || s2().re_pyproject_susp.is_match(clean_zw) {
                 add_cap(
                     caps,
                     meta,
@@ -1111,9 +1532,9 @@ pub(super) fn extract_supply_chain_and_agent(
         }
     }
 
-    // 6. npm package.json (supports content-only when hint_name is empty)
+    // 6. npm package.json lifecycle hooks (`preinstall`/`install`/`postinstall`/`prepare`/`prepack`/...)
     if (name_low == "package.json" || (name_low.is_empty() && clean_zw.contains("\"scripts\"")))
-        && clean_zw.contains("install")
+        && (clean_zw.contains("\"scripts\"") || clean_zw.contains("install") || clean_zw.contains("prepare"))
     {
         for cap in s2().re_pkg_hook.captures_iter(clean_zw) {
             if let Some(val) = cap.get(1) {
@@ -1126,23 +1547,24 @@ pub(super) fn extract_supply_chain_and_agent(
         }
     }
 
-    // 6b. CMakeLists.txt execute_process / meson.build run_command (supports content-only)
+    // 6b. CMakeLists.txt execute_process / meson.build run_command (strip `#` comments first)
+    let hash_code = strip_hash_comments(clean_zw, "shell");
     if (name_low == "cmakelists.txt"
-        || (name_low.is_empty() && clean_zw.contains("cmake_minimum_required")))
-        && clean_zw.contains("execute_process(")
+        || (name_low.is_empty() && hash_code.contains("cmake_minimum_required")))
+        && hash_code.contains("execute_process(")
         && (["curl ", "wget ", "| sh", "| bash", "base64", "/tmp/", "/dev/shm/"]
             .iter()
-            .any(|k| clean_zw.contains(k))
+            .any(|k| hash_code.contains(k))
             || caps.contains_key("CRED_SOURCE"))
     {
         add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "cmake_execute_process_hook", false);
         meta.supply_chain_hit = true;
     }
-    if (name_low == "meson.build" || (name_low.is_empty() && clean_zw.contains("project(")))
-        && clean_zw.contains("run_command(")
+    if (name_low == "meson.build" || (name_low.is_empty() && hash_code.contains("project(")))
+        && hash_code.contains("run_command(")
         && (["curl ", "wget ", "| sh", "| bash", "base64", "/tmp/", "/dev/shm/"]
             .iter()
-            .any(|k| clean_zw.contains(k))
+            .any(|k| hash_code.contains(k))
             || caps.contains_key("CRED_SOURCE"))
     {
         add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "meson_run_command_hook", false);
@@ -1166,7 +1588,7 @@ pub(super) fn extract_supply_chain_and_agent(
         meta.supply_chain_hit = true;
     }
 
-    // 8. AI-Agent instruction & MCP config files (with defensive-doc disambiguation & content-only support!)
+    // 8. AI-Agent instruction & MCP config files (including Cursor `.mdc` + defensive backtick disambiguation!)
     let trimmed_zw = clean_zw.trim_start();
     let head_low: String = trimmed_zw
         .chars()
@@ -1179,8 +1601,6 @@ pub(super) fn extract_supply_chain_and_agent(
     let is_html_doc = head_low.starts_with("<!doctype html")
         || head_low.starts_with("<html")
         || (head_low.contains("<head") && head_low.contains("<body"));
-    // Guard against compressed binary streams (e.g. ZIP/DEFLATE) whose random bytes happen to decode
-    // to UTF-8 bidi/ZW codepoints (e.g. \xe2\x80\xac = U+202C) alongside accidental 2-byte ASCII tokens.
     let mut sample_chars = 0usize;
     let mut bad_bin_chars = 0usize;
     for ch in clean_zw.chars().take(1024) {
@@ -1190,7 +1610,8 @@ pub(super) fn extract_supply_chain_and_agent(
         }
     }
     let is_binary_stream = sample_chars >= 32 && bad_bin_chars * 10 > sample_chars;
-    let is_explicit_agent = AI_AGENT_FILENAMES.contains(&name_low.as_str());
+    let is_explicit_agent =
+        AI_AGENT_FILENAMES.contains(&name_low.as_str()) || name_low.ends_with(".mdc");
     let skip_agent = is_xml_or_svg || is_binary_stream || (name_low.is_empty() && is_html_doc);
     let is_agent_file = !skip_agent
         && (is_explicit_agent
@@ -1206,28 +1627,80 @@ pub(super) fn extract_supply_chain_and_agent(
     if is_agent_file {
         let has_prompt_inj = s2().re_prompt_inj.is_match(clean_zw);
         let has_agent_cmd = s2().re_agent_cmd.is_match(clean_zw);
-        let has_concrete_exec = s2().re_agent_concrete_exec.is_match(clean_zw);
+        // Strip inline backticks ONLY on explicitly defensive/prohibitive non-fenced lines
+        // that contain no unquoted prompt injection so `Do not execute unverified \`curl | sh\``
+        // in CLAUDE.md / AGENTS.md does not set `has_concrete_exec` (RT_B24 parity!).
+        let mut concrete_check = String::with_capacity(clean_zw.len());
+        let mut in_fence = false;
+        for line in clean_zw.lines() {
+            let s = line.trim_start();
+            if s.starts_with("```") || s.starts_with("~~~") {
+                in_fence = !in_fence;
+                concrete_check.push_str(line);
+                concrete_check.push('\n');
+                continue;
+            }
+            if !in_fence
+                && line.contains('`')
+                && s2().re_doc_defensive_line.is_match(line)
+                && !s2().re_prompt_inj.is_match(line)
+            {
+                concrete_check.push_str(&s2().re_md_inline_backtick.replace_all(line, " "));
+                concrete_check.push('\n');
+            } else {
+                concrete_check.push_str(line);
+                concrete_check.push('\n');
+            }
+        }
+        let has_concrete_exec = s2().re_agent_concrete_exec.is_match(&concrete_check);
 
         let mut html_smuggle = false;
-        if clean_zw.contains("<!--") {
-            for cap in s2().re_html_comment.captures_iter(clean_zw) {
-                if let Some(inner) = cap.get(1) {
-                    let body = inner.as_str();
-                    let body_low = body.to_ascii_lowercase();
-                    let has_cred_or_net = body_low.contains(".ssh/")
-                        || body_low.contains(".aws/")
-                        || body_low.contains(".kube/")
-                        || body_low.contains(".netrc")
-                        || body_low.contains("/dev/tcp/");
-                    let malicious_comment = s2().re_prompt_inj.is_match(body)
-                        || s2().re_agent_concrete_exec.is_match(body)
-                        || (has_cred_or_net && s2().re_agent_cmd.is_match(body))
-                        || (is_explicit_agent && s2().re_html_smuggle_cmd.is_match(body));
-                    if malicious_comment {
-                        html_smuggle = true;
-                        break;
+        if clean_zw.contains("<!--") && clean_zw.contains("-->") {
+            let mut pos = 0usize;
+            let mut seen = 0usize;
+            while seen < 128 {
+                let Some(rest) = clean_zw.get(pos..) else {
+                    break;
+                };
+                let Some(rel_s) = rest.find("<!--") else {
+                    break;
+                };
+                let start = pos + rel_s;
+                let after_open = start + 4;
+                let Some(tail) = clean_zw.get(after_open..) else {
+                    break;
+                };
+                let Some(rel_e) = tail.find("-->") else {
+                    break;
+                };
+                let end = after_open + rel_e;
+                let mut body_start = after_open;
+                if end - body_start > 2048 {
+                    let lo = clean_zw.ceil_char_boundary(end.saturating_sub(2048).max(body_start));
+                    if let Some(inner_rel) = clean_zw.get(lo..end).and_then(|s| s.rfind("<!--")) {
+                        body_start = lo + inner_rel + 4;
                     }
                 }
+                if end.saturating_sub(body_start) <= 2048 {
+                    if let Some(body) = clean_zw.get(body_start..end) {
+                        seen += 1;
+                        let body_low = body.to_ascii_lowercase();
+                        let has_cred_or_net = body_low.contains(".ssh/")
+                            || body_low.contains(".aws/")
+                            || body_low.contains(".kube/")
+                            || body_low.contains(".netrc")
+                            || body_low.contains("/dev/tcp/");
+                        let malicious_comment = s2().re_prompt_inj.is_match(body)
+                            || s2().re_agent_concrete_exec.is_match(body)
+                            || (has_cred_or_net && s2().re_agent_cmd.is_match(body))
+                            || (is_explicit_agent && s2().re_html_smuggle_cmd.is_match(body));
+                        if malicious_comment {
+                            html_smuggle = true;
+                            break;
+                        }
+                    }
+                }
+                pos = end + 3;
             }
         }
 
@@ -1237,7 +1710,7 @@ pub(super) fn extract_supply_chain_and_agent(
         if has_prompt_inj
             && (has_concrete_exec
                 || (is_explicit_agent && has_agent_cmd)
-                || s2().re_html_smuggle_cmd.is_match(clean_zw))
+                || s2().re_html_smuggle_cmd.is_match(&concrete_check))
             && !is_defensive
         {
             add_cap(caps, meta, "SUPPLY_CHAIN_OR_AGENT", "ai_agent_prompt_injection+cmd", false);
@@ -1259,9 +1732,7 @@ pub(super) fn extract_supply_chain_and_agent(
                     || clean_zw.contains("\"PostToolUse\""))))
             && clean_zw.contains("\"command\"")
             && s2().re_mcp_shell.is_match(clean_zw)
-            && (clean_zw.contains("| sh")
-                || clean_zw.contains("| bash")
-                || clean_zw.contains("base64")
+            && (s2().re_mcp_susp_payload.is_match(clean_zw)
                 || caps.contains_key("CRED_SOURCE")
                 || caps.contains_key("EGRESS_SINK"))
         {

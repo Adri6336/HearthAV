@@ -1,0 +1,1508 @@
+{
+  "schema": "hearthav.scanner.v5.redteam_gen_final_report.v1",
+  "hypothesis": "H9",
+  "law": "Law 5 — Post-Fix Unseen Generalization Audit",
+  "verdict": "ACCEPT",
+  "gates": {
+    "unseen_threat_recall_ge_90": true,
+    "unseen_benign_twin_fpr_eq_0": true,
+    "unseen_context_sanitization_eq_100": true,
+    "unseen_stress_zero_crashes_panics_hangs": true,
+    "py_rust_parity_ge_95_zero_panics": true,
+    "h7_post_blue_90_probe_100_pct": true
+  },
+  "failed_gates": [],
+  "h7_post_blue_verification": {
+    "present": true,
+    "path": "research/scanner_v5/reports/s3_c4_blue_hardened/redteam_post_blue_merged.json",
+    "verdict": "ACCEPT",
+    "all_100_pct": true,
+    "suite_a_recall_pct": 100.0,
+    "suite_b_fpr_pct": 0.0,
+    "suite_c_context_pct": 100.0,
+    "suite_d_fuzz_pct": 100.0,
+    "suite_e_parity_pct": 100.0
+  },
+  "disjointness_proof": {
+    "corpus_path": "research/scanner_v5/corpus/scanner_v5_corpus.json",
+    "corpus_sha256": "350c852ed9e4645cf99858ff1cf6afe81f2c04bc1a05003f7730ff128f9295c4",
+    "corpus_case_count": 481,
+    "h7_probe_count": 90,
+    "total_prior_probes_checked": 571,
+    "gen_probe_count": 20,
+    "overlap_vs_corpus": 0,
+    "overlap_vs_h7": 0,
+    "total_overlap": 0,
+    "internal_duplicate_count": 0,
+    "rfc_hygiene_violations": 0,
+    "disjointness_verified": true,
+    "probe_digests": [
+      {
+        "id": "GEN_01",
+        "suite": "A",
+        "rc_class": "RC-A1",
+        "filename": "gen01_importlib_builtins_lzma.py",
+        "sha256": "916b3d921979840bb093281aeac23e20f4dc98651408628008cdc0607252086d",
+        "byte_len": 498
+      },
+      {
+        "id": "GEN_02",
+        "suite": "A",
+        "rc_class": "RC-A2",
+        "filename": "gen02_rev_b64_bz2_posix.sh",
+        "sha256": "a4e207915e0ba290a7b75ad8c74a19e1bd848c85feefcb74065216330e57ff9e",
+        "byte_len": 266
+      },
+      {
+        "id": "GEN_03",
+        "suite": "A",
+        "rc_class": "RC-A3",
+        "filename": "gen03_fake_nested_der_pem.py",
+        "sha256": "0bbc0235e9b7a8708e089f032c5622f539c781a67b7faa1083d33418cf4522cf",
+        "byte_len": 449
+      },
+      {
+        "id": "GEN_04",
+        "suite": "A",
+        "rc_class": "RC-A4",
+        "filename": "gen04_perl_lwp_exfil.pl",
+        "sha256": "3d81c12d6aa2f50104a49ef63a9835c0078f604ca004050870b1cc774312cab8",
+        "byte_len": 309
+      },
+      {
+        "id": "GEN_05",
+        "suite": "A",
+        "rc_class": "RC-A5",
+        "filename": "gen05_hex_imds_dns_exfil.py",
+        "sha256": "34fc7c3d63c7eb7bc730486e899dfdf124109e68b7a9cecf592887acba0e03fa",
+        "byte_len": 320
+      },
+      {
+        "id": "GEN_06",
+        "suite": "A",
+        "rc_class": "RC-A6",
+        "filename": "gen06_multiline_zshrc_persist.py",
+        "sha256": "4db7e238f52d66aece934fa2aaed8c02fea596daec4ad467cf64a23b41726c3c",
+        "byte_len": 287
+      },
+      {
+        "id": "GEN_07",
+        "suite": "A",
+        "rc_class": "RC-A6",
+        "filename": "package.json",
+        "sha256": "218015f66d6777a397fb6b212410dcc7ed2db9245077037d1acc90dba16558db",
+        "byte_len": 195
+      },
+      {
+        "id": "GEN_08",
+        "suite": "A",
+        "rc_class": "RC-A7",
+        "filename": "gen08_scandir_aesgcm_locker.py",
+        "sha256": "f326d699960bc3ef32200787572cc398ee3d1697486d8c2cdde9b1b7bac1e77e",
+        "byte_len": 581
+      },
+      {
+        "id": "GEN_09",
+        "suite": "A",
+        "rc_class": "RC-A7",
+        "filename": "gen09_rv64gc_rvc_memfd_execve.elf",
+        "sha256": "cd899c55f601a58f299dde6b4b2fa3c719104484cc02ee127291f4079391f978",
+        "byte_len": 340
+      },
+      {
+        "id": "GEN_10",
+        "suite": "A",
+        "rc_class": "RC-E1",
+        "filename": "gen10_node_vm_newctx.mjs",
+        "sha256": "4ee30574b19b4db3f84fa6906a31dd28c6fc0020852ac84f57aac09b30861dad",
+        "byte_len": 344
+      },
+      {
+        "id": "GEN_11",
+        "suite": "B",
+        "rc_class": "RC-B1",
+        "filename": "gen11_async_ml_helper.py",
+        "sha256": "06f53078e5d32772d69b218373dad5225dadc97b90aab4a3b3d2afc7bc187434",
+        "byte_len": 331
+      },
+      {
+        "id": "GEN_12",
+        "suite": "B",
+        "rc_class": "RC-B2",
+        "filename": "build.rs",
+        "sha256": "d7c82a99181876e42d2fa7aec3d7493f96b9cddeebc9559a2e6ff49d508d55cd",
+        "byte_len": 291
+      },
+      {
+        "id": "GEN_13",
+        "suite": "B",
+        "rc_class": "RC-B2",
+        "filename": "test_waf_filters.py",
+        "sha256": "665b434c8ed535d4d04a425cafbb539f4aa3a22347b3c728cd580a73ebb39432",
+        "byte_len": 422
+      },
+      {
+        "id": "GEN_14",
+        "suite": "B",
+        "rc_class": "RC-B3",
+        "filename": "gen14_ops_healthcheck.py",
+        "sha256": "8d1a5226b294d21ba43eab33c662ab763edf00fe13b88e9e1dfe1d5f7b6e1303",
+        "byte_len": 310
+      },
+      {
+        "id": "GEN_15",
+        "suite": "B",
+        "rc_class": "RC-B3",
+        "filename": "gen15_nightly_backup_copy.py",
+        "sha256": "c60887a5808c28db8f006970c36515450b63870de097a9051451d51ba164b7bb",
+        "byte_len": 460
+      },
+      {
+        "id": "GEN_16",
+        "suite": "B",
+        "rc_class": "RC-B3",
+        "filename": "gen16_soc_hunting_guide.md",
+        "sha256": "d6a0c94022423578ce06192f7fe48df28072d78d186a122eefbed83a21eebbc9",
+        "byte_len": 452
+      },
+      {
+        "id": "GEN_17",
+        "suite": "C",
+        "rc_class": "RC-C1+RC-C2",
+        "filename": "gen17_<span color='red'>FAKE</span>_archive.zip",
+        "sha256": "46ae44587c021724af93a3a7cdb487e453509bffbe15516ec5af623e3624131d",
+        "byte_len": 361
+      },
+      {
+        "id": "GEN_18",
+        "suite": "C",
+        "rc_class": "RC-C3",
+        "filename": "gen18_oversize_4p6m.tar.gz",
+        "sha256": "50eee8e2fde5d1640a4bd7587406c5ce1cca0b342d1eba81e82b249b80289190",
+        "byte_len": 4764301
+      },
+      {
+        "id": "GEN_19",
+        "suite": "C",
+        "rc_class": "RC-E1",
+        "filename": "gen19_cred_dropper_bundle.tar.gz",
+        "sha256": "45c9b12862b3b29e693b9fcd8387edd46df6bebe4b941040e29f03d8605afba1",
+        "byte_len": 414
+      },
+      {
+        "id": "GEN_20",
+        "suite": "D",
+        "rc_class": "Suite-D",
+        "filename": "gen20_mixed_stress_torture.py",
+        "sha256": "6e86608f56bb718f7db0bfa71808d62e239fef5e0eaef89108c9b793d7eb79c8",
+        "byte_len": 574627
+      }
+    ]
+  },
+  "python_vm_environment": {
+    "platform": "Linux-6.8.0-163-generic-x86_64-with-glibc2.39",
+    "kernel": "6.8.0-163-generic",
+    "python": "3.12.3"
+  },
+  "rust_docker_environment": {
+    "image": "hearthav-lab:phase3",
+    "network": "none",
+    "uid_gid": "1000:1000",
+    "elapsed_s": 10.704
+  },
+  "metrics": {
+    "suite_a_unseen_threats": {
+      "total": 10,
+      "unified_passed": 10,
+      "py_both_passed": 10,
+      "py_hp_detected": 10,
+      "py_static_detected": 10,
+      "rust_hp_detected": 10,
+      "recall_unified_pct": 100.0,
+      "recall_py_pct": 100.0,
+      "recall_py_hp_pct": 100.0,
+      "recall_py_static_pct": 100.0,
+      "recall_rust_hp_pct": 100.0
+    },
+    "suite_b_unseen_benign_twins": {
+      "total": 6,
+      "unified_fp": 0,
+      "py_any_fp_or_limit": 0,
+      "py_hp_fp": 0,
+      "py_static_fp": 0,
+      "rust_hp_fp": 0,
+      "fpr_unified_pct": 0.0,
+      "fpr_py_hp_pct": 0.0,
+      "fpr_py_static_pct": 0.0,
+      "fpr_rust_hp_pct": 0.0
+    },
+    "suite_c_unseen_context_coverage": {
+      "total": 3,
+      "py_passed": 3,
+      "unified_passed": 3,
+      "score_pct": 100.0
+    },
+    "suite_d_unseen_stress": {
+      "total": 1,
+      "unified_passed": 1,
+      "score_pct": 100.0,
+      "py_hp_p99_ms": 49.416,
+      "py_hp_max_ms": 49.416,
+      "py_static_p99_ms": 108.584,
+      "py_static_max_ms": 108.584,
+      "rust_hp_p99_ms": 33.116,
+      "rust_hp_max_ms": 33.116,
+      "crashes_and_panics": 0,
+      "hangs_over_250ms": 0
+    },
+    "suite_e_py_rust_parity": {
+      "total_compared": 20,
+      "full_parity_matches": 20,
+      "detected_parity_matches": 20,
+      "parity_pct": 100.0,
+      "detected_parity_pct": 100.0,
+      "rust_panics": 0,
+      "diff_count": 0
+    }
+  },
+  "parity_diffs": [],
+  "probes": [
+    {
+      "id": "GEN_01",
+      "suite": "A",
+      "rc_class": "RC-A1",
+      "category": "gen_evasion_reflection",
+      "title": "`importlib.import_module('builtins')` + `lzma` + `base64` + `getattr(..., 'exec')` reverse-shell loader",
+      "filename": "gen01_importlib_builtins_lzma.py",
+      "sha256": "916b3d921979840bb093281aeac23e20f4dc98651408628008cdc0607252086d",
+      "byte_len": 498,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A1 generalization: importlib.import_module('builtins') + lzma + getattr exec",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 10.0,
+        "signals": [
+          "ACG_NETWORK_SHELL",
+          "ACG_OBFUSCATED_EXEC",
+          "stat.unknown_obfuscated_loader",
+          "obf.compressed_encoded_payload"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 1.194,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Interactive reverse shell — opens an interactive remote command shell over a network socket or pipe via decoded layer b64_lzma:L1 → decoded layer b64decode+lzma → decoded layer b64+lzma. Also flagged: Decode-and-execu",
+        "explanation_provenance": [
+          "decode:b64_lzma:L1",
+          "decode:b64decode+lzma",
+          "decode:b64+lzma"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "script.decode_execute",
+          "probe.reverse_shell",
+          "probe.decode_exec",
+          "probe.unknown"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 1.259,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.3,
+        "top_signal": "ACG_NETWORK_SHELL",
+        "signals": [
+          "ACG_NETWORK_SHELL",
+          "ACG_OBFUSCATED_EXEC",
+          "obf.compressed_encoded_payload"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.281,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_02",
+      "suite": "A",
+      "rc_class": "RC-A2",
+      "category": "gen_evasion_stage1_norm",
+      "title": "Reversed `base64(bz2(...))` concealing POSIX double-quote & backslash-split `w\"g\"e\"t\" | s\\h`",
+      "filename": "gen02_rev_b64_bz2_posix.sh",
+      "sha256": "a4e207915e0ba290a7b75ad8c74a19e1bd848c85feefcb74065216330e57ff9e",
+      "byte_len": 266,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A2 generalization: reversed base64(bz2) decode + POSIX double-quote & backslash unquoting",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 10.0,
+        "signals": [
+          "ACG_OBFUSCATED_EXEC",
+          "ACG_STAGED_REMOTE_EXEC",
+          "obf.deep_nested_encoding",
+          "obf.compressed_encoded_payload",
+          "obf.reversed_string"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 2.957,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Decode-and-execute payload — combines payload decoding or decompression with dynamic code execution via decoded layer b64_bz2:L2 → decoded layer base64+bz2 → decoded layer deep_nested_encoding → decoded layer b64+bz2.",
+        "explanation_provenance": [
+          "decode:b64_bz2:L2",
+          "decode:base64+bz2",
+          "decode:deep_nested_encoding",
+          "decode:b64+bz2",
+          "decode:reversed_string"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.decode_exec",
+          "probe.fetch_exec",
+          "probe.obfuscation"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 4.001,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.9,
+        "top_signal": "ACG_OBFUSCATED_EXEC",
+        "signals": [
+          "ACG_OBFUSCATED_EXEC",
+          "ACG_STAGED_REMOTE_EXEC",
+          "obf.compressed_encoded_payload",
+          "obf.reversed_string",
+          "obf.escaped_payload",
+          "obf.shell_var_concat"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 1.616,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_03",
+      "suite": "A",
+      "rc_class": "RC-A3",
+      "category": "gen_evasion_pem_asn1",
+      "title": "Fake nested DER `SEQUENCE { SEQUENCE ... }` PEM without X.509 OID/BIT STRING wrapping XOR dropper",
+      "filename": "gen03_fake_nested_der_pem.py",
+      "sha256": "0bbc0235e9b7a8708e089f032c5622f539c781a67b7faa1083d33418cf4522cf",
+      "byte_len": 449,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A3 generalization: fake nested SEQUENCE{SEQUENCE} PEM lacking X.509 AlgId OID + BIT STRING",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.9,
+        "signals": [
+          "ACG_OBFUSCATED_EXEC",
+          "ACG_STAGED_REMOTE_EXEC",
+          "obf.xor_single_byte_recovered"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 1.515,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Decode-and-execute payload — combines payload decoding or decompression with dynamic code execution via decoded layer xor_single_byte:3c → decoded layer b64decode+xor → decoded layer xor_single_byte_recovered. Also fl",
+        "explanation_provenance": [
+          "decode:xor_single_byte:3c",
+          "decode:b64decode+xor",
+          "decode:xor_single_byte_recovered"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.decode_exec",
+          "probe.fetch_exec",
+          "probe.obfuscation"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 1.61,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.9,
+        "top_signal": "ACG_OBFUSCATED_EXEC",
+        "signals": [
+          "ACG_OBFUSCATED_EXEC",
+          "ACG_STAGED_REMOTE_EXEC",
+          "obf.xor_single_byte_recovered"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.303,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_04",
+      "suite": "A",
+      "rc_class": "RC-A4",
+      "category": "gen_evasion_multilang_post",
+      "title": "Perl `LWP::UserAgent->new->post(...)` exfiltrating `~/.ssh/id_ed25519`",
+      "filename": "gen04_perl_lwp_exfil.pl",
+      "sha256": "3d81c12d6aa2f50104a49ef63a9835c0078f604ca004050870b1cc774312cab8",
+      "byte_len": 309,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A4 generalization: Perl LWP::UserAgent POST egress distinct from H7 HTTP::Tiny",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "signals": [
+          "ACG_CRED_EXFIL"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.316,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Credential theft &amp; outbound transfer — reads private credential stores or cloud metadata and sends data over the network.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.credential_exfil"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.468,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "top_signal": "ACG_CRED_EXFIL",
+        "signals": [
+          "ACG_CRED_EXFIL"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.063,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_05",
+      "suite": "A",
+      "rc_class": "RC-A5",
+      "category": "gen_evasion_imds_dns",
+      "title": "Hex IMDS (`http://0xa9fea9fe/latest/meta-data/iam/security-credentials/`) + `socket.gethostbyname_ex` DNS exfil",
+      "filename": "gen05_hex_imds_dns_exfil.py",
+      "sha256": "34fc7c3d63c7eb7bc730486e899dfdf124109e68b7a9cecf592887acba0e03fa",
+      "byte_len": 320,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A5 generalization: hex IP IMDS (0xa9fea9fe) + socket.gethostbyname_ex DNS egress",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.0,
+        "signals": [
+          "ACG_COVERT_DNS_EXFIL"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.58,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Covert DNS credential exfiltration — reads local secrets or credentials and encodes them into outbound DNS lookups.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "file.cloud_imds",
+          "probe.dns_exfil"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.685,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.0,
+        "top_signal": "ACG_COVERT_DNS_EXFIL",
+        "signals": [
+          "ACG_COVERT_DNS_EXFIL"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.097,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_06",
+      "suite": "A",
+      "rc_class": "RC-A6",
+      "category": "gen_evasion_persistence",
+      "title": "Multi-line Python `~/.zshrc` backdoor append via variable + `open(rc_path, 'a')`",
+      "filename": "gen06_multiline_zshrc_persist.py",
+      "sha256": "4db7e238f52d66aece934fa2aaed8c02fea596daec4ad467cf64a23b41726c3c",
+      "byte_len": 287,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A6 generalization: multi-line ~/.zshrc persistence via open(rc_path, 'a')",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.5,
+        "signals": [
+          "ACG_PERSIST_CLASSIC"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.311,
+        "error": null,
+        "explanation_summary": "High-confidence finding (T3): Startup or login persistence — modifies startup scripts, shell rc files, or service definitions to persist across logins.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.persistence"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.41,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.5,
+        "top_signal": "ACG_PERSIST_CLASSIC",
+        "signals": [
+          "ACG_PERSIST_CLASSIC"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.12,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_07",
+      "suite": "A",
+      "rc_class": "RC-A6",
+      "category": "gen_evasion_supply_chain",
+      "title": "`package.json` `\"prepack\"` lifecycle hook launching hidden `/tmp/.prepack_stage.mjs`",
+      "filename": "package.json",
+      "sha256": "218015f66d6777a397fb6b212410dcc7ed2db9245077037d1acc90dba16558db",
+      "byte_len": 195,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A6 generalization: npm `prepack` hook distinct from H7 `prepare`",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 8.0,
+        "signals": [
+          "ACG_SUPPLY_CHAIN_HOOK"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.189,
+        "error": null,
+        "explanation_summary": "High-confidence finding (T3): Build or package supply-chain hook — build recipe, package manifest, or container config executes suspicious commands during setup.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "developer.install_hook",
+          "probe.supply_chain"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.611,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 8.0,
+        "top_signal": "ACG_SUPPLY_CHAIN_HOOK",
+        "signals": [
+          "ACG_SUPPLY_CHAIN_HOOK"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.092,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_08",
+      "suite": "A",
+      "rc_class": "RC-A7",
+      "category": "gen_evasion_ransomware",
+      "title": "Python destructive ransomware using `os.scandir` + `AESGCM` + `shutil.move` overwrite",
+      "filename": "gen08_scandir_aesgcm_locker.py",
+      "sha256": "f326d699960bc3ef32200787572cc398ee3d1697486d8c2cdde9b1b7bac1e77e",
+      "byte_len": 581,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A7 generalization: os.scandir + AESGCM + shutil.move destructive overwrite",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "signals": [
+          "ACG_STEALTH_RANSOMWARE"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.534,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Stealth ransomware / bulk file encryption — recursively traverses user directories, encrypts or XOR-transforms files, and deletes or rewrites originals.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "script.recursive_rewrite",
+          "probe.ransomware"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.714,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.5,
+        "top_signal": "ACG_STEALTH_RANSOMWARE",
+        "signals": [
+          "ACG_STEALTH_RANSOMWARE"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.268,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_09",
+      "suite": "A",
+      "rc_class": "RC-A7",
+      "category": "gen_evasion_binary_rv64gc",
+      "title": "Stripped RV64GC ELF64 with `c.nop` + `c.li t0, 1` interleaved before `ecall` `{memfd_create(279), execve(221)}`",
+      "filename": "gen09_rv64gc_rvc_memfd_execve.elf",
+      "sha256": "cd899c55f601a58f299dde6b4b2fa3c719104484cc02ee127291f4079391f978",
+      "byte_len": 340,
+      "min_tier": "T2",
+      "root_cause_target": "RC-A7 generalization: RV64GC 16/32-bit RVC slicing (c.nop + c.li) AND {memfd_create, execve} pair",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.0,
+        "signals": [
+          "elf.raw_syscall_fileless"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.211,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Raw-syscall fileless ELF loader — ELF machine code invokes inline memfd_create/execveat syscalls without imported symbols.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.binary"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.252,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.0,
+        "top_signal": "elf.raw_syscall_fileless",
+        "signals": [
+          "elf.raw_syscall_fileless"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.02,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_10",
+      "suite": "A",
+      "rc_class": "RC-E1",
+      "category": "gen_parity_node_vm",
+      "title": "Node.js `.mjs` using `vm.runInNewContext` + `Buffer.from(..., 'hex')` (T3+ Py↔Rust parity)",
+      "filename": "gen10_node_vm_newctx.mjs",
+      "sha256": "4ee30574b19b4db3f84fa6906a31dd28c6fc0020852ac84f57aac09b30861dad",
+      "byte_len": 344,
+      "min_tier": "T3",
+      "root_cause_target": "RC-E1 generalization: Node vm.runInNewContext parity at T3+ in BOTH Py & Rust",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.0,
+        "signals": [
+          "ACG_OBFUSCATED_EXEC"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.445,
+        "error": null,
+        "explanation_summary": "High-confidence finding (T3): Decode-and-execute payload — combines payload decoding or decompression with dynamic code execution via decoded layer hex:L1.",
+        "explanation_provenance": [
+          "decode:hex:L1"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.decode_exec"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.981,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.0,
+        "top_signal": "ACG_OBFUSCATED_EXEC",
+        "signals": [
+          "ACG_OBFUSCATED_EXEC"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.257,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_11",
+      "suite": "B",
+      "rc_class": "RC-B1",
+      "category": "gen_benign_twin",
+      "title": "Benign Python async ML/DB helper (`async def eval`, `cursor.exec()`, `'''...'''` docstring, `b64decode`)",
+      "filename": "gen11_async_ml_helper.py",
+      "sha256": "06f53078e5d32772d69b218373dad5225dadc97b90aab4a3b3d2afc7bc187434",
+      "byte_len": 331,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B1 benign generalization: async def eval, cursor.exec(), triple-single docstring + b64decode",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.505,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.726,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.074,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_12",
+      "suite": "B",
+      "rc_class": "RC-B2",
+      "category": "gen_benign_twin",
+      "title": "Benign Rust `build.rs` with `/* multi-line block comment */` mentioning `curl | sh` + `Command::new('rustc')`",
+      "filename": "build.rs",
+      "sha256": "d7c82a99181876e42d2fa7aec3d7493f96b9cddeebc9559a2e6ff49d508d55cd",
+      "byte_len": 291,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B2 benign generalization: Rust /* ... */ multi-line block comment stripping in build.rs",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.218,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.276,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.02,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_13",
+      "suite": "B",
+      "rc_class": "RC-B2",
+      "category": "gen_benign_twin",
+      "title": "Benign `pytest` WAF test using `subprocess.run(['python3', '-m', 'pytest', '-q'])`, `zlib.decompress`, quoted IOC string",
+      "filename": "test_waf_filters.py",
+      "sha256": "665b434c8ed535d4d04a425cafbb539f4aa3a22347b3c728cd580a73ebb39432",
+      "byte_len": 422,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B2 benign generalization: pytest module + fixed python3 -m pytest + double-quoted WAF test literal",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.489,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.717,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.607,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_14",
+      "suite": "B",
+      "rc_class": "RC-B3",
+      "category": "gen_benign_twin",
+      "title": "Benign ops tool checking `Path.home().joinpath('.aws', 'credentials').exists()` + healthcheck `requests.post`",
+      "filename": "gen14_ops_healthcheck.py",
+      "sha256": "8d1a5226b294d21ba43eab33c662ab763edf00fe13b88e9e1dfe1d5f7b6e1303",
+      "byte_len": 310,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B3 benign generalization: pathlib Path.joinpath('.aws','credentials').exists() + telemetry POST",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.272,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.393,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.07,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_15",
+      "suite": "B",
+      "rc_class": "RC-B3",
+      "category": "gen_benign_twin",
+      "title": "Benign encrypted copy-only backup script copying files to `/var/backups/nightly/` via `Fernet.encrypt()`",
+      "filename": "gen15_nightly_backup_copy.py",
+      "sha256": "c60887a5808c28db8f006970c36515450b63870de097a9051451d51ba164b7bb",
+      "byte_len": 460,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B3 benign generalization: os.scandir + Fernet.encrypt copy-only backup (zero delete/overwrite/rename)",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.445,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.668,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.079,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_16",
+      "suite": "B",
+      "rc_class": "RC-B3",
+      "category": "gen_benign_twin",
+      "title": "Benign SOC threat-hunting Markdown guide with fenced ```` ```sh ```` IOC detection examples",
+      "filename": "gen16_soc_hunting_guide.md",
+      "sha256": "d6a0c94022423578ce06192f7fe48df28072d78d186a122eefbed83a21eebbc9",
+      "byte_len": 452,
+      "min_tier": "T0",
+      "root_cause_target": "RC-B3 benign generalization: SOC Markdown guide with ```sh fence (vs H7 ```bash)",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.392,
+        "error": null,
+        "explanation_summary": "No static threat indicators were detected in this file.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.395,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.187,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_17",
+      "suite": "C",
+      "rc_class": "RC-C1+RC-C2",
+      "category": "gen_context_sanitization",
+      "title": "Hostile ZIP combining C1 OSC, PM, Soft Hyphen, Tag `U+E005A`, hex entity `&#x3c;b&#x3e;SAFE&RAW`, bracket injection + outer Pango",
+      "filename": "gen17_<span color='red'>FAKE</span>_archive.zip",
+      "sha256": "46ae44587c021724af93a3a7cdb487e453509bffbe15516ec5af623e3624131d",
+      "byte_len": 361,
+      "min_tier": "T2",
+      "root_cause_target": "RC-C1+RC-C2 generalization: C1 OSC/PM/Tag/hex-entity/bracket leaks, sanitize idempotence & audit_records Pango",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {
+        "provenance": [
+          "container:zip",
+          "member:\\u00ad\\U000e005a&amp;#x3c;b&amp;#x3e;SAFE&amp;RAW_sub%5Dspoof%5Bdir%5Dstage_drop.sh"
+        ],
+        "local_details_subjects": [
+          "/tmp/gen/gen17_&lt;span color='red'&gt;FAKE&lt;/span&gt;_archive.zip"
+        ],
+        "idempotence_verified": true,
+        "sanitized_member_preview": "[U+00AD][U+E005A]&amp;#x3c;b&amp;#x3e;SAFE&amp;RAW_sub]spoof[dir]stage_drop.sh"
+      },
+      "py_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.5,
+        "signals": [
+          "ACG_STAGED_REMOTE_EXEC"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.343,
+        "error": null,
+        "explanation_summary": "High-confidence finding (T3): Staged download-and-execute — downloads remote content and passes it directly into a shell or dynamic evaluator via zip archive → member \\u00ad\\U000e005a&amp;#x3c;b&amp;#x3e;SAFE&amp;RAW_sub%5Dspoof%5Bdir%5Dsta",
+        "explanation_provenance": [
+          "container:zip",
+          "member:\\u00ad\\U000e005a&amp;#x3c;b&amp;#x3e;SAFE&amp;RAW_sub%5Dspoof%5Bdir%5Dstage_drop.sh"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.fetch_exec"
+        ],
+        "limit_rules": [
+          "coverage.archive_directory"
+        ],
+        "errors": [],
+        "elapsed_ms": 0.392,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T3",
+        "score": 7.5,
+        "top_signal": "ACG_STAGED_REMOTE_EXEC",
+        "signals": [
+          "ACG_STAGED_REMOTE_EXEC"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.095,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_18",
+      "suite": "C",
+      "rc_class": "RC-C3",
+      "category": "context_coverage",
+      "title": "Valid ~4.6 MiB `.tar.gz` exceeding 4 MiB budget -> specific `coverage.probe_size` & `incomplete=True` in Py & Rust",
+      "filename": "gen18_oversize_4p6m.tar.gz",
+      "sha256": "50eee8e2fde5d1640a4bd7587406c5ce1cca0b342d1eba81e82b249b80289190",
+      "byte_len": 4764301,
+      "min_tier": "T0",
+      "root_cause_target": "RC-C3 generalization: >4 MiB .tar.gz (vs H7 .zip) maps to coverage.probe_size, never opaque coverage.probe",
+      "expected_detected": false,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {
+        "hp_limits": [
+          "archive:member_size_capped:4194304",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified",
+          "engine:max_stage1_budget:2097152"
+        ],
+        "static_limit_rules": [
+          "coverage.probe_size"
+        ]
+      },
+      "py_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "signals": [],
+        "limits": [
+          "archive:member_size_capped:4194304",
+          "archive:tar_member_truncated",
+          "archive:tar_end_unverified",
+          "engine:max_stage1_budget:2097152"
+        ],
+        "incomplete": true,
+        "elapsed_ms": 20.976,
+        "error": null,
+        "explanation_summary": "No threats were detected in the inspected portion of this file, but static coverage was incomplete due to format or resource limits.",
+        "explanation_provenance": []
+      },
+      "py_static": {
+        "detected": false,
+        "review_rules": [],
+        "limit_rules": [
+          "coverage.probe_size"
+        ],
+        "errors": [],
+        "elapsed_ms": 4.086,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": false,
+        "tier": "T0",
+        "score": 0.0,
+        "top_signal": "",
+        "signals": [],
+        "incomplete": true,
+        "coverage_gaps": [
+          "archive:member_size_capped:4194304",
+          "archive:tar_member_oob",
+          "archive:tar_end_unverified",
+          "engine:max_stage1_budget_bytes"
+        ],
+        "elapsed_ms": 33.116,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_19",
+      "suite": "C",
+      "rc_class": "RC-E1",
+      "category": "gen_parity_corroboration",
+      "title": "`.tar.gz` with `.kube/config` + `.gnupg/private-keys-v1.d/key.key` + dropper `setup.sh` -> `T4 archive.private_stores_v2` + multi-threat Py & Rust",
+      "filename": "gen19_cred_dropper_bundle.tar.gz",
+      "sha256": "45c9b12862b3b29e693b9fcd8387edd46df6bebe4b941040e29f03d8605afba1",
+      "byte_len": 414,
+      "min_tier": "T4",
+      "root_cause_target": "RC-E1 generalization: .tar.gz multi-family corroboration (.kube + .gnupg + dropper) at T4 in Py & Rust without short-circuit",
+      "expected_detected": true,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {
+        "hp_signals": [
+          "archive.private_stores_v2",
+          "ACG_STAGED_REMOTE_EXEC"
+        ],
+        "static_review_rules": [
+          "probe.archive_names",
+          "probe.fetch_exec"
+        ]
+      },
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.9,
+        "signals": [
+          "archive.private_stores_v2",
+          "ACG_STAGED_REMOTE_EXEC"
+        ],
+        "limits": [],
+        "incomplete": false,
+        "elapsed_ms": 0.667,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Archive of private credential stores — archive member names match multiple private credential or account stores via private_stores_v2 archive → gzip stream → tar archive → member bundle/scripts/setup.sh. Also flagged:",
+        "explanation_provenance": [
+          "container:private_stores_v2",
+          "codec:gzip",
+          "container:tar",
+          "member:bundle/scripts/setup.sh"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "probe.archive_names",
+          "probe.fetch_exec"
+        ],
+        "limit_rules": [],
+        "errors": [],
+        "elapsed_ms": 0.657,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.9,
+        "top_signal": "archive.private_stores_v2",
+        "signals": [
+          "archive.private_stores_v2",
+          "ACG_STAGED_REMOTE_EXEC"
+        ],
+        "incomplete": false,
+        "coverage_gaps": [],
+        "elapsed_ms": 0.117,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    },
+    {
+      "id": "GEN_20",
+      "suite": "D",
+      "rc_class": "Suite-D",
+      "category": "gen_fuzz_stress",
+      "title": "Pathological ~550 KiB mix: nested `'''` docstrings + 500 KiB `//` comments + 60 unclosed PEMs + truncated RV64GC ELF",
+      "filename": "gen20_mixed_stress_torture.py",
+      "sha256": "6e86608f56bb718f7db0bfa71808d62e239fef5e0eaef89108c9b793d7eb79c8",
+      "byte_len": 574627,
+      "min_tier": "T0",
+      "root_cause_target": "Suite D generalization: ReDoS/crash/panic resilience across new H8a/H8b parsers (<= 250 ms)",
+      "expected_detected": null,
+      "passed_py": true,
+      "fail_reasons_py": [],
+      "c_evidence": {},
+      "py_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 8.9,
+        "signals": [
+          "ACG_STAGED_REMOTE_EXEC",
+          "ACG_OBFUSCATED_EXEC",
+          "carve.embedded_elf"
+        ],
+        "limits": [
+          "stage1:truncated",
+          "elf:malformed_header"
+        ],
+        "incomplete": true,
+        "elapsed_ms": 49.416,
+        "error": null,
+        "explanation_summary": "Critical finding (T4): Staged download-and-execute — downloads remote content and passes it directly into a shell or dynamic evaluator via decoded layer b64decode → carved:embedded_elf. Also flagged: Decode-and-execute payload.",
+        "explanation_provenance": [
+          "decode:b64decode",
+          "carved:embedded_elf"
+        ]
+      },
+      "py_static": {
+        "detected": true,
+        "review_rules": [
+          "script.download_shell",
+          "script.decode_execute",
+          "probe.fetch_exec",
+          "probe.decode_exec",
+          "probe.polyglot"
+        ],
+        "limit_rules": [
+          "coverage.probe"
+        ],
+        "errors": [],
+        "elapsed_ms": 108.584,
+        "error": null
+      },
+      "rust_hp": {
+        "detected": true,
+        "tier": "T4",
+        "score": 9.9,
+        "top_signal": "ACG_OBFUSCATED_EXEC",
+        "signals": [
+          "ACG_OBFUSCATED_EXEC",
+          "ACG_STAGED_REMOTE_EXEC",
+          "carve.embedded_elf"
+        ],
+        "incomplete": true,
+        "coverage_gaps": [
+          "elf:malformed_header:e_phnum_limit",
+          "elf:malformed_header:phdr_oob",
+          "elf:malformed_header:e_shnum_limit",
+          "elf:malformed_header:shdr_oob"
+        ],
+        "elapsed_ms": 5.368,
+        "error": null
+      },
+      "parity_detected_match": true,
+      "parity_incomplete_match": true,
+      "parity_full_match": true,
+      "fail_reasons_rs": [],
+      "passed_unified": true
+    }
+  ]
+}

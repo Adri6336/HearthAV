@@ -10,24 +10,66 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::OnceLock;
+
+use regex::Regex;
 
 use crate::types::Signal;
 
 const MAX_ML_SCAN_BYTES: usize = 128 * 1024;
 
+struct Stage4Regexes {
+    re_builtins_alias: Regex,
+    re_obf_attr_build: Regex,
+    re_encoded_decode: Regex,
+    re_decompress: Regex,
+    re_high_ent_blob: Regex,
+    re_dyn_exec: Regex,
+    re_hex_obf_ident: Regex,
+}
+
+fn ml_rx() -> &'static Stage4Regexes {
+    static CELL: OnceLock<Stage4Regexes> = OnceLock::new();
+    CELL.get_or_init(|| {
+        let c = |pat: &str| -> Regex { Regex::new(pat).unwrap_or_else(|_| unreachable!()) };
+        Stage4Regexes {
+            re_builtins_alias: c(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b"),
+            re_obf_attr_build: c(r#"(?:\bchr\s*\(|\bfromCharCode\b|['"][a-zA-Z]{1,4}['"]\s*\+\s*['"][a-zA-Z]{1,4}['"]|(?:''|"")\.join\s*\()"#),
+            re_encoded_decode: c(r"\b(?:b64decode|b85decode|a85decode|b32decode|fromhex|atob)\s*\("),
+            re_decompress: c(r"\b(?:decompress|gzinflate|gunzip|inflateSync)\s*\("),
+            re_high_ent_blob: c(r#"['"]([A-Za-z0-9+/=_!#$%&()*+\-;<=>?@^`{|}~]{64,8192})['"]"#),
+            re_dyn_exec: c(r"(?:^|[^A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring|Function)\s*\(|\bnew\s+Function\s*\("),
+            re_hex_obf_ident: c(r"\b_0x[0-9a-fA-F]{2,12}\b"),
+        }
+    })
+}
+
+/// Pre-compile Stage 4B regex automata before entering confinement.
+pub fn warmup() {
+    let _ = ml_rx();
+}
+
 #[derive(Debug, Default)]
 pub struct MlFeatureSummary {
     pub total_idents: usize,
     pub high_ent_idents: usize,
+    pub hex_obf_idents: usize,
     pub high_ent_ident_ratio: f64,
     pub mean_ident_entropy: f64,
     pub max_numeric_array_len: usize,
+    pub max_numeric_array_unique: usize,
     pub wide_int_count: usize,
     pub bitshift_op_kinds: usize,
+    pub has_xor: bool,
     pub has_loop: bool,
     pub has_dynamic_reflection: bool,
     pub has_vm_exec: bool,
+    pub has_dyn_exec: bool,
     pub has_byte_decode_sink: bool,
+    pub has_encoded_decode: bool,
+    pub has_decompress: bool,
+    pub has_obf_attr: bool,
+    pub has_high_ent_blob: bool,
     pub logit_score: f64,
 }
 
@@ -101,8 +143,77 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
     (ent >= 3.30, ent)
 }
 
+fn has_aliased_builtins_reflection(text: &str) -> bool {
+    let mut names: Vec<&str> = Vec::new();
+    if text.contains("builtins") {
+        // Support unaliased `import builtins` (including `import base64, builtins, lzma`)
+        if text.contains("import builtins")
+            || text.contains(", builtins")
+            || text.contains(",builtins")
+        {
+            names.push("builtins");
+        }
+        for cap in ml_rx().re_builtins_alias.captures_iter(text).take(8) {
+            if let Some(alias) = cap.get(1).map(|m| m.as_str()) {
+                names.push(alias);
+            }
+        }
+    }
+    for alias in names {
+        let dict_pat = format!("{alias}.__dict__");
+        if text.contains(&dict_pat) {
+            return true;
+        }
+        for fn_call in ["getattr", "vars"] {
+            let mut start = 0usize;
+            while let Some(rel) = text.get(start..).and_then(|s| s.find(fn_call)) {
+                let pos = start + rel;
+                let before_ok = pos == 0
+                    || !text
+                        .as_bytes()
+                        .get(pos - 1)
+                        .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+                let mut after = pos + fn_call.len();
+                if before_ok {
+                    while text
+                        .as_bytes()
+                        .get(after)
+                        .is_some_and(u8::is_ascii_whitespace)
+                    {
+                        after += 1;
+                    }
+                    if text.as_bytes().get(after) == Some(&b'(') {
+                        after += 1;
+                        while text
+                            .as_bytes()
+                            .get(after)
+                            .is_some_and(u8::is_ascii_whitespace)
+                        {
+                            after += 1;
+                        }
+                        if text.get(after..).is_some_and(|rest| {
+                            rest.starts_with(alias)
+                                && !rest
+                                    .as_bytes()
+                                    .get(alias.len())
+                                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                        }) {
+                            return true;
+                        }
+                    }
+                }
+                start = pos + fn_call.len();
+            }
+        }
+    }
+    if text.contains("importlib") && text.contains("import_module") && text.contains("getattr(") {
+        return true;
+    }
+    false
+}
+
 /// Fast-path O(n) check: reject documentation, configs, binary, or scripts lacking
-/// bitwise/arithmetic transform primitives altogether.
+/// bitwise/arithmetic transform or aliased-builtins reflection primitives altogether.
 fn passes_fast_gate(path: &Path, text: &str) -> bool {
     let len = text.len();
     if !(128..=MAX_ML_SCAN_BYTES).contains(&len) {
@@ -133,14 +244,16 @@ fn passes_fast_gate(path: &Path, text: &str) -> bool {
             return false;
         }
     }
-    // Must contain at least one bitwise shift or XOR operator to qualify for unknown bitshift/cipher scoring
     let has_bitop = text.contains(">>") || text.contains("<<") || text.contains('^');
-    if !has_bitop {
+    let has_builtins_reflect_hint = (text.contains("builtins")
+        && (text.contains("getattr") || text.contains("vars") || text.contains("__dict__")))
+        || (text.contains("importlib") && text.contains("import_module") && text.contains("getattr"));
+    if !has_bitop && !has_builtins_reflect_hint {
         return false;
     }
-    // Must contain either a numeric payload array (many commas) OR dynamic reflection
     let comma_count = text.as_bytes().iter().filter(|&&b| b == b',').count();
-    let has_reflect_hint = text.contains("__builtins__")
+    let has_reflect_hint = has_builtins_reflect_hint
+        || text.contains("__builtins__")
         || text.contains("globals()")
         || text.contains("getattr(")
         || text.contains("globalThis")
@@ -159,16 +272,15 @@ fn is_minified_js(path: &Path, text: &str) -> bool {
     if name_low.ends_with(".min.js") || name_low.ends_with(".bundle.js") {
         return true;
     }
-    let lines = text.lines().count().max(1);
+    let lines = text.lines().filter(|l| !l.trim().is_empty()).count().max(1);
     let avg_line = text.len() / lines;
-    // Classic minified JS has very long lines (> 500 chars) and very few newlines
-    avg_line > 500 && lines <= 15 && !text.contains("__builtins__")
+    // Classic minified JS has very long lines (> 300 chars) and very few newlines
+    avg_line > 300 && lines <= 15 && !text.contains("__builtins__")
 }
 
-/// Extract the 7 statistical obfuscation features in a single linear pass.
+/// Extract statistical obfuscation features in a single bounded linear pass.
 pub fn extract_features(text: &str) -> MlFeatureSummary {
-    // 1. Cheap O(n) substring checks FIRST: bitwise/modular arithmetic loop density & reflection!
-    // If the script lacks a loop or >= 3 distinct bitwise/mod operators, bail immediately (< 0.02 ms!).
+    // 1. Cheap O(n) substring checks FIRST: loop, bitwise ops, reflection & encoded-loader hints
     let has_loop = text.contains("for ")
         || text.contains("while ")
         || text.contains("for(")
@@ -178,9 +290,6 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         has_loop,
         ..MlFeatureSummary::default()
     };
-    if !summary.has_loop {
-        return summary;
-    }
     let mut bit_kinds = 0usize;
     if text.contains(">>") {
         bit_kinds += 1;
@@ -189,6 +298,7 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         bit_kinds += 1;
     }
     if text.contains('^') {
+        summary.has_xor = true;
         bit_kinds += 1;
     }
     if text.contains(" | ") || text.contains(")|(") || text.contains("| (") {
@@ -204,14 +314,72 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         bit_kinds += 1;
     }
     summary.bitshift_op_kinds = bit_kinds;
-    if bit_kinds < 3 {
+
+    // Reflection, VM, and dynamic execution sinks
+    summary.has_vm_exec = text.contains("vm.runInThisContext(")
+        || text.contains("vm.runInNewContext(")
+        || text.contains("vm.runInContext(")
+        || text.contains("vm.Script(");
+    summary.has_dynamic_reflection = summary.has_vm_exec
+        || text.contains("vars(__builtins__)")
+        || text.contains("__builtins__.__dict__")
+        || text.contains("__builtins__[")
+        || text.contains("getattr(__builtins__")
+        || text.contains("globals()[")
+        || text.contains("locals()[")
+        || text.contains("globalThis[")
+        || text.contains("new Function(")
+        || text.contains("constructor(")
+        || has_aliased_builtins_reflection(text);
+    summary.has_dyn_exec = summary.has_vm_exec
+        || (text.contains('(')
+            && (text.contains("exec")
+                || text.contains("eval")
+                || text.contains("compile")
+                || text.contains("__import__")
+                || text.contains("load")
+                || text.contains("Function"))
+            && ml_rx().re_dyn_exec.is_match(text));
+
+    // Encoded/compressed payload & obfuscated attribute construction
+    summary.has_encoded_decode = ml_rx().re_encoded_decode.is_match(text);
+    summary.has_decompress = ml_rx().re_decompress.is_match(text);
+    summary.has_obf_attr = ml_rx().re_obf_attr_build.is_match(text);
+    if summary.has_encoded_decode || summary.has_dynamic_reflection {
+        for cap in ml_rx().re_high_ent_blob.captures_iter(text).take(16) {
+            if let Some(m) = cap.get(1) {
+                if ident_shannon_entropy(m.as_str().as_bytes()) >= 4.6 {
+                    summary.has_high_ent_blob = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Decoded bytearray / string construction sink
+    summary.has_byte_decode_sink = (text.contains("bytearray(") && text.contains(".decode("))
+        || (text.contains("bytes(") && text.contains(".decode("))
+        || (text.contains(".append(") && text.contains(".decode("))
+        || (text.contains("Buffer.from(") && text.contains(".toString("))
+        || text.contains("TextDecoder")
+        || text.contains("fromCharCode(");
+
+    let maybe_reflect_loader = summary.has_dynamic_reflection
+        && summary.has_obf_attr
+        && summary.has_encoded_decode;
+    let maybe_hex_xor_loader = summary.has_loop
+        && summary.has_xor
+        && text.contains("_0x")
+        && (summary.has_dyn_exec || summary.has_dynamic_reflection || summary.has_vm_exec);
+
+    if !maybe_reflect_loader && !maybe_hex_xor_loader && (!summary.has_loop || bit_kinds < 3) {
         return summary;
     }
 
     let bytes = text.as_bytes();
     let n = bytes.len();
 
-    // 2. Identifier entropy & random-identifier density (bounded to 32 KiB: head+tail if larger)
+    // 2. Identifier entropy, random-identifier density & hex-mangled `_0x...` identifiers
     let mut seen_idents: HashSet<&[u8]> = HashSet::new();
     let mut ent_sum = 0.0f64;
     let ranges: [(usize, usize); 2] = if n > 32768 {
@@ -250,15 +418,26 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
             }
         }
     }
+    if text.contains("_0x") {
+        let mut hex_seen: HashSet<&str> = HashSet::new();
+        for m in ml_rx().re_hex_obf_ident.find_iter(text) {
+            hex_seen.insert(m.as_str());
+            if hex_seen.len() >= 64 {
+                break;
+            }
+        }
+        summary.hex_obf_idents = hex_seen.len();
+    }
     if summary.total_idents > 0 {
         summary.high_ent_ident_ratio =
             summary.high_ent_idents as f64 / summary.total_idents as f64;
         summary.mean_ident_entropy = ent_sum / summary.total_idents as f64;
     }
 
-    // 3. Largest numeric tuple/list literal & >255 packed-integer count
+    // 3. Largest numeric tuple/list literal (decimal & 0x hex), unique count & >255 packed-int count
     let mut cur_nums = 0usize;
     let mut cur_wide = 0usize;
+    let mut cur_unique: HashSet<u64> = HashSet::new();
     let mut in_num_seq = false;
     let mut j = 0usize;
     while j < n {
@@ -269,21 +448,41 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
             let start = j;
             let mut val: u64 = 0;
             let mut overflow = false;
-            while let Some(&d) = bytes.get(j) {
-                if !d.is_ascii_digit() {
-                    break;
+            if b == b'0'
+                && matches!(bytes.get(j + 1), Some(b'x' | b'X'))
+                && bytes.get(j + 2).is_some_and(u8::is_ascii_hexdigit)
+            {
+                j += 2;
+                while let Some(&d) = bytes.get(j) {
+                    let nib = match d {
+                        b'0'..=b'9' => (d - b'0') as u64,
+                        b'a'..=b'f' => (d - b'a' + 10) as u64,
+                        b'A'..=b'F' => (d - b'A' + 10) as u64,
+                        _ => break,
+                    };
+                    if let Some(nv) = val.checked_mul(16).and_then(|v| v.checked_add(nib)) {
+                        val = nv;
+                    } else {
+                        overflow = true;
+                    }
+                    j += 1;
                 }
-                if let Some(nv) = val
-                    .checked_mul(10)
-                    .and_then(|v| v.checked_add((d - b'0') as u64))
-                {
-                    val = nv;
-                } else {
-                    overflow = true;
+            } else {
+                while let Some(&d) = bytes.get(j) {
+                    if !d.is_ascii_digit() {
+                        break;
+                    }
+                    if let Some(nv) = val
+                        .checked_mul(10)
+                        .and_then(|v| v.checked_add((d - b'0') as u64))
+                    {
+                        val = nv;
+                    } else {
+                        overflow = true;
+                    }
+                    j += 1;
                 }
-                j += 1;
             }
-            // Check previous non-ws char was '(', '[', or ','
             let valid_before = start == 0
                 || bytes.get(start.saturating_sub(1)).is_some_and(|&prev| {
                     matches!(prev, b'(' | b'[' | b',' | b' ' | b'\t' | b'\n' | b'\r')
@@ -293,14 +492,19 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
                     in_num_seq = true;
                     cur_nums = 0;
                     cur_wide = 0;
+                    cur_unique.clear();
                 }
                 cur_nums += 1;
+                if cur_unique.len() < 512 {
+                    cur_unique.insert(val);
+                }
                 if !overflow && (256..=65535).contains(&val) {
                     cur_wide += 1;
                 }
                 if cur_nums > summary.max_numeric_array_len {
                     summary.max_numeric_array_len = cur_nums;
                     summary.wide_int_count = cur_wide;
+                    summary.max_numeric_array_unique = cur_unique.len();
                 }
             }
         } else if matches!(b, b',' | b' ' | b'\t' | b'\n' | b'\r' | b'(' | b'[') {
@@ -309,39 +513,18 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
             in_num_seq = false;
             cur_nums = 0;
             cur_wide = 0;
+            cur_unique.clear();
             j += 1;
         }
     }
 
-    // 4. Dynamic reflection / builtin execution lookup / Node vm execution sinks
-    summary.has_vm_exec = text.contains("vm.runInThisContext(")
-        || text.contains("vm.runInNewContext(")
-        || text.contains("vm.runInContext(")
-        || text.contains("vm.Script(");
-    summary.has_dynamic_reflection = summary.has_vm_exec
-        || text.contains("vars(__builtins__)")
-        || text.contains("__builtins__.__dict__")
-        || text.contains("__builtins__[")
-        || text.contains("getattr(__builtins__")
-        || text.contains("globals()[")
-        || text.contains("locals()[")
-        || text.contains("globalThis[")
-        || text.contains("new Function(")
-        || text.contains("constructor(");
-
-    // 5. Decoded bytearray / string construction sink
-    summary.has_byte_decode_sink = (text.contains("bytearray(") && text.contains(".decode("))
-        || (text.contains("bytes(") && text.contains(".decode("))
-        || (text.contains(".append(") && text.contains(".decode("))
-        || (text.contains("Buffer.from(") && text.contains(".toString("))
-        || text.contains("TextDecoder")
-        || text.contains("fromCharCode(");
-
-    // 6. Calibrated deterministic linear logit score (weights validated for 0% OS FPR)
+    // 4. Calibrated deterministic linear logit score (weights validated for 0% OS FPR)
     let f_ident = if summary.high_ent_idents >= 6 && summary.high_ent_ident_ratio >= 0.25 {
         3.2
     } else if summary.high_ent_idents >= 4 && summary.high_ent_ident_ratio >= 0.15 {
         2.2
+    } else if summary.hex_obf_idents >= 2 {
+        2.0
     } else {
         0.0
     };
@@ -369,12 +552,24 @@ pub fn extract_features(text: &str) -> MlFeatureSummary {
         3.0
     } else if summary.has_dynamic_reflection {
         2.5
+    } else if summary.has_dyn_exec {
+        1.5
     } else {
         0.0
     };
     let f_sink = if summary.has_byte_decode_sink { 1.2 } else { 0.0 };
+    let f_enc = if summary.has_encoded_decode && (summary.has_high_ent_blob || summary.has_decompress) {
+        2.0
+    } else {
+        0.0
+    };
+    let f_obf_attr = if summary.has_obf_attr && summary.has_dynamic_reflection {
+        2.0
+    } else {
+        0.0
+    };
 
-    summary.logit_score = f_ident + f_num + f_bit + f_reflect + f_sink;
+    summary.logit_score = f_ident + f_num + f_bit + f_reflect + f_sink + f_enc + f_obf_attr;
     summary
 }
 
@@ -405,11 +600,18 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
             return None;
         }
     }
-    // Ultra-fast byte-level bitop gate before UTF-8 conversion (< 0.5 us on clean scripts!)
-    if memchr::memchr(b'^', data).is_none()
-        && memchr::memmem::find(data, b">>").is_none()
-        && memchr::memmem::find(data, b"<<").is_none()
-    {
+    // Ultra-fast byte-level bitop / aliased-builtins gate before UTF-8 conversion (< 0.5 us on clean scripts!)
+    let has_bitop_bytes = memchr::memchr(b'^', data).is_some()
+        || memchr::memmem::find(data, b">>").is_some()
+        || memchr::memmem::find(data, b"<<").is_some();
+    let has_builtins_bytes = (memchr::memmem::find(data, b"builtins").is_some()
+        && (memchr::memmem::find(data, b"getattr").is_some()
+            || memchr::memmem::find(data, b"vars").is_some()
+            || memchr::memmem::find(data, b"__dict__").is_some()))
+        || (memchr::memmem::find(data, b"importlib").is_some()
+            && memchr::memmem::find(data, b"import_module").is_some()
+            && memchr::memmem::find(data, b"getattr").is_some());
+    if !has_bitop_bytes && !has_builtins_bytes {
         return None;
     }
     // Reject non-text buffers quickly
@@ -434,11 +636,23 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
     if stripped.len() < 64 {
         return None;
     }
-    if !passes_fast_gate(path, &stripped) || is_minified_js(path, &stripped) {
+    if !passes_fast_gate(path, &stripped) {
         return None;
     }
 
     let f = extract_features(&stripped);
+
+    // Minified JS guard: exempt real minified bundles (zero random/hex-obf idents,
+    // no reflection/VM sink, and no dense >=64-element integer payload array).
+    if is_minified_js(path, &stripped)
+        && f.high_ent_idents == 0
+        && f.hex_obf_idents == 0
+        && !f.has_dynamic_reflection
+        && !f.has_vm_exec
+        && f.max_numeric_array_len < 64
+    {
+        return None;
+    }
 
     // Multi-axis convergence guard:
     // Axis A: Randomized high-entropy identifiers (>= 4, ratio >= 0.15)
@@ -450,30 +664,49 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
     let axis_num = f.max_numeric_array_len >= 32;
     let axis_reflect = f.has_dynamic_reflection;
 
-    let strong_convergence = (axis_ident && axis_bitloop && (axis_num || axis_reflect))
+    let strong_convergence = ((axis_ident && axis_bitloop && (axis_num || axis_reflect))
         || (axis_num
             && axis_bitloop
             && axis_reflect
             && f.has_byte_decode_sink
-            && (f.wide_int_count >= 32 || f.has_vm_exec));
+            && (f.wide_int_count >= 32 || f.has_vm_exec)))
+        && f.logit_score >= 7.0;
 
-    if strong_convergence && f.logit_score >= 7.0 {
-        let sev = if axis_ident && axis_reflect && axis_bitloop {
+    let converged_reflect_loader = f.has_dynamic_reflection
+        && f.has_obf_attr
+        && f.has_encoded_decode
+        && (f.has_decompress
+            || (f.has_high_ent_blob && f.has_xor && f.has_loop && f.has_byte_decode_sink));
+
+    let converged_hex_xor_loader = (f.has_dyn_exec || f.has_dynamic_reflection || f.has_vm_exec)
+        && f.hex_obf_idents >= 3
+        && f.max_numeric_array_len >= 64
+        && f.max_numeric_array_unique >= 24
+        && f.has_loop
+        && f.has_byte_decode_sink
+        && f.has_xor;
+
+    if strong_convergence || converged_reflect_loader || converged_hex_xor_loader {
+        let sev = if (axis_ident && axis_reflect && axis_bitloop)
+            || (converged_reflect_loader && f.has_high_ent_blob && f.has_xor)
+        {
             8.5
         } else {
             7.5
         };
+        let eff_score = if f.logit_score < 7.5 { 8.0 } else { f.logit_score };
         Some(Signal::new(
             "ml.unknown_obf_bitshift_loader",
             sev,
             "T1027",
             format!(
-                "Statistical unknown-threat obfuscation morphology (score={:.2}, rand_idents={}/{} [{:.0}%], max_num_arr={} [wide={}], bit_ops={}, dyn_reflect={}, byte_sink={})",
-                f.logit_score,
+                "Statistical unknown-threat obfuscation morphology (score={eff_score:.2}, rand_idents={}/{} [{:.0}%], hex_idents={}, max_num_arr={} [uniq={}, wide={}], bit_ops={}, dyn_reflect={}, byte_sink={})",
                 f.high_ent_idents,
                 f.total_idents,
                 f.high_ent_ident_ratio * 100.0,
+                f.hex_obf_idents,
                 f.max_numeric_array_len,
+                f.max_numeric_array_unique,
                 f.wide_int_count,
                 f.bitshift_op_kinds,
                 f.has_dynamic_reflection,

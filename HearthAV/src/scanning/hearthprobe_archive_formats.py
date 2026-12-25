@@ -22,6 +22,7 @@ from hearthprobe_container_common import (
     _is_valid_tar_header,
     _looks_like_container,
     _member_priority,
+    _sanitize_display_name,
     _tar_checksum_valid,
 )
 
@@ -569,7 +570,7 @@ def _carve_zip_lfh_entries(
 
     traversal_names = [e.name for e in entries if e.is_traversal]
     if traversal_names:
-        sample = ", ".join(traversal_names[:3])
+        sample = ", ".join(_sanitize_display_name(n) for n in traversal_names[:3])
         state.add_signal(
             "archive.path_traversal",
             2.0,
@@ -578,6 +579,7 @@ def _carve_zip_lfh_entries(
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -675,7 +677,7 @@ def inspect_zip_bytes(
     # Path traversal check across all scanned CD entries
     traversal_names = [e.name for e in entries if e.is_traversal]
     if traversal_names:
-        sample = ", ".join(traversal_names[:3])
+        sample = ", ".join(_sanitize_display_name(n) for n in traversal_names[:3])
         state.add_signal(
             "archive.path_traversal",
             2.0,
@@ -685,6 +687,7 @@ def inspect_zip_bytes(
 
     # Private credential store bundle detection (up to 512 entries — defeats 32-entry dilution!)
     families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -904,7 +907,7 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         state.add_limit("archive:tar_trailing_data")
 
     if traversal_names:
-        sample = ", ".join(traversal_names[:3])
+        sample = ", ".join(_sanitize_display_name(n) for n in traversal_names[:3])
         state.add_signal(
             "archive.path_traversal",
             2.0,
@@ -913,6 +916,7 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1040,7 +1044,7 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             state.add_limit("archive:ar_record_truncated")
 
     if traversal_names:
-        sample = ", ".join(traversal_names[:3])
+        sample = ", ".join(_sanitize_display_name(n) for n in traversal_names[:3])
         state.add_signal(
             "archive.path_traversal",
             2.0,
@@ -1049,6 +1053,7 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1065,12 +1070,16 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
             state.add_limit(f"budget:max_total_extracted:{state.max_total_extracted}")
             break
         state.members_inspected += 1
-        take = state.member_size(size)
+        head_probe = data[data_off : min(n, data_off + min(size, 512))]
+        is_nested = _looks_like_container(head_probe, safe_name)
+        take = state.container_member_size(size) if is_nested else state.member_size(size)
         content = data[data_off : data_off + take]
         member_vname = f"{vprefix}!ar:{safe_name}"
-        state.add_view(member_vname, content)
-        if _looks_like_container(content, safe_name):
+        if is_nested:
+            state.total_extracted += len(content)
             state.recurse(content, member_vname, depth + 1)
+        else:
+            state.add_view(member_vname, content)
 
     return header_count > 0 or bool(regular_entries)
 
@@ -1147,7 +1156,7 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
         state.add_limit("archive:cpio_end_unverified")
 
     if traversal_names:
-        sample = ", ".join(traversal_names[:3])
+        sample = ", ".join(_sanitize_display_name(n) for n in traversal_names[:3])
         state.add_signal(
             "archive.path_traversal",
             2.0,
@@ -1156,6 +1165,7 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
