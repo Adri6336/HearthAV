@@ -128,6 +128,9 @@ _STANDALONE_PS_RE = re.compile(
     r"IO\.MemoryStream|IO\.Compression|IO\.StreamReader|scriptblock)\s*\]::"
     r"|\bI`?n`?v`?o`?k`?e-`?[A-Za-z`]+"
     r"|\$PSVersionTable\b"
+    r"|&\s*\(\s*['\"][^'\"\n]{1,32}['\"]\s*\+\s*['\"][^'\"\n]{1,32}['\"]"
+    r"|&\s*\(\s*['\"][^'\"\n]{1,64}['\"]\s*-[ci]?f\s+"
+    r"|\$[A-Za-z_][A-Za-z0-9_]{0,31}\s*=\s*@\{[^}\n]{1,512}\}"
     r")",
     re.IGNORECASE,
 )

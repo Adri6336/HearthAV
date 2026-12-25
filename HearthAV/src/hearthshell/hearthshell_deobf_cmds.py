@@ -97,8 +97,86 @@ from hearthshell_deobf_emulators import (
 )
 
 
+_CRON_FIVE_FIELD_RE = re.compile(
+    r"^\s*(?:[*0-9][*0-9,/\-]*\s+){3}[*0-9A-Za-z,/\-]+\s+[*0-9A-Za-z,/\-]+\s+(?P<cmd>.+?)\s*$"
+)
+_CRON_SPECIAL_RE = re.compile(
+    r"^\s*@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly)\s+(?P<cmd>.+?)\s*$",
+    re.IGNORECASE,
+)
+
+
 class _CommandHandlersMixin:
     """Symbolic command evaluators for stream codecs, text tools, curl/wget, and interpreters."""
+
+    def _cmd_crontab(
+        self,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+        depth: int,
+    ) -> AbsVal:
+        """Extract and unwrap shell payloads scheduled via `crontab -` stdin/heredoc or file."""
+        flags = {a for a in argv[1:] if a.startswith("-") and a != "-"}
+        if any(f in flags for f in ("-l", "-r", "-e")):
+            return AbsVal.opaque("unknown_cmd:crontab")
+
+        chunks: list[str] = []
+        if stdin is not None and stdin.text and stdin.text.strip():
+            chunks.append(stdin.text)
+        for tok in argv[1:]:
+            if not tok.startswith("-") and tok in env.written_files:
+                wf = env.written_files[tok]
+                if wf.text and wf.text.strip():
+                    chunks.append(wf.text)
+
+        if chunks and depth < MAX_UNWRAP_LAYERS:
+            unwrapped = 0
+            for blob in chunks:
+                for raw_line in blob.splitlines()[:64]:
+                    line = raw_line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    m = _CRON_SPECIAL_RE.match(line) or _CRON_FIVE_FIELD_RE.match(line)
+                    if not m:
+                        continue
+                    cmd_body = m.group("cmd").strip()
+                    if not cmd_body:
+                        continue
+                    self.unwrap_script_layer(
+                        cmd_body,
+                        parent_layer_id=layer_id,
+                        transform_chain=["crontab scheduled payload"],
+                        depth=depth + 1,
+                        env=env.clone(),
+                    )
+                    unwrapped += 1
+                    if unwrapped >= 8:
+                        break
+                if unwrapped >= 8:
+                    break
+        return AbsVal.concrete("")
+
+    def _cmd_at_batch(
+        self,
+        head: str,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+        depth: int,
+    ) -> AbsVal:
+        """Extract and unwrap shell payloads scheduled via `at`/`batch` stdin or heredoc."""
+        if stdin is not None and stdin.text and stdin.text.strip() and depth < MAX_UNWRAP_LAYERS:
+            self.unwrap_script_layer(
+                stdin.text,
+                parent_layer_id=layer_id,
+                transform_chain=[f"{head} scheduled payload"],
+                depth=depth + 1,
+                env=env.clone(),
+            )
+        return AbsVal.concrete("")
 
     def _cmd_echo(self, argv: list[str], argv_vals: list[AbsVal]) -> AbsVal:
         no_nl = False
