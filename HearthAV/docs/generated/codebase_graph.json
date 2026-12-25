@@ -1956,7 +1956,6 @@
   "python_dependency_summary": {
     "root_cycles": [
       [
-        "bash_inspector",
         "hearth_immune",
         "hearth_immune_persist",
         "hearth_immune_shadow",
@@ -1976,11 +1975,6 @@
     "root_import_pairs": 280,
     "runtime_cycles": [
       [
-        "bash_inspector.py",
-        "hearth_immune.py",
-        "preferences.py"
-      ],
-      [
         "hearthshell_binary_explain.py",
         "hearthshell_provenance.py",
         "hearthshell_translate.py"
@@ -1988,6 +1982,10 @@
       [
         "audit.py",
         "investigation.py"
+      ],
+      [
+        "hearth_immune.py",
+        "preferences.py"
       ]
     ],
     "scanner_reachable_root_modules": [
@@ -2250,7 +2248,7 @@
         "hearthshell_provenance",
         "hearthshell_rating",
         "hearthshell_sandbox",
-        "preferences",
+        "preferences_store",
         "scanner"
       ],
       "loc": 1601,
@@ -4324,7 +4322,6 @@
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
-        "bash_inspector",
         "browser",
         "desktop",
         "hearth_immune",
@@ -4353,8 +4350,6 @@
         "test_adaptive_restart.py",
         "test_archive_stores.py",
         "test_audit_runtime_immune.py",
-        "test_bash_inspector.py",
-        "test_bash_wayland.py",
         "test_behavior_contract.py",
         "test_browser_coverage.py",
         "test_cold_response.py",
@@ -4383,6 +4378,7 @@
     "preferences_store": {
       "has_typed_ffi": false,
       "imported_by": [
+        "bash_inspector",
         "preferences"
       ],
       "imports": [
@@ -4400,6 +4396,8 @@
       "so_targets": [],
       "summary": "Typed preferences schema, validation and verified read-only access.",
       "tests": [
+        "test_bash_inspector.py",
+        "test_bash_wayland.py",
         "test_doc_generation.py",
         "test_policy.py"
       ],
@@ -5659,7 +5657,7 @@
         {
           "kind": "deferred",
           "line": 332,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
@@ -5714,12 +5712,12 @@
         {
           "kind": "deferred",
           "line": 1435,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
           "line": 1546,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",
@@ -8689,7 +8687,7 @@
         {
           "kind": "deferred",
           "line": 892,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         }
       ],
       "role": "test"
@@ -8725,7 +8723,7 @@
         {
           "kind": "deferred",
           "line": 481,
-          "target": "preferences.py"
+          "target": "preferences_store.py"
         },
         {
           "kind": "deferred",

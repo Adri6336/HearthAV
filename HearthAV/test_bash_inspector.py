@@ -889,7 +889,7 @@ class StartupAndPool(unittest.TestCase):
 
     def test_energy_idle_timeout_reads_private_json_without_opening_events_log(self):
         import events
-        import preferences
+        import preferences_store
 
         for mode, expected in (
             ("economy", 20.0),
@@ -901,7 +901,7 @@ class StartupAndPool(unittest.TestCase):
             ("unknown-mode", 60.0),
         ):
             with self.subTest(mode=mode), \
-                    patch.object(preferences, "private_json", return_value={"energy": mode}), \
+                    patch.object(preferences_store, "private_json", return_value={"energy": mode}), \
                     patch.object(events, "Log", side_effect=AssertionError("must not open events.Log")):
                 self.assertEqual(inspector._energy_idle_timeout_s(), expected)
 

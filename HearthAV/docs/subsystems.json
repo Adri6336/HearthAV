@@ -2,13 +2,12 @@
   "schema_version": 1,
   "reviewed_cyclic_imports": {
     "audit.py": ["investigation.py"],
-    "bash_inspector.py": ["preferences.py"],
     "hearth_immune.py": ["preferences.py"],
     "hearthshell_binary_explain.py": ["hearthshell_translate.py"],
     "hearthshell_provenance.py": ["hearthshell_binary_explain.py", "hearthshell_translate.py"],
     "hearthshell_translate.py": ["hearthshell_provenance.py"],
     "investigation.py": ["audit.py"],
-    "preferences.py": ["bash_inspector.py", "hearth_immune.py"]
+    "preferences.py": ["hearth_immune.py"]
   },
   "python_test_links": {
     "test_storage_reliability.py": ["hearthav"],

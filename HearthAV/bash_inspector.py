@@ -329,8 +329,8 @@ def _energy_idle_timeout_s():
     """Scale warm sandbox worker idle lifetime to HearthAV's energy preference."""
     mode = "adaptive"
     try:
-        import preferences
-        data = preferences.private_json(preferences.NAME)
+        import preferences_store
+        data = preferences_store.private_json(preferences_store.NAME)
         if isinstance(data, dict):
             mode = str(data.get("energy", "adaptive")).lower()
     except Exception:
@@ -1432,9 +1432,9 @@ def launch():
 
 def watch_consent(inspector, stopped, log=None):
     """An opt-out from another window or the CLI also stops this listener."""
-    import preferences
+    import preferences_store
     from gi.repository import Gio, GLib
-    settings = preferences.STATE / preferences.NAME
+    settings = preferences_store.state_dir() / preferences_store.NAME
     try:
         monitor = Gio.File.new_for_path(str(settings)).monitor_file(Gio.FileMonitorFlags.NONE, None)
     except (OSError, GLib.Error):
@@ -1467,7 +1467,7 @@ def watch_consent(inspector, stopped, log=None):
         try:
             # In the console, reuse its serialized SQLite connection. Opening
             # a second activity log here can release its process-wide locks.
-            enabled = preferences.read(log)["bash_inspector"]
+            enabled = preferences_store.read(log)["bash_inspector"]
         except Exception:
             enabled = False
         GLib.idle_add(done, enabled)
@@ -1543,13 +1543,13 @@ def _preload_wayland_layer_shell():
 
 
 def run():
-    import preferences
+    import preferences_store
     import scanner
     _preload_wayland_layer_shell()
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib
-    settings = scanner.STATE / preferences.NAME
+    settings = scanner.STATE / preferences_store.NAME
     if not settings.is_file() or not available() or not Gtk.init_check()[0]:
         return
     gnome = sys.argv[1:] == ["--gnome"]
@@ -1580,7 +1580,7 @@ def run():
         # Recheck the opt-in after acquiring the session lock. Reads and
         # writes are serialized by the existing preferences transaction.
         try:
-            enabled = preferences.read()["bash_inspector"]
+            enabled = preferences_store.read()["bash_inspector"]
         except (OSError, ValueError):
             return
         if not enabled:

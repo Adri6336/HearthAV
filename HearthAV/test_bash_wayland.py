@@ -478,10 +478,10 @@ class Gnome(unittest.TestCase):
         self.assertEqual(bundle.call_args.args[1:], (46, False))
 
     def test_console_reuses_log_for_opt_out_check(self):
-        import preferences
+        import preferences_store
         controller, stopped, log = Mock(), Mock(), Mock()
         with patch("gi.repository.Gio.File.new_for_path"), \
-                patch.object(preferences, "read", return_value={"bash_inspector": False}) as read, \
+                patch.object(preferences_store, "read", return_value={"bash_inspector": False}) as read, \
                 patch("bash_inspector.threading.Thread", side_effect=lambda target, **kw: Mock(start=target)), \
                 patch.object(GLib, "idle_add", side_effect=lambda fn, value: fn(value)):
             bash_inspector.watch_consent(controller, stopped, log)

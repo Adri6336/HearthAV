@@ -99,10 +99,10 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **10** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`ledger.py`](../../ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
-| Python | [`preferences.py`](../../preferences.py) | **8** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`core_alerts.py`](../../core_alerts.py) | **7** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
 | Python | [`inspection.py`](../../inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
+| Python | [`preferences.py`](../../preferences.py) | **7** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
