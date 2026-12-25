@@ -373,5 +373,67 @@ class ScanDecisionComparison(unittest.TestCase):
         self.assertEqual(failed_emit.record["data"]["hard_limit"], 1)
 
 
+class FileInspectionViewTests(unittest.TestCase):
+    def test_file_inspection_is_immutable_and_matches_scanner_helpers(self):
+        view = scanner.FileInspection.from_raw([PROBE_PARTIAL, MATCH], SHA_INERT, (1, 2, 3, 4, 5, 0o100600))
+        self.assertIsInstance(view.findings, tuple)
+        self.assertEqual(view.findings, (PROBE_PARTIAL, MATCH))
+        self.assertEqual(view.sha, SHA_INERT)
+        self.assertEqual(view.stamp, (1, 2, 3, 4, 5, 0o100600))
+        self.assertFalse(hasattr(view, "authorized"))
+        self.assertFalse(hasattr(view, "raw_bytes"))
+        with self.assertRaises(AttributeError):
+            view.sha = ""  # type: ignore[misc]
+        self.assertEqual(view.as_tuple(), ([PROBE_PARTIAL, MATCH], SHA_INERT, (1, 2, 3, 4, 5, 0o100600)))
+
+        # Empty digest and missing stamp are preserved faithfully.
+        empty_view = scanner.FileInspection.from_raw([], "", None)
+        self.assertEqual(empty_view.as_tuple(), ([], "", None))
+        self.assertFalse(empty_view.incomplete)
+        self.assertFalse(empty_view.has_hard_error)
+        self.assertFalse(empty_view.has_locked_archive)
+        self.assertFalse(empty_view.sampling_only)
+
+        for findings in (
+            [],
+            [REVIEW],
+            [MATCH],
+            [OVERSIZE],
+            [OVERSIZE, MATCH],
+            [PROBE_PARTIAL],
+            [LOCKED],
+            [CLAM_LOCKED],
+            [PARSER_ERROR, MATCH],
+            [INLINE_INCOMPLETE],
+        ):
+            v = scanner.FileInspection.from_raw(findings)
+            self.assertEqual(v.incomplete, scanner.incomplete(findings))
+            self.assertEqual(v.has_hard_error, scanner.has_hard_error(findings))
+            self.assertEqual(v.has_locked_archive, scanner.has_locked_archive(findings))
+            self.assertEqual(v.sampling_only, scanner.is_sampling_only(findings))
+            self.assertEqual(scanner.incomplete(v), scanner.incomplete(findings))
+            self.assertEqual(scanner.is_sampling_only(v), scanner.is_sampling_only(findings))
+
+    def test_inspect_file_preserves_tuple_api_over_real_fixture(self):
+        with tempfile.TemporaryDirectory() as td:
+            sample = Path(td) / "clean.txt"
+            sample.write_bytes(b"ordinary inert fixture\n")
+            engine = SimpleNamespace(scan=lambda fd: MATCH)
+            view = scanner._inspect_file(sample, engine)
+            raw = scanner.inspect_file(sample, engine)
+            self.assertEqual(view.as_tuple(), raw)
+            self.assertEqual(len(view.stamp), 6)
+            self.assertEqual(view.sha, hashlib.sha256(b"ordinary inert fixture\n").hexdigest())
+            self.assertTrue(view.has_match(MATCH[1]))
+
+            # Identity error drops digest and stamp while retaining prior findings.
+            with patch.object(scanner, "_identity_error", return_value="File changed during inspection. Rescan required."):
+                changed = scanner._inspect_file(sample, engine)
+            self.assertEqual(changed.sha, "")
+            self.assertIsNone(changed.stamp)
+            self.assertEqual(changed.findings[-1][0], "error")
+            self.assertTrue(changed.has_match(MATCH[1]))
+
+
 if __name__ == "__main__":
     unittest.main()

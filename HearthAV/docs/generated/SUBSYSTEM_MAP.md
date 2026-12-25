@@ -122,7 +122,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1490 | 20 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1551 | 20 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 

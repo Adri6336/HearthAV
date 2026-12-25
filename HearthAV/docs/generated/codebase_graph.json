@@ -1457,7 +1457,7 @@
         "code": [
           {
             "file": "scanner.py",
-            "line": 1345,
+            "line": 1466,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -1852,10 +1852,10 @@
     "python_docstrings": {
       "mod_doc": 92,
       "mod_total": 92,
-      "pub_cls_doc": 56,
-      "pub_cls_total": 163,
-      "pub_fn_doc": 457,
-      "pub_fn_total": 1582
+      "pub_cls_doc": 57,
+      "pub_cls_total": 164,
+      "pub_fn_doc": 458,
+      "pub_fn_total": 1590
     },
     "python_modules": 92,
     "python_tests": 113,
@@ -4524,11 +4524,11 @@
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1490,
+      "loc": 1551,
       "name": "scanner",
       "path": "HearthAV/scanner.py",
-      "public_classes": 5,
-      "public_functions": 34,
+      "public_classes": 6,
+      "public_functions": 42,
       "runtime_paths": [
         "/var/lib/clamav",
         "/var/lib/clamav/daily.cld"
@@ -7732,32 +7732,32 @@
       "references": [
         {
           "kind": "module",
-          "line": 9,
+          "line": 10,
           "target": "inspection.py"
         },
         {
           "kind": "module",
-          "line": 10,
+          "line": 11,
           "target": "mountpolicy.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 17,
           "target": "self_identity.py"
         },
         {
           "kind": "module",
-          "line": 24,
+          "line": 25,
           "target": "scan_files.py"
         },
         {
           "kind": "deferred",
-          "line": 453,
+          "line": 454,
           "target": "hearthprobe.py"
         },
         {
           "kind": "deferred",
-          "line": 1419,
+          "line": 1480,
           "target": "scan_preflight.py"
         }
       ],

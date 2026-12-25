@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """File access, native scanner lifecycle, and local review rules."""
 import contextlib
+from dataclasses import dataclass
 import errno
 import gzip
 import hashlib
@@ -1300,34 +1301,87 @@ def _is_sampling_limit(reason: str) -> bool:
             or "Heuristics.Max" in reason)
 
 
+@dataclass(frozen=True)
+class FileInspection:
+    """Read-only view of one file's ordered findings, digest and six-part stamp.
+
+    Never stores raw sample bytes or an authorization flag. Consumers derive
+    their own coverage, manual accounting and request decisions from these facts.
+    """
+
+    findings: tuple[tuple[str, str], ...]
+    sha: str = ""
+    stamp: tuple | None = None
+
+    @classmethod
+    def from_raw(cls, findings, sha="", file_stamp=None):
+        """Build an immutable view from ordered `(level, reason)` pairs."""
+        if isinstance(findings, cls) and sha == "" and file_stamp is None:
+            return findings
+        pairs = findings.findings if isinstance(findings, cls) else tuple(
+            (level, reason) for level, reason in findings
+        )
+        return cls(pairs, sha, file_stamp)
+
+    @property
+    def incomplete(self) -> bool:
+        return any(level in ("error", "limit") or " / incomplete: " in reason for level, reason in self.findings)
+
+    @property
+    def has_hard_error(self) -> bool:
+        return any(level == "error" or " / incomplete: " in reason for level, reason in self.findings)
+
+    @property
+    def has_locked_archive(self) -> bool:
+        return any(
+            level == "limit" and (
+                reason == inspection.ARCHIVE_LOCKED
+                or "Heuristics.Encrypted" in reason
+                or "encrypted" in reason.lower()
+            )
+            for level, reason in self.findings
+        )
+
+    @property
+    def sampling_only(self) -> bool:
+        if self.has_hard_error or self.has_locked_archive:
+            return False
+        limits = [reason for level, reason in self.findings if level == "limit"]
+        return bool(limits) and all(_is_sampling_limit(reason) for reason in limits)
+
+    @property
+    def has_error(self) -> bool:
+        return any(level == "error" for level, _ in self.findings)
+
+    def has_match(self, reason: str) -> bool:
+        return ("match", reason) in self.findings
+
+    def as_tuple(self):
+        return list(self.findings), self.sha, self.stamp
+
+
 def incomplete(findings):
     """An unknown verdict can coexist with evidence worth showing."""
-    return any(level in ("error", "limit") or " / incomplete: " in reason for level, reason in findings)
+    view = findings if isinstance(findings, FileInspection) else FileInspection.from_raw(findings)
+    return view.incomplete
 
 
 def has_hard_error(findings) -> bool:
     """Return True if findings include any hard scan, parser, or read error."""
-    return any(level == "error" or " / incomplete: " in reason for level, reason in findings)
+    view = findings if isinstance(findings, FileInspection) else FileInspection.from_raw(findings)
+    return view.has_hard_error
 
 
 def has_locked_archive(findings) -> bool:
     """Return True if findings include an encrypted/password-protected archive limit."""
-    return any(
-        level == "limit" and (
-            reason == inspection.ARCHIVE_LOCKED
-            or "Heuristics.Encrypted" in reason
-            or "encrypted" in reason.lower()
-        )
-        for level, reason in findings
-    )
+    view = findings if isinstance(findings, FileInspection) else FileInspection.from_raw(findings)
+    return view.has_locked_archive
 
 
 def is_sampling_only(findings) -> bool:
     """Return True when findings are incomplete solely due to bounded-budget sampling."""
-    if has_hard_error(findings) or has_locked_archive(findings):
-        return False
-    limits = [reason for level, reason in findings if level == "limit"]
-    return bool(limits) and all(_is_sampling_limit(reason) for reason in limits)
+    view = findings if isinstance(findings, FileInspection) else FileInspection.from_raw(findings)
+    return view.sampling_only
 
 
 class ScanInterrupted(RuntimeError):
@@ -1342,8 +1396,8 @@ class RequeueLarge(Exception):
     """The live size hint changed. Hand this file back to the main scanner."""
 
 
-def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_cache=None):
-    """Return all findings, a hash for actionable files, and a stable metadata stamp."""
+def _inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_cache=None) -> FileInspection:
+    """Inspect a pinned regular file and return an immutable `FileInspection` view."""
     with regular(path) as fd:
         initial = os.fstat(fd)
         if initial.st_size > SAMPLE and getattr(engine, "small_only", False) is True:
@@ -1370,7 +1424,7 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_c
         identity_verified = False
         if observer is not None and data is not None and 0 < initial.st_size <= LIMIT:
             if problem := _identity_error(path, fd, first):
-                return findings + [("error", problem)], "", None
+                return FileInspection(tuple(findings) + (("error", problem),), "", None)
             identity_verified = True
             try:
                 extra = observer(path, data, initial, not findings)
@@ -1385,7 +1439,7 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_c
                     try:
                         extra_data = _extra_sample(path, fd, initial, data)
                     except (OSError, MemoryError):
-                        return findings + [("error", inspection.EXTRA_UNAVAILABLE)], "", None
+                        return FileInspection(tuple(findings) + (("error", inspection.EXTRA_UNAVAILABLE),), "", None)
                     if extra_data:
                         for hit in _rule_hits(path, extra_data, initial.st_mode):
                             if hit not in findings:
@@ -1402,11 +1456,18 @@ def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_c
                 failed = True
         if not identity_verified:
             if problem := _identity_error(path, fd, first):
-                return findings + [("error", problem)], "", None
+                return FileInspection(tuple(findings) + (("error", problem),), "", None)
         if failed:
             findings.append(("error", "File digest unavailable. Rescan required."))
-            return findings, "", None
-        return findings, sha, first
+            return FileInspection(tuple(findings), "", None)
+        return FileInspection(tuple(findings), sha, first)
+
+
+def inspect_file(path, engine, observer=None, *, deep=True, triage=None, probe_cache=None):
+    """Return all findings, a hash for actionable files, and a stable metadata stamp."""
+    return _inspect_file(
+        path, engine, observer, deep=deep, triage=triage, probe_cache=probe_cache
+    ).as_tuple()
 
 
 LOW_SCAN_MEMORY = ("Not enough memory for another scanner. This check didn’t start. "
