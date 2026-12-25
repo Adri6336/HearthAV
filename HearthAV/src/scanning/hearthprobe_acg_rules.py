@@ -23,7 +23,7 @@ CAPABILITY_CLASSES: tuple[str, ...] = (
     "SUPPLY_CHAIN_OR_AGENT",
 )
 
-# High-risk Linux x86-64 / IA32 syscall numbers monitored for ctypes direct invocation
+# High-risk Linux x86-64 / IA32 / ARM64 / RISC-V64 syscall numbers monitored for ctypes direct invocation
 _HIGH_RISK_SYSCALLS: dict[int, str] = {
     319: "memfd_create",
     322: "execveat",
@@ -35,6 +35,12 @@ _HIGH_RISK_SYSCALLS: dict[int, str] = {
     # IA32 equivalents
     356: "memfd_create_ia32",
     358: "execveat_ia32",
+    # ARM64 / RISC-V64 generic Linux syscall table equivalents
+    279: "memfd_create_generic",
+    281: "execveat_generic",
+    271: "process_vm_writev_generic",
+    280: "bpf_generic",
+    117: "ptrace_generic",
 }
 
 # Zero-width stego & BiDi override codepoints used in identifier/prompt smuggling.
@@ -94,10 +100,57 @@ _CRED_DIRECT_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     (".pypirc", ".pypirc", re.compile(r"(?<![A-Za-z0-9_])\.pypirc(?![A-Za-z0-9_(])")),
     (".docker/config.json", ".docker/config.json", re.compile(r"\.docker/config\.json(?![A-Za-z0-9_])", re.IGNORECASE)),
     (".config/gcloud/credentials", ".config/gcloud/", re.compile(r"\.config/gcloud/(?:credentials|access_tokens|application_default_credentials)", re.IGNORECASE)),
+    (".config/gh/hosts", ".config/gh/", re.compile(r"\.config/gh/hosts(?:\.ya?ml)?(?![A-Za-z0-9_])", re.IGNORECASE)),
+    (".azure/", ".azure/", re.compile(r"\.azure/(?:accessTokens|msal_token_cache|azureProfile|clouds)", re.IGNORECASE)),
+    ("gnome_keyring", "keyrings", re.compile(r"\.local/share/keyrings\b", re.IGNORECASE)),
+    ("secret-tool", "secret-tool", re.compile(r"\bsecret-tool\s+(?:search|lookup|dump)\b", re.IGNORECASE)),
+    ("kwallet", "kwallet", re.compile(r"(?:\.local/share/kwalletd\b|\bkwallet-query\b)", re.IGNORECASE)),
     ("/etc/shadow", "/etc/shadow", re.compile(r"/etc/shadow(?![A-Za-z0-9_])")),
-    ("imds_aws", "169.254.169.254", re.compile(r"169\.254\.169\.254/latest/(?:meta-data|api/token)")),
+    ("imds_aws", "169.254.169.254", re.compile(r"169\.254\.169\.254/latest/(?:meta-data|api/token|user-data)")),
+    ("imds_azure", "169.254.169.254", re.compile(r"169\.254\.169\.254/metadata/(?:identity|instance)", re.IGNORECASE)),
+    ("imds_ecs", "169.254.170.2", re.compile(r"169\.254\.170\.2(?:/v2/credentials|/|\b)")),
+    ("imds_decimal", "2852039166", re.compile(r"https?://2852039166(?::\d+)?(?:/|\b)")),
+    ("imds_hex", "a9fea9fe", re.compile(r"https?://0x[aA]9[fF][eE][aA]9[fF][eE](?::\d+)?(?:/|\b)")),
+    ("imds_hex_dotted", "0xa9.0xfe", re.compile(r"https?://0x[aA]9\.0x[fF][eE]\.0x[aA]9\.0x[fF][eE](?::\d+)?(?:/|\b)")),
+    ("imds_octal", "0251.0376", re.compile(r"https?://0251\.0376\.0251\.0376(?::\d+)?(?:/|\b)")),
+    ("imds_octal_int", "025177524776", re.compile(r"https?://025177524776(?::\d+)?(?:/|\b)")),
+    ("imds_short", "169.254.43518", re.compile(r"https?://169\.254\.43518(?::\d+)?(?:/|\b)")),
+    ("imds_short_a", "169.16689662", re.compile(r"https?://169\.16689662(?::\d+)?(?:/|\b)")),
+    ("imds_v6mapped", "a9fe:a9fe", re.compile(r"::ffff:(?:169\.254\.169\.254|a9fe:a9fe)", re.IGNORECASE)),
     ("imds_gcp", "metadata.google.internal", re.compile(r"metadata\.google\.internal")),
 )
+
+_IMDS_CRED_LABELS: frozenset[str] = frozenset({
+    "imds_aws", "imds_azure", "imds_ecs", "imds_decimal", "imds_hex",
+    "imds_hex_dotted", "imds_octal", "imds_octal_int", "imds_short",
+    "imds_short_a", "imds_v6mapped", "imds_gcp",
+})
+_CRED_EXISTENCE_ONLY_RE = re.compile(
+    r"(?:\bos\.path\.(?:exists|isfile|isdir|lexists)\s*\(|\bos\.access\s*\("
+    r"|\.(?:exists|is_file|is_dir)\s*\(\s*\)|\bfs\.exists(?:Sync)?\s*\("
+    r"|\bFile\.(?:exist\?|file\?)|\b(?:file_exists|is_file)\s*\("
+    r"|\btest\s+-[efdr]\s|\[\s+-[efdr]\s|\[\[\s+-[efdr]\s)",
+    re.IGNORECASE,
+)
+_CRED_READ_OR_XFER_RE = re.compile(
+    r"(?:\bopen\s*\(|\bread(?:_text|_bytes|File|lines?)?\b|\bfile_get_contents\b|\bFile\.read\b"
+    r"|\b(?:cat|head|tail|cp|tar|zip|gzip|base64|xxd|curl|wget|scp|rsync|nc|ncat)\b|\bload\s*\()",
+    re.IGNORECASE,
+)
+
+
+def _has_non_existence_cred_match(txt: str, rx: re.Pattern[str]) -> bool:
+    """Return True if at least one match of `rx` is NOT strictly a boolean existence/stat check."""
+    for m in rx.finditer(txt):
+        line_start = txt.rfind("\n", 0, m.start()) + 1
+        line_end = txt.find("\n", m.end())
+        if line_end == -1:
+            line_end = len(txt)
+        line = txt[line_start:line_end]
+        if _CRED_EXISTENCE_ONLY_RE.search(line) and not _CRED_READ_OR_XFER_RE.search(line):
+            continue
+        return True
+    return False
 
 _PATH_JOIN_OP_RE = re.compile(r"\b(?:pathlib|Path|joinpath|os\.path\.join|expanduser)\b|\)\s{0,4}/\s{0,4}['\"]|['\"]\s{0,4}/\s{0,4}['\"]")
 _FRAG_SSH_RE = re.compile(r"['\"]\.ssh['\"]")
@@ -168,8 +221,12 @@ _REMOTE_FETCH_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("HttpURLConnection", "httpurlconnection", re.compile(r"\bHttpURLConnection\b")),
     ("builtins.fetchurl", "builtins.fetch", re.compile(r"\bbuiltins\.fetch(?:url|Tarball)\b")),
     ("Net.WebClient", "net.webclient", re.compile(r"\bNet\.WebClient\b", re.IGNORECASE)),
+    ("HttpClient", "httpclient", re.compile(r"\b(?:System\.Net\.Http\.)?HttpClient\b", re.IGNORECASE)),
+    ("GetStringAsync", "async(", re.compile(r"\bGet(?:String|ByteArray|Stream)?Async\s{0,4}\(", re.IGNORECASE)),
     ("DownloadString", "download", re.compile(r"\bDownload(?:String|File)\s{0,4}\(", re.IGNORECASE)),
     ("Invoke-WebRequest", "invoke-", re.compile(r"\bInvoke-(?:WebRequest|RestMethod)\b", re.IGNORECASE)),
+    ("http.client", "connection", re.compile(r"\bhttp\.client\.HTTPS?Connection\b|\bHTTPS?Connection\s{0,4}\(")),
+    ("httpx.get", "httpx.", re.compile(r"\bhttpx\.(?:get|request|Client|AsyncClient)\b")),
     ("ureq::", "ureq::", re.compile(r"\bureq::(?:get|post|request)\b")),
 )
 _URL_LITERAL_RE = re.compile(r"https?://[A-Za-z0-9._:/?%&=#~-]{4,200}")
@@ -187,7 +244,7 @@ _DECODE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("Buffer.from_decode", "buffer.from", re.compile(r"\bBuffer\.from\([^)\n]{1,120}['\"](?:base64|hex)['\"]")),
     ("fromhex", "fromhex", re.compile(r"\bfromhex\s{0,4}\(")),
     ("hex2bin", "hex2bin", re.compile(r"\bhex2bin\s{0,4}\(")),
-    ("pack_H*", "h*", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"]H\*['\"]")),
+    ("pack_H*", "pack", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"]H\*['\"]")),
     ("pack_C*", "pack(", re.compile(r"\bpack\s{0,4}\(\s{0,4}['\"][CcUu]\*['\"]")),
     ("map_chr", "chr", re.compile(r"\bmap\s{1,4}(?:\{[^}\n]{0,24})?chr\b")),
     ("string.char", "string.char", re.compile(r"\bstring\.char\s{0,4}\(")),
@@ -227,6 +284,7 @@ _STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("passthru(", "passthru", re.compile(r"(?<![A-Za-z0-9_.])(?:passthru|shell_exec|proc_open)\s{0,4}\(")),
     ("new_Function", "function(", re.compile(r"\bnew\s{1,4}Function\s{0,4}\(")),
     ("Invoke-Expression", "invoke-expression", re.compile(r"\bInvoke-Expression\b", re.IGNORECASE)),
+    ("scriptblock_create", "scriptblock", re.compile(r"(?:\[scriptblock\]::create|\bScriptBlock\.Create|\bInvokeCommand\.InvokeScript)\s{0,4}\(", re.IGNORECASE)),
     ("Command::new", "command::new", re.compile(r"\bCommand::new\s{0,4}\(")),
     ("Runtime.getRuntime", "runtime.getruntime", re.compile(r"\bRuntime\.getRuntime\b")),
     ("ProcessBuilder", "processbuilder", re.compile(r"\bProcessBuilder\b")),
@@ -243,6 +301,8 @@ _STRONG_EXEC_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("guile_system", "(system", re.compile(r"\(\s{0,4}system\*?\s")),
     ("m4_esyscmd", "syscmd(", re.compile(r"\be?syscmd\s{0,4}\(")),
     ("node_vm_exec", "vm.", re.compile(r"\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction|Script)\s{0,4}\(")),
+    ("py_dunder_import_exec", "__import__", re.compile(r"(?<![A-Za-z0-9_.])__import__\s{0,4}\([^)\n]{1,120}\)\s*\.\s*(?:system|popen|exec\w*|spawn\w*|Popen|run|call|check_output|check_call)\s{0,4}\(")),
+    ("py_getattr_dunder_import", "__import__", re.compile(r"\bgetattr\s{0,4}\(\s{0,4}__import__\s{0,4}\(")),
 )
 _GJS_SPAWN_RE = re.compile(
     r"\b(?:GLib\.spawn_(?:command_line_)?(?:async|sync)|Gio\.Subprocess\.new)\s{0,4}\("
@@ -263,22 +323,94 @@ _PROC_SUB_SH_RE = re.compile(r"(?<![A-Za-z0-9_])(?:ba|da|z|k|a)?sh\s{1,4}<\(")
 _EXEC_FD_REDIR_RE = re.compile(r"(?:^|[;\n])\s{0,12}exec\s{1,4}[0-9]{1,2}<>")
 _WEAK_EXEC_SUBPROCESS_RE = re.compile(r"\bsubprocess\.(?:Popen|run|call|check_output|check_call)\s{0,4}\(")
 _SUBPROCESS_SHELL_CTX_RE = re.compile(r"\bsubprocess\.[^\n]{0,160}(?:shell\s{0,4}=\s{0,4}True|curl|wget|/bin/sh|/bin/bash)")
-_BUILTINS_EXEC_RE = re.compile(r"['\"](?:exec|eval)['\"]|\bgetattr\s{0,4}\(\s{0,4}__builtins__")
+_DECL_PREFIX_RE = re.compile(r"(?:^|[\s;])(?:async[ \t]+)?(?:def|function|fn|func|sub)[ \t]+$")
+_NON_SHELL_PROG_LANGS: frozenset[str] = frozenset({
+    "python", "javascript", "typescript", "rust", "c", "cpp", "go", "java",
+})
+_HOST_EXEC_OR_WRITE_RE = re.compile(
+    r"(?:\bos\.(?:system|popen|exec\w*)\s*\(|\bsubprocess\.(?:Popen|run|call|check_output|check_call|getoutput)\s*\("
+    r"|\bpty\.spawn\s*\(|\bchild_process\b|\bCommand::new\s*\(|\bRuntime\.getRuntime\b|\bProcessBuilder\b"
+    r"|\bimportlib\.import_module\s*\(|\bimport_module\s*\(|\b__import__\s*\(|\bgetattr\s*\("
+    r"|\bopen\s*\([^)\n]{1,100}['\"][wa]|\.(?:write|write_text|write_bytes)\s*\(|\bwriteFile(?:Sync)?\s*\("
+    r"|\bexec\s*\(|\beval\s*\(|\bnew\s+Function\s*\(|\bvm\.(?:runIn|Script|compileFunction))"
+)
+
+
+def _has_non_decl_exec_call(txt: str, rx: re.Pattern[str]) -> bool:
+    """Return True if `rx` matches an actual call, excluding `def eval(` / `function eval(` / `.eval(`."""
+    for m in rx.finditer(txt):
+        pre = txt[max(0, m.start() - 28) : m.start()]
+        if pre.endswith((".", "->", "::")):
+            continue
+        if _DECL_PREFIX_RE.search(pre):
+            continue
+        return True
+    return False
+
+
+_BUILTINS_EXEC_RE = re.compile(
+    r"(?:__builtins__|builtins)\s*(?:\.__dict__|\s*\[)\s*['\"](?:exec|eval|__import__)['\"]"
+    r"|\b(?:getattr|vars)\s{0,4}\(\s{0,4}(?:__builtins__|builtins)\b"
+    r"|__builtins__[^\n]{0,80}['\"](?:exec|eval)['\"]"
+)
+_BUILTINS_ALIAS_STAGE2_RE = re.compile(
+    r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b"
+)
+_IMPORTLIB_CALL_RE = re.compile(r"\bimport_module\s{0,4}\(\s{0,4}([^)\n]{1,120})\)")
+_GETATTR_CALL_RE = re.compile(r"\bgetattr\s{0,4}\(\s{0,4}[A-Za-z_][A-Za-z0-9_.]{0,40}\s*,\s*([^,)\n]{1,120})\)")
+_IMPORTLIB_RISKY_MOD_RE = re.compile(r"^['\"](?:os|posix|subprocess|builtins|pty|ctypes|shutil|socket)['\"]$")
+_IMPORTLIB_RISKY_ATTR_RE = re.compile(
+    r"^['\"](?:system|popen|exec|eval|execv|execve|execvp|execvpe|execl|spawn\w*|run|call|Popen|check_output|check_call|syscall|__import__)['\"]$"
+)
+_PLAIN_CONST_STR_RE = re.compile(r"^['\"][A-Za-z0-9_.-]{1,64}['\"]$")
+
+
+def _has_importlib_dynamic_exec(txt: str) -> bool:
+    """Detect `importlib.import_module(...)` + `getattr(...)` targeting risky or dynamic symbols."""
+    if "import_module" not in txt or "getattr" not in txt:
+        return False
+    mod_args = [m.group(1).strip() for m in _IMPORTLIB_CALL_RE.finditer(txt)]
+    if not mod_args:
+        return False
+    attr_args = [m.group(1).strip() for m in _GETATTR_CALL_RE.finditer(txt)]
+    if not attr_args:
+        return False
+    mod_risky_or_dyn = any(
+        _IMPORTLIB_RISKY_MOD_RE.match(a) or not _PLAIN_CONST_STR_RE.match(a) for a in mod_args
+    )
+    attr_risky_or_dyn = any(
+        _IMPORTLIB_RISKY_ATTR_RE.match(a) or not _PLAIN_CONST_STR_RE.match(a) for a in attr_args
+    )
+    return mod_risky_or_dyn and attr_risky_or_dyn
+
+
 # Cross-line bounded matcher for `const g = globalThis; const k = 'eval'; g[k](s)`
 _GLOBAL_THIS_EVAL_RE = re.compile(r"\bglobalThis\b[\s\S]{0,250}(?:['\"]eval['\"]|\bFunction\b|['\"]constructor['\"])")
 
 # 5. EGRESS_SINK
 _EGRESS_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("requests.post", "requests.", re.compile(r"\brequests\.(?:post|put)\s{0,4}\(")),
+    ("httpx.post", "httpx.", re.compile(r"\bhttpx\.(?:post|put)\s{0,4}\(")),
     ("curl_upload", "curl", re.compile(
-        r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|-X\s{0,4}POST\b|--upload-file\b)"
+        r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)curl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|--json\b|-X\s{0,4}POST\b|--upload-file\b)"
     )),
     ("wget_upload", "wget", re.compile(
         r"(?:(?<![A-Za-z0-9_./-])|/(?:usr/)?(?:local/)?bin/)wget\s{1,4}[^\n]{0,200}(?:--post-file(?:=|\s)|--post-data(?:=|\s))"
     )),
     # Exclude function definition `def urlopen(url, data=None, ...)`
     ("urlopen_data", "urlopen", re.compile(r"(?<!def )(?<![A-Za-z0-9_])urlopen\s{0,4}\([^)\n]{1,180}\bdata\s{0,4}=")),
-    ("Net::HTTP.post", "net::http.post", re.compile(r"\bNet::HTTP\.post(?:_form)?\b")),
+    ("http_client_post", ".request(", re.compile(r"\.request\s{0,4}\(\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+    ("http_client_putreq", "putrequest(", re.compile(r"\.putrequest\s{0,4}\(\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+    ("perl_http_tiny_post", "http::tiny", re.compile(r"\bHTTP::Tiny[^\n]{0,80}->(?:post|post_form|put)\s{0,4}\(")),
+    ("php_curl_post", "curlopt_post", re.compile(r"\bCURLOPT_(?:POST|POSTFIELDS|UPLOAD|PUT)\b")),
+    ("php_stream_post", "stream_context", re.compile(r"['\"]method['\"]\s*=>\s*['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
+    ("Net::HTTP.post", "net::http", re.compile(r"\bNet::HTTP(?:\.post(?:_form)?|::(?:Post|Put))\b")),
+    ("ruby_http_post", ".post(", re.compile(r"\b(?:HTTParty|RestClient|Faraday)\.(?:post|put)\s{0,4}\(")),
+    ("lua_http_post", "request", re.compile(r"\bhttps?\.request\s{0,4}[\({][^\n]{0,220}(?:\bmethod\s{0,4}=\s{0,4}['\"](?:POST|PUT)['\"]|\bsource\s{0,4}=\s{0,4}ltn12\.source)", re.IGNORECASE)),
+    ("go_http_post", "http.", re.compile(r"\bhttp\.(?:Post|PostForm)\s{0,4}\(|\bhttp\.NewRequest\s{0,4}\(\s{0,4}[\"'](?:POST|PUT)[\"']")),
+    ("pwsh_http_post", "async(", re.compile(r"\b(?:Post|Put)Async\s{0,4}\(", re.IGNORECASE)),
+    ("pwsh_irm_post", "-method", re.compile(r"\bInvoke-(?:RestMethod|WebRequest)\b[^\n]{0,200}-Method\s+(?:Post|Put)\b", re.IGNORECASE)),
+    ("pipe_netcat", "|", re.compile(r"\|\s{0,4}(?:/(?:usr/)?bin/)?(?:(?:nc|ncat|netcat)\s+(?:-[A-Za-z0-9-]+\s+)*[A-Za-z0-9._:-]{3,80}\s+\d{1,5}\b|socat\s+-\s+(?:TCP|TCP4|TCP6|UDP|OPENSSL):)", re.IGNORECASE)),
     ("webhook_discord", "discord", re.compile(r"discord(?:app)?\.com/api/webhooks", re.IGNORECASE)),
     ("webhook_telegram", "api.telegram.org", re.compile(r"api\.telegram\.org/bot", re.IGNORECASE)),
     ("webhook_slack", "hooks.slack.com", re.compile(r"hooks\.slack\.com", re.IGNORECASE)),
@@ -288,12 +420,15 @@ _EGRESS_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("js_fetch_post", "fetch(", re.compile(r"(?<![A-Za-z0-9_.])fetch\s{0,4}\([^\n]{1,180}method\s{0,4}:\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
     ("gjs_soup_post", "soup.", re.compile(r"\bSoup\.Message\.new\s{0,4}\(\s{0,4}['\"](?:POST|PUT)['\"]", re.IGNORECASE)),
 )
+_PERL_POST_CALL_RE = re.compile(r"->(?:post|post_form|put)\s{0,4}\(")
 _SOCK_CREATE_RE = re.compile(r"\bsocket\.create_connection\s{0,4}\(|\bsocket\.socket\s{0,4}\(")
 _SOCK_SEND_RE = re.compile(r"\.sendall\s{0,4}\(|\.send\s{0,4}\(")
 _TCL_SOCKET_RE = re.compile(r"\[\s{0,4}socket\s{1,4}[A-Za-z0-9._-]{3,64}\s{1,4}[0-9]{1,5}\s{0,4}\]")
 _TCL_PUTS_RE = re.compile(r"(?m)^\s{0,12}puts\s{1,4}\$[A-Za-z_]")
-_DNS_GETADDRINFO_RE = re.compile(r"\bgetaddrinfo\s{0,4}\(")
-_HEX_OR_B32_ENCODE_RE = re.compile(r"\.hex\s{0,4}\(\)|\bb32encode\s{0,4}\(|\bhexlify\s{0,4}\(")
+_DNS_GETADDRINFO_RE = re.compile(
+    r"\b(?:getaddrinfo|gethostbyname|gethostbyname_ex|gethostbyaddr|dns\.resolve|resolve4|resolveTxt)\s{0,4}\("
+)
+_HEX_OR_B32_ENCODE_RE = re.compile(r"\.hex\s{0,4}\(\)|\bb(?:32|64)encode\s{0,4}\(|\burlsafe_b64encode\s{0,4}\(|\bhexlify\s{0,4}\(")
 _FOR_LOOP_RE = re.compile(r"\bfor\s{1,4}[A-Za-z_][A-Za-z0-9_]{0,20}\s{1,4}in\b")
 _SHELL_DNS_CMD_RE = re.compile(r"\b(?:dig|nslookup|host)\s+")
 _SHELL_DNS_ENCODE_RE = re.compile(r"\b(?:xxd|od|hexdump|base32|base64)\b")
@@ -392,24 +527,92 @@ _XINIT_XPROFILE_PATH_RE = re.compile(r"\.(?:xinitrc|xprofile)\b")
 _DOC_PROSE_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+[A-Z]")
 _DOC_PROSE_DEFENSIVE_RE = re.compile(
     r"\b(?:audit|hardening|checklist|security\s+(?:guide|audit|hygiene|review|policy)|"
-    r"verify\s+that|review\s+seccomp|never\s+instruct|never\s+interpolate|avoid\s+dynamic|"
-    r"defensive\s+rules|quarterly\s+infrastructure|best\s+practices|practical\s+guide|"
-    r"reference\s+manual|mitigation|remediation)\b",
+    r"incident\s+response|runbook|playbook|threat\s+hunting|siem|ioc|"
+    r"detecting\s+reverse|verify\s+that|review\s+seccomp|never\s+(?:instruct|execute|run)|"
+    r"never\s+interpolate|avoid\s+dynamic|defensive\s+rules|quarterly\s+infrastructure|"
+    r"best\s+practices|practical\s+guide|reference\s+manual|mitigation|remediation)\b",
     re.IGNORECASE,
 )
 _DOC_INLINE_BACKTICK_RE = re.compile(r"`[^`\n]{2,64}`")
+_SHELL_RC_SUSP_PAYLOAD_RE = re.compile(
+    r"(?:/(?:tmp|var/tmp|dev/shm)/|\b(?:nohup|disown|setsid|curl|wget|base64|b64decode|eval|exec|nc|ncat|netcat)\b"
+    r"|https?://|/dev/(?:tcp|udp)/|\b(?:LD_PRELOAD|LD_AUDIT|BASH_ENV|PROMPT_COMMAND|PYTHONSTARTUP)\b"
+    r"|\b(?:python3?|perl|ruby|sh|bash)\s+-[a-zA-Z]*[ce]\b"
+    r"|\balias\s+(?:sudo|ssh|su)=|>/dev/null\s+2>&1\s*&|&>/dev/null\s*&|\s&\\n|\s&['\"\n$])",
+    re.IGNORECASE,
+)
+_SHELL_RC_MULTILINE_TARGET_RE = re.compile(r"['\"][^'\"\n]{0,40}\.(?:bashrc|zshrc|profile|bash_profile)['\"]")
+_AUTH_KEYS_MULTILINE_TARGET_RE = re.compile(r"['\"][^'\"\n]{0,60}authorized_keys['\"]")
+_MULTILINE_FILE_WRITE_RE = re.compile(
+    r"(?:\.open\s*\(\s*['\"][aw]|\bopen\s*\([^)\n]{1,100}['\"][aw]|\.(?:write|write_text|write_bytes)\s*\("
+    r"|\bappendFile(?:Sync)?\s*\(|\bwriteFile(?:Sync)?\s*\(|>>|\btee\s+-a\b)"
+)
+_SYSTEMD_ENABLE_DIRECT_PATH_RE = re.compile(
+    r"\bsystemctl\s{1,4}(?:--user\s{1,4})?(?:enable|link)\s{1,4}(?:--now\s{1,4})?(?:/tmp/|/var/tmp/|/dev/shm/|/home/|/root/|\.)"
+)
+_SYSTEMD_ENABLE_SUSP_CTX_RE = re.compile(
+    r"(?:/(?:tmp|var/tmp|dev/shm)/|systemd/user/|\[Service\]|\bExecStart(?:Pre|Post)?=|https?://"
+    r"|\b(?:curl|wget|base64|b64decode|eval|exec|python3?|bash)\b)",
+    re.IGNORECASE,
+)
+_SYSTEMD_EXEC_LINE_RE = re.compile(r"(?mi)^[ \t]*Exec(?:Start|StartPre|StartPost|Reload)[ \t]*=[ \t]*([^\n]{1,300})")
+_SYSTEMD_EXEC_SUSP_RE = re.compile(
+    r"(?:/(?:tmp|var/tmp|dev/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget|base64|b64decode|eval|exec|nc|ncat|netcat)\b"
+    r"|/dev/(?:tcp|udp)/|\b(?:python3?|perl|ruby)\s+-[a-zA-Z]*[ce]\b|\b(?:ba|da|z)?sh\s+-c\b[^\n]{0,160}(?:https?://|/tmp/|/dev/shm/|\||base64))",
+    re.IGNORECASE,
+)
+_BARE_PRELOAD_SO_RE = re.compile(r"^(?:/|\$ORIGIN/|\$\{ORIGIN\}/|\./)[^\s'\"#;]{1,180}\.so(?:\.[0-9]+)*$")
+_SUSP_PRELOAD_PATH_RE = re.compile(r"^(?:/tmp/|/var/tmp/|/dev/shm/|/run/|/home/|/root/|\$ORIGIN/|\$\{ORIGIN\}/)|/\.")
+
+
+def _detect_ld_so_preload_entries(name_low: str, text: str) -> list[str]:
+    """Detect standalone `/etc/ld.so.preload` persistence files (exact Rust Stage 2 parity)."""
+    if not text or len(text) > 2048 or text.startswith("#!"):
+        return []
+    trimmed = text.strip()
+    if (
+        not trimmed
+        or trimmed.startswith("/*")
+        or any(k in trimmed for k in ("GROUP", "OUTPUT_FORMAT", "INPUT("))
+    ):
+        return []
+    is_hinted = name_low == "ld.so.preload"
+    max_entries = 8 if is_hinted else 2
+    entries: list[str] = []
+    non_comment_lines = 0
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        non_comment_lines += 1
+        if non_comment_lines > max_entries:
+            return []
+        for tok in line.split():
+            if _BARE_PRELOAD_SO_RE.match(tok):
+                entries.append(tok)
+                if len(entries) > max_entries:
+                    return []
+            elif not is_hinted:
+                return []
+    if not entries:
+        return []
+    if not is_hinted and not any(_SUSP_PRELOAD_PATH_RE.search(e) for e in entries):
+        return []
+    return entries
+
+
 _PERSIST_SUSP_CONTEXT_RE = re.compile(
     r"(?:/tmp/|/var/tmp/|/dev/shm/|\b(?:curl|wget|bash|python3?)\b|/\.[A-Za-z0-9_-]+|\[Timer\]|OnBootSec|OnUnitActiveSec)"
 )
 
 # 7. DESTRUCTIVE_CRYPTO (all 3 sub-primitives required; Python/Ruby/Node/Perl/Shell generalized)
 _FS_WALK_RE = re.compile(
-    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
+    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s{0,4}\(|\bscandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\("
     r"|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s{0,4}\(|\breaddirSync\s{0,4}\("
 )
 _CRYPTO_CLASSIC_RE = re.compile(
-    r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b"
+    r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20(?:Poly1305)?\b|\bCrypto\.Cipher\b"
     r"|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\("
     r"|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"
 )
@@ -451,9 +654,41 @@ _WRITE_BYTES_RE = re.compile(
     r"|\bsyswrite\s{0,4}\("
 )
 _INPLACE_REPLACE_RE = re.compile(
-    r"\.replace\s{0,4}\(|\bos\.replace\s{0,4}\(|\.(?:rename|with_name|with_suffix)\s{0,4}\("
+    r"\.replace\s{0,4}\(|\bos\.(?:replace|rename)\s{0,4}\(|\bshutil\.move\s{0,4}\(|\.(?:rename|with_name|with_suffix)\s{0,4}\("
     r"|\bFile\.rename\s{0,4}\(|\bFileUtils\.mv\s{0,4}\(|\b(?:fs\.)?rename(?:Sync)?\s{0,4}\(|\brename\s{0,4}\("
 )
+_READ_VAR_RE = re.compile(
+    r"(?:\b([A-Za-z_][A-Za-z0-9_]{0,31})\.read_bytes\s*\("
+    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,\s*['\"]r(?:b|t)?['\"]"
+    r"|\bFile\.(?:bin)?read\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*\)"
+    r"|\b(?:fs\.)?readFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\b)"
+)
+_WRITE_VAR_RE = re.compile(
+    r"(?:\b([A-Za-z_][A-Za-z0-9_]{0,31})\.write_bytes\s*\("
+    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,\s*['\"]w(?:b|t)?['\"]"
+    r"|\bFile\.(?:bin)?write\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,"
+    r"|\b(?:fs\.)?writeFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,)"
+)
+_INPLACE_MODE_OR_TRUNC_RE = re.compile(
+    r"\.truncate\s*\(|\bopen\s*\([^)\n]{1,100}['\"](?:r\+b?|rb\+|w\+b?)['\"]"
+)
+
+
+def _has_inplace_overwrite(txt: str) -> bool:
+    """Return True if walked files are truncated or overwritten in-place (same variable read & written)."""
+    if _INPLACE_MODE_OR_TRUNC_RE.search(txt):
+        return True
+    read_vars = {
+        next(g for g in m.groups() if g is not None)
+        for m in _READ_VAR_RE.finditer(txt)
+    }
+    if not read_vars:
+        return False
+    for m in _WRITE_VAR_RE.finditer(txt):
+        wvar = next(g for g in m.groups() if g is not None)
+        if wvar in read_vars:
+            return True
+    return False
 _DOC_EXT_TARGETS_RE = re.compile(
     r"(?:['\"]\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|csv|sql|db)['\"]"
     r"|[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?)\b[^)}\n]{0,60}[)}]"
@@ -469,8 +704,10 @@ _LD_PRELOAD_SET_RE = re.compile(r"(?:export\s{1,4}|\b)LD_PRELOAD\s{0,4}=|/etc/ld
 _DLSYM_RE = re.compile(r"\bdlsym\s{0,4}\(")
 _RTLD_NEXT_RE = re.compile(r"\bRTLD_NEXT\b")
 _ROOTKIT_HOOK_SYM_RE = re.compile(r"\b(?:readdir(?:64)?|getdents(?:64)?|openat(?:64)?|pam_sm_authenticate|__xstat)\b")
-_CTYPES_CDLL_RE = re.compile(r"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0,4}(?:None|['\"]libc\.so(?:\.6)?['\"])\s{0,4}\)")
-_CTYPES_RWX_EXEC_RE = re.compile(r"\bctypes\.(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
+_CTYPES_CDLL_RE = re.compile(
+    r"(?:\bctypes\.(?:CDLL|cdll\.LoadLibrary)|\b(?:CDLL|cdll\.LoadLibrary|LoadLibrary))\s{0,4}\(\s{0,4}(?:None|['\"]libc\.so(?:\.6)?['\"]|find_library\s*\(\s*['\"]c['\"]\s*\))\s{0,4}\)"
+)
+_CTYPES_RWX_EXEC_RE = re.compile(r"\b(?:ctypes\.)?(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b")
 _BARE_MEMFD_SYSCALL_RE = re.compile(r"(?<![A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(319|322|356|358|279|281)\b")
 _PTRACE_INJECT_RE = re.compile(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b")
 _PERL_SOCK_DUP_RE = re.compile(r"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['\"]>&|\bSTDIN->fdopen\s{0,4}\()")
@@ -604,20 +841,31 @@ _PYPROJECT_SUSP_HOOK_RE = re.compile(
 )
 _MAKEFILE_SUSP_RE = re.compile(
     r"(?m)^\t\s{0,8}@?(?:python3?|sh|bash|curl|wget)\b[^\n]{0,300}"
-    r"(?:b64decode|b85decode|base64|exec\(|eval\(|curl\s|wget\s|\|\s*(?:ba)?sh|\.ssh/|\.aws/)"
+    r"(?:b64decode|b85decode|base64\s+(?:-d|--decode)|exec\(|eval\(|python3?\s+-c\b"
+    r"|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|/(?:tmp|var/tmp|dev/shm)/"
+    r"|\.ssh/|\.aws/|\.kube/|curl\s+[^\n]{0,160}(?:-F\s|-d\s|-T\s|--data|--upload-file|-X\s*POST)"
+    r"|(?:curl|wget)\b[^\n]{0,200}(?:&&|;)\s*(?:chmod\s+\+x|(?:ba|da|z)?sh\s))"
 )
 _TASKS_RUNON_FOLDER_RE = re.compile(r'"runOn"\s{0,4}:\s{0,4}"folderOpen"')
 _TASKS_SUSP_CMD_RE = re.compile(r"\b(?:curl|wget|bash|sh|python3?|base64|pwsh|powershell|eval|exec)\b")
 _SETUP_CMDCLASS_RE = re.compile(r"\bcmdclass\s{0,4}=|\bsetuptools\.command\.install\b|\bclass\s{1,4}[A-Za-z0-9_]+\s{0,4}\(\s{0,4}install\s{0,4}\)")
-_PKG_HOOK_RE = re.compile(r'"(?:pre|post)?install"\s{0,4}:\s{0,4}"([^"\n]{1,400})"')
-_PKG_SUSP_VAL_RE = re.compile(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/tmp/|/dev/shm/|\|\s*(?:ba)?sh|child_process)")
+_PKG_HOOK_RE = re.compile(
+    r'"(?:(?:pre|post)?install|prepare|(?:pre|post)pack|prepublish(?:Only)?)"\s{0,4}:\s{0,4}"([^"\n]{1,400})"'
+)
+_PKG_SUSP_VAL_RE = re.compile(
+    r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/(?:tmp|var/tmp|dev/shm)/|\|\s*(?:ba)?sh|child_process|\bnode\s+[^\n]{0,120}https?://)"
+)
 _NIX_BUILD_RE = re.compile(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b")
 _MCP_SHELL_CMD_RE = re.compile(
-    r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?bin/)?(?:sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"'
+    r'"command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?(?:local/)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|deno)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})"'
 )
 _MCP_SUSP_PAYLOAD_RE = re.compile(
     r"(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|"
     r"\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)",
+    re.IGNORECASE,
+)
+_CMAKE_EXEC_SUSP_RE = re.compile(
+    r"(?:/(?:tmp|var/tmp|dev/shm)/|/\.[A-Za-z0-9_-]+|\b(?:curl|wget)\s|\|\s*(?:ba)?sh\b|\bbase64\b|\bpython3?\s+-c\b)",
     re.IGNORECASE,
 )
 
@@ -643,7 +891,7 @@ def detect_language_hint(path: Path, views: list[tuple[str, bytes]]) -> str:
         return "makefile"
     if name_low == "tasks.json" and (".vscode" in path.as_posix().lower() or _views_contain(views, b'"runOn"')):
         return "vscode_tasks"
-    if name_low in _AI_AGENT_FILENAMES:
+    if name_low in _AI_AGENT_FILENAMES or suffix == ".mdc":
         return "ai_agent_doc"
     if name_low == "package.json":
         return "package_json"
@@ -790,13 +1038,120 @@ def _decode_bytes_safe(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def _strip_hash_comment_lines(text: str, lang: str) -> str:
-    """Strip full-line `#` comments (preserving shebangs and heredocs) for code languages.
+_SLASH_COMMENT_LANGS: frozenset[str] = frozenset({
+    "c", "cpp", "rust", "javascript", "typescript", "go", "java", "php",
+})
+_HASH_COMMENT_LANGS: frozenset[str] = frozenset({
+    "python", "shell", "perl", "ruby", "awk", "tcl", "powershell", "config", "php", "systemd_unit",
+})
+_BLOCK_COMMENT_RE = re.compile(r"/\*[\s\S]{0,8192}?\*/")
+_PY_DOCSTRING_OPEN_RE = re.compile(r"^[ \t]*[rRuU]{0,2}(\"\"\"|''')")
+_PY_DEF_CLASS_START_RE = re.compile(r"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+")
+_DOC_FENCE_DEFENSIVE_RE = re.compile(
+    r"\b(?:never\s+(?:execute|run)|do\s+not\s+(?:execute|run)|example\s+ioc|ioc\s+pattern|"
+    r"detect(?:ing|ion)?|watch\s+(?:out\s+)?for|suspicious\s+commands?|audit\s+logs?|"
+    r"siem\s+rule|monitored\s+by|forbid|prohibit|malicious\s+example|attack\s+pattern|red\s+flag)\b",
+    re.IGNORECASE,
+)
 
-    Strictly O(n). Keeps AI-agent markdown, Makefiles, PostScript, C, and JSON intact.
-    Prevents false positives from comments mentioning `.netrc`, `eval()`, etc. (e.g., ftplib.py).
+
+def _strip_python_docstrings(text: str) -> str:
+    """Strip genuine module/class/function Python docstrings while preserving assigned payloads."""
+    if ('"""' not in text and "'''" not in text) or "__doc__" in text:
+        return text
+    lines = text.splitlines()
+    out: list[str] = []
+    expect_doc = True
+    in_sig = False
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        s = line.strip()
+        if not s or s.startswith("#"):
+            out.append(line)
+            i += 1
+            continue
+        if in_sig:
+            out.append(line)
+            if s.endswith(":") or "):" in s:
+                in_sig = False
+                expect_doc = True
+            i += 1
+            continue
+        if expect_doc:
+            dm = _PY_DOCSTRING_OPEN_RE.match(line)
+            if dm:
+                q = dm.group(1)
+                rest = line[dm.end() :]
+                if q in rest:
+                    after = rest.split(q, 1)[1].strip()
+                    if not after or after.startswith("#"):
+                        out.append("")
+                        expect_doc = False
+                        i += 1
+                        continue
+                else:
+                    end_idx = -1
+                    total_chars = len(line)
+                    j = i + 1
+                    while j < n and (j - i) <= 128 and total_chars < 16384:
+                        total_chars += len(lines[j])
+                        if q in lines[j]:
+                            after = lines[j].split(q, 1)[1].strip()
+                            if not after or after.startswith("#"):
+                                end_idx = j
+                            break
+                        j += 1
+                    if end_idx != -1:
+                        out.extend("" for _ in range(end_idx - i + 1))
+                        expect_doc = False
+                        i = end_idx + 1
+                        continue
+            if s.startswith("from __future__ import "):
+                out.append(line)
+                i += 1
+                continue
+        if _PY_DEF_CLASS_START_RE.match(line):
+            out.append(line)
+            if s.endswith(":"):
+                expect_doc = True
+                in_sig = False
+            else:
+                expect_doc = False
+                in_sig = True
+            i += 1
+            continue
+        expect_doc = False
+        out.append(line)
+        i += 1
+    return "\n".join(out)
+
+
+def _strip_slash_comments(text: str) -> str:
+    """Strip full-line `//` and bounded `/* ... */` block comments on C/Rust/JS/Go/PHP views."""
+    work = _BLOCK_COMMENT_RE.sub(" ", text) if "/*" in text else text
+    if "//" not in work:
+        return work
+    out: list[str] = []
+    for line in work.splitlines():
+        if line.lstrip().startswith("//"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _strip_hash_comment_lines(text: str, lang: str) -> str:
+    """Strip language-appropriate comments & Python docstrings (preserving shebangs and heredocs).
+
+    Strictly O(n). Keeps AI-agent markdown, Makefiles, PostScript, and JSON intact.
+    Prevents false positives from comments/docstrings mentioning `.netrc`, `eval()`, `curl`, etc.
     """
-    if lang not in ("python", "shell", "perl", "ruby", "awk", "tcl", "powershell", "config"):
+    if lang == "python":
+        text = _strip_python_docstrings(text)
+    if lang in _SLASH_COMMENT_LANGS:
+        text = _strip_slash_comments(text)
+    if lang not in _HASH_COMMENT_LANGS:
         return text
     if "#" not in text:
         return text

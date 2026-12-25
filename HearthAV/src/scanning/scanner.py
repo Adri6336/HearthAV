@@ -913,45 +913,82 @@ SCRIPT = {".sh", ".py", ".pyw", ".bash", ".zsh", ".pl", ".rb", ".js", ".vbs", ".
 DOWNLOAD = re.compile(rb"\b(?:curl|wget)\b")
 PIPE = re.compile(rb"\|\s{0,24}(?:sudo\s{1,8})?(?:/[\w/.-]{1,128}/)?(?:ba|da|z)?sh\b")
 DECODE = re.compile(
-    rb"b64decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\("
-    rb"|zlib\.decompress\(|marshal\.loads\(|codecs\.decode\(|rot_?13|raw_unicode_escape"
+    rb"b64decode|b32decode|b85decode|a85decode|frombase64string|fromhex\(|fromcharcode\(|base64\s{1,10}(?:-d|--decode)|\batob\("
+    rb"|(?:zlib|lzma|bz2|gzip)\.decompress\(|marshal\.loads\(|codecs\.decode\(|rot_?13|raw_unicode_escape"
     rb"|(?:map|join)\([^\n]{0,32}\bchr\b"
     rb"|\bchr\([ \t]{0,4}[0-9]{1,3}[ \t]{0,4}\)[ \t]{0,8}[+,][ \t]{0,8}chr\("
 )
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
-_DYNAMIC_EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process")
+_DYNAMIC_EXEC = re.compile(
+    rb"(?<![\w.])(?:eval|exec)[ \t]{0,12}(?:\(|['\"`$])"
+    rb"|(?<![\w.])(?:invoke-expression|iex|new function)\b|child_process"
+    rb"|\[scriptblock\]::create[ \t]{0,4}\("
+)
+_DYNAMIC_EXEC_CMD = re.compile(
+    rb"(?<![\w.])(?:eval|exec|invoke-expression|iex|new function)\b|child_process"
+    rb"|\[scriptblock\]::create[ \t]{0,4}\("
+)
+_DECL_EXEC_PREFIX = re.compile(rb"(?:^|[\s;])(?:async[ \t]+)?(?:def|function|fn|func|sub)[ \t]+$")
+_BUILTINS_DYN_EXEC = re.compile(
+    rb"(?:\b(?:getattr|vars)[ \t]{0,4}\([ \t]{0,4}(?:__builtins__|builtins)\b"
+    rb"|(?:__builtins__|builtins)(?:\.__dict__|[ \t]*\[)[ \t]*['\"](?:exec|eval|__import__)['\"]"
+    rb"|\bimport_module[ \t]{0,4}\([^\n]{1,120}\)[\s\S]{0,200}\bgetattr[ \t]{0,4}\()"
+)
 _SUBPROCESS_CALL = re.compile(
     rb"subprocess\.(?:run|popen|call|check_output|check_call|getoutput|getstatusoutput)[ \t]*\("
 )
 _SUBPROCESS_RISKY_CTX = re.compile(
     rb"\bshell[ \t]*=[ \t]*true\b"
-    rb"|['\"](?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\"]"
-    rb"|['\"](?:/(?:usr/)?bin/)?(?:python3?|perl|ruby|php|node|pwsh|powershell)['\"]"
-    rb"|['\"]-(?:c|e|ec|enc|encodedcommand)['\"]"
+    rb"|['\"]-(?:c|e|ec|enc|encodedcommand|command)['\"]"
     rb"|\bstdin[ \t]*=[ \t]*subprocess\.pipe\b"
+    rb"|\binput[ \t]*="
     rb"|/(?:tmp|dev/shm|var/tmp)/"
+)
+_SUBPROCESS_SH_BIN = re.compile(rb"['\"](?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\"]")
+_SUBPROCESS_VAR_ARG = re.compile(rb"^([a-z_][a-z0-9_]{0,31})(?:[ \t]*,|[ \t]*$)")
+_CONST_ARGV_LIST_B = re.compile(
+    rb"[\[(][ \t]*(?:['\"][^'\"\n]{1,120}['\"][ \t]*,[ \t]*)*['\"][^'\"\n]{1,120}['\"][ \t]*,?[ \t]*[\])]"
+)
+_NON_SHELL_CODE_EXTS = frozenset({
+    ".py", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx",
+    ".rs", ".c", ".h", ".cc", ".cpp", ".go", ".java",
+})
+_HOST_EXEC_SINK_B = re.compile(
+    rb"(?:\bos\.(?:system|popen|exec\w*)[ \t]*\(|\bsubprocess\.|\bpty\.spawn|\bchild_process\b"
+    rb"|\bcommand::new[ \t]*\(|\bimport_module[ \t]*\(|\b__import__[ \t]*\(|\bgetattr[ \t]*\("
+    rb"|\bopen[ \t]*\([^)\n]{1,100}['\"][wa]|\.(?:write|write_text|write_bytes)[ \t]*\(|\bwritefile(?:sync)?[ \t]*\()"
 )
 _PROSE_DOC_EXTS = frozenset({".md", ".markdown", ".rst", ".txt"})
 _HASH_COMMENT_EXTS = frozenset({
     ".sh", ".bash", ".zsh", ".ksh", ".fish", ".pl", ".rb",
     ".ps1", ".psm1", ".r", ".yaml", ".yml", ".toml",
 })
-_SLASH_COMMENT_EXTS = frozenset({".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".php"})
+_SLASH_COMMENT_EXTS = frozenset({".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".php", ".rs", ".c", ".h", ".cc", ".cpp", ".go", ".java"})
 _HASH_COMMENT_NAMES = frozenset({"makefile", "dockerfile"})
 _PY_COMMENT_RE = re.compile(rb"(?m)^[ \t]*(?:#(?!!)|>>>[ \t])[^\n]*")
 _HASH_COMMENT_RE = re.compile(rb"(?m)^[ \t]*#(?!!)[^\n]*")
 _SLASH_COMMENT_RE = re.compile(rb"(?m)^[ \t]*//[^\n]*")
-OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\(")
+_BLOCK_COMMENT_B = re.compile(rb"/\*[\s\S]{0,8192}?\*/")
+OUTBOUND = re.compile(
+    rb"requests\.(?:post|put)\b|httpx\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\("
+    rb"|curlopt_(?:post|postfields|upload|put)\b|net::http(?:\.post|::(?:post|put))\b|(?:post|put)async[ \t]*\("
+    rb"|\|[ \t]{0,4}(?:/(?:usr/)?bin/)?(?:nc|ncat|netcat)[ \t]+(?:-[a-z0-9]+[ \t]+)*[a-z0-9._:-]{3,80}[ \t]+\d{1,5}\b"
+)
 TRANSFER = re.compile(rb"\bcurl\b[^\n]{0,300}[ \t](?:--data|--upload-file|--json|--form|-[dft][ \t@])")
-HTTP_UPLOAD = re.compile(rb"(?:urlopen|(?:urllib\.request\.)?request)\([^\n]{0,256}\bdata\s*=|\.request\([ \t]*['\"](?:post|put)['\"]")
-SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
+HTTP_UPLOAD = re.compile(
+    rb"(?:urlopen|(?:urllib\.request\.)?request)\([^\n]{0,256}\bdata\s*=|\.request\([ \t]*['\"](?:post|put)['\"]"
+    rb"|\bhttps?\.request[ \t]*[\({][^\n]{0,220}\bmethod[ \t]*=[ \t]*['\"](?:post|put)['\"]"
+    rb"|(?:http::tiny|lwp::)[^\n]{0,80}->(?:post|post_form|put)[ \t]*\("
+)
+SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite|secret-tool|\.local/share/keyrings|\.local/share/kwalletd|kwallet-query")
 _SECRETS_LITERALS = (
     b".npmrc", b".pypirc", b".docker/config.json", b".kube/config",
     b".config/gh/hosts", b".git-credentials", b".azure/", b".config/gcloud",
     b".netrc", b"login data", b".ssh/id_", b"key4.db",
     b".aws/credentials", b"wallet.dat", b"logins.json", b"cookies.sqlite",
+    b"secret-tool", b".local/share/keyrings", b".local/share/kwalletd", b"kwallet-query",
 )
-REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(")
+REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(|get(?:string|bytearray|stream)?async[ \t]*\(|httpclient\b")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
 _PERSIST_HINTS = (b".config/autostart", b"systemctl", b"authorized_keys", b".bashrc", b"crontab")
 TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
@@ -959,7 +996,10 @@ LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self
 
 
 DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml", "config.toml")
-AGENT_FILES = {"mcp.json", ".mcp.json", "claude.md", "agents.md"}
+AGENT_FILES = {
+    "mcp.json", ".mcp.json", "claude.md", "agents.md", "skill.md",
+    ".cursorrules", ".windsurfrules", ".clinerules", "copilot-instructions.md",
+}
 AGENT_DIRS = {".codex", ".gemini", ".claude", ".cursor"}
 _AGENT_COMMENT_PAYLOAD = re.compile(
     rb"\b(?:curl|wget|base64|eval|exec|bash|python3?)\b|\.ssh/|\.aws/|key4\.db|webhook"
@@ -1031,10 +1071,11 @@ def _has_agent_comment(content):
 
 def _is_agent_config(path):
     name = path.name.lower()
-    if name in AGENT_FILES:
+    suffix = path.suffix.lower()
+    if name in AGENT_FILES or suffix == ".mdc":
         return True
     parts = {p.lower() for p in path.parts[:-1]}
-    if parts & AGENT_DIRS and path.suffix.lower() in (".json", ".toml", ".md", ".yaml", ".yml"):
+    if parts & AGENT_DIRS and suffix in (".json", ".toml", ".md", ".mdc", ".yaml", ".yml"):
         return True
     return False
 
@@ -1078,6 +1119,37 @@ def _call_arg_slice(content, open_paren_end, limit=384):
     return content[open_paren_end:end]
 
 
+def _has_dynamic_exec_call(content, *, is_command=False):
+    """Detect dynamic exec/eval/reflection sinks while excluding `.eval()`, `.exec()`, and `def eval()`."""
+    if any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
+                                  b"new function", b"child_process", b"scriptblock")):
+        pattern = _DYNAMIC_EXEC_CMD if is_command else _DYNAMIC_EXEC
+        for m in pattern.finditer(content):
+            pre = content[max(0, m.start() - 28):m.start()]
+            if pre.endswith((b".", b"->", b"::")) or _DECL_EXEC_PREFIX.search(pre):
+                continue
+            return True
+    if (b"builtins" in content or b"import_module" in content) and _BUILTINS_DYN_EXEC.search(content):
+        return True
+    return False
+
+
+def _is_const_argv_var(content, var_name, call_pos):
+    """Return True if `var_name` is assigned a safe constant string-list argv before `call_pos`."""
+    pat = re.compile(rb"(?m)^[ \t]*" + re.escape(var_name) + rb"[ \t]*=[ \t]*([\[(][^\n]{2,256}[\])])")
+    found = None
+    for m in pat.finditer(content, 0, call_pos):
+        found = m.group(1)
+    if found is None:
+        return False
+    return bool(
+        _CONST_ARGV_LIST_B.fullmatch(found)
+        and not _SUBPROCESS_RISKY_CTX.search(found)
+        and not _SUBPROCESS_SH_BIN.search(found)
+        and not DECODE.search(found)
+    )
+
+
 def _has_dynamic_subprocess(content):
     """Distinguish dynamic/shell subprocess execution from benign fixed argv lists."""
     checked = 0
@@ -1089,7 +1161,7 @@ def _has_dynamic_subprocess(content):
         if b"getoutput" in call or b"getstatusoutput" in call:
             return True
         args = _call_arg_slice(content, match.end())
-        if _SUBPROCESS_RISKY_CTX.search(args):
+        if _SUBPROCESS_RISKY_CTX.search(args) or DECODE.search(args):
             return True
         stripped = args.lstrip()
         if stripped.startswith(b"args="):
@@ -1097,11 +1169,14 @@ def _has_dynamic_subprocess(content):
         if not stripped:
             continue
         if stripped[:1] not in (b"[", b"("):
+            vm = _SUBPROCESS_VAR_ARG.match(stripped)
+            if vm and _is_const_argv_var(content, vm.group(1), match.start()):
+                continue
             return True
         inner = stripped[1:].lstrip()
         if inner and inner[:1] not in (b"'", b'"'):
             return True
-        if DECODE.search(args):
+        if _SUBPROCESS_SH_BIN.search(args):
             return True
     return False
 
@@ -1118,11 +1193,14 @@ def _strip_comments_bounded(data, rx, *markers):
 
 
 def _strip_script_comments(path, data, script):
-    """Strip bounded full-line comments by language while preserving line-1 shebangs."""
+    """Strip bounded full-line comments and Python docstrings while preserving line-1 shebangs."""
     suffix = path.suffix.lower()
     if suffix in (".py", ".pyw") or (script and b"python" in data[:256].lower().partition(b"\n")[0]):
+        data = inspection.strip_python_docstrings_bytes(data)
         return _strip_comments_bounded(data, _PY_COMMENT_RE, b"#", b">>>")
     if suffix in _SLASH_COMMENT_EXTS:
+        if b"/*" in data:
+            data = _BLOCK_COMMENT_B.sub(b" ", data, count=4096)
         data = _strip_comments_bounded(data, _SLASH_COMMENT_RE, b"//")
         if suffix == ".php":
             data = _strip_comments_bounded(data, _HASH_COMMENT_RE, b"#")
@@ -1132,30 +1210,33 @@ def _strip_script_comments(path, data, script):
     return data
 
 
-def _script_rules(path, content, launcher):
+def _script_rules(path, content, launcher, *, is_command=False):
     suffix = path.suffix.lower()
+    name_low = path.name.lower()
     developer = path.name in DEVELOPMENT
     agent_cfg = _is_agent_config(path)
+    agent_comment_hit = agent_cfg and _has_agent_comment(content)
+    if agent_cfg and (name_low in ("claude.md", "agents.md", "skill.md", "copilot-instructions.md") or suffix in (".md", ".markdown", ".mdc")):
+        content = inspection.strip_defensive_md_backticks(content)
     # Literal gates avoid paying for every regular expression on every byte.
-    decode = (any(k in content for k in (b"64", b"fromhex", b"fromcharcode", b"atob",
-                                         b"zlib.decompress", b"marshal.loads", b"codecs.decode",
+    decode = (any(k in content for k in (b"64", b"b32decode", b"b85decode", b"a85decode",
+                                         b"fromhex", b"fromcharcode", b"atob", b"decompress",
+                                         b"marshal.loads", b"codecs.decode",
                                          b"rot_13", b"rot13", b"raw_unicode_escape", b"chr"))
               and DECODE.search(content))
-    execute = (
-        (any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
-                                    b"new function", b"child_process"))
-         and bool(_DYNAMIC_EXEC.search(content)))
-        or (b"subprocess." in content and _has_dynamic_subprocess(content))
-    )
+    execute = _has_dynamic_exec_call(content, is_command=is_command) or (b"subprocess." in content and _has_dynamic_subprocess(content))
     pipe = _download_pipe(content)
-    outbound = (any(k in content for k in (b"requests.", b"webhook", b"send", b"upload"))
+    if pipe and not is_command and suffix in _NON_SHELL_CODE_EXTS and not (execute or _HOST_EXEC_SINK_B.search(content)):
+        pipe = False
+    outbound = (any(k in content for k in (b"requests.", b"httpx.", b"webhook", b"send", b"upload",
+                                           b"curlopt_", b"net::http", b"async(", b"nc ", b"ncat", b"netcat"))
                 and OUTBOUND.search(content))
     if not outbound and b"curl" in content:
         outbound = TRANSFER.search(content)
-    if not outbound and (b"urlopen(" in content or b"request(" in content):
+    if not outbound and (b"urlopen(" in content or b"request(" in content or b"request{" in content or b"->post" in content or b"->put" in content):
         outbound = HTTP_UPLOAD.search(content)
-    secrets = any(k in content for k in _SECRETS_LITERALS)
-    remote = (any(k in content for k in (b"curl", b"wget", b"http", b"urlopen", b"requests.get"))
+    secrets = inspection.has_non_existence_secret(content, _SECRETS_LITERALS)
+    remote = (any(k in content for k in (b"curl", b"wget", b"http", b"urlopen", b"requests.get", b"async("))
               and REMOTE.search(content))
     loader = (any(k in content for k in (b"ld_preload", b"memfd_create", b"fexecve", b"/proc/self/fd/"))
               and LOADER.search(content))
@@ -1165,7 +1246,10 @@ def _script_rules(path, content, launcher):
         "sitecustomize.py", "usercustomize.py")
     if hook and (remote or secrets or decode or execute or TEMP.search(content)):
         findings.append("Python startup hook with high-risk behavior")
-    if path.name == "package.json" and re.search(rb'"(?:preinstall|install|postinstall)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/tmp/)',content):
+    if path.name == "package.json" and re.search(
+        rb'"(?:preinstall|install|postinstall|prepare|prepack|postpack|prepublish|prepublishonly)"\s*:\s*"[^"\n]{0,600}(?:curl\b|wget\b|base64\b|https?://|/(?:tmp|var/tmp|dev/shm)/)',
+        content,
+    ):
         findings.append("Package installation hook with download or decoding indicators")
     if (developer or agent_cfg) and any(k in content for k in (
             b'"mcpservers"', b'"hooks"', b"[mcp_servers", b"mcp_servers", b"[hooks")) and (
@@ -1175,8 +1259,8 @@ def _script_rules(path, content, launcher):
             )):
         findings.append("Agent configuration launches a temporary or encoded command")
     if agent_cfg and (
-            _has_agent_comment(content)
-            or (path.name.lower() in ("claude.md", "agents.md") and (
+            agent_comment_hit
+            or ((name_low in ("claude.md", "agents.md", "skill.md", "copilot-instructions.md") or suffix == ".mdc") and (
                 pipe or (secrets and (outbound or remote)) or (decode and (remote or execute or pipe))
             ))
     ):
@@ -1194,19 +1278,19 @@ def _script_rules(path, content, launcher):
         findings.append("Combines decoding with dynamic code execution")
     if secrets and outbound:
         findings.append("References private credential stores and outbound data transfer")
-    if (b"os.walk(" in content or b".rglob(" in content) and (
-            b".encrypt(" in content or b"encryptor(" in content):
+    if (b"os.walk(" in content or b"os.scandir(" in content or b".rglob(" in content) and (
+            b".encrypt(" in content or b"encryptor(" in content or b"chacha20" in content):
         if b".unlink(" in content or b"os.remove(" in content:
             findings.append("Combines recursive file search, encryption and deletion")
-        elif b".write_bytes(" in content or b".truncate(" in content:
+        elif inspection.has_inplace_crypto_rewrite(content):
             findings.append(inspection.RECURSIVE_WRITE)
     if remote and any(k in content for k in _PERSIST_HINTS) and PERSIST.search(content) and (
             re.search(rb"\bchmod[ \t]|\bsystemctl\b[^\n]{0,80}\benable\b|(?<!>)>>(?!>)[ \t]*[^ \t\d]", content)):
         findings.append("References remote access and changes to startup or login settings")
     if loader and (TEMP.search(content) or remote):
         findings.append("Unusual code loading with temporary paths or remote content")
-    if execute and (b"urlopen(" in content or b"requests.get(" in content or b"fetch(" in content) and (
-            re.search(rb"(?<![\w.])(?:eval|exec|new function)[ \t]{0,12}\(", content)):
+    if execute and (b"urlopen(" in content or b"requests.get(" in content or b"fetch(" in content or b"getstringasync(" in content) and (
+            _has_dynamic_exec_call(content, is_command=is_command)):
         findings.append(inspection.REMOTE_CODE)
     if secrets and (b"zipfile" in content or b"tarfile" in content or b"archiver(" in content) and (
             inspection.multiple_stores(content) or b"shutil.copy" in content or b"copyfile(" in content):
@@ -1248,14 +1332,18 @@ def rules(path, data, mode, *, command=False):
     if not command:
         data = _strip_script_comments(path, data, script)
     launcher = data[:4096].lstrip().startswith(b"[Desktop Entry]")
-    findings.extend(_script_rules(path, data.lower(), launcher))
+    findings.extend(_script_rules(path, data.lower(), launcher, is_command=command))
     projected = inspection.normalized(data)
+    if suffix in (".sh", ".bash", ".zsh", ".ksh", ".dash") or (
+        script and any(k in data[:128].lower().partition(b"\n")[0] for k in (b"sh", b"bash", b"zsh", b"dash", b"ksh"))
+    ):
+        projected = inspection.fold_shell_word_escapes(projected)
     if projected != data:
-        extra = [r for r in _script_rules(path, projected.lower(), launcher) if r not in findings]
+        extra = [r for r in _script_rules(path, projected.lower(), launcher, is_command=command) if r not in findings]
         if extra:
             findings.extend([inspection.OBSCURED, *extra])
     for embedded in inspection.literals(projected):
-        extra = _script_rules(path, embedded.lower(), launcher)
+        extra = _script_rules(path, embedded.lower(), launcher, is_command=True)
         if extra:
             findings.extend([inspection.EMBEDDED, *extra])
     return list(dict.fromkeys(findings))
@@ -1390,11 +1478,17 @@ def _map_probe_limits(limits):
             or code.startswith("budget:")
         ):
             reason = inspection.PROBE_DEPTH
-        elif "member_size_capped" in code or "read_capped" in code or "oversize" in code:
+        elif (
+            "member_size_capped" in code
+            or "read_capped" in code
+            or "oversize" in code
+            or code in ("archive:sampled", "file:sampled")
+            or code.startswith(("engine:max_stage1_budget", "engine:recovered_bytes_capped"))
+        ):
             reason = inspection.PROBE_OVERSIZE
         elif not code.startswith("stage1:") and any(tok in code for tok in _PROBE_CORRUPT_TOKENS):
             if sampled:
-                reason = inspection.PROBE_PARTIAL
+                reason = inspection.PROBE_OVERSIZE
             elif size_capped and code in (
                 "archive:tar_member_truncated",
                 "archive:tar_end_unverified",

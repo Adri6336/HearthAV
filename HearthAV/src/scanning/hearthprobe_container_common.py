@@ -486,16 +486,49 @@ def _tar_checksum_valid(hdr: bytes) -> bool:
 # ---------------------------------------------------------------------------
 # Path Normalization & Private Credential Store Classifier
 # ---------------------------------------------------------------------------
-_ANSI_ESC_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-_UNSAFE_DISPLAY_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+_HAS_ANSI_RE = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
+_ANSI_STR_TERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
+)
+_ANSI_STR_UNTERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[\x20-\x7e]*"
+)
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
+_ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
+_UNSAFE_DISPLAY_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_AMP_UNESCAPED_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
+
+
+def _strip_ansi_sequences(raw: str) -> str:
+    """Strip 7-bit and 8-bit C1 ECMA-48 CSI/OSC/DCS/SOS/PM/APC sequences in O(n)."""
+    if not _HAS_ANSI_RE.search(raw):
+        return raw
+    clean = _ANSI_STR_TERM_RE.sub("", raw)
+    clean = _ANSI_CSI_RE.sub("", clean)
+    clean = _ANSI_STR_UNTERM_RE.sub("", clean)
+    clean = _ANSI_ESC2_RE.sub("", clean)
+    return clean.replace("\x1b", "")
+
+
+def _escape_unsafe_cp(match: re.Match[str]) -> str:
+    cp = ord(match.group(0))
+    return f"\\U{cp:08x}" if cp > 0xFFFF else f"\\u{cp:04x}"
 
 
 def _sanitize_display_name(raw: str) -> str:
-    """Neutralize Pango/XML tags, ANSI escapes, control chars, and BiDi overrides."""
+    """Neutralize Pango/XML tags & entities, ANSI escapes, brackets, controls, and BiDi/Tag chars."""
     if not raw:
         return "unnamed"
-    clean = _ANSI_ESC_RE.sub("", raw) if "\x1b" in raw else raw
-    clean = _UNSAFE_DISPLAY_RE.sub(lambda m: f"\\u{ord(m.group(0)):04x}", clean)
+    clean = _strip_ansi_sequences(raw)
+    clean = _UNSAFE_DISPLAY_RE.sub(_escape_unsafe_cp, clean)
+    if "[" in clean:
+        clean = clean.replace("[", "%5B")
+    if "]" in clean:
+        clean = clean.replace("]", "%5D")
+    if "&" in clean:
+        clean = _AMP_UNESCAPED_RE.sub("&amp;", clean)
     if "<" in clean:
         clean = clean.replace("<", "&lt;")
     if ">" in clean:
@@ -505,9 +538,19 @@ def _sanitize_display_name(raw: str) -> str:
 
 def _check_and_sanitize_member_name(raw_name: str) -> tuple[str, bool]:
     """Return (safe_virtual_name, is_path_traversal). Never touches disk."""
-    norm = raw_name.replace("\\", "/")
+    # Strip ECMA-48 escape sequences BEFORE converting `\` -> `/` so 7-bit ST (`\x1b\\`)
+    # terminates DCS/APC/OSC/PM/SOS cleanly instead of splitting the member path.
+    stripped = _strip_ansi_sequences(raw_name)
+    norm = stripped.replace("\\", "/")
+    raw_norm = raw_name.replace("\\", "/")
     is_traversal = False
-    if norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha()):
+    if (
+        norm.startswith("/")
+        or raw_norm.startswith("/")
+        or (len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha())
+        or (len(raw_norm) >= 2 and raw_norm[1] == ":" and raw_norm[0].isalpha())
+        or ".." in raw_norm.split("/")
+    ):
         is_traversal = True
     parts = norm.split("/")
     safe_parts: list[str] = []

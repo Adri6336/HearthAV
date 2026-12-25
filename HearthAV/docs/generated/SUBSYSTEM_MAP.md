@@ -122,26 +122,26 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 4 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
-| [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 630 | 3 | 7 | — | 12 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
-| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1351 | 1 | 1 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | 1169 | 1 | 0 | — | 0 | Stage 2 ACG capability regex tables, language detection, and text normalization helpers. |
+| [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 630 | 3 | 7 | — | 13 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
+| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 1515 | 1 | 1 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
+| [`hearthprobe_acg_rules.py`](../../src/scanning/hearthprobe_acg_rules.py) | 1524 | 1 | 0 | — | 0 | Stage 2 ACG capability regex tables, language detection, and text normalization helpers. |
 | [`hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | 1193 | 2 | 1 | — | 0 | Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO. |
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 259 | 2 | 4 | — | 4 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
 | [`hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | 623 | 1 | 2 | — | 0 | Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode). |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1890 | 3 | 1 | — | 0 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
 | [`hearthprobe_binary_defs.py`](../../src/scanning/hearthprobe_binary_defs.py) | 415 | 4 | 0 | — | 0 | Stage 3 binary & bytecode analyzer constants, ELF definitions, and XOR crib tables. |
-| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1720 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
-| [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 582 | 5 | 0 | — | 0 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
+| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1802 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
+| [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 625 | 5 | 0 | — | 0 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
 | [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 698 | 1 | 3 | `FFI` | 7 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
-| [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1092 | 1 | 1 | — | 0 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
-| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1195 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
-| [`hearthprobe_explain.py`](../../src/scanning/hearthprobe_explain.py) | 1341 | 2 | 1 | — | 1 | HearthProbe-Py v5 — Structured Explanations, Provenance, Sanitization & Rule Mapping. |
-| [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 475 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
+| [`hearthprobe_deobf_codecs.py`](../../src/scanning/hearthprobe_deobf_codecs.py) | 1178 | 1 | 1 | — | 0 | Stage 1 constants, printability/binary pre-checks, bounded decompression, XOR & codec decoders. |
+| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 1295 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
+| [`hearthprobe_explain.py`](../../src/scanning/hearthprobe_explain.py) | 1360 | 2 | 1 | — | 2 | HearthProbe-Py v5 — Structured Explanations, Provenance, Sanitization & Rule Mapping. |
+| [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 476 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
 | [`hearthprobe_polyglot.py`](../../src/scanning/hearthprobe_polyglot.py) | 953 | 1 | 2 | — | 0 | Stage 0 polyglot, extension masquerade, and multi-offset magic carving. |
-| [`inspection.py`](../../src/scanning/inspection.py) | 749 | 7 | 0 | — | 22 | Bounded data transforms and binary checks. Never load the file as code. |
+| [`inspection.py`](../../src/scanning/inspection.py) | 955 | 7 | 0 | — | 23 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../src/scanning/scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../src/scanning/scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../src/scanning/scanner.py) | 1826 | 28 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../src/scanning/scanner.py) | 1920 | 28 | 6 | `subproc` | 59 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -263,10 +263,10 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 142 | 3 | 4 | — | 9 | Fixed alert vocabulary shared by event writers and redacted history readers. |
+| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 142 | 3 | 4 | — | 10 | Fixed alert vocabulary shared by event writers and redacted history readers. |
 | [`audit.py`](../../src/audit_policy/audit.py) | 665 | 5 | 12 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
-| [`audit_records.py`](../../src/audit_policy/audit_records.py) | 973 | 2 | 4 | — | 3 | Redacted audit row validation, classification, guidance and snapshot projection. |
+| [`audit_records.py`](../../src/audit_policy/audit_records.py) | 1009 | 2 | 4 | — | 4 | Redacted audit row validation, classification, guidance and snapshot projection. |
 | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 634 | 9 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |

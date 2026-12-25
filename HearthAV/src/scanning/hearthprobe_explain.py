@@ -72,10 +72,23 @@ _PERSISTENCE_RANK: dict[str, int] = {
 # ---------------------------------------------------------------------------
 # Strict Anti-Injection Display Sanitizer
 # ---------------------------------------------------------------------------
-_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-_ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-_ANSI_ESC2_RE = re.compile(r"\x1b[@-Z\\-_]")
-_BIDI_AND_INVIS_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_HAS_ANSI_RE = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
+# Bounded O(n) ECMA-48 string sequences (OSC/DCS/SOS/PM/APC, 7-bit & 8-bit C1):
+# terminated by BEL, 7-bit ST (ESC \), or 8-bit ST (0x9C).
+_ANSI_STR_TERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
+)
+# Unterminated ECMA-48 string sequences: strip printable ASCII command payload.
+_ANSI_STR_UNTERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[\x20-\x7e]*"
+)
+# 7-bit CSI (ESC [) and 8-bit C1 CSI (0x9B)
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
+_ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
+_BIDI_AND_INVIS_RE = re.compile(
+    r"[\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_AMP_UNESCAPED_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
 _LINEBREAK_RE = re.compile(r"[\r\n\t\u2028\u2029]+")
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _MULTI_SPACE_RE = re.compile(r" {2,}")
@@ -105,31 +118,37 @@ _RECOVERED_TOKENS: frozenset[str] = frozenset({
 def sanitize_display_text(value: Any, *, max_len: int | None = None) -> str:
     """Sanitize untrusted text for safe display in logs, CLI, JSON, and GTK/Pango.
 
-    Idempotent: strips ANSI escape sequences, escapes Unicode BiDi/invisible controls
-    as `[U+XXXX]`, collapses line breaks into spaces, removes C0/C1 control bytes,
-    and escapes `<` / `>` as `&lt;` / `&gt;` so attacker strings never forge terminal
-    output, log lines, or Pango/XML/HTML markup.
+    Idempotent: strips ECMA-48 7-bit/8-bit ANSI escape sequences (CSI/OSC/DCS/APC/PM/SOS),
+    escapes Unicode BiDi/invisible/Tag controls as `[U+XXXX]`, collapses line breaks into
+    spaces, removes C0/C1 control bytes, and escapes `&`, `<`, `>` as `&amp;`, `&lt;`, `&gt;`
+    so attacker strings never forge terminal output, log lines, or Pango/XML/HTML markup.
     """
     if value is None:
         return ""
     text = str(value)
-    if "\x1b" in text:
-        text = _ANSI_OSC_RE.sub("", text)
+    if _HAS_ANSI_RE.search(text):
+        text = _ANSI_STR_TERM_RE.sub("", text)
         text = _ANSI_CSI_RE.sub("", text)
+        text = _ANSI_STR_UNTERM_RE.sub("", text)
         text = _ANSI_ESC2_RE.sub("", text)
         text = text.replace("\x1b", "")
     text = _BIDI_AND_INVIS_RE.sub(lambda m: f"[U+{ord(m.group(0)):04X}]", text)
     text = _LINEBREAK_RE.sub(" ", text)
     text = _CTRL_RE.sub("", text)
-    text = text.replace("<", "&lt;").replace(">", "&gt;")
+    if "&" in text:
+        text = _AMP_UNESCAPED_RE.sub("&amp;", text)
+    if "<" in text:
+        text = text.replace("<", "&lt;")
+    if ">" in text:
+        text = text.replace(">", "&gt;")
     text = _MULTI_SPACE_RE.sub(" ", text).strip()
     if max_len is not None and max_len > 0 and len(text) > max_len:
         if max_len <= 3:
             return text[:max_len]
         cut = text[: max_len - 3].rstrip()
-        # Avoid slicing in the middle of an `&lt;` or `&gt;` entity
+        # Avoid slicing in the middle of an `&amp;`, `&lt;`, or `&gt;` entity
         amp = cut.rfind("&")
-        if amp != -1 and amp >= len(cut) - 3:
+        if amp != -1 and amp >= len(cut) - 4:
             cut = cut[:amp].rstrip()
         return cut + "..."
     return text
@@ -939,7 +958,7 @@ def _append_unique(items: list[str], seen: set[str], value: str) -> None:
 
 
 def _parse_bracket_tag(raw_tag: str, out: list[str], seen: set[str]) -> None:
-    tag = sanitize_display_text(raw_tag, max_len=240)
+    tag = sanitize_display_text(raw_tag, max_len=512)
     if not tag:
         return
     parts = [p.strip() for p in tag.split("!") if p.strip()]

@@ -242,7 +242,7 @@ class Coverage(unittest.TestCase):
     def test_zip_directory_alone_cannot_confirm_content_coverage(self):
         with zipfile.ZipFile(self.path, "w") as archive:
             archive.writestr("readme.txt", bytes(scanner.ARCHIVE_BUDGET))
-        self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+        self.assertIn(("limit", inspection.PROBE_OVERSIZE), self.scan())
         self.engine.scan.assert_called_once()
 
     def test_binary_view_budgets_only_mark_omitted_work(self):

@@ -126,7 +126,7 @@ class H1ArchiveBudgetAndSampling(unittest.TestCase):
             hits = scanner.inspect_static(target, fd, os.fstat(fd))
             total_read = sum(call.args[1] for call in read.call_args_list)
         self.assertLess(total_read, scanner.ARCHIVE_BUDGET)
-        self.assertIn(("limit", inspection.PROBE_PARTIAL), hits)
+        self.assertIn(("limit", inspection.PROBE_OVERSIZE), hits)
         self.assertNotIn(("limit", inspection.PROBE_CORRUPT), hits)
         self.assertTrue(scanner.is_sampling_only(hits), hits)
 
@@ -239,10 +239,14 @@ class H1ContextualCoverageMapping(unittest.TestCase):
         )
         self.assertEqual(scanner._map_probe_limits(["archive:member_size_capped:524288"]), [inspection.PROBE_OVERSIZE])
         self.assertEqual(scanner._map_probe_limits(["file:read_capped:33554432"]), [inspection.PROBE_OVERSIZE])
-        # Sampling-induced truncation and stage1 caps map to PROBE_PARTIAL, never PROBE_CORRUPT.
+        # Sampling-induced truncation maps specifically to PROBE_OVERSIZE, never PROBE_CORRUPT or opaque PROBE_PARTIAL.
         self.assertEqual(
             scanner._map_probe_limits(["archive:zip_directory_incomplete", "archive:sampled"]),
-            [inspection.PROBE_PARTIAL],
+            [inspection.PROBE_OVERSIZE],
+        )
+        self.assertEqual(
+            scanner._map_probe_limits(["engine:max_stage1_budget:2097152"]),
+            [inspection.PROBE_OVERSIZE],
         )
         self.assertEqual(scanner._map_probe_limits(["stage1:truncated"]), [inspection.PROBE_PARTIAL])
         self.assertEqual(scanner._map_probe_limits(["fixture limit"]), [inspection.PROBE_PARTIAL])

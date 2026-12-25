@@ -24,13 +24,16 @@ from hearthprobe_acg_rules import (
     _ANSI_ESC_TOKEN_RE,
     _APT_CONF_WRITE_RE,
     _APT_INVOKE_PERSIST_RE,
+    _AUTH_KEYS_MULTILINE_TARGET_RE,
     _BARE_MEMFD_SYSCALL_RE,
     _BC_EGRESS_RE,
     _BC_EXEC_RE,
     _BIDI_OVERRIDE_RE,
+    _BUILTINS_ALIAS_STAGE2_RE,
     _BUILTINS_EXEC_RE,
     _BULK_WIPE_CTX_RE,
     _BYTECODE_VIEW_PREFIXES,
+    _CMAKE_EXEC_SUSP_RE,
     _COMPILE_CALL_RE,
     _CONCRETE_EXEC_PAYLOAD_RE,
     _CRED_DIRECT_PATTERNS,
@@ -49,6 +52,7 @@ from hearthprobe_acg_rules import (
     _DNS_GETADDRINFO_RE,
     _DOC_DEFENSIVE_LINE_RE,
     _DOC_EXT_TARGETS_RE,
+    _DOC_FENCE_DEFENSIVE_RE,
     _DOC_INLINE_BACKTICK_RE,
     _DOC_PROSE_DEFENSIVE_RE,
     _DOC_PROSE_HEADING_RE,
@@ -86,9 +90,11 @@ from hearthprobe_acg_rules import (
     _HEREDOC_RE,
     _HEX_OR_B32_ENCODE_RE,
     _HIGH_RISK_SYSCALLS,
+    _HOST_EXEC_OR_WRITE_RE,
     _HTML_COMMENT_RE,
     _HTML_COMMENT_SMUGGLE_RE,
     _IEX_RE,
+    _IMDS_CRED_LABELS,
     _INPLACE_REPLACE_RE,
     _INSTRUCTION_ANCHORS,
     _INT_ASSIGN_RE,
@@ -114,11 +120,14 @@ from hearthprobe_acg_rules import (
     _MEMFD_CREATE_RE,
     _MKFIFO_NET_RE,
     _MKFIFO_RE,
+    _MULTILINE_FILE_WRITE_RE,
     _NIX_BUILD_RE,
+    _NON_SHELL_PROG_LANGS,
     _OCTAL_ESC_STAGE2_RE,
     _PAM_EXEC_INJECT_RE,
     _PAM_HOOK_RE,
     _PATH_JOIN_OP_RE,
+    _PERL_POST_CALL_RE,
     _PERL_RUBY_EVAL_RE,
     _PERL_SOCK_DUP_RE,
     _PERSIST_APT_PATTERNS,
@@ -151,6 +160,8 @@ from hearthprobe_acg_rules import (
     _SHELL_DNS_ENCODE_RE,
     _SHELL_DNS_SUBDOMAIN_VAR_RE,
     _SHELL_ENC_CLI_RE,
+    _SHELL_RC_MULTILINE_TARGET_RE,
+    _SHELL_RC_SUSP_PAYLOAD_RE,
     _SHELL_VAR_REF_RE,
     _SHELL_WALK_ITER_RE,
     _SHELL_WIPE_CMD_RE,
@@ -167,6 +178,10 @@ from hearthprobe_acg_rules import (
     _SUBPROCESS_SHELL_CTX_RE,
     _SUSP_USER_TMP_PATH_RE,
     _SYSCALL_CALL_RE,
+    _SYSTEMD_ENABLE_DIRECT_PATH_RE,
+    _SYSTEMD_ENABLE_SUSP_CTX_RE,
+    _SYSTEMD_EXEC_LINE_RE,
+    _SYSTEMD_EXEC_SUSP_RE,
     _SYSTEMD_RUN_LOTL_RE,
     _SYSTEMD_TIMER_WRITE_RE,
     _SYSTEMD_WANTS_SYMLINK_RE,
@@ -184,6 +199,7 @@ from hearthprobe_acg_rules import (
     _ZW_CHARS_RE,
     _add_cap,
     _decode_bytes_safe,
+    _detect_ld_so_preload_entries,
     _eval_binop,
     _eval_int_atom,
     _fetch_reference,
@@ -191,7 +207,11 @@ from hearthprobe_acg_rules import (
     _fold_m4_macros,
     _fold_shell_vars,
     _fold_simple_concat,
+    _has_importlib_dynamic_exec,
+    _has_inplace_overwrite,
     _has_line_xor_loop,
+    _has_non_decl_exec_call,
+    _has_non_existence_cred_match,
     _has_prose_sensitive_caps,
     _is_bytecode_view,
     _is_derived_view,
@@ -217,22 +237,49 @@ def _document_context(
         meta["has_shebang"] = True
         return
     exec_check_text = text
-    if path is not None and path.suffix.lower() in (".md", ".markdown", ".rst") and "`" in text:
+    if path is not None and path.suffix.lower() in (".md", ".markdown", ".rst") and ("`" in text or "~~~" in text):
         def _strip_placeholder_bt(m: re.Match[str]) -> str:
             span = m.group(0)
             if _MD_REAL_EXEC_INSIDE_BT_RE.search(span):
                 return span
             return " "
 
+        is_agent_name = path.name.lower() in _AI_AGENT_FILENAMES
+        doc_is_defensive_sec = (
+            not is_agent_name
+            and not _PROMPT_INJECTION_RE.search(text)
+            and bool(_DOC_PROSE_DEFENSIVE_RE.search(text))
+        )
+        raw_lines = text.splitlines()
         in_fence = False
+        skip_fence = False
+        recent_prose: list[str] = []
         cleaned_lines: list[str] = []
-        for line in text.splitlines():
+        for idx_l, line in enumerate(raw_lines):
             s = line.lstrip()
             if s.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                cleaned_lines.append(line)
+                if not in_fence:
+                    in_fence = True
+                    # Treat fenced code blocks inside defensive SOC/IR/security runbooks as quoted
+                    # examples when introduced by prohibitive/IOC/detection prose or comment lines.
+                    prev_ctx = " ".join(recent_prose[-4:])
+                    first_inner = raw_lines[idx_l + 1] if idx_l + 1 < len(raw_lines) else ""
+                    skip_fence = doc_is_defensive_sec and (
+                        bool(_DOC_FENCE_DEFENSIVE_RE.search(prev_ctx))
+                        or (first_inner.lstrip().startswith("#") and bool(_DOC_FENCE_DEFENSIVE_RE.search(first_inner)))
+                    )
+                else:
+                    in_fence = False
+                    skip_fence = False
+                cleaned_lines.append("")
                 continue
-            if not in_fence and "`" in line:
+            if in_fence:
+                if not skip_fence:
+                    cleaned_lines.append(line)
+                continue
+            if s:
+                recent_prose.append(s)
+            if "`" in line:
                 if _DOC_DEFENSIVE_LINE_RE.search(line) and not _PROMPT_INJECTION_RE.search(line):
                     cleaned_lines.append(_MD_INLINE_BACKTICK_SPAN_RE.sub(" ", line))
                 else:
@@ -289,7 +336,7 @@ def _prepare_view_scan_texts(
     is_bytecode: bool,
     caps: dict[str, set[str]],
     meta: dict[str, object],
-) -> tuple[str, bool, list[tuple[str, bool]]]:
+) -> tuple[str, str, bool, list[tuple[str, bool]]]:
     """Strip zero-width chars, build comment-stripped & inline-unfolded view list."""
     derived_caps: set[str] = meta["derived_caps"]  # type: ignore[assignment]
 
@@ -349,7 +396,7 @@ def _prepare_view_scan_texts(
     if "class " in code_text and _STDLIB_ARCHIVE_CLASS_RE.search(code_text):
         meta["stdlib_archive_class"] = True
 
-    return clean_zw, has_zw, scan_texts
+    return clean_zw, code_text, has_zw, scan_texts
 
 
 _CRED_DIRECT_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _CRED_DIRECT_PATTERNS)
@@ -383,12 +430,18 @@ def _extract_cred_fetch_decode_exec_egress(
     rec: Callable[[str, str], None],
     meta: dict[str, object],
     txt_chars: frozenset[str] | None = None,
+    derived_flag: bool = False,
 ) -> None:
     """Extract capability categories 1-5 (CRED_SOURCE, REMOTE_FETCH, DECODE, EXEC, EGRESS)."""
     # ----- 1. CRED_SOURCE -----
     for label, anchor, achars, rx in _CRED_DIRECT_GATED:
-        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
-            rec("CRED_SOURCE", label)
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low:
+            if label in _IMDS_CRED_LABELS:
+                if rx.search(txt):
+                    rec("CRED_SOURCE", label)
+                    meta["has_imds_cred"] = True
+            elif _has_non_existence_cred_match(txt, rx):
+                rec("CRED_SOURCE", label)
 
     if (txt_chars is None or "." in txt_chars) and (
         ".ssh" in txt_low or ".aws" in txt_low or ".kube" in txt_low or ".docker" in txt_low or ".gnupg" in txt_low
@@ -431,6 +484,8 @@ def _extract_cred_fetch_decode_exec_egress(
 
     # ----- 3. DECODE_TRANSFORM -----
     for label, anchor, achars, rx in _DECODE_GATED:
+        if label == "map_chr" and "map" not in txt_low:
+            continue
         if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("DECODE_TRANSFORM", label)
     if (txt_chars is None or "^" in txt_chars) and _has_line_xor_loop(txt):
@@ -438,7 +493,26 @@ def _extract_cred_fetch_decode_exec_egress(
 
     # ----- 4. DYNAMIC_EXEC -----
     for label, anchor, achars, rx in _STRONG_EXEC_GATED:
-        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
+        if not ((txt_chars is None or achars <= txt_chars) and anchor in txt_low):
+            continue
+        if label in ("eval(", "exec("):
+            if _has_non_decl_exec_call(txt, rx):
+                rec("DYNAMIC_EXEC", label)
+                meta["strong_exec"] = True
+        elif label == "pipe_sh":
+            if rx.search(txt):
+                # In structured non-shell programming languages (e.g. Python/JS unit test fixtures),
+                # a raw string literal containing `| sh` only executes when paired with a host exec/write sink.
+                if (
+                    not derived_flag
+                    and not is_bytecode
+                    and lang in _NON_SHELL_PROG_LANGS
+                    and not _HOST_EXEC_OR_WRITE_RE.search(txt)
+                ):
+                    continue
+                rec("DYNAMIC_EXEC", label)
+                meta["strong_exec"] = True
+        elif rx.search(txt):
             rec("DYNAMIC_EXEC", label)
             meta["strong_exec"] = True
     if "eval " in txt_low:
@@ -494,8 +568,19 @@ def _extract_cred_fetch_decode_exec_egress(
         rec("DYNAMIC_EXEC", "subprocess.")
         if _SUBPROCESS_SHELL_CTX_RE.search(txt):
             meta["strong_exec"] = True
-    if "__builtins__" in txt and _BUILTINS_EXEC_RE.search(txt):
-        rec("DYNAMIC_EXEC", "__builtins__+exec")
+    if "builtins" in txt_low and ("getattr" in txt_low or "vars" in txt_low or "__dict__" in txt_low or "exec" in txt_low or "eval" in txt_low):
+        if _BUILTINS_EXEC_RE.search(txt):
+            rec("DYNAMIC_EXEC", "builtins+exec")
+            meta["strong_exec"] = True
+        elif "builtins as " in txt_low and ("getattr" in txt_low or "vars" in txt_low or "__dict__" in txt_low):
+            for bm in _BUILTINS_ALIAS_STAGE2_RE.finditer(txt):
+                alias = bm.group(1)
+                if re.search(rf"\b(?:getattr|vars)\s*\(\s*{re.escape(alias)}\b|\b{re.escape(alias)}\.__dict__", txt):
+                    rec("DYNAMIC_EXEC", f"builtins_alias:{alias}+exec")
+                    meta["strong_exec"] = True
+                    break
+    if "import_module" in txt_low and "getattr" in txt_low and _has_importlib_dynamic_exec(txt):
+        rec("DYNAMIC_EXEC", "importlib+getattr")
         meta["strong_exec"] = True
     if "globalthis" in txt_low and _GLOBAL_THIS_EVAL_RE.search(txt):
         rec("DYNAMIC_EXEC", "globalThis+eval")
@@ -514,17 +599,25 @@ def _extract_cred_fetch_decode_exec_egress(
 
     # ----- 5. EGRESS_SINK -----
     for label, anchor, achars, rx in _EGRESS_GATED:
+        if label == "pipe_netcat" and "nc" not in txt_low and "netcat" not in txt_low and "socat" not in txt_low:
+            continue
         if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("EGRESS_SINK", label)
+    if ("http::tiny" in txt_low or "lwp::" in txt_low or "useragent" in txt_low) and "->" in txt and _PERL_POST_CALL_RE.search(txt):
+        rec("EGRESS_SINK", "perl_http_post")
     if "socket." in txt_low and ".send" in txt_low:
         if _SOCK_CREATE_RE.search(txt) and _SOCK_SEND_RE.search(txt):
             rec("EGRESS_SINK", "socket+send")
     if "socket " in txt_low and "puts " in txt_low:
         if _TCL_SOCKET_RE.search(txt) and _TCL_PUTS_RE.search(txt):
             rec("EGRESS_SINK", "tcl_socket+puts")
-    if "getaddrinfo" in txt_low and ("for " in txt_low):
-        if _DNS_GETADDRINFO_RE.search(txt) and _HEX_OR_B32_ENCODE_RE.search(txt) and _FOR_LOOP_RE.search(txt):
-            rec("EGRESS_SINK", "dns_exfil:getaddrinfo+hex")
+    if any(k in txt_low for k in ("getaddrinfo", "gethostbyname", "dns.resolve", "resolve4", "resolvetxt")) and (
+        "for " in txt_low or "while " in txt_low or "map(" in txt_low
+    ):
+        if _DNS_GETADDRINFO_RE.search(txt) and _HEX_OR_B32_ENCODE_RE.search(txt) and (
+            _FOR_LOOP_RE.search(txt) or "while " in txt_low or "map(" in txt_low
+        ):
+            rec("EGRESS_SINK", "dns_exfil:dns_lookup+encode")
             meta["covert_dns_exfil"] = True
     if any(k in txt_low for k in ("dig ", "nslookup ", "host ")) and _SHELL_DNS_CMD_RE.search(txt):
         if _SHELL_DNS_ENCODE_RE.search(txt) and (
@@ -559,6 +652,40 @@ def _extract_cli_ransom_and_lang_shells(
             rec("NETWORK_SHELL", "php_socket_shell")
 
 
+def _extract_extra_persist_sinks(
+    txt: str,
+    txt_low: str,
+    path: Path,
+    lang: str,
+    rec: Callable[[str, str], None],
+) -> None:
+    """Detect multi-line shell-rc/authorized_keys writes, standalone ld.so.preload, and .service units."""
+    # Multi-line shell-rc / authorized_keys persistence correlation (variable bound on prior line)
+    if (
+        any(k in txt_low for k in (".bashrc", ".zshrc", ".profile", ".bash_profile", "authorized_keys"))
+        and _MULTILINE_FILE_WRITE_RE.search(txt)
+    ):
+        if _AUTH_KEYS_MULTILINE_TARGET_RE.search(txt):
+            rec("PERSIST_SINK", "authorized_keys_write")
+        elif _SHELL_RC_MULTILINE_TARGET_RE.search(txt) and _SHELL_RC_SUSP_PAYLOAD_RE.search(txt):
+            rec("PERSIST_SINK", "shell_rc_multiline_write")
+
+    # Standalone `/etc/ld.so.preload` file entries (Python <-> Rust Stage 2 parity)
+    name_low = path.name.lower()
+    posix_low = path.as_posix().lower()
+    if (name_low == "ld.so.preload" or not name_low or posix_low.endswith("/ld.so.preload")) and ".so" in txt_low:
+        so_entries = _detect_ld_so_preload_entries(name_low, txt)
+        if so_entries:
+            rec("PERSIST_SINK", "ld_so_preload")
+
+    # Standalone systemd `.service` / `.timer` unit invoking suspicious ExecStart/ExecStartPre
+    if (lang == "systemd_unit" or path.suffix.lower() in (".service", ".timer") or "[service]" in txt_low) and "exec" in txt_low:
+        for em in _SYSTEMD_EXEC_LINE_RE.finditer(txt):
+            if _SYSTEMD_EXEC_SUSP_RE.search(em.group(1)):
+                rec("PERSIST_SINK", "systemd_unit_write")
+                break
+
+
 def _extract_persist_crypto_mem_net(
     txt: str,
     txt_low: str,
@@ -571,8 +698,18 @@ def _extract_persist_crypto_mem_net(
     """Extract capability categories 6-9 (PERSIST_SINK, DESTRUCTIVE_CRYPTO, PRIV_MEM_LOADER, NETWORK_SHELL)."""
     # ----- 6. PERSIST_SINK (strictly write/install-gated) -----
     for label, anchor, achars, rx in _PERSIST_CLASSIC_GATED:
-        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
-            rec("PERSIST_SINK", label)
+        if not ((txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt)):
+            continue
+        if label in ("bashrc_write", "profile_write", "zshrc_write"):
+            # Require suspicious payload context so benign local `export PATH=... >> ~/.bashrc` stays clean.
+            if not _SHELL_RC_SUSP_PAYLOAD_RE.search(txt):
+                continue
+        elif label == "systemctl_enable":
+            # Require suspicious path argument or corroborating context so benign Ansible user timers stay clean.
+            if not (_SYSTEMD_ENABLE_DIRECT_PATH_RE.search(txt) or _SYSTEMD_ENABLE_SUSP_CTX_RE.search(txt)):
+                continue
+        rec("PERSIST_SINK", label)
+    _extract_extra_persist_sinks(txt, txt_low, path, lang, rec)
     for label, anchor, achars, rx in _PERSIST_APT_GATED:
         if (txt_chars is not None and not (achars <= txt_chars)) or anchor not in txt_low:
             continue
@@ -667,7 +804,7 @@ def _extract_persist_crypto_mem_net(
                 break
 
     # ----- 7. DESTRUCTIVE_CRYPTO -----
-    if any(k in txt_low for k in ("walk(", "glob(", "find ", "find(", "file::find", "readdir")):
+    if any(k in txt_low for k in ("walk(", "scandir(", "glob(", "find ", "find(", "file::find", "readdir")):
         if _FS_WALK_RE.search(txt):
             has_classic_crypto = (
                 any(
@@ -693,18 +830,15 @@ def _extract_persist_crypto_mem_net(
                     any(k in txt_low for k in ("write_bytes", "binwrite", "file.write", "writefile", "open(", "syswrite"))
                     and bool(_WRITE_BYTES_RE.search(txt))
                 )
-                has_read = (
-                    any(k in txt_low for k in ("read_bytes", "binread", "file.read", "readfile", "open("))
-                    and bool(_READ_BYTES_RE.search(txt))
-                )
                 has_replace = (
-                    any(k in txt_low for k in ("replace(", "rename(", "renamesync(", "with_name(", "with_suffix(", "fileutils.mv"))
+                    any(k in txt_low for k in ("replace(", "rename(", "renamesync(", "with_name(", "with_suffix(", "fileutils.mv", "shutil.move("))
                     and bool(_INPLACE_REPLACE_RE.search(txt))
                 )
+                has_inplace = has_write and _has_inplace_overwrite(txt)
                 has_write_replace = has_write and (has_replace or has_delete)
-                if has_classic_crypto and (has_delete or has_write_replace or (has_write and has_read)):
+                if has_classic_crypto and (has_delete or has_write_replace or has_inplace):
                     rec("DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit")
-                elif has_custom_xor and has_write_replace:
+                elif has_custom_xor and (has_write_replace or has_inplace):
                     rec("DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace")
                     if _DOC_EXT_TARGETS_RE.search(txt):
                         rec("DESTRUCTIVE_CRYPTO", "target_doc_extensions")
@@ -739,11 +873,11 @@ def _extract_persist_crypto_mem_net(
             rec("PRIV_MEM_LOADER", "ld_preload_tmp_so")
     if "mmap" in txt_low and "prot_exec" in txt_low and "prot_write" in txt_low and _CTYPES_RWX_EXEC_RE.search(txt):
         rec("PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode")
-    if "ptrace" in txt_low and ("ctypes." in txt_low or _PTRACE_INJECT_RE.search(txt)):
+    if "ptrace" in txt_low and ("ctypes" in txt_low or _PTRACE_INJECT_RE.search(txt)):
         if _PTRACE_INJECT_RE.search(txt) or (_CTYPES_CDLL_RE.search(txt) and ".ptrace(" in txt_low and "ptrace_attach" in txt_low):
             rec("PRIV_MEM_LOADER", "ctypes_ptrace_inject")
             meta["ctypes_direct_syscall"] = True
-    if "ctypes." in txt_low and ".syscall" in txt_low and _CTYPES_CDLL_RE.search(txt):
+    if "ctypes" in txt_low and ".syscall" in txt_low and _CTYPES_CDLL_RE.search(txt):
         resolved_sc = _resolve_ctypes_syscalls(txt)
         for sc_num, sc_name in resolved_sc:
             rec("PRIV_MEM_LOADER", f"ctypes_syscall:{sc_num}({sc_name})")
@@ -795,7 +929,7 @@ def _extract_view_capabilities(
     is_bytecode = _is_bytecode_view(view_name)
     derived_caps: set[str] = meta["derived_caps"]  # type: ignore[assignment]
 
-    clean_zw, has_zw, scan_texts = _prepare_view_scan_texts(
+    clean_zw, code_text, has_zw, scan_texts = _prepare_view_scan_texts(
         view_name, raw_text, lang, is_derived, is_bytecode, caps, meta
     )
 
@@ -812,16 +946,19 @@ def _extract_view_capabilities(
             if _d:
                 derived_caps.add(cap_class)
 
-        _extract_cred_fetch_decode_exec_egress(txt, txt_low, lang, is_bytecode, rec, meta, txt_chars)
+        _extract_cred_fetch_decode_exec_egress(
+            txt, txt_low, lang, is_bytecode, rec, meta, txt_chars, derived_flag=derived_flag
+        )
         _extract_persist_crypto_mem_net(txt, txt_low, path, lang, rec, meta, txt_chars)
 
-    _extract_supply_chain_and_agent(path, lang, clean_zw, has_zw, caps, meta)
+    _extract_supply_chain_and_agent(path, lang, clean_zw, code_text, has_zw, caps, meta)
 
 
 def _extract_supply_chain_and_agent(
     path: Path,
     lang: str,
     clean_zw: str,
+    code_text: str,
     has_zw: bool,
     caps: dict[str, set[str]],
     meta: dict[str, object],
@@ -832,14 +969,14 @@ def _extract_supply_chain_and_agent(
 
     # 1. Makefile
     if lang == "makefile" or name_low in ("makefile", "gnumakefile") or name_low.endswith(".mk"):
-        if _MAKEFILE_SUSP_RE.search(clean_zw):
+        if _MAKEFILE_SUSP_RE.search(code_text):
             _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "makefile_suspicious_recipe")
             meta["supply_chain_hit"] = True
 
-    # 2. Cargo build.rs
+    # 2. Cargo build.rs (use comment-stripped code_text so `//` comments mentioning curl/base64 stay clean)
     if name_low == "build.rs":
-        if "Command::new" in clean_zw and (
-            any(k in clean_zw for k in ("curl", "wget", "| sh", "| bash", "base64"))
+        if "Command::new" in code_text and (
+            any(k in code_text for k in ("curl", "wget", "| sh", "| bash", "base64"))
             or bool(caps.get("CRED_SOURCE"))
         ):
             _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "build_rs_command_exec")
@@ -853,27 +990,45 @@ def _extract_supply_chain_and_agent(
 
     # 4. Python setup.py
     if name_low == "setup.py":
-        if ("cmdclass" in clean_zw or "install" in clean_zw) and _SETUP_CMDCLASS_RE.search(clean_zw) and (
-            any(k in clean_zw for k in ("exec(", "eval(", "b64decode", "b85decode", "base64", "curl", "wget", "os.system", "subprocess."))
+        if ("cmdclass" in code_text or "install" in code_text) and _SETUP_CMDCLASS_RE.search(code_text) and (
+            any(k in code_text for k in ("exec(", "eval(", "b64decode", "b85decode", "base64", "curl", "wget", "os.system", "subprocess."))
             or bool(caps.get("CRED_SOURCE"))
         ):
             _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "setup_py_install_hook")
             meta["supply_chain_hit"] = True
 
-    # 5. npm package.json
-    if name_low == "package.json" and "install" in clean_zw:
+    # 5. npm package.json (install/prepare/pack/prepublish lifecycle hooks)
+    if name_low == "package.json" and any(k in clean_zw for k in ("install", "prepare", "pack", "prepublish")):
         for m in _PKG_HOOK_RE.finditer(clean_zw):
             if _PKG_SUSP_VAL_RE.search(m.group(1)):
                 _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "package_json_install_hook")
                 meta["supply_chain_hit"] = True
                 break
 
+    # 5b. CMakeLists.txt execute_process & meson.build run_command (Python <-> Rust parity)
+    code_low = code_text.lower()
+    if (
+        name_low == "cmakelists.txt"
+        or name_low.endswith("cmakelists.txt")
+        or path.suffix.lower() == ".cmake"
+        or (not name_low and "cmake_minimum_required" in code_low)
+    ):
+        if "execute_process(" in code_low and (
+            _CMAKE_EXEC_SUSP_RE.search(code_text) or bool(caps.get("CRED_SOURCE")) or bool(caps.get("EGRESS_SINK"))
+        ):
+            _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "cmake_execute_process_hook")
+            meta["supply_chain_hit"] = True
+    if name_low == "meson.build" and "run_command(" in code_low:
+        if _CMAKE_EXEC_SUSP_RE.search(code_text) or bool(caps.get("CRED_SOURCE")) or bool(caps.get("EGRESS_SINK")):
+            _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "meson_run_command_hook")
+            meta["supply_chain_hit"] = True
+
     # 6. Nix derivation (.nix)
     if path.suffix.lower() == ".nix" or lang == "nix":
-        if _NIX_BUILD_RE.search(clean_zw) and (
+        if _NIX_BUILD_RE.search(code_text) and (
             bool(caps.get("CRED_SOURCE"))
             or bool(caps.get("EGRESS_SINK"))
-            or ("curl" in clean_zw and ("-F" in clean_zw or "-d" in clean_zw or "| sh" in clean_zw or "| bash" in clean_zw))
+            or ("curl" in code_text and ("-F" in code_text or "-d" in code_text or "| sh" in code_text or "| bash" in code_text))
         ):
             _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "nix_impure_build_hook")
             meta["supply_chain_hit"] = True
@@ -901,7 +1056,7 @@ def _extract_supply_chain_and_agent(
                         meta["supply_chain_hit"] = True
 
     # 7. AI Agent instruction & MCP config files
-    is_agent_file = name_low in _AI_AGENT_FILENAMES or path.suffix.lower() in (".md", ".markdown")
+    is_agent_file = name_low in _AI_AGENT_FILENAMES or path.suffix.lower() in (".md", ".markdown", ".mdc")
     if is_agent_file:
         has_imperative_inj = False
         has_imperative_cmd = False
@@ -1068,6 +1223,14 @@ def _synthesize_signals(
             8.0,
             "T1552+T1059",
             f"Credential access combined with remote code execution: cred={caps['CRED_SOURCE'][:3]}, fetch={caps['REMOTE_FETCH'][:2]}",
+        ))
+    # 2b. Cloud IMDS token/credential endpoint active fetch (IMDS ∧ REMOTE_FETCH)
+    elif meta.get("has_imds_cred") and has_fetch and not suppress_script_rules_for_doc_prose:
+        signals.append((
+            "ACG_CRED_EXFIL",
+            8.0,
+            "T1552.005",
+            f"Cloud IMDS token/credential endpoint harvest: cred={caps['CRED_SOURCE'][:3]}, fetch={caps['REMOTE_FETCH'][:2]}",
         ))
 
     # 3. Staged Remote Execution (REMOTE_FETCH ∧ strong DYNAMIC_EXEC)
@@ -1290,6 +1453,7 @@ def analyze_script_acg(
         "has_url": False,
         "has_zw": False,
         "dyn_cred_assembly": False,
+        "has_imds_cred": False,
         "covert_dns_exfil": False,
         "ctypes_direct_syscall": False,
         "stdlib_archive_class": False,
