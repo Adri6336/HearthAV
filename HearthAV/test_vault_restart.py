@@ -173,7 +173,7 @@ def child():
     vault.STATE = scanner.STATE = events.STATE = home / ".local/state/hearthav"
     vault.VAULT = vault.STATE / "quarantine"
     vault._locations = lambda: [(vault.VAULT, None)]
-    vault.intake.assess = unexpected
+    vault.intake_policy.assess = unexpected
 
     original = home / "note.txt"
     if job == "interrupt":

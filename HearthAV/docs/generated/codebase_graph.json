@@ -1576,6 +1576,89 @@
           }
         ]
       }
+    ],
+    "Held file assessment and release": [
+      {
+        "code": [
+          {
+            "file": "intake.py",
+            "line": 25,
+            "symbol": "intake.hold"
+          },
+          {
+            "file": "vault.py",
+            "line": 258,
+            "symbol": "vault.isolate"
+          }
+        ],
+        "step": "Stage the pinned file into the private vault under a valid managed lease",
+        "tests": [
+          {
+            "file": "test_intake.py",
+            "line": 79,
+            "symbol": "test_intake.HeldFiles.test_direct_restore_of_text_needs_fresh_scan"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "intake_policy.py",
+            "line": 37,
+            "symbol": "intake_policy.classify_findings"
+          },
+          {
+            "file": "intake_policy.py",
+            "line": 51,
+            "symbol": "intake_policy.classify_format"
+          },
+          {
+            "file": "intake_policy.py",
+            "line": 115,
+            "symbol": "intake_policy.assess"
+          }
+        ],
+        "step": "Classify inspection findings and bounded content without granting release",
+        "tests": [
+          {
+            "file": "test_intake.py",
+            "line": 346,
+            "symbol": "test_intake.IntakePolicyClassificationTests.test_pure_findings_and_format_classification"
+          },
+          {
+            "file": "test_intake.py",
+            "line": 155,
+            "symbol": "test_intake.HeldFiles.test_unknown_or_late_verdict_never_releases"
+          }
+        ]
+      },
+      {
+        "code": [
+          {
+            "file": "vault.py",
+            "line": 404,
+            "symbol": "vault.restore"
+          },
+          {
+            "file": "intake_policy.py",
+            "line": 104,
+            "symbol": "intake_policy.Decision.authorize"
+          }
+        ],
+        "step": "Reassess and recheck proof, lease, definitions and grant inside the final restore transaction",
+        "tests": [
+          {
+            "file": "test_intake.py",
+            "line": 118,
+            "symbol": "test_intake.HeldFiles.test_native_or_executable_text_requires_independent_approval"
+          },
+          {
+            "file": "test_intake.py",
+            "line": 410,
+            "symbol": "test_intake.HeldRestoreBoundaryTests.test_replacement_destination_refuses_restore_and_keeps_hold"
+          }
+        ]
+      }
     ]
   },
   "cli_and_prefs": {
@@ -1850,14 +1933,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 92,
-      "mod_total": 92,
+      "mod_doc": 93,
+      "mod_total": 93,
       "pub_cls_doc": 57,
       "pub_cls_total": 164,
-      "pub_fn_doc": 464,
-      "pub_fn_total": 1595
+      "pub_fn_doc": 467,
+      "pub_fn_total": 1598
     },
-    "python_modules": 92,
+    "python_modules": 93,
     "python_tests": 113,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -1888,13 +1971,9 @@
       [
         "audit",
         "investigation"
-      ],
-      [
-        "intake",
-        "vault"
       ]
     ],
-    "root_import_pairs": 272,
+    "root_import_pairs": 276,
     "runtime_cycles": [
       [
         "bash_inspector.py",
@@ -1909,10 +1988,6 @@
       [
         "audit.py",
         "investigation.py"
-      ],
-      [
-        "intake.py",
-        "vault.py"
       ]
     ],
     "scanner_reachable_root_modules": [
@@ -2787,6 +2862,7 @@
         "generation",
         "installer",
         "intake",
+        "intake_policy",
         "investigation",
         "ledger",
         "managed",
@@ -3774,24 +3850,48 @@
     },
     "intake": {
       "has_typed_ffi": false,
-      "imported_by": [
-        "vault"
-      ],
+      "imported_by": [],
       "imports": [
         "events",
         "guard",
+        "intake_policy",
         "ledger",
         "scanner",
         "vault"
       ],
-      "loc": 187,
+      "loc": 91,
       "name": "intake",
       "path": "HearthAV/intake.py",
-      "public_classes": 1,
-      "public_functions": 4,
+      "public_classes": 0,
+      "public_functions": 2,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Explicit file staging. Never execute, extract, or grant kernel permissions.",
+      "tests": [
+        "test_intake.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "intake_policy": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "intake",
+        "vault"
+      ],
+      "imports": [
+        "guard",
+        "ledger",
+        "scanner"
+      ],
+      "loc": 159,
+      "name": "intake_policy",
+      "path": "HearthAV/intake_policy.py",
+      "public_classes": 1,
+      "public_functions": 5,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Managed intake origin vocabulary, held-file classification and release assessment.",
       "tests": [
         "test_intake.py"
       ],
@@ -3836,6 +3936,7 @@
         "decisions",
         "events",
         "intake",
+        "intake_policy",
         "investigation",
         "preferences",
         "response",
@@ -4506,6 +4607,7 @@
         "events",
         "hearth_immune",
         "intake",
+        "intake_policy",
         "investigation",
         "monitor",
         "portable",
@@ -4869,7 +4971,7 @@
       "imports": [
         "events",
         "guard",
-        "intake",
+        "intake_policy",
         "ledger",
         "mountpolicy",
         "preservation",
@@ -5172,6 +5274,10 @@
     "intake.py": {
       "desktop": "/usr/lib/hearthav/intake.py",
       "portable": "intake.py"
+    },
+    "intake_policy.py": {
+      "desktop": "/usr/lib/hearthav/intake_policy.py",
+      "portable": "intake_policy.py"
     },
     "investigation.py": {
       "desktop": "/usr/lib/hearthav/investigation.py",
@@ -7099,33 +7205,54 @@
       "references": [
         {
           "kind": "module",
-          "line": 11,
+          "line": 8,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 12,
+          "line": 9,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 13,
+          "line": 10,
+          "target": "intake_policy.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
           "target": "ledger.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 21,
           "target": "scanner.py"
         },
         {
-          "kind": "deferred",
-          "line": 42,
+          "kind": "module",
+          "line": 22,
           "target": "vault.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "intake_policy.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "guard.py"
         },
         {
-          "kind": "deferred",
-          "line": 137,
-          "target": "vault.py"
+          "kind": "module",
+          "line": 10,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "scanner.py"
         }
       ],
       "role": "runtime"
@@ -9626,31 +9753,36 @@
         {
           "kind": "module",
           "line": 20,
-          "target": "monitor.py"
+          "target": "intake_policy.py"
         },
         {
           "kind": "module",
           "line": 21,
-          "target": "notify.py"
+          "target": "monitor.py"
         },
         {
           "kind": "module",
           "line": 22,
-          "target": "preferences.py"
+          "target": "notify.py"
         },
         {
           "kind": "module",
           "line": 23,
-          "target": "response.py"
+          "target": "preferences.py"
         },
         {
           "kind": "module",
           "line": 24,
-          "target": "scanner.py"
+          "target": "response.py"
         },
         {
           "kind": "module",
           "line": 25,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
           "target": "vault.py"
         }
       ],
@@ -12057,7 +12189,7 @@
         {
           "kind": "module",
           "line": 13,
-          "target": "intake.py"
+          "target": "intake_policy.py"
         },
         {
           "kind": "module",
@@ -12870,6 +13002,7 @@
         "browser",
         "deception",
         "intake",
+        "intake_policy",
         "monitor",
         "mountpolicy",
         "preservation",

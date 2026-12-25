@@ -10,7 +10,7 @@ import re
 import secrets
 import stat
 import events
-import intake
+import intake_policy
 import guard
 import ledger
 import mountpolicy
@@ -294,7 +294,7 @@ def _isolate(path, expected, key, verified_stamp, log, item, actor, authorize, b
         if policy is not None:
             info["generation"] = policy
         if origin is not None:
-            if origin not in intake.ORIGINS or policy is None:
+            if origin not in intake_policy.ORIGINS or policy is None:
                 raise ValueError("A managed policy is required for staging.")
             info["origin"] = origin
         root = pinned(folder)
@@ -412,7 +412,7 @@ def restore(key, actor="gui"):
             policy = guard.managed_generation()
             decision = None
             if policy is not None or "generation" in info:
-                decision = intake.assess(key, info, fd, before, policy)
+                decision = intake_policy.assess(key, info, fd, before, policy)
             moved = False
             managed = profile is not None
             payload = box / "payload"
@@ -492,7 +492,7 @@ def _metadata(box, profile):
             or type(info.get("mode")) is not int or not 0 <= info["mode"] <= 0o777
             or ("generation" in info and (type(info["generation"]) is not str
                                           or not re.fullmatch("[0-9a-f]{64}", info["generation"])))
-            or ("origin" in info and (info["origin"] not in intake.ORIGINS or "generation" not in info))):
+            or ("origin" in info and (info["origin"] not in intake_policy.ORIGINS or "generation" not in info))):
         raise ValueError("Invalid quarantine record")
     dest = home_path(info["path"], restoring=True)
     if (mountpolicy.downloads() in dest.parents) != (profile is not None):

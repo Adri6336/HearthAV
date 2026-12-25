@@ -17,6 +17,7 @@ import events
 import guard
 import inspection
 import intake
+import intake_policy
 import monitor
 import notify
 import preferences
@@ -47,7 +48,7 @@ class HeldFiles(unittest.TestCase):
         self.replace(scanner, "HOME", home)
         self.generation = self.replace(guard, "managed_generation", return_value="a"*64)
         self.lease = self.replace(guard, "managed_lease", return_value=True)
-        self.grant = self.replace(intake, "_grant", return_value=False)
+        self.grant = self.replace(intake_policy, "_grant", return_value=False)
         self.replace(guard, "verify", return_value=dict(ok=True, manifest="installed"))
         self.replace(guard, "health", return_value=dict(healthy=True, unit_checks_pending=False,
                                                         checked_at=time.time()))
@@ -339,6 +340,92 @@ class GrantTests(unittest.TestCase):
                 parent.side_effect = ValueError("untrusted")
                 with self.assertRaises(ValueError):
                     intake._grant(token)
+
+
+class IntakePolicyClassificationTests(unittest.TestCase):
+    def test_pure_findings_and_format_classification(self):
+        root = Path("/tmp/user/Downloads")
+        txt = root / "note.txt"
+        py = root / "tool.py"
+        elf = root / "prog.bin"
+        other_txt = Path("/tmp/user/Documents/note.txt")
+
+        self.assertEqual(intake_policy.classify_findings([]), None)
+        self.assertEqual(intake_policy.classify_findings([("limit", inspection.PROBE_PARTIAL)]), "unknown")
+        self.assertEqual(intake_policy.classify_findings([("match", "ClamAV · Inert"), ("limit", inspection.OVERSIZE)]), "unknown")
+        self.assertEqual(intake_policy.classify_findings([("match", "ClamAV · Inert")]), "match")
+        self.assertEqual(intake_policy.classify_findings([("review", "Rule")]), "review")
+        self.assertEqual(intake_policy.classify_findings([("review", "Rule"), ("match", "ClamAV · Inert")]), "match")
+
+        # Bounded clean UTF-8 .txt under Downloads (non-script, non-exec) auto-verifies.
+        self.assertEqual(
+            intake_policy.classify_held_content([], path=txt, mode=0o600, size=12, data=b"hello world\n", response_root=root),
+            "auto_verified",
+        )
+        # Executable .txt or .txt outside Downloads requires an administrative grant.
+        self.assertEqual(
+            intake_policy.classify_held_content([], path=txt, mode=0o700, size=12, data=b"hello world\n", response_root=root),
+            "needs_grant",
+        )
+        self.assertEqual(
+            intake_policy.classify_held_content([], path=other_txt, mode=0o600, size=12, data=b"hello world\n", response_root=root),
+            "needs_grant",
+        )
+        self.assertEqual(
+            intake_policy.classify_held_content([], path=txt, mode=0o600, size=12, data=b"hello world\n", response_root=None),
+            "needs_grant",
+        )
+        # Valid 64-bit ELF and clean .py script require grant; malformed ELF, MZ, non-UTF8, control chars stay unknown.
+        self.assertEqual(
+            intake_policy.classify_format(elf, mode=0o600, size=64, data=b"\x7fELF\x02\x01\x01" + bytes(57), response_root=root),
+            "needs_grant",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(elf, mode=0o600, size=32, data=b"\x7fELF\x02\x01\x01" + bytes(25), response_root=root),
+            "unknown",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(py, mode=0o600, size=10, data=b"print(1)\n\n", response_root=root),
+            "needs_grant",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(txt, mode=0o600, size=4, data=b"MZ\x90\x00", response_root=root),
+            "unknown",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(txt, mode=0o600, size=2, data=b"\xff\xfe", response_root=root),
+            "unknown",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(txt, mode=0o600, size=3, data=b"a\x00b", response_root=root),
+            "unknown",
+        )
+        self.assertEqual(
+            intake_policy.classify_format(root / "image.png", mode=0o600, size=5, data=b"hello", response_root=root),
+            "unknown",
+        )
+
+
+class HeldRestoreBoundaryTests(HeldFiles):
+    def test_replacement_destination_refuses_restore_and_keeps_hold(self):
+        self.stage("mail")
+        self.path.write_bytes(b"newer user file")
+        with self.assertRaises(FileExistsError):
+            vault.restore(self.key)
+        self.assertEqual(self.path.read_bytes(), b"newer user file")
+        self.assertTrue(self.payload.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_interrupted_chmod_retracts_restore_into_vault(self):
+        self.stage("mail")
+        with patch.object(os, "fchmod", side_effect=OSError("fs error")), self.assertRaises(OSError):
+            vault.restore(self.key)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(self.payload.exists())
+        self.assertTrue(self.log.integrity()["valid"])
+        # Subsequent explicit restore succeeds cleanly.
+        self.assertEqual(vault.restore(self.key), self.path)
+        self.assertEqual(self.path.read_bytes(), b"inert local fixture\n")
 
 
 if __name__ == "__main__":

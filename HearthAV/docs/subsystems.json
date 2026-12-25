@@ -7,10 +7,8 @@
     "hearthshell_binary_explain.py": ["hearthshell_translate.py"],
     "hearthshell_provenance.py": ["hearthshell_binary_explain.py", "hearthshell_translate.py"],
     "hearthshell_translate.py": ["hearthshell_provenance.py"],
-    "intake.py": ["vault.py"],
     "investigation.py": ["audit.py"],
-    "preferences.py": ["bash_inspector.py", "hearth_immune.py"],
-    "vault.py": ["intake.py"]
+    "preferences.py": ["bash_inspector.py", "hearth_immune.py"]
   },
   "python_test_links": {
     "test_storage_reliability.py": ["hearthav"],
@@ -37,6 +35,23 @@
         "step": "Bind the move to the digest and preserve recovery proof",
         "code": ["vault.isolate", "vault._isolate", "vault.restore"],
         "tests": ["test_response.Responses.test_quarantine_and_restore", "test_vault_safety.VaultSafety.test_failed_parent_sync_keeps_evidence_in_both_directions", "test_vault_restart.Restart.test_explicit_restore_with_a_prepared_or_final_proof"]
+      }
+    ],
+    "Held file assessment and release": [
+      {
+        "step": "Stage the pinned file into the private vault under a valid managed lease",
+        "code": ["intake.hold", "vault.isolate"],
+        "tests": ["test_intake.HeldFiles.test_direct_restore_of_text_needs_fresh_scan"]
+      },
+      {
+        "step": "Classify inspection findings and bounded content without granting release",
+        "code": ["intake_policy.classify_findings", "intake_policy.classify_format", "intake_policy.assess"],
+        "tests": ["test_intake.IntakePolicyClassificationTests.test_pure_findings_and_format_classification", "test_intake.HeldFiles.test_unknown_or_late_verdict_never_releases"]
+      },
+      {
+        "step": "Reassess and recheck proof, lease, definitions and grant inside the final restore transaction",
+        "code": ["vault.restore", "intake_policy.Decision.authorize"],
+        "tests": ["test_intake.HeldFiles.test_native_or_executable_text_requires_independent_approval", "test_intake.HeldRestoreBoundaryTests.test_replacement_destination_refuses_restore_and_keeps_hold"]
       }
     ]
   },
@@ -170,6 +185,7 @@
         "browser",
         "deception",
         "intake",
+        "intake_policy",
         "monitor",
         "mountpolicy",
         "preservation",

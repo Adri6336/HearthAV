@@ -122,7 +122,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1551 | 20 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1551 | 21 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -146,7 +146,8 @@ flowchart LR
 | [`behavior.py`](../../behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
 | [`deception.py`](../../deception.py) | 2655 | 3 | 5 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
-| [`intake.py`](../../intake.py) | 187 | 1 | 5 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
+| [`intake.py`](../../intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
+| [`intake_policy.py`](../../intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
 | [`monitor.py`](../../monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
@@ -222,9 +223,9 @@ flowchart LR
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 7 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 13 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1957 | 24 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1957 | 25 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
-| [`ledger.py`](../../ledger.py) | 275 | 8 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
+| [`ledger.py`](../../ledger.py) | 275 | 9 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 487 | 8 | 6 | — | 26 | Local typed preferences. No paths, shell commands, callbacks or rule code. |
 | [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
@@ -384,6 +385,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`hi_bindings.py`](../../hi_bindings.py) | /usr/lib/hearthav/hi_bindings.py | hi_bindings.py | — | — | — |
 | [`inspection.py`](../../inspection.py) | /usr/lib/hearthav/inspection.py | inspection.py | /usr/lib/hearthav-offline/runtime/inspection.py | /usr/lib/hearthav-rescue/inspection.py | — |
 | [`intake.py`](../../intake.py) | /usr/lib/hearthav/intake.py | intake.py | — | — | — |
+| [`intake_policy.py`](../../intake_policy.py) | /usr/lib/hearthav/intake_policy.py | intake_policy.py | — | — | — |
 | [`investigation.py`](../../investigation.py) | /usr/lib/hearthav/investigation.py | investigation.py | — | — | — |
 | [`ledger.py`](../../ledger.py) | /usr/lib/hearthav/ledger.py | ledger.py | — | — | — |
 | [`managed.py`](../../managed.py) | /usr/lib/hearthav/managed.py | managed.py | — | — | [`hearth-managed.service`](../../system/hearth-managed.service) |

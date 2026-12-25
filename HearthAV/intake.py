@@ -2,45 +2,28 @@
 """Explicit file staging. Never execute, extract, or grant kernel permissions."""
 import argparse
 from contextlib import closing
-from dataclasses import dataclass
 import os
 from pathlib import Path
-import re
-import time
 
 import events
 import guard
+from intake_policy import (
+    Decision,
+    ORIGINS,
+    WINDOW,
+    _grant,
+    assess,
+    classify_findings,
+    classify_format,
+    classify_held_content,
+)
 import ledger
 import scanner
-
-ORIGINS = ("browser", "mail", "chat", "removable", "archive", "other")
-WINDOW = 900
-
-
-def _grant(token):
-    """An administrator can authorize one exact item, briefly, outside the home."""
-    path = guard.MANAGED.parent / "releases" / token
-    try:
-        guard.trusted_parent(Path("/"), path.relative_to("/"), 0)
-        first = path.lstat()
-        raw = guard.read_file(path, 16, 0, 0o644)
-        if scanner.stamp(path.lstat()) != scanner.stamp(first):
-            return False
-    except FileNotFoundError:
-        return False
-    if not re.fullmatch(rb"[1-9][0-9]{0,11}\n", raw):
-        return False
-    # Bound *total* lifetime too. A far-future expiry must not become a valid
-    # grant in its last 15 minutes. Replacement needs a new administrative act.
-    now = time.time()
-    created = first.st_ctime
-    return created <= now < int(raw) <= created + WINDOW
+import vault
 
 
 def hold(path, origin):
     """User-requested move, protected by the same durable proofs as quarantine."""
-    import vault
-
     if origin not in ORIGINS or not guard.managed_lease(guard.managed_generation()):
         raise ValueError("A managed policy and a source category are required for staging.")
     path = vault.home_path(path)
@@ -55,86 +38,7 @@ def hold(path, origin):
     return vault.isolate(path, sha, actor="cli", verified_stamp=tag, origin=origin)
 
 
-@dataclass(frozen=True)
-class Decision:
-    state: str
-    generation: str
-    database: tuple
-    db_time: int
-    token: str = ""
-
-    def authorize(self):
-        # Re-read all external authority in the final restore transaction.
-        if self.state != "verified":
-            raise ValueError("This file remains isolated. Review it with hearthav intake check.")
-        if (self.generation != guard.managed_generation() or not guard.managed_lease(self.generation)
-                or self.database != scanner.database_stamp()
-                or not scanner.current_definitions(self.db_time)
-                or (self.token and not _grant(self.token))):
-            raise ValueError("The release decision changed. Leave this file isolated and retry verification.")
-
-
-def assess(key, info, fd, before, policy):
-    """Inspect the held descriptor using its original filename and execute bits."""
-    if not policy:
-        raise ValueError("Managed policy unavailable. Leave this file isolated and check enrollment.")
-    if (not guard.managed_lease(policy) or not guard.verify()["ok"]
-            or guard.readiness(guard.health()) != "ready"):
-        raise ValueError("Installation verification unavailable. Leave this file isolated and check the guard.")
-    path = Path(info["path"])
-    # Restore the original mode for static analysis only. The payload stays read-only.
-    original = os.stat_result((info["mode"], *before[1:]))
-    findings = scanner.inspect_static(path, fd, original)
-    with scanner.Engine() as worker:
-        db_time = worker.info["db_time"]
-        database = worker.db
-        if before.st_size:
-            outcome = worker.scan(fd)
-            if outcome:
-                findings.append(outcome)
-        if (not before.st_size or worker.info["signatures"] <= 0
-                or not scanner.current_definitions(db_time)
-                or database != scanner.database_stamp() or guard.managed_generation() != policy
-                or scanner.digest(fd, before.st_size) != info["sha"]
-                or scanner.stamp(before) != scanner.stamp(os.fstat(fd))):
-            raise ValueError("File or verification data unavailable or changed. Leave isolated and retry.")
-        if scanner.incomplete(findings):
-            return Decision("unknown", policy, database, db_time)
-        if findings:
-            state = "match" if any(level == "match" for level, _ in findings) else "review"
-            return Decision(state, policy, database, db_time)
-        # Negative signatures alone do not establish format support. Only
-        # bounded UTF-8 text and ELF images enter the release workflow.
-        length = min(before.st_size, scanner.TEXT_BUDGET)
-        data = os.pread(fd, length, 0)
-        if len(data) != length or scanner.stamp(before) != scanner.stamp(os.fstat(fd)):
-            raise ValueError("File changed during verification.")
-        if data.startswith(b"\x7fELF"):
-            # Recognize the ELF envelope only. Loading or executing is never
-            # part of verification. Malformed header lengths stay unknown.
-            if (len(data) < 52 or data[4] not in (1, 2) or data[5] not in (1, 2)
-                    or data[6] != 1 or (data[4] == 2 and len(data) < 64)):
-                return Decision("unknown", policy, database, db_time)
-        else:
-            if (len(data) != before.st_size or data.startswith(b"MZ")
-                    or path.suffix.lower() not in {".txt", ".sh", ".bash", ".py"}):
-                return Decision("unknown", policy, database, db_time)
-            try:
-                content = data.decode("utf-8")
-            except UnicodeDecodeError:
-                return Decision("unknown", policy, database, db_time)
-            if any(not c.isprintable() and c not in "\n\r\t" for c in content):
-                return Decision("unknown", policy, database, db_time)
-            if (path.suffix.lower() == ".txt" and scanner.response_root() in path.parents
-                    and not scanner._scriptlike(path, data, info["mode"])):
-                return Decision("verified", policy, database, db_time)
-        token = ledger.digest(["release-v1", os.getuid(), key, info, scanner.stamp(before),
-                               policy, database, worker.info["database"], db_time])
-        return Decision("verified" if _grant(token) else "pending", policy, database, db_time, token)
-
-
 def cli(args):
-    import vault
 
     parser = argparse.ArgumentParser(prog="hearthav intake", description=__doc__)
     modes = parser.add_subparsers(dest="action", required=True)
