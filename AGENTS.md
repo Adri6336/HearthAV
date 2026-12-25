@@ -15,7 +15,7 @@ Follow the engineering contract in [DEVELOPMENT.md](DEVELOPMENT.md) alongside th
    - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, `preferences.py` keys, and `research*/` graduation status.
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON index for programmatic queries.
 3. **Do NOT rely on archived or R&D prose for current production invariants:**
-   - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 40 historical point-in-time VM logs, legacy `0.1` core notes, and older audits.
+   - [HearthAV/docs/archive/](HearthAV/docs/archive/README.md) contains 37 historical point-in-time VM logs, legacy `0.1` core notes, and older design notes.
    - Top-level `research*/` directories hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
 
 ## Modularity, Separation of Concerns & Best Practices

@@ -8,7 +8,7 @@ A signature match, a heuristic review and incomplete coverage can coexist. In th
 
 The Python scanner checks filenames and bounded samples. It can skip additional heuristics after a review. For a recognized archive with a review, the scanner checks the available buffer for parsing limits unless it already has a gap to report. If the archive extends beyond the sample, it records a gap. Its standalone gzip, bzip2 and XZ reader can combine up to eight consecutive streams within a shared 512 KiB output cap. The native ClamAV helper has its own parsing and embedded review limits. The [fast Rust worker](../../core/crates/hearth-probe/README.md) returns one result. It can prioritize a review even when a limit was reached. In the optional on-demand monitor, either a review or an incomplete reply requests a full signature scan for an eligible file. A quick-only result remains incomplete. A negative result means the checks performed found no indicator. It cannot certify every byte or every supported file type.
 
-The [Python scanner journal](../../../research/reports/hearth-red.md), [Rust scanner journal](../../../research/reports/hearth-red-rust.md), and [security audit journal](../../../PRE_RELEASE_AUDIT_JOURNAL.md) record source verification results.
+The [Python scanner journal](../../../research/reports/hearth-red.md) and [Rust scanner journal](../../../research/reports/hearth-red-rust.md) record scanner source verification results.
 
 ## Why these checks
 

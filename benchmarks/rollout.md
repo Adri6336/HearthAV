@@ -1,7 +1,7 @@
 # Review a rollout offline
 
 [rollout.py](rollout.py) checks a candidate’s aggregate evidence against the
-[defensive audit](../HearthAV/DEFENSE-AUDIT.md#release-gates-and-field-validation).
+[security review and release checklist](../HearthAV/docs/guides/SECURITY.md#release-verification-checklist).
 It has no collector, network client, publishing action or installation privileges.
 A successful check means **ready for human review**. It cannot authenticate the input,
 establish the truth of attestations or authorize expansion.

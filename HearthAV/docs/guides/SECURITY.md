@@ -1,6 +1,6 @@
 # HearthAV security review
 
-**HearthAV** integrates the desktop scanner, HearthProbe, HearthShell, HearthImmune, and the optional unified defense core, backed by the [security audit journal](../../../PRE_RELEASE_AUDIT_JOURNAL.md) (46 findings remediated and verified across 1,585+ tests and live Linux 6.17/7.2 QEMU VM runs). Verify release downloads using [VERIFY.md](VERIFY.md). The project maintainers performed these reviews; HearthAV carries no independent third-party certification.
+**HearthAV** integrates the desktop scanner, HearthProbe, HearthShell, HearthImmune, and the optional unified defense core, documented alongside live generated [trust boundaries](../generated/TRUST_BOUNDARIES.md) and [architecture ledgers](../generated/ARCHITECTURE_INDEX.md). Verify release downloads using [VERIFY.md](VERIFY.md). The project maintainers performed internal security reviews; HearthAV carries no independent third-party certification.
 
 The review covered the installer, Debian archive, service definitions, Python entry points, file traversal, native ClamAV worker, HearthShell confinement, HearthImmune native core, Rust unified core & eBPF programs, desktop relay, GTK decisions, MCP tools, SQLite storage and quarantine. It did not audit the source of the kernel, distribution packages, Python, GTK, systemd or ClamAV. No claim is made about catching all malware, AI-generated or otherwise.
 
@@ -175,7 +175,7 @@ If history disagrees with the guard, preserve both stores and the journal. Compa
 
 ## Validation record
 
-Full automated verification, adversarial Red/Blue Team remediation (46 findings), reproducible `.deb`/bundle builds, and live QEMU Linux 6.17 & 7.2 eBPF verifier runs are recorded in [PRE_RELEASE_AUDIT_JOURNAL.md](../../../PRE_RELEASE_AUDIT_JOURNAL.md).
+Full automated verification, drift-checked privilege/ABI ledgers ([TRUST_BOUNDARIES.md](../generated/TRUST_BOUNDARIES.md), [ABI_IPC_BPF_LEDGER.md](../generated/ABI_IPC_BPF_LEDGER.md)), reproducible `.deb`/bundle builds, and live QEMU Linux eBPF verifier runs back the release verification workflow below.
 
 ### Release verification checklist
 

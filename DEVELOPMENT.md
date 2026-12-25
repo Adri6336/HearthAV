@@ -21,7 +21,7 @@ Always consult sources in this strict order of authority:
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON graph for fast programmatic lookups
 3. **Active Operational Guides** in `HearthAV/README.md` and `HearthAV/docs/guides/` (`SECURITY.md`, `PROTECTION.md`, `INSPECTION.md`, `UNIFIED.md`, `HEARTH-DEFENSES.md`, `HEARTHGATE.md`, `AUDIT.md`, `VERIFY.md`, `PORTABLE.md`, `RECOVERY.md`, `OFFLINE-STARTUP.md`, `RESCUE.md`, `WEB.md`)
 4. **Do NOT rely on archived or R&D prose for current invariants:**
-   - [HearthAV/docs/archive/README.md](HearthAV/docs/archive/README.md) holds 40 historical VM logs, legacy `0.1` core docs, and older point-in-time audits (unreliable for current code).
+   - [HearthAV/docs/archive/README.md](HearthAV/docs/archive/README.md) holds 37 historical VM logs, legacy `0.1` core docs, and older point-in-time design notes (unreliable for current code).
    - Top-level `research*/` trees hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
 
 ---

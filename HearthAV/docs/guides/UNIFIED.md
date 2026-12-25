@@ -195,7 +195,7 @@ The following controls apply to the unified build.
 
 ## Verification record
 
-These results summarize automated test suites, QEMU guest runs across Linux 6.17 and 7.2, and the [security audit journal](../../../PRE_RELEASE_AUDIT_JOURNAL.md).
+These results summarize automated test suites, QEMU guest runs across Linux 6.17 and 7.2, and the live generated ledgers in [ARCHITECTURE_INDEX.md](../generated/ARCHITECTURE_INDEX.md) and [TRUST_BOUNDARIES.md](../generated/TRUST_BOUNDARIES.md).
 
 | Area | Evidence | Limits |
 | --- | --- | --- |
