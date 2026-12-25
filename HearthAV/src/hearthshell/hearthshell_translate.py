@@ -1343,8 +1343,14 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         cmd_text = "\n".join(layer_texts)
         tls_assessment = hs_cert.analyze_command_tls_posture(cmd_text, urls=sorted(self.urls))
         for extra_u in tls_assessment.get("urls_analyzed") or ():
-            if extra_u and extra_u not in self.urls:
-                self.urls.add(extra_u)
+            if not extra_u or extra_u in self.urls:
+                continue
+            # Skip truncated string-concat URL fragments (e.g. `https://a` when `https://a.example/...` was unfolded)
+            eh, _ = _extract_host_from_url(str(extra_u))
+            if eh and "." not in eh and eh.lower() != "localhost" and not _is_ip(eh):
+                if any(u.startswith(f"{extra_u}.") for u in self.urls):
+                    continue
+            self.urls.add(extra_u)
 
         existing_lower = {s.lower() for s in plain_english_steps}
         for step_txt in tls_assessment.get("plain_english_steps") or ():

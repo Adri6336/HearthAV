@@ -162,7 +162,7 @@ _PACKAGE_MANAGERS: frozenset[str] = frozenset(
     {
         "apt", "apt-get", "apt-cache", "dpkg", "dnf", "yum", "rpm",
         "pacman", "zypper", "apk", "flatpak", "snap",
-        "pip", "pip3", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "composer", "brew",
+        "pip", "pip3", "uv", "uvx", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "composer", "brew",
     }
 )
 

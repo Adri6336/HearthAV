@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 import hearthshell_parser as hs_parser
+import hearthshell_polyglot_rules as hs_poly_rules
 import hearthshell_python_ast as hs_py
 from hearthshell_deobf_env import (
     AbsEnv,
@@ -404,48 +405,37 @@ class _CommandHandlersMixin:
         layer_id: int,
         depth: int,
     ) -> AbsVal:
-        # Extract awk program source to inspect for system("...") / dynamic system(...) execution!
-        prog: str | None = None
-        i = 1
-        while i < len(argv):
-            a = argv[i]
-            if a in ("-F", "-v", "-f") and i + 1 < len(argv):
-                i += 2
-                continue
-            if a.startswith("-"):
-                i += 1
-                continue
-            prog = a
-            break
+        # Extract awk program & -v vars to unfold system(...), | getline, and print | cmd!
+        prog, awk_vars, _ = hs_poly_rules.extract_awk_program_and_vars(argv[1:])
         if prog:
-            # 1. Static literal `system("...")` inside awk -> unwrap shell payload!
-            sys_lits = re.findall(r'\bsystem\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)', prog)
-            if sys_lits:
+            folded, env_vars = hs_poly_rules.fold_awk_strings(prog, awk_vars)
+            resolved_execs, has_unresolved = hs_poly_rules.extract_awk_exec_commands(folded, env_vars)
+            if resolved_execs:
                 self.obfuscation_tags.add("OBF_AWK_DECODE")
                 self._add_unlisted_sink(
                     kind="AWK_SYSTEM_EXEC",
                     command=head,
-                    detail=prog[:200],
+                    detail="; ".join(cmd for _, cmd in resolved_execs)[:200],
                     layer_id=layer_id,
                     severity="HIGH",
                 )
-                for raw_cmd in sys_lits:
+                for kind_lbl, raw_cmd in resolved_execs:
                     decoded_cmd = _decode_printf_escapes(raw_cmd)
                     if decoded_cmd.strip():
                         self.unwrap_script_layer(
                             decoded_cmd,
                             parent_layer_id=layer_id,
-                            transform_chain=[f"{head} system()"],
+                            transform_chain=[f"{head} {kind_lbl}"],
                             depth=depth + 1,
                             env=env.clone(),
                         )
                 return AbsVal.concrete("")
-            # 2. Dynamic `system(expr)` inside awk -> OPAQUE_DYNAMIC_EXEC!
-            if re.search(r"\bsystem\s*\(", prog):
+            # Dynamic unresolved `system(expr)` or `expr | getline` inside awk -> OPAQUE_DYNAMIC_EXEC!
+            if has_unresolved or re.search(r"\bsystem\s*\(", prog):
                 self._add_unlisted_sink(
                     kind="AWK_SYSTEM_EXEC",
                     command=head,
-                    detail=prog[:200],
+                    detail=folded[:200],
                     layer_id=layer_id,
                     severity="HIGH",
                 )
@@ -454,7 +444,7 @@ class _CommandHandlersMixin:
                     reason="awk_dynamic_system_exec",
                     taint_sources={"awk_dynamic_system"},
                     layer_id=layer_id,
-                    detail=prog[:160],
+                    detail=folded[:160],
                 )
                 return AbsVal.opaque(f"awk_system:{head}")
 

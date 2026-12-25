@@ -859,7 +859,9 @@ _RE_LOG_HISTORY_WIPE = re.compile(
     re.IGNORECASE,
 )
 _RE_PIP_HAZARD = re.compile(
-    r"\bpip3?\b[^\n]{0,200}(?:--extra-index-url|--trusted-host|--no-build-isolation)",
+    r"\b(?:pip3?|uvx?)\b[^\n]{0,200}(?:--extra-index-url|--default-index|--find-links|"
+    r"--trusted-host|--allow-insecure-host|--no-build-isolation|git\+(?:https?|ssh)://|"
+    r"--index-url(?:=|\s+)https?://(?!pypi\.org\b|files\.pythonhosted\.org\b))",
     re.IGNORECASE,
 )
 _RE_NPM_CUSTOM_REG = re.compile(r"\b(?:npm|yarn|pnpm)\b[^\n]{0,160}--registry(?:=|\s+)", re.IGNORECASE)
