@@ -49,9 +49,10 @@ usermod vi vim watch wc wget which whoami xargs xdg-open yarn yes yum zip zsh zy
 # Common English words need extra evidence. Avoid triggering on prose like
 # "make sure to ..." or "install the update".
 AMBIGUOUS = frozenset("""
-alias arch bat bg cat clear cut date diff exit expect false file find free go head history host
-id install less let make man nice read script sleep sort source split tail test time top touch
-tree true watch yes zip
+alias apt arch bat bg bun cargo cat clear curl cut date diff dig echo env exit expect export
+false file find flock free gem go hash head history host id install kill less let local make
+man mount nice ping read reboot script shutdown sleep snap sort source split stat tail tee
+test time timeout top touch trap tree true watch yarn yes yum zip
 """.split())
 _VERSIONED_INTERP = re.compile(
     r"^(?:python[23](?:\.\d+)?|lua(?:\d+(?:\.\d+)?|jit)?|ruby\d+(?:\.\d+)?|php\d+(?:\.\d+)?|perl\d+(?:\.\d+)*)$"
@@ -73,10 +74,10 @@ SHELL_START = re.compile(
     r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
     r"|for\s+(?:\w+\s+in\b|[A-Za-z_]\w*\s*;\s*do\b|\(\()"
     r"|select\s+[A-Za-z_]\w*\s+in\b.+;\s*do\b"
-    r"|case\s+\S+\s+in\b|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
+    r"|case\s+\S+\s+in\b|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\("
     r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
     r"|[\w/.~-]+\.sh(?:\s|$)"
-    r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
+    r"|[A-Za-z_]\w*=\S+[ \t]+(?:[./\w-]+/)?[A-Za-z_][\w.+-]*(?:\s|$)|set\s+-[a-zA-Z]|\.\s+\S+)"
 )
 SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w.+:-]+|\[)(?=\s|$|[;|])")
 COMMAND = re.compile(r"([\w.+:-]+|\[)(?=\s|[<>;|&()]|$)")
@@ -192,7 +193,7 @@ def _is_known_command(word):
 
 
 def _line_has_inline_shell_subst(line):
-    return ("$(" in line or "<(" in line or ">(" in line or "`" in line
+    return ("$(" in line or "<(" in line or ">(" in line
             or ("=(" in line and bool(_ZSH_PROCSUB.search(line))))
 
 
@@ -266,10 +267,7 @@ def _line_looks_like_bash(raw_line):
             )
             if shell_args:
                 return True
-            if unwrapped_kw:
-                if not args and word in ("true", "false", ":"):
-                    return True
-            elif not args or " " not in args:
+            if unwrapped_kw and not args and word in ("true", "false", ":"):
                 return True
         if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
             return True
