@@ -1566,6 +1566,152 @@ pub(super) fn slice_arm64_syscalls(exec_chunks: &[&[u8]], le: bool) -> HashSet<u
     recovered
 }
 
+pub(super) fn map_riscv_to_x64(nr: u32) -> Option<u32> {
+    match nr {
+        24 => Some(33),          // dup3
+        40 => Some(165),         // mount
+        97 => Some(272),         // unshare
+        105 => Some(175),        // init_module
+        117 => Some(101),        // ptrace
+        198 => Some(41),         // socket
+        203 => Some(42),         // connect
+        221 => Some(59),         // execve
+        226 => Some(10),         // mprotect
+        268 => Some(308),        // setns
+        270 | 271 => Some(311),  // process_vm_writev
+        273 => Some(313),        // finit_module
+        279 => Some(319),        // memfd_create
+        280 => Some(321),        // bpf
+        281 => Some(322),        // execveat
+        282 => Some(323),        // userfaultfd
+        425 => Some(425),        // io_uring_setup
+        _ => None,
+    }
+}
+
+fn eval_riscv_window(chunk: &[u8], start: usize, site: usize) -> Option<u32> {
+    let mut regs: [Option<u64>; 32] = [None; 32];
+    regs[0] = Some(0); // x0 (zero)
+    let mut pc = start;
+    while pc + 4 <= site {
+        let insn = r_u32(chunk, pc, true).unwrap_or(0);
+        pc += 4;
+        if insn == 0x0000_0073 || insn == 0x0010_0073 {
+            // prior ecall / ebreak clears a7 (x17)
+            reg_set(&mut regs, 17, None);
+            continue;
+        }
+        let opcode = insn & 0x7F;
+        let rd = ((insn >> 7) & 0x1F) as usize;
+        let funct3 = (insn >> 12) & 0x7;
+        let rs1 = ((insn >> 15) & 0x1F) as usize;
+        let rs2 = ((insn >> 20) & 0x1F) as usize;
+        if rd == 0 {
+            continue;
+        }
+        match opcode {
+            0x37 => {
+                // lui rd, imm
+                reg_set(&mut regs, rd, Some(u64::from(insn & 0xFFFF_F000)));
+            }
+            0x13 | 0x1B => {
+                // OP-IMM / OP-IMM-32
+                let imm_i = i64::from((insn as i32) >> 20);
+                let imm_u = (imm_i as u64) & 0xFFFF_FFFF;
+                let shamt = (insn >> 20) & 0x3F;
+                let next_val = reg_get(&regs, rs1).and_then(|base| match funct3 {
+                    0 => Some(base.wrapping_add(imm_i as u64) & 0xFFFF_FFFF), // addi / addiw
+                    6 => Some((base | imm_u) & 0xFFFF_FFFF),                  // ori
+                    4 => Some((base ^ imm_u) & 0xFFFF_FFFF),                  // xori
+                    7 => Some((base & imm_u) & 0xFFFF_FFFF),                  // andi
+                    1 => Some((base.wrapping_shl(shamt)) & 0xFFFF_FFFF),      // slli
+                    5 => Some((base.wrapping_shr(shamt)) & 0xFFFF_FFFF),      // srli / srai
+                    _ => None,
+                });
+                reg_set(&mut regs, rd, next_val);
+            }
+            0x33 | 0x3B => {
+                // OP / OP-32
+                let funct7 = (insn >> 25) & 0x7F;
+                let next_val = match (reg_get(&regs, rs1), reg_get(&regs, rs2)) {
+                    (Some(a), Some(b)) => match (funct3, funct7) {
+                        (0, 0) => Some(a.wrapping_add(b) & 0xFFFF_FFFF),
+                        (0, 0x20) => Some(a.wrapping_sub(b) & 0xFFFF_FFFF),
+                        (4, 0) => Some((a ^ b) & 0xFFFF_FFFF),
+                        (6, 0) => Some((a | b) & 0xFFFF_FFFF),
+                        (7, 0) => Some((a & b) & 0xFFFF_FFFF),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                reg_set(&mut regs, rd, next_val);
+            }
+            0x03 | 0x17 | 0x67 | 0x6F => {
+                // load / auipc / jalr / jal
+                reg_set(&mut regs, rd, None);
+            }
+            _ => {}
+        }
+    }
+    if let Some(val) = reg_get(&regs, 17) {
+        if val <= 512 {
+            return Some(val as u32);
+        }
+    }
+    if site >= 2 {
+        if let Some(half) = r_u16(chunk, site - 2, true) {
+            if (half & 0xE003) == 0x4001 && ((half >> 7) & 0x1F) == 17 {
+                // RVC c.li a7, imm
+                let imm = (((half >> 12) & 1) << 5) | ((half >> 2) & 0x1F);
+                if imm < 32 {
+                    return Some(u32::from(imm));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Bounded O(n) RISC-V (`EM_RISCV = 243`) little-endian raw-syscall (`ecall` / `a7`) backward slicer.
+pub(super) fn slice_riscv_syscalls(exec_chunks: &[&[u8]]) -> HashSet<u32> {
+    let mut recovered = HashSet::new();
+    let mut sites = 0usize;
+    let mut total_bytes = 0usize;
+
+    for &chunk in exec_chunks {
+        if total_bytes >= MAX_EXEC_SCAN_BYTES || sites >= MAX_SYSCALL_SITES {
+            break;
+        }
+        let take = chunk.len().min(MAX_EXEC_SCAN_BYTES - total_bytes);
+        let buf = chunk.get(..take).unwrap_or(chunk);
+        total_bytes += buf.len();
+
+        let mut search = 0usize;
+        while search + 4 <= buf.len() && sites < MAX_SYSCALL_SITES {
+            let Some(rel) = buf
+                .get(search..)
+                .and_then(|s| memmem::find(s, b"\x73\x00\x00\x00"))
+            else {
+                break;
+            };
+            let idx = search + rel;
+            search = idx + 2;
+            if (idx & 1) != 0 {
+                continue;
+            }
+            sites += 1;
+            let back_bytes = idx.min(RISCV_BACK_INSNS * 4);
+            let start = idx.saturating_sub(back_bytes - (back_bytes % 4));
+            if let Some(nr) = eval_riscv_window(buf, start, idx) {
+                if let Some(mapped) = map_riscv_to_x64(nr) {
+                    recovered.insert(mapped);
+                }
+            }
+        }
+    }
+    recovered
+}
+
 // ---------------------------------------------------------------------------
 // Fast O(n) .rodata / .data XOR Recovery:
 //   (1) Single-Byte Delta-XOR Aho-Corasick

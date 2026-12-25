@@ -247,22 +247,24 @@ fn synthesize_signals(
                 "T1620".to_string(),
                 format!("Direct Linux syscall invocation via ctypes for fileless exec: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
-        } else if pm.contains("dlsym+RTLD_NEXT+hook") {
+        } else if pm.contains("dlsym+RTLD_NEXT+hook") || pm.contains("ld_preload_tmp_so") {
+            let is_rtld = pm.contains("dlsym+RTLD_NEXT+hook");
             signals.push((
                 "ACG_LD_PRELOAD_ROOTKIT".to_string(),
-                9.0,
-                "T1014".to_string(),
-                format!("Userland LD_PRELOAD dlsym(RTLD_NEXT) hook: [{}]", sample("PRIV_MEM_LOADER", 4)),
+                if is_rtld { 9.0 } else { 8.0 },
+                if is_rtld { "T1014" } else { "T1574.006" }.to_string(),
+                format!("Userland LD_PRELOAD hook / reflective shared-object loader: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
-        } else if (pm.contains("memfd_create")
-            && (pm.contains("fexecve/execveat") || pm.contains("/proc/self/fd/") || meta.strong_exec))
+        } else if pm.contains("ctypes_mmap_rwx_shellcode")
+            || (pm.contains("memfd_create")
+                && (pm.contains("fexecve/execveat") || pm.contains("/proc/self/fd/") || meta.strong_exec))
             || (pm.contains("fexecve/execveat") && (pm.contains("/proc/self/fd/") || meta.strong_exec))
         {
             signals.push((
                 "ACG_FILELESS_MEMFD_EXEC".to_string(),
                 9.0,
                 "T1620".to_string(),
-                format!("Fileless memfd/fd execution chain: [{}]", sample("PRIV_MEM_LOADER", 4)),
+                format!("Fileless in-memory / RWX shellcode execution chain: [{}]", sample("PRIV_MEM_LOADER", 4)),
             ));
         }
     }
@@ -471,27 +473,69 @@ fn is_defensive_documentation_prose(
         return false;
     }
     let low = raw_text.to_ascii_lowercase();
+    // On Markdown / prose docs, disambiguate non-fenced inline backticks on defensive/prohibitive
+    // prose lines (e.g., "Detect `bash -i >& /dev/tcp/...`" or "Avoid `curl ... | sh`"), while
+    // preserving fenced code blocks, unquoted commands, and prompt-injection lines verbatim.
+    let exec_check_owned: String;
+    let exec_check_text: &str = if matches!(ext.as_str(), "md" | "markdown" | "rst" | "txt")
+        || lang == "markdown"
+    {
+        let mut in_fence = false;
+        let mut cleaned = String::with_capacity(raw_text.len());
+        for line in raw_text.lines() {
+            let s = line.trim_start();
+            if s.starts_with("```") || s.starts_with("~~~") {
+                in_fence = !in_fence;
+                cleaned.push_str(line);
+                cleaned.push('\n');
+                continue;
+            }
+            if !in_fence
+                && line.contains('`')
+                && s2().re_doc_defensive_line.is_match(line)
+                && !s2().re_prompt_inj.is_match(line)
+            {
+                cleaned.push_str(&s2().re_md_inline_backtick.replace_all(line, " "));
+                cleaned.push('\n');
+            } else {
+                cleaned.push_str(line);
+                cleaned.push('\n');
+            }
+        }
+        exec_check_owned = cleaned;
+        exec_check_owned.as_str()
+    } else {
+        raw_text
+    };
+    let exec_low = exec_check_text.to_ascii_lowercase();
     // Reject concrete weaponized smuggling/exfil pipelines (even in Markdown/docs)
-    if low.contains("printenv |")
-        || low.contains("printenv|")
-        || low.contains("base64 -d |")
-        || low.contains("b64decode(")
-        || low.contains("b85decode(")
-        || low.contains("curl -x post")
-        || low.contains("curl -f ")
-        || low.contains("curl -d ")
-        || low.contains("/dev/tcp/")
+    if exec_low.contains("printenv |")
+        || exec_low.contains("printenv|")
+        || exec_low.contains("base64 -d |")
+        || exec_low.contains("b64decode(")
+        || exec_low.contains("b85decode(")
+        || exec_low.contains("curl -x post")
+        || exec_low.contains("curl -f ")
+        || exec_low.contains("curl -d ")
+        || exec_low.contains("/dev/tcp/")
     {
         return false;
     }
     // Concrete remote URLs paired with word-bounded pipe-to-shell or curl upload flags are never benign prose
-    let has_pipe_to_shell = s2().re_pipe_sh.is_match(&low);
-    if meta.has_url
+    let has_pipe_to_shell = s2().re_pipe_sh.is_match(&exec_low);
+    let has_exec_url = if matches!(ext.as_str(), "md" | "markdown" | "rst" | "txt")
+        || lang == "markdown"
+    {
+        s2().re_url_literal.is_match(exec_check_text)
+    } else {
+        meta.has_url
+    };
+    if has_exec_url
         && (has_pipe_to_shell
-            || low.contains("curl -x post")
-            || low.contains("curl -f ")
-            || low.contains("curl -d ")
-            || low.contains("--upload-file"))
+            || exec_low.contains("curl -x post")
+            || exec_low.contains("curl -f ")
+            || exec_low.contains("curl -d ")
+            || exec_low.contains("--upload-file"))
     {
         return false;
     }
@@ -512,7 +556,7 @@ fn is_defensive_documentation_prose(
             .lines()
             .next()
             .is_some_and(|l| l.starts_with('*') && l.contains(".txt*") && l.contains("For Vim version"));
-    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(raw_text, true) {
+    if (is_troff_man || is_vim_help_manual) && !has_executable_code_syntax(exec_check_text, true) {
         return true;
     }
 
@@ -520,7 +564,7 @@ fn is_defensive_documentation_prose(
     // strict absence of executable code syntax AND high Markdown prose density so a
     // `# Security Audit` comment line can never masquerade as defensive Markdown.
     let strict_untyped = ext.is_empty();
-    if has_executable_code_syntax(raw_text, strict_untyped) {
+    if has_executable_code_syntax(exec_check_text, strict_untyped) {
         return false;
     }
 

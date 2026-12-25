@@ -33,6 +33,7 @@ const MAX_DYNSYM_SCAN: usize = 16384;
 const MAX_EXEC_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SYSCALL_SITES: usize = 256;
 const SYSCALL_BACK_WINDOW: usize = 48;
+const RISCV_BACK_INSNS: usize = 16;
 const MAX_ENTROPY_SCAN_BYTES: usize = 65536;
 const MAX_OVERLAY_SAMPLE_BYTES: usize = 65536;
 const MIN_OVERLAY_BYTES: usize = 16384;
@@ -78,6 +79,7 @@ const DT_AUXILIARY: i64 = 0x7FFF_FFFD;
 const EM_386: u16 = 3;
 const EM_X86_64: u16 = 62;
 const EM_AARCH64: u16 = 183;
+const EM_RISCV: u16 = 243;
 const EM_BPF: u16 = 247;
 
 const RODATA_XOR_CRIBS: &[&[u8]] = &[
