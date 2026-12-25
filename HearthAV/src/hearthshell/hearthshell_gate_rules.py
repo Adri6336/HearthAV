@@ -96,6 +96,12 @@ EMAIL_HDR_RE = re.compile(r"^(?:From|To|Cc|Bcc|Subject|Date|Reply-To|Message-ID)
 MATH_LINE_RE = re.compile(r"^[A-Za-z](?:_[A-Za-z0-9]+)?(?:\([A-Za-z0-9,\s]+\))?\s*=\s*[A-Za-z0-9_.\s+\-*/^()]+$")
 GIT_DIFF_START_RE = re.compile(r"^diff --git a/\S+ b/\S+$")
 UNIFIED_DIFF_HDR_RE = re.compile(r"^--- (?:a/\S+|/dev/null)$")
+DIFF_LINE_PREFIXES = (
+    "diff --git ", "index ", "--- ", "+++ ", "@@ ", "old mode ", "new mode ",
+    "deleted file mode ", "new file mode ", "similarity index ", "dissimilarity index ",
+    "rename from ", "rename to ", "copy from ", "copy to ", "Binary files ",
+    "\\ No newline at end of file",
+)
 
 # Positive smuggling detectors (re.MULTILINE for single-pass C-speed scanning).
 SMUGGLED_PIPE_SHELL_RE = re.compile(
@@ -103,17 +109,27 @@ SMUGGLED_PIPE_SHELL_RE = re.compile(
     re.MULTILINE,
 )
 SMUGGLED_FETCH_RE = re.compile(
-    r"^[ \t]*[^#\n][^\n]*(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)\s+[^\n]*(?:\|\s*(?:sudo\s+)?(?:ba|da|z|k|mk)?sh\b|-o\s+\S|-O\s+\S|--output\b)",
+    r"^[ \t]*[^#\n][^\n]*(?:^|[\s;|&(])(?:curl|wget|wget2|aria2c|axel)\s+[^\n]*"
+    r"(?:\|\s*(?:sudo\s+)?(?:ba|da|z|k|mk)?sh\b|-o\s+\S|-O\s+\S|--output\b|"
+    r"-X\s+(?:POST|PUT|DELETE)\b|-d\s+\S|--data(?:-binary|-urlencode|-raw)?\b|-F\s+\S|-T\s+\S|--post-file\b|--upload-file\b)",
     re.MULTILINE,
 )
 SMUGGLED_HEREDOC_LINE_RE = re.compile(
-    r"^[ \t]*(?:sudo\s+)?(?:cat|tee|bash|sh|zsh|python[23]?(?:\.\d+)?|perl|ruby|php|node|nodejs|pwsh)\b[^\n]*<<-?\s*['\"]?[A-Za-z_]\w*['\"]?",
+    r"^[ \t]*(?:[A-Za-z_][\w.-]*|:)(?:\s+[^\n<>]*)?\s*<<-?\s*(?:'[A-Za-z_]\w*'|\"[A-Za-z_]\w*\"|[A-Z_][A-Z0-9_]{1,31})(?:\s|$|[;|&<>])",
     re.MULTILINE,
 )
 SMUGGLED_EXEC_LINE_RE = re.compile(
     r"^[ \t]*(?:(?:[A-Za-z_]\w*=\S+\s+)*(?:nohup|setsid|sudo|doas|runuser|env|command|exec|builtin)\s+)?"
     r"(?:python[23]?(?:\.\d+)?|pypy3?|perl|ruby|php|node|nodejs|pwsh|powershell|bash|sh|zsh|ksh|mksh|dash|rbash)\s+"
     r"(?:-[ceirfE]\b|--?[A-Za-z]|/|\./)",
+    re.MULTILINE,
+)
+SMUGGLED_DANGEROUS_CLI_LINE_RE = re.compile(
+    r"^[ \t]*(?:sudo|doas|pkexec|runuser|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
+    r"mkfs(?:\.\w+)?|wipefs|useradd|usermod|userdel|passwd|chpasswd|visudo|iptables|"
+    r"ip6tables|nft|ufw|systemctl|crontab|insmod|modprobe|nc|ncat|netcat|socat|ssh|scp|"
+    r"rsync|tar)\s+(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
+    r"(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget)\s)",
     re.MULTILINE,
 )
 
@@ -140,7 +156,7 @@ wipefs blkdiscard cryptsetup lvremove vgremove lvcreate vgcreate pvcreate lvs vg
 parted fdisk sfdisk gdisk nvme losetup swapon swapoff readlink realpath dirname basename wc
 uniq seq shuf truncate xargs gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd unzip 7z 7za zcat
 bzcat xzcat rsync scp sftp ssh ssh-keygen ssh-add ssh-agent ssh-copy-id sshd awk gawk mawk
-nawk sed grep egrep fgrep rg jq yq base64 base32 xxd hexdump openssl gpg gpg2 gpgv sha256sum
+nawk sed grep egrep fgrep rg jq yq base64 base32 xxd hexdump gpg gpg2 gpgv sha256sum
 sha512sum sha1sum md5sum b2sum cksum sops wget wget2 aria2c axel lwp-download nc ncat netcat
 socat nmap masscan tcpdump tshark ss netstat ifconfig iwconfig ethtool nmcli resolvectl
 nslookup traceroute tracepath mtr whois iptables ip6tables nft ufw firewall-cmd ngrok
@@ -153,7 +169,7 @@ setenforce getenforce sestatus semanage restorecon chcon aa-status aa-enforce aa
 aa-disable aa-teardown auditctl ausearch aureport crontab atq atrm dmesg uname whoami lscpu
 lspci lsusb lshw dmidecode lsof fuser pgrep pkill killall htop btop iotop vmstat iostat
 mpstat sar pidstat nproc ldconfig docker-compose podman buildah skopeo nerdctl ctr crictl
-kubectl helm k9s kustomize minikube k3s aws gcloud gsutil az terraform ansible
+kubectl helm k9s kustomize minikube k3s aws gcloud gsutil az ansible
 ansible-playbook ansible-galaxy ansible-vault pulumi gh glab svn hg apt-get apt-cache
 apt-mark apt-key dpkg dpkg-deb dpkg-query dnf rpm pacman yay paru apk zypper nix nix-env
 nix-shell nix-build flatpak pip pip3 pipx pdm conda mamba pytest npm npx pnpm deno rustup
@@ -161,7 +177,7 @@ rustc gcc g++ clang clang++ cmake meson gmake autoconf automake python2 python3 
 perl php nodejs lua luajit tclsh guile Rscript javac strace ltrace gdb lldb valgrind perf
 ldd readelf objdump addr2line sqlite3 psql pg_dump pg_restore mysql mysqldump mariadb
 redis-cli mongosh xclip xsel wl-copy wl-paste xdg-open xdg-mime xdg-settings gsettings dconf
-dbus-send gdbus busctl notify-send gnome-terminal konsole alacritty kitty tmux nvim vim nano
+dbus-send gdbus busctl notify-send gnome-terminal konsole alacritty kitty nvim vim nano
 emacs shellcheck shfmt apache2ctl haproxy hearthav hearth-ctl
 """.split())
 
@@ -172,10 +188,11 @@ comm command composer consul convert curl cut dash date dd df diff dig dir docke
 enable env eval exec exit expand expect export false fd fetch file find fish flock fold free
 ftp gem git go groups hash head help history host hostname id info install ip jobs join julia
 kill kind la last less let link ll ln local locate login logout look mail make man more mount
-nginx nice ninja node nomad od packer pass paste ping poetry ps python read reboot reset rev
-route ruby screen script select service sh shutdown sleep snap sort source split stat strip
-strings su sum sync tail tar tee test time timeout tofu top touch tr trap tree true type
-unlink uptime users uv vagrant vault vi wait wall watch which who write yarn yes yum zip
+nginx nice ninja node nomad od openssl packer pass paste ping poetry ps python read reboot
+reset rev route ruby screen script select service sh shutdown sleep snap sort source split
+stat strip strings su sum sync tail tar tee terraform test time timeout tmux tofu top touch
+tr trap tree true type unlink uptime users uv vagrant vault vi wait wall watch which who
+write yarn yes yum zip
 """.split())
 
 COMMANDS = UNAMBIGUOUS_CLI_CMDS | AMBIGUOUS_CLI_CMDS
@@ -215,10 +232,13 @@ AMBIGUOUS_SUBCOMMANDS: dict[str, frozenset[str]] = {
     "uv": frozenset("pip venv run sync add remove lock init tool python build publish cache self version".split()),
     "kind": frozenset("create delete get load export build completion".split()),
     "vault": frozenset("kv read write delete list login status operator secrets auth policy token".split()),
+    "openssl": frozenset("x509 s_client s_server req rsa ec ecparam genrsa genpkey pkey pkcs12 pkcs7 pkcs8 enc dgst rand passwd verify crl ca cms smime asn1parse ciphers speed prime dhparam list version".split()),
     "packer": frozenset("init build validate fmt inspect plugins console".split()),
     "vagrant": frozenset("up halt destroy reload ssh status init provision suspend resume box".split()),
     "poetry": frozenset("install add remove update run shell build publish check lock env config export".split()),
-    "tofu": frozenset("init plan apply destroy validate fmt output state workspace import".split()),
+    "terraform": frozenset("init plan apply destroy validate fmt output workspace import refresh show providers version graph taint untaint force-unlock console test".split()),
+    "tmux": frozenset("new new-session attach attach-session a ls list-sessions kill-session kill-server kill-pane detach split-window send-keys has-session rename-session capture-pane source-file set-option".split()),
+    "tofu": frozenset("init plan apply destroy validate fmt output workspace import".split()),
     "make": frozenset("all clean install uninstall test check build dist release deb doc help".split()),
     "tar": frozenset("czf xzf cjf xjf cJf xJf cvf xvf tvf cf xf tf rf uf".split()),
     "ps": frozenset("aux ef ax fax auxww".split()),
@@ -261,16 +281,23 @@ import-module remove-module read-host
 
 ENGLISH_HYPHEN_COMPOUNDS = frozenset("""
 read-only open-source write-ahead write-through write-back add-on test-driven set-up
-get-together start-up stop-gap clear-cut lock-in out-of copy-paste move-in pop-up show-off
-step-by-step wait-list watch-list split-second sort-of new-age use-case send-off close-up
-find-and-replace pass-through opt-in opt-out built-in check-in check-out follow-up roll-out
-scale-out scale-up stand-alone end-to-end remove-able
+get-together start-up stop-gap clear-cut lock-in lock-free wait-free out-of copy-paste
+move-in pop-up show-off step-by-step wait-list watch-list split-second sort-of new-age
+use-case send-off close-up find-and-replace pass-through opt-in opt-out built-in check-in
+check-out follow-up roll-out scale-out scale-up stand-alone end-to-end remove-able
+fail-safe fail-over fail-fast zero-copy real-time full-text long-term short-term high-level
+low-level self-hosted type-safe thread-safe memory-safe null-safe cross-platform side-effect
+end-user run-time compile-time build-time load-time first-class in-place on-disk in-memory
+up-to-date out-of-date out-of-band well-known best-effort back-end front-end top-down
+bottom-up drop-in plug-in log-in sign-in sign-out pull-request hot-fix dry-run
 """.split())
 
 PS_ALIASES = frozenset("""
-irm iwr iex icm gcm sal nal saps spps gci gps gsv sasv spsv sls gc sc ri ni mi ci ft fl
-gm gal sv gv rv clv nv ii sajb rcjb ipmo rmo tnc epcsv ipcsv gwmi swmi rwmi iwmi
+irm iwr iex icm gcm sal nal saps spps gci gps gsv sasv spsv sls gc sc ac gi gl sl gp sp rp
+ri ni mi ci ft fl gm gal sv gv rv clv nv ii sajb rcjb ipmo rmo tnc epcsv ipcsv gwmi swmi
+rwmi iwmi
 """.split())
+PS_URL_ALIASES = frozenset(("irm", "iwr"))
 
 PS_PROMPT_RE = re.compile(r"^PS(?:\s+(?:[A-Za-z]:\\[^\n>]{0,128}|/[^\n>]{0,128}|~[^\n>]{0,128}))?>\s+")
 USER_HOST_PROMPT_RE = re.compile(
@@ -294,22 +321,31 @@ PS_DOTNET_RE = re.compile(
 )
 PS_CALL_OBF_RE = re.compile(
     r"(?:^|[\s;|&(])[&.]\s*(?:\(\s*['\"][^'\"\n]+['\"]\s*(?:\+|-f)|"
-    r"\(\s*(?:gcm|get-command|gal|get-alias)\b|"
+    r"\(\s*(?:gcm|get-command|gal|get-alias|gi|get-item|gci|get-childitem|dir|ls)\b|"
     r"['\"](?:iex|irm|iwr|icm|invoke-\w+|pwsh|powershell)['\"]|"
-    r"\$[A-Za-z_]\w*\b)|\[char\[\]\]\s*\(",
+    r"\$[A-Za-z_]\w*\b)|\[char\[\]\]\s*\(|\b(?:alias|function|variable):[A-Za-z_?*]",
     re.IGNORECASE,
 )
+# True PowerShell syntax evidence (bare `https://` removed to prevent prose FPs!).
 PS_SYNTAX_EVIDENCE_RE = re.compile(
     r"(?:\s-[A-Za-z][A-Za-z0-9]{1,30}\b|\|\s*(?:iex|bash|sh|a|[A-Za-z]+-[A-Za-z]+)\b|"
-    r"\$_|\$env:|\$PSVersionTable|\$[A-Za-z_]\w*\b|\bEnv:|"
-    r"\[(?:int|string|char\[\]|System\.|Net\.|Text\.|scriptblock)\b|https?://)",
+    r"\$_|\$env:|\$PSVersionTable|\$[A-Za-z_]\w*\b|\b(?:Env|alias|function|variable):|"
+    r"\[(?:int|string|char\[\]|System\.|Net\.|Text\.|scriptblock)\b|@\{|\s-f\s)",
     re.IGNORECASE,
 )
 PS_LONG_LINE_SCAN_RE = re.compile(
     r"(?:^|[;|&])\s*(?:pwsh|powershell|invoke-expression|invoke-webrequest|invoke-restmethod|"
-    r"invoke-command|start-process|get-content|get-childitem|new-object|iex|irm|iwr|icm|gcm|sal)\b",
+    r"invoke-command|start-process|get-content|get-childitem|new-object|iex|irm|iwr|icm|gcm|sal|gi)\b",
     re.IGNORECASE,
 )
+PROSE_NOTE_LEADS = frozenset("""
+note todo tip hint warn warning remember update summary conclusion status action item step
+check please see also edit fyi nb
+""".split())
+PROSE_STOPWORDS = frozenset("""
+for the of in to and or with from by is are was were be been on at this that these those
+into about over under after before during through between without within
+""".split())
 
 # ---------------------------------------------------------------------------
 # Bash syntax regexes (strictly linear time; zero overlapping quantifiers)

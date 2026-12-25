@@ -4536,7 +4536,7 @@
       "imports": [
         "hearthshell_gate_rules"
       ],
-      "loc": 1343,
+      "loc": 1396,
       "long_functions": [],
       "name": "hearthshell_gate",
       "path": "HearthAV/src/hearthshell/hearthshell_gate.py",
@@ -4560,7 +4560,7 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [],
-      "loc": 372,
+      "loc": 408,
       "long_functions": [],
       "name": "hearthshell_gate_rules",
       "path": "HearthAV/src/hearthshell/hearthshell_gate_rules.py",
