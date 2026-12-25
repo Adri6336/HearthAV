@@ -735,7 +735,7 @@ def _scan_views_and_binaries(
         if b_rep.get("summary"):
             srank = 4 if blevel >= 4 else (3 if blevel >= 3 else 2)
             probe_plain_findings.append(
-                (srank, f"Embedded binary `{_safe(v.filename_hint, 64)}` ({b_rep['payload_code']}): {b_rep['summary']}")
+                (srank, f"Embedded binary `{_safe(v.filename_hint, max_len=64)}` ({b_rep['payload_code']}): {b_rep['summary']}")
             )
 
     return {
