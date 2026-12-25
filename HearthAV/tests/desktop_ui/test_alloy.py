@@ -446,5 +446,26 @@ class Startup(unittest.TestCase):
             self.assertTrue(path.exists())
 
 
+class PaperSurface(unittest.TestCase):
+    def test_paper_child_windows_have_opaque_cream_fill_for_partial_redraws(self):
+        # .paper paints its chamfered cream fill via background-image on a
+        # windowless GtkBox; child GdkWindows (GtkStack / GtkViewport) need an
+        # opaque background-color so partial redraws (e.g. toggling CheckButton)
+        # do not bleed the striped #hearth/#setup wallpaper through.
+        alloy_src = (Path(__file__).resolve().parents[2] / "src/desktop_ui/alloy.py").read_text()
+        self.assertIn("#hearth .paper stack, #hearth .paper viewport, #setup .paper viewport {", alloy_src)
+        self.assertIn("background-color:#fffaf4;", alloy_src)
+        self.assertIn("#setup .paper > scrolledwindow {", alloy_src)
+        try:
+            import alloy
+            import gi
+            gi.require_version("Gtk", "3.0")
+            from gi.repository import Gtk
+        except (ImportError, ValueError):
+            return
+        provider = Gtk.CssProvider()
+        self.assertTrue(provider.load_from_data(alloy.STYLE))
+
+
 if __name__ == "__main__":
     unittest.main()

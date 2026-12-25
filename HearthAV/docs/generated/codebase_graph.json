@@ -2378,7 +2378,7 @@
       "imports": [
         "voices"
       ],
-      "loc": 629,
+      "loc": 635,
       "long_functions": [],
       "name": "alloy",
       "path": "HearthAV/src/desktop_ui/alloy.py",
@@ -2389,6 +2389,7 @@
       "so_targets": [],
       "summary": "Shared chrome for GTK 3 and the unprivileged installer.",
       "tests": [
+        "tests/desktop_ui/test_alloy.py",
         "tests/setup/test_audit_distro_safety.py"
       ],
       "uses_ctypes": false,
@@ -12641,6 +12642,11 @@
           "kind": "module",
           "line": 21,
           "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 460,
+          "target": "src/desktop_ui/alloy.py"
         }
       ],
       "role": "test"

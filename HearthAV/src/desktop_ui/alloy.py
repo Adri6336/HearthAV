@@ -64,6 +64,12 @@ STYLE = Template("""
  background-position:left top,right bottom,left top,right bottom,left top,right bottom;
  box-shadow:0 2px 2px rgba(56,43,60,.2);
 }
+#hearth .paper stack, #hearth .paper viewport, #setup .paper viewport {
+ background-color:#fffaf4;
+}
+#setup .paper > scrolledwindow {
+ margin:0 1px 10px 1px;
+}
 #hearth .hero.calm { $calm }
 #hearth .hero.caution, #hearth .review.caution { $warning }
 #hearth .hero.critical, #hearth .review.critical { $critical }
