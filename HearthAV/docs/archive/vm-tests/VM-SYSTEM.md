@@ -8,7 +8,7 @@ Six fresh guests ran the [system gate](../../../confinement/exec-gate/README.md)
 
 ## Direct execution across accounts
 
-Each boot tried twenty immediate direct launches per ordinary user under two separate UIDs. The [placement test](../../../vm/system_gate.py) tried each file first in a newly created directory or immediately after moving in a populated private tree. There was no wait for a new watch or scan. Outside programs ran with the expected return values. The desktop monitor was still stopped.
+Each boot tried twenty immediate direct launches per ordinary user under two separate UIDs. The [placement test](../../../tests/vm/system_gate.py) tried each file first in a newly created directory or immediately after moving in a populated private tree. There was no wait for a new watch or scan. Outside programs ran with the expected return values. The desktop monitor was still stopped.
 
 | Operation | Checks across the six boots | Observed result |
 | --- | ---: | --- |
@@ -26,7 +26,7 @@ The policy-only guest then replaced the entire Downloads directory. Eight concur
 
 ## Full independent quarantine
 
-The [managed workload](../../../vm/quarantine.py) required two distinct persistent native engine processes with no narrow-mode flags. It verified their parent processes and identities, including the warm responder running under the enrolled account. Each trial published a new non-executable fixture and required an exact primary rule and digest, independent verification, a claimed response, the expected committed actions, unchanged inode and content, private vault permissions, a valid proof and disappearance of the original path. No response authority derives from a wakeup or anomaly score.
+The [managed workload](../../../tests/vm/quarantine.py) required two distinct persistent native engine processes with no narrow-mode flags. It verified their parent processes and identities, including the warm responder running under the enrolled account. Each trial published a new non-executable fixture and required an exact primary rule and digest, independent verification, a claimed response, the expected committed actions, unchanged inode and content, private vault permissions, a valid proof and disappearance of the original path. No response authority derives from a wakeup or anomaly score.
 
 Each row uses the same five distinct harmless fixtures, in order. Two are whitespace variants of EICAR, two are DEFLATE-compressed ZIPs containing different variants, and the fifth is a nested ZIP. The workload requires the full `Eicar-Signature` verdict and rejects fixtures with either an eligible exact hash or a supported literal rule on the tested definitions. Neither archive test executes any content.
 
@@ -53,7 +53,7 @@ These are synthetic checks of a new signal. A deliberate concentrated backup can
 
 ## Reproduce
 
-Use the [managed VM prerequisites](VM-MANAGED.md#reproduce) and matching system Python 3.10 development files. The [harness](../../../vm/check-managed.py) builds an unsigned temporary package, extracts it into each guest and discards each disk. Use a normal account with KVM access and supply extra QEMU and header paths where needed.
+Use the [managed VM prerequisites](VM-MANAGED.md#reproduce) and matching system Python 3.10 development files. The [harness](../../../tests/vm/check-managed.py) builds an unsigned temporary package, extracts it into each guest and discards each disk. Use a normal account with KVM access and supply extra QEMU and header paths where needed.
 
 ~~~sh
 python3 -IB check-source.py --session --system-gate

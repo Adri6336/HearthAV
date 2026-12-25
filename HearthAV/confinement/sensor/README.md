@@ -27,8 +27,8 @@ matching headers, libelf and zlib. The optional trailing arguments are an
 unpacked tools tree and a directory containing `libbpf.a` and `include/bpf`.
 The [core builder](../../packaging/build-core.py) stages the complete service. For a
 disposable systemd guest with kernel BTF and the policy prerequisites, use
-[check-shield.py](../../vm/check-shield.py) with `--core STAGING_TREE --kernel KERNEL`.
-Its [sensor probe](../../vm/sensor_guest.py) uses fabricated files and a guest with
+[check-shield.py](../../tests/vm/check-shield.py) with `--core STAGING_TREE --kernel KERNEL`.
+Its [sensor probe](../../tests/vm/sensor_guest.py) uses fabricated files and a guest with
 no network adapter. The [replay benchmark](../../../benchmarks/core_replay.md)
 needs neither system services nor a guest.
 

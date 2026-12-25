@@ -2,8 +2,8 @@
   "schema_version": 1,
   "reviewed_cyclic_imports": {},
   "python_test_links": {
-    "test_storage_reliability.py": ["hearthav"],
-    "test_evidence_review.py": ["hearthav"]
+    "tests/audit_policy/test_storage_reliability.py": ["hearthav"],
+    "tests/audit_policy/test_evidence_review.py": ["hearthav"]
   },
   "audit_flows": {
     "Automatic download quarantine and restore": [
@@ -100,7 +100,7 @@
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification."
     },
     {
-      "source": "HearthAV/test_crossview_snap.py",
+      "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
       "target": "research_offline_boot/blue",
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
     },
@@ -444,9 +444,9 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "qa",
-        "tools",
-        "vm"
+        "tests/qa",
+        "tests/vm",
+        "tools"
       ],
       "c_files": [],
       "systemd_units": []

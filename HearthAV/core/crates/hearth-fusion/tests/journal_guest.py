@@ -94,7 +94,7 @@ echo HEARTH_JOURNAL_PASS
 
 def stage(tmp, probe):
     root = tmp / "root"
-    runpy.run_path(str(CORE.parent / "vm/check-shield.py"))["stage"](tmp, root)
+    runpy.run_path(str(CORE.parent / "tests/vm/check-shield.py"))["stage"](tmp, root)
     for filename in ("passwd", "group"):
         path = root / "etc" / filename
         path.write_text(path.read_text().replace("hearthav-shield", "hearthd"))

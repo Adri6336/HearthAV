@@ -10,7 +10,7 @@ All 20 eligible cold quarantines in this configuration completed within **962 ms
 
 ## First use and data access
 
-Before starting the scanner, [the guest](../../../vm/session.py) created new private directories and moved in populated directory trees. Immediately after each placement it tried a benign native program or a Python print fixture, without waiting or retrying. It then read the same bytes as ordinary data. Counts include the policy-only, three pattern, one exact-hash and one warm boot.
+Before starting the scanner, [the guest](../../../tests/vm/session.py) created new private directories and moved in populated directory trees. Immediately after each placement it tried a benign native program or a Python print fixture, without waiting or retrying. It then read the same bytes as ordinary data. Counts include the policy-only, three pattern, one exact-hash and one warm boot.
 
 | Check | Per boot | Six boots | Result |
 | --- | ---: | ---: | --- |
@@ -30,7 +30,7 @@ The additional Python controls covered a symlink, the versioned command, invocat
 
 ## Cold automatic quarantine
 
-The [workload](../../../vm/cold.py) ran inside the supervised session, checked its label and executable and launched the real on-demand relay. Each trial required a fresh Python responder and separate native engine. Only the primary engine could be running before publication. The observer checked the verifier mode and refused reused workers or unexpected fallbacks. The [startup changes](../design-notes/COLD-START.md) remove unnecessary import work. Signature, file identity, policy, package, guard and ledger requirements remain in place.
+The [workload](../../../tests/vm/cold.py) ran inside the supervised session, checked its label and executable and launched the real on-demand relay. Each trial required a fresh Python responder and separate native engine. Only the primary engine could be running before publication. The observer checked the verifier mode and refused reused workers or unexpected fallbacks. The [startup changes](../design-notes/COLD-START.md) remove unnecessary import work. Signature, file identity, policy, package, guard and ledger requirements remain in place.
 
 | Guest | Detection to final response commit, upper bounds in ms | File close to observed completion, upper bounds in ms |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The [workload](../../../vm/cold.py) ran inside the supervised session, checked i
 | Pattern C, standard-library bytecode | 642, 634, 665, 642, 639 | 735, 725, 760, 737, 727 |
 | Exact SHA-256, minimal | 785, 800, 724, 708, 681 | 785, 800, 724, 708, 681 |
 
-The [observer](../../../vm/quarantine.py) brackets commits using consecutive SQLite reads with 4 ms sleeps. The last column starts just before entering file close and ends after reading the final committed automatic action. It includes close itself and any delay before the next poll. Both columns round up independently. A first-poll detection can place the conservative detection start before the file was written. The logs also retain the separate interval from just after close returned. The host-side `--require-close` assertion requires both upper bounds below 1,000 ms for each positive trial.
+The [observer](../../../tests/vm/quarantine.py) brackets commits using consecutive SQLite reads with 4 ms sleeps. The last column starts just before entering file close and ends after reading the final committed automatic action. It includes close itself and any delay before the next poll. Both columns round up independently. A first-poll detection can place the conservative detection start before the file was written. The logs also retain the separate interval from just after close returned. The host-side `--require-close` assertion requires both upper bounds below 1,000 ms for each positive trial.
 
 The guest checked the original inode, bytes, permissions, vault proof, disappearance of the source and activity integrity. It also required a later independent guard checkpoint. Those post-commit checks fall outside the timing. Every group-writable control remained in place. Pattern A also forced a full independent load by enabling process pausing for a non-runnable test file. The detection-to-commit interval was 13,237–13,249 ms. It was measured separately from the eligible trials.
 
@@ -55,7 +55,7 @@ Two additional regression boots used the same stricter timing check and pattern 
 
 ## Reproduce
 
-Follow the [managed VM prerequisites](VM-MANAGED.md#reproduce). Use a normal account with KVM access, matching system CPython 3.10 development files, the AppArmor 3 parser, ABI 3.0 and `aa-exec`. The [harness](../../../vm/check-managed.py) builds and extracts a fresh unsigned package in temporary storage. Only the disposable guest loads the policy. Run from the HearthAV source directory, supplying any additional local paths for QEMU or headers.
+Follow the [managed VM prerequisites](VM-MANAGED.md#reproduce). Use a normal account with KVM access, matching system CPython 3.10 development files, the AppArmor 3 parser, ABI 3.0 and `aa-exec`. The [harness](../../../tests/vm/check-managed.py) builds and extracts a fresh unsigned package in temporary storage. Only the disposable guest loads the policy. Run from the HearthAV source directory, supplying any additional local paths for QEMU or headers.
 
 ~~~sh
 python3 -IB check-source.py --session

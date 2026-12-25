@@ -13,10 +13,10 @@ This is a test of the [desktop startup flow](../../guides/OFFLINE-STARTUP.md). T
 
 | Desktop and companion | Scan time | Files checked | GiB seen | Matches | Review | Gaps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Initial build](../../../qa/offline-uefi/first-scan.png) · `f442909` | 88 min 54 s | 177,283 | 9.09 | 1 | 488 | 238 |
-| [Updated build](../../../qa/offline-uefi/complete.png) · `2eb2780` | 87 min 33 s | 177,296 | 9.11 | 1 | 488 | 238 |
+| [Initial build](../../../tests/qa/offline-uefi/first-scan.png) · `f442909` | 88 min 54 s | 177,283 | 9.09 | 1 | 488 | 238 |
+| [Updated build](../../../tests/qa/offline-uefi/complete.png) · `2eb2780` | 87 min 33 s | 177,296 | 9.11 | 1 | 488 | 238 |
 
-Both runs went from [preparation](../../../qa/offline-uefi/prepared.png) through [read-only inspection](../../../qa/offline-uefi/running.png) to the [desktop](../../../qa/offline-uefi/returned.png). The two guests had slightly different files after the installer update and cancellation test. Both returned automatically and identified the root-owned EICAR file. The [updated report](../../images/HearthAV-Offline.png) showed the Linux path and the signature `Eicar-Test-Signature`.
+Both runs went from [preparation](../../../tests/qa/offline-uefi/prepared.png) through [read-only inspection](../../../tests/qa/offline-uefi/running.png) to the [desktop](../../../tests/qa/offline-uefi/returned.png). The two guests had slightly different files after the installer update and cancellation test. Both returned automatically and identified the root-owned EICAR file. The [updated report](../../images/HearthAV-Offline.png) showed the Linux path and the signature `Eicar-Test-Signature`.
 
 **Coverage was incomplete.** The final report separated the single signature match from 488 heuristic findings, with 256 review details retained. Heuristics also flagged software in this test environment, including the installer. Those observations need review and are not confirmed infections. The 238 gaps included 109 ZIP metadata limitations, 91 large binaries that received sampled static checks and two Firefox archives that hit the ClamAV time limit. For example, HearthAV's 42-entry sound bank exceeds the private-store check's 32-entry ZIP limit. The normal signature check still runs on these ZIPs.
 
@@ -29,8 +29,8 @@ The previous guest disks had been discarded. A fresh guest used the same encrypt
 | Run | Scan time | Files checked | GiB seen | Matches | Review | Pop!_OS | HearthAV source | Gaps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Previous build | 87 min 33 s | 177,296 | 9.11 | 1 | 488 | — | — | 238 |
-| [Preview 4](../../../qa/offline-uefi/parallel.png) | 18 min 08 s | 177,286 | 9.09 | 1 | 122 | 378 | — | 33 |
-| [Preview 5](../../../qa/offline-uefi/preview5.png) | 18 min 13 s | 177,296 | 9.10 | 1 | 50 | 378 | 72 | 32 |
+| [Preview 4](../../../tests/qa/offline-uefi/parallel.png) | 18 min 08 s | 177,286 | 9.09 | 1 | 122 | 378 | — | 33 |
+| [Preview 5](../../../tests/qa/offline-uefi/preview5.png) | 18 min 13 s | 177,296 | 9.10 | 1 | 50 | 378 | 72 | 32 |
 
 Preview 5 ran **4.81 times as fast**, saving 69 min 20 s. It submitted all 177,296 nonempty regular files on the root volume. There were 10,301 empty files, 29,271 links and 12 special entries. Six separate workers loaded the same 3,628,218 signatures and scanned open files concurrently. The scanner still used the private read-only mount and the native engines reported Landlock ABI 7.
 
@@ -40,8 +40,8 @@ The original JSON kept only 256 of 488 review details. To investigate the missin
 
 Both new VM runs retained **500 heuristic indicators** and one EICAR match. All 501 path-and-reason pairs agreed between the two reports, including repeat counts. Of these, 496 also had identical SHA-256 digests. The remaining five were on the rebuilt installer, `engine.c` and two package status files that changed during the update.
 
-- The [first retest](../../../qa/offline-uefi/parallel-report.png) separated 378 indicators across 349 exact distribution files. Of the 122 remaining indicators, 80 came from files matching the HearthAV build.
-- The [final report](../../../qa/offline-uefi/preview5-report.png) also separated 72 expected indicators across 19 [HearthAV sources](../../../qa/offline-uefi/preview5-source.png). Both groups were checked against their packaged indexes. They remain inspectable and exportable. See the [matching conditions](../../guides/OFFLINE-STARTUP.md#read-the-result).
+- The [first retest](../../../tests/qa/offline-uefi/parallel-report.png) separated 378 indicators across 349 exact distribution files. Of the 122 remaining indicators, 80 came from files matching the HearthAV build.
+- The [final report](../../../tests/qa/offline-uefi/preview5-report.png) also separated 72 expected indicators across 19 [HearthAV sources](../../../tests/qa/offline-uefi/preview5-source.png). Both groups were checked against their packaged indexes. They remain inspectable and exportable. See the [matching conditions](../../guides/OFFLINE-STARTUP.md#read-the-result).
 - All 50 remaining review items on 37 files were examined by comparing hashes with the ISO and build artifacts. Of these, 39 matched 31 distribution files, including firmware, system configuration and package metadata. Eight matched the installer and two compiled HearthAV programs. Three were capability signals in the local manual index and the current and previous dpkg status files. These files remain visible for review. A matching digest alone cannot establish that software is safe in its current context.
 
 The 89.8% reduction describes items requiring review. It does not measure a false-positive rate or establish malware recall. These tests used a stock OS, synthetic regression cases and a harmless test signature.
@@ -63,7 +63,7 @@ No ClamAV timeout remained in the final run. The first retest still had one on `
 
 ### Return and export verification
 
-Both runs went through desktop [preparation](../../../qa/offline-uefi/preview5-ready.png), PolicyKit, the one-time UEFI entry, LUKS unlock, [read-only inspection](../../../qa/offline-uefi/preview5-running.png) and [return to the desktop](../../../qa/offline-uefi/preview5-return.png). Both identified `/root/offline-check/eicar-test.txt` as `Eicar-Test-Signature`. The return service succeeded, the temporary EFI and request files were removed, and the original boot and test-file hashes matched.
+Both runs went through desktop [preparation](../../../tests/qa/offline-uefi/preview5-ready.png), PolicyKit, the one-time UEFI entry, LUKS unlock, [read-only inspection](../../../tests/qa/offline-uefi/preview5-running.png) and [return to the desktop](../../../tests/qa/offline-uefi/preview5-return.png). Both identified `/root/offline-check/eicar-test.txt` as `Eicar-Test-Signature`. The return service succeeded, the temporary EFI and request files were removed, and the original boot and test-file hashes matched.
 
 The first private export survived a normal reboot. The GUI protected it when the same filename was selected again. Saving to `HearthAV-second.json` produced a mode `0600` copy identical to the in-memory result and the mode `0400` saved report. The final report was 126,690 bytes with SHA-256 `162da2190a59d635b733d0b9bcdeddc669f81d216a76861613a3f731288fa7bc`. After the next normal reboot the selected entry was `pop_os-current.conf`, the one-time request was gone and the saved report still matched the private copy.
 
@@ -106,7 +106,7 @@ done
 
 - **Restart normally after a full scan.** Both guests selected the normal Pop!_OS entry on the next boot. The one-time request was gone. The same saved report remained readable. In the updated build, **Prepare scan** explained the restart requirement before that boot and became available afterwards.
 - **Stop during a long file.** The console acknowledged **Q** before the file finished and kept ticking while the worker released it. **Enter** continued startup early.
-- **Stop after a detection.** The [summary](../../../qa/offline-uefi/stopped.png) and [desktop report](../../../qa/offline-uefi/partial.png) retained 1,056 checked files, one EICAR match, 42 review items and four gaps. The report was marked partial. The private export was identical and the saved report survived a normal restart.
+- **Stop after a detection.** The [summary](../../../tests/qa/offline-uefi/stopped.png) and [desktop report](../../../tests/qa/offline-uefi/partial.png) retained 1,056 checked files, one EICAR match, 42 review items and four gaps. The report was marked partial. The private export was identical and the saved report survived a normal restart.
 - **Skip the one-time boot.** On a copy of a prepared disk booted with separate firmware variables, the ordinary entry ran. HearthAV reported that the scan did not run and removed its temporary files.
 
 These observations cover this virtual firmware and disk layout only. They do not establish compatibility with physical firmware, Secure Boot, another distribution or another root filesystem. Full reports can contain private paths and are excluded from this repository.

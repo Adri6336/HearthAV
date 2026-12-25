@@ -2,7 +2,7 @@
 
 **For the current source checkout**, see the [audit journal](../../../../research/reports/hearth-audit.md) and [build guide](../../guides/VERIFY.md#build-the-release-files). The GTK self-test failure in that audit applies to the older dev6.2 installer. Identify each new candidate by digest before repeating these checks. The current guest probe waits for a confirmed quarantine when automatic quarantine is enabled. Allow at least 2 GiB of available memory for the independent scan in addition to the running monitor.
 
-See the [follow-up lifecycle journal](../../../../research/reports/vm-lifecycle.md) for the newer installer, direct upgrade, protection, reboot and removal results. It links the [SteamOS trials](../../../../research/reports/vm-steamos.md) and [offline and package checks](../../../../research/reports/vm-release.md). The [native guest probe](../../../vm/desktop_lifecycle.py) checks both background and manual results.
+See the [follow-up lifecycle journal](../../../../research/reports/vm-lifecycle.md) for the newer installer, direct upgrade, protection, reboot and removal results. It links the [SteamOS trials](../../../../research/reports/vm-steamos.md) and [offline and package checks](../../../../research/reports/vm-release.md). The [native guest probe](../../../tests/vm/desktop_lifecycle.py) checks both background and manual results.
 
 **Historical build only.** These observations apply to the hash below. The [signed manifest on GitHub Releases](https://github.com/Adri6336/HearthAV/releases) lists a different setup file, and the [source audit](../../../../research/reports/preview-audit.md) made later changes. Repeat the guest tests on each new candidate before carrying over any pass.
 

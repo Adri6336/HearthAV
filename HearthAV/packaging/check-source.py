@@ -28,11 +28,12 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "*.c", "hearthav", "LICENSE", "install.sh", "uninstall.sh"):
+        for pattern in ("*.py", "hearthav", "LICENSE", "install.sh", "uninstall.sh"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
         shutil.copytree(ROOT / "packaging", work / "packaging", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "native", work / "native")
+        shutil.copytree(ROOT / "tests", work / "tests", ignore=shutil.ignore_patterns("__pycache__", "qa"))
         (work / "prebuilt").mkdir()
         for art in ("hs_atlas.bin", "hearthav-offline-reader"):
             src_art = ROOT / "prebuilt" / art
@@ -45,10 +46,6 @@ def main():
                 shutil.copy(src_guide, work / "docs" / "guides" / guide)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
-        # The local lifecycle and watchdog tests import these guest helpers.
-        (work/"vm").mkdir()
-        for helper in ("desktop_lifecycle.py", "race.py"):
-            shutil.copy(ROOT/"vm"/helper, work/"vm")
         # The installer, rescue, and UX lifecycle suites inspect top-level wrapper scripts.
         for top_script in ("install-hearthav.sh", "build-release.sh"):
             src_script = ROOT.parent / top_script
@@ -77,7 +74,7 @@ def main():
         run("./packaging/build.sh", *headers)
         flags = ["-I"+headers[0]+"/usr/include", "-I"+headers[0]+"/usr/include/"+
                  subprocess.check_output(["cc", "-dumpmachine"], text=True).strip()] if headers else []
-        run("cc", "-std=c11", "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", *flags, "test_engine.c",
+        run("cc", "-std=c11", "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", *flags, "tests/native/test_engine.c",
             "-l:libclamav.so.12" if headers else "-lclamav", "-o", "test-engine")
         native = subprocess.run(["./test-engine"], cwd=work, env=env)
         if native.returncode != 77:  # LTS 1.4 has no separate verdict field.
@@ -85,7 +82,7 @@ def main():
         run("./packaging/build-shield.sh")
         run(sys.executable, "-IB", "packaging/package.py")
         run("./hearthav", "self-test")
-        run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
+        run(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test*.py")
         if args.core:
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                 "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "confinement/lsm/test_gate.c", "-o", "test-lsm")

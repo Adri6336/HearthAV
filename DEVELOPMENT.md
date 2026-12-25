@@ -44,7 +44,7 @@ Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, 
    python3 HearthAV/tools/gen_docs.py --check
    ```
 
-This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
+This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
 
 ### Reviewing a Python change
 

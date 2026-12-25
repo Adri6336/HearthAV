@@ -124,7 +124,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1562 | 24 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1562 | 24 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -228,11 +228,11 @@ flowchart LR
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../guard.py) | 1959 | 27 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1959 | 27 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
-| [`preferences_store.py`](../../preferences_store.py) | 327 | 3 | 4 | — | 4 | Typed preferences schema, validation and verified read-only access. |
+| [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences_store.py`](../../preferences_store.py) | 327 | 3 | 4 | — | 3 | Typed preferences schema, validation and verified read-only access. |
 | [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
@@ -297,12 +297,12 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-offline.py`](../../packaging/build-offline.py) | 162 | 0 | 4 | `subproc` | 1 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../packaging/build-rescue.py) | 154 | 0 | 0 | `subproc` | 3 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-offline.py`](../../packaging/build-offline.py) | 162 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
+| [`build-rescue.py`](../../packaging/build-rescue.py) | 154 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 11 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
@@ -320,18 +320,18 @@ flowchart LR
 
 - **Privilege Tier:** `build-release`
 - **Purpose:** Hermetic verification harness, unprivileged Debian/portable/single-file builders, Ed25519/OpenSSL release signing, and VM/QA automation.
-- **Subdirectories:** [`HearthAV/qa`](../../qa), [`HearthAV/tools`](../../tools), [`HearthAV/vm`](../../vm)
+- **Subdirectories:** [`HearthAV/tests/qa`](../../tests/qa), [`HearthAV/tests/vm`](../../tests/vm), [`HearthAV/tools`](../../tools)
 
 ### Python Modules
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../packaging/build-core.py) | 150 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../packaging/build-setup.py) | 413 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../packaging/check-source.py) | 113 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`build-setup.py`](../../packaging/build-setup.py) | 413 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`check-source.py`](../../packaging/check-source.py) | 110 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../packaging/installer.py) | 619 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../packaging/package.py) | 363 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../packaging/portable.py) | 326 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`portable.py`](../../packaging/portable.py) | 326 | 4 | 2 | `FFI` `subproc` | 8 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../packaging/release-sign.py) | 100 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints

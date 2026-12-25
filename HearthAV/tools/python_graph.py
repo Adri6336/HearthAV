@@ -124,7 +124,12 @@ def launched_script(call, paths, folder=Path("."), flat=None):
             return
     else:
         return
-    if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Name) and operand.func.id == "str" and operand.args:
+    if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Name) and operand.func.id in {"str", "source_path"} and operand.args:
+        operand = operand.args[0]
+    if isinstance(operand, ast.Call) and (
+        (isinstance(operand.func, ast.Name) and operand.func.id == "source_path")
+        or (isinstance(operand.func, ast.Attribute) and operand.func.attr == "source_path")
+    ) and operand.args:
         operand = operand.args[0]
     if isinstance(operand, ast.Call) and isinstance(operand.func, ast.Attribute) and operand.func.attr == "with_name" and operand.args:
         operand = operand.args[0]

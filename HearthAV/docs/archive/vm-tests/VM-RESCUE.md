@@ -17,16 +17,16 @@ Installed the offline companion and image package in the guest. Installed the de
 
 | Step | Observation |
 |---|---|
-| [Open Offline scan](../../../qa/rescue/desktop-launch.png) | Both the existing console scan and Rescue were available. |
-| [Prepare Rescue](../../../qa/rescue/desktop-prepare.png) | The confirmation disclosed EFI staging and the privacy implications of exporting filenames. |
-| [Ready for one restart](../../../qa/rescue/prepared.png) | PolicyKit authorized preparation. The private key stayed on the installed volume. A separate confirmation and authorization requested restart. |
-| [UEFI selection](../../../qa/rescue/entry.png) | systemd-boot selected the temporary entry. The normal Pop!_OS entry remained present. |
-| [Select drive](../../../qa/rescue/selection.png) | The live interface identified the 42.5 GiB LUKS partition and offered encrypted report return. |
-| [Disk prompt](../../../qa/rescue/disk-unlock.png) | The native console accepted the guest disk passphrase. The interface returned to graphics and started six workers with 12 GiB RAM and six vCPUs. |
+| [Open Offline scan](../../../tests/qa/rescue/desktop-launch.png) | Both the existing console scan and Rescue were available. |
+| [Prepare Rescue](../../../tests/qa/rescue/desktop-prepare.png) | The confirmation disclosed EFI staging and the privacy implications of exporting filenames. |
+| [Ready for one restart](../../../tests/qa/rescue/prepared.png) | PolicyKit authorized preparation. The private key stayed on the installed volume. A separate confirmation and authorization requested restart. |
+| [UEFI selection](../../../tests/qa/rescue/entry.png) | systemd-boot selected the temporary entry. The normal Pop!_OS entry remained present. |
+| [Select drive](../../../tests/qa/rescue/selection.png) | The live interface identified the 42.5 GiB LUKS partition and offered encrypted report return. |
+| [Disk prompt](../../../tests/qa/rescue/disk-unlock.png) | The native console accepted the guest disk passphrase. The interface returned to graphics and started six workers with 12 GiB RAM and six vCPUs. |
 
 ### Full scan and report return
 
-The desktop-launched [live scan](../../../qa/rescue/activity-full.png) ran from 01:50:15 to 02:09:26 UTC on 20 December 2026, **19 min 11 s** including the disk unlock. It completed the directory walk. Coverage was incomplete.
+The desktop-launched [live scan](../../../tests/qa/rescue/activity-full.png) ran from 01:50:15 to 02:09:26 UTC on 20 December 2026, **19 min 11 s** including the disk unlock. It completed the directory walk. Coverage was incomplete.
 
 | Quantity | Result |
 |---|---|
@@ -38,7 +38,7 @@ The desktop-launched [live scan](../../../qa/rescue/activity-full.png) ran from 
 | Recognized indicators | 378 matching the Pop!_OS reference and 32 matching packaged HearthAV runtime source |
 | Coverage | 32 gaps |
 
-![Rescue report before saving](../../../qa/rescue/complete.png)
+![Rescue report before saving](../../../tests/qa/rescue/complete.png)
 
 Of the 88 review items, 40 came from the desktop application's own per-user source files. Their recorded hashes matched the companion's source manifest. Rescue automatically identifies system-installed runtime sources but has no trusted account-to-home mapping in a standalone session. The remaining items included 25 under `/usr`, 19 under `/var` and four under `/etc`. These are review items, with no additional confirmed infection established by the exercise.
 
@@ -49,25 +49,25 @@ Of the 88 review items, 40 came from the desktop application's own per-user sour
 | 1 | The installed Rescue initramfs exceeded the 256 MiB per-file limit. Only the initial heuristic sample was read. |
 | 1 | The Debian ClamAV LTS API lacks HearthAV's additional 1.5 nested-layer review callback. |
 
-**Save for HearthAV** [confirmed the encrypted save](../../../qa/rescue/saved.png). A read-only copy of the virtual EFI partition contained a 129,678-byte CMS authenticated envelope using AES-256-GCM. The test path and sample report fields were absent from a plaintext search. The guest audio capture included ready, start, match and report-saved cues. No scan automatically rebooted the guest.
+**Save for HearthAV** [confirmed the encrypted save](../../../tests/qa/rescue/saved.png). A read-only copy of the virtual EFI partition contained a 129,678-byte CMS authenticated envelope using AES-256-GCM. The test path and sample report fields were absent from a plaintext search. The guest audio capture included ready, start, match and report-saved cues. No scan automatically rebooted the guest.
 
-After [Restart](../../../qa/rescue/restart.png), the VM selected Pop!_OS and presented its [normal LUKS prompt](../../../qa/rescue/return-unlock.png). The collection service exited successfully. The [desktop overview](../../../qa/rescue/returned-home.png) linked to the [imported report](../../../qa/rescue/returned-report.png). Opening **Matches** showed the expected EICAR signature and path.
+After [Restart](../../../tests/qa/rescue/restart.png), the VM selected Pop!_OS and presented its [normal LUKS prompt](../../../tests/qa/rescue/return-unlock.png). The collection service exited successfully. The [desktop overview](../../../tests/qa/rescue/returned-home.png) linked to the [imported report](../../../tests/qa/rescue/returned-report.png). Opening **Matches** showed the expected EICAR signature and path.
 
-![Imported report and expanded match on Pop!_OS](../../../qa/rescue/desktop-match.png)
+![Imported report and expanded match on Pop!_OS](../../../tests/qa/rescue/desktop-match.png)
 
-The 129,110-byte report was owned by the requesting user, mode `0400`. **Save a private copy…** produced a [mode 0600 export](../../../qa/rescue/exported.png) with identical bytes and SHA-256 `f0e351a3ec110207e0a35e24e189d09506118f5c44507192fdb1dada6eea8f08`. The boot configuration, Pop!_OS entry, normal kernel, normal initramfs and test file passed their original checksum checks. The temporary entry, Rescue kernel, image, return slot, private key, request markers and one-shot firmware variable were gone.
+The 129,110-byte report was owned by the requesting user, mode `0400`. **Save a private copy…** produced a [mode 0600 export](../../../tests/qa/rescue/exported.png) with identical bytes and SHA-256 `f0e351a3ec110207e0a35e24e189d09506118f5c44507192fdb1dada6eea8f08`. The boot configuration, Pop!_OS entry, normal kernel, normal initramfs and test file passed their original checksum checks. The temporary entry, Rescue kernel, image, return slot, private key, request markers and one-shot firmware variable were gone.
 
 ## Standalone USB path
 
-The final ISO booted as read-only USB mass storage, without a Debian kernel supplied by the hypervisor. This used a separate copy of the encrypted guest disk, a fresh UEFI variable store, four vCPUs, 8 GiB RAM and 1024 × 768 graphics. [GRUB](../../../qa/rescue/usb-boot.png) loaded the [standalone interface](../../../qa/rescue/usb-ready.png). The session identified itself as USB and offered an in-memory report.
+The final ISO booted as read-only USB mass storage, without a Debian kernel supplied by the hypervisor. This used a separate copy of the encrypted guest disk, a fresh UEFI variable store, four vCPUs, 8 GiB RAM and 1024 × 768 graphics. [GRUB](../../../tests/qa/rescue/usb-boot.png) loaded the [standalone interface](../../../tests/qa/rescue/usb-ready.png). The session identified itself as USB and offered an in-memory report.
 
-![USB sound controls](../../../qa/rescue/usb-sound-test.png)
+![USB sound controls](../../../tests/qa/rescue/usb-sound-test.png)
 
-The [sound preview](../../../qa/rescue/usb-sound-test.png) played the warning cue. QEMU’s virtual Intel HDA device captured non-silent stereo audio. Comparing the capture to the First Light WAVs after resampling gave correlations of 0.92 for ready, 1.00 for scan start and 0.92 for the match preview. This checks the virtual output path. Physical sound hardware was not tested.
+The [sound preview](../../../tests/qa/rescue/usb-sound-test.png) played the warning cue. QEMU’s virtual Intel HDA device captured non-silent stereo audio. Comparing the capture to the First Light WAVs after resampling gave correlations of 0.92 for ready, 1.00 for scan start and 0.92 for the match preview. This checks the virtual output path. Physical sound hardware was not tested.
 
-After unlocking the disk, Rescue started three workers. I deliberately [stopped the scan](../../../qa/rescue/usb-stop.png) after the match appeared in [Scan activity](../../../qa/rescue/usb-activity.png). It finished the active checks. The partial report retained **1,982 files checked, one EICAR match, 45 review items and one coverage gap**. The gap disclosed the ClamAV LTS review limitation. No desktop save control appeared. The shutdown prompt warned that leaving would discard the report.
+After unlocking the disk, Rescue started three workers. I deliberately [stopped the scan](../../../tests/qa/rescue/usb-stop.png) after the match appeared in [Scan activity](../../../tests/qa/rescue/usb-activity.png). It finished the active checks. The partial report retained **1,982 files checked, one EICAR match, 45 review items and one coverage gap**. The gap disclosed the ClamAV LTS review limitation. No desktop save control appeared. The shutdown prompt warned that leaving would discard the report.
 
-![Partial USB report with EICAR path and signature](../../../qa/rescue/usb-partial.png)
+![Partial USB report with EICAR path and signature](../../../tests/qa/rescue/usb-partial.png)
 
 After shutting down the USB guest, a whole-file comparison of its 44 GiB virtual disk with the source disk, still under read-only inspection in the other guest, found no differences. This check covers this test and disk layout. It does not establish compatibility with all removable media, firmware, graphics or disk controllers.
 

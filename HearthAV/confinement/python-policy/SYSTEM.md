@@ -26,4 +26,4 @@ From a private, clean development copy of the HearthAV directory, use a normal b
 ./python-policy/build-site.sh "$PWD/_hearthav_policy.so"
 ~~~
 
-Rebuild the engine and shield before packaging. Use a separate staging tree without existing release artifacts. The site-enabled test package contains `/usr/lib/python3/dist-packages/hearthav-policy.pth` and `/usr/lib/hearthav/_hearthav_policy.so`. The [VM test](../../vm/check-managed.py) extracts that package into a fresh guest. Neither build script installs any startup file or runs the extension on the host.
+Rebuild the engine and shield before packaging. Use a separate staging tree without existing release artifacts. The site-enabled test package contains `/usr/lib/python3/dist-packages/hearthav-policy.pth` and `/usr/lib/hearthav/_hearthav_policy.so`. The [VM test](../../tests/vm/check-managed.py) extracts that package into a fresh guest. Neither build script installs any startup file or runs the extension on the host.

@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **98** (91,698 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **98** (91,695 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,358 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
@@ -114,8 +114,8 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
-| `HearthAV/test_crossview_snap.py` | `research_offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
+| `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research_offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/packaging/check-source.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 

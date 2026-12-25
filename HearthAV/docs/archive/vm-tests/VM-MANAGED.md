@@ -8,7 +8,7 @@ Three fresh KVM guests denied **120 of 120 first launches** on the dedicated vol
 
 ## Direct execution
 
-The [test account](../../../vm/race.py) attempted the first direct launch of a harmless [native program](../../../vm/probe.c) immediately after placement. Each boot used 20 newly created private directories and 20 prepopulated subtrees renamed into place on the same ext4 volume. Each attempt had to return `EACCES` without retries or waiting for registration. An outside control had to run before and after. Timings include Python subprocess setup and error handling. The 95th percentile is the 38th of 40 ordered measurements in each boot.
+The [test account](../../../tests/vm/race.py) attempted the first direct launch of a harmless [native program](../../../tests/vm/probe.c) immediately after placement. Each boot used 20 newly created private directories and 20 prepopulated subtrees renamed into place on the same ext4 volume. Each attempt had to return `EACCES` without retries or waiting for registration. An outside control had to run before and after. Timings include Python subprocess setup and error handling. The 95th percentile is the 38th of 40 ordered measurements in each boot.
 
 | Guest | Direct launches denied | 95th percentile | Maximum |
 | --- | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ The guest refused the profile after widening the Downloads permissions to `0750`
 
 ## Independent quarantine
 
-The [guest test](../../../vm/quarantine.py) waited for the managed monitor and guard, saved the opt-in through the verified settings path and started the desktop relay as the synthetic account. Each boot used two distinct, concurrent native scanner processes. The test checked their PIDs throughout the trials, the selected folder, verified package, current guard and readiness report. The relay took **24.34 and 23.34 seconds** to reach warm readiness after the monitor was ready. This includes its 10-second login grace period.
+The [guest test](../../../tests/vm/quarantine.py) waited for the managed monitor and guard, saved the opt-in through the verified settings path and started the desktop relay as the synthetic account. Each boot used two distinct, concurrent native scanner processes. The test checked their PIDs throughout the trials, the selected folder, verified package, current guard and readiness report. The relay took **24.34 and 23.34 seconds** to reach warm readiness after the monitor was ready. This includes its 10-second login grace period.
 
 | Guest | Upper bounds for five committed detections to completed responses, ms | Median upper bound | Longest close to observation |
 | --- | --- | ---: | ---: |
@@ -55,7 +55,7 @@ python3 -IB vm/check-managed.py --kernel /path/to/vmlinuz --kvm --require-subsec
 python3 -IB vm/check-shield.py --kernel /path/to/vmlinuz
 ~~~
 
-The [managed harness](../../../vm/check-managed.py) rebuilds in temporary storage, stages a synthetic system and creates two ext4 images offline. QEMU uses snapshot disks, a sandbox, no NIC and no shared folders. It discards both disks on exit. The host never mounts them. Success requires both guest success markers and a clean QEMU exit. The timing option also fails if any warm upper bound reaches one second. Use the process exit code, even if the functional checks printed a pass. Omitting `--kvm` selects software emulation. `--long-startup` modifies the temporary package for slow emulation.
+The [managed harness](../../../tests/vm/check-managed.py) rebuilds in temporary storage, stages a synthetic system and creates two ext4 images offline. QEMU uses snapshot disks, a sandbox, no NIC and no shared folders. It discards both disks on exit. The host never mounts them. Success requires both guest success markers and a clean QEMU exit. The timing option also fails if any warm upper bound reaches one second. Use the process exit code, even if the functional checks printed a pass. Omitting `--kvm` selects software emulation. `--long-startup` modifies the temporary package for slow emulation.
 
 The three KVM boots used two virtual CPUs, QEMU 6.2.0, Ubuntu kernel `6.8.0-149-generic`, systemd 249.11, guest Landlock ABI 4 and ClamAV 1.5.5 with daily 28213 and 3,628,208 signatures. These SHA-256 values identify the test inputs. The temporary development package retains version 4.0.0 and is unsigned.
 

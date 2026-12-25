@@ -104,8 +104,8 @@ the desktop scanner as root.
 
 For a verified, managed installation in a disposable guest, inspect the
 effective unit, confirm no overrides, verify current guard health, and use
-the [guest harness](../../vm/check-managed.py) with
-[harmless native controls](../../vm/system_gate.py). Check both blocked and
+the [guest harness](../../tests/vm/check-managed.py) with
+[harmless native controls](../../tests/vm/system_gate.py). Check both blocked and
 allowed cases and that stopping the service restores ordinary execution.
 Keep independent console access available. An administrator can opt in
 after review with the following commands.

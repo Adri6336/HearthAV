@@ -4,7 +4,7 @@
 
 These measurements cover the implementation in `b5f6df7`. See the [follow-up guest results](VM-MANAGED.md) for stricter XDG validation and the dedicated-volume option.
 
-Three fresh guest boots passed. In each, the guest denied all 100 timed direct launches from a marked directory and allowed a control outside the selected tree. The program under test was a harmless [compiled fixture](../../../vm/probe.c). The guest ran the [rebuilt helper](../../../native/shield/shield.c) with the [actual systemd template](../../../system/hearthav-shield@.service) and no unit overrides.
+Three fresh guest boots passed. In each, the guest denied all 100 timed direct launches from a marked directory and allowed a control outside the selected tree. The program under test was a harmless [compiled fixture](../../../tests/vm/probe.c). The guest ran the [rebuilt helper](../../../native/shield/shield.c) with the [actual systemd template](../../../system/hearthav-shield@.service) and no unit overrides.
 
 The key result was a correction to private folder coverage. Before the split, a new directory with mode `0700` produced a gap and the fixture still ran after a 2.2 second wait. The service account lacked access. The [registration child](../legacy-core/SHIELD.md#why-this-needs-elevated-access) now uses the enrolled account’s directory access. The same launch after observed registration returned `EPERM`. There remains a window between folder creation and registration. [Inode marks do not cover new descendants automatically](https://man7.org/linux/man-pages/man7/fanotify.7.html).
 
@@ -37,7 +37,7 @@ From the HearthAV source directory on an x86-64 Debian-family machine, use an or
 python3 -IB vm/check-shield.py --kernel /path/to/vmlinuz
 ~~~
 
-The [harness](../../../vm/check-shield.py) also accepts `--qemu`, `--lib-path`, `--bios` and `--firmware` for locally unpacked QEMU distribution packages. These paths select programs and libraries that execute on the host, so use trusted inputs. The script builds in temporary storage, stages a synthetic account database and a minimal systemd userspace from local distribution binaries, builds an ext4 image offline, and boots a [QEMU snapshot](https://www.qemu.org/docs/master/system/invocation.html) with software CPU emulation. It attaches no NIC or host directory. The host never mounts the image. A 100-second host timeout, absent success markers or a failing guest status make the check fail. The guest disk and snapshot are discarded after the run.
+The [harness](../../../tests/vm/check-shield.py) also accepts `--qemu`, `--lib-path`, `--bios` and `--firmware` for locally unpacked QEMU distribution packages. These paths select programs and libraries that execute on the host, so use trusted inputs. The script builds in temporary storage, stages a synthetic account database and a minimal systemd userspace from local distribution binaries, builds an ext4 image offline, and boots a [QEMU snapshot](https://www.qemu.org/docs/master/system/invocation.html) with software CPU emulation. It attaches no NIC or host directory. The host never mounts the image. A 100-second host timeout, absent success markers or a failing guest status make the check fail. The guest disk and snapshot are discarded after the run.
 
 Test environment used Ubuntu kernel `6.8.0-149-generic`, systemd 249.11 from Pop!_OS 22.04, QEMU 6.2.0 TCG, SeaBIOS 1.15, one emulated CPU and 512 MiB RAM. SHA-256 identifies the inputs.
 

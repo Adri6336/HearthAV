@@ -271,7 +271,7 @@ def stage_firewall(root, modules, systemd):
 
 def stage_unit(base, root, daemon, mode, guarded):
     core = Path(__file__).resolve().parents[2]
-    runpy.run_path(str(core.parent/"vm/check-shield.py"))["stage"](base, root)
+    runpy.run_path(str(core.parent/"tests/vm/check-shield.py"))["stage"](base, root)
     shutil.copy(core/"system/hearthd.service", root/"usr/lib/systemd/system")
     (root/"usr/lib/hearthav-core").mkdir()
     shutil.copy(daemon, root/"usr/lib/hearthav-core/hearthd")

@@ -106,8 +106,8 @@ profile. Before upgrading or removing the package, end all supervised
 sessions and unload only the policy the administrator previously added,
 using the old verified source. Package maintenance does not unload it.
 The launcher refuses a system interpreter other than CPython 3.10.
-See [guest orchestration](../../vm/check-managed.py) and
-[guest controls](../../vm/session.py).
+See [guest orchestration](../../tests/vm/check-managed.py) and
+[guest controls](../../tests/vm/session.py).
 
 As the ordinary account, launch a trusted command by name or absolute path.
 For example, this prints the interpreter the session selected.

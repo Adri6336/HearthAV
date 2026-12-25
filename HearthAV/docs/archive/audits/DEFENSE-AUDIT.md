@@ -126,7 +126,7 @@ The [desktop](../../../desktop.py#L1389) and [CLI](../../../hearthav#L95) separa
 
 **High | Delayed address grants.** The [resolver](../../../core/crates/hearth-dns/src/lib.rs#L102) charges lookup, queue and suspend time against the original lifetime. Expired answers cannot trigger new grants. The [daemon](../../../core/bins/hearthd/src/zones.rs#L288) supplies an absolute deadline, including the existing 30-second grace, for the [kernel to enforce](../../../core/bpf/net_lsm.bpf.c#L70). [Regression tests](../../../core/crates/hearth-dns/src/tests.rs) cover delays, boundary conditions and clock reversal.
 
-For the exact cases, see the [two-account controls](../../../core/bpf/tests/controls.py), [status compatibility](../../../test_unified.py), [scan error](../../../test_inspection.py), [browser](../../../test_observers.py) and [repeat quarantine](../../../test_response.py) tests. These include expired evidence, a replacement file at the same path, a restored inode, tampered history, rate limits and prior approval.
+For the exact cases, see the [two-account controls](../../../core/bpf/tests/controls.py), [status compatibility](../../../tests/unified_core/test_unified.py), [scan error](../../../tests/scanning/test_inspection.py), [browser](../../../tests/monitoring/test_observers.py) and [repeat quarantine](../../../tests/monitoring/test_response.py) tests. These include expired evidence, a replacement file at the same path, a restored inode, tampered history, rate limits and prior approval.
 
 ## Measuring detection efficacy
 
