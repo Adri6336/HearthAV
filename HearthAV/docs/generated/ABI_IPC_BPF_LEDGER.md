@@ -267,7 +267,7 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`behavior.py`](../../src/monitoring/behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`deception.py`](../../src/monitoring/deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
-| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |

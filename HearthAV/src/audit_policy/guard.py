@@ -52,8 +52,11 @@ SOURCES = {f"{LIB}/{name}": name for name in (
     "inspection.py", "investigation.py", "browser.py", "preservation.py",
     "desktop_status.py", "desktop_widgets.py", "desktop_review.py", "desktop_network.py", "desktop_settings.py", "desktop.py", "alloy.py", "voices.py", "offline_ui.py", "offline_report.py", "ledger.py", "adaptive.py", "preferences_store.py", "preferences.py", "response.py", "resume.py", "mountpolicy.py",
     "script_guest.py", "core_alerts.py", "correlation.py", "intake_policy.py", "intake.py", "web_reputation.py",
-    "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py", "hearthprobe_containers.py",
-    "hearthprobe_deobfuscate.py", "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")}
+    "managed.py", "generation.py", "deception_evidence.py", "deception_decoys.py", "deception_attribution.py", "deception.py", "trap_alerts.py", "hearthprobe.py",
+    "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py", "hearthprobe_containers.py",
+    "hearthprobe_deobfuscate.py", "hearthprobe_acg.py",
+    "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py", "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py",
+    "hearthprobe_ml.py")}
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"

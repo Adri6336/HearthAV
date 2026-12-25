@@ -41,9 +41,16 @@ class HearthProbeDefaultIntegration(unittest.TestCase):
             self.assertTrue(alert_rules.SIGNALS[msg].startswith("probe."))
         for mod in (
             "hearthprobe.py",
+            "hearthprobe_container_common.py",
+            "hearthprobe_archive_formats.py",
+            "hearthprobe_polyglot.py",
             "hearthprobe_containers.py",
             "hearthprobe_deobfuscate.py",
             "hearthprobe_acg.py",
+            "hearthprobe_binary_defs.py",
+            "hearthprobe_binary_cpu.py",
+            "hearthprobe_binary_elf.py",
+            "hearthprobe_binary_bytecode.py",
             "hearthprobe_binary.py",
             "hearthprobe_ml.py",
         ):

@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 108,
-      "mod_total": 108,
+      "mod_doc": 115,
+      "mod_total": 115,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
-      "pub_fn_total": 1625
+      "pub_fn_total": 1646
     },
-    "python_modules": 108,
+    "python_modules": 115,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,16 +2263,23 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 337,
+    "root_import_pairs": 352,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
       "hearthprobe",
       "hearthprobe_acg",
+      "hearthprobe_archive_formats",
       "hearthprobe_binary",
+      "hearthprobe_binary_bytecode",
+      "hearthprobe_binary_cpu",
+      "hearthprobe_binary_defs",
+      "hearthprobe_binary_elf",
+      "hearthprobe_container_common",
       "hearthprobe_containers",
       "hearthprobe_deobfuscate",
       "hearthprobe_ml",
+      "hearthprobe_polyglot",
       "inspection",
       "mountpolicy",
       "preservation",
@@ -3522,7 +3529,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1961,
+      "loc": 1964,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -3864,6 +3871,30 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthprobe_archive_formats": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_containers",
+        "hearthprobe_polyglot"
+      ],
+      "imports": [
+        "hearthprobe_container_common"
+      ],
+      "loc": 1183,
+      "long_functions": [],
+      "name": "hearthprobe_archive_formats",
+      "path": "HearthAV/src/scanning/hearthprobe_archive_formats.py",
+      "public_classes": 0,
+      "public_functions": 4,
+      "rel": "src/scanning/hearthprobe_archive_formats.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthprobe_binary": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -3872,33 +3903,19 @@
         "hearthshell_binary_explain"
       ],
       "imports": [
-        "hearthprobe_containers"
+        "hearthprobe_binary_bytecode",
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs",
+        "hearthprobe_binary_elf"
       ],
-      "loc": 4418,
-      "long_functions": [
-        {
-          "end_line": 3675,
-          "line": 2329,
-          "loc": 1347,
-          "name": "_analyze_elf"
-        },
-        {
-          "end_line": 1338,
-          "line": 602,
-          "loc": 737,
-          "name": "_eval_x64_slice"
-        }
-      ],
+      "loc": 255,
+      "long_functions": [],
       "name": "hearthprobe_binary",
       "path": "HearthAV/src/scanning/hearthprobe_binary.py",
       "public_classes": 0,
-      "public_functions": 8,
+      "public_functions": 1,
       "rel": "src/scanning/hearthprobe_binary.py",
-      "runtime_paths": [
-        "/run/current-system/",
-        "/run/shm",
-        "/run/shm/"
-      ],
+      "runtime_paths": [],
       "so_targets": [],
       "summary": "Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer.",
       "tests": [
@@ -3909,35 +3926,158 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "hearthprobe_binary_bytecode": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_binary"
+      ],
+      "imports": [
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs"
+      ],
+      "loc": 623,
+      "long_functions": [],
+      "name": "hearthprobe_binary_bytecode",
+      "path": "HearthAV/src/scanning/hearthprobe_binary_bytecode.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/scanning/hearthprobe_binary_bytecode.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode).",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_binary_cpu": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_binary",
+        "hearthprobe_binary_bytecode",
+        "hearthprobe_binary_elf"
+      ],
+      "imports": [
+        "hearthprobe_binary_defs"
+      ],
+      "loc": 1890,
+      "long_functions": [],
+      "name": "hearthprobe_binary_cpu",
+      "path": "HearthAV/src/scanning/hearthprobe_binary_cpu.py",
+      "public_classes": 0,
+      "public_functions": 10,
+      "rel": "src/scanning/hearthprobe_binary_cpu.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_binary_defs": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_binary",
+        "hearthprobe_binary_bytecode",
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_elf"
+      ],
+      "imports": [],
+      "loc": 391,
+      "long_functions": [],
+      "name": "hearthprobe_binary_defs",
+      "path": "HearthAV/src/scanning/hearthprobe_binary_defs.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/scanning/hearthprobe_binary_defs.py",
+      "runtime_paths": [
+        "/run/current-system/"
+      ],
+      "so_targets": [],
+      "summary": "Stage 3 binary & bytecode analyzer constants, ELF definitions, and XOR crib tables.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_binary_elf": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_binary"
+      ],
+      "imports": [
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs",
+        "hearthprobe_container_common"
+      ],
+      "loc": 1618,
+      "long_functions": [],
+      "name": "hearthprobe_binary_elf",
+      "path": "HearthAV/src/scanning/hearthprobe_binary_elf.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "rel": "src/scanning/hearthprobe_binary_elf.py",
+      "runtime_paths": [
+        "/run/shm",
+        "/run/shm/"
+      ],
+      "so_targets": [],
+      "summary": "Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_container_common": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_archive_formats",
+        "hearthprobe_binary_elf",
+        "hearthprobe_containers",
+        "hearthprobe_polyglot"
+      ],
+      "imports": [],
+      "loc": 549,
+      "long_functions": [],
+      "name": "hearthprobe_container_common",
+      "path": "HearthAV/src/scanning/hearthprobe_container_common.py",
+      "public_classes": 0,
+      "public_functions": 16,
+      "rel": "src/scanning/hearthprobe_container_common.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "hearthprobe_containers": {
       "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
         "hearthprobe",
-        "hearthprobe_binary",
         "hearthprobe_deobfuscate"
       ],
-      "imports": [],
-      "loc": 3059,
-      "long_functions": [
-        {
-          "end_line": 2599,
-          "line": 2262,
-          "loc": 338,
-          "name": "_check_outer_masquerades_and_polyglots"
-        }
+      "imports": [
+        "hearthprobe_archive_formats",
+        "hearthprobe_container_common",
+        "hearthprobe_polyglot"
       ],
+      "loc": 674,
+      "long_functions": [],
       "name": "hearthprobe_containers",
       "path": "HearthAV/src/scanning/hearthprobe_containers.py",
       "public_classes": 0,
-      "public_functions": 13,
+      "public_functions": 10,
       "rel": "src/scanning/hearthprobe_containers.py",
       "runtime_paths": [],
       "so_targets": [
         "libzstd.so",
         "libzstd.so.1"
       ],
-      "summary": "HearthProbe-Py v3 \u2014 Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection",
+      "summary": "Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking.",
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
         "tests/hearthshell/test_v2_static_shell_self.py",
@@ -4011,6 +4151,30 @@
       "tests": [
         "tests/scanning/test_scanner_contract.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_polyglot": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe_containers"
+      ],
+      "imports": [
+        "hearthprobe_archive_formats",
+        "hearthprobe_container_common"
+      ],
+      "loc": 952,
+      "long_functions": [],
+      "name": "hearthprobe_polyglot",
+      "path": "HearthAV/src/scanning/hearthprobe_polyglot.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/scanning/hearthprobe_polyglot.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Stage 0 polyglot, extension masquerade, and multi-offset magic carving.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -5364,7 +5528,7 @@
       "imports": [
         "scanner"
       ],
-      "loc": 1089,
+      "loc": 1092,
       "long_functions": [],
       "name": "recovery",
       "path": "HearthAV/src/offline_rescue/recovery.py",
@@ -6580,12 +6744,54 @@
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_acg.py",
       "setup": "hearthprobe_acg.py"
     },
+    "src/scanning/hearthprobe_archive_formats.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_archive_formats.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_archive_formats.py",
+      "portable": "hearthprobe_archive_formats.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_archive_formats.py",
+      "setup": "hearthprobe_archive_formats.py"
+    },
     "src/scanning/hearthprobe_binary.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_binary.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary.py",
       "portable": "hearthprobe_binary.py",
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary.py",
       "setup": "hearthprobe_binary.py"
+    },
+    "src/scanning/hearthprobe_binary_bytecode.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_bytecode.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_bytecode.py",
+      "portable": "hearthprobe_binary_bytecode.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_bytecode.py",
+      "setup": "hearthprobe_binary_bytecode.py"
+    },
+    "src/scanning/hearthprobe_binary_cpu.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_cpu.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_cpu.py",
+      "portable": "hearthprobe_binary_cpu.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_cpu.py",
+      "setup": "hearthprobe_binary_cpu.py"
+    },
+    "src/scanning/hearthprobe_binary_defs.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_defs.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_defs.py",
+      "portable": "hearthprobe_binary_defs.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_defs.py",
+      "setup": "hearthprobe_binary_defs.py"
+    },
+    "src/scanning/hearthprobe_binary_elf.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_binary_elf.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_binary_elf.py",
+      "portable": "hearthprobe_binary_elf.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_binary_elf.py",
+      "setup": "hearthprobe_binary_elf.py"
+    },
+    "src/scanning/hearthprobe_container_common.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_container_common.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_container_common.py",
+      "portable": "hearthprobe_container_common.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_container_common.py",
+      "setup": "hearthprobe_container_common.py"
     },
     "src/scanning/hearthprobe_containers.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_containers.py",
@@ -6607,6 +6813,13 @@
       "portable": "hearthprobe_ml.py",
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_ml.py",
       "setup": "hearthprobe_ml.py"
+    },
+    "src/scanning/hearthprobe_polyglot.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_polyglot.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_polyglot.py",
+      "portable": "hearthprobe_polyglot.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_polyglot.py",
+      "setup": "hearthprobe_polyglot.py"
     },
     "src/scanning/inspection.py": {
       "desktop": "/usr/lib/hearthav/inspection.py",
@@ -9407,7 +9620,7 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 597,
+          "line": 600,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -9469,20 +9682,120 @@
       "references": [],
       "role": "runtime"
     },
-    "src/scanning/hearthprobe_binary.py": {
+    "src/scanning/hearthprobe_archive_formats.py": {
       "owner": "scanning_engines",
       "references": [
         {
-          "kind": "deferred",
-          "line": 2940,
-          "target": "src/scanning/hearthprobe_containers.py"
+          "kind": "module",
+          "line": 11,
+          "target": "src/scanning/hearthprobe_container_common.py"
         }
       ],
       "role": "runtime"
     },
-    "src/scanning/hearthprobe_containers.py": {
+    "src/scanning/hearthprobe_binary.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/scanning/hearthprobe_binary_bytecode.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/scanning/hearthprobe_binary_cpu.py"
+        },
+        {
+          "kind": "module",
+          "line": 58,
+          "target": "src/scanning/hearthprobe_binary_defs.py"
+        },
+        {
+          "kind": "module",
+          "line": 116,
+          "target": "src/scanning/hearthprobe_binary_elf.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_binary_bytecode.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/scanning/hearthprobe_binary_cpu.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/scanning/hearthprobe_binary_defs.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_binary_cpu.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/scanning/hearthprobe_binary_defs.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_binary_defs.py": {
       "owner": "scanning_engines",
       "references": [],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_binary_elf.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/scanning/hearthprobe_binary_cpu.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/scanning/hearthprobe_binary_defs.py"
+        },
+        {
+          "kind": "module",
+          "line": 83,
+          "target": "src/scanning/hearthprobe_container_common.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_container_common.py": {
+      "owner": "scanning_engines",
+      "references": [],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_containers.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "src/scanning/hearthprobe_archive_formats.py"
+        },
+        {
+          "kind": "module",
+          "line": 47,
+          "target": "src/scanning/hearthprobe_container_common.py"
+        },
+        {
+          "kind": "module",
+          "line": 86,
+          "target": "src/scanning/hearthprobe_polyglot.py"
+        }
+      ],
       "role": "runtime"
     },
     "src/scanning/hearthprobe_deobfuscate.py": {
@@ -9499,6 +9812,22 @@
     "src/scanning/hearthprobe_ml.py": {
       "owner": "scanning_engines",
       "references": [],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_polyglot.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/scanning/hearthprobe_archive_formats.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/scanning/hearthprobe_container_common.py"
+        }
+      ],
       "role": "runtime"
     },
     "src/scanning/inspection.py": {
@@ -12785,17 +13114,17 @@
         },
         {
           "kind": "deferred",
-          "line": 192,
+          "line": 199,
           "target": "src/scanning/hearthprobe_deobfuscate.py"
         },
         {
           "kind": "deferred",
-          "line": 193,
+          "line": 200,
           "target": "src/scanning/hearthprobe_containers.py"
         },
         {
           "kind": "deferred",
-          "line": 251,
+          "line": 258,
           "target": "src/scanning/hearthprobe_binary.py"
         }
       ],
@@ -14724,10 +15053,17 @@
         "freshclam_status",
         "hearthprobe",
         "hearthprobe_acg",
+        "hearthprobe_archive_formats",
         "hearthprobe_binary",
+        "hearthprobe_binary_bytecode",
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs",
+        "hearthprobe_binary_elf",
+        "hearthprobe_container_common",
         "hearthprobe_containers",
         "hearthprobe_deobfuscate",
         "hearthprobe_ml",
+        "hearthprobe_polyglot",
         "inspection",
         "scan_files",
         "scan_preflight",

@@ -25,8 +25,11 @@ import time
 HERE = Path(__file__).resolve().parent
 RUNTIME = ("recovery.py", "scanner.py", "scan_files.py", "inspection.py", "mountpolicy.py", "preservation.py",
            "self_identity.py",
-           "hearthprobe.py", "hearthprobe_containers.py", "hearthprobe_deobfuscate.py",
-           "hearthprobe_acg.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
+           "hearthprobe.py",
+           "hearthprobe_container_common.py", "hearthprobe_archive_formats.py", "hearthprobe_polyglot.py",
+           "hearthprobe_containers.py", "hearthprobe_deobfuscate.py", "hearthprobe_acg.py",
+           "hearthprobe_binary_defs.py", "hearthprobe_binary_cpu.py", "hearthprobe_binary_elf.py",
+           "hearthprobe_binary_bytecode.py", "hearthprobe_binary.py", "hearthprobe_ml.py")
 SCRIPT = HERE / "recovery.py"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "HOME": "/"}
 PYTHON = ["/usr/bin/python3", "-I", "-B", "-S", str(SCRIPT)]

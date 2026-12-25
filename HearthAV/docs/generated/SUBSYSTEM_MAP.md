@@ -124,10 +124,17 @@ flowchart LR
 | [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 4 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
 | [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 4418 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
-| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 3059 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | 1183 | 2 | 1 | — | 0 | Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO. |
+| [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 255 | 2 | 4 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
+| [`hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | 623 | 1 | 2 | — | 0 | Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode). |
+| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1890 | 3 | 1 | — | 0 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
+| [`hearthprobe_binary_defs.py`](../../src/scanning/hearthprobe_binary_defs.py) | 391 | 4 | 0 | — | 0 | Stage 3 binary & bytecode analyzer constants, ELF definitions, and XOR crib tables. |
+| [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1618 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
+| [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 549 | 4 | 0 | — | 0 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 674 | 2 | 3 | `FFI` | 6 | Stage 0: Multi-Offset Magic Carving, Polyglot Detection & Safe Recursive Container Unpacking. |
 | [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 2088 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
 | [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
+| [`hearthprobe_polyglot.py`](../../src/scanning/hearthprobe_polyglot.py) | 952 | 1 | 2 | — | 0 | Stage 0 polyglot, extension masquerade, and multi-offset magic carving. |
 | [`inspection.py`](../../src/scanning/inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../src/scanning/scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../src/scanning/scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
@@ -238,7 +245,7 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1961 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1964 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -312,7 +319,7 @@ flowchart LR
 | [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1092 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
 | [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
@@ -433,10 +440,17 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/scanning/freshclam_status.py`](../../src/scanning/freshclam_status.py) | — | — | freshclam_status.py | — | — | — |
 | [`src/scanning/hearthprobe.py`](../../src/scanning/hearthprobe.py) | /usr/lib/hearthav/hearthprobe.py | hearthprobe.py | hearthprobe.py | /usr/lib/hearthav-offline/runtime/hearthprobe.py | /usr/lib/hearthav-rescue/hearthprobe.py | — |
 | [`src/scanning/hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | /usr/lib/hearthav/hearthprobe_acg.py | hearthprobe_acg.py | hearthprobe_acg.py | /usr/lib/hearthav-offline/runtime/hearthprobe_acg.py | /usr/lib/hearthav-rescue/hearthprobe_acg.py | — |
+| [`src/scanning/hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | /usr/lib/hearthav/hearthprobe_archive_formats.py | hearthprobe_archive_formats.py | hearthprobe_archive_formats.py | /usr/lib/hearthav-offline/runtime/hearthprobe_archive_formats.py | /usr/lib/hearthav-rescue/hearthprobe_archive_formats.py | — |
 | [`src/scanning/hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | /usr/lib/hearthav/hearthprobe_binary.py | hearthprobe_binary.py | hearthprobe_binary.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary.py | /usr/lib/hearthav-rescue/hearthprobe_binary.py | — |
+| [`src/scanning/hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | /usr/lib/hearthav/hearthprobe_binary_bytecode.py | hearthprobe_binary_bytecode.py | hearthprobe_binary_bytecode.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary_bytecode.py | /usr/lib/hearthav-rescue/hearthprobe_binary_bytecode.py | — |
+| [`src/scanning/hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | /usr/lib/hearthav/hearthprobe_binary_cpu.py | hearthprobe_binary_cpu.py | hearthprobe_binary_cpu.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary_cpu.py | /usr/lib/hearthav-rescue/hearthprobe_binary_cpu.py | — |
+| [`src/scanning/hearthprobe_binary_defs.py`](../../src/scanning/hearthprobe_binary_defs.py) | /usr/lib/hearthav/hearthprobe_binary_defs.py | hearthprobe_binary_defs.py | hearthprobe_binary_defs.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary_defs.py | /usr/lib/hearthav-rescue/hearthprobe_binary_defs.py | — |
+| [`src/scanning/hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | /usr/lib/hearthav/hearthprobe_binary_elf.py | hearthprobe_binary_elf.py | hearthprobe_binary_elf.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary_elf.py | /usr/lib/hearthav-rescue/hearthprobe_binary_elf.py | — |
+| [`src/scanning/hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | /usr/lib/hearthav/hearthprobe_container_common.py | hearthprobe_container_common.py | hearthprobe_container_common.py | /usr/lib/hearthav-offline/runtime/hearthprobe_container_common.py | /usr/lib/hearthav-rescue/hearthprobe_container_common.py | — |
 | [`src/scanning/hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | /usr/lib/hearthav/hearthprobe_containers.py | hearthprobe_containers.py | hearthprobe_containers.py | /usr/lib/hearthav-offline/runtime/hearthprobe_containers.py | /usr/lib/hearthav-rescue/hearthprobe_containers.py | — |
 | [`src/scanning/hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | /usr/lib/hearthav/hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py | /usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py | — |
 | [`src/scanning/hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | /usr/lib/hearthav/hearthprobe_ml.py | hearthprobe_ml.py | hearthprobe_ml.py | /usr/lib/hearthav-offline/runtime/hearthprobe_ml.py | /usr/lib/hearthav-rescue/hearthprobe_ml.py | — |
+| [`src/scanning/hearthprobe_polyglot.py`](../../src/scanning/hearthprobe_polyglot.py) | /usr/lib/hearthav/hearthprobe_polyglot.py | hearthprobe_polyglot.py | hearthprobe_polyglot.py | /usr/lib/hearthav-offline/runtime/hearthprobe_polyglot.py | /usr/lib/hearthav-rescue/hearthprobe_polyglot.py | — |
 | [`src/scanning/inspection.py`](../../src/scanning/inspection.py) | /usr/lib/hearthav/inspection.py | inspection.py | inspection.py | /usr/lib/hearthav-offline/runtime/inspection.py | /usr/lib/hearthav-rescue/inspection.py | — |
 | [`src/scanning/scan_files.py`](../../src/scanning/scan_files.py) | /usr/lib/hearthav/scan_files.py | scan_files.py | scan_files.py | /usr/lib/hearthav-offline/runtime/scan_files.py | /usr/lib/hearthav-rescue/scan_files.py | — |
 | [`src/scanning/scan_preflight.py`](../../src/scanning/scan_preflight.py) | /usr/lib/hearthav/scan_preflight.py | scan_preflight.py | scan_preflight.py | — | — | — |
