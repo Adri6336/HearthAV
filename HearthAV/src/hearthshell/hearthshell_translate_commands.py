@@ -1414,6 +1414,9 @@ class _CommandsLoweringMixin:
         pos: list[str] = parsed["positionals"]
         admin_note = " with administrator privileges (`sudo`)" if via_admin else ""
 
+        if self._lower_linux_sysadmin_ops(b, low, args, lid, via_admin, admin_note):
+            return True
+
         if low == "sysctl":
             weak = _match_sysctl_weakening(args)
             if weak is not None:
