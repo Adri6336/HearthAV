@@ -50,7 +50,7 @@ Trust currently rests on the OS kernel, the boot path, administrators, package a
 
 **P0 open | Enrollment and actual file policy are separate.** The [package builder](../../../packaging/build-core.py) does not provision a protected installation. The [unit](../../../core/system/hearthd.service) requires an enrollment file. Once configured, [service startup](../../../core/bins/hearthd/src/service.rs#L560) defaults to Linux Security Module mode and requires that mode to load. File rules are installed only with nonempty per-account grants. Firewall control needs its own setting and a policy.
 
-The daemon accepts up to 64 user IDs between 1000 and 59999. The [desktop installer](../../../packaging/installer.py#L219) manages one boot scanner and the [guard](../../../guard.py#L734) checks up to 18 unit entries. A family computer can therefore have different coverage for each login. Require one authoritative roster across the scanner, guard, policy, desktop and recovery tests.
+The daemon accepts up to 64 user IDs between 1000 and 59999. The [desktop installer](../../../packaging/installer.py#L219) manages one boot scanner and the [guard](../../../src/audit_policy/guard.py#L734) checks up to 18 unit entries. A family computer can therefore have different coverage for each login. Require one authoritative roster across the scanner, guard, policy, desktop and recovery tests.
 
 ### Which operations the kernel covers
 
@@ -68,13 +68,13 @@ Localized folders, alternate mounts, account changes, open handles, existing wri
 
 ## Scanning, response and behavior
 
-**P0 open | A scan can finish after a launch.** [Monitor setup](../../../monitor.py#L519) schedules content scans for the configured Downloads and Desktop folders plus `~/.local/bin`. Documents and Pictures get bulk-change tracking. Startup entries, processes and selected browser files have separate checks. [Queueing after file events](../../../monitor.py#L704) is useful for detection. It cannot establish that a file was inspected before its first use.
+**P0 open | A scan can finish after a launch.** [Monitor setup](../../../src/monitoring/monitor.py#L519) schedules content scans for the configured Downloads and Desktop folders plus `~/.local/bin`. Documents and Pictures get bulk-change tracking. Startup entries, processes and selected browser files have separate checks. [Queueing after file events](../../../src/monitoring/monitor.py#L704) is useful for detection. It cannot establish that a file was inspected before its first use.
 
-The [scanner](../../../scanner.py#L845) samples large inputs and limits full signature scanning to files up to 256 MiB. Unsupported formats, unreadable content, archives with incomplete inspection and queue gaps must keep an explicit unknown verdict. The optional [on-demand trial](../../../monitor.py#L317) can skip signatures for an otherwise unflagged input up to 16 MiB after a negative result from [three fast rules](../../../core/bins/hearth-scan-worker/src/main.rs). Keep full signatures in the managed baseline.
+The [scanner](../../../src/scanning/scanner.py#L845) samples large inputs and limits full signature scanning to files up to 256 MiB. Unsupported formats, unreadable content, archives with incomplete inspection and queue gaps must keep an explicit unknown verdict. The optional [on-demand trial](../../../src/monitoring/monitor.py#L317) can skip signatures for an otherwise unflagged input up to 16 MiB after a negative result from [three fast rules](../../../core/bins/hearth-scan-worker/src/main.rs). Keep full signatures in the managed baseline.
 
 ### A match does not guarantee containment
 
-**P1 open | Response still needs a live session.** [Defaults](../../../preferences.py#L11) enable review and learning. Automatic quarantine and temporary process pause start off. Even after opt-in, the [responder](../../../response.py#L74) requires recent definitions, an eligible Downloads file, current evidence and a separate verifier. The vault and source need compatible storage. Several archive and image types are excluded. Moving the file cannot undo actions already taken.
+**P1 open | Response still needs a live session.** [Defaults](../../../src/audit_policy/preferences.py#L11) enable review and learning. Automatic quarantine and temporary process pause start off. Even after opt-in, the [responder](../../../src/monitoring/response.py#L74) requires recent definitions, an eligible Downloads file, current evidence and a separate verifier. The vault and source need compatible storage. Several archive and image types are excluded. Moving the file cannot undo actions already taken.
 
 Retain fresh identity checks and a recoverable vault. Implement a managed hold before launch, a session-independent verifier and a clear status for contents that could not be inspected. A deadline or rate limit must surface a pending decision and recovery route. Never turn a timeout into a clean verdict.
 
@@ -94,7 +94,7 @@ The explicit [recovery profile](../../../core/crates/hearth-netlink/src/compile.
 
 ### What reaches a browser
 
-**P0 open | Hostile-page protection is incomplete.** [Browser inspection](../../../browser.py) watches selected extension files and native messaging registrations. The [TLS parser](../../../core/crates/hearth-netlink/src/tls.rs) has no verified live browser enforcement path. DNS permissions apply to supervised jobs. An approved IP can serve many sites. None of these controls establishes that a login page or redirect is trustworthy.
+**P0 open | Hostile-page protection is incomplete.** [Browser inspection](../../../src/monitoring/browser.py) watches selected extension files and native messaging registrations. The [TLS parser](../../../core/crates/hearth-netlink/src/tls.rs) has no verified live browser enforcement path. DNS permissions apply to supervised jobs. An approved IP can serve many sites. None of these controls establishes that a login page or redirect is trustworthy.
 
 The [signed feed](../../../core/crates/hearth-feed/src/lib.rs) needs an administrator-selected source, trust key and activation. No production endpoint ships enabled. The firewall caps live sets at 16,384 weighted elements. The [previous evaluation](../../guides/UNIFIED.md) reports memory exhaustion during a 250,000-address guest trial. Preserve capacity checks, source licensing, expiry and rollback.
 
@@ -114,15 +114,15 @@ The separate [guarded zone test](../../../core/bpf/tests/zones.py) passed in thi
 
 **High | Misleading coverage.** The [loader](../../../core/crates/hearth-bpf/src/live.rs#L917) freezes even an empty file rule map, checks its size and reads every enrolled entry or expected absence back against the intended bytes. A mismatch stops startup. The [daemon](../../../core/bins/hearthd/src/service.rs#L481) records active accounts privately and returns only the caller's flag on `alerts-v2`. Legacy reports cannot confirm enforcement.
 
-The [desktop](../../../desktop.py#L1389) and [CLI](../../../hearthav#L95) separate file monitoring, kernel rules and the firewall. A live query checks peer identity. A missing new socket allows legacy fallback. A malformed response does not. The [audit view](../../../audit.py#L187) suppresses stale protection fields. A recent heartbeat remains historical evidence. Integrity alerts take priority over a match, and a match over routine startup.
+The [desktop](../../../src/desktop_ui/desktop.py#L1389) and [CLI](../../../hearthav#L95) separate file monitoring, kernel rules and the firewall. A live query checks peer identity. A missing new socket allows legacy fallback. A malformed response does not. The [audit view](../../../src/audit_policy/audit.py#L187) suppresses stale protection fields. A recent heartbeat remains historical evidence. Integrity alerts take priority over a match, and a match over routine startup.
 
 **Medium | Interrupted inventory.** A failed kernel inventory now clears the previous discrepancy sample and records unavailable counts. Only consecutive comparable samples can support a repeated discrepancy warning.
 
 ### Evidence and containment
 
-**High | Lost or stale evidence.** [Scan rechecks](../../../scanner.py#L823) retain earlier findings through identity and extra-read failures while withholding the actionable digest and file stamp. [Repeat detection](../../../response.py#L74) now separates 24-hour history coalescing from 180-second response eligibility. A fresh stable scan can create new evidence after expiry or after a consumed request for a different file identity. Exact approvals, verification, duplicate suppression and the eight-per-three-minute limit remain.
+**High | Lost or stale evidence.** [Scan rechecks](../../../src/scanning/scanner.py#L823) retain earlier findings through identity and extra-read failures while withholding the actionable digest and file stamp. [Repeat detection](../../../src/monitoring/response.py#L74) now separates 24-hour history coalescing from 180-second response eligibility. A fresh stable scan can create new evidence after expiry or after a consumed request for a different file identity. Exact approvals, verification, duplicate suppression and the eight-per-three-minute limit remain.
 
-**Medium | Missing coverage warnings.** [Browser checks](../../../browser.py#L149) remember failed permission parsing and oversize manifests across cached passes, continue eligible file scans, and isolate directory entry errors. Partial checks affect CLI status.
+**Medium | Missing coverage warnings.** [Browser checks](../../../src/monitoring/browser.py#L149) remember failed permission parsing and oversize manifests across cached passes, continue eligible file scans, and isolate directory entry errors. Partial checks affect CLI status.
 
 **High | Delayed address grants.** The [resolver](../../../core/crates/hearth-dns/src/lib.rs#L102) charges lookup, queue and suspend time against the original lifetime. Expired answers cannot trigger new grants. The [daemon](../../../core/bins/hearthd/src/zones.rs#L288) supplies an absolute deadline, including the existing 30-second grace, for the [kernel to enforce](../../../core/bpf/net_lsm.bpf.c#L70). [Regression tests](../../../core/crates/hearth-dns/src/tests.rs) cover delays, boundary conditions and clock reversal.
 

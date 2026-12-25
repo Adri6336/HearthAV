@@ -1943,7 +1943,7 @@ class LifecycleHardening(unittest.TestCase):
     def test_cli_no_unified_and_autostart_downgrade_and_enable_watch(self):
         # Verify the live CLI parser exposes both --no-unified and --autostart.
         help_res = subprocess.run(
-            [sys.executable, "-IB", str(ROOT / "setup_desktop.py"), "--help"],
+            [sys.executable, "-IB", str(_paths.source_path("setup_desktop.py")), "--help"],
             capture_output=True, text=True, check=True,
         )
         self.assertIn("--no-unified", help_res.stdout)

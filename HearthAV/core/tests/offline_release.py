@@ -12,7 +12,8 @@ import sys
 import tarfile
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+import _paths  # noqa: F401
 from recovery import RUNTIME
 
 
@@ -32,7 +33,8 @@ def check(release, core, work):
     runtime = work / "deb/usr/lib/hearthav-offline/runtime"
     files = {name: runtime / name for name in (*RUNTIME, "hearth-engine")}
     files.update({
-        "offline.py": app / "offline.py",
+        "offline.py": (app / "src/offline_rescue/offline.py"
+                       if (app / "src/offline_rescue/offline.py").is_file() else app / "offline.py"),
         "hearthav-offline-reader": (app / "prebuilt/hearthav-offline-reader"
                                     if (app / "prebuilt/hearthav-offline-reader").is_file()
                                     else app / "hearthav-offline-reader"),

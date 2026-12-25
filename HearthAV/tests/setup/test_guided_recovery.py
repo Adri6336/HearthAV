@@ -585,7 +585,7 @@ class GuidedRecovery(unittest.TestCase):
         for kind in ("apt", "steam"):
             libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
             with self.subTest(kind=kind), self.fixture(kind, installed=False), patch.dict(sys.modules, libs):
-                page = runpy.run_path(str(setup.ROOT / "setup_ui.py"))["Wizard"]
+                page = runpy.run_path(str(_paths.source_path("setup_ui.py")))["Wizard"]
                 play = libs["voices"].play
                 self.guide.wizard = self.guide.ui = True
                 wizard = Mock()
@@ -657,7 +657,7 @@ class GuidedRecovery(unittest.TestCase):
     def test_wizard_does_not_announce_ready_when_coverage_is_uncertain(self):
         libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
         with self.fixture(), patch.dict(sys.modules, libs):
-            page = runpy.run_path(str(setup.ROOT / "setup_ui.py"))["Wizard"]
+            page = runpy.run_path(str(_paths.source_path("setup_ui.py")))["Wizard"]
             play = libs["voices"].play
             self.guide.wizard = self.guide.ui = True
             wizard = Mock()

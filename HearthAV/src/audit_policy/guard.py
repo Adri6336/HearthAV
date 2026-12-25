@@ -70,20 +70,22 @@ LSM_FLAG = "hearth-lsm.enabled"
 LSM_MARKER = b"1\n"
 DESK = "/" + LSM_LIB + "/hearth-desk"
 UNIFIED_DESK = "/" + CORE_LIB + "/hearth-desk"
+_HERE = Path(__file__).resolve().parent
+_APP_ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 # The opt-in build stages this flag alongside guard.py. Removing or adding
 # the flag after packaging causes an inventory mismatch on verification.
-LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG))
+LSM = os.path.lexists(Path(__file__).with_name(LSM_FLAG)) or os.path.lexists(_APP_ROOT / LSM_FLAG)
 SESSION_PROFILE = "hearthav-session.profile"
-SESSION = os.path.lexists(Path(__file__).with_name(SESSION_PROFILE))
+SESSION = os.path.lexists(Path(__file__).with_name(SESSION_PROFILE)) or os.path.lexists(_APP_ROOT / SESSION_PROFILE)
 SESSION_DIR = "usr/lib/hearthav-session"
 SESSION_COMMAND = "usr/bin/hearthav-session"
 SESSION_PYTHON = SESSION_DIR+"/bin/python3"
 EXEC_GATE = "hearthav-exec-gate.service"
 EXEC_UNIT = "usr/lib/systemd/system/"+EXEC_GATE
-SYSTEM = os.path.lexists(Path(__file__).with_name("hearth-exec-gate"))
+SYSTEM = os.path.lexists(Path(__file__).with_name("hearth-exec-gate")) or os.path.lexists(_APP_ROOT / "hearth-exec-gate")
 SITE_SO = "_hearthav_policy.so"
 SITE_FILE = "usr/lib/python3/dist-packages/hearthav-policy.pth"
-SYSTEM_PYTHON = os.path.lexists(Path(__file__).with_name(SITE_SO))
+SYSTEM_PYTHON = os.path.lexists(Path(__file__).with_name(SITE_SO)) or os.path.lexists(_APP_ROOT / SITE_SO)
 OPTIONAL = ("shield", "input") + (("lsm",) if LSM else ())
 OPTIONAL_PROPERTIES = "Type,User,Group,NotifyAccess,WatchdogUSec"
 for role in OPTIONAL:

@@ -21,6 +21,10 @@ if __name__ == "__main__":
     for _p in (ROOT, _HERE):
         if str(_p) not in sys.path:
             sys.path.insert(0, str(_p))
+    if (ROOT / "src").is_dir():
+        for _sub in sorted((ROOT / "src").iterdir()):
+            if _sub.is_dir() and str(_sub) not in sys.path:
+                sys.path.insert(0, str(_sub))
 import guard
 
 ARCH = {"x86_64":"amd64", "aarch64":"arm64", "riscv64":"riscv64", "ppc64le":"ppc64el"}.get(platform.machine())
@@ -238,6 +242,12 @@ def files():
                 flat = ROOT / Path(src).name
                 if flat.is_file():
                     candidate = flat
+                elif (ROOT / "src").is_dir():
+                    for _sub in sorted((ROOT / "src").iterdir()):
+                        cand = _sub / src
+                        if _sub.is_dir() and cand.is_file():
+                            candidate = cand
+                            break
             data[path] = candidate.read_bytes()
     # Check the exact payload, including the extensionless launcher, before any sudo step.
     for path, contents in data.items():

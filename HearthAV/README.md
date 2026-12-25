@@ -48,7 +48,7 @@ You don’t have to change any settings before your first scan.
 
 Quick scan and the monitor read folder locations from `~/.config/user-dirs.dirs`. The defaults are `~/Downloads` and `~/Desktop`, plus `~/Documents` and `~/Pictures` for bulk-change alerts. A custom `XDG_CONFIG_HOME` does not redirect this lookup. Choose **Scan a folder…** or pass the folder to `hearthav scan` to check another location. See **Advanced** or `hearthav status` for the monitor’s reported targets.
 
-Background checks watch the Quick scan folders for new or changed files. They also cover selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](deception.py)). HearthAV watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
+Background checks watch the Quick scan folders for new or changed files. They also cover selected startup items, browser add-ons, running apps and local early-warning intrusion traps ([deception.py](src/monitoring/deception.py)). HearthAV watches for many changes to documents in a short time. Use **Scan a folder…** to check the contents of your documents.
 
 When a background scan takes more than a quarter of a second, the full monitor can check a newly arrived file up to 512 KiB alongside it. Both checks share the same loaded signatures. If available memory is low or unknown, the file stays in the regular queue. A file can still open before checking finishes. Keep unexpected downloads closed while you review them.
 
@@ -194,7 +194,7 @@ HearthAV warns after 72 hours without fresh definitions. The guard flags any of 
 | Documents and Pictures | A burst of changes to 30 distinct files with recognized document or media extensions in 10 seconds raises a review alert. These folders receive no routine content scan. Downloads and Desktop also receive burst checks. |
 | Running processes | At the default plugged-in interval of three seconds, the monitor samples visible processes belonging to your user. It reviews executable paths and selected interpreter arguments. It also samples file-backed executable mappings for temporary paths or deleted files in your home directory. The mapping check reads metadata only. Short-lived activity can escape sampling. |
 | Browser code | Selected browser extension files and native messaging registrations. See [what this covers](docs/guides/INSPECTION.md#browser-files). |
-| Intrusion traps | [Decoys](deception.py) can alert on unexpected accesses or changes. Local listeners depend on service restrictions. The system monitor permits Unix sockets only. Use `hearthav decoy status` to check the current state. |
+| Intrusion traps | [Decoys](src/monitoring/deception.py) can alert on unexpected accesses or changes. Local listeners depend on service restrictions. The system monitor permits Unix sockets only. Use `hearthav decoy status` to check the current state. |
 | Execution attempts | Only an administrator-enabled [barrier](docs/archive/legacy-core/SHIELD.md) blocks direct launches in marked Downloads directories. The updated listener attempts to mark new subdirectories. Check for gaps before relying on it. |
 | Any other local file or folder | Choose **Scan a file…** or **Scan a folder…**. Only scan folders you trust HearthAV to read. |
 

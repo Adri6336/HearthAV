@@ -20,7 +20,7 @@ The extension retrieves a verified snapshot at startup and every 30 seconds thro
 [Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging).
 The only query is the constant JSON string `"snapshot"`. URLs and lookup hashes stay inside
 the extension. It reads no browser history, sends no network requests and installs no TLS
-certificate. The [native host](../../web_reputation.py) accepts no lookup or update commands.
+certificate. The [native host](../../src/monitoring/web_reputation.py) accepts no lookup or update commands.
 It runs as the browsing account. Browser settings, native host selection and the extension
 itself remain under the control of that account. This is unsuitable as proof of managed
 enforcement.

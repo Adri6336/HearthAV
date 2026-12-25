@@ -141,7 +141,7 @@ def output_case():
             patch.object(os, "access", return_value=True), \
             patch.object(subprocess, "run", side_effect=AssertionError("Unexpected command")), \
             case.assertRaises(SystemExit) as preview:
-        runpy.run_path(str(ROOT / "setup_desktop.py"), run_name="__main__")
+        runpy.run_path(str(_paths.source_path("setup_desktop.py")), run_name="__main__")
     assert preview.exception.code == 0 and not list(Path.home().iterdir())
     expected = "Édition locale".encode() if sys.flags.utf8_mode else b"\\xc9dition locale"
     progress = "Checking…".encode() if sys.flags.utf8_mode else b"Checking\\u2026"

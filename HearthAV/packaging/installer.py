@@ -23,6 +23,10 @@ _ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav"
 for _p in (_ROOT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+if (_ROOT / "src").is_dir():
+    for _sub in sorted((_ROOT / "src").iterdir()):
+        if _sub.is_dir() and str(_sub) not in sys.path:
+            sys.path.insert(0, str(_sub))
 import guard
 import package
 import voices

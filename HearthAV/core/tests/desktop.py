@@ -9,7 +9,9 @@ import tempfile
 import time
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+_HEARTH = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_HEARTH / "tests"))
+import _paths  # noqa: F401
 
 
 def descendants(widget):

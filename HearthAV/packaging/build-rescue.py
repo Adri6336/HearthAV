@@ -30,6 +30,22 @@ def _staging_parent():
         return None
 
 
+def _source_path(name):
+    direct = ROOT / name
+    if direct.is_file():
+        return direct
+    for sub in ("packaging", "native/scanner"):
+        cand = ROOT / sub / name
+        if cand.is_file():
+            return cand
+    if (ROOT / "src").is_dir():
+        for sub in sorted((ROOT / "src").iterdir()):
+            cand = sub / name
+            if sub.is_dir() and cand.is_file():
+                return cand
+    return direct
+
+
 def stage(target, definitions, core=None):
     offline_script = _HERE / "build-offline.py" if (_HERE / "build-offline.py").is_file() else ROOT / "build-offline.py"
     spec = spec_from_file_location("companion", offline_script)
@@ -39,7 +55,7 @@ def stage(target, definitions, core=None):
     for folder in (app, target / "assets", target / "db"):
         folder.mkdir()
     for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py"):
-        shutil.copyfile(ROOT / name, app / name)
+        shutil.copyfile(_source_path(name), app / name)
     boot = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
     for name in ("premount.py", "reference.json"):
         shutil.copyfile(boot / name, app / name)
@@ -49,14 +65,7 @@ def stage(target, definitions, core=None):
     for name in ("hearthav.svg", "alloy.svg", "voices.zip"):
         shutil.copyfile(ROOT / "system" / name, target / "assets" / name)
     for name in ("build.sh", "engine.c", "rescue_iso.py"):
-        src = ROOT / name
-        if not src.is_file():
-            for sub in ("packaging", "native/scanner"):
-                cand = ROOT / sub / name
-                if cand.is_file():
-                    src = cand
-                    break
-        shutil.copyfile(src, target / name)
+        shutil.copyfile(_source_path(name), target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
         shutil.copyfile(LIVE / name, target / name)
     shutil.copyfile(boot / "rescue-options", target / "cmdline")

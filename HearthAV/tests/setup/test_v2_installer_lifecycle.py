@@ -802,7 +802,7 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
             }), encoding="utf-8")
             proc = subprocess.Popen(
                 [
-                    sys.executable, "-B", str(ROOT / "installer_tui.py"), "run",
+                    sys.executable, "-B", str(_paths.source_path("installer_tui.py")), "run",
                     "--state", str(state_file), "--step", "0", "--ascii", "--",
                     sys.executable, "-c",
                     f"import os, pathlib, time; pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid())); time.sleep(30)",
@@ -918,7 +918,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
 
     def test_setup_core_lib64_and_selinux_semanage_fcontext(self):
         # 1. Non-symlink /usr/lib64 included in build_package_index() default deep_roots
-        sc_src = (ROOT / "setup_core.py").read_text(encoding="utf-8")
+        sc_src = _paths.source_path("setup_core.py").read_text(encoding="utf-8")
         self.assertIn('not os.path.islink("/usr/lib64") and dir_trusted("/usr/lib64")', sc_src)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1226,7 +1226,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
 
         # Verify AST extraction produces the exact _CLEANUP_ESP_PY payload.
         import ast
-        tree = ast.parse((ROOT / "setup_desktop.py").read_text(encoding="utf-8"))
+        tree = ast.parse(_paths.source_path("setup_desktop.py").read_text(encoding="utf-8"))
         extracted = None
         for node in tree.body:
             if isinstance(node, ast.Assign) and any(

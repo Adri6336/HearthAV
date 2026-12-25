@@ -37,7 +37,7 @@ class PythonShipments(unittest.TestCase):
 
     def test_desktop_and_portable(self):
         self.assertEqual(self.shipped("desktop"), {
-            name: "/" + target for target, name in guard.SOURCES.items()
+            _paths.source_path(name).relative_to(ROOT).as_posix(): "/" + target for target, name in guard.SOURCES.items()
             if target.endswith(".py") or target == guard.LIB + "/hearthav"
         })
         with tempfile.TemporaryDirectory() as tmp:
@@ -49,8 +49,8 @@ class PythonShipments(unittest.TestCase):
             desktop_sources = runpy.run_path(str(ROOT / "packaging/build-setup.py"))["desktop_sources"]
             bundled = {name for name in desktop_sources() if name.endswith(".py") or name == "hearthav"}
         self.assertEqual(set(self.shipped("setup").values()), bundled)
-        self.assertIn("gate_eligibility.py", self.shipped("setup"))
-        self.assertNotIn("gate_eligibility.py", self.shipped("portable"))
+        self.assertIn("src/setup/gate_eligibility.py", self.shipped("setup"))
+        self.assertNotIn("src/setup/gate_eligibility.py", self.shipped("portable"))
 
     def test_only_desktop_preflight_can_be_missing_from_offline_scanners(self):
         ref = {"kind": "deferred", "target": "scan_preflight.py", "line": 7}
@@ -88,7 +88,8 @@ class PythonShipments(unittest.TestCase):
             build(Path(tmp) / "fixture.deb", headers=Path(tmp))
             self.assertEqual(run.call_count, 2)
         for name in recovery.RUNTIME:
-            self.assertTrue(self.inventory[name]["offline"].endswith("/runtime/" + name))
+            key = _paths.source_path(name).relative_to(ROOT).as_posix()
+            self.assertTrue(self.inventory[key]["offline"].endswith("/runtime/" + name))
 
     def test_rescue_live_payload(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(sys, "path", sys.path.copy()), \
@@ -99,4 +100,4 @@ class PythonShipments(unittest.TestCase):
             stage = runpy.run_path(str(ROOT / "packaging/build-rescue.py"))["stage"]
             stage(root, root)
             self.check_stage(root / "app", "rescue", "/usr/lib/hearthav-rescue/")
-            self.assertNotIn("guard.py", self.shipped("rescue"))
+            self.assertNotIn("src/audit_policy/guard.py", self.shipped("rescue"))

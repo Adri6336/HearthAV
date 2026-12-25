@@ -25,7 +25,8 @@ import time
 from scan_files import (documents_target, identity_error as _identity_error, pinned, regular,
                         stamp, user_dirs as _user_dirs)
 
-HERE = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 HOME = Path.home()
 # A desktop preview must never migrate the history of a signed installation.
 DESKTOP_INSTALL = HERE != Path("/usr/lib/hearthav") and (HERE / ".desktop-install").is_file()

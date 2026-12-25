@@ -16,7 +16,12 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build-desk.sh"
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(HERE.parent.parent))
+_HEARTH = HERE.parent.parent
+sys.path.insert(0, str(_HEARTH))
+if (_HEARTH / "src").is_dir():
+    for _sub in sorted((_HEARTH / "src").iterdir()):
+        if _sub.is_dir():
+            sys.path.insert(0, str(_sub))
 import guard
 import monitor
 import notify

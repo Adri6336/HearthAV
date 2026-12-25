@@ -179,7 +179,7 @@ class DashboardStatusSelectionTests(unittest.TestCase):
             "bash_inspector": Mock(), "offline_ui": Mock(), "voices": voices_mock, "vault": Mock(),
         }
         with patch.dict(sys.modules, no_ui):
-            window_cls = runpy.run_path(str(ROOT / "desktop.py"))["Window"]
+            window_cls = runpy.run_path(str(_paths.source_path("desktop.py")))["Window"]
 
         # Closed window ignores delayed refresh completely.
         closed_win = Mock(closed=True, loading=True)

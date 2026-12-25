@@ -198,7 +198,7 @@ Path("ready").touch()
 time.sleep(20)
 """)
         script = self.body + 'run_install_step "$1" -IB "$2" run --state step.json --step 0 -- "$1" -IB child.py'
-        with subprocess.Popen(["/bin/bash", "-c", script, "_", sys.executable, ROOT / "installer_tui.py"],
+        with subprocess.Popen(["/bin/bash", "-c", script, "_", sys.executable, _paths.source_path("installer_tui.py")],
                               env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             deadline = time.monotonic() + 5
             while not (self.home / "ready").exists() and proc.poll() is None and time.monotonic() < deadline:

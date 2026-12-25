@@ -50,6 +50,9 @@ if [ -f "${HOME:-}/.local/share/hearthav-desktop/.desktop-install" ] && [ ! -e /
     if [ -f "$here/../HearthAV-Setup.run" ] && "$PY" -I -B "$(pkg_script build-setup.py)" --check-source "$here/../HearthAV-Setup.run" 2>/dev/null; then
         exec /bin/sh "$here/../HearthAV-Setup.run" --remove "$@"
     fi
+    if [ -f "$here/src/setup/setup_desktop.py" ]; then
+        exec "$PY" -I -B "$here/src/setup/setup_desktop.py" --remove "$@"
+    fi
     exec "$PY" -I -B "$here/setup_desktop.py" --remove "$@"
 fi
 

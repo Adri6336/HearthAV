@@ -28,9 +28,10 @@ def main():
         home = Path(folder)/"home"
         work.mkdir()
         home.mkdir(mode=0o700)
-        for pattern in ("*.py", "hearthav", "LICENSE", "install.sh", "uninstall.sh"):
+        for pattern in ("hearthav", "LICENSE", "install.sh", "uninstall.sh"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
+        shutil.copytree(ROOT / "src", work / "src", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "packaging", work / "packaging", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "native", work / "native")
         shutil.copytree(ROOT / "tests", work / "tests", ignore=shutil.ignore_patterns("__pycache__", "qa"))

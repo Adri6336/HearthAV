@@ -105,7 +105,7 @@
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader."
     },
     {
-      "source": "HearthAV/crossview_snap.py",
+      "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "target": "research_offline_boot/blue/hearthboot_crossview.py",
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime)."
     },

@@ -173,7 +173,7 @@ def _valid_offline_deb_bytes():
     return _synthetic_deb_bytes("hearthav-offline", [
         {"name": "./usr/lib/hearthav-offline/host.py", "data": (boot / "host.py").read_bytes()},
         {"name": "./usr/lib/hearthav-offline/rescue-options", "data": (boot / "rescue-options").read_bytes()},
-        {"name": "./usr/lib/hearthav-offline/offline_report.py", "data": (ROOT / "offline_report.py").read_bytes()},
+        {"name": "./usr/lib/hearthav-offline/offline_report.py", "data": _paths.source_path("offline_report.py").read_bytes()},
         {"name": "./usr/lib/systemd/system/hearthav-offline.service",
          "data": (boot / "hearthav-offline.service").read_bytes()},
     ])
@@ -413,7 +413,7 @@ class SourceInstallerScriptTests(unittest.TestCase):
 
     def test_setup_desktop_yes_and_desktop_shortcut_cli_flags(self):
         res = subprocess.run(
-            [sys.executable, "-IB", str(ROOT / "setup_desktop.py"), "--help"],
+            [sys.executable, "-IB", str(_paths.source_path("setup_desktop.py")), "--help"],
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(res.returncode, 0, res.stderr)

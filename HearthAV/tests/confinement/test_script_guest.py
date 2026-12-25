@@ -20,6 +20,7 @@ CHILD = r"""
 from pathlib import Path
 import os, sys
 sys.path.insert(0, sys.argv[1])
+import _paths
 import script_guest as g
 import preservation
 if g.LIBC.syscall(g.CREATE, None, 0, 1) < 3:
@@ -75,7 +76,7 @@ class PythonIntake(unittest.TestCase):
             self.skipTest("Use a regular account")
         with self.download.open("rb") as inherited:
             fd = inherited.fileno()
-            result = subprocess.run(["/usr/bin/python3", "-IBS", "-c", CHILD, HERE, self.home, str(fd), source],
+            result = subprocess.run(["/usr/bin/python3", "-IBS", "-c", CHILD, _paths.TESTS_ROOT, self.home, str(fd), source],
                                     stdin=inherited, pass_fds=(fd,), stdout=stdout, stderr=subprocess.PIPE,
                                     env={"HOME": str(self.home)}, timeout=10)
         if result.returncode == 77:

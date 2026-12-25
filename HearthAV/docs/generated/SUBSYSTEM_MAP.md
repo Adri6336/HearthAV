@@ -89,20 +89,20 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../desktop.py) | 3764 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
-| [`desktop_status.py`](../../desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
-| [`gate_eligibility.py`](../../gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
-| [`installer_tui.py`](../../installer_tui.py) | 1368 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
-| [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
-| [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
-| [`setup_apt.py`](../../setup_apt.py) | 145 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
-| [`setup_rollback.py`](../../setup_rollback.py) | 132 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
-| [`setup_core.py`](../../setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 3346 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
-| [`setup_ui.py`](../../setup_ui.py) | 546 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
-| [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
-| [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
+| [`alloy.py`](../../src/desktop_ui/alloy.py) | 629 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
+| [`desktop.py`](../../src/desktop_ui/desktop.py) | 3764 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop_status.py`](../../src/desktop_ui/desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
+| [`gate_eligibility.py`](../../src/setup/gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
+| [`installer_tui.py`](../../src/desktop_ui/installer_tui.py) | 1371 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
+| [`notify.py`](../../src/desktop_ui/notify.py) | 924 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
+| [`offline_ui.py`](../../src/desktop_ui/offline_ui.py) | 911 | 1 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
+| [`setup_apt.py`](../../src/setup/setup_apt.py) | 145 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
+| [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
+| [`setup_core.py`](../../src/setup/setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | 3351 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_ui.py`](../../src/setup/setup_ui.py) | 546 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
+| [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 1 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
+| [`voices.py`](../../src/desktop_ui/voices.py) | 259 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
 
 ## 3. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)
 
@@ -114,17 +114,17 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`freshclam_status.py`](../../freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
-| [`hearthprobe.py`](../../hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
-| [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
-| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | 4418 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | 3059 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
-| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | 2088 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
-| [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
-| [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
-| [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
-| [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1562 | 24 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
+| [`freshclam_status.py`](../../src/scanning/freshclam_status.py) | 101 | 3 | 0 | `subproc` | 7 | Read the distribution's three FreshClam units in one systemctl invocation. |
+| [`hearthprobe.py`](../../src/scanning/hearthprobe.py) | 631 | 3 | 7 | — | 10 | HearthProbe-Py v4 — Unified Multi-Stage Static Threat Detection Engine. |
+| [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | 2072 | 1 | 0 | — | 3 | HearthProbe-Py v4 — Stage 2: Language-Agnostic Abstract Capability Graph (ACG) |
+| [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 4418 | 2 | 1 | — | 3 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | 3059 | 3 | 0 | `FFI` | 6 | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | 2088 | 1 | 1 | — | 5 | HearthProbe-Py v2 — Stage 1: Gapless Windowing, Multi-Codec Deobfuscation, |
+| [`hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | 420 | 1 | 0 | — | 1 | HearthProbe-Py v4 — Stage 4B: Calibrated Statistical Unknown-Threat Obfuscation Scorer. |
+| [`inspection.py`](../../src/scanning/inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
+| [`scan_files.py`](../../src/scanning/scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
+| [`scan_preflight.py`](../../src/scanning/scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
+| [`scanner.py`](../../src/scanning/scanner.py) | 1563 | 24 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -144,20 +144,20 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`adaptive.py`](../../adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`browser.py`](../../browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../deception.py) | 2655 | 3 | 5 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
-| [`intake.py`](../../intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
-| [`intake_policy.py`](../../intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
-| [`monitor.py`](../../monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
-| [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
-| [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
-| [`response.py`](../../response.py) | 866 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
-| [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 1 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
-| [`trap_alerts.py`](../../trap_alerts.py) | 54 | 4 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
-| [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
-| [`web_reputation.py`](../../web_reputation.py) | 202 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
+| [`adaptive.py`](../../src/monitoring/adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`browser.py`](../../src/monitoring/browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
+| [`deception.py`](../../src/monitoring/deception.py) | 2656 | 3 | 5 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
+| [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
+| [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
+| [`monitor.py`](../../src/monitoring/monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
+| [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
+| [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
+| [`response.py`](../../src/monitoring/response.py) | 871 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
+| [`resume.py`](../../src/monitoring/resume.py) | 44 | 1 | 0 | — | 1 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
+| [`trap_alerts.py`](../../src/monitoring/trap_alerts.py) | 54 | 4 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
+| [`vault.py`](../../src/monitoring/vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
+| [`web_reputation.py`](../../src/monitoring/web_reputation.py) | 207 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
 
 ## 5. HearthShell Bash Clipboard Inspector (`bash_inspector`)
 
@@ -170,27 +170,27 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`bash_drawer.py`](../../bash_drawer.py) | 538 | 1 | 1 | — | 4 | Command review in a screen-edge window or a Wayland overlay. |
-| [`bash_gnome.py`](../../bash_gnome.py) | 354 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../bash_inspector.py) | 1614 | 3 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
-| [`bash_wayland.py`](../../bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
-| [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | 681 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
-| [`hearthshell_binary_explain.py`](../../hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
-| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | 7568 | 3 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
-| [`hearthshell_detonate.py`](../../hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
-| [`hearthshell_dsl.py`](../../hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_lex.py`](../../hearthshell_lex.py) | 380 | 11 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
-| [`hearthshell_local_context.py`](../../hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
-| [`hearthshell_nlg.py`](../../hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
-| [`hearthshell_parser.py`](../../hearthshell_parser.py) | 3308 | 5 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
-| [`hearthshell_pdg.py`](../../hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
-| [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | 2447 | 1 | 7 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
-| [`hearthshell_provenance.py`](../../hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
-| [`hearthshell_rating.py`](../../hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
-| [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | 760 | 0 | 13 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5795 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
-| [`hearthshell_url_policy.py`](../../hearthshell_url_policy.py) | 409 | 3 | 2 | — | 1 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
+| [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 538 | 1 | 1 | — | 4 | Command review in a screen-edge window or a Wayland overlay. |
+| [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1619 | 3 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
+| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 681 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
+| [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
+| [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 7568 | 3 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
+| [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
+| [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
+| [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 11 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
+| [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
+| [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 3308 | 5 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
+| [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
+| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 2447 | 1 | 7 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
+| [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
+| [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
+| [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 767 | 0 | 13 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 5795 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 409 | 3 | 2 | — | 1 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
 
 ## 6. HearthImmune Active Healing & Persistence (`hearth_immune`)
 
@@ -202,12 +202,12 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../hearth_immune.py) | 1478 | 3 | 7 | — | 5 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
-| [`hearth_immune_persist.py`](../../hearth_immune_persist.py) | 1719 | 2 | 1 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
-| [`hearth_immune_reflex.py`](../../hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
-| [`hearth_immune_shadow.py`](../../hearth_immune_shadow.py) | 880 | 1 | 1 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
-| [`hearth_immune_verify.py`](../../hearth_immune_verify.py) | 754 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
-| [`hi_bindings.py`](../../hi_bindings.py) | 868 | 6 | 0 | `FFI` | 3 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1478 | 3 | 7 | — | 5 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | 1719 | 2 | 1 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
+| [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
+| [`hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | 880 | 1 | 1 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
+| [`hearth_immune_verify.py`](../../src/immune/hearth_immune_verify.py) | 754 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
+| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 868 | 6 | 0 | `FFI` | 3 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 
 ## 7. Audit Ledger, MCP Server, Preferences & Guard (`audit_policy_integrity`)
 
@@ -220,20 +220,20 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alert_rules.py`](../../alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../audit.py) | 664 | 3 | 12 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
-| [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
-| [`audit_records.py`](../../audit_records.py) | 731 | 2 | 4 | — | 2 | Redacted audit row validation, classification, guidance and snapshot projection. |
-| [`core_alerts.py`](../../core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
-| [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
-| [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../guard.py) | 1959 | 27 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
-| [`investigation.py`](../../investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
-| [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
-| [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
-| [`preferences_store.py`](../../preferences_store.py) | 327 | 3 | 4 | — | 3 | Typed preferences schema, validation and verified read-only access. |
-| [`self_identity.py`](../../self_identity.py) | 1259 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
+| [`audit.py`](../../src/audit_policy/audit.py) | 665 | 3 | 12 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
+| [`audit_records.py`](../../src/audit_policy/audit_records.py) | 731 | 2 | 4 | — | 2 | Redacted audit row validation, classification, guidance and snapshot projection. |
+| [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
+| [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
+| [`events.py`](../../src/audit_policy/events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
+| [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1961 | 27 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
+| [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
+| [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
+| [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 6 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
+| [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 327 | 3 | 4 | — | 3 | Typed preferences schema, validation and verified read-only access. |
+| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1268 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
 
@@ -246,9 +246,9 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`core.py`](../../core.py) | 213 | 0 | 1 | — | 2 | Consume a private v1 sensor stream. Replay uses stdin and stdout only. |
-| [`correlation.py`](../../correlation.py) | 317 | 2 | 0 | — | 2 | Advisory correlation of one UID's v1 sensor events from one boot. |
-| [`managed.py`](../../managed.py) | 752 | 0 | 2 | `FFI` `subproc` | 3 | Administrator-only evaluation enrollment and independent boot admission checks. |
+| [`core.py`](../../src/unified_core/core.py) | 218 | 0 | 1 | — | 2 | Consume a private v1 sensor stream. Replay uses stdin and stdout only. |
+| [`correlation.py`](../../src/unified_core/correlation.py) | 317 | 2 | 0 | — | 2 | Advisory correlation of one UID's v1 sensor events from one boot. |
+| [`managed.py`](../../src/unified_core/managed.py) | 757 | 0 | 2 | `FFI` `subproc` | 3 | Administrator-only evaluation enrollment and independent boot admission checks. |
 
 ### Rust Crates & Binaries
 
@@ -283,7 +283,7 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`script_guest.py`](../../script_guest.py) | 196 | 0 | 2 | `FFI` | 2 | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
+| [`script_guest.py`](../../src/unified_core/script_guest.py) | 196 | 0 | 2 | `FFI` | 2 | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
 
 ## 10. Offline Startup, Cross-View Forensics & Rescue Live (`offline_boot_rescue`)
 
@@ -297,13 +297,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-offline.py`](../../packaging/build-offline.py) | 162 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../packaging/build-rescue.py) | 154 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
-| [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
-| [`offline.py`](../../offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
-| [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
-| [`recovery.py`](../../recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
-| [`rescue_iso.py`](../../rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
+| [`build-offline.py`](../../packaging/build-offline.py) | 172 | 0 | 4 | `subproc` | 0 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
+| [`build-rescue.py`](../../packaging/build-rescue.py) | 163 | 0 | 0 | `subproc` | 2 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`crossview_snap.py`](../../src/offline_rescue/crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
+| [`offline.py`](../../src/offline_rescue/offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
+| [`offline_report.py`](../../src/offline_rescue/offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
+| [`recovery.py`](../../src/offline_rescue/recovery.py) | 1089 | 2 | 1 | `FFI` `subproc` | 10 | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | 300 | 1 | 0 | — | 1 | Store the ISO boot layout once and recreate verified USB media during setup. |
 
 ### Rust Crates & Binaries
 
@@ -326,13 +326,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`build-core.py`](../../packaging/build-core.py) | 150 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../packaging/build-setup.py) | 413 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../packaging/check-source.py) | 110 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
-| [`installer.py`](../../packaging/installer.py) | 619 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
-| [`package.py`](../../packaging/package.py) | 363 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../packaging/portable.py) | 326 | 4 | 2 | `FFI` `subproc` | 8 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`release-sign.py`](../../packaging/release-sign.py) | 100 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
+| [`build-core.py`](../../packaging/build-core.py) | 151 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
+| [`build-setup.py`](../../packaging/build-setup.py) | 417 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`check-source.py`](../../packaging/check-source.py) | 111 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`installer.py`](../../packaging/installer.py) | 623 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
+| [`package.py`](../../packaging/package.py) | 373 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
+| [`portable.py`](../../packaging/portable.py) | 336 | 4 | 2 | `FFI` `subproc` | 8 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`release-sign.py`](../../packaging/release-sign.py) | 103 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
 
@@ -340,96 +340,96 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 
 | Source | Desktop | Portable | Setup | Offline | Rescue | Direct unit |
 | --- | --- | --- | --- | --- | --- | --- |
-| [`adaptive.py`](../../adaptive.py) | /usr/lib/hearthav/adaptive.py | adaptive.py | adaptive.py | — | — | — |
-| [`alert_rules.py`](../../alert_rules.py) | /usr/lib/hearthav/alert_rules.py | alert_rules.py | alert_rules.py | — | — | — |
-| [`alloy.py`](../../alloy.py) | /usr/lib/hearthav/alloy.py | alloy.py | alloy.py | — | /usr/lib/hearthav-rescue/alloy.py | — |
-| [`audit.py`](../../audit.py) | /usr/lib/hearthav/audit.py | audit.py | audit.py | — | — | — |
-| [`audit_mcp.py`](../../audit_mcp.py) | /usr/lib/hearthav/audit_mcp.py | audit_mcp.py | audit_mcp.py | — | — | — |
-| [`audit_records.py`](../../audit_records.py) | /usr/lib/hearthav/audit_records.py | audit_records.py | audit_records.py | — | — | — |
-| [`bash_drawer.py`](../../bash_drawer.py) | /usr/lib/hearthav/bash_drawer.py | bash_drawer.py | bash_drawer.py | — | — | — |
-| [`bash_gnome.py`](../../bash_gnome.py) | /usr/lib/hearthav/bash_gnome.py | bash_gnome.py | bash_gnome.py | — | — | — |
-| [`bash_inspector.py`](../../bash_inspector.py) | /usr/lib/hearthav/bash_inspector.py | bash_inspector.py | bash_inspector.py | — | — | [`hearthav-bash-inspector.service`](../../system/hearthav-bash-inspector.service) |
-| [`bash_wayland.py`](../../bash_wayland.py) | /usr/lib/hearthav/bash_wayland.py | bash_wayland.py | bash_wayland.py | — | — | — |
-| [`behavior.py`](../../behavior.py) | /usr/lib/hearthav/behavior.py | behavior.py | behavior.py | — | — | — |
 | [`boot_rescue/offline_boot/host.py`](../../boot_rescue/offline_boot/host.py) | — | — | offline_boot/host.py | /usr/lib/hearthav-offline/host.py | — | [`hearthav-offline.service`](../../boot_rescue/offline_boot/hearthav-offline.service) |
 | [`boot_rescue/offline_boot/premount.py`](../../boot_rescue/offline_boot/premount.py) | — | — | offline_boot/premount.py | /usr/lib/hearthav-offline/runtime/premount.py | /usr/lib/hearthav-rescue/premount.py | — |
 | [`boot_rescue/rescue/app.py`](../../boot_rescue/rescue/app.py) | — | — | — | — | /usr/lib/hearthav-rescue/app.py | — |
 | [`boot_rescue/rescue/controller.py`](../../boot_rescue/rescue/controller.py) | — | — | — | — | /usr/lib/hearthav-rescue/controller.py | — |
 | [`boot_rescue/rescue/unlock_ui.py`](../../boot_rescue/rescue/unlock_ui.py) | — | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
-| [`browser.py`](../../browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
-| [`core_alerts.py`](../../core_alerts.py) | /usr/lib/hearthav/core_alerts.py | core_alerts.py | core_alerts.py | — | — | — |
-| [`correlation.py`](../../correlation.py) | /usr/lib/hearthav/correlation.py | correlation.py | correlation.py | — | — | — |
-| [`deception.py`](../../deception.py) | /usr/lib/hearthav/deception.py | deception.py | deception.py | — | — | — |
-| [`decisions.py`](../../decisions.py) | /usr/lib/hearthav/decisions.py | decisions.py | decisions.py | — | — | — |
-| [`desktop.py`](../../desktop.py) | /usr/lib/hearthav/desktop.py | desktop.py | desktop.py | — | — | — |
-| [`desktop_status.py`](../../desktop_status.py) | /usr/lib/hearthav/desktop_status.py | desktop_status.py | desktop_status.py | — | — | — |
-| [`events.py`](../../events.py) | /usr/lib/hearthav/events.py | events.py | events.py | — | — | — |
-| [`freshclam_status.py`](../../freshclam_status.py) | — | — | freshclam_status.py | — | — | — |
-| [`gate_eligibility.py`](../../gate_eligibility.py) | — | — | gate_eligibility.py | — | — | — |
-| [`generation.py`](../../generation.py) | /usr/lib/hearthav/generation.py | generation.py | generation.py | — | — | — |
-| [`guard.py`](../../guard.py) | /usr/lib/hearthav/guard.py | guard.py | guard.py | — | — | [`hearthav-guard.service`](../../system/hearthav-guard.service), [`hearthav-monitor@.service`](../../system/hearthav-monitor@.service), [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
-| [`hearth_immune.py`](../../hearth_immune.py) | /usr/lib/hearthav/hearth_immune.py | hearth_immune.py | hearth_immune.py | — | — | — |
-| [`hearth_immune_persist.py`](../../hearth_immune_persist.py) | /usr/lib/hearthav/hearth_immune_persist.py | hearth_immune_persist.py | hearth_immune_persist.py | — | — | — |
-| [`hearth_immune_reflex.py`](../../hearth_immune_reflex.py) | /usr/lib/hearthav/hearth_immune_reflex.py | hearth_immune_reflex.py | hearth_immune_reflex.py | — | — | — |
-| [`hearth_immune_shadow.py`](../../hearth_immune_shadow.py) | /usr/lib/hearthav/hearth_immune_shadow.py | hearth_immune_shadow.py | hearth_immune_shadow.py | — | — | — |
-| [`hearth_immune_verify.py`](../../hearth_immune_verify.py) | /usr/lib/hearthav/hearth_immune_verify.py | hearth_immune_verify.py | hearth_immune_verify.py | — | — | — |
 | [`hearthav`](../../hearthav) | /usr/lib/hearthav/hearthav | hearthav | hearthav | — | — | [`hearthav-monitor@.service`](../../system/hearthav-monitor@.service) |
-| [`hearthprobe.py`](../../hearthprobe.py) | /usr/lib/hearthav/hearthprobe.py | hearthprobe.py | hearthprobe.py | /usr/lib/hearthav-offline/runtime/hearthprobe.py | /usr/lib/hearthav-rescue/hearthprobe.py | — |
-| [`hearthprobe_acg.py`](../../hearthprobe_acg.py) | /usr/lib/hearthav/hearthprobe_acg.py | hearthprobe_acg.py | hearthprobe_acg.py | /usr/lib/hearthav-offline/runtime/hearthprobe_acg.py | /usr/lib/hearthav-rescue/hearthprobe_acg.py | — |
-| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | /usr/lib/hearthav/hearthprobe_binary.py | hearthprobe_binary.py | hearthprobe_binary.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary.py | /usr/lib/hearthav-rescue/hearthprobe_binary.py | — |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | /usr/lib/hearthav/hearthprobe_containers.py | hearthprobe_containers.py | hearthprobe_containers.py | /usr/lib/hearthav-offline/runtime/hearthprobe_containers.py | /usr/lib/hearthav-rescue/hearthprobe_containers.py | — |
-| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | /usr/lib/hearthav/hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py | /usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py | — |
-| [`hearthprobe_ml.py`](../../hearthprobe_ml.py) | /usr/lib/hearthav/hearthprobe_ml.py | hearthprobe_ml.py | hearthprobe_ml.py | /usr/lib/hearthav-offline/runtime/hearthprobe_ml.py | /usr/lib/hearthav-rescue/hearthprobe_ml.py | — |
-| [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | /usr/lib/hearthav/hearthshell_atlas.py | hearthshell_atlas.py | hearthshell_atlas.py | — | — | — |
-| [`hearthshell_binary_explain.py`](../../hearthshell_binary_explain.py) | /usr/lib/hearthav/hearthshell_binary_explain.py | hearthshell_binary_explain.py | hearthshell_binary_explain.py | — | — | — |
-| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | /usr/lib/hearthav/hearthshell_deobf.py | hearthshell_deobf.py | hearthshell_deobf.py | — | — | — |
-| [`hearthshell_detonate.py`](../../hearthshell_detonate.py) | /usr/lib/hearthav/hearthshell_detonate.py | hearthshell_detonate.py | hearthshell_detonate.py | — | — | — |
-| [`hearthshell_dsl.py`](../../hearthshell_dsl.py) | /usr/lib/hearthav/hearthshell_dsl.py | hearthshell_dsl.py | hearthshell_dsl.py | — | — | — |
-| [`hearthshell_lex.py`](../../hearthshell_lex.py) | /usr/lib/hearthav/hearthshell_lex.py | hearthshell_lex.py | hearthshell_lex.py | — | — | — |
-| [`hearthshell_local_context.py`](../../hearthshell_local_context.py) | /usr/lib/hearthav/hearthshell_local_context.py | hearthshell_local_context.py | hearthshell_local_context.py | — | — | — |
-| [`hearthshell_nlg.py`](../../hearthshell_nlg.py) | /usr/lib/hearthav/hearthshell_nlg.py | hearthshell_nlg.py | hearthshell_nlg.py | — | — | — |
-| [`hearthshell_parser.py`](../../hearthshell_parser.py) | /usr/lib/hearthav/hearthshell_parser.py | hearthshell_parser.py | hearthshell_parser.py | — | — | — |
-| [`hearthshell_pdg.py`](../../hearthshell_pdg.py) | /usr/lib/hearthav/hearthshell_pdg.py | hearthshell_pdg.py | hearthshell_pdg.py | — | — | — |
-| [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | /usr/lib/hearthav/hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | — | — | — |
-| [`hearthshell_provenance.py`](../../hearthshell_provenance.py) | /usr/lib/hearthav/hearthshell_provenance.py | hearthshell_provenance.py | hearthshell_provenance.py | — | — | — |
-| [`hearthshell_rating.py`](../../hearthshell_rating.py) | /usr/lib/hearthav/hearthshell_rating.py | hearthshell_rating.py | hearthshell_rating.py | — | — | — |
-| [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | /usr/lib/hearthav/hearthshell_sandbox.py | hearthshell_sandbox.py | hearthshell_sandbox.py | — | — | — |
-| [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | /usr/lib/hearthav/hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | — | — | — |
-| [`hearthshell_translate.py`](../../hearthshell_translate.py) | /usr/lib/hearthav/hearthshell_translate.py | hearthshell_translate.py | hearthshell_translate.py | — | — | — |
-| [`hearthshell_url_policy.py`](../../hearthshell_url_policy.py) | /usr/lib/hearthav/hearthshell_url_policy.py | hearthshell_url_policy.py | hearthshell_url_policy.py | — | — | — |
-| [`hi_bindings.py`](../../hi_bindings.py) | /usr/lib/hearthav/hi_bindings.py | hi_bindings.py | hi_bindings.py | — | — | — |
-| [`inspection.py`](../../inspection.py) | /usr/lib/hearthav/inspection.py | inspection.py | inspection.py | /usr/lib/hearthav-offline/runtime/inspection.py | /usr/lib/hearthav-rescue/inspection.py | — |
-| [`intake.py`](../../intake.py) | /usr/lib/hearthav/intake.py | intake.py | intake.py | — | — | — |
-| [`intake_policy.py`](../../intake_policy.py) | /usr/lib/hearthav/intake_policy.py | intake_policy.py | intake_policy.py | — | — | — |
-| [`investigation.py`](../../investigation.py) | /usr/lib/hearthav/investigation.py | investigation.py | investigation.py | — | — | — |
-| [`ledger.py`](../../ledger.py) | /usr/lib/hearthav/ledger.py | ledger.py | ledger.py | — | — | — |
-| [`managed.py`](../../managed.py) | /usr/lib/hearthav/managed.py | managed.py | managed.py | — | — | [`hearth-managed.service`](../../system/hearth-managed.service) |
-| [`monitor.py`](../../monitor.py) | /usr/lib/hearthav/monitor.py | monitor.py | monitor.py | — | — | — |
-| [`mountpolicy.py`](../../mountpolicy.py) | /usr/lib/hearthav/mountpolicy.py | mountpolicy.py | mountpolicy.py | /usr/lib/hearthav-offline/runtime/mountpolicy.py | /usr/lib/hearthav-rescue/mountpolicy.py | — |
-| [`notify.py`](../../notify.py) | /usr/lib/hearthav/notify.py | notify.py | notify.py | — | — | [`hearthav-notify.service`](../../system/hearthav-notify.service) |
-| [`offline_report.py`](../../offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
-| [`offline_ui.py`](../../offline_ui.py) | /usr/lib/hearthav/offline_ui.py | offline_ui.py | offline_ui.py | — | — | — |
 | [`packaging/build-offline.py`](../../packaging/build-offline.py) | — | — | build-offline.py | — | — | — |
 | [`packaging/portable.py`](../../packaging/portable.py) | — | portable.py | portable.py | — | — | — |
-| [`preferences.py`](../../preferences.py) | /usr/lib/hearthav/preferences.py | preferences.py | preferences.py | — | — | — |
-| [`preferences_store.py`](../../preferences_store.py) | /usr/lib/hearthav/preferences_store.py | preferences_store.py | preferences_store.py | — | — | — |
-| [`preservation.py`](../../preservation.py) | /usr/lib/hearthav/preservation.py | preservation.py | preservation.py | /usr/lib/hearthav-offline/runtime/preservation.py | /usr/lib/hearthav-rescue/preservation.py | — |
-| [`recovery.py`](../../recovery.py) | — | — | recovery.py | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
-| [`rescue_iso.py`](../../rescue_iso.py) | — | — | rescue_iso.py | — | — | — |
-| [`response.py`](../../response.py) | /usr/lib/hearthav/response.py | response.py | response.py | — | — | [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
-| [`resume.py`](../../resume.py) | /usr/lib/hearthav/resume.py | resume.py | resume.py | — | — | — |
-| [`scan_files.py`](../../scan_files.py) | /usr/lib/hearthav/scan_files.py | scan_files.py | scan_files.py | /usr/lib/hearthav-offline/runtime/scan_files.py | /usr/lib/hearthav-rescue/scan_files.py | — |
-| [`scan_preflight.py`](../../scan_preflight.py) | /usr/lib/hearthav/scan_preflight.py | scan_preflight.py | scan_preflight.py | — | — | — |
-| [`scanner.py`](../../scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
-| [`script_guest.py`](../../script_guest.py) | /usr/lib/hearthav/script_guest.py | script_guest.py | script_guest.py | — | — | — |
-| [`self_identity.py`](../../self_identity.py) | /usr/lib/hearthav/self_identity.py | self_identity.py | self_identity.py | /usr/lib/hearthav-offline/runtime/self_identity.py | /usr/lib/hearthav-rescue/self_identity.py | — |
-| [`setup_apt.py`](../../setup_apt.py) | — | — | setup_apt.py | — | — | — |
-| [`setup_core.py`](../../setup_core.py) | — | — | setup_core.py | — | — | — |
-| [`setup_desktop.py`](../../setup_desktop.py) | — | — | setup_desktop.py | — | — | — |
-| [`setup_rollback.py`](../../setup_rollback.py) | — | — | setup_rollback.py | — | — | — |
-| [`setup_ui.py`](../../setup_ui.py) | — | — | setup_ui.py | — | — | — |
-| [`steam.py`](../../steam.py) | — | — | steam.py | — | — | — |
-| [`trap_alerts.py`](../../trap_alerts.py) | /usr/lib/hearthav/trap_alerts.py | trap_alerts.py | trap_alerts.py | — | — | — |
-| [`vault.py`](../../vault.py) | /usr/lib/hearthav/vault.py | vault.py | vault.py | — | — | — |
-| [`voices.py`](../../voices.py) | /usr/lib/hearthav/voices.py | voices.py | voices.py | — | /usr/lib/hearthav-rescue/voices.py | — |
-| [`web_reputation.py`](../../web_reputation.py) | /usr/lib/hearthav/web_reputation.py | web_reputation.py | web_reputation.py | — | — | — |
+| [`src/audit_policy/alert_rules.py`](../../src/audit_policy/alert_rules.py) | /usr/lib/hearthav/alert_rules.py | alert_rules.py | alert_rules.py | — | — | — |
+| [`src/audit_policy/audit.py`](../../src/audit_policy/audit.py) | /usr/lib/hearthav/audit.py | audit.py | audit.py | — | — | — |
+| [`src/audit_policy/audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | /usr/lib/hearthav/audit_mcp.py | audit_mcp.py | audit_mcp.py | — | — | — |
+| [`src/audit_policy/audit_records.py`](../../src/audit_policy/audit_records.py) | /usr/lib/hearthav/audit_records.py | audit_records.py | audit_records.py | — | — | — |
+| [`src/audit_policy/core_alerts.py`](../../src/audit_policy/core_alerts.py) | /usr/lib/hearthav/core_alerts.py | core_alerts.py | core_alerts.py | — | — | — |
+| [`src/audit_policy/decisions.py`](../../src/audit_policy/decisions.py) | /usr/lib/hearthav/decisions.py | decisions.py | decisions.py | — | — | — |
+| [`src/audit_policy/events.py`](../../src/audit_policy/events.py) | /usr/lib/hearthav/events.py | events.py | events.py | — | — | — |
+| [`src/audit_policy/generation.py`](../../src/audit_policy/generation.py) | /usr/lib/hearthav/generation.py | generation.py | generation.py | — | — | — |
+| [`src/audit_policy/guard.py`](../../src/audit_policy/guard.py) | /usr/lib/hearthav/guard.py | guard.py | guard.py | — | — | [`hearthav-guard.service`](../../system/hearthav-guard.service), [`hearthav-monitor@.service`](../../system/hearthav-monitor@.service), [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
+| [`src/audit_policy/investigation.py`](../../src/audit_policy/investigation.py) | /usr/lib/hearthav/investigation.py | investigation.py | investigation.py | — | — | — |
+| [`src/audit_policy/ledger.py`](../../src/audit_policy/ledger.py) | /usr/lib/hearthav/ledger.py | ledger.py | ledger.py | — | — | — |
+| [`src/audit_policy/preferences.py`](../../src/audit_policy/preferences.py) | /usr/lib/hearthav/preferences.py | preferences.py | preferences.py | — | — | — |
+| [`src/audit_policy/preferences_store.py`](../../src/audit_policy/preferences_store.py) | /usr/lib/hearthav/preferences_store.py | preferences_store.py | preferences_store.py | — | — | — |
+| [`src/audit_policy/self_identity.py`](../../src/audit_policy/self_identity.py) | /usr/lib/hearthav/self_identity.py | self_identity.py | self_identity.py | /usr/lib/hearthav-offline/runtime/self_identity.py | /usr/lib/hearthav-rescue/self_identity.py | — |
+| [`src/desktop_ui/alloy.py`](../../src/desktop_ui/alloy.py) | /usr/lib/hearthav/alloy.py | alloy.py | alloy.py | — | /usr/lib/hearthav-rescue/alloy.py | — |
+| [`src/desktop_ui/desktop.py`](../../src/desktop_ui/desktop.py) | /usr/lib/hearthav/desktop.py | desktop.py | desktop.py | — | — | — |
+| [`src/desktop_ui/desktop_status.py`](../../src/desktop_ui/desktop_status.py) | /usr/lib/hearthav/desktop_status.py | desktop_status.py | desktop_status.py | — | — | — |
+| [`src/desktop_ui/notify.py`](../../src/desktop_ui/notify.py) | /usr/lib/hearthav/notify.py | notify.py | notify.py | — | — | [`hearthav-notify.service`](../../system/hearthav-notify.service) |
+| [`src/desktop_ui/offline_ui.py`](../../src/desktop_ui/offline_ui.py) | /usr/lib/hearthav/offline_ui.py | offline_ui.py | offline_ui.py | — | — | — |
+| [`src/desktop_ui/steam.py`](../../src/desktop_ui/steam.py) | — | — | steam.py | — | — | — |
+| [`src/desktop_ui/voices.py`](../../src/desktop_ui/voices.py) | /usr/lib/hearthav/voices.py | voices.py | voices.py | — | /usr/lib/hearthav-rescue/voices.py | — |
+| [`src/hearthshell/bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | /usr/lib/hearthav/bash_drawer.py | bash_drawer.py | bash_drawer.py | — | — | — |
+| [`src/hearthshell/bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | /usr/lib/hearthav/bash_gnome.py | bash_gnome.py | bash_gnome.py | — | — | — |
+| [`src/hearthshell/bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | /usr/lib/hearthav/bash_inspector.py | bash_inspector.py | bash_inspector.py | — | — | [`hearthav-bash-inspector.service`](../../system/hearthav-bash-inspector.service) |
+| [`src/hearthshell/bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | /usr/lib/hearthav/bash_wayland.py | bash_wayland.py | bash_wayland.py | — | — | — |
+| [`src/hearthshell/hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | /usr/lib/hearthav/hearthshell_atlas.py | hearthshell_atlas.py | hearthshell_atlas.py | — | — | — |
+| [`src/hearthshell/hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | /usr/lib/hearthav/hearthshell_binary_explain.py | hearthshell_binary_explain.py | hearthshell_binary_explain.py | — | — | — |
+| [`src/hearthshell/hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | /usr/lib/hearthav/hearthshell_deobf.py | hearthshell_deobf.py | hearthshell_deobf.py | — | — | — |
+| [`src/hearthshell/hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | /usr/lib/hearthav/hearthshell_detonate.py | hearthshell_detonate.py | hearthshell_detonate.py | — | — | — |
+| [`src/hearthshell/hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | /usr/lib/hearthav/hearthshell_dsl.py | hearthshell_dsl.py | hearthshell_dsl.py | — | — | — |
+| [`src/hearthshell/hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | /usr/lib/hearthav/hearthshell_lex.py | hearthshell_lex.py | hearthshell_lex.py | — | — | — |
+| [`src/hearthshell/hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | /usr/lib/hearthav/hearthshell_local_context.py | hearthshell_local_context.py | hearthshell_local_context.py | — | — | — |
+| [`src/hearthshell/hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | /usr/lib/hearthav/hearthshell_nlg.py | hearthshell_nlg.py | hearthshell_nlg.py | — | — | — |
+| [`src/hearthshell/hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | /usr/lib/hearthav/hearthshell_parser.py | hearthshell_parser.py | hearthshell_parser.py | — | — | — |
+| [`src/hearthshell/hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | /usr/lib/hearthav/hearthshell_pdg.py | hearthshell_pdg.py | hearthshell_pdg.py | — | — | — |
+| [`src/hearthshell/hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | /usr/lib/hearthav/hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | hearthshell_probe_bridge.py | — | — | — |
+| [`src/hearthshell/hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | /usr/lib/hearthav/hearthshell_provenance.py | hearthshell_provenance.py | hearthshell_provenance.py | — | — | — |
+| [`src/hearthshell/hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | /usr/lib/hearthav/hearthshell_rating.py | hearthshell_rating.py | hearthshell_rating.py | — | — | — |
+| [`src/hearthshell/hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | /usr/lib/hearthav/hearthshell_sandbox.py | hearthshell_sandbox.py | hearthshell_sandbox.py | — | — | — |
+| [`src/hearthshell/hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | /usr/lib/hearthav/hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | — | — | — |
+| [`src/hearthshell/hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | /usr/lib/hearthav/hearthshell_translate.py | hearthshell_translate.py | hearthshell_translate.py | — | — | — |
+| [`src/hearthshell/hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | /usr/lib/hearthav/hearthshell_url_policy.py | hearthshell_url_policy.py | hearthshell_url_policy.py | — | — | — |
+| [`src/immune/hearth_immune.py`](../../src/immune/hearth_immune.py) | /usr/lib/hearthav/hearth_immune.py | hearth_immune.py | hearth_immune.py | — | — | — |
+| [`src/immune/hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | /usr/lib/hearthav/hearth_immune_persist.py | hearth_immune_persist.py | hearth_immune_persist.py | — | — | — |
+| [`src/immune/hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | /usr/lib/hearthav/hearth_immune_reflex.py | hearth_immune_reflex.py | hearth_immune_reflex.py | — | — | — |
+| [`src/immune/hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | /usr/lib/hearthav/hearth_immune_shadow.py | hearth_immune_shadow.py | hearth_immune_shadow.py | — | — | — |
+| [`src/immune/hearth_immune_verify.py`](../../src/immune/hearth_immune_verify.py) | /usr/lib/hearthav/hearth_immune_verify.py | hearth_immune_verify.py | hearth_immune_verify.py | — | — | — |
+| [`src/immune/hi_bindings.py`](../../src/immune/hi_bindings.py) | /usr/lib/hearthav/hi_bindings.py | hi_bindings.py | hi_bindings.py | — | — | — |
+| [`src/monitoring/adaptive.py`](../../src/monitoring/adaptive.py) | /usr/lib/hearthav/adaptive.py | adaptive.py | adaptive.py | — | — | — |
+| [`src/monitoring/behavior.py`](../../src/monitoring/behavior.py) | /usr/lib/hearthav/behavior.py | behavior.py | behavior.py | — | — | — |
+| [`src/monitoring/browser.py`](../../src/monitoring/browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
+| [`src/monitoring/deception.py`](../../src/monitoring/deception.py) | /usr/lib/hearthav/deception.py | deception.py | deception.py | — | — | — |
+| [`src/monitoring/intake.py`](../../src/monitoring/intake.py) | /usr/lib/hearthav/intake.py | intake.py | intake.py | — | — | — |
+| [`src/monitoring/intake_policy.py`](../../src/monitoring/intake_policy.py) | /usr/lib/hearthav/intake_policy.py | intake_policy.py | intake_policy.py | — | — | — |
+| [`src/monitoring/monitor.py`](../../src/monitoring/monitor.py) | /usr/lib/hearthav/monitor.py | monitor.py | monitor.py | — | — | — |
+| [`src/monitoring/mountpolicy.py`](../../src/monitoring/mountpolicy.py) | /usr/lib/hearthav/mountpolicy.py | mountpolicy.py | mountpolicy.py | /usr/lib/hearthav-offline/runtime/mountpolicy.py | /usr/lib/hearthav-rescue/mountpolicy.py | — |
+| [`src/monitoring/preservation.py`](../../src/monitoring/preservation.py) | /usr/lib/hearthav/preservation.py | preservation.py | preservation.py | /usr/lib/hearthav-offline/runtime/preservation.py | /usr/lib/hearthav-rescue/preservation.py | — |
+| [`src/monitoring/response.py`](../../src/monitoring/response.py) | /usr/lib/hearthav/response.py | response.py | response.py | — | — | [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
+| [`src/monitoring/resume.py`](../../src/monitoring/resume.py) | /usr/lib/hearthav/resume.py | resume.py | resume.py | — | — | — |
+| [`src/monitoring/trap_alerts.py`](../../src/monitoring/trap_alerts.py) | /usr/lib/hearthav/trap_alerts.py | trap_alerts.py | trap_alerts.py | — | — | — |
+| [`src/monitoring/vault.py`](../../src/monitoring/vault.py) | /usr/lib/hearthav/vault.py | vault.py | vault.py | — | — | — |
+| [`src/monitoring/web_reputation.py`](../../src/monitoring/web_reputation.py) | /usr/lib/hearthav/web_reputation.py | web_reputation.py | web_reputation.py | — | — | — |
+| [`src/offline_rescue/offline_report.py`](../../src/offline_rescue/offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
+| [`src/offline_rescue/recovery.py`](../../src/offline_rescue/recovery.py) | — | — | recovery.py | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
+| [`src/offline_rescue/rescue_iso.py`](../../src/offline_rescue/rescue_iso.py) | — | — | rescue_iso.py | — | — | — |
+| [`src/scanning/freshclam_status.py`](../../src/scanning/freshclam_status.py) | — | — | freshclam_status.py | — | — | — |
+| [`src/scanning/hearthprobe.py`](../../src/scanning/hearthprobe.py) | /usr/lib/hearthav/hearthprobe.py | hearthprobe.py | hearthprobe.py | /usr/lib/hearthav-offline/runtime/hearthprobe.py | /usr/lib/hearthav-rescue/hearthprobe.py | — |
+| [`src/scanning/hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | /usr/lib/hearthav/hearthprobe_acg.py | hearthprobe_acg.py | hearthprobe_acg.py | /usr/lib/hearthav-offline/runtime/hearthprobe_acg.py | /usr/lib/hearthav-rescue/hearthprobe_acg.py | — |
+| [`src/scanning/hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | /usr/lib/hearthav/hearthprobe_binary.py | hearthprobe_binary.py | hearthprobe_binary.py | /usr/lib/hearthav-offline/runtime/hearthprobe_binary.py | /usr/lib/hearthav-rescue/hearthprobe_binary.py | — |
+| [`src/scanning/hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | /usr/lib/hearthav/hearthprobe_containers.py | hearthprobe_containers.py | hearthprobe_containers.py | /usr/lib/hearthav-offline/runtime/hearthprobe_containers.py | /usr/lib/hearthav-rescue/hearthprobe_containers.py | — |
+| [`src/scanning/hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | /usr/lib/hearthav/hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | hearthprobe_deobfuscate.py | /usr/lib/hearthav-offline/runtime/hearthprobe_deobfuscate.py | /usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py | — |
+| [`src/scanning/hearthprobe_ml.py`](../../src/scanning/hearthprobe_ml.py) | /usr/lib/hearthav/hearthprobe_ml.py | hearthprobe_ml.py | hearthprobe_ml.py | /usr/lib/hearthav-offline/runtime/hearthprobe_ml.py | /usr/lib/hearthav-rescue/hearthprobe_ml.py | — |
+| [`src/scanning/inspection.py`](../../src/scanning/inspection.py) | /usr/lib/hearthav/inspection.py | inspection.py | inspection.py | /usr/lib/hearthav-offline/runtime/inspection.py | /usr/lib/hearthav-rescue/inspection.py | — |
+| [`src/scanning/scan_files.py`](../../src/scanning/scan_files.py) | /usr/lib/hearthav/scan_files.py | scan_files.py | scan_files.py | /usr/lib/hearthav-offline/runtime/scan_files.py | /usr/lib/hearthav-rescue/scan_files.py | — |
+| [`src/scanning/scan_preflight.py`](../../src/scanning/scan_preflight.py) | /usr/lib/hearthav/scan_preflight.py | scan_preflight.py | scan_preflight.py | — | — | — |
+| [`src/scanning/scanner.py`](../../src/scanning/scanner.py) | /usr/lib/hearthav/scanner.py | scanner.py | scanner.py | /usr/lib/hearthav-offline/runtime/scanner.py | /usr/lib/hearthav-rescue/scanner.py | — |
+| [`src/setup/gate_eligibility.py`](../../src/setup/gate_eligibility.py) | — | — | gate_eligibility.py | — | — | — |
+| [`src/setup/setup_apt.py`](../../src/setup/setup_apt.py) | — | — | setup_apt.py | — | — | — |
+| [`src/setup/setup_core.py`](../../src/setup/setup_core.py) | — | — | setup_core.py | — | — | — |
+| [`src/setup/setup_desktop.py`](../../src/setup/setup_desktop.py) | — | — | setup_desktop.py | — | — | — |
+| [`src/setup/setup_rollback.py`](../../src/setup/setup_rollback.py) | — | — | setup_rollback.py | — | — | — |
+| [`src/setup/setup_ui.py`](../../src/setup/setup_ui.py) | — | — | setup_ui.py | — | — | — |
+| [`src/unified_core/correlation.py`](../../src/unified_core/correlation.py) | /usr/lib/hearthav/correlation.py | correlation.py | correlation.py | — | — | — |
+| [`src/unified_core/managed.py`](../../src/unified_core/managed.py) | /usr/lib/hearthav/managed.py | managed.py | managed.py | — | — | [`hearth-managed.service`](../../system/hearth-managed.service) |
+| [`src/unified_core/script_guest.py`](../../src/unified_core/script_guest.py) | /usr/lib/hearthav/script_guest.py | script_guest.py | script_guest.py | — | — | — |

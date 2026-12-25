@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **98** (91,695 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **98** (91,822 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,358 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
@@ -91,16 +91,16 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
-| Python | [`guard.py`](../../guard.py) | **27** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
-| Python | [`scanner.py`](../../scanner.py) | **24** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
-| Python | [`events.py`](../../events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
-| Python | [`hearthshell_lex.py`](../../hearthshell_lex.py) | **11** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
-| Python | [`ledger.py`](../../ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
-| Python | [`core_alerts.py`](../../core_alerts.py) | **8** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
-| Python | [`voices.py`](../../voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
-| Python | [`inspection.py`](../../inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
-| Python | [`hi_bindings.py`](../../hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
-| Python | [`preferences.py`](../../preferences.py) | **6** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
+| Python | [`guard.py`](../../src/audit_policy/guard.py) | **27** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
+| Python | [`scanner.py`](../../src/scanning/scanner.py) | **24** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
+| Python | [`events.py`](../../src/audit_policy/events.py) | **14** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
+| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **11** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
+| Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
+| Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **8** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
+| Python | [`voices.py`](../../src/desktop_ui/voices.py) | **8** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
+| Python | [`inspection.py`](../../src/scanning/inspection.py) | **7** | `scanning_engines` | Bounded data transforms and binary checks. Never load the file as code. |
+| Python | [`hi_bindings.py`](../../src/immune/hi_bindings.py) | **6** | `hearth_immune` | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| Python | [`preferences.py`](../../src/audit_policy/preferences.py) | **6** | `audit_policy_integrity` | Preferences save, setup activation and CLI coordination over preferences_store. |
 | Rust | [`hearth-policy`](../../core/crates/hearth-policy) | **7** | `unified_core_bpf` | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | Rust | [`hearth-ipc`](../../core/crates/hearth-ipc) | **5** | `unified_core_bpf` | Bounded local messages. Credential checks precede parsing or descriptor use. |
 | Rust | [`hearth-abi`](../../core/crates/hearth-abi) | **4** | `unified_core_bpf` | Decode already normalized ring records or dev3 replay frames. All fields are |
@@ -114,9 +114,9 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
-| `HearthAV/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research_offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/packaging/check-source.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
+| `HearthAV/src/offline_rescue/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 
 ## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)
@@ -131,16 +131,16 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | **7,568** | `bash_inspector` | [`_dispatch_wrapper`](../../hearthshell_deobf.py#L6329-L6677) (349) |
-| [`hearthshell_translate.py`](../../hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../hearthshell_translate.py#L2410-L2956) (547) |
-| [`hearthprobe_binary.py`](../../hearthprobe_binary.py) | **4,418** | `scanning_engines` | [`_analyze_elf`](../../hearthprobe_binary.py#L2329-L3675) (1347), [`_eval_x64_slice`](../../hearthprobe_binary.py#L602-L1338) (737) |
-| [`desktop.py`](../../desktop.py) | **3,764** | `desktop_ux` | — |
-| [`setup_desktop.py`](../../setup_desktop.py) | **3,346** | `desktop_ux` | — |
-| [`hearthshell_parser.py`](../../hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | **3,059** | `scanning_engines` | [`_check_outer_masquerades_and_polyglots`](../../hearthprobe_containers.py#L2262-L2599) (338) |
-| [`deception.py`](../../deception.py) | **2,655** | `monitoring_response` | — |
-| [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | **2,447** | `bash_inspector` | [`analyze_pillar_d`](../../hearthshell_probe_bridge.py#L1972-L2447) (476), [`build_probe_views`](../../hearthshell_probe_bridge.py#L1474-L1863) (390) |
-| [`hearthprobe_deobfuscate.py`](../../hearthprobe_deobfuscate.py) | **2,088** | `scanning_engines` | [`deobfuscate_views`](../../hearthprobe_deobfuscate.py#L1682-L2015) (334), [`_normalize_and_fold`](../../hearthprobe_deobfuscate.py#L854-L1186) (333) |
+| [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | **7,568** | `bash_inspector` | [`_dispatch_wrapper`](../../src/hearthshell/hearthshell_deobf.py#L6329-L6677) (349) |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../src/hearthshell/hearthshell_translate.py#L2410-L2956) (547) |
+| [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | **4,418** | `scanning_engines` | [`_analyze_elf`](../../src/scanning/hearthprobe_binary.py#L2329-L3675) (1347), [`_eval_x64_slice`](../../src/scanning/hearthprobe_binary.py#L602-L1338) (737) |
+| [`desktop.py`](../../src/desktop_ui/desktop.py) | **3,764** | `desktop_ux` | — |
+| [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **3,351** | `desktop_ux` | — |
+| [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | **3,059** | `scanning_engines` | [`_check_outer_masquerades_and_polyglots`](../../src/scanning/hearthprobe_containers.py#L2262-L2599) (338) |
+| [`deception.py`](../../src/monitoring/deception.py) | **2,656** | `monitoring_response` | — |
+| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | **2,447** | `bash_inspector` | [`analyze_pillar_d`](../../src/hearthshell/hearthshell_probe_bridge.py#L1972-L2447) (476), [`build_probe_views`](../../src/hearthshell/hearthshell_probe_bridge.py#L1474-L1863) (390) |
+| [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | **2,088** | `scanning_engines` | [`deobfuscate_views`](../../src/scanning/hearthprobe_deobfuscate.py#L1682-L2015) (334), [`_normalize_and_fold`](../../src/scanning/hearthprobe_deobfuscate.py#L854-L1186) (333) |
 
 ## 7. Canonical Verification & Doc Commands
 

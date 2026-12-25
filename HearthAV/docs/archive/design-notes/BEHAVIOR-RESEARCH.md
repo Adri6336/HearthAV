@@ -18,7 +18,7 @@ In one local run all ten children were probed, with **zero reviews**. From the p
 
 ## Correlating signals across mapping checks
 
-With process and mapping checks enabled, [the monitor](../../../behavior.py) can request human review even when the file is unfamiliar and learning is off. A single observation can earn another look on the next pass. **Neither of these rules can pause, quarantine or terminate a program.**
+With process and mapping checks enabled, [the monitor](../../../src/monitoring/behavior.py) can request human review even when the file is unfamiliar and learning is off. A single observation can earn another look on the next pass. **Neither of these rules can pause, quarantine or terminate a program.**
 
 ### What raises a review
 

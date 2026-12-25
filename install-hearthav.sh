@@ -31,7 +31,7 @@ _xdg_abs_dir() {
 
 REPO_ROOT=$(CDPATH="" cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null && pwd)
 HEARTH_DIR="$REPO_ROOT/HearthAV"
-TUI_PY="$HEARTH_DIR/installer_tui.py"
+TUI_PY="$HEARTH_DIR/src/desktop_ui/installer_tui.py"
 XDG_CACHE_SAFE=$(_xdg_abs_dir "${XDG_CACHE_HOME:-}" "$HOME/.cache")
 XDG_DATA_SAFE=$(_xdg_abs_dir "${XDG_DATA_HOME:-}" "$HOME/.local/share")
 XDG_STATE_SAFE=$(_xdg_abs_dir "${XDG_STATE_HOME:-}" "$HOME/.local/state")
@@ -174,8 +174,8 @@ if [[ $EUID -eq 0 ]]; then
     fail "Please run ./install-hearthav.sh as your regular user (without sudo). It will ask for your password only when needed."
 fi
 
-if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/setup_apt.py" || ! -f "$HEARTH_DIR/setup_rollback.py" ||
-      ! -f "$HEARTH_DIR/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
+if [[ ! -f "$HEARTH_DIR/src/setup/setup_desktop.py" || ! -f "$HEARTH_DIR/src/setup/setup_apt.py" || ! -f "$HEARTH_DIR/src/setup/setup_rollback.py" ||
+      ! -f "$HEARTH_DIR/src/setup/gate_eligibility.py" || ! -f "$HEARTH_DIR/packaging/build-setup.py" || ! -f "$HEARTH_DIR/src/offline_rescue/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -211,7 +211,7 @@ cleanup() {
         else
             warn "Installation stopped (exit $rc). Cleaning up this attempt. Log: $LOG_FILE"
             if [[ -n $SERVICE_SNAPSHOT ]]; then
-                "$PY_BIN" -IB "$HEARTH_DIR/setup_rollback.py" restore <<<"$SERVICE_SNAPSHOT" >>"$LOG_FILE" 2>&1 ||
+                "$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_rollback.py" restore <<<"$SERVICE_SNAPSHOT" >>"$LOG_FILE" 2>&1 ||
                     warn "Could not restore every service. Check $LOG_FILE."
             fi
             if [[ -n $DOWNLOADS_CREATED && ! -L $HOME/Downloads &&
@@ -378,7 +378,7 @@ if [[ -z $PY_BIN ]]; then
 fi
 
 if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
-    if "$PY_BIN" -IB -c 'import sys; sys.path.insert(0, sys.argv[1]); import guard; raise SystemExit(0 if guard.managed_generation() else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
+    if "$PY_BIN" -IB -c 'import sys; sys.path.insert(0, sys.argv[1] + "/src/audit_policy"); sys.path.insert(0, sys.argv[1]); import guard; raise SystemExit(0 if guard.managed_generation() else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
         fail "A managed HearthAV generation is enrolled on this computer. Use the managed workflow or ask its administrator."
     fi
 fi
@@ -387,7 +387,7 @@ ARCH=$(uname -m)
 RUST_TARGET="${ARCH}-unknown-linux-gnu"
 KREL=$(uname -r)
 HOST_NAME=$(hostname -s 2>/dev/null || uname -n 2>/dev/null || echo "linux")
-VERSION=$(sed -n 's/^RELEASE = "\([^"]*\)"$/\1/p' "$HEARTH_DIR/guard.py" | head -n 1)
+VERSION=$(sed -n 's/^RELEASE = "\([^"]*\)"$/\1/p' "$HEARTH_DIR/src/audit_policy/guard.py" | head -n 1)
 VERSION=${VERSION:-4.1}
 
 IS_INSTALLED=0
@@ -407,7 +407,7 @@ elif [[ ! -e /sys/kernel/btf/vmlinux ]]; then
     UNIFIED_REASON="kernel BTF (/sys/kernel/btf/vmlinux) unavailable"
 elif [[ ! -e /sys/fs/cgroup/cgroup.controllers ]]; then
     UNIFIED_REASON="cgroup v2 not mounted"
-elif ! "$PY_BIN" -IB -c 'import os, sys; sys.path.insert(0, sys.argv[1]); import setup_core; raise SystemExit(0 if setup_core.desktop_account(os.getuid()) else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
+elif ! "$PY_BIN" -IB -c 'import os, sys; sys.path.insert(0, sys.argv[1] + "/src/setup"); sys.path.insert(0, sys.argv[1]); import setup_core; raise SystemExit(0 if setup_core.desktop_account(os.getuid()) else 1)' "$HEARTH_DIR" >/dev/null 2>&1; then
     UNIFIED_REASON="requires a regular /home/<user> account (UID 1000-59999)"
 else
     CAN_UNIFIED=1
@@ -593,7 +593,7 @@ tui_run() {
 APT_GET=()
 select_apt_sources() {
     local args
-    args=$("$PY_BIN" -IB "$HEARTH_DIR/setup_apt.py") || fail "Could not select distribution APT sources."
+    args=$("$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_apt.py") || fail "Could not select distribution APT sources."
     mapfile -t APT_GET <<< "$args"
     [[ ${APT_GET[0]} == /usr/bin/apt-get && ${APT_GET[2]:-} == Dir::Etc::sourcelist=/etc/apt/* ]] ||
         fail "Invalid APT package plan."
@@ -656,6 +656,7 @@ verify_companion_deb() {
     "$PY_BIN" -IB -c '
 import sys
 from pathlib import Path
+sys.path.insert(0, sys.argv[1] + "/src/setup")
 sys.path.insert(0, sys.argv[1])
 import setup_desktop
 raise SystemExit(0 if setup_desktop._verified_deb(Path(sys.argv[2]), sys.argv[3]) else 1)
@@ -942,6 +943,8 @@ gate_dir_eligible() {
     "$PY_BIN" -IB - "$HEARTH_DIR" "$allow_missing" <<'PYEOF' 2>/dev/null
 import sys
 
+sys.path.insert(0, sys.argv[1] + "/src/setup")
+sys.path.insert(0, sys.argv[1] + "/src/audit_policy")
 sys.path.insert(0, sys.argv[1])
 import gate_eligibility
 
@@ -1163,7 +1166,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "gate_eligibility.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
+for script_name in ("packaging/build-offline.py", "packaging/build-setup.py", "packaging/build-core.py", "src/setup/gate_eligibility.py", "src/setup/setup_apt.py", "src/setup/setup_rollback.py", "src/offline_rescue/rescue_iso.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
@@ -1192,12 +1195,16 @@ root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root))
 if (root / "packaging").is_dir():
     sys.path.insert(0, str(root / "packaging"))
+if (root / "src").is_dir():
+    for sub in sorted((root / "src").iterdir()):
+        if sub.is_dir():
+            sys.path.insert(0, str(sub))
 import portable, recovery
 h = hashlib.sha256()
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
 names = {
-    "packaging/build-rescue.py", "rescue_iso.py", "packaging/build-offline.py", "offline_report.py",
-    "alloy.py", "voices.py", "native/scanner/engine.c", "packaging/build.sh",
+    "build-rescue.py", "rescue_iso.py", "build-offline.py", "offline_report.py",
+    "alloy.py", "voices.py", "native/scanner/engine.c", "build.sh",
     "system/hearthav.svg", "system/alloy.svg", "system/voices.zip",
     *recovery.RUNTIME, *portable.sources(),
 }
@@ -1704,6 +1711,7 @@ def regenerate(operation, token):
         run("grubby", "--update-kernel=ALL", arg + token)
 
 def boot_file():
+    sys.path.insert(0, source + "/src/setup")
     sys.path.insert(0, source)
     import setup_desktop as setup
     grub = loader == "grub"
@@ -2074,8 +2082,8 @@ run_uninstall() {
                     if [ -n "$owner_uid" ] && [ "$owner_uid" != "$user_uid" ]; then
                         echo "Warning: /etc/hearthd/desktop.json was owned by UID $owner_uid (current UID $user_uid); continuing uninstall."
                     fi
-                    if [ -f "$hearth_dir/setup_core.py" ]; then
-                        if "$py_bin" -IBS "$hearth_dir/setup_core.py" remove "$user_uid"; then
+                    if [ -f "$hearth_dir/src/setup/setup_core.py" ]; then
+                        if "$py_bin" -IBS "$hearth_dir/src/setup/setup_core.py" remove "$user_uid"; then
                             core_removed=1
                         fi
                     fi
@@ -2159,7 +2167,7 @@ run_uninstall() {
                 py_bin="$2"
                 purge_mode="$3"
                 dpkg_fmt="$4"
-                if [ -f "$hearth_dir/setup_desktop.py" ]; then
+                if [ -f "$hearth_dir/src/setup/setup_desktop.py" ]; then
                     esp_script=$("$py_bin" -IB -c "import ast, pathlib, sys
 tree = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding=\"utf-8\"))
 for node in tree.body:
@@ -2168,7 +2176,7 @@ for node in tree.body:
         if isinstance(val, str):
             sys.stdout.write(val)
             raise SystemExit(0)
-raise SystemExit(1)" "$hearth_dir/setup_desktop.py") || esp_script=""
+raise SystemExit(1)" "$hearth_dir/src/setup/setup_desktop.py") || esp_script=""
                     if [ -n "$esp_script" ]; then
                         printf "%s" "$esp_script" | /usr/bin/sudo -n -- "$py_bin" -IBS - || echo "Warning: staged ESP Rescue cleanup reported an error."
                     fi
@@ -2214,8 +2222,8 @@ raise SystemExit(1)" "$hearth_dir/setup_desktop.py") || esp_script=""
                           "$xdg_state/hearthav" "$HOME/.local/state/hearthav"; do
                 case ":$seen_states:" in *":$st_dir:"*) continue ;; esac
                 seen_states="${seen_states:+$seen_states:}$st_dir"
-                if [ -f "$hearth_dir/deception.py" ] && [ -d "$st_dir" ]; then
-                    "$py_bin" -IB -c "import sys; sys.path.insert(0, sys.argv[1]); import deception; from pathlib import Path; deception.cleanup(Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
+                if [ -f "$hearth_dir/src/monitoring/deception.py" ] && [ -d "$st_dir" ]; then
+                    "$py_bin" -IB -c "import pathlib, sys; r = pathlib.Path(sys.argv[1]); sys.path[:0] = [str(p) for p in sorted((r / 'src').iterdir()) if p.is_dir()] + [str(r)]; import deception; deception.cleanup(pathlib.Path(sys.argv[2]))" "$hearth_dir" "$st_dir" 2>/dev/null || true
                 fi
             done
             if command -v gnome-extensions >/dev/null 2>&1; then
@@ -2400,7 +2408,7 @@ wait_clamav_dbs_cmd='
 begin_install() {
     INSTALL_STARTED=1
     start_sudo_keepalive
-    SERVICE_SNAPSHOT=$("$PY_BIN" -IB "$HEARTH_DIR/setup_rollback.py" snapshot "$@") ||
+    SERVICE_SNAPSHOT=$("$PY_BIN" -IB "$HEARTH_DIR/src/setup/setup_rollback.py" snapshot "$@") ||
         fail "Could not record service settings. Check systemd before retrying."
 }
 
@@ -2526,6 +2534,7 @@ run_install_rescue_only() {
     for cand_core in "$CACHE_DIR/core-stage" "$REPO_ROOT/core-stage"; do
         if [[ -d $cand_core && ! -L $cand_core ]] && "$PY_BIN" -IB -c '
 import os, pathlib, sys
+sys.path.insert(0, sys.argv[1] + "/src/audit_policy")
 sys.path.insert(0, sys.argv[1])
 import guard
 rep = guard.verify_core(pathlib.Path(sys.argv[2]), os.getuid())
@@ -2575,6 +2584,7 @@ raise SystemExit(0 if rep.get("unified") and not rep.get("failures") else 1)
         --headline "Installing HearthAV Rescue and verifying the bootable ISO…" \
         -- env HEARTH_NONINTERACTIVE_SUDO=1 HEARTH_VERBOSE=1 "$PY_BIN" -IB -c '
 import subprocess, sys
+sys.path.insert(0, sys.argv[1] + "/src/setup")
 sys.path.insert(0, sys.argv[1])
 import setup_desktop
 try:

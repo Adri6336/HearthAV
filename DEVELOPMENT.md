@@ -86,17 +86,17 @@ Every contribution to HearthAV is governed by four binding pillars.
 5. **Fail-Closed IPC & Credential Checks**
    - On Unix `SEQPACKET` sockets (`hearth-ipc`), verify `SO_PEERCRED` peer UID and runtime directory ownership/permissions *before* parsing any payload, enforce bounded message limits (`LIMIT = 65536`), and fail closed on truncated, malformed, or timed-out replies.
 6. **Privacy & Tamper-Evident State**
-   - Never write raw file contents, clipboard text, or full command lines into [events.py](HearthAV/events.py) or audit logs.
-   - Never allow file paths, shell commands, callbacks, or executable rule code in [preferences.py](HearthAV/preferences.py); bind preference and decision state to the hash-chained [ledger.py](HearthAV/ledger.py).
+   - Never write raw file contents, clipboard text, or full command lines into [events.py](HearthAV/src/audit_policy/events.py) or audit logs.
+   - Never allow file paths, shell commands, callbacks, or executable rule code in [preferences.py](HearthAV/src/audit_policy/preferences.py); bind preference and decision state to the hash-chained [ledger.py](HearthAV/src/audit_policy/ledger.py).
 
 ### B. Safe Development (Controlling Blast Radius)
 
 1. **Treat High Fan-In Hubs as Frozen Contracts**
-   - Before changing [guard.py](HearthAV/guard.py), [scanner.py](HearthAV/scanner.py), [events.py](HearthAV/events.py), [ledger.py](HearthAV/ledger.py), [preferences.py](HearthAV/preferences.py), or Rust `hearth-policy` / `hearth-ipc` / `hearth-abi`, review callers and current counts via [PYTHON_DEPENDENCIES.md](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md) and [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md).
+   - Before changing [guard.py](HearthAV/src/audit_policy/guard.py), [scanner.py](HearthAV/src/scanning/scanner.py), [events.py](HearthAV/src/audit_policy/events.py), [ledger.py](HearthAV/src/audit_policy/ledger.py), [preferences.py](HearthAV/src/audit_policy/preferences.py), or Rust `hearth-policy` / `hearth-ipc` / `hearth-abi`, review callers and current counts via [PYTHON_DEPENDENCIES.md](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md) and [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md).
 2. **Preserve Structural Module Isolations**
-   - [guard.py](HearthAV/guard.py) must remain independent and never import monitored application modules.
-   - [notify.py](HearthAV/notify.py) must stay decoupled from scanner modules and decision APIs.
-   - [voices.py](HearthAV/voices.py) must never become a scanner dependency.
+   - [guard.py](HearthAV/src/audit_policy/guard.py) must remain independent and never import monitored application modules.
+   - [notify.py](HearthAV/src/desktop_ui/notify.py) must stay decoupled from scanner modules and decision APIs.
+   - [voices.py](HearthAV/src/desktop_ui/voices.py) must never become a scanner dependency.
    - GTK frontends (`desktop.py`, `setup_ui.py`, `offline_ui.py`) must keep heavy I/O and scanning off the main GTK event loop.
 3. **Keep Production `HearthAV/` Decoupled from `research*/`**
    - Do not introduce runtime imports or file dependencies from `HearthAV/` into `research*/`. Graduate R&D components cleanly into `HearthAV/` with unit tests; any intentional verification-only reference must be explicitly allowlisted in [subsystems.json](HearthAV/docs/subsystems.json).

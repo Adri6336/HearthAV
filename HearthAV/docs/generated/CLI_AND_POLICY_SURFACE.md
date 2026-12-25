@@ -4,7 +4,7 @@
 
 # HearthAV Live CLI, Preferences & Research Graduation Surface
 
-Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/preferences_store.py`](../../preferences_store.py).
+Extracted statically from [`HearthAV/hearthav`](../../hearthav), [`HearthAV/core/bins/hearth-ctl/src/main.rs`](../../core/bins/hearth-ctl/src/main.rs), and [`HearthAV/src/audit_policy/preferences_store.py`](../../src/audit_policy/preferences_store.py).
 
 ## 1. User CLI (`hearthav`)
 

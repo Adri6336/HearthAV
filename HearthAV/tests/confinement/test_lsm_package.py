@@ -52,7 +52,7 @@ class Packages(Temporary):
         self.source.mkdir()
         self.stage = self.root / "installed"
         self.flag = self.source / guard.LSM_FLAG
-        shutil.copyfile(ROOT / "guard.py", self.source / "guard.py")
+        shutil.copyfile(_paths.source_path("guard.py"), self.source / "guard.py")
         shutil.copyfile(ROOT / "packaging/package.py", self.source / "package.py")
 
     def build_inputs(self, optional):
@@ -68,7 +68,7 @@ class Packages(Temporary):
             path.parent.mkdir(parents=True, exist_ok=True)
             # Stand-in ELF files check the package layout only. No helper runs.
             original = "prebuilt/hearth-engine" if src in ("hearth-gate", "hearth-desk") else src
-            shutil.copyfile(ROOT / original, path)
+            shutil.copyfile(_paths.source_path(original), path)
         return policy, build
 
     def verified(self, policy):

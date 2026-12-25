@@ -34,7 +34,7 @@ class TestV2061GuardFreshClamAndBootInventory(unittest.TestCase):
     """V2-061: guard.py zero-import isolation, FreshClam timer/openSUSE units & multi-distro /boot."""
 
     def test_guard_zero_local_imports_invariant(self):
-        tree = ast.parse((ROOT / "guard.py").read_text(encoding="utf-8"))
+        tree = ast.parse(_paths.source_path("guard.py").read_text(encoding="utf-8"))
         stdlib = sys.stdlib_module_names
         local_modules = {p.stem for p in ROOT.glob("*.py")}
         for node in ast.walk(tree):
@@ -220,7 +220,7 @@ class TestV2062HonestUnifiedRescueReadiness(unittest.TestCase):
 
     def test_no_misleading_early_boot_ready_claims_in_source(self):
         for fname in ("desktop.py", "hearthav", "offline_ui.py"):
-            src = (ROOT / fname).read_text(encoding="utf-8")
+            src = _paths.source_path(fname).read_text(encoding="utf-8")
             self.assertNotIn("Early-Boot Console Scan is ready", src, fname)
             self.assertNotIn("Early-Boot Scan ready", src, fname)
             self.assertNotIn("early_boot_only", src, fname)

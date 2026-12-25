@@ -243,10 +243,17 @@ def _main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     blue_dir = Path(args.blue_dir).resolve()
+    hearthav_root = Path(args.hearthav_dir).resolve() if args.hearthav_dir else (
+        blue_dir.parents[1] if blue_dir.parent.name == "src" else blue_dir
+    )
     max_requests = max(1, min(int(args.max_requests), MAX_REQUESTS_PER_WORKER))
 
     if str(blue_dir) not in sys.path:
         sys.path.insert(0, str(blue_dir))
+    if (hearthav_root / "src").is_dir():
+        for _sub in sorted((hearthav_root / "src").iterdir()):
+            if _sub.is_dir() and str(_sub) not in sys.path:
+                sys.path.insert(0, str(_sub))
 
     # 1. Pre-import Pillars A + B + C + HearthRoom v2 + confined Python HearthProbe BEFORE Phase-2 lockdown
     import hearthshell_atlas as hs_atlas

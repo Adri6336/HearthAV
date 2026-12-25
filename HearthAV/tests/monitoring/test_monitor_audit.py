@@ -36,9 +36,10 @@ class SessionStop(unittest.TestCase):
                 child.wait.assert_called_once_with(timeout=2)
 
     def test_non_scanning_response_import_defers_probe_until_worker_start(self):
-        source = Path(scanner.__file__).resolve().parent
+        source = Path(__file__).resolve().parents[1]
         code = """import sys
 sys.path.insert(0, sys.argv[1])
+import _paths
 import response, scanner
 assert "hearthprobe" not in sys.modules
 probe = scanner._load_probe()
@@ -302,12 +303,13 @@ class ProbeCacheIsolation(unittest.TestCase):
     def test_import_leaves_hearthprobe_unchanged(self):
         code = """import sys
 sys.path.insert(0, sys.argv[1])
+import _paths
 import hearthprobe
 original = hearthprobe.inspect_fd
 import monitor
 assert hearthprobe.inspect_fd is original
 """
-        subprocess.run([sys.executable, "-IBS", "-c", code, Path(monitor.__file__).resolve().parent],
+        subprocess.run([sys.executable, "-IBS", "-c", code, Path(__file__).resolve().parents[1]],
                        check=True, timeout=15)
 
     def test_nested_independent_scan_ignores_monitor_cache(self):

@@ -225,7 +225,7 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
             (desk / ".desktop-install").chmod(0o600)
             self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
             # Even with matching digest, if system /usr/lib/hearthav is active -> rejected
-            (desk / "self_identity.py").write_bytes((self_identity.HERE / "self_identity.py").read_bytes())
+            (desk / "self_identity.py").write_bytes(_paths.source_path("self_identity.py").read_bytes())
             with patch.object(self_identity, "_system_install_active", return_value=True):
                 self.assertFalse(self_identity._is_verified_desktop_dir(desk, uid))
 
@@ -335,7 +335,7 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
             fake_mon = Path(tmp) / "77771"
             fake_mon.mkdir()
             (fake_mon / "cmdline").write_bytes(
-                b"/usr/bin/python3\x00-IB\x00" + os.fsencode(self_identity.HERE / "monitor.py") + b"\x00"
+                b"/usr/bin/python3\x00-IB\x00" + os.fsencode(_paths.source_path("monitor.py")) + b"\x00"
             )
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
                     self._verify_here_patch():

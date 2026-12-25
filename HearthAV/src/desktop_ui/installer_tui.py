@@ -570,8 +570,11 @@ def _trigger_install_chime():
     """Play the installer-only Orbit chime in a detached helper once the 100% screen is drawn."""
     if os.geteuid() == 0:
         return
-    root = Path(__file__).resolve().parent
-    code = "import sys; sys.path.insert(0, sys.argv[1]); import voices; voices.play('install-ready')"
+    here = Path(__file__).resolve().parent
+    root = here.parents[1] if here.parent.name == "src" and (here.parents[1] / "hearthav").is_file() else here
+    code = ("import pathlib, sys; r = pathlib.Path(sys.argv[1]); sys.path.insert(0, str(r)); "
+            "(sys.path.insert(0, str(r / 'src' / 'desktop_ui')) if (r / 'src' / 'desktop_ui').is_dir() else None); "
+            "import voices; voices.play('install-ready')")
     with suppress(OSError):
         subprocess.Popen(
             [sys.executable, "-IB", "-c", code, str(root)],

@@ -215,7 +215,7 @@ def stage(base, root, args):
         for src in (ROOT/"system").glob(pattern):
             shutil.copyfile(src, units/src.name)
     # Keep the reader and backup imports in step with the packaged runtime.
-    package = runpy.run_path(str(ROOT/"guard.py"))
+    package = runpy.run_path(str(ROOT/"src/audit_policy/guard.py"))
     for dest, source in package["SOURCES"].items():
         path = Path(dest)
         if path.parent == Path(package["LIB"]) and (path.suffix == ".py" or path.name == "hearthav"):

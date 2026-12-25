@@ -7,8 +7,14 @@ import select
 import struct
 import sys
 from pathlib import Path
+_HERE = Path(__file__).resolve().parent
+_APP_ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(_HERE))
+    if (_APP_ROOT / "src").is_dir():
+        for _sub in sorted((_APP_ROOT / "src").iterdir()):
+            if _sub.is_dir():
+                sys.path.insert(0, str(_sub))
 import guard
 import voices
 import os
@@ -30,7 +36,7 @@ LOADING = "Loading signatures"
 MOVED_TO, DELETE_SELF, MOVE_SELF = 0x80, 0x400, 0x800
 ONLYDIR, DONT_FOLLOW = 0x01000000, 0x02000000
 EVENT = struct.Struct("iIII")
-HERE = Path(__file__).resolve().parent
+HERE = _APP_ROOT
 MANAGED = Path(__file__).resolve() == Path("/usr/lib/hearthav/notify.py")
 PREVIEW = Path(__file__).resolve() == Path.home()/".local/share/hearthav-desktop/notify.py"
 # These fixed messages are also the entire vocabulary of the desktop helper.

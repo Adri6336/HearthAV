@@ -19,6 +19,10 @@ sys.dont_write_bytecode = True
 for _p in (ROOT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+if (ROOT / "src").is_dir():
+    for _sub in sorted((ROOT / "src").iterdir()):
+        if _sub.is_dir() and str(_sub) not in sys.path:
+            sys.path.insert(0, str(_sub))
 import guard
 
 UNCONFIRMED_ABI = ("Couldn’t confirm Landlock ABI 1 or later. Check the running kernel and its security policy. "
@@ -252,7 +256,7 @@ def sources():
 def source_path(name):
     """Locate a staged file in a flat runtime tree or the organized source checkout."""
     direct = ROOT / name
-    if direct.is_file():
+    if os.path.isfile(direct):
         return direct
     for subdir in (
         "docs/guides",
@@ -266,8 +270,14 @@ def source_path(name):
         "boot_rescue",
     ):
         candidate = ROOT / subdir / name
-        if candidate.is_file():
+        if os.path.isfile(candidate):
             return candidate
+    src_dir = ROOT / "src"
+    if os.path.isdir(src_dir):
+        for sub in sorted(src_dir.iterdir()):
+            candidate = sub / name
+            if os.path.isdir(sub) and os.path.isfile(candidate):
+                return candidate
     return direct
 
 

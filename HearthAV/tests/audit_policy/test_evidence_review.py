@@ -43,7 +43,7 @@ def desktop():
     no_ui = {"gi": Mock(repository=repository), "gi.repository": repository, "alloy": Mock(),
              "bash_inspector": Mock(), "offline_ui": Mock(), "voices": Mock(), "vault": Mock()}
     with patch.dict(sys.modules, no_ui):
-        return runpy.run_path(str(ROOT / "desktop.py"))["Window"]
+        return runpy.run_path(str(_paths.source_path("desktop.py")))["Window"]
 
 
 class Evidence(unittest.TestCase):

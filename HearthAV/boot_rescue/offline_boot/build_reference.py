@@ -14,7 +14,12 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent))
+_HEARTH = HERE.parent.parent
+sys.path.insert(0, str(_HEARTH))
+if (_HEARTH / "src").is_dir():
+    for _sub in sorted((_HEARTH / "src").iterdir()):
+        if _sub.is_dir():
+            sys.path.insert(0, str(_sub))
 import scanner
 from offline_report import REFERENCE_LIMIT
 

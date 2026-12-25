@@ -161,7 +161,7 @@ subprocess.run(["/bin/echo", "other.py"])
         data = json.loads(path.read_text(encoding="utf-8"))
         sources = data["python_sources"]
         for name, target, kind in (
-            ("hearthav", "scanner.py", "module"),
+            ("hearthav", "src/scanning/scanner.py", "module"),
             ("tests/setup/test_source_bundle.py", "packaging/build-setup.py", "subprocess"),
             ("tests/setup/test_v2_installer_lifecycle.py", "packaging/build-setup.py", "runpy"),
             ("tests/audit_policy/test_storage_reliability.py", "hearthav", "declared"),

@@ -66,7 +66,8 @@ def stage(dest, tools=None, libbpf=None, unified=False):
         subprocess.run([ROOT/"confinement/sensor/build.sh", lib/"hearth-sensor", *options], check=True)
         subprocess.run([ROOT/"confinement/lsm/build.sh", "--core", lib/"hearth-gate", *options], check=True)
         for name in ("core.py", "correlation.py"):
-            data = (ROOT/name).read_bytes()
+            src_py = ROOT / "src/unified_core" / name if (ROOT / "src/unified_core" / name).is_file() else ROOT / name
+            data = src_py.read_bytes()
             compile(data, name, "exec")
             (lib/name).write_bytes(data)
         for role in ("sensor", "protect", "job"):

@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from gi.repository import Gio, GLib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+import _paths  # noqa: F401
 import notify
 
 NAME = "org.freedesktop.Notifications"

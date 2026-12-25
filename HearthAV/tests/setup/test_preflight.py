@@ -356,7 +356,7 @@ class Preflight(unittest.TestCase):
         self.assertIn("500 MiB", note)
         # Run the actual wizard page builder with inert widgets and no display.
         libs = {"gi": Mock(), "gi.repository": Mock(), "alloy": Mock(), "voices": Mock()}
-        spec = importlib.util.spec_from_file_location("wizard_fixture", portable.ROOT / "setup_ui.py")
+        spec = importlib.util.spec_from_file_location("wizard_fixture", portable.source_path("setup_ui.py"))
         ui = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, libs):
             spec.loader.exec_module(ui)
@@ -440,7 +440,7 @@ class Preflight(unittest.TestCase):
         self.run.assert_not_called()
 
     def test_public_report_distinguishes_worker_and_signature_errors(self):
-        self.tools.add(str(portable.ROOT / "hearth-engine"))
+        self.tools.add(str(portable.source_path("hearth-engine")))
         directory = Path("/db")
 
         from scanner import missing_definitions, stamp

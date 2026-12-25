@@ -107,7 +107,7 @@ class OfflineVolume(unittest.TestCase):
         # The tools ISO and boot companion have no access to the desktop tree.
         with tempfile.TemporaryDirectory() as directory:
             for name in r.RUNTIME:
-                (Path(directory)/name).write_bytes((r.HERE/name).read_bytes())
+                (Path(directory)/name).write_bytes(_paths.source_path(name).read_bytes())
             subprocess.run([sys.executable, "-IBS", "-c",
                             'import sys; sys.path.insert(0, "."); import recovery, scanner'],
                            cwd=directory, check=True)

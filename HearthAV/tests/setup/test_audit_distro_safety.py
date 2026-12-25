@@ -150,12 +150,12 @@ class TestAud023GtkLibrsvgAndWaylandSafety(unittest.TestCase):
         panel.slide.assert_called_with(True)
 
     def test_desktop_guards_icon_error_and_zero_monitor(self):
-        src = (ROOT / "desktop.py").read_text(encoding="utf-8")
+        src = _paths.source_path("desktop.py").read_text(encoding="utf-8")
         self.assertIn("if monitor is not None else None", src)
         self.assertIn("except GLib.Error:", src)
 
     def test_setup_desktop_catches_setup_ui_glib_error_and_falls_back(self):
-        src = (ROOT / "setup_desktop.py").read_text(encoding="utf-8")
+        src = _paths.source_path("setup_desktop.py").read_text(encoding="utf-8")
         self.assertIn("except (setup_ui.GLib.Error, OSError, RuntimeError):", src)
 
     def test_hearthav_gui_missing_gi_prints_clean_message_without_traceback(self):
@@ -183,7 +183,7 @@ class TestAud023GtkLibrsvgAndWaylandSafety(unittest.TestCase):
 
 class TestAud024And042MultiDistroGuardAndOffline(unittest.TestCase):
     def test_guard_remains_stdlib_only(self):
-        tree = ast.parse((ROOT / "guard.py").read_text(encoding="utf-8"))
+        tree = ast.parse(_paths.source_path("guard.py").read_text(encoding="utf-8"))
         stdlib = sys.stdlib_module_names
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -372,7 +372,7 @@ class TestAud029OfflineConstraintsAndDocs(unittest.TestCase):
             self.assertIn(term, doc)
 
     def test_offline_ui_generalizes_distribution_labels(self):
-        src = (ROOT / "offline_ui.py").read_text(encoding="utf-8")
+        src = _paths.source_path("offline_ui.py").read_text(encoding="utf-8")
         self.assertIn("Distribution indicators", src)
         self.assertIn("distribution reference image", src)
         self.assertNotIn("Pop!_OS indicators", src)
@@ -417,8 +417,8 @@ class TestAud030And040SystemdAndFfi(unittest.TestCase):
             (ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong),
         )
         self.assertIs(script_guest.LIBC.prctl.restype, ctypes.c_int)
-        for mod_name in ("packaging/portable.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
-            src = (ROOT / mod_name).read_text(encoding="utf-8")
+        for mod_name in ("portable.py", "recovery.py", "notify.py", "script_guest.py", "managed.py"):
+            src = _paths.source_path(mod_name).read_text(encoding="utf-8")
             self.assertIn("use_errno=True", src, mod_name)
             self.assertIn("argtypes", src, mod_name)
             self.assertIn("restype", src, mod_name)
@@ -466,9 +466,9 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
             os.umask(prev)
 
     def test_immune_heal_ui_copy_is_honest_about_on_demand_cli(self):
-        desktop_src = (ROOT / "desktop.py").read_text(encoding="utf-8")
-        setup_ui_src = (ROOT / "setup_ui.py").read_text(encoding="utf-8")
-        setup_src = (ROOT / "setup_desktop.py").read_text(encoding="utf-8")
+        desktop_src = _paths.source_path("desktop.py").read_text(encoding="utf-8")
+        setup_ui_src = _paths.source_path("setup_ui.py").read_text(encoding="utf-8")
+        setup_src = _paths.source_path("setup_desktop.py").read_text(encoding="utf-8")
         for text in (desktop_src, setup_ui_src, setup_src):
             self.assertIn("hearthav immune", text)
         self.assertIn("graduated containment", desktop_src)

@@ -22,7 +22,8 @@ import time
 
 _monotonic = time.monotonic
 
-HERE = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 
 # Root-owned system executables that belong exclusively to HearthAV.
 SYSTEM_EXECUTABLES = frozenset({
@@ -307,7 +308,10 @@ def _is_verified_desktop_dir(app_dir: Path, uid: int) -> bool:
             return False
     if not here_is_this_dir:
         try:
-            my_digest = hashlib.sha256((HERE / "self_identity.py").read_bytes()).digest()
+            own_self = HERE / "self_identity.py"
+            if not own_self.is_file():
+                own_self = Path(__file__).resolve()
+            my_digest = hashlib.sha256(own_self.read_bytes()).digest()
             cand_digest = hashlib.sha256((resolved / "self_identity.py").read_bytes()).digest()
             if not hmac.compare_digest(my_digest, cand_digest):
                 return False
@@ -336,8 +340,13 @@ def _is_verified_hearth_dir(directory: Path, uid: int) -> bool:
     # 2. Active source checkout (HERE) containing core HearthAV modules.
     with suppress(OSError):
         here_resolved = HERE.resolve(strict=True)
-        if resolved == here_resolved:
-            if (here_resolved / "guard.py").is_file() and (here_resolved / "scanner.py").is_file():
+        in_checkout = (resolved == here_resolved
+                       or (resolved.parent.name == "src" and len(resolved.parents) >= 2
+                           and resolved.parents[1] == here_resolved))
+        if in_checkout:
+            if (((here_resolved / "guard.py").is_file() and (here_resolved / "scanner.py").is_file())
+                    or ((here_resolved / "src/audit_policy/guard.py").is_file()
+                        and (here_resolved / "src/scanning/scanner.py").is_file())):
                 st = resolved.lstat()
                 if stat.S_ISDIR(st.st_mode) and st.st_uid in (0, uid) and not (st.st_mode & 0o002):
                     return True

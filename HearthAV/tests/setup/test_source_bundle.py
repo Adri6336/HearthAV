@@ -105,4 +105,4 @@ class SourceBundle(unittest.TestCase):
         name = "gate_eligibility.py"
         self.assertNotIn(name, portable.sources())
         with zipfile.ZipFile(self.bundle) as bundle:
-            self.assertEqual(bundle.read(name), (ROOT / name).read_bytes())
+            self.assertEqual(bundle.read(name), _paths.source_path(name).read_bytes())

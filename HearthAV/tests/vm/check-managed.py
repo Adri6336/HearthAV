@@ -322,9 +322,11 @@ def prepare(base, guest, args):
     SHIELD["stage"](base, guest)
     work = base/"src"
     work.mkdir()
-    for pattern in ("*.py", "hearthav", "LICENSE"):
+    for pattern in ("hearthav", "LICENSE"):
         for source in ROOT.glob(pattern):
             shutil.copy(source, work/source.name)
+    for source in (ROOT / "src").glob("*/*.py"):
+        shutil.copy(source, work / source.name)
     for name in ("build.sh", "build-hearthshell.sh", "build-immune.sh", "package.py"):
         shutil.copy(ROOT / "packaging" / name, work / name)
     for sub in ("scanner", "shield", "hearthshell", "immune"):
@@ -497,7 +499,7 @@ echo GUEST_CACHES_DROPPED
             else:
                 if args.full_only:
                     shutil.copy(HERE/"cold.py", guest/"cold.py")
-                    shutil.copy(ROOT/"test_archive_stores.py", guest/"archive.py")
+                    shutil.copy(ROOT/"tests/scanning/test_archive_stores.py", guest/"archive.py")
                 check += "as_user /usr/bin/python3 -IBS /quarantine.py" + (" --full-only" if args.full_only else "") + "\n"
     if args.inputs and not args.race_only:
         check += r"""

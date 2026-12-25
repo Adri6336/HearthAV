@@ -14,8 +14,14 @@ import sys
 import tempfile
 import time
 
+_HERE = Path(__file__).resolve().parent
+_APP_ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(_HERE))
+    if (_APP_ROOT / "src").is_dir():
+        for _sub in sorted((_APP_ROOT / "src").iterdir()):
+            if _sub.is_dir():
+                sys.path.insert(0, str(_sub))
 import guard
 
 PUBLIC_PREFIX = bytes.fromhex("302a300506032b6570032100")
@@ -236,7 +242,7 @@ def sign(folder, key, serial, lifetime):
     require(os.getuid() and os.getuid() == os.geteuid() and 1 <= lifetime <= 90 and number(serial),
             "Use a regular build account, a positive version and 1 to 90 days")
     key = key.resolve(strict=True)
-    require(not key.is_relative_to(folder.resolve()) and not key.is_relative_to(Path(__file__).resolve().parent)
+    require(not key.is_relative_to(folder.resolve()) and not key.is_relative_to(_APP_ROOT)
             and not key.stat().st_mode & 0o077, "Keep the private key outside the source and bundle, mode 0600")
     inventory(folder, PAYLOAD)
     public = openssl("pkey", "-in", key, "-pubout", "-outform", "DER")

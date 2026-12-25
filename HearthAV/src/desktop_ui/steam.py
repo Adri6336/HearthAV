@@ -149,7 +149,8 @@ def refresh(image):
 
 
 def launch():
-    app = Path(__file__).resolve().parent
+    here = Path(__file__).resolve().parent
+    app = here.parents[1] if here.parent.name == "src" and (here.parents[1] / "hearthav").is_file() else here
     try:
         image = (app / "image.id").read_text(encoding="ascii").strip()
     except (OSError, UnicodeError) as exc:

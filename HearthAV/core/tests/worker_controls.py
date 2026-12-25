@@ -17,8 +17,9 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "HearthAV"),
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "HearthAV/tests"),
                 str(ROOT / "research/benchmarks")]
+import _paths  # noqa: F401
 import audit_controls
 import release
 import scanner

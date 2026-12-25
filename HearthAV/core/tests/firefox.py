@@ -17,7 +17,8 @@ from zipfile import ZipFile
 
 SOURCE = Path(__file__).resolve().parents[2]
 ASSETS = SOURCE/"system/firefox"
-sys.path.insert(0, str(SOURCE))
+sys.path.insert(0, str(SOURCE / "tests"))
+import _paths  # noqa: F401
 import generation
 import web_reputation as web
 

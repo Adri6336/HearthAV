@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Shared path bootstrap for HearthAV test suites across repo checkout and staged trees."""
+import os
 from pathlib import Path
 import sys
 
@@ -12,9 +13,9 @@ def ensure_paths() -> Path:
     """Register HearthAV runtime, packaging, source-domain, and test folders on sys.path."""
     candidates = [HEARTH_ROOT, HEARTH_ROOT / "packaging", TESTS_ROOT]
     src_dir = HEARTH_ROOT / "src"
-    if src_dir.is_dir():
-        candidates.extend(sorted(p for p in src_dir.iterdir() if p.is_dir()))
-    for sub in sorted(p for p in TESTS_ROOT.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
+    if os.path.isdir(src_dir):
+        candidates.extend(sorted(p for p in src_dir.iterdir() if os.path.isdir(p)))
+    for sub in sorted(p for p in TESTS_ROOT.iterdir() if os.path.isdir(p) and not p.name.startswith((".", "_"))):
         candidates.append(sub)
     for path in reversed(candidates):
         text = str(path)
@@ -26,7 +27,7 @@ def ensure_paths() -> Path:
 def source_path(name: str) -> Path:
     """Locate a runtime/packaging/native/boot_rescue file in flat or organized checkout layout."""
     direct = HEARTH_ROOT / name
-    if direct.is_file():
+    if os.path.isfile(direct):
         return direct
     for subdir in (
         "packaging",
@@ -40,13 +41,13 @@ def source_path(name: str) -> Path:
         "native/hearthshell",
     ):
         cand = HEARTH_ROOT / subdir / name
-        if cand.is_file():
+        if os.path.isfile(cand):
             return cand
     src_dir = HEARTH_ROOT / "src"
-    if src_dir.is_dir():
+    if os.path.isdir(src_dir):
         for sub in sorted(src_dir.iterdir()):
             cand = sub / name
-            if sub.is_dir() and cand.is_file():
+            if os.path.isdir(sub) and os.path.isfile(cand):
                 return cand
     return direct
 

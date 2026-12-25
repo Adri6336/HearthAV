@@ -13,7 +13,8 @@ from gi.repository import GdkPixbuf, GLib, Gtk, Pango
 
 import voices
 
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 ASSETS = ROOT if ROOT == Path("/usr/lib/hearthav") else ROOT/"system"
 ICON = (Path("/usr/share/icons/hicolor/scalable/apps/hearthav.svg")
         if ASSETS == ROOT else ASSETS/"hearthav.svg")

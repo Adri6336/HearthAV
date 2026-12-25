@@ -76,7 +76,7 @@ class Inventory(unittest.TestCase):
                 runpy.run_path(cli, run_name="__main__")
             self.assertEqual(exit_code.exception.code, 0)
             with patch.dict(sys.modules, no_ui):
-                view = runpy.run_path(str(ROOT / "desktop.py"))["Window"]
+                view = runpy.run_path(str(_paths.source_path("desktop.py")))["Window"]
             with patch.dict(view.restore.__globals__, {"label": lambda text, **kw: labels.append(text)}):
                 window.background.side_effect = lambda load, complete: complete(load())
                 window.restore_dialog.side_effect = lambda data: view.restore_dialog(window, data)

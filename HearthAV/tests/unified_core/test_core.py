@@ -70,7 +70,7 @@ class Input(unittest.TestCase):
                 list(core.BinaryStream(1000).feed(core.FRAME.pack(*fields)))
 
     def test_replay_is_offline_and_redacted(self):
-        command = [sys.executable, "-IBS", ROOT/"core.py", "--replay", "1000"]
+        command = [sys.executable, "-IBS", _paths.source_path("core.py"), "--replay", "1000"]
         result = subprocess.run(command, input=encode(PACKAGE, SECRET, NETWORK), capture_output=True, check=True)
         self.assertEqual(json.loads(result.stdout)["rule"], "credential_egress")
         bad = subprocess.run(command, input=encode(dict(PACKAGE, secret="never-log-this")), capture_output=True)

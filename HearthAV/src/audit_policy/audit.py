@@ -602,7 +602,8 @@ def tools_for(allow_decisions):
 
 def config(allow_decisions=False):
     args = ["mcp"] + (["--allow-decisions"] if allow_decisions else [])
-    folder = Path(__file__).resolve().parent
+    here = Path(__file__).resolve().parent
+    folder = here.parents[1] if here.parent.name == "src" and (here.parents[1] / "hearthav").is_file() else here
     command = "/usr/bin/hearthav" if folder == Path("/usr/lib/hearthav") else str(folder/"hearthav")
     return {"mcpServers": {"hearthav": {"command":command,"args":args}}}
 

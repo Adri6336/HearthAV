@@ -98,7 +98,7 @@ def _valid_offline_entries():
     return [
         {"name": "./usr/lib/hearthav-offline/host.py", "data": (boot / "host.py").read_bytes()},
         {"name": "./usr/lib/hearthav-offline/rescue-options", "data": (boot / "rescue-options").read_bytes()},
-        {"name": "./usr/lib/hearthav-offline/offline_report.py", "data": (ROOT / "offline_report.py").read_bytes()},
+        {"name": "./usr/lib/hearthav-offline/offline_report.py", "data": _paths.source_path("offline_report.py").read_bytes()},
         {"name": "./usr/lib/systemd/system/hearthav-offline.service",
          "data": (boot / "hearthav-offline.service").read_bytes()},
     ]
@@ -207,7 +207,7 @@ class TestRVA01InstallerCacheSealAndBundleSourceCheck(unittest.TestCase):
             os.chmod(tmp, 0o700)
             base_bundle = Path(tmp) / "base.run"
             build_setup["build"](base_bundle)
-            setup_core_src = (ROOT / "setup_core.py").read_bytes()
+            setup_core_src = _paths.source_path("setup_core.py").read_bytes()
 
             def _make_with_pieces(name, pieces):
                 ordered = [pieces[p] for p in setup_core.FILES]
@@ -249,7 +249,7 @@ class TestRVA01InstallerCacheSealAndBundleSourceCheck(unittest.TestCase):
             os.chmod(tmp, 0o700)
             base_bundle = Path(tmp) / "base.run"
             build_setup["build"](base_bundle)
-            setup_desk_src = (ROOT / "setup_desktop.py").read_bytes()
+            setup_desk_src = _paths.source_path("setup_desktop.py").read_bytes()
 
             def _make_with_deb(name, deb_bytes):
                 pin = (len(deb_bytes), hashlib.sha256(deb_bytes).hexdigest())

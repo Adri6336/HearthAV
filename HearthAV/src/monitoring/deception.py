@@ -1258,7 +1258,8 @@ _INTERPRETER_WRAPPER_SCRIPTS: dict[str, tuple[str, ...]] = {
     ),
 }
 _HEARTH_READER_NAMES = frozenset({"hearth-engine", "hearth-scan-wor", "hearth-ctl", "hearthd", "hearthav"})
-_HEARTH_EXE_DIR = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+_HEARTH_EXE_DIR = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 _TIMESHIFT_CACHE: dict[str, tuple[float, bool]] = {}
 
 

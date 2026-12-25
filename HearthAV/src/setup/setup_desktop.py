@@ -29,10 +29,15 @@ import zipfile
 
 if sys.version_info < (3, 10):
     sys.exit("HearthAV needs Python 3.10 or newer. Please update your Linux system first.")
-ROOT = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+ROOT = _HERE.parents[1] if _HERE.parent.name == "src" and os.path.isfile(_HERE.parents[1] / "hearthav") else _HERE
 sys.path.insert(0, str(ROOT))
-if (ROOT / "packaging").is_dir():
+if os.path.isdir(ROOT / "packaging"):
     sys.path.insert(0, str(ROOT / "packaging"))
+if os.path.isdir(ROOT / "src"):
+    for _sub in sorted((ROOT / "src").iterdir()):
+        if os.path.isdir(_sub):
+            sys.path.insert(0, str(_sub))
 import gate_eligibility
 import guard
 from guard import check_folder
@@ -789,7 +794,7 @@ def prepare_steam(guide, work, app):
     except (OSError, ValueError) as exc:
         raise ValueError("Setup couldn’t read a valid scanner image ID from Podman. "
                          "Check free space and SteamOS updates, then try again.") from exc
-    shutil.copyfile(ROOT/"steam.py", app/"steam.py")
+    shutil.copyfile(portable.source_path("steam.py"), app/"steam.py")
     guide.step("Checking for updates to the threat list…", 50)
     steam.DATABASE.mkdir(mode=0o700, exist_ok=True)
     run(update, "The threat list couldn’t be downloaded. Check your internet connection and try again later.")
@@ -1995,7 +2000,7 @@ def admin_core(guide, enable, wall="off", gate="off", start=True, *, transaction
                        90 if enable else 60)
         _guide_log(guide, f"Running privileged unified core transaction: action={action} wall={wall} gate={gate} start={start}")
     auth = _authorization(guide)
-    script = (ROOT/"setup_core.py").read_text()
+    script = portable.source_path("setup_core.py").read_text()
     if action == "start":
         args = auth + [PYTHON, "-IBS", "-c", script, "start", str(os.getuid())]
         source_path = Path("/dev/null")

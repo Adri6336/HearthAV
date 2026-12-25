@@ -14,7 +14,8 @@ import time
 import wave
 import zipfile
 
-HERE = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent
+HERE = _HERE.parents[1] if _HERE.parent.name == "src" and (_HERE.parents[1] / "hearthav").is_file() else _HERE
 BUNDLE = HERE / ("voices.zip" if HERE == Path("/usr/lib/hearthav") else "system/voices.zip")
 # The installer alone carries the long First Light score. Keep it out of
 # the notification banks, manual scanner tests and the desktop preview list.

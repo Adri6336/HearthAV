@@ -54,5 +54,5 @@ class ScanFiles(unittest.TestCase):
         inventory = runpy.run_path(str(Path(__file__).resolve().parents[2] / "packaging/release-sign.py"))["inventory"]()
         for name in ("scan_files.py", "scan_preflight.py"):
             self.assertEqual(guard.SOURCES[guard.LIB + "/" + name], name)
-            self.assertIn("HearthAV/" + name, inventory)
+            self.assertIn("HearthAV/src/scanning/" + name, inventory)
         self.assertIn("scan_files.py", recovery.RUNTIME)

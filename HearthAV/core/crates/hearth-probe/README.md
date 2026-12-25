@@ -14,7 +14,7 @@ The [worker](../../bins/hearth-scan-worker/src/main.rs) accepts a read-only regu
 | `incomplete` | The fast pass could not finish. Request a full scan. The next file can still use this worker. |
 | `no-match` | No rule fired and no fast-pass gap was reported. An unmanaged trial with no other findings can skip signatures and records `coverage.quick_only`. |
 
-[Managed monitoring](../../../monitor.py) and [manual scans](../../../scanner.py) retain the full signature path for eligible files. The optional early review can provide preliminary evidence before the normal queue reaches a file. A quick worker response cannot stand in for a ClamAV finding.
+[Managed monitoring](../../../src/monitoring/monitor.py) and [manual scans](../../../src/scanning/scanner.py) retain the full signature path for eligible files. The optional early review can provide preliminary evidence before the normal queue reaches a file. A quick worker response cannot stand in for a ClamAV finding.
 
 ## Evaluator
 

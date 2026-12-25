@@ -52,7 +52,7 @@ def _desktop_scan_facts():
         "bash_inspector": Mock(), "offline_ui": Mock(), "voices": Mock(), "vault": Mock(),
     }
     with patch.dict(sys.modules, no_ui):
-        return runpy.run_path(str(ROOT / "desktop.py"))["scan_facts"]
+        return runpy.run_path(str(_paths.source_path("desktop.py")))["scan_facts"]
 
 
 class ScanDecisionComparison(unittest.TestCase):

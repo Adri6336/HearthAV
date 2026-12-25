@@ -35,6 +35,7 @@ class RelayImports(unittest.TestCase):
         code = """
 import sys
 sys.path.insert(0, sys.argv[1])
+import _paths
 import notify
 print(notify.notice_body("Major intrusion alert"))
 unexpected = {"scanner", "deception", "events", "decisions", "response"} & sys.modules.keys()
@@ -42,7 +43,7 @@ if unexpected:
     raise RuntimeError(sorted(unexpected))
 """
         result = subprocess.check_output([sys.executable, "-IBS", "-c", code,
-                                          str(Path(__file__).resolve().parents[2])], text=True)
+                                          str(Path(__file__).resolve().parents[1])], text=True)
         self.assertEqual(result.strip(), deception.MAJOR_NOTICE)
 
 

@@ -330,7 +330,7 @@ class SteamSetup(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("Background checks are off", text)
             self.assertEqual(trial.menu.read_text(), setup.shortcut(True))
-            self.assertEqual((trial.app / "steam.py").read_bytes(), (setup.ROOT / "steam.py").read_bytes())
+            self.assertEqual((trial.app / "steam.py").read_bytes(), _paths.source_path("steam.py").read_bytes())
             paths = [trial.app / "image.id", trial.app / "steam.py", trial.menu]
             prior = [(p.stat().st_ino, p.read_bytes()) for p in paths]
             item = steam.DATABASE / "bytecode.cld"

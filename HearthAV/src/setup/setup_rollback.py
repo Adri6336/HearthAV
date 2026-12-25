@@ -7,7 +7,12 @@ import subprocess
 import sys
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    _here = Path(__file__).resolve().parent
+    sys.path.insert(0, str(_here))
+    if _here.parent.name == "src" and (_here.parents[1] / "hearthav").is_file():
+        for _sub in sorted((_here.parents[1] / "src").iterdir()):
+            if _sub.is_dir():
+                sys.path.insert(0, str(_sub))
 
 import freshclam_status as fresh
 

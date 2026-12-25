@@ -19,23 +19,26 @@ SUMS = ROOT/"SHA256SUMS"
 
 def inventory():
     # Read the package version without executing any unverified application code.
+    guard_path = ROOT / "HearthAV/src/audit_policy/guard.py"
+    if not guard_path.is_file():
+        guard_path = ROOT / "HearthAV/guard.py"
     versions = re.findall(rb'^RELEASE = "([0-9][0-9a-z.+~-]*)"$',
-                          (ROOT/"HearthAV/guard.py").read_bytes(), re.M)
+                          guard_path.read_bytes(), re.M)
     if len(versions) != 1:
         raise ValueError("Expected one desktop release version in guard.py")
     return ("HearthAV-Setup.run", "HearthAV-linux-x86_64.tar.gz",
             f"HearthAV/prebuilt/hearthav_{versions[0].decode('ascii')}_amd64.deb",
             "HearthAV-Offline-amd64.deb", "HearthAV-offline-tools-x86_64.iso",
             "HearthAV/install.sh", "HearthAV/packaging/installer.py", "HearthAV/packaging/package.py",
-            "HearthAV/packaging/release-sign.py", "HearthAV/setup_desktop.py", "HearthAV/setup_apt.py", "HearthAV/setup_rollback.py",
-            "HearthAV/gate_eligibility.py", "HearthAV/setup_core.py",
-            "HearthAV/guard.py", "HearthAV/hearthav", "HearthAV/prebuilt/hearth-engine",
+            "HearthAV/packaging/release-sign.py", "HearthAV/src/setup/setup_desktop.py", "HearthAV/src/setup/setup_apt.py", "HearthAV/src/setup/setup_rollback.py",
+            "HearthAV/src/setup/gate_eligibility.py", "HearthAV/src/setup/setup_core.py",
+            "HearthAV/src/audit_policy/guard.py", "HearthAV/hearthav", "HearthAV/prebuilt/hearth-engine",
             "HearthAV/prebuilt/hearth-shield", "HearthAV/prebuilt/hs_sandbox_launcher",
             "HearthAV/prebuilt/libhs_confinement.so", "HearthAV/prebuilt/libhs_lex_core.so",
             "HearthAV/prebuilt/libhs_atlas.so", "HearthAV/prebuilt/hs_atlas.bin",
-            "HearthAV/prebuilt/libhi_core.so", "HearthAV/prebuilt/hearthav-offline-reader", "HearthAV/offline.py",
-            "HearthAV/recovery.py", "HearthAV/scanner.py", "HearthAV/inspection.py",
-            "HearthAV/scan_files.py", "HearthAV/scan_preflight.py")
+            "HearthAV/prebuilt/libhi_core.so", "HearthAV/prebuilt/hearthav-offline-reader", "HearthAV/src/offline_rescue/offline.py",
+            "HearthAV/src/offline_rescue/recovery.py", "HearthAV/src/scanning/scanner.py", "HearthAV/src/scanning/inspection.py",
+            "HearthAV/src/scanning/scan_files.py", "HearthAV/src/scanning/scan_preflight.py")
 
 
 def checksums():

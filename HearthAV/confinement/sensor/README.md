@@ -56,7 +56,7 @@ accounts, home paths or UID assignments change.
 
 The loader embeds the object, freezes target and category maps, attaches all
 links, drops ambient, inheritable, permitted and effective capabilities and
-disables dumps. Only then does it start [core.py](../../core.py) with isolated
+disables dumps. Only then does it start [core.py](../../src/unified_core/core.py) with isolated
 Python and a private input pipe. The child closes inherited descriptors above
 stderr before exec. The loader sends one heartbeat frame on the private pipe after
 an idle 500 ms poll so the consumer can check the native event loop. The child
@@ -77,7 +77,7 @@ publishes advisory summaries. A task can choose its own name.
 
 Service mode sends one 88-byte record per pipe write using little-endian
 `<6Q6I16s`. Update the [event layout](event.h), [encoder](wire.h) and
-[Python decoder](../../core.py) together. Fields in order are `ts`, `start`,
+[Python decoder](../../src/unified_core/core.py) together. Fields in order are `ts`, `start`,
 `pstart`, `cgroup`, `ino`, `count`, `pid`, `ppid`, `dev`, `kind`, category,
 `uid` and NUL-padded `comm`. Counts are reserved for loss reports. Heartbeats
 carry only their kind and UID. The Python consumer handles partial frames.
@@ -168,7 +168,7 @@ A per-instance 4 MiB ring absorbs bursts. On submission failure the program
 increments a counter. The loader samples that count in subsequent records and
 through a read-only mapping when idle. A `loss` line carries a positive `count`
 in place of the process fields. Continued losses are grouped for half a second.
-[Correlation](../../correlation.py) retains its bounded state and reports that
+[Correlation](../../src/unified_core/correlation.py) retains its bounded state and reports that
 evidence may span a gap. CPU ordering, backpressure and coalescing can delay
 a report relative to the gap. Stopped or failed services, unobserved
 operations and shutdown before drainage can leave

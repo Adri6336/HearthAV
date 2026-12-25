@@ -56,4 +56,7 @@ if [ -f "$here/../HearthAV-Setup.run" ]; then
     exec /bin/sh "$here/../HearthAV-Setup.run" "$@"
 fi
 export HEARTHAV_BUNDLE_DIR=$(cd -- "$here/.." && pwd)
+if [ -f "$here/src/setup/setup_desktop.py" ]; then
+    exec "$PY" -I -B "$here/src/setup/setup_desktop.py" "$@"
+fi
 exec "$PY" -I -B "$here/setup_desktop.py" "$@"

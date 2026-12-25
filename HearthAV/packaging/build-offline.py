@@ -17,9 +17,29 @@ BOOT = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").
 for _p in (ROOT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+if (ROOT / "src").is_dir():
+    for _sub in sorted((ROOT / "src").iterdir()):
+        if _sub.is_dir() and str(_sub) not in sys.path:
+            sys.path.insert(0, str(_sub))
 from recovery import RUNTIME
 UNIT = "hearthav-offline.service"
 EPOCH = 1700000000
+
+
+def _source_path(name):
+    direct = ROOT / name
+    if direct.is_file():
+        return direct
+    for sub in ("packaging", "native/scanner", "prebuilt"):
+        cand = ROOT / sub / name
+        if cand.is_file():
+            return cand
+    if (ROOT / "src").is_dir():
+        for sub in sorted((ROOT / "src").iterdir()):
+            cand = sub / name
+            if sub.is_dir() and cand.is_file():
+                return cand
+    return direct
 
 
 def source_index(core=None):
@@ -70,10 +90,7 @@ def tools_iso(dest, scanner):
         for name in (*RUNTIME, "hearth-engine"):
             shutil.copy(scanner / name, folder / name)
         for name in ("offline.py", "hearthav-offline-reader"):
-            src = ROOT / name
-            if not src.is_file():
-                src = ROOT / "prebuilt" / name
-            shutil.copy(src, folder / name)
+            shutil.copy(_source_path(name), folder / name)
         sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                        for p in sorted(folder.iterdir()))
         (folder / "checksums").write_text(sums, encoding="ascii")
@@ -106,24 +123,17 @@ def build(dest, headers=None, core=None, iso=None):
             scanner = lib / "runtime"
             scanner.mkdir(parents=True, mode=0o755)
             for name in ("build.sh", "engine.c"):
-                src = ROOT / name
-                if not src.is_file():
-                    for sub in ("packaging", "native/scanner"):
-                        cand = ROOT / sub / name
-                        if cand.is_file():
-                            src = cand
-                            break
-                shutil.copy(src, Path(work) / name)
+                shutil.copy(_source_path(name), Path(work) / name)
             subprocess.run(["sh", str(Path(work) / "build.sh"), *([str(headers.resolve())] if headers else [])],
                            check=True, env={**os.environ, "HEARTH_OFFLINE_BUILD": "1"})
             shutil.copyfile(Path(work) / "hearth-engine", scanner / "hearth-engine")
             (scanner / "hearth-engine").chmod(0o755)
             for name in RUNTIME:
-                shutil.copyfile(ROOT / name, scanner / name)
+                shutil.copyfile(_source_path(name), scanner / name)
             shutil.copyfile(BOOT / "premount.py", scanner / "premount.py")
             shutil.copyfile(BOOT / "reference.json", scanner / "reference.json")
 
-        shutil.copyfile(ROOT / "offline_report.py", lib / "offline_report.py")
+        shutil.copyfile(_source_path("offline_report.py"), lib / "offline_report.py")
         for name in ("host.py", "rescue-options"):
             shutil.copyfile(BOOT / name, lib / name)
         for source in lib.rglob("*.py"):

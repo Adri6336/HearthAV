@@ -399,7 +399,7 @@ class TestCrossViewSnap(unittest.TestCase):
         key_file.write_text(self.key.hex() + "\n", encoding="ascii")
         out_file = self.tmp / "out" / "latest.json"
         ring_dir = self.tmp / "out" / "ring"
-        script = str(HEARTH_DIR / "crossview_snap.py")
+        script = str(_paths.source_path("crossview_snap.py"))
 
         # Run 1: periodic genesis
         r1 = subprocess.run(

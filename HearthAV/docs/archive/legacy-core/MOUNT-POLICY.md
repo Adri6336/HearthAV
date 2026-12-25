@@ -8,7 +8,7 @@ An administrator can reserve a private directory on **existing local storage** u
 
 Linux applies [execution and device flags per mount](https://man7.org/linux/man-pages/man2/mount.2.html). Programs can still read downloaded content. This includes interpreter input, embedded macros and documents opened by vulnerable applications. Files stored elsewhere, copies outside the volume, paths through other mounts, memory-resident code and existing processes fall outside this protection. A link to a file outside the volume does not confer protection on the target. A different browser sandbox or mount namespace can see different flags or save to a different location. Neither the host administrator nor a compromised account is confined by this design.
 
-The [profile check](../../../mountpolicy.py) uses a fixed target under `/srv/hearthav` selected by the calling user's numeric UID. It pins directory components without following symlinks and checks ownership, mount IDs, flags and [the caller's mount table](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html). Both layouts require ext4 or XFS and exclude nested mounts.
+The [profile check](../../../src/monitoring/mountpolicy.py) uses a fixed target under `/srv/hearthav` selected by the calling user's numeric UID. It pins directory components without following symlinks and checks ownership, mount IDs, flags and [the caller's mount table](https://man7.org/linux/man-pages/man5/proc_pid_mountinfo.5.html). Both layouts require ext4 or XFS and exclude nested mounts.
 
 | Storage | Requirements |
 | --- | --- |

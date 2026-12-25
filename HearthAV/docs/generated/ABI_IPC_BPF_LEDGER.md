@@ -264,17 +264,17 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 
 | Python Module | Subsystem | Library hints | FFI typing | Summary |
 | :--- | :--- | :--- | :---: | :--- |
-| [`bash_inspector.py`](../../bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
-| [`behavior.py`](../../behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
-| [`deception.py`](../../deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
-| [`hearthprobe_containers.py`](../../hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
-| [`hearthshell_atlas.py`](../../hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
-| [`hearthshell_lex.py`](../../hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
-| [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hi_bindings.py`](../../hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
-| [`managed.py`](../../managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
-| [`notify.py`](../../notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | `bash_inspector` | `libgtk-layer-shell.so.0` | preload-only | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | `monitoring_response` | process / dynamic | yes | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`deception.py`](../../src/monitoring/deception.py) | `monitoring_response` | process / dynamic | yes | Local file and endpoint monitoring with heuristic alerts. |
+| [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | `scanning_engines` | `libzstd.so`, `libzstd.so.1` | yes | HearthProbe-Py v3 — Stage 0: Multi-Offset Magic Carving, Triple Polyglot Detection |
+| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | `bash_inspector` | `libhs_atlas.so` | yes | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
+| [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | `bash_inspector` | `libhs_lex_core.so` | yes | C11 visual-spoofing checks and display escaping for the confined worker. |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| [`managed.py`](../../src/unified_core/managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
+| [`notify.py`](../../src/desktop_ui/notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
 | [`portable.py`](../../packaging/portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
-| [`recovery.py`](../../recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
-| [`script_guest.py`](../../script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
-| [`vault.py`](../../vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |
+| [`recovery.py`](../../src/offline_rescue/recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |
+| [`script_guest.py`](../../src/unified_core/script_guest.py) | `legacy_kernel_confinement` | process / dynamic | yes | Voluntary Python input restriction for the managed desktop. Not a general sandbox. |
+| [`vault.py`](../../src/monitoring/vault.py) | `monitoring_response` | process / dynamic | yes | Explicit, hash-bound isolation of a single file on the same filesystem. |

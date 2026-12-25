@@ -18,6 +18,10 @@ _ROOT = _HERE.parent if _HERE.name == "packaging" and (_HERE.parent / "hearthav"
 for _p in (_ROOT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+if (_ROOT / "src").is_dir():
+    for _sub in sorted((_ROOT / "src").iterdir()):
+        if _sub.is_dir() and str(_sub) not in sys.path:
+            sys.path.insert(0, str(_sub))
 import portable
 import setup_core as core
 
@@ -214,7 +218,7 @@ def _verify_offline_deb_contents(offline_bytes):
         "/usr/lib/hearthav-offline/host.py": boot / "host.py",
         "/usr/lib/systemd/system/hearthav-offline.service": boot / "hearthav-offline.service",
         "/usr/lib/hearthav-offline/rescue-options": boot / "rescue-options",
-        "/usr/lib/hearthav-offline/offline_report.py": portable.ROOT / "offline_report.py",
+        "/usr/lib/hearthav-offline/offline_report.py": portable.source_path("offline_report.py"),
         "/usr/lib/hearthav-offline/hook": boot / "hook",
         "/usr/lib/hearthav-offline/premount": boot / "premount",
         "/usr/lib/hearthav-offline/unlock-banner": boot / "unlock-banner",
@@ -225,7 +229,7 @@ def _verify_offline_deb_contents(offline_bytes):
     try:
         import recovery
         for rname in recovery.RUNTIME:
-            expected_files[f"/usr/lib/hearthav-offline/runtime/{rname}"] = portable.ROOT / rname
+            expected_files[f"/usr/lib/hearthav-offline/runtime/{rname}"] = portable.source_path(rname)
     except ImportError:
         pass
 
