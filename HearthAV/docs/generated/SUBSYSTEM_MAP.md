@@ -191,7 +191,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 723 | 1 | 1 | — | 6 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1613 | 4 | 16 | `FFI` | 16 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1613 | 4 | 16 | `FFI` | 17 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 1704 | 4 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
@@ -219,7 +219,7 @@ flowchart LR
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | 1792 | 4 | 2 | — | 1 | HearthShell Layer-2 static polyglot runtime decoder, cloud/container escape, and supply-chain analyzer. |
 | [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | 1745 | 3 | 3 | — | 2 | Deterministic static PowerShell-on-Linux parser, deobfuscator, and threat translator (H5). |
 | [`hearthshell_powershell_rules.py`](../../src/hearthshell/hearthshell_powershell_rules.py) | 627 | 2 | 0 | — | 0 | Static PowerShell-on-Linux catalogs, resource bounds, and O(n) regexes for HearthShell. |
-| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1189 | 1 | 4 | — | 1 | Check recovered commands and embedded data with HearthProbe in memory. |
+| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1189 | 1 | 4 | — | 2 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 783 | 3 | 6 | `subproc` | 2 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1530 | 6 | 2 | — | 2 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |

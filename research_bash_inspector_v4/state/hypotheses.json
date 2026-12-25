@@ -247,14 +247,42 @@
     "title": "Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap)",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/bi-v4/blue-hardening-v4",
-    "status": "TESTING",
+    "status": "REVISED",
     "parent_hypothesis": "H20",
     "problem": "H20 Independent Red-Team Wargame (8949b6b) exposed 8 genuine unseen gaps (102/110): pwsh OutFile+&exec (T1), Python __subclasses__() comprehension (T1), awk cmd|getline (T0) & gawk system concat IOC truncation, ruby Kernel.send (T1), php gzinflate(base64_decode), uv pip --extra-index-url (T2), and 480.84ms SMUGGLED_FETCH_RE ReDoS + 1,322-cmd lowering.",
     "hypothesis": "Fixing all 8 architectural root causes cleanly (while staying strictly within DEVELOPMENT.md LOC/fn budgets and splitting hearthshell_polyglot_rules.py if needed) achieves 110/110 (100%) on H20 Wargame, < 150ms on all 96 KiB stress bombs, 100% on fresh unseen Red-Team generalization probes, 100% on v4 (all 7 indicators), and 100% on v3 (679+10).",
     "null_hypothesis": "Broadening awk/ruby/php/uv/pwsh/python rules or adding command-lowering caps could over-alarm benign twins or truncate legitimate multi-step scripts.",
     "acceptance_criteria": "H20 Wargame 110/110 (100%) AND 12/12 fresh unseen Red-Team generalization probes PASS AND v4 100.00% (p99 <= 60ms) AND v3 100.00% (679+10) AND Independent Red-Team ACCEPT AND gen_docs --check EXIT 0.",
     "mechanism": "Root-cause fixes in hearthshell_powershell.py, hearthshell_python_ast.py, hearthshell_polyglot_rt.py (+ optional pure leaf split hearthshell_polyglot_rules.py), hearthshell_gate_rules.py, hearthshell_gate.py, and hearthshell_translate.py.",
-    "updated_at": "2026-12-25 19:39:04 UTC",
-    "created_at": "2026-12-25 19:39:04 UTC"
+    "updated_at": "2026-12-25 20:10:56 UTC",
+    "created_at": "2026-12-25 20:10:56 UTC",
+    "commit_sha": "e531c8f",
+    "vm_evidence": {
+      "wargame_110_checks": "110 / 110 (100.00%!) \u2014 rt_stress_06 gate 271.96ms -> 2.42ms (112.4x faster)",
+      "generalization_12_probes": "11 / 12 (Pillar C 12/12 = 100%; gen_08 exposed latent Pillar D _safe() TypeError crash in hearthshell_probe_bridge.py:738)"
+    },
+    "peer_review": {
+      "reviewer_agent": "Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ e61c8ea)",
+      "verdict": "REVISE",
+      "findings": "All 110/110 Wargame checks and all 12/12 Pillar C generalization probes passed, BUT gen_08 (real gzip base64 inside PHP) exposed a pre-existing TypeError in hearthshell_probe_bridge.py:738 (_safe(v.filename_hint, 64) vs keyword-only max_len), crashing Pillar D & Phase-2 sandbox worker."
+    },
+    "conclusion": "REVISED \u2014 H21 passed 110/110 Wargame & 12/12 Pillar C generalization, while gen_08 caught a latent Pillar D binary-view crash. Superseded by H21b."
+  },
+  {
+    "id": "H21b",
+    "cycle": "S2 \u00b7 Cycle 5 (Rev 2)",
+    "title": "Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts",
+    "owner_agent": "Coordinator + Independent Red-Team Re-Audit",
+    "branch": "research/bash-inspector-v4",
+    "parent_hypothesis": "H21",
+    "status": "TESTING",
+    "commit_sha": "c3d8528",
+    "problem": "hearthshell_probe_bridge.py:738 passed positional `64` to keyword-only `_safe(text, *, max_len=...)`, crashing Pillar D and the Phase-2 sandbox worker whenever a command contained a base64-encoded gzip/ZIP/ELF binary artifact (exposed by Red-Team gen_08).",
+    "hypothesis": "Fixing `_safe(v.filename_hint, max_len=64)` (AST-audited as the sole signature mismatch across all HearthShell modules) plus adding Pillar D / Phase-2 sandbox regression tests restores 12/12 generalization & 122/122 combined Red-Team ACCEPT.",
+    "null_hypothesis": "Additional embedded-binary code paths could still raise exceptions under Pillar D or Phase-2 Landlock+Seccomp confinement.",
+    "acceptance_criteria": "Independent Red-Team re-run achieves 110/110 Wargame + 12/12 Generalization (122/122 = 100%) in both Direct & Phase-2 Sandbox inside KVM VM + unconditional ACCEPT.",
+    "mechanism": "1-line keyword-argument fix in hearthshell_probe_bridge.py:738 + Pillar D/Sandbox regression test in test_hearthshell_h21_hardening.py.",
+    "updated_at": "2026-12-25 20:10:56 UTC",
+    "created_at": "2026-12-25 20:10:56 UTC"
   }
 ]

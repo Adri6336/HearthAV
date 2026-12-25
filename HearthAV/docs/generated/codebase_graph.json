@@ -2619,6 +2619,7 @@
         "tests/hearthshell/test_hearthshell_actionable_efi.py",
         "tests/hearthshell/test_hearthshell_cert_chain.py",
         "tests/hearthshell/test_hearthshell_gate.py",
+        "tests/hearthshell/test_hearthshell_h21_hardening.py",
         "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py",
         "tests/hearthshell/test_hearthshell_polyglot.py",
         "tests/hearthshell/test_hearthshell_v2.py",
@@ -5013,6 +5014,7 @@
       "so_targets": [],
       "summary": "Check recovered commands and embedded data with HearthProbe in memory.",
       "tests": [
+        "tests/hearthshell/test_hearthshell_h21_hardening.py",
         "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py"
       ],
       "uses_ctypes": false,
@@ -13131,6 +13133,16 @@
           "kind": "module",
           "line": 32,
           "target": "src/hearthshell/hearthshell_translate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 298,
+          "target": "src/hearthshell/hearthshell_probe_bridge.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 299,
+          "target": "src/hearthshell/bash_inspector.py"
         }
       ],
       "role": "test"

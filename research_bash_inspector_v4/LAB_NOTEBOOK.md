@@ -1,8 +1,8 @@
 # HearthShell v4 (Session 2) — Moved-Goalpost Defense Lab Notebook
 
 - **Branch:** `research/bash-inspector-v4`
-- **Status:** `RUNNING` — Cycle 4 · Independent Red-Team Wargame Across All 7 v4 Defense Indicators (H20)
-- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 19:39:04 UTC
+- **Status:** `RUNNING` — Cycle 5 · Independent Red-Team Re-Audit & 12 Unseen Generalization Probes (Final Sign-Off)
+- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 20:10:56 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 6)
 
 ## Headline Moved-Goalpost KPI Progression (KVM VM Measured)
@@ -32,7 +32,8 @@
 | **H18** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `c767b9f` | Live Hostile HTTP/PKI Streaming Caps & Local-Context Multi-Hop Hardening (SCLH) |
 | **H19** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `701edf1` | Warm Broker Tail-Latency SLA (<= 60ms p99), Parser-Bomb O(n) Hardening & Deterministic Ordering (TLDC) |
 | **H20** | S2 · Cycle 4 (Wargame) | **REVISED** | `research/bi-v4/redteam-v4` | `8949b6b` | Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) |
-| **H21** | S2 · Cycle 5 (Hardening) | **TESTING** | `research/bi-v4/blue-hardening-v4` | `—` | Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) |
+| **H21** | S2 · Cycle 5 (Hardening) | **REVISED** | `research/bi-v4/blue-hardening-v4` | `e531c8f` | Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) |
+| **H21b** | S2 · Cycle 5 (Rev 2) | **TESTING** | `research/bash-inspector-v4` | `c3d8528` | Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts |
 
 ### H13: Risk-Prioritized Anti-Flooding Disclosure & TL;DR-Verdict Consistency Engine (EFI) [ACCEPTED]
 
@@ -122,12 +123,22 @@
 - **Conclusion:** REVISED — H20 Wargame uncovered 8 high-value unseen gaps across MIR, PLRD, and Gate/Pillar-C ReDoS. Spawning H21 Blue-Team Hardening to close all 8 root causes cleanly.
 - **Revert Command:** `git revert -m 1 f3c31d0`
 
-### H21: Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) [TESTING]
+### H21: Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) [REVISED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/bi-v4/blue-hardening-v4` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/bi-v4/blue-hardening-v4` · **Commit:** `e531c8f`
 - **Problem:** H20 Independent Red-Team Wargame (8949b6b) exposed 8 genuine unseen gaps (102/110): pwsh OutFile+&exec (T1), Python __subclasses__() comprehension (T1), awk cmd|getline (T0) & gawk system concat IOC truncation, ruby Kernel.send (T1), php gzinflate(base64_decode), uv pip --extra-index-url (T2), and 480.84ms SMUGGLED_FETCH_RE ReDoS + 1,322-cmd lowering.
 - **Hypothesis:** Fixing all 8 architectural root causes cleanly (while staying strictly within DEVELOPMENT.md LOC/fn budgets and splitting hearthshell_polyglot_rules.py if needed) achieves 110/110 (100%) on H20 Wargame, < 150ms on all 96 KiB stress bombs, 100% on fresh unseen Red-Team generalization probes, 100% on v4 (all 7 indicators), and 100% on v3 (679+10).
 - **Acceptance Criteria:** H20 Wargame 110/110 (100%) AND 12/12 fresh unseen Red-Team generalization probes PASS AND v4 100.00% (p99 <= 60ms) AND v3 100.00% (679+10) AND Independent Red-Team ACCEPT AND gen_docs --check EXIT 0.
+- **KVM VM Evidence:** `{"generalization_12_probes": "11 / 12 (Pillar C 12/12 = 100%; gen_08 exposed latent Pillar D _safe() TypeError crash in hearthshell_probe_bridge.py:738)", "wargame_110_checks": "110 / 110 (100.00%!) \u2014 rt_stress_06 gate 271.96ms -> 2.42ms (112.4x faster)"}`
+- **Peer Review (Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ e61c8ea)):** **REVISE** — All 110/110 Wargame checks and all 12/12 Pillar C generalization probes passed, BUT gen_08 (real gzip base64 inside PHP) exposed a pre-existing TypeError in hearthshell_probe_bridge.py:738 (_safe(v.filename_hint, 64) vs keyword-only max_len), crashing Pillar D & Phase-2 sandbox worker.
+- **Conclusion:** REVISED — H21 passed 110/110 Wargame & 12/12 Pillar C generalization, while gen_08 caught a latent Pillar D binary-view crash. Superseded by H21b.
+
+### H21b: Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts [TESTING]
+
+- **Owner:** Coordinator + Independent Red-Team Re-Audit · **Branch:** `research/bash-inspector-v4` · **Commit:** `c3d8528`
+- **Problem:** hearthshell_probe_bridge.py:738 passed positional `64` to keyword-only `_safe(text, *, max_len=...)`, crashing Pillar D and the Phase-2 sandbox worker whenever a command contained a base64-encoded gzip/ZIP/ELF binary artifact (exposed by Red-Team gen_08).
+- **Hypothesis:** Fixing `_safe(v.filename_hint, max_len=64)` (AST-audited as the sole signature mismatch across all HearthShell modules) plus adding Pillar D / Phase-2 sandbox regression tests restores 12/12 generalization & 122/122 combined Red-Team ACCEPT.
+- **Acceptance Criteria:** Independent Red-Team re-run achieves 110/110 Wargame + 12/12 Generalization (122/122 = 100%) in both Direct & Phase-2 Sandbox inside KVM VM + unconditional ACCEPT.
 
 ## VM Benchmark Cycles
 
