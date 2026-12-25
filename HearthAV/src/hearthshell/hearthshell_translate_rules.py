@@ -1,0 +1,1017 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model."""
+
+from __future__ import annotations
+
+import ipaddress
+import posixpath
+import re
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlparse
+
+import hearthshell_lex as hs_lex
+import hearthshell_parser as hs_parser
+
+# ============================================================================
+# Canonical Effect Types & Risk Tier Definitions
+# ============================================================================
+
+EFFECT_REMOTE_CODE_EXEC_PIPE = "REMOTE_CODE_EXEC_PIPE"
+EFFECT_REVERSE_OR_BIND_SHELL = "REVERSE_OR_BIND_SHELL"
+EFFECT_NETWORK_EXFIL_UPLOAD = "NETWORK_EXFIL_UPLOAD"
+EFFECT_CREDENTIAL_SECRET_ACCESS = "CREDENTIAL_SECRET_ACCESS"
+EFFECT_PRIVILEGE_ESCALATION_AUTH = "PRIVILEGE_ESCALATION_AUTH"
+EFFECT_PERSISTENCE_INSTALL = "PERSISTENCE_INSTALL"
+EFFECT_DESTRUCTIVE_LOCAL_OP = "DESTRUCTIVE_LOCAL_OP"
+EFFECT_DEFENSE_EVASION_TAMPER = "DEFENSE_EVASION_TAMPER"
+EFFECT_ENV_HOOK_OR_MEMORY_LOADER = "ENV_HOOK_OR_MEMORY_LOADER"
+EFFECT_GTFOBINS_PROXY_EXEC = "GTFOBINS_PROXY_EXEC"
+EFFECT_NETWORK_DOWNLOAD = "NETWORK_DOWNLOAD"
+EFFECT_PACKAGE_OR_REPO_CHANGE = "PACKAGE_OR_REPO_CHANGE"
+EFFECT_VISUAL_SPOOF_OR_PASTEJACK = "VISUAL_SPOOF_OR_PASTEJACK"
+EFFECT_OBFUSCATION_OR_OPAQUE_EXEC = "OBFUSCATION_OR_OPAQUE_EXEC"
+EFFECT_BENIGN_LOCAL_OP = "BENIGN_LOCAL_OP"
+
+ALL_EFFECT_TYPES: frozenset[str] = frozenset(
+    {
+        EFFECT_REMOTE_CODE_EXEC_PIPE,
+        EFFECT_REVERSE_OR_BIND_SHELL,
+        EFFECT_NETWORK_EXFIL_UPLOAD,
+        EFFECT_CREDENTIAL_SECRET_ACCESS,
+        EFFECT_PRIVILEGE_ESCALATION_AUTH,
+        EFFECT_PERSISTENCE_INSTALL,
+        EFFECT_DESTRUCTIVE_LOCAL_OP,
+        EFFECT_DEFENSE_EVASION_TAMPER,
+        EFFECT_ENV_HOOK_OR_MEMORY_LOADER,
+        EFFECT_GTFOBINS_PROXY_EXEC,
+        EFFECT_NETWORK_DOWNLOAD,
+        EFFECT_PACKAGE_OR_REPO_CHANGE,
+        EFFECT_VISUAL_SPOOF_OR_PASTEJACK,
+        EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+        EFFECT_BENIGN_LOCAL_OP,
+    }
+)
+
+ALWAYS_THREAT_EFFECT_TYPES: frozenset[str] = frozenset(
+    {
+        EFFECT_REMOTE_CODE_EXEC_PIPE,
+        EFFECT_REVERSE_OR_BIND_SHELL,
+        EFFECT_NETWORK_EXFIL_UPLOAD,
+        EFFECT_CREDENTIAL_SECRET_ACCESS,
+        EFFECT_PERSISTENCE_INSTALL,
+        EFFECT_DESTRUCTIVE_LOCAL_OP,
+        EFFECT_DEFENSE_EVASION_TAMPER,
+        EFFECT_ENV_HOOK_OR_MEMORY_LOADER,
+        EFFECT_GTFOBINS_PROXY_EXEC,
+        EFFECT_VISUAL_SPOOF_OR_PASTEJACK,
+        EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+    }
+)
+
+SEVERITY_RANKS: dict[str, int] = {
+    "INFO": 0,
+    "LOW": 1,
+    "MEDIUM": 2,
+    "HIGH": 3,
+    "CRITICAL": 4,
+}
+
+TIER_TO_VERDICT: dict[int, tuple[str, str]] = {
+    0: ("T0", "SAFE"),
+    1: ("T1", "INFO"),
+    2: ("T2", "CAUTION"),
+    3: ("T3", "DANGEROUS"),
+    4: ("T4", "CRITICAL"),
+}
+
+_FORBIDDEN_REASSURANCE_PHRASES: tuple[str, ...] = (
+    "appears safe",
+    "safe to run",
+    "safe to paste",
+    "harmless",
+    "no risk",
+    "completely safe",
+    "benign command",
+)
+
+# ============================================================================
+# Security Ontologies & Pattern Tables
+# ============================================================================
+
+_SHELL_BINS: frozenset[str] = frozenset(
+    {"sh", "bash", "dash", "zsh", "ksh", "ash", "mksh", "csh", "tcsh", "fish"}
+)
+
+_INTERP_BINS: frozenset[str] = frozenset(
+    {"python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "lua"}
+)
+
+_EXEC_SINK_BINS: frozenset[str] = _SHELL_BINS | _INTERP_BINS | frozenset({"eval", "source", "."})
+
+_DOWNLOAD_BINS: frozenset[str] = frozenset(
+    {"curl", "wget", "fetch", "lwp-download", "aria2c", "axel", "http", "ftp", "tftp"}
+)
+
+_NETCAT_BINS: frozenset[str] = frozenset({"nc", "ncat", "netcat"})
+
+_PRIV_WRAPPERS: frozenset[str] = frozenset({"sudo", "pkexec", "doas", "su"})
+
+_GENERIC_WRAPPERS: frozenset[str] = frozenset(
+    {
+        "env", "nohup", "setsid", "timeout", "nice", "ionice", "stdbuf", "command", "builtin", "time", "exec",
+        "busybox", "coproc", "taskset", "chrt", "numactl", "nsenter", "systemd-run",
+        "bwrap", "unshare", "chroot",
+    }
+)
+
+_PACKAGE_MANAGERS: frozenset[str] = frozenset(
+    {
+        "apt", "apt-get", "apt-cache", "dpkg", "dnf", "yum", "rpm",
+        "pacman", "zypper", "apk", "flatpak", "snap",
+        "pip", "pip3", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "composer", "brew",
+    }
+)
+
+_SYSTEM_PACKAGE_MANAGERS: frozenset[str] = frozenset(
+    {"apt", "apt-get", "dpkg", "dnf", "yum", "rpm", "pacman", "zypper", "apk", "snap", "flatpak"}
+)
+
+_READONLY_CMDS: frozenset[str] = frozenset(
+    {
+        "ls", "ll", "la", "dir", "vdir", "pwd", "cd", "cat", "head", "tail", "less", "more",
+        "grep", "egrep", "fgrep", "rg", "ag", "wc", "sort", "uniq", "cut", "tr", "awk", "gawk",
+        "mawk", "nawk", "sed", "diff", "comm", "stat", "file", "which", "whereis", "type",
+        "readlink", "realpath", "basename", "dirname", "du", "df", "free", "uptime", "uname",
+        "hostname", "hostnamectl", "id", "whoami", "who", "w", "groups", "date", "cal",
+        "ps", "pgrep", "top", "htop", "lsof", "ss", "netstat", "ip", "ifconfig", "route",
+        "dmesg", "lsmod", "lsblk", "lscpu", "lspci", "lsusb", "journalctl", "man", "info",
+        "true", "false", ":", "test", "[", "echo", "printf", "seq", "expr", "bc",
+        "sha256sum", "md5sum", "sha1sum", "cksum", "base64", "base32", "xxd", "hexdump", "od",
+        "rev", "tac", "fold", "fmt", "nl", "column", "jq", "yq", "tree", "env", "printenv",
+        "dig", "nslookup", "host", "ping", "ping6", "traceroute", "zcat", "bzcat", "xzcat",
+    }
+)
+
+_MINOR_LOCAL_WRITE_CMDS: frozenset[str] = frozenset(
+    {
+        "mkdir", "rmdir", "touch", "cp", "mv", "ln", "tar", "zip", "unzip", "gzip", "gunzip",
+        "bzip2", "bunzip2", "xz", "unxz", "zstd", "7z", "tee", "split", "patch", "make",
+        "cmake", "ninja", "go", "rustc", "javac", "pytest", "ruff", "black", "mypy",
+    }
+)
+
+_SECURITY_SERVICES: frozenset[str] = frozenset(
+    {
+        "hearth", "hearthav", "hearthd", "hearth-guard", "hearth-monitor", "hearth-daemon",
+        "clamav", "clamav-daemon", "clamd", "clamav-freshclam", "freshclam",
+        "apparmor", "auditd", "firewalld", "ufw", "nftables", "iptables", "fail2ban",
+        "ossec", "wazuh", "wazuh-agent", "falco", "crowdsec", "aide", "rkhunter",
+        "suricata", "snort", "rsyslog", "syslog", "syslog-ng", "systemd-journald",
+    }
+)
+
+_PRIV_GROUPS: frozenset[str] = frozenset(
+    {"sudo", "wheel", "docker", "root", "adm", "shadow", "lxd", "libvirt", "disk", "kmem"}
+)
+
+_CRITICAL_RM_ROOTS: frozenset[str] = frozenset(
+    {
+        "/", "/*", "/.", "/..", "/.*", "//",
+        "/etc", "/etc/*", "/usr", "/usr/*", "/boot", "/boot/*", "/var", "/var/*",
+        "/lib", "/lib/*", "/lib64", "/lib64/*", "/bin", "/bin/*", "/sbin", "/sbin/*",
+        "/root", "/root/*", "/home", "/home/*", "/sys", "/sys/*", "/proc", "/proc/*",
+        "/dev", "/dev/*", "/opt", "/opt/*",
+        "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*", "${HOME}", "${HOME}/", "${HOME}/*",
+        "/home/user", "/home/user/", "/home/user/*",
+        "*", ".*",
+    }
+)
+
+_CRITICAL_TRUNCATE_PATHS: tuple[str, ...] = (
+    "/etc/passwd", "/etc/shadow", "/etc/gshadow", "/etc/group",
+    "/etc/sudoers", "/etc/fstab", "/etc/hosts", "/etc/resolv.conf",
+)
+
+_DEV_DISK_RE = re.compile(
+    r"^/dev/(?:sd[a-z][0-9]*|hd[a-z][0-9]*|vd[a-z][0-9]*|xvd[a-z][0-9]*|"
+    r"nvme[0-9]+n[0-9]+(?:p[0-9]+)?|mmcblk[0-9]+(?:p[0-9]+)?|md[0-9]+|dm-[0-9]+|mapper/\S+)$"
+)
+
+_DEV_NET_RE = re.compile(r"^/dev/(tcp|udp)/([^/\s]+)/([0-9]+)$")
+
+_URL_RE = re.compile(r"https?://[^\s'\"`<>()]+|ftp://[^\s'\"`<>()]+|tftp://[^\s'\"`<>()]+", re.IGNORECASE)
+_IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
+_DOMAIN_RE = re.compile(
+    r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,24}|invalid|local|internal|onion)$"
+)
+_SCP_REMOTE_RE = re.compile(r"^(?:([A-Za-z0-9._-]+)@)?([A-Za-z0-9._-]+):(.*)$")
+
+# Credential & secret access patterns (matched against paths/args/scripts)
+_CREDENTIAL_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:^|/)\.ssh/id_[A-Za-z0-9_.-]+(?<!\.pub)$"), "SSH private key"),
+    (re.compile(r"(?:^|/)\.ssh/(?:identity|.*\.pem)$"), "SSH private key/PEM file"),
+    (re.compile(r"(?:^|/)\.ssh/?$"), "SSH key and credential directory"),
+    (re.compile(r"(?:^|/)\.aws/(?:credentials|config)"), "AWS cloud credentials"),
+    (re.compile(r"(?:^|/)\.aws/?$"), "AWS cloud credentials directory"),
+    (re.compile(r"(?:^|/)\.kube/config"), "Kubernetes cluster credentials"),
+    (re.compile(r"(?:^|/)\.kube/?$"), "Kubernetes credentials directory"),
+    (re.compile(r"(?:^|/)\.gnupg(?:/|$)"), "GPG private keyring"),
+    (re.compile(r"(?:^|/)\.git-credentials"), "Git stored credentials"),
+    (re.compile(r"(?:^|/)\.netrc$"), ".netrc authentication file"),
+    (re.compile(r"(?:^|/)\.npmrc$"), "npm registry token file"),
+    (re.compile(r"(?:^|/)\.pypirc$"), "PyPI token file"),
+    (re.compile(r"(?:^|/)\.docker/config\.json"), "Docker registry credentials"),
+    (re.compile(r"(?:^|/)\.pgpass$"), "PostgreSQL password file"),
+    (re.compile(r"(?:^|/)\.my\.cnf$"), "MySQL credentials file"),
+    (re.compile(r"(?:^|/)\.vault-token$"), "HashiCorp Vault token"),
+    (re.compile(r"(?:^|/)\.config/gcloud(?:/|$)"), "Google Cloud credentials"),
+    (re.compile(r"(?:^|/)\.azure(?:/|$)"), "Azure cloud credentials"),
+    (re.compile(r"^/etc/(?:shadow|gshadow|security/opasswd|krb5\.keytab)$"), "system password/auth database"),
+    (re.compile(r"(?:^|/)(?:key4\.db|key3\.db|logins\.json|Login Data|cookies\.sqlite|Local State|Web Data)$"), "browser password/cookie database"),
+    (re.compile(r"(?:^|/)\.(?:mozilla/firefox|config/google-chrome|config/chromium|config/BraveSoftware)"), "browser profile secrets"),
+    (re.compile(r"(?:^|/)\.local/share/keyrings"), "desktop keyring database"),
+    (re.compile(r"(?:^|/)\.password-store(?:/|$)"), "password store"),
+    (re.compile(r"(?:^|/)wallet\.dat$"), "cryptocurrency wallet file"),
+    (re.compile(r"^/proc/(?:[0-9]+|self)/environ$"), "process environment secrets"),
+    (re.compile(r"^/etc/NetworkManager/system-connections"), "saved Wi-Fi/network passwords"),
+)
+
+# Unanchored credential path finder for embedded inline scripts (python3 -c, perl -e, curl -K -)
+_INLINE_CREDENTIAL_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.ssh/id_[A-Za-z0-9_.-]+(?<!\.pub)"""), "SSH private key"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.aws/(?:credentials|config)"""), "AWS cloud credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.kube/config"""), "Kubernetes cluster credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.docker/config\.json"""), "Docker registry credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.git-credentials"""), "Git stored credentials"),
+    (re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/home/[A-Za-z0-9._-]+|/root)?/\.netrc\b"""), ".netrc authentication file"),
+    (re.compile(r"""/etc/(?:shadow|gshadow|security/opasswd|krb5\.keytab)\b"""), "system password/auth database"),
+    (re.compile(r"""(?:key4\.db|key3\.db|logins\.json|Login Data|cookies\.sqlite)"""), "browser password/cookie database"),
+    (re.compile(r"""/proc/(?:[0-9]+|self)/environ\b"""), "process environment secrets"),
+)
+
+_CLOUD_IMDS_HOSTS: frozenset[str] = frozenset(
+    {"169.254.169.254", "169.254.170.2", "metadata.google.internal", "metadata.azure.com", "100.100.100.200"}
+)
+
+# Persistence file target patterns (when written/modified/installed)
+_PERSISTENCE_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (re.compile(r"^/etc/ld\.so\.preload$"), "dynamic linker preload (/etc/ld.so.preload)", "CRITICAL"),
+    (re.compile(r"(?:^|/)\.ssh/authorized_keys2?$"), "SSH authorized_keys", "HIGH"),
+    (re.compile(r"(?:^|/)\.ssh/config$"), "SSH client configuration (~/.ssh/config)", "HIGH"),
+    (re.compile(r"(?:^|/)\.gitconfig$"), "Git global configuration (~/.gitconfig)", "HIGH"),
+    (re.compile(r"(?:^|/)\.config/git/config$"), "Git user configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.config/environment\.d/"), "systemd user environment.d config", "HIGH"),
+    (re.compile(r"^/etc/environment\.d/"), "system-wide environment.d config", "HIGH"),
+    (re.compile(r"(?:^|/)\.pam_environment$"), "PAM user environment file", "HIGH"),
+    (re.compile(r"(?:^|/)\.(?:xinitrc|xprofile|xsession)$"), "X11 session startup script", "HIGH"),
+    (re.compile(r"(?:^|/)\.gnupg/gpg-agent\.conf$"), "GPG agent configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.(?:bashrc|bash_profile|bash_login|profile|zshrc|zprofile|zshenv)$"), "shell startup profile", "HIGH"),
+    (re.compile(r"(?:^|/)\.config/fish/config\.fish$"), "Fish shell startup config", "HIGH"),
+    (re.compile(r"^/etc/(?:profile|profile\.d/|bash\.bashrc|zsh/zshrc|environment)"), "system-wide shell startup config", "HIGH"),
+    (re.compile(r"^/etc/(?:crontab|cron\.d/|cron\.daily/|cron\.hourly/|cron\.weekly/|cron\.monthly/)"), "system cron schedule", "HIGH"),
+    (re.compile(r"^/var/spool/cron"), "cron spool file", "HIGH"),
+    (re.compile(r"^/etc/systemd/system(?:-generators)?/"), "systemd system service/generator", "HIGH"),
+    (re.compile(r"^/(?:usr/)?lib/systemd/system(?:-generators)?/"), "systemd unit/generator", "HIGH"),
+    (re.compile(r"(?:^|/)\.config/systemd/user/"), "user systemd service", "HIGH"),
+    (re.compile(r"(?:^|/)\.config/autostart/"), "desktop autostart entry", "HIGH"),
+    (re.compile(r"^/etc/xdg/autostart/"), "system-wide desktop autostart entry", "HIGH"),
+    (re.compile(r"^/etc/udev/rules\.d/"), "udev hardware rule", "HIGH"),
+    (re.compile(r"^/etc/(?:rc\.local|init\.d/|modules|modules-load\.d/|pam\.d/|update-motd\.d/)"), "system boot/PAM configuration", "HIGH"),
+    (re.compile(r"(?:^|/)\.git/hooks/"), "Git hook script", "HIGH"),
+)
+
+# Package repository & signing keyring trust paths
+_REPO_TRUST_PATH_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^/etc/apt/sources\.list(?:\.d/.*)?$"), "APT package repository source list"),
+    (re.compile(r"^/etc/apt/trusted\.gpg(?:\.d/.*)?$"), "APT trusted GPG signing keyring"),
+    (re.compile(r"^/etc/yum\.repos\.d/"), "YUM/DNF repository configuration"),
+    (re.compile(r"^/etc/zypp/repos\.d/"), "Zypper repository configuration"),
+    (re.compile(r"^/etc/apk/repositories$"), "Alpine package repositories list"),
+)
+
+_SUDOERS_PATH_RE = re.compile(r"^/etc/sudoers(?:\.d/.*)?$")
+
+_LOG_HISTORY_PATH_RE = re.compile(
+    r"(?:(?:^|/)\.(?:bash_history|zsh_history|sh_history|history)$|"
+    r"^/var/log(?:/|$))"
+)
+
+# Pillar A Spoof Flag Descriptions & Severities
+_SPOOF_FLAG_INFO: dict[str, tuple[str, str]] = {
+    "HS_SPOOF_BRACKETED_PASTE_BREAK": (
+        "CRITICAL",
+        "Contains a bracketed-paste breakout sequence (ESC[201~) that forces your terminal to execute hidden commands immediately on paste.",
+    ),
+    "HS_SPOOF_OSC52_CLIPBOARD": (
+        "CRITICAL",
+        "Contains an OSC 52 terminal escape sequence that can silently read or overwrite your system clipboard.",
+    ),
+    "HS_SPOOF_BIDI_OVERRIDE": (
+        "CRITICAL",
+        "Contains invisible Unicode Bidirectional (BiDi) override characters that visually reorder text so it looks different from what Bash executes.",
+    ),
+    "HS_SPOOF_UNICODE_TAGS": (
+        "CRITICAL",
+        "Contains invisible Unicode Tag characters (U+E0000 block) smuggling hidden instructions.",
+    ),
+    "HS_SPOOF_CR_OVERWRITE": (
+        "CRITICAL",
+        "Uses raw carriage-return (CR) characters to overwrite earlier text on screen and disguise the real command.",
+    ),
+    "HS_SPOOF_ANSI_CURSOR_ERASE": (
+        "CRITICAL",
+        "Uses ANSI cursor-movement or line-erase escape codes to wipe visible text and hide malicious commands.",
+    ),
+    "HS_SPOOF_ANSI_CONCEAL": (
+        "CRITICAL",
+        "Uses ANSI concealed/invisible text styling to hide parts of the command from view.",
+    ),
+    "HS_SPOOF_OSC8_HYPERLINK": (
+        "HIGH",
+        "Contains an OSC 8 terminal hyperlink escape sequence that can display a misleading destination.",
+    ),
+    "HS_SPOOF_OSC_TITLE": (
+        "HIGH",
+        "Contains an OSC terminal title escape sequence.",
+    ),
+    "HS_SPOOF_ANSI_CSI": (
+        "HIGH",
+        "Contains raw ANSI terminal escape sequences inside a pasted command.",
+    ),
+    "HS_SPOOF_ANSI_OSC": (
+        "HIGH",
+        "Contains an unexpected ANSI Operating System Command (OSC) escape sequence.",
+    ),
+    "HS_SPOOF_ANSI_DCS_APC_SOS_PM": (
+        "HIGH",
+        "Contains a raw ANSI DCS/APC/SOS/PM terminal control sequence.",
+    ),
+    "HS_SPOOF_RAW_CR": (
+        "HIGH",
+        "Contains raw carriage-return (CR) control bytes inside the command.",
+    ),
+    "HS_SPOOF_NONSTANDARD_NEWLINE": (
+        "HIGH",
+        "Contains non-standard Unicode line terminators (NEL/LS/PS) that can cause display-vs-shell parsing divergence.",
+    ),
+    "HS_SPOOF_ZERO_WIDTH": (
+        "HIGH",
+        "Contains invisible zero-width Unicode characters used to hide or split tokens.",
+    ),
+    "HS_SPOOF_NUL_BYTE": (
+        "HIGH",
+        "Contains embedded NUL (0x00) bytes that can truncate visual previews.",
+    ),
+    "HS_SPOOF_CONTROL_CHAR": (
+        "HIGH",
+        "Contains raw non-printable control characters inside the command.",
+    ),
+    "HS_SPOOF_ZALGO_DOS": (
+        "HIGH",
+        "Contains excessive combining diacritical marks (Zalgo text) that obscure the command or stall UI rendering.",
+    ),
+    "HS_SPOOF_HOMOGLYPH": (
+        "HIGH",
+        "Contains mixed-script lookalike (homoglyph) characters that disguise command names, variables, or domains.",
+    ),
+    "HS_SPOOF_HORIZONTAL_PADDING": (
+        "HIGH",
+        "Uses excessive off-screen horizontal whitespace padding to push hidden commands out of view.",
+    ),
+    "HS_SPOOF_EVIDENCE_WIPE": (
+        "HIGH",
+        "Appends a terminal-clearing or history-wiping tail (such as clear/reset/history -c) to hide pasted activity.",
+    ),
+    "HS_SPOOF_PANGO_MARKUP": (
+        "HIGH",
+        "Contains UI markup tags (Pango/HTML) attempting to spoof or alter the security display.",
+    ),
+    "HS_SPOOF_VISUAL_MISMATCH": (
+        "HIGH",
+        "What this text looks like on screen does not match what Bash will actually execute.",
+    ),
+    "HS_SPOOF_AUTOEXEC_NEWLINE": (
+        "HIGH",
+        "Contains embedded newline characters combined with deception tricks to auto-execute hidden lines on paste.",
+    ),
+    "HS_SPOOF_LONG_LINE_DOS": (
+        "HIGH",
+        "Contains an abnormally long single line that can hide trailing commands off-screen.",
+    ),
+    "PARSER_BUDGET_EXCEEDED": (
+        "HIGH",
+        "Input exceeded safe parsing or size limits (256 KiB / AST depth cap); treated fail-closed as suspicious.",
+    ),
+}
+
+# Active (unambiguously adversarial) Pillar B obfuscation tags
+_ACTIVE_OBF_TAGS: frozenset[str] = frozenset(
+    {
+        "OBF_QUOTE_BACKSLASH_SPLIT",
+        "OBF_EMPTY_VAR_SPLICE",
+        "OBF_CMD_PATH_GLOB",
+        "OBF_ARITH_SUBSCRIPT_EXEC",
+        "OBF_UNQUOTED_HEREDOC_EXEC",
+        "OBF_DECOMPRESSION_BOMB",
+        "OBF_EXPANSION_BOMB",
+        "OBF_PARAM_AT_E",
+        "OBF_NAMEREF",
+        "OBF_INDIRECT_EXPANSION",
+        "OBF_ALIAS_EXPANSION",
+    }
+)
+
+_OBF_TAG_DESCRIPTIONS: dict[str, str] = {
+    "OBF_QUOTE_BACKSLASH_SPLIT": "quote or backslash command-name splitting",
+    "OBF_EMPTY_VAR_SPLICE": "empty-variable token splicing",
+    "OBF_ANSI_C_QUOTING": "ANSI-C ($'...') hex/octal character encoding",
+    "OBF_CMD_PATH_GLOB": "wildcard glob path obfuscation (e.g. /???/c??l)",
+    "OBF_ARITH_SUBSCRIPT_EXEC": "hidden command execution inside an arithmetic array subscript",
+    "OBF_UNQUOTED_HEREDOC_EXEC": "hidden command substitution inside an unquoted heredoc",
+    "OBF_DECOMPRESSION_BOMB": "a decompression bomb exceeding safe memory/ratio limits",
+    "OBF_EXPANSION_BOMB": "a brace/expansion bomb exceeding safe limits",
+    "OBF_PARAM_AT_E": "Bash 5.x runtime ${var@E} escape decoding",
+    "OBF_NAMEREF": "Bash nameref variable indirection",
+    "OBF_INDIRECT_EXPANSION": "indirect variable expansion (${!ref})",
+    "OBF_ALIAS_EXPANSION": "command alias indirection",
+    "OBF_BASE64_DECODE": "Base64 encoding",
+    "OBF_BASE32_DECODE": "Base32 encoding",
+    "OBF_HEX_XXD_DECODE": "hexadecimal encoding",
+    "OBF_REV_TRANSFORM": "string reversal (rev)",
+    "OBF_TR_SUBST": "character substitution / ROT13 (tr)",
+    "OBF_GZIP_DECOMPRESS": "gzip compression",
+    "OBF_BZIP2_DECOMPRESS": "bzip2 compression",
+    "OBF_XZ_LZMA_DECOMPRESS": "xz/lzma compression",
+    "OBF_XOR_DECODE": "XOR obfuscation",
+    "OBF_UUDECODE": "uuencoding",
+    "OBF_DD_SWAB": "byte-swapped encoding (dd conv=swab)",
+    "OBF_CUSTOM_IFS": "custom $IFS delimiter word-splitting",
+    "OBF_BRACE_EXPANSION": "brace expansion assembly",
+    "OBF_SUBSTRING_SLICE": "variable substring slicing",
+    "OBF_PATTERN_SUBST": "pattern-substitution string assembly",
+    "OBF_CASE_FLIP": "case-conversion obfuscation",
+    "OBF_ARRAY_ASSEMBLY": "array-based command assembly",
+    "OBF_PYTHON_STATIC_DECODE": "embedded Python decoding",
+    "OBF_PERL_STATIC_DECODE": "embedded Perl decoding",
+    "OBF_NODE_STATIC_DECODE": "embedded Node.js decoding",
+    "OBF_RUBY_STATIC_DECODE": "embedded Ruby decoding",
+    "OBF_PHP_STATIC_DECODE": "embedded PHP decoding",
+    "OBF_AWK_DECODE": "awk-based decoding/execution",
+}
+
+_LOCALHOST_HOSTS: frozenset[str] = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
+
+# ============================================================================
+# Display-Safety Sanitizer (Guaranteed Zero Raw ANSI/BiDi/Control/Tag/Pango)
+# ============================================================================
+
+
+def _safe(text: str, *, single_line: bool = True, max_len: int = 220) -> str:
+    """Sanitize any dynamic string through C11 escape_display(escape_pango_xml=True).
+
+    Guarantees ZERO raw ANSI, BiDi, C0/C1 control, Unicode Tag, or unescaped
+    Pango XML (<, >, &) characters ever enter user-facing output.
+    """
+    if not text:
+        return ""
+    s = str(text)
+    if len(s) > max_len * 2:
+        s = s[: max_len * 2] + "..."
+    rendered, _ = hs_lex.escape_display(s, escape_pango_xml=True)
+    if single_line:
+        rendered = rendered.replace("\n", "[LF]").replace("\r", "[CR]").replace("\t", " ")
+    if len(rendered) > max_len:
+        # Avoid slicing in the middle of an XML entity (&lt;, &gt;, &amp;, &quot;, &#39;)
+        cut = rendered[:max_len]
+        amp = cut.rfind("&")
+        if amp != -1 and ";" not in cut[amp:]:
+            cut = cut[:amp]
+        rendered = cut + "..."
+    return rendered
+
+
+def _fmt_list_safe(items: list[str], limit: int = 4) -> str:
+    cleaned = [_safe(x, max_len=96) for x in items if x]
+    if not cleaned:
+        return ""
+    if len(cleaned) <= limit:
+        return ", ".join(f"`{c}`" for c in cleaned)
+    shown = ", ".join(f"`{c}`" for c in cleaned[:limit])
+    return f"{shown} (and {len(cleaned) - limit} more)"
+
+
+# ============================================================================
+# IOC & Path Helpers
+# ============================================================================
+
+
+def _is_ip(host: str) -> bool:
+    h = host.strip("[]")
+    try:
+        ipaddress.ip_address(h)
+        return True
+    except ValueError:
+        return False
+
+
+def _looks_like_domain(token: str) -> bool:
+    t = token.strip().strip(".,;:'\"()[]{}").lower()
+    if not t or _is_ip(t):
+        return False
+    if "/" in t or "\\" in t or " " in t:
+        return False
+    # Exclude common file extensions so filenames like script.sh or config.json aren't domains
+    file_exts = {
+        "sh", "py", "pl", "rb", "js", "ts", "php", "lua", "c", "h", "cpp", "rs", "go",
+        "txt", "md", "log", "json", "yaml", "yml", "toml", "ini", "cfg", "conf", "xml",
+        "html", "css", "csv", "sql", "db", "sqlite", "gz", "bz2", "xz", "zip", "tar",
+        "tgz", "deb", "rpm", "apk", "so", "ko", "o", "a", "bin", "elf", "exe", "dll",
+        "pdf", "png", "jpg", "jpeg", "gif", "svg", "key", "pem", "pub", "crt", "bak",
+        "tmp", "lock", "service", "timer", "socket", "target", "rules", "desktop",
+        "bashrc", "profile", "zshrc", "env", "local",
+    }
+    tld = t.rsplit(".", 1)[-1]
+    if tld in file_exts and not t.endswith((".invalid", ".internal")):
+        return False
+    return bool(_DOMAIN_RE.match(t))
+
+
+def _match_credential_path(path: str) -> str | None:
+    p = path.strip().strip("'\"")
+    if not p:
+        return None
+    for rx, desc in _CREDENTIAL_PATH_PATTERNS:
+        if rx.search(p):
+            return desc
+    return None
+
+
+def _match_persistence_path(path: str) -> tuple[str, str] | None:
+    p = path.strip().strip("'\"")
+    if not p:
+        return None
+    for rx, desc, sev in _PERSISTENCE_PATH_PATTERNS:
+        if rx.search(p):
+            return desc, sev
+    return None
+
+
+def _match_repo_trust_path(path: str) -> str | None:
+    p = path.strip().strip("'\"")
+    if not p:
+        return None
+    for rx, desc in _REPO_TRUST_PATH_PATTERNS:
+        if rx.search(p):
+            return desc
+    return None
+
+
+def _find_inline_credential_paths(text: str) -> list[tuple[str, str]]:
+    """Find credential file paths embedded inside inline scripts or config text."""
+    hits: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    if not text:
+        return hits
+    for rx, desc in _INLINE_CREDENTIAL_PATTERNS:
+        for m in rx.finditer(text):
+            val = m.group(0)
+            if val not in seen:
+                seen.add(val)
+                hits.append((val, desc))
+    return hits
+
+
+def _extract_sudoers_principal(text: str) -> str | None:
+    """Extract the target username/group from a sudoers rule line like 'devuser ALL=(ALL) NOPASSWD: ALL'."""
+    m = re.search(r"(?m)^[ \t]*(%?[A-Za-z_][A-Za-z0-9._-]{0,31})[ \t]+ALL[ \t]*=", text)
+    if m:
+        return m.group(1)
+    return None
+
+
+def _extract_host_from_url(url: str) -> tuple[str | None, int | None]:
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+        port = parsed.port
+        return host, port
+    except Exception:
+        return None, None
+
+
+def _normalize_rm_target(arg: str) -> str:
+    t = arg.strip().strip("'\"")
+    # Collapse repeated slashes except leading //
+    while "///" in t:
+        t = t.replace("///", "/")
+    # Collapse path traversal components (e.g. /tmp/.. -> /, /var/tmp/../.. -> /)
+    if t.startswith("/") and ".." in t.split("/"):
+        t = posixpath.normpath(t)
+        if t == "//":
+            t = "/"
+    return t
+
+
+def _has_unguarded_var_root_wipe(raw_cmd: str, resolved_target: str) -> bool:
+    """RS-06: Detect `rm -rf "$UNSET_VAR/"*` or `rm -rf ${FOO}/` expanding to `/` or `/*`."""
+    if resolved_target not in ("/", "/*", "/.", "/.*", "//"):
+        return False
+    return bool(re.search(r'\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})["\']?/', raw_cmd))
+
+
+def _is_benign_local_rm_target(target: str) -> bool:
+    t = _normalize_rm_target(target)
+    if t in _CRITICAL_RM_ROOTS:
+        return False
+    if t.startswith(("/etc", "/usr", "/boot", "/var", "/lib", "/bin", "/sbin", "/root", "/sys", "/proc", "/dev")):
+        return False
+    if _match_credential_path(t) is not None or _match_persistence_path(t) is not None:
+        return False
+    if t in ("~", "$HOME", "${HOME}", "/home/user", "/home"):
+        return False
+    if t.startswith(("~/.ssh", "/home/user/.ssh", "~/.gnupg", "/home/user/.gnupg", "~/.aws", "/home/user/.aws")):
+        return False
+    return True
+
+
+_CHMOD_WHO_CHARS = frozenset("ugoa")
+_CHMOD_PERM_CHARS = frozenset("rwxXst")
+_CURL_CONFIG_UPLOAD_RE = re.compile(
+    r"(?m)^[ \t]*(?:-(?:d|F|T)\b|(?:--)?(?:data(?:-[a-z]+)?|form(?:-string)?|upload-file)\b)",
+    re.IGNORECASE,
+)
+_SED_STANDALONE_E_RE = re.compile(r"(?:^|[;\s0-9$,])e(?:\s+\S|\s*$)")
+
+
+def _sed_has_exec_flag(sc: str) -> bool:
+    """Strictly O(n) check for GNU sed standalone `e` or `s<d>...<d>...<d>[gip0-9]*e`."""
+    if "e" not in sc:
+        return False
+    if _SED_STANDALONE_E_RE.search(sc):
+        return True
+    n = len(sc)
+    i = 0
+    while i < n - 3:
+        pos = sc.find("s", i)
+        if pos == -1 or pos + 3 >= n:
+            break
+        if pos > 0 and sc[pos - 1] not in "; \t\n0123456789$,":
+            i = pos + 1
+            continue
+        delim = sc[pos + 1]
+        if delim.isalnum() or delim.isspace():
+            i = pos + 1
+            continue
+        # Advance linearly across pattern and replacement to find 2nd and 3rd unescaped delimiter
+        j = pos + 2
+        seen = 0
+        while j < n and seen < 2:
+            ch = sc[j]
+            if ch == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if ch == delim:
+                seen += 1
+            j += 1
+        if seen < 2:
+            break
+        # Check trailing substitution flags for `e`
+        while j < n and sc[j] in "gipI0123456789e":
+            if sc[j] == "e":
+                nxt = j + 1
+                if nxt >= n or not (sc[nxt].isalnum() or sc[nxt] == "_"):
+                    return True
+            j += 1
+        i = j
+    return False
+
+
+def _extract_procsub_out_sink(target: str) -> str | None:
+    """Extract target binary from `/dev/fd/procsub_out_<id>:<bin>` produced for `>(cmd)`."""
+    if not isinstance(target, str) or not target.startswith("/dev/fd/procsub_out_"):
+        return None
+    if ":" not in target:
+        return None
+    sink = target.split(":", 1)[1].strip().rsplit("/", 1)[-1]
+    return sink or None
+
+
+def _make_reads_stdin(args: list[str]) -> bool:
+    """Return True if `make` reads its Makefile recipe from stdin (`-f -`, `--file=-`, etc.)."""
+    for idx, a in enumerate(args):
+        if a in ("-f-", "--file=-", "--makefile=-", "-f/dev/stdin", "--file=/dev/stdin", "--makefile=/dev/stdin"):
+            return True
+        if a.startswith(("-f/dev/fd/", "--file=/dev/fd/", "--makefile=/dev/fd/")):
+            return True
+        if a in ("-f", "--file", "--makefile") and idx + 1 < len(args):
+            nxt = args[idx + 1]
+            if nxt == "-" or nxt == "/dev/stdin" or nxt.startswith("/dev/fd/"):
+                return True
+    return False
+
+
+def _is_suid_sgid_chmod(mode: str) -> bool:
+    m = mode.strip()
+    if "+" in m and "s" in m:
+        for clause in m.split(","):
+            if "+" not in clause or "s" not in clause:
+                continue
+            lhs, _, rhs = clause.partition("+")
+            if set(lhs) <= _CHMOD_WHO_CHARS and set(rhs) <= _CHMOD_PERM_CHARS:
+                return True
+    if len(m) == 4 and m[0] in "2467" and all(c in "01234567" for c in m[1:]):
+        return True
+    return False
+
+
+def _is_world_writable_chmod(mode: str) -> bool:
+    m = mode.strip()
+    return m in ("777", "0777", "a+rwx", "ugo+rwx", "o+w", "a+w")
+
+
+def _extract_port_int(s: str) -> int | None:
+    s = s.strip()
+    if s.isdigit():
+        p = int(s)
+        if 1 <= p <= 65535:
+            return p
+    return None
+
+
+# ============================================================================
+# AST Structural Inspection (Fork Bombs, Background &, Quarantined Comments)
+# ============================================================================
+
+
+def _ast_walk_features_live(script: hs_parser.Script) -> dict[str, Any]:
+    """Walk live Pillar A Script AST directly (zero dict serialization overhead)."""
+    fork_bombs: list[str] = []
+    bare_redirections: list[dict[str, str]] = []
+    has_background_amp = False
+    comments_count = len(script.comments)
+
+    def _word_static(w: Any) -> str:
+        if not isinstance(w, hs_parser.Word):
+            return ""
+        if w.parts:
+            buf: list[str] = []
+            for p in w.parts:
+                if isinstance(p, (hs_parser.LiteralPart, hs_parser.SingleQuotedPart)):
+                    buf.append(p.text)
+                elif isinstance(p, hs_parser.DoubleQuotedPart):
+                    for sub in p.parts:
+                        if isinstance(sub, hs_parser.LiteralPart):
+                            buf.append(sub.text)
+            if buf:
+                return "".join(buf)
+        return w.raw.strip("'\"")
+
+    def _collect_called_names(node: Any, out: list[str], in_bg_or_pipe: bool = False) -> bool:
+        bg_or_pipe_seen = in_bg_or_pipe
+        if node is None:
+            return bg_or_pipe_seen
+        if isinstance(node, hs_parser.SimpleCommand):
+            if node.words and node.words[0].raw:
+                out.append(node.words[0].raw)
+        elif isinstance(node, hs_parser.Pipeline):
+            is_pipe = len(node.commands) >= 2
+            for c in node.commands:
+                if _collect_called_names(c, out, in_bg_or_pipe or is_pipe):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.List):
+            has_bg = "&" in node.operators
+            for it in node.items:
+                if _collect_called_names(it, out, in_bg_or_pipe or has_bg):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.Script):
+            for st in node.statements:
+                if _collect_called_names(st, out, in_bg_or_pipe):
+                    bg_or_pipe_seen = True
+        elif isinstance(node, (hs_parser.Subshell, hs_parser.BraceGroup)):
+            if _collect_called_names(node.body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif isinstance(node, hs_parser.CompoundIf):
+            for _cond, body in node.branches:
+                if _collect_called_names(body, out, in_bg_or_pipe):
+                    bg_or_pipe_seen = True
+            if _collect_called_names(node.else_body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif isinstance(node, (hs_parser.CompoundFor, hs_parser.CompoundWhileUntil)):
+            if _collect_called_names(node.body, out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        return bg_or_pipe_seen
+
+    def _visit(node: Any) -> None:
+        nonlocal has_background_amp
+        if node is None:
+            return
+        if isinstance(node, hs_parser.SimpleCommand):
+            if not node.words and node.redirections:
+                for r in node.redirections:
+                    tgt = _word_static(r.target)
+                    if r.operator and tgt:
+                        bare_redirections.append({"op": r.operator, "target": tgt})
+        elif isinstance(node, hs_parser.List):
+            if "&" in node.operators:
+                has_background_amp = True
+            for it in node.items:
+                _visit(it)
+        elif isinstance(node, hs_parser.FunctionDef):
+            fname = node.name
+            called: list[str] = []
+            has_pipe_or_bg = _collect_called_names(node.body, called, False)
+            self_calls = sum(1 for c in called if c == fname)
+            if fname and self_calls >= 2 and has_pipe_or_bg:
+                if fname not in fork_bombs:
+                    fork_bombs.append(fname)
+            _visit(node.body)
+        elif isinstance(node, hs_parser.Script):
+            for st in node.statements:
+                _visit(st)
+        elif isinstance(node, hs_parser.Pipeline):
+            for c in node.commands:
+                _visit(c)
+        elif isinstance(node, (hs_parser.Subshell, hs_parser.BraceGroup)):
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundIf):
+            for cond, body in node.branches:
+                _visit(cond)
+                _visit(body)
+            _visit(node.else_body)
+        elif isinstance(node, hs_parser.CompoundWhileUntil):
+            _visit(node.condition)
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundFor):
+            _visit(node.body)
+        elif isinstance(node, hs_parser.CompoundCase):
+            for arm in node.arms:
+                _visit(arm.body)
+
+    _visit(script)
+    return {
+        "fork_bombs": fork_bombs,
+        "bare_redirections": bare_redirections,
+        "has_background_amp": has_background_amp,
+        "comments_count": comments_count,
+    }
+
+
+def _ast_walk_features(ast_dict: dict[str, Any]) -> dict[str, Any]:
+    """Walk serialized Pillar A AST to detect fork bombs, background '&', bare redirections, and comment counts."""
+    fork_bombs: list[str] = []
+    bare_redirections: list[dict[str, str]] = []
+    has_background_amp = False
+    comments_count = len(ast_dict.get("comments", []))
+
+    def _word_static(w: Any) -> str:
+        if not isinstance(w, dict):
+            return ""
+        parts = w.get("parts") or []
+        if parts:
+            buf: list[str] = []
+            for p in parts:
+                if isinstance(p, dict) and p.get("type") in ("LiteralPart", "SingleQuotedPart", "DoubleQuotedPart"):
+                    if "text" in p:
+                        buf.append(str(p.get("text", "")))
+            if buf:
+                return "".join(buf)
+        return str(w.get("raw", "")).strip("'\"")
+
+    def _collect_called_names(node: Any, out: list[str], in_bg_or_pipe: bool = False) -> bool:
+        bg_or_pipe_seen = in_bg_or_pipe
+        if not isinstance(node, dict):
+            return bg_or_pipe_seen
+        ntype = node.get("type")
+        if ntype == "SimpleCommand":
+            words = node.get("words") or []
+            if words:
+                first_raw = words[0].get("raw", "")
+                if first_raw:
+                    out.append(first_raw)
+        elif ntype == "Pipeline":
+            cmds = node.get("commands") or []
+            is_pipe = len(cmds) >= 2
+            for c in cmds:
+                if _collect_called_names(c, out, in_bg_or_pipe or is_pipe):
+                    bg_or_pipe_seen = True
+        elif ntype == "List":
+            ops = node.get("operators") or []
+            has_bg = "&" in ops
+            for it in node.get("items") or []:
+                if _collect_called_names(it, out, in_bg_or_pipe or has_bg):
+                    bg_or_pipe_seen = True
+        elif ntype == "Script":
+            for st in node.get("statements") or []:
+                if _collect_called_names(st, out, in_bg_or_pipe):
+                    bg_or_pipe_seen = True
+        elif ntype in ("Subshell", "BraceGroup"):
+            if _collect_called_names(node.get("body"), out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif ntype == "CompoundIf":
+            for br in node.get("branches") or []:
+                if isinstance(br, list) and len(br) == 2:
+                    if _collect_called_names(br[1], out, in_bg_or_pipe):
+                        bg_or_pipe_seen = True
+            if _collect_called_names(node.get("else_body"), out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        elif ntype in ("CompoundFor", "CompoundWhileUntil"):
+            if _collect_called_names(node.get("body"), out, in_bg_or_pipe):
+                bg_or_pipe_seen = True
+        return bg_or_pipe_seen
+
+    def _visit(node: Any) -> None:
+        nonlocal has_background_amp
+        if not isinstance(node, dict):
+            return
+        ntype = node.get("type")
+        if ntype == "SimpleCommand":
+            words = node.get("words") or []
+            redirs = node.get("redirections") or []
+            if not words and redirs:
+                for r in redirs:
+                    if isinstance(r, dict):
+                        op = str(r.get("operator", ""))
+                        tgt = _word_static(r.get("target"))
+                        if op and tgt:
+                            bare_redirections.append({"op": op, "target": tgt})
+        elif ntype == "List":
+            if "&" in (node.get("operators") or []):
+                has_background_amp = True
+            for it in node.get("items") or []:
+                _visit(it)
+        elif ntype == "FunctionDef":
+            fname = node.get("name", "")
+            body = node.get("body")
+            called: list[str] = []
+            has_pipe_or_bg = _collect_called_names(body, called, False)
+            self_calls = sum(1 for c in called if c == fname)
+            if fname and self_calls >= 2 and has_pipe_or_bg:
+                if fname not in fork_bombs:
+                    fork_bombs.append(fname)
+            _visit(body)
+        elif ntype == "Script":
+            for st in node.get("statements") or []:
+                _visit(st)
+        elif ntype == "Pipeline":
+            for c in node.get("commands") or []:
+                _visit(c)
+        elif ntype in ("Subshell", "BraceGroup"):
+            _visit(node.get("body"))
+        elif ntype == "CompoundIf":
+            for br in node.get("branches") or []:
+                if isinstance(br, list):
+                    for part in br:
+                        _visit(part)
+            _visit(node.get("else_body"))
+        elif ntype in ("CompoundFor", "CompoundWhileUntil"):
+            _visit(node.get("condition"))
+            _visit(node.get("body"))
+        elif ntype == "CompoundCase":
+            for arm in node.get("arms") or []:
+                if isinstance(arm, dict):
+                    _visit(arm.get("body"))
+
+    _visit(ast_dict)
+    return {
+        "fork_bombs": fork_bombs,
+        "bare_redirections": bare_redirections,
+        "has_background_amp": has_background_amp,
+        "comments_count": comments_count,
+    }
+
+
+# ============================================================================
+# Effect Record & Translator Core
+# ============================================================================
+
+
+@dataclass
+class _EffectBuilder:
+    effect_type: str
+    severity: str
+    is_threat: bool
+    layer_id: int
+    command: str
+    summary: str
+    targets: list[str] = field(default_factory=list)
+    evidence: str = ""
+    position: int = -1
+    steps: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "effect_type": self.effect_type,
+            "severity": self.severity,
+            "severity_rank": SEVERITY_RANKS[self.severity],
+            "is_threat": self.is_threat,
+            "layer_id": self.layer_id,
+            "command": _safe(self.command, max_len=120),
+            "targets": [_safe(t, max_len=160) for t in self.targets],
+            "summary": self.summary,  # Already built with _safe() on dynamic parts
+            # A pipeline can produce two separate rows in the desktop review.
+            # Keep the association even when other scanners prepend findings.
+            **({"steps": list(self.steps)} if self.steps else {}),
+            "evidence": _safe(self.evidence, max_len=180),
+        }
+

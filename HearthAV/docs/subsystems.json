@@ -258,6 +258,10 @@
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_net",
+        "hearthshell_translate_rules",
+        "hearthshell_translate_tools",
         "hearthshell_url_policy",
         "hearthshell_words"
       ],

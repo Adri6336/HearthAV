@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **120** (93,383 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **124** (93,774 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,360 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **120/120** (100%) / **29.0%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **124/124** (100%) / **29.0%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -94,7 +94,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Python | [`guard.py`](../../src/audit_policy/guard.py) | **29** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../src/audit_policy/events.py) | **17** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
-| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **11** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
+| Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **12** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
 | Python | [`ledger.py`](../../src/audit_policy/ledger.py) | **10** | `audit_policy_integrity` | Transactional activity records. A hash chain makes accidental edits detectable. |
 | Python | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | **9** | `audit_policy_integrity` | Read redacted advisories and denial counters from the two optional services. |
@@ -132,15 +132,15 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | **7,568** | `bash_inspector` | [`_dispatch_wrapper`](../../src/hearthshell/hearthshell_deobf.py#L6329-L6677) (349) |
-| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **5,795** | `bash_inspector` | [`_lower_single_command`](../../src/hearthshell/hearthshell_translate.py#L2410-L2956) (547) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,965** | `audit_policy_integrity` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,967** | `audit_policy_integrity` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | **1,719** | `hearth_immune` | [`heal`](../../src/immune/hearth_immune_persist.py#L1346-L1659) (314) |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **1,702** | `bash_inspector` | — |
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | **1,619** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,618** | `scanning_engines` | — |
+| [`scanner.py`](../../src/scanning/scanner.py) | **1,563** | `scanning_engines` | — |
 
 ## 7. Canonical Verification & Doc Commands
 

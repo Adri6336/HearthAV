@@ -270,6 +270,10 @@ def _main(argv: list[str] | None = None) -> int:
     import hearthshell_provenance as hs_prov  # noqa: F401
     import hearthshell_rating as hs_rating  # noqa: F401
     import hearthshell_translate as hs_translate
+    import hearthshell_translate_commands as hs_translate_commands  # noqa: F401
+    import hearthshell_translate_net as hs_translate_net  # noqa: F401
+    import hearthshell_translate_rules as hs_translate_rules  # noqa: F401
+    import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
     import hearthshell_url_policy as hs_url_policy  # noqa: F401
     import hearthshell_words as hs_words  # noqa: F401
 

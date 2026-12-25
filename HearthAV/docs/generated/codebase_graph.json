@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 120,
-      "mod_total": 120,
+      "mod_doc": 124,
+      "mod_total": 124,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
       "pub_fn_total": 1654
     },
-    "python_modules": 120,
+    "python_modules": 124,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 361,
+    "root_import_pairs": 375,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3531,7 +3531,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1965,
+      "loc": 1967,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -4302,7 +4302,8 @@
       "imported_by": [
         "hearthshell_probe_extract",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_translate_tools"
       ],
       "imports": [
         "hearthshell_parser"
@@ -4407,6 +4408,7 @@
         "hearthshell_provenance",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
+        "hearthshell_translate_rules",
         "hearthshell_url_policy"
       ],
       "imports": [],
@@ -4494,7 +4496,8 @@
         "hearthshell_pdg",
         "hearthshell_probe_extract",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_translate_rules"
       ],
       "imports": [
         "hearthshell_ast",
@@ -4705,15 +4708,19 @@
         "hearthshell_provenance",
         "hearthshell_rating",
         "hearthshell_translate",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_net",
+        "hearthshell_translate_rules",
+        "hearthshell_translate_tools",
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
-      "loc": 770,
+      "loc": 774,
       "long_functions": [
         {
-          "end_line": 766,
+          "end_line": 770,
           "line": 238,
-          "loc": 529,
+          "loc": 533,
           "name": "_main"
         }
       ],
@@ -4750,21 +4757,18 @@
         "hearthshell_parser",
         "hearthshell_pdg",
         "hearthshell_rating",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_net",
+        "hearthshell_translate_rules",
+        "hearthshell_translate_tools",
         "hearthshell_url_policy"
       ],
-      "loc": 5795,
-      "long_functions": [
-        {
-          "end_line": 2956,
-          "line": 2410,
-          "loc": 547,
-          "name": "_lower_single_command"
-        }
-      ],
+      "loc": 1370,
+      "long_functions": [],
       "name": "hearthshell_translate",
       "path": "HearthAV/src/hearthshell/hearthshell_translate.py",
       "public_classes": 0,
-      "public_functions": 4,
+      "public_functions": 3,
       "rel": "src/hearthshell/hearthshell_translate.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4775,6 +4779,107 @@
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/setup/test_v2_reverify_py.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_translate_commands": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_translate_rules"
+      ],
+      "loc": 1221,
+      "long_functions": [],
+      "name": "hearthshell_translate_commands",
+      "path": "HearthAV/src/hearthshell/hearthshell_translate_commands.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_translate_commands.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_translate_net": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_translate_rules"
+      ],
+      "loc": 1314,
+      "long_functions": [],
+      "name": "hearthshell_translate_net",
+      "path": "HearthAV/src/hearthshell/hearthshell_translate_net.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_translate_net.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_translate_rules": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_net",
+        "hearthshell_translate_tools"
+      ],
+      "imports": [
+        "hearthshell_lex",
+        "hearthshell_parser"
+      ],
+      "loc": 1017,
+      "long_functions": [],
+      "name": "hearthshell_translate_rules",
+      "path": "HearthAV/src/hearthshell/hearthshell_translate_rules.py",
+      "public_classes": 0,
+      "public_functions": 1,
+      "rel": "src/hearthshell/hearthshell_translate_rules.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_translate_tools": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_deobf",
+        "hearthshell_translate_rules"
+      ],
+      "loc": 1258,
+      "long_functions": [],
+      "name": "hearthshell_translate_tools",
+      "path": "HearthAV/src/hearthshell/hearthshell_translate_tools.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_translate_tools.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -6688,6 +6793,26 @@
       "desktop": "/usr/lib/hearthav/hearthshell_translate.py",
       "portable": "hearthshell_translate.py",
       "setup": "hearthshell_translate.py"
+    },
+    "src/hearthshell/hearthshell_translate_commands.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_commands.py",
+      "portable": "hearthshell_translate_commands.py",
+      "setup": "hearthshell_translate_commands.py"
+    },
+    "src/hearthshell/hearthshell_translate_net.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_net.py",
+      "portable": "hearthshell_translate_net.py",
+      "setup": "hearthshell_translate_net.py"
+    },
+    "src/hearthshell/hearthshell_translate_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_rules.py",
+      "portable": "hearthshell_translate_rules.py",
+      "setup": "hearthshell_translate_rules.py"
+    },
+    "src/hearthshell/hearthshell_translate_tools.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_translate_tools.py",
+      "portable": "hearthshell_translate_tools.py",
+      "setup": "hearthshell_translate_tools.py"
     },
     "src/hearthshell/hearthshell_url_policy.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_url_policy.py",
@@ -9024,11 +9149,31 @@
         {
           "kind": "deferred",
           "line": 273,
-          "target": "src/hearthshell/hearthshell_url_policy.py"
+          "target": "src/hearthshell/hearthshell_translate_commands.py"
         },
         {
           "kind": "deferred",
           "line": 274,
+          "target": "src/hearthshell/hearthshell_translate_net.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 275,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 276,
+          "target": "src/hearthshell/hearthshell_translate_tools.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 277,
+          "target": "src/hearthshell/hearthshell_url_policy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 278,
           "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
@@ -9039,38 +9184,112 @@
       "references": [
         {
           "kind": "module",
-          "line": 13,
+          "line": 16,
           "target": "src/hearthshell/hearthshell_deobf.py"
         },
         {
           "kind": "module",
-          "line": 14,
+          "line": 17,
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "module",
-          "line": 15,
+          "line": 18,
           "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 19,
           "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "module",
-          "line": 17,
+          "line": 20,
           "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 21,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
+          "kind": "module",
+          "line": 22,
+          "target": "src/hearthshell/hearthshell_translate_commands.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/hearthshell/hearthshell_translate_net.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 104,
+          "target": "src/hearthshell/hearthshell_translate_tools.py"
+        },
+        {
           "kind": "deferred",
-          "line": 5691,
+          "line": 1266,
           "target": "src/hearthshell/hearthshell_url_policy.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_translate_commands.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_translate_net.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 10,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_translate_rules.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/hearthshell/hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/hearthshell/hearthshell_parser.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_translate_tools.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/hearthshell/hearthshell_deobf.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
         }
       ],
       "role": "runtime"
@@ -15347,6 +15566,10 @@
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
         "hearthshell_translate",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_net",
+        "hearthshell_translate_rules",
+        "hearthshell_translate_tools",
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
