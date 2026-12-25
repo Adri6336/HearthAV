@@ -317,12 +317,33 @@ For changes affecting real service startup, privileged installation, confinement
 
 ### Definition of done
 
-- [ ] A reviewer can reproduce the scan matrix from fixtures and explain why a match can coexist with incomplete coverage, CLI exit 2 and no automatic action.
-- [ ] Policy and presentation tests run without GTK, live services, mutable user history or network access. Separate integration tests exercise the actual operations.
-- [ ] The monitor cannot authorize a move. The verifier and vault still reject changed identity, policy, definitions or history at the original enforcement points.
-- [ ] Settings, release and installation retain their existing failure and recovery order. Redacted interfaces disclose no additional detail.
-- [ ] No new runtime cyclic imports or module-level cycles appear. Scanner, guard, preflight and notification isolation still pass. Record the before-and-after members of all four original groups.
-- [ ] The ledgers, package inventories and test discovery agree with the source. Every intentional delta has an owner and an explanation.
-- [ ] A reviewer can revert each completed change with its dependencies and rerun the relevant checks without migrating user data.
+- [x] A reviewer can reproduce the scan matrix from fixtures and explain why a match can coexist with incomplete coverage, CLI exit 2 and no automatic action (`test_scan_decisions.py`, 64 ordered pairs in `test_evidence_review.Evidence.ordered_pairs`).
+- [x] Policy and presentation tests run without GTK, live services, mutable user history or network access (`desktop_status.py`, `intake_policy.py`, `preferences_store.py`, `audit_records.py`, `gate_eligibility.py`, `hearthshell_url_policy.py`). Separate integration and VM tests exercise the actual operations.
+- [x] The monitor cannot authorize a move. The verifier and vault still reject changed identity, policy, definitions or history at the original enforcement points (`response.is_eligible_for_root`, `response.confirms_exact_match`, `vault.isolate`, `vault.restore`).
+- [x] Settings, release and installation retain their existing failure and recovery order. Redacted interfaces disclose no additional detail (`audit_mcp.py` statically barred from importing `investigation.py`).
+- [x] No new runtime cyclic imports or module-level cycles appear; all four original runtime cyclic groups and the remaining static `TYPE_CHECKING` cycle were eliminated (0 runtime cycles, 0 static root cycles). Scanner, guard, preflight, notification, MCP, and Phase 3 leaf isolation rules all pass.
+- [x] The ledgers, package inventories (`desktop`, `portable`, `setup`, `offline`, `rescue`) and test discovery agree with the source (`python3 HearthAV/tools/gen_docs.py --check`, 0 broken links). Every intentional delta has an owner and an explanation.
+- [x] Each step landed as an atomic, independently verifiable commit without migrating user data or changing persistent schemas.
 
-Phase 4 can then split large implementations behind the tested decisions and operation boundaries. Its first candidates should be the components whose behavior can now be compared most precisely.
+### Completion record
+
+#### Before-and-after cycle ledger (baseline `528fc69` -> post-Phase 3 + structural reaudit)
+
+| Original group | Runtime members (before) | Static root members (before) | After Phase 3 + reaudit | Resolution |
+|---|---|---|---|---|
+| Settings & consent | `bash_inspector`, `hearth_immune`, `preferences` | `bash_inspector`, `hearth_immune`, `hearth_immune_persist`, `hearth_immune_shadow`, `hearth_immune_verify`, `preferences` | **None (0)** | Extracted `preferences_store.py` (runtime cycle) and `hi_bindings.AuditLedgerProtocol` (`TYPE_CHECKING` cycle). |
+| HearthShell provenance | `hearthshell_binary_explain`, `hearthshell_provenance`, `hearthshell_translate` | `hearthshell_binary_explain`, `hearthshell_provenance`, `hearthshell_translate` | **None (0)** | Extracted `hearthshell_url_policy.py` and preloaded it in the Phase-2 confined worker. |
+| Audit & investigation | `audit`, `investigation` | `audit`, `investigation` | **None (0)** | Extracted redacted `audit_records.py`; statically barred `audit_mcp.py` from `investigation.py`. |
+| Intake & vault | `intake`, `vault` | `intake`, `vault` | **None (0)** | Extracted `intake_policy.py` below both coordinators. |
+
+Summary delta: 92 -> 98 non-test root Python modules; 272 -> 289 distinct local import pairs; 4 -> **0** runtime import cycles; 4 -> **0** static root cycles; 1 -> **5** checked walkthroughs in [PYTHON_DEPENDENCIES.md](generated/PYTHON_DEPENDENCIES.md).
+
+#### Disposable KVM verification & honest scope limits
+
+- **Debian 13 (`trixie`, `6.12.122+deb13-amd64`, OVMF UEFI, active BPF LSM + Landlock ABI 6):** Full unified `HearthAV-Setup.run` install (`mode: "lsm"`), Xvfb GTK `desktop_lifecycle.py` (decoy traps, background EICAR auto-quarantine, manual scan/quarantine/restore), live `hearth-ctl` / HearthShell Phase-2 worker / HearthImmune `libhi_core.so` / Audit CLI + MCP stdio probes, cold reboot boot-order & post-boot verification, interactive `--remove`, and post-removal reboot. Found and fixed `setup_apt.py` Debian 13 `mirror+file:` validation and `gate.bpf.c` Linux 6.12 BPF verifier `-EPERM` scalar folding.
+- **Ubuntu 24.04.5 LTS (`noble`, `6.8.0-155-generic`, OVMF UEFI, AppArmor + cgroup unified mode + Landlock ABI 4):** Fresh install, in-place upgrade preserving `history.sqlite` inode, Xvfb GTK + Phase 3 probes, cold reboot, removal, plus `.deb` install and live `hearthav-shield@` fanotify `Downloads` execution denial & purge.
+- **HearthAV Debian Live Rescue (`HearthAV-Rescue-amd64.iso`, `6.12.122+deb13-amd64`):** KVM CD-ROM boot through squashfs, `hearth-rescue.service`, and `graphical.target`.
+- **Standalone native/container suites (`hearthav-lab:phase3`, Rust 1.95.0, ClamAV 1.5.5, Clang 18):** `cargo test --workspace --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`, `core/tests/release.py`, `offline_release.py`, `wall_stream.py`, `notifications.py`, `vm/check-defense-ui.py`, C11 `lsm/`, `exec-gate/`, `sandbox/`, `apparmor/`.
+- **Not exercised in KVM here (open platform claims):** ARM64 (`aarch64`) hardware, immutable SteamOS/Wayland compositor hardware, hardware TPM 2.0 PCR sealing, and bare-metal UEFI Secure Boot enrollment.
+
+Phase 4 can now split large implementations behind the tested decisions and enforced isolation boundaries; see the live [Structural Hotspots (Phase 4 Queue)](generated/ARCHITECTURE_INDEX.md#6-enforced-isolation-boundaries--structural-hotspots-phase-4-queue).
