@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
+import hearthshell_atlas as hs_atlas
 import hearthshell_lex as hs_lex
 import hearthshell_parser as hs_parser
 
@@ -109,11 +110,43 @@ _INTERP_BINS: frozenset[str] = frozenset(
 
 _EXEC_SINK_BINS: frozenset[str] = _SHELL_BINS | _INTERP_BINS | frozenset({"eval", "source", "."})
 
+_PS_DOWNLOAD_BINS: frozenset[str] = frozenset(
+    {"irm", "iwr", "invoke-webrequest", "invoke-restmethod"}
+)
+
+_PS_EXEC_SINK_BINS: frozenset[str] = frozenset(
+    {"iex", "invoke-expression", "pwsh", "powershell", "powershell.exe"}
+)
+
 _DOWNLOAD_BINS: frozenset[str] = frozenset(
     {"curl", "wget", "fetch", "lwp-download", "aria2c", "axel", "http", "ftp", "tftp"}
 )
 
 _NETCAT_BINS: frozenset[str] = frozenset({"nc", "ncat", "netcat"})
+
+_TUNNEL_BINS: frozenset[str] = frozenset(
+    {
+        "chisel", "ngrok", "cloudflared", "sshuttle", "frpc", "frps",
+        "rathole", "bore", "ligolo", "gs-netcat", "iodine", "dnscat",
+        "dnscat2", "ptunnel", "regeorg", "proxychains", "proxychains4",
+    }
+)
+
+_PACKET_CAPTURE_BINS: frozenset[str] = frozenset(
+    {
+        "tcpdump", "tshark", "dumpcap", "ngrep", "netsniff-ng",
+        "ettercap", "bettercap", "responder", "airodump-ng", "tcpflow",
+    }
+)
+
+_RECON_SCAN_BINS: frozenset[str] = frozenset(
+    {
+        "nmap", "masscan", "zmap", "rustscan", "hping3", "nikto", "gobuster",
+        "ffuf", "feroxbuster", "dirb", "wfuzz", "sqlmap", "hydra", "medusa",
+        "john", "hashcat", "msfconsole", "msfvenom", "crackmapexec", "netexec",
+        "nxc", "evil-winrm", "enum4linux", "smbmap", "aireplay-ng", "aircrack-ng",
+    }
+)
 
 _PRIV_WRAPPERS: frozenset[str] = frozenset({"sudo", "pkexec", "doas", "su"})
 
@@ -144,7 +177,7 @@ _READONLY_CMDS: frozenset[str] = frozenset(
         "mawk", "nawk", "sed", "diff", "comm", "stat", "file", "which", "whereis", "type",
         "readlink", "realpath", "basename", "dirname", "du", "df", "free", "uptime", "uname",
         "hostname", "hostnamectl", "id", "whoami", "who", "w", "groups", "date", "cal",
-        "ps", "pgrep", "top", "htop", "lsof", "ss", "netstat", "ip", "ifconfig", "route",
+        "ps", "pgrep", "top", "htop", "lsof", "ss", "netstat", "ifconfig", "route",
         "dmesg", "lsmod", "lsblk", "lscpu", "lspci", "lsusb", "journalctl", "man", "info",
         "true", "false", ":", "test", "[", "echo", "printf", "seq", "expr", "bc",
         "sha256sum", "md5sum", "sha1sum", "cksum", "base64", "base32", "xxd", "hexdump", "od",
@@ -737,6 +770,389 @@ def _extract_port_int(s: str) -> int | None:
         if 1 <= p <= 65535:
             return p
     return None
+
+
+# ============================================================================
+# H4 Linux System-Impact & Semantic Safety Helpers (Pure Leaf Predicates)
+# ============================================================================
+
+_SYSCTL_WEAKENING_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:^|\b)kernel\.randomize_va_space\s*=\s*0\b"), "disables kernel ASLR memory randomization"),
+    (re.compile(r"(?:^|\b)kernel\.yama\.ptrace_scope\s*=\s*0\b"), "disables Yama ptrace process isolation"),
+    (re.compile(r"(?:^|\b)kernel\.kptr_restrict\s*=\s*0\b"), "exposes kernel pointer addresses"),
+    (re.compile(r"(?:^|\b)kernel\.dmesg_restrict\s*=\s*0\b"), "exposes kernel ring buffer logs to unprivileged users"),
+    (re.compile(r"(?:^|\b)kernel\.unprivileged_bpf_disabled\s*=\s*0\b"), "enables unprivileged eBPF loading"),
+    (re.compile(r"(?:^|\b)kernel\.unprivileged_userns_clone\s*=\s*1\b"), "enables unprivileged user namespaces"),
+    (re.compile(r"(?:^|\b)kernel\.kexec_load_disabled\s*=\s*0\b"), "permits live kexec kernel replacement"),
+    (re.compile(r"(?:^|\b)kernel\.modules_disabled\s*=\s*0\b"), "permits kernel module loading"),
+    (re.compile(r"(?:^|\b)kernel\.core_pattern\s*=\s*\|"), "redirects core dumps to an arbitrary executable handler"),
+    (re.compile(r"(?:^|\b)fs\.protected_(?:symlinks|hardlinks|fifos|regular)\s*=\s*0\b"), "disables filesystem symlink/hardlink protections"),
+    (re.compile(r"(?:^|\b)fs\.suid_dumpable\s*=\s*[12]\b"), "allows core dumps of privileged SUID processes"),
+    (re.compile(r"(?:^|\b)vm\.mmap_min_addr\s*=\s*0\b"), "disables NULL-dereference mmap protection"),
+    (re.compile(r"(?:^|\b)net\.ipv4\.conf\.[^.\s]+\.accept_redirects\s*=\s*1\b"), "enables ICMP redirect route injection"),
+)
+
+_SENSITIVE_MOUNT_PREFIXES: tuple[str, ...] = (
+    "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64",
+    "/boot", "/root", "/proc", "/sys", "/var/lib", "/var/spool",
+)
+
+_SECURITY_KERNEL_MODULES: frozenset[str] = frozenset(
+    {
+        "apparmor", "selinux", "nf_tables", "ip_tables", "ip6_tables",
+        "ebtables", "br_netfilter", "xt_conntrack", "audit", "landlock", "yama",
+    }
+)
+
+_RISKY_XDG_MIME_RE = re.compile(
+    r"^(?:x-scheme-handler/|"
+    r"application/x-(?:shellscript|executable|sh|csh|python|perl|ruby|ms-dos|sharedlib|pie-executable|desktop)|"
+    r"text/x-(?:shellscript|script|python))",
+    re.IGNORECASE,
+)
+
+_BWRAP_ARITY2: frozenset[str] = frozenset(
+    {
+        "--bind", "--ro-bind", "--dev-bind", "--bind-try", "--ro-bind-try",
+        "--dev-bind-try", "--symlink", "--remount-ro", "--chmod", "--file",
+        "--bind-data", "--ro-bind-data", "--setenv",
+    }
+)
+
+_BWRAP_ARITY1: frozenset[str] = frozenset(
+    {
+        "--proc", "--dev", "--tmpfs", "--mqueue", "--dir", "--unsetenv",
+        "--chdir", "--uid", "--gid", "--hostname", "--seccomp", "--add-seccomp-fd",
+        "--exec-label", "--file-label", "--cap-add", "--cap-drop", "--perms",
+        "--size", "--info-fd", "--json-status-fd", "--sync-fd", "--block-fd",
+        "--userns-block-fd", "--userns", "--userns2", "--pidns", "--args",
+        "--lock-file",
+    }
+)
+
+
+def _match_sysctl_weakening(args: list[str]) -> tuple[str, str] | None:
+    """Return `(param_assignment, reason)` if sysctl weakens kernel hardening."""
+    joined = " ".join(args)
+    for rx, reason in _SYSCTL_WEAKENING_RULES:
+        m = rx.search(joined)
+        if m:
+            return m.group(0), reason
+    return None
+
+
+def _is_sensitive_mount_target(path: str) -> bool:
+    """Return True if a mount destination overlays root or a sensitive OS directory."""
+    nt = _normalize_rm_target(path)
+    if nt == "/":
+        return True
+    return any(nt == p or nt.startswith(p + "/") for p in _SENSITIVE_MOUNT_PREFIXES)
+
+
+def _is_risky_modprobe(args: list[str]) -> bool:
+    """Return True if modprobe forces unsigned/path loading or removes a security module."""
+    is_remove = any(
+        a in ("-r", "--remove", "--remove-dependencies")
+        or (a.startswith("-") and not a.startswith("--") and "r" in a[1:])
+        for a in args
+    )
+    for a in args:
+        if a in ("-f", "--force", "--force-vermagic", "--force-modversion"):
+            return True
+        if a.startswith("-") and not a.startswith("--") and "f" in a[1:]:
+            return True
+        if not a.startswith("-"):
+            if "/" in a or a.endswith((".ko", ".ko.xz", ".ko.zst", ".ko.gz")):
+                return True
+            if is_remove and a.lower() in _SECURITY_KERNEL_MODULES:
+                return True
+    return False
+
+
+def _is_benign_xdg_mime_default(args: list[str]) -> bool:
+    """Return True for clean vendor `.desktop` MIME associations on non-executable document types."""
+    try:
+        idx = args.index("default")
+    except ValueError:
+        return False
+    rest = [a for a in args[idx + 1 :] if not a.startswith("-")]
+    if len(rest) < 2:
+        return False
+    desktop_id, mimes = rest[0], rest[1:]
+    if "/" in desktop_id or "\\" in desktop_id or not desktop_id.endswith(".desktop"):
+        return False
+    if any(k in desktop_id.lower() for k in ("evil", "payload", "backdoor", "shell", "reverse", "pwn")):
+        return False
+    if any(_RISKY_XDG_MIME_RE.match(m) for m in mimes):
+        return False
+    return True
+
+
+def _extract_bwrap_inner_head(args: list[str]) -> str:
+    """Extract the basename of the command executed inside a `bwrap` invocation."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            return args[i + 1].rsplit("/", 1)[-1] if i + 1 < len(args) else ""
+        if a in _BWRAP_ARITY2:
+            i += 3
+            continue
+        if a in _BWRAP_ARITY1:
+            i += 2
+            continue
+        if a.startswith("-"):
+            i += 1
+            continue
+        return a.rsplit("/", 1)[-1]
+    return ""
+
+
+def _is_benign_ro_bwrap(args: list[str], inner_head: str = "") -> bool:
+    """Return True if bwrap uses read-only mounts and executes a non-shell, non-sink binary."""
+    head = (inner_head or _extract_bwrap_inner_head(args)).rsplit("/", 1)[-1]
+    if not head or head in (
+        _EXEC_SINK_BINS | _PS_EXEC_SINK_BINS | _DOWNLOAD_BINS | _NETCAT_BINS
+        | _PRIV_WRAPPERS | {"socat", "shred", "dd", "chroot", "nsenter", "unshare"}
+    ):
+        return False
+    has_ro = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            break
+        if a in ("--uid", "--gid") and i + 1 < len(args) and args[i + 1] == "0":
+            return False
+        if a in ("--bind", "--dev-bind", "--bind-try", "--dev-bind-try") and i + 2 < len(args):
+            src = _normalize_rm_target(args[i + 1])
+            if src in ("/", "/etc", "/root", "/boot", "/var", "/usr"):
+                return False
+            i += 3
+            continue
+        if a in ("--ro-bind", "--ro-bind-try") and i + 2 < len(args):
+            has_ro = True
+            i += 3
+            continue
+        i += 1
+    return has_ro
+
+
+def _extract_download_out_path(b: str, args: list[str]) -> tuple[str | None, str | None]:
+    """Return `(out_path, url)` when wget/curl saves a remote download using bundled flags (e.g. `-qO`, `-fsSo`)."""
+    url: str | None = None
+    out_path: str | None = None
+    for idx, a in enumerate(args):
+        m_u = _URL_RE.search(a)
+        if m_u and url is None:
+            url = m_u.group(0).rstrip(".,;:'\")")
+        if b == "wget":
+            if a in ("-O", "--output-document") and idx + 1 < len(args):
+                out_path = args[idx + 1]
+            elif a.startswith("--output-document="):
+                out_path = a.split("=", 1)[1]
+            elif a.startswith("-") and not a.startswith("--") and "O" in a[1:]:
+                pos = a.find("O", 1)
+                if pos + 1 < len(a):
+                    out_path = a[pos + 1 :]
+                elif idx + 1 < len(args):
+                    out_path = args[idx + 1]
+        elif b in ("curl", "aria2c", "axel", "fetch"):
+            if a in ("-o", "--output", "--out") and idx + 1 < len(args):
+                out_path = args[idx + 1]
+            elif a.startswith(("--output=", "--out=")):
+                out_path = a.split("=", 1)[1]
+            elif a.startswith("-") and not a.startswith("--") and "o" in a[1:]:
+                pos = a.find("o", 1)
+                if pos + 1 < len(a):
+                    out_path = a[pos + 1 :]
+                elif idx + 1 < len(args):
+                    out_path = args[idx + 1]
+    if out_path and out_path != "-" and url:
+        return out_path, url
+    return None, None
+
+
+def _ssh_has_reverse_tunnel(args: list[str]) -> str | None:
+    """Return the reverse port-forward specification if `ssh -R` is present."""
+    for i, a in enumerate(args):
+        if a == "--":
+            break
+        if a == "-R":
+            return args[i + 1] if i + 1 < len(args) else "-R"
+        if a.startswith("-R") and len(a) > 2:
+            return a[2:]
+        if a.startswith("-") and not a.startswith("--") and "R" in a[1:]:
+            pos = a.find("R", 1)
+            if pos + 1 < len(a):
+                return a[pos + 1 :]
+            return args[i + 1] if i + 1 < len(args) else "-R"
+    return None
+
+
+def _parse_atlas_args(
+    atlas: hs_atlas.HearthShellAtlas,
+    spec: hs_atlas.CommandSpec,
+    args: list[str],
+) -> dict[str, Any]:
+    """Parse command flags, subcommands, and option values using atlas FlagSpecs."""
+    matched_flags: list[tuple[str, hs_atlas.FlagSpec]] = []
+    subcommands: list[tuple[str, hs_atlas.FlagSpec]] = []
+    positionals: list[str] = []
+    opt_values: list[str] = []
+    flag_role_mask = 0
+    max_flag_delta = 0
+
+    i = 0
+    end_opts = False
+    while i < len(args):
+        tok = args[i]
+        if not end_opts and tok == "--":
+            end_opts = True
+            i += 1
+            continue
+        key, eq_val = (tok.split("=", 1) if (not end_opts and tok.startswith("--") and "=" in tok) else (tok, None))
+        fl = atlas.lookup_flag(spec, key) if not end_opts else None
+        if fl is None and not end_opts and tok.startswith("-") and not tok.startswith("--") and len(tok) > 2:
+            bundle_hits: list[tuple[str, hs_atlas.FlagSpec]] = []
+            for ch in tok[1:]:
+                cfl = atlas.lookup_flag(spec, f"-{ch}")
+                if cfl is not None:
+                    bundle_hits.append((f"-{ch}", cfl))
+            if bundle_hits:
+                for btok, bfl in bundle_hits:
+                    matched_flags.append((btok, bfl))
+                    flag_role_mask |= bfl.role_mask
+                    max_flag_delta = max(max_flag_delta, bfl.impact_delta)
+                i += 1
+                continue
+        if fl is not None:
+            matched_flags.append((key, fl))
+            flag_role_mask |= fl.role_mask
+            max_flag_delta = max(max_flag_delta, fl.impact_delta)
+            if fl.role_mask & hs_atlas.HS_FROLE_IS_SUBCOMMAND:
+                subcommands.append((key, fl))
+            if eq_val is not None:
+                opt_values.append(eq_val)
+            elif fl.arity > 0 and i + 1 < len(args):
+                vals = args[i + 1 : i + 1 + fl.arity]
+                opt_values.extend(vals)
+                i += 1 + len(vals)
+                continue
+        elif not tok.startswith("-"):
+            positionals.append(tok)
+        i += 1
+
+    return {
+        "matched_flags": matched_flags,
+        "subcommands": subcommands,
+        "positionals": positionals,
+        "opt_values": opt_values,
+        "flag_role_mask": flag_role_mask,
+        "max_flag_delta": max_flag_delta,
+    }
+
+
+def _atlas_is_readonly_or_dryrun(
+    spec: hs_atlas.CommandSpec, parsed: dict[str, Any]
+) -> tuple[bool, bool]:
+    """Return `(is_dry_run, is_readonly)` from atlas CommandSpec and parsed FlagSpecs."""
+    fmask: int = parsed["flag_role_mask"]
+    fdelta: int = parsed["max_flag_delta"]
+    matched_flags: list[tuple[str, hs_atlas.FlagSpec]] = parsed["matched_flags"]
+    is_dry_run = bool(fmask & hs_atlas.HS_FROLE_DRY_RUN)
+    danger_bits = (
+        hs_atlas.HS_FROLE_DESTRUCTIVE
+        | hs_atlas.HS_FROLE_SECURITY_WEAKEN
+        | hs_atlas.HS_FROLE_NET_UPLOAD
+        | hs_atlas.HS_FROLE_PRIVILEGE
+        | hs_atlas.HS_FROLE_EXEC_DELEGATE
+        | hs_atlas.HS_FROLE_CREATE
+    )
+    has_danger = bool(fmask & danger_bits)
+    has_ro_flag = any(
+        "(read-only)" in fl.desc.lower()
+        or ((fl.role_mask & hs_atlas.HS_FROLE_IS_SUBCOMMAND) and fl.impact_delta == 0)
+        for _, fl in matched_flags
+    )
+    all_zero = bool(matched_flags) and all(fl.impact_delta == 0 and fl.role_mask == 0 for _, fl in matched_flags)
+    is_readonly = (not has_danger and fdelta == 0) and (
+        (spec.base_impact == 0 and bool(spec.role_mask & hs_atlas.HS_ROLE_READONLY))
+        or has_ro_flag
+        or (all_zero and spec.base_impact <= 2)
+    )
+    return is_dry_run, is_readonly
+
+
+def _format_atlas_summary(
+    b: str,
+    spec: hs_atlas.CommandSpec,
+    parsed: dict[str, Any],
+    admin_note: str,
+    *,
+    is_dry_run: bool = False,
+    is_readonly: bool = False,
+) -> tuple[str, str]:
+    """Synthesize a crisp, non-generic plain-English summary from atlas command and flag specs."""
+    matched_flags: list[tuple[str, hs_atlas.FlagSpec]] = parsed["matched_flags"]
+    subcommands: list[tuple[str, hs_atlas.FlagSpec]] = parsed["subcommands"]
+    pos: list[str] = parsed["positionals"]
+
+    cmd_label = f"{b} {subcommands[0][0]}" if subcommands else b
+    lead_desc = ""
+    if matched_flags:
+        best_tok, best_fl = max(
+            matched_flags,
+            key=lambda pair: (pair[1].impact_delta, int(bool(pair[1].role_mask & hs_atlas.HS_FROLE_IS_SUBCOMMAND))),
+        )
+        if best_fl.impact_delta >= 2 and best_fl.desc:
+            lead_desc = best_fl.desc
+            if best_fl.role_mask & hs_atlas.HS_FROLE_IS_SUBCOMMAND:
+                cmd_label = f"{b} {best_tok}"
+        elif is_readonly:
+            for _ftok, fspec in matched_flags:
+                if "(read-only)" in fspec.desc.lower():
+                    lead_desc = fspec.desc
+                    break
+    if not lead_desc:
+        lead_desc = spec.summary or f"operates `{b}`"
+    lead_desc = lead_desc.strip().rstrip(".")
+    if lead_desc:
+        lead_desc = lead_desc[0].upper() + lead_desc[1:]
+
+    dry_clause = " in dry-run check mode" if is_dry_run else ""
+    sub_toks = {t for t, _ in subcommands}
+    tgts = [p for p in pos if p not in sub_toks][:2]
+    tgt_clause = f" on {_fmt_list_safe(tgts, limit=2)}" if tgts else ""
+    summary = f"{_safe(lead_desc, max_len=145)}{dry_clause} using `{_safe(cmd_label)}`{tgt_clause}{admin_note}."
+    return cmd_label, summary
+
+
+def _classify_atlas_threat_effect(
+    spec: hs_atlas.CommandSpec, fmask: int, eff_impact: int
+) -> tuple[str, str, bool] | None:
+    """Map high-impact atlas command/flag roles to `(effect_type, severity, is_threat)`."""
+    sev = "CRITICAL" if eff_impact >= 4 else "HIGH"
+    if fmask & hs_atlas.HS_FROLE_SECURITY_WEAKEN:
+        return EFFECT_DEFENSE_EVASION_TAMPER, sev, True
+    if eff_impact < 3:
+        return None
+    if (fmask & hs_atlas.HS_FROLE_DESTRUCTIVE) or (spec.role_mask & hs_atlas.HS_ROLE_DESTRUCTIVE):
+        return EFFECT_DESTRUCTIVE_LOCAL_OP, sev, True
+    if spec.role_mask & hs_atlas.HS_ROLE_KERNEL_OP:
+        return EFFECT_ENV_HOOK_OR_MEMORY_LOADER, sev, True
+    if spec.role_mask & hs_atlas.HS_ROLE_CREDENTIAL:
+        return EFFECT_CREDENTIAL_SECRET_ACCESS, sev, True
+    if spec.role_mask & hs_atlas.HS_ROLE_PERSISTENCE:
+        return EFFECT_PERSISTENCE_INSTALL, sev, True
+    if spec.role_mask & hs_atlas.HS_ROLE_NET_LISTEN:
+        return EFFECT_REVERSE_OR_BIND_SHELL, sev, True
+    if (fmask & hs_atlas.HS_FROLE_PRIVILEGE) or (spec.role_mask & hs_atlas.HS_ROLE_PRIVILEGE):
+        return EFFECT_PRIVILEGE_ESCALATION_AUTH, sev, True
+    if fmask & hs_atlas.HS_FROLE_NET_UPLOAD:
+        return EFFECT_NETWORK_EXFIL_UPLOAD, sev, True
+    et = EFFECT_GTFOBINS_PROXY_EXEC if (spec.role_mask & hs_atlas.HS_ROLE_EXEC_DELEGATE) else EFFECT_DEFENSE_EVASION_TAMPER
+    return et, sev, True
 
 
 # ============================================================================
