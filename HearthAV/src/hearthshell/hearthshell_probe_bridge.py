@@ -942,6 +942,9 @@ def _fuse_pillar_d_evidence(
     elevated_by_pillar_d = fused_tier_num > pre_tier_num
 
     mitre_set: set[str] = set()
+    for tid in pc.get("mitre_techniques") or ():
+        if isinstance(tid, str) and tid:
+            mitre_set.add(tid)
     for eff in pc.get("effects", []):
         if eff.get("is_threat"):
             for tid in _EFFECT_TYPE_MITRE.get(str(eff.get("effect_type", "")), ()):
@@ -951,6 +954,8 @@ def _fuse_pillar_d_evidence(
             mitre_set.add(tid)
     if rust_hit_any and not mitre_set:
         mitre_set.add("T1059.004")
+    if fused_tier_num == 0 and not sorted_probe_signals and not rust_hit_any and not (pc.get("mitre_techniques") or ()):
+        mitre_set.clear()
 
     return {
         "pre_tier_num": pre_tier_num,

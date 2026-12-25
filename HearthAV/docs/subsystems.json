@@ -256,6 +256,7 @@
         "bash_gnome",
         "bash_inspector",
         "bash_wayland",
+        "hearthshell_actionable",
         "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",

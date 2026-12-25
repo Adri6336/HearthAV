@@ -45,6 +45,11 @@ STYLE = b"""
 #hearth .drawer .cert.caution {background:@hearth_attention; border-left-color:#af6317;}
 #hearth .drawer .cert.danger {background:@hearth_hazard; border-left-color:@hearth_crimson;}
 #hearth .drawer .cert .cert-title {font-weight:bold; font-size:10pt;}
+#hearth .drawer .blast {padding:7px 12px; border-top:1px solid #d7ccc8; border-left:4px solid #655871;
+                        background:#f7f2ee; font-size:9.5pt;}
+#hearth .drawer .blast.caution {background:@hearth_attention; border-left-color:#af6317;}
+#hearth .drawer .blast.danger {background:@hearth_hazard; border-left-color:@hearth_crimson;}
+#hearth .drawer .blast .blast-title {font-weight:bold; font-size:9.5pt;}
 #hearth .drawer .step {border-bottom:1px solid #e9e1dd; padding:10px 13px; background:#fffaf4;}
 #hearth .drawer .note {border-radius:0 0 8px 0; border-bottom:0;}
 #hearth .drawer .index {color:#756670; font:9pt "Liberation Mono", Monospace;}
@@ -220,6 +225,14 @@ class Drawer:
         self.cert_box.set_no_show_all(True)
         self.cert_box.hide()
         review.add(self.cert_box)
+        self.blast_box = alloy.style(column(2), "blast")
+        self.blast_title = label(role="blast-title")
+        self.blast_detail = label(role="muted")
+        self.blast_box.add(self.blast_title)
+        self.blast_box.add(self.blast_detail)
+        self.blast_box.set_no_show_all(True)
+        self.blast_box.hide()
+        review.add(self.blast_box)
         self.note = label(role="note")
         review.add(self.note)
         self.report = alloy.style(column(), "panel")
@@ -383,6 +396,42 @@ class Drawer:
         cert_box = getattr(self, "cert_box", None)
         if cert_box is not None:
             cert_box.hide()
+        blast_box = getattr(self, "blast_box", None)
+        if blast_box is not None:
+            blast_box.hide()
+
+    def _render_blast_box(self, blast_radius, safe_alternatives):
+        blast_box = getattr(self, "blast_box", None)
+        if blast_box is None:
+            return
+        if not isinstance(blast_radius, dict) or not blast_radius.get("reversibility"):
+            blast_box.hide()
+            return
+        rev = str(blast_radius.get("reversibility", "reversible"))
+        priv = str(blast_radius.get("privilege_scope", "user"))
+        pers = str(blast_radius.get("persistence_scope", "none"))
+        data = str(blast_radius.get("data_exposure", "none"))
+        alts = [a for a in (safe_alternatives or ()) if isinstance(a, dict) and a.get("command")]
+        if rev == "reversible" and priv == "user" and pers == "none" and data == "none" and not alts:
+            blast_box.hide()
+            return
+        role = "danger" if (rev == "irreversible" or priv == "kernel_or_host" or data == "credentials_or_secrets") else "caution"
+        context = blast_box.get_style_context()
+        for name in ("caution", "danger"):
+            context.remove_class(name)
+        context.add_class(role)
+        title_lbl = getattr(self, "blast_title", None)
+        detail_lbl = getattr(self, "blast_detail", None)
+        if title_lbl is not None:
+            title_lbl.set_text(f"Blast radius: {rev.replace('_', ' ')} · {priv.replace('_', '/')} scope")
+            title_lbl.show()
+        if detail_lbl is not None:
+            detail_parts = [str(blast_radius.get("summary") or "")]
+            if alts:
+                detail_parts.append(f"Safer alternative: {str(alts[0].get('command', ''))[:140]}")
+            detail_lbl.set_text(" — ".join(p for p in detail_parts if p)[:280])
+            detail_lbl.show()
+        blast_box.show()
 
     def _render_cert_box(self, cert_summary):
         cert_box = getattr(self, "cert_box", None)
@@ -552,7 +601,19 @@ class Drawer:
         self.icon.set_from_icon_name(symbol, Gtk.IconSize.DIALOG)
         alloy.activity(self.spinner, self.busy)
 
-    def result(self, tier, steps, badges=None, *, tldr=None, rating=None, remote_urls=None, cert_summary=None):
+    def result(
+        self,
+        tier,
+        steps,
+        badges=None,
+        *,
+        tldr=None,
+        rating=None,
+        remote_urls=None,
+        cert_summary=None,
+        blast_radius=None,
+        safe_alternatives=None,
+    ):
         self.busy = False
         self.actions(tier)
         existing_note = str(self.note.get_text() or "")
@@ -575,6 +636,7 @@ class Drawer:
             desc = tldr.strip()[:220]
         self.set_status(title, desc, role, symbol)
         self._render_cert_box(cert_summary)
+        self._render_blast_box(blast_radius, safe_alternatives)
         urls = [str(u) for u in (remote_urls or ()) if u]
         self._remote_urls = urls
         expand_btn = getattr(self, "expand_btn", None)

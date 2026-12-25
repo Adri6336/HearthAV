@@ -13,20 +13,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import hearthshell_actionable as hs_act
 import hearthshell_atlas as hs_atlas
 import hearthshell_dsl as hs_dsl
 import hearthshell_lex as hs_lex
 import hearthshell_pdg as hs_pdg
 
-_FORBIDDEN_REASSURANCE = (
-    "appears safe",
-    "safe to run",
-    "safe to paste",
-    "harmless",
-    "no risk",
-    "completely safe",
-    "benign command",
-)
+_FORBIDDEN_REASSURANCE = hs_act.FORBIDDEN_REASSURANCE_PHRASES
 
 # Irregular English 3rd-person singular verb forms & morphological rules
 _IRREGULAR_3SG = {
@@ -500,6 +493,8 @@ def realize_pdg(
     *,
     tier_num: int = 0,
     threat_summaries: list[str] | None = None,
+    threat_effects: list[dict[str, Any]] | None = None,
+    tls_assessment: dict[str, Any] | None = None,
     local_target_notes: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compile a PDG + E-Graph idioms into Zoom 0/1/2 deterministic plain-English views."""
@@ -550,7 +545,7 @@ def realize_pdg(
     for note in (local_target_notes or []):
         _emit(note)
 
-    # 4. Synthesize Zoom-0 Executive TL;DR (1 concise sentence)
+    # 4. Synthesize Zoom-0 Executive TL;DR (1 concise verdict-consistent sentence)
     if threat_summaries:
         tldr = threat_summaries[0]
     elif graph.idioms:
@@ -563,13 +558,23 @@ def realize_pdg(
     else:
         tldr = "No executable shell commands found."
 
-    # 5. Enforce Zero False-Reassurance Invariant on T3/T4
+    # 5. Enforce Multi-Threat TL;DR Synthesis, Verdict Consistency & Zero False Reassurance on T3/T4
     if tier_num >= 3:
-        low = tldr.lower()
-        for phrase in _FORBIDDEN_REASSURANCE:
-            if phrase in low:
-                tldr = "High-risk command detected; review every step carefully before running."
-                break
+        tldr = hs_act.synthesize_verdict_consistent_tldr(
+            tier_num=tier_num,
+            headline=tldr,
+            base_tldr=tldr,
+            effects=list(threat_effects or ()),
+            tls_assessment=tls_assessment,
+        )
+        narrative_steps = [
+            hs_act.ensure_pango_safe(s)
+            for s in narrative_steps
+            if not hs_act.contains_false_reassurance(s)
+        ]
+    else:
+        tldr = hs_act.ensure_pango_safe(tldr)
+        narrative_steps = [hs_act.ensure_pango_safe(s) for s in narrative_steps]
 
     # 6. Build Zoom-2 Expandable Proof Tree (flag-by-flag + sub-command tree)
     proof_tree: list[dict[str, Any]] = []
