@@ -2,15 +2,15 @@
   "program": "HearthShell Bash Inspector v3 \u2014 Scientific Improvement Program",
   "branch": "research/bash-inspector-v3",
   "started_at": "2026-12-25 13:58:01 UTC",
-  "updated_at": "2026-12-25 14:26:45 UTC",
+  "updated_at": "2026-12-25 15:12:51 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 2 \u00b7 Running Cycle 0 Baseline inside Hardware KVM VM",
+  "current_phase": "Cycles 1 & 2 \u00b7 Testing H1/H2 (CLI Gate Precision) & H3/H4 (2,000+ Command Atlas)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 3,
-    "last_run_at": "2026-12-25 14:26:45 UTC"
+    "runs_completed": 4,
+    "last_run_at": "2026-12-25 15:12:51 UTC"
   },
   "kpis": {
     "baseline": {
@@ -34,16 +34,16 @@
       "cli_recall_pct": 94.76,
       "gate_precision_pct": 90.71,
       "gate_f1_pct": 92.69,
-      "threat_detection_pct": 66.76,
-      "benign_specificity_pct": 93.06,
+      "threat_detection_pct": 72.1,
+      "benign_specificity_pct": 97.89,
       "obfuscation_recovery_pct": 83.33,
-      "polyglot_ps_py_pct": 40.18,
-      "vocabulary_coverage_pct": 90.91,
-      "cert_judgment_pct": 50.0,
-      "atlas_commands": 411,
-      "atlas_flags": 908,
-      "atlas_capabilities": 105,
-      "overall_score_pct": 73.17
+      "polyglot_ps_py_pct": 43.75,
+      "vocabulary_coverage_pct": 100.0,
+      "cert_judgment_pct": 61.9,
+      "atlas_commands": 2171,
+      "atlas_flags": 3705,
+      "atlas_capabilities": 358,
+      "overall_score_pct": 77.18
     }
   },
   "agents": [
@@ -68,14 +68,14 @@
     {
       "name": "Gate & Classifier Engineer",
       "branch": "research/bi-v3/gate-classifier",
-      "status": "PENDING",
-      "focus": "False-positive elimination, mixed text & broken paste classification"
+      "status": "DONE",
+      "focus": "H2b (47f9575) passed 100% dev + 82/82 Wave-1 Red-Team + 8/8 ReDoS in KVM VM"
     },
     {
       "name": "Atlas & Vocabulary Architect",
       "branch": "research/bi-v3/vocabulary-atlas",
-      "status": "PENDING",
-      "focus": "2,000+ Linux/POSIX/DevOps/PowerShell command & flag atlas"
+      "status": "MERGED",
+      "focus": "Merged H3 & H4 (2,171 cmds, 3,705 flags, 358 caps, 100% vocab coverage, 74/74 cat10 tiers)"
     },
     {
       "name": "Polyglot & Deobfuscation Engineer",
@@ -92,8 +92,8 @@
     {
       "name": "Independent Red-Team & Peer Reviewer",
       "branch": "research/bi-v3/redteam-reviewer",
-      "status": "PENDING",
-      "focus": "Adversarial bypass testing inside KVM VM & ACCEPT/REJECT verdicts"
+      "status": "ACTIVE",
+      "focus": "Running independent Wave-1 verification + brand-new Wave-2 stress audit on H2b in KVM VM"
     }
   ],
   "git": {
@@ -101,26 +101,49 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v3",
-        "sha": "032fde9",
-        "when": "9 seconds ago",
-        "subject": "fix(benchmark): wire LocalTLSTestLab loopback PKI scenarios to hearthshell_vm_lab"
+        "sha": "5f79242",
+        "when": "16 seconds ago",
+        "subject": "merge(vocabulary-atlas): integrate H3 2,171-command atlas and H4 semantic fallback lowering"
+      },
+      {
+        "name": "research/bi-v3/vocabulary-atlas",
+        "sha": "d6ea70d",
+        "when": "58 seconds ago",
+        "subject": "test(hearthshell): add atlas v3 unit tests and record KVM VM H3/H4 benchmark evidence"
+      },
+      {
+        "name": "research/bi-v3/redteam-reviewer",
+        "sha": "7d2d58d",
+        "when": "71 seconds ago",
+        "subject": "merge(redteam): pull H2b 47f9575 for Wave-2 audit"
+      },
+      {
+        "name": "research/bi-v3/gate-classifier",
+        "sha": "47f9575",
+        "when": "2 minutes ago",
+        "subject": "fix(hearthshell-gate): harden H2b against veto smuggling, O(N^2) ReDoS, and out-of-corpus FPs/bypasses"
       },
       {
         "name": "research/bi-v3/corpus-adversarial",
         "sha": "e690651",
-        "when": "88 seconds ago",
+        "when": "48 minutes ago",
         "subject": "research(corpus-v3): add deterministic benchmark runner and master_corpus.json (679 cases)"
       },
       {
         "name": "research/bi-v3/vm-lab",
         "sha": "8e47fc8",
-        "when": "14 minutes ago",
+        "when": "60 minutes ago",
         "subject": "feat(vm-lab): add end-to-end KVM smoke test suite and lab documentation"
       }
     ],
-    "commits_ahead_of_main": 12,
+    "commits_ahead_of_main": 17,
     "recent_commits": [
-      "032fde9 (HEAD -> research/bash-inspector-v3) fix(benchmark): wire LocalTLSTestLab loopback PKI scenarios to hearthshell_vm_lab",
+      "5f79242 (HEAD -> research/bash-inspector-v3) merge(vocabulary-atlas): integrate H3 2,171-command atlas and H4 semantic fallback lowering",
+      "d6ea70d (research/bi-v3/vocabulary-atlas) test(hearthshell): add atlas v3 unit tests and record KVM VM H3/H4 benchmark evidence",
+      "10863cd feat(hearthshell): add deterministic command-family fallback and atlas-backed semantic lowering (H4)",
+      "c01431a feat(atlas): modularize and expand hs_atlas.bin to 2000+ Linux & PowerShell commands and 3500+ flags",
+      "0d17e56 (subagent-Independent-Red-Team-Reviewer-redteam-reviewer-9f840787, subagent-Gate---Classifier-Engineer-hearthshell-engineer-d80cd7a4, subagent-Atlas---Vocabulary-Architect-hearthshell-engineer-dc23bfe6) research(c0-baseline): record KVM VM Cycle 0 baseline metrics across 679 cases",
+      "032fde9 fix(benchmark): wire LocalTLSTestLab loopback PKI scenarios to hearthshell_vm_lab",
       "357c4e1 merge(corpus): integrate 679-case adversarial corpus and deterministic benchmark runner",
       "e690651 (research/bi-v3/corpus-adversarial) research(corpus-v3): add deterministic benchmark runner and master_corpus.json (679 cases)",
       "d3a189d research(corpus-v3): add categories 6-10 and corpus builder (679 validated cases)",
