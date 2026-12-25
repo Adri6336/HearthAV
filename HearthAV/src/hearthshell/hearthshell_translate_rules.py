@@ -525,13 +525,14 @@ def _safe(text: str, *, single_line: bool = True, max_len: int = 220) -> str:
 
 
 def _fmt_list_safe(items: list[str], limit: int = 4) -> str:
-    cleaned = [_safe(x, max_len=96) for x in items if x]
-    if not cleaned:
+    non_empty = [x for x in items if x]
+    if not non_empty:
         return ""
-    if len(cleaned) <= limit:
+    cleaned = [_safe(x, max_len=96) for x in non_empty[:limit]]
+    if len(non_empty) <= limit:
         return ", ".join(f"`{c}`" for c in cleaned)
-    shown = ", ".join(f"`{c}`" for c in cleaned[:limit])
-    return f"{shown} (and {len(cleaned) - limit} more)"
+    shown = ", ".join(f"`{c}`" for c in cleaned)
+    return f"{shown} (and {len(non_empty) - limit} more)"
 
 
 # ============================================================================
@@ -604,7 +605,7 @@ def _find_inline_credential_paths(text: str) -> list[tuple[str, str]]:
     """Find credential file paths embedded inside inline scripts or config text."""
     hits: list[tuple[str, str]] = []
     seen: set[str] = set()
-    if not text:
+    if not text or ("/" not in text and "." not in text and "Login Data" not in text):
         return hits
     for rx, desc in _INLINE_CREDENTIAL_PATTERNS:
         for m in rx.finditer(text):

@@ -197,6 +197,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.ips.update(sub_tr.ips)
         self.sensitive_paths.update(sub_tr.sensitive_paths)
         self.ports.update(sub_tr.ports)
+        if sub_tr.python_analysis:
+            self.python_analysis.extend(sub_tr.python_analysis)
         for h in sub_tr.hidden_behaviors:
             self._add_hidden(h)
         return found_threat
@@ -969,7 +971,10 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self._add_hidden(str(hb))
         for sh_cmd in ps_res.get("embedded_shell_commands") or []:
             if isinstance(sh_cmd, str) and sh_cmd.strip():
-                self._analyze_inline_shell_payload(sh_cmd, lid)
+                if self._analyze_inline_shell_payload(sh_cmd, lid):
+                    self._add_hidden(
+                        f"PowerShell invoked embedded command: `{_safe(sh_cmd, max_len=140)}`."
+                    )
 
     def _lower_powershell(self) -> None:
         logical_text = str(
@@ -1026,6 +1031,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             lid = int(cmd.get("layer_id", 0))
             argv = [str(x) for x in cmd.get("argv", [])]
             stdin_txt = str(cmd.get("stdin_text") or "")
+            if lid == 0 and not stdin_txt and seen_scripts:
+                continue
             inv = hs_ps.unwrap_pwsh_invocation(argv, stdin_text=stdin_txt)
             script_txt = str(inv.get("script_text") or "")
             enc = bool(inv.get("encoded_command"))

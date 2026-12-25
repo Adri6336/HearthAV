@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import hashlib
 import ipaddress
 import re
+import socket
 from typing import Any, Callable, Iterable
 import urllib.parse
 
@@ -188,6 +189,41 @@ def _has_sensitive_query_tokens(parsed: urllib.parse.SplitResult) -> bool:
     return False
 
 
+_NUMERIC_IP_LABEL_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]+|0[0-7]+|[0-9]+)$")
+
+
+def _is_ip_literal_any_format(host: str) -> tuple[bool, str | None]:
+    """Detect canonical IPv4/IPv6 and non-canonical hex/decimal/octal/short IPv4 literals.
+
+    Pure in-memory check (zero DNS or network syscalls; safe under Phase-2 confinement).
+    Returns `(is_ip_literal, canonical_ip_or_none)`.
+    """
+    h = (host or "").strip().rstrip(".")
+    if not h:
+        return False, None
+    bare = h[1:-1] if (h.startswith("[") and h.endswith("]")) else h
+    bare_no_zone = bare.split("%", 1)[0]
+    try:
+        ip_obj = ipaddress.ip_address(bare_no_zone)
+        return True, str(ip_obj)
+    except ValueError:
+        pass
+    try:
+        packed = socket.inet_aton(bare)
+        return True, socket.inet_ntoa(packed)
+    except OSError:
+        pass
+    labels = bare.split(".")
+    if labels and all(_NUMERIC_IP_LABEL_RE.match(lbl) for lbl in labels):
+        return True, None
+    if len(labels) >= 2 and labels[-1].isdigit():
+        return True, None
+    return False, None
+
+
+is_ip_literal_any_format = _is_ip_literal_any_format
+
+
 def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[str, Any]:
     """Classify a URL's supply-chain provenance offline (`P0`, `P1`, or `P2`).
 
@@ -249,9 +285,10 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
             "warnings": warnings + ["Punycode or non-ASCII hostname detected."],
         }
 
-    # 3. Raw IP address -> P0
-    try:
-        ipaddress.ip_address(host.strip("[]"))
+    # 3. Raw or non-canonical IP address (hex/decimal/octal/short IPv4, IPv6) -> P0
+    is_ip_lit, canon_ip = _is_ip_literal_any_format(host)
+    if is_ip_lit:
+        canon_note = f" (resolves to {canon_ip})" if canon_ip and canon_ip != host.strip("[]") else ""
         return {
             "url": _safe(raw, 200),
             "host": _safe(host, 120),
@@ -261,11 +298,9 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
             "provider_name": None,
             "multi_tenant": False,
             "has_sensitive_query": has_sensitive_query,
-            "reason": "Direct IP address URL bypasses domain identity and TLS certificate trust.",
+            "reason": f"Direct IP address URL{canon_note} bypasses domain identity and TLS certificate trust.",
             "warnings": warnings + ["Direct IP literal host."],
         }
-    except ValueError:
-        pass
 
     # 4. Plaintext transport -> P0
     if scheme != "https":

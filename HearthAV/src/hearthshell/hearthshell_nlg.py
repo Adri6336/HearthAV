@@ -109,11 +109,12 @@ def indef_article(noun: str) -> str:
 
 
 def oxford_list(items: list[str], *, limit: int = 4, quote: bool = True) -> str:
-    cleaned = [safe_lit(x, 80) for x in items if x]
-    if not cleaned:
+    non_empty = [x for x in items if x]
+    if not non_empty:
         return ""
-    fmt = [f"`{c}`" if quote else c for c in cleaned[:limit]]
-    extra = len(cleaned) - len(fmt)
+    cleaned = [safe_lit(x, 80) for x in non_empty[:limit]]
+    fmt = [f"`{c}`" if quote else c for c in cleaned]
+    extra = len(non_empty) - len(fmt)
     if extra > 0:
         return ", ".join(fmt) + f", and {extra} more"
     if len(fmt) == 1:

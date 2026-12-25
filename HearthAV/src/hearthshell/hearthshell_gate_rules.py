@@ -125,11 +125,11 @@ SMUGGLED_EXEC_LINE_RE = re.compile(
     re.MULTILINE,
 )
 SMUGGLED_DANGEROUS_CLI_LINE_RE = re.compile(
-    r"^[ \t]*(?:sudo|doas|pkexec|runuser|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
-    r"mkfs(?:\.\w+)?|wipefs|useradd|usermod|userdel|passwd|chpasswd|visudo|iptables|"
-    r"ip6tables|nft|ufw|systemctl|crontab|insmod|modprobe|nc|ncat|netcat|socat|ssh|scp|"
+    r"^[ \t]*(?:sudo|doas|pkexec|runuser|setpriv|capsh|rm|chmod|chown|chgrp|setcap|chattr|shred|dd|"
+    r"mkfs(?:\.\w+)?|wipefs|dmsetup|btrfs|useradd|usermod|userdel|passwd|chpasswd|visudo|iptables|"
+    r"ip6tables|ebtables|arptables|nft|ufw|systemctl|crontab|insmod|modprobe|nc|ncat|netcat|socat|ssh|scp|"
     r"rsync|tar)\s+(?:-[A-Za-z0-9+]|--[A-Za-z]|\+[a-zA-Z]|[0-7]{3,4}\s|if=|of=|/\S|\./|~/|"
-    r"(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget)\s)",
+    r"(?:rm|chmod|chown|cat|sh|bash|python3?|curl|wget|remove_all|remove|subvolume)\s?)",
     re.MULTILINE,
 )
 
@@ -147,23 +147,23 @@ patch log protobuf proto dockerfile hcl tf terraform tex latex bibtex bib http r
 
 # Tier A: Unambiguous CLI binaries/builtins (not colliding with everyday prose/i18n).
 UNAMBIGUOUS_CLI_CMDS = frozenset("""
-sudo doas pkexec runuser bash zsh ksh mksh pdksh rbash csh tcsh busybox pwsh powershell
+sudo doas pkexec runuser setpriv capsh bash zsh ksh mksh pdksh rbash csh tcsh busybox pwsh powershell
 nohup setsid disown stdbuf ionice taskset numactl renice chrt coproc unshare nsenter bwrap
 chroot firejail systemd-run unset readonly declare typeset shopt ulimit umask unalias pushd
 popd pwd printf printenv ls rm mv cp mkdir rmdir chmod chown chgrp setfacl getfacl setcap
 getcap chattr lsattr shred mktemp mkfifo mknod lsblk blkid findmnt umount mkfs fsck e2fsck
-wipefs blkdiscard cryptsetup lvremove vgremove lvcreate vgcreate pvcreate lvs vgs pvs mdadm
+wipefs blkdiscard cryptsetup dmsetup btrfs zfs zpool lvremove vgremove pvremove lvcreate vgcreate pvcreate lvs vgs pvs mdadm
 parted fdisk sfdisk gdisk nvme losetup swapon swapoff readlink realpath dirname basename wc
 uniq seq shuf truncate xargs gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd unzip 7z 7za zcat
 bzcat xzcat rsync scp sftp ssh ssh-keygen ssh-add ssh-agent ssh-copy-id sshd awk gawk mawk
 nawk sed grep egrep fgrep rg jq yq base64 base32 xxd hexdump gpg gpg2 gpgv sha256sum
 sha512sum sha1sum md5sum b2sum cksum sops wget wget2 aria2c axel lwp-download nc ncat netcat
 socat nmap masscan tcpdump tshark ss netstat ifconfig iwconfig ethtool nmcli resolvectl
-nslookup traceroute tracepath mtr whois iptables ip6tables nft ufw firewall-cmd ngrok
+nslookup traceroute tracepath mtr whois iptables ip6tables ebtables arptables ipset conntrack nft ufw firewall-cmd ngrok
 cloudflared wg wg-quick tailscale sshuttle frpc frps proxychains proxychains4 torsocks tftp
 telnet systemctl journalctl hostnamectl timedatectl loginctl localectl machinectl bootctl
 coredumpctl sysctl insmod modprobe rmmod lsmod depmod bpftool kexec grub-install
-grub-mkconfig update-grub efibootmgr mokutil dkms update-initramfs mkinitcpio dracut useradd
+grub-mkconfig update-grub efibootmgr mokutil sbctl dkms update-initramfs mkinitcpio dracut useradd
 usermod userdel groupadd groupmod groupdel gpasswd passwd chpasswd visudo chsh chage newgrp
 setenforce getenforce sestatus semanage restorecon chcon aa-status aa-enforce aa-complain
 aa-disable aa-teardown auditctl ausearch aureport crontab atq atrm dmesg uname whoami lscpu
@@ -321,6 +321,7 @@ PS_DOTNET_RE = re.compile(
 )
 PS_CALL_OBF_RE = re.compile(
     r"(?:^|[\s;|&(])[&.]\s*(?:\(\s*['\"][^'\"\n]+['\"]\s*(?:\+|-f)|"
+    r"\(\s*\$[A-Za-z_]\w*\b|"
     r"\(\s*(?:gcm|get-command|gal|get-alias|gi|get-item|gci|get-childitem|dir|ls)\b|"
     r"['\"](?:iex|irm|iwr|icm|invoke-\w+|pwsh|powershell)['\"]|"
     r"\$[A-Za-z_]\w*\b)|\[char\[\]\]\s*\(|\b(?:alias|function|variable):[A-Za-z_?*]",
