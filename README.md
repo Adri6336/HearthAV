@@ -46,9 +46,20 @@ Read the <a href="end-user%20HearthAV%20whitepaper.pdf">Plain-English End-User W
 HearthAV checks five parts of your Linux system so one disguised trick cannot slip through unchecked.
 
 ### 1. Checks downloads for hidden threats (`HearthProbe` + ClamAV)
-When you download a file, HearthAV runs ClamAV signatures alongside its own scanner, `HearthProbe`. It opens nested zip and archive files in memory, looks for programs hidden inside photos or PDFs, unpacks scrambled scripts, and flags risky behavior combinations (such as a script reading saved passwords and sending data out).
+When you download a file, HearthAV pairs ClamAV signatures with its own deep static scanner, **`HearthProbe`** (running in Python during manual desktop/offline scans and in memory-safe zero-unsafe Rust inside the sandboxed background `hearth-scan-worker`):
+
+* **Multi-stage local inspection:** Unpacks nested archives up to `4 MiB` (`zip`, `tar`, `gzip`, `bzip2`, `xz`, `zstd`, `deb`, `ar`, `cpio`) and polyglots tucked inside images or PDFs in memory with strict `100:1` zip-bomb limits, recursively unwraps multi-layer obfuscated scripts (base64, hex, base32, base85, XOR, reversed payloads, and shell quote-splitting), and inspects Linux ELF (`x86_64`, `aarch64`, `RISC-V 64`) and eBPF/bytecode files.
+* **Clear plain-English context & zero hidden findings:** Classifies findings into **11 specific threat categories** (credential theft & exfiltration, covert DNS exfil, ransomware-like encryption, reverse shells, fileless loaders, rootkits, persistence, supply-chain hooks, AI-agent hijacking, eBPF implants, and archive path traversal) and **5 specific incomplete-scan reasons** (archive bomb, corrupt/truncated container, nesting depth limit, unsupported codec, or oversized sample)—fusing every distinct finding without short-circuiting secondary threats, neutralizing hostile markup/ANSI/invisible filenames, and showing tailored guidance in **Activity** and **Investigate**.
+* **Quiet on developer & system files:** Distinguishes benign developer and admin patterns (Python docstrings, method calls like `model.eval()` or `regex.exec()`, fixed-argument `subprocess` calls, defensive Markdown guides, copy-only encrypted backups, X.509 CA certificates, and existence-only checks) from real threats while keeping typical static scan latency under `40 ms` (`p99`).
 
 No scanner runs with administrator rights. ClamAV, the Rust background scanner (`hearth-scan-worker`), and HearthShell's command, local-script, and downloaded-payload parser run inside locked Linux sandboxes (Landlock and seccomp) with no folder browsing and no network access. During manual and desktop scans, the Python deep scanner runs unprivileged inside your regular user process.
+
+<details>
+<summary><b>Custom Scanner v5 benchmarks, Python–Rust parity &amp; research paper (excluding ClamAV)</b></summary>
+
+* HearthAV's custom scanner (`HearthProbe-Py`, `scanner.inspect_static`, explanation/context pipeline, and Rust `hearth-probe`) is evaluated independently of ClamAV inside an air-gapped KVM VM and offline Rust lab across `481` internal benchmark cases, `200` real Ubuntu OS files, `112` real Mozilla CA certificates, and `122` SHA-256 disjoint unseen Red-Team probes—see the [Custom Scanner v5 Research Paper](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md) and [HearthAV Research Hub](research/README.md).
+
+</details>
 
 ### 2. Explains copied terminal commands (`Bash Inspector`)
 A common scam ("ClickFix") skips file downloads altogether. A fake pop-up on a webpage tells you to copy a "fix" and paste it into your terminal, hiding malicious code inside the text.
@@ -89,7 +100,7 @@ If a severe infection ever gets into the core of an operating system, it can hid
 ## Install HearthAV
 
 > [!WARNING]
-> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.4`, `Unified Core 0.2.0~dev6.4`):** Security audits so far were led by the maintainer, with no independent third-party audit yet. **Do not rely on HearthAV as your only protection yet.** Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of important files.
+> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.5`, `Unified Core 0.2.0~dev6.4`):** Security audits so far were led by the maintainer, with no independent third-party audit yet. **Do not rely on HearthAV as your only protection yet.** Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of important files.
 
 HearthAV installs from this repository using `install-hearthav.sh`. Keep your computer online during setup so Linux can fetch scanner packages and the initial threat list.
 
@@ -184,8 +195,8 @@ To get a second opinion from a friend or an AI assistant, select a finding in **
 To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
 
 <p align="center">
-  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing a signature match, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
-  <sub>Reviewing findings in Activity with one-click Quarantine, Restore, and local report export.</sub>
+  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
+  <sub>Reviewing HearthProbe and ClamAV findings in Activity—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
 </p>
 
 ---
@@ -196,7 +207,7 @@ No antivirus catches everything. HearthAV handles file and system threats well, 
 
 | Scenario | How HearthAV helps | Limit to know |
 | :--- | :--- | :--- |
-| **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures (sandboxed) and `HearthProbe` (sandboxed in the Rust background worker; unprivileged in your user process during manual Python scans); optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives and very large files cannot always be read completely. HearthAV flags them as an **incomplete scan**. |
+| **Disguised downloads** *(programs tucked inside PDFs, photos, zips, or scripts)* | Checks ClamAV signatures (sandboxed) alongside `HearthProbe` (sandboxed zero-unsafe Rust background worker + unprivileged Python deep scanner) with specific plain-English threat and coverage labels; optional automatic quarantine when two independent scans match the same signature. | Password-encrypted archives, ratio bombs, corrupted containers, unsupported codecs, and oversized files cannot always be read completely. HearthAV flags them with a specific **incomplete scan** reason. |
 | **Copy-paste "ClickFix" scams** | Bash Inspector clears the clipboard, exposes hidden characters, and explains commands in plain English; `hearthav inspect-cmd` adds hijack checks, link provenance, and A–F grading. | A quick paste can beat the drawer, and clipboard history tools may retain a copy. |
 | **Ransomware or folder thieves** | Decoy tripwires, bulk-change alerts, and opt-in `HearthImmune` recovery flag unauthorized prowling early. | Keep an **unplugged USB backup** of irreplaceable photos and documents. No antivirus replaces offline backups. |
 | **Phishing sites & social scams** | Unified mode can block known bad network lists, but software cannot tell when a brand-new fake login page tricks you. | Use a **password manager** (such as Bitwarden or KeePassXC) and **two-factor authentication (2FA)**. |
@@ -253,3 +264,4 @@ HearthAV is written in Python (`HearthAV/src/`), zero-unsafe Rust (`HearthAV/cor
 | [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) | eBPF hooks, C `_Static_assert` contracts, IPC sockets, and FFI bridges |
 | [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) | Full module, crate, binary, and systemd unit inventory |
 | [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) | Live `hearthav` / `hearth-ctl` commands and preference schema |
+| [HearthAV Research Hub](research/README.md) | KVM VM adversarial benchmarks, Red-Team audits, and technical papers ([v3](research/papers/2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md), [v4](research/papers/2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md), [v5](research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md)) |
