@@ -352,6 +352,29 @@ def _prepare_view_scan_texts(
     return clean_zw, has_zw, scan_texts
 
 
+_CRED_DIRECT_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _CRED_DIRECT_PATTERNS)
+_REMOTE_FETCH_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _REMOTE_FETCH_PATTERNS)
+_DECODE_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _DECODE_PATTERNS)
+_STRONG_EXEC_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _STRONG_EXEC_PATTERNS)
+_EGRESS_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _EGRESS_PATTERNS)
+_PERSIST_CLASSIC_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _PERSIST_CLASSIC_PATTERNS)
+_PERSIST_APT_GATED = tuple((l, a, frozenset(a), rx) for l, a, rx in _PERSIST_APT_PATTERNS)
+_ACG_ANCHOR_CHARS: tuple[str, ...] = tuple(sorted({
+    ch
+    for table in (
+        _CRED_DIRECT_PATTERNS,
+        _REMOTE_FETCH_PATTERNS,
+        _DECODE_PATTERNS,
+        _STRONG_EXEC_PATTERNS,
+        _EGRESS_PATTERNS,
+        _PERSIST_CLASSIC_PATTERNS,
+        _PERSIST_APT_PATTERNS,
+    )
+    for _, anchor, _ in table
+    for ch in anchor
+} | {".", "/", "(", "_", ":", "<", ">", "^", "|"}))
+
+
 def _extract_cred_fetch_decode_exec_egress(
     txt: str,
     txt_low: str,
@@ -359,14 +382,17 @@ def _extract_cred_fetch_decode_exec_egress(
     is_bytecode: bool,
     rec: Callable[[str, str], None],
     meta: dict[str, object],
+    txt_chars: frozenset[str] | None = None,
 ) -> None:
     """Extract capability categories 1-5 (CRED_SOURCE, REMOTE_FETCH, DECODE, EXEC, EGRESS)."""
     # ----- 1. CRED_SOURCE -----
-    for label, anchor, rx in _CRED_DIRECT_PATTERNS:
-        if anchor in txt_low and rx.search(txt):
+    for label, anchor, achars, rx in _CRED_DIRECT_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("CRED_SOURCE", label)
 
-    if (".ssh" in txt_low or ".aws" in txt_low or ".kube" in txt_low or ".docker" in txt_low or ".gnupg" in txt_low):
+    if (txt_chars is None or "." in txt_chars) and (
+        ".ssh" in txt_low or ".aws" in txt_low or ".kube" in txt_low or ".docker" in txt_low or ".gnupg" in txt_low
+    ):
         if _PATH_JOIN_OP_RE.search(txt):
             if ".ssh" in txt_low and _FRAG_SSH_RE.search(txt) and _FRAG_ID_KEY_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.ssh+id_key")
@@ -392,25 +418,27 @@ def _extract_cred_fetch_decode_exec_egress(
 
     # ----- 2. REMOTE_FETCH -----
     local_fetch_hit = False
-    for label, anchor, rx in _REMOTE_FETCH_PATTERNS:
-        if anchor in txt_low and _fetch_reference(label, rx, txt):
+    for label, anchor, achars, rx in _REMOTE_FETCH_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and _fetch_reference(label, rx, txt):
             rec("REMOTE_FETCH", label)
             local_fetch_hit = True
-    if ("http://" in txt_low or "https://" in txt_low) and _URL_LITERAL_RE.search(txt):
+    if (txt_chars is None or (":" in txt_chars and "/" in txt_chars)) and (
+        "http://" in txt_low or "https://" in txt_low
+    ) and _URL_LITERAL_RE.search(txt):
         meta["has_url"] = True
         if local_fetch_hit:
             rec("REMOTE_FETCH", "url_literal")
 
     # ----- 3. DECODE_TRANSFORM -----
-    for label, anchor, rx in _DECODE_PATTERNS:
-        if anchor in txt_low and rx.search(txt):
+    for label, anchor, achars, rx in _DECODE_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("DECODE_TRANSFORM", label)
-    if _has_line_xor_loop(txt):
+    if (txt_chars is None or "^" in txt_chars) and _has_line_xor_loop(txt):
         rec("DECODE_TRANSFORM", "xor_loop")
 
     # ----- 4. DYNAMIC_EXEC -----
-    for label, anchor, rx in _STRONG_EXEC_PATTERNS:
-        if anchor in txt_low and rx.search(txt):
+    for label, anchor, achars, rx in _STRONG_EXEC_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("DYNAMIC_EXEC", label)
             meta["strong_exec"] = True
     if "eval " in txt_low:
@@ -485,8 +513,8 @@ def _extract_cred_fetch_decode_exec_egress(
             rec("EGRESS_SINK", f"bc:{bm.group(0)}")
 
     # ----- 5. EGRESS_SINK -----
-    for label, anchor, rx in _EGRESS_PATTERNS:
-        if anchor in txt_low and rx.search(txt):
+    for label, anchor, achars, rx in _EGRESS_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("EGRESS_SINK", label)
     if "socket." in txt_low and ".send" in txt_low:
         if _SOCK_CREATE_RE.search(txt) and _SOCK_SEND_RE.search(txt):
@@ -538,14 +566,15 @@ def _extract_persist_crypto_mem_net(
     lang: str,
     rec: Callable[[str, str], None],
     meta: dict[str, object],
+    txt_chars: frozenset[str] | None = None,
 ) -> None:
     """Extract capability categories 6-9 (PERSIST_SINK, DESTRUCTIVE_CRYPTO, PRIV_MEM_LOADER, NETWORK_SHELL)."""
     # ----- 6. PERSIST_SINK (strictly write/install-gated) -----
-    for label, anchor, rx in _PERSIST_CLASSIC_PATTERNS:
-        if anchor in txt_low and rx.search(txt):
+    for label, anchor, achars, rx in _PERSIST_CLASSIC_GATED:
+        if (txt_chars is None or achars <= txt_chars) and anchor in txt_low and rx.search(txt):
             rec("PERSIST_SINK", label)
-    for label, anchor, rx in _PERSIST_APT_PATTERNS:
-        if anchor not in txt_low:
+    for label, anchor, achars, rx in _PERSIST_APT_GATED:
+        if (txt_chars is not None and not (achars <= txt_chars)) or anchor not in txt_low:
             continue
         if label == "udev_rules_run":
             if "run" in txt_low and rx.search(txt) and _UDEV_RUN_PLUS_RE.search(txt):
@@ -772,14 +801,19 @@ def _extract_view_capabilities(
 
     for txt, derived_flag in scan_texts:
         txt_low = txt.lower()
+        txt_chars = (
+            frozenset(ch for ch in _ACG_ANCHOR_CHARS if ch in txt_low)
+            if len(txt_low) >= 4096
+            else None
+        )
 
         def rec(cap_class: str, token: str, _d: bool = derived_flag) -> None:
             _add_cap(caps, cap_class, token)
             if _d:
                 derived_caps.add(cap_class)
 
-        _extract_cred_fetch_decode_exec_egress(txt, txt_low, lang, is_bytecode, rec, meta)
-        _extract_persist_crypto_mem_net(txt, txt_low, path, lang, rec, meta)
+        _extract_cred_fetch_decode_exec_egress(txt, txt_low, lang, is_bytecode, rec, meta, txt_chars)
+        _extract_persist_crypto_mem_net(txt, txt_low, path, lang, rec, meta, txt_chars)
 
     _extract_supply_chain_and_agent(path, lang, clean_zw, has_zw, caps, meta)
 

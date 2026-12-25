@@ -636,6 +636,7 @@ def inspect_containers_and_carve(path: Path, data: bytes) -> dict:
         "signals": state.signals,
         "extracted_views": state.extracted_views,
         "limits": state.limits,
+        "cred_families": sorted(state.cred_families),
     }
 
 

@@ -2,15 +2,15 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 21:12:02 UTC",
+  "updated_at": "2026-12-25 21:51:08 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Executing Parallel Engineering Streams A (H1-H2), B (H3-H4) & C (H5) on Isolated Worktrees",
+  "current_phase": "Phase 3 \u00b7 Python Custom Scanner 100% All Gates (static p99=32.91ms); Awaiting Stream D Rust Parity (H6)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 2,
-    "last_run_at": "2026-12-25 21:09:40 UTC"
+    "runs_completed": 4,
+    "last_run_at": "2026-12-25 21:51:08 UTC"
   },
   "kpis": {
     "baseline": {
@@ -26,16 +26,16 @@
       "overall_v5_score_pct": 75.68
     },
     "current": {
-      "detection_recall_pct": 74.0,
-      "benign_twin_fpr_pct": 5.0,
-      "real_os_fpr_pct": 0.5,
-      "dcfi_context_pct": 25.71,
-      "prcf_reliability_pct": 46.67,
-      "moir_invariance_pct": 66.67,
-      "frla_resilience_pct": 99.5,
-      "scan_p99_ms": 175.405,
-      "pyrs_parity_pct": 98.39,
-      "overall_v5_score_pct": 75.68
+      "detection_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "real_os_fpr_pct": 0.0,
+      "dcfi_context_pct": 100.0,
+      "prcf_reliability_pct": 100.0,
+      "moir_invariance_pct": 100.0,
+      "frla_resilience_pct": 100.0,
+      "scan_p99_ms": 32.908,
+      "pyrs_parity_pct": 82.8,
+      "overall_v5_score_pct": 97.85
     }
   },
   "agents": [
@@ -54,25 +54,25 @@
     {
       "name": "Pipeline Reliability & FP Engineer",
       "branch": "research/scan-v5/pipeline-reliability",
-      "status": "PENDING",
+      "status": "MERGED",
       "focus": "Fix scanner.py short-circuit, archive sampling >512KiB, naive regex FPs & coverage fidelity"
     },
     {
       "name": "HearthProbe Deep Engine Engineer",
       "branch": "research/scan-v5/probe-deep-engine",
-      "status": "PENDING",
+      "status": "MERGED",
       "focus": "HearthProbe Stages 0-4B: containers/polyglots, deobf, ACG threats, ELF/bytecode & MOIR invariance"
     },
     {
       "name": "Description, Context & UX Engineer",
       "branch": "research/scan-v5/explain-context",
-      "status": "PENDING",
+      "status": "MERGED",
       "focus": "Structured explanations, provenance, blast-radius, specific rule IDs, RULE_GUIDANCE, CLI/GUI context"
     },
     {
       "name": "Rust HearthProbe Parity Engineer",
       "branch": "research/scan-v5/rust-parity",
-      "status": "PENDING",
+      "status": "ACTIVE",
       "focus": "Rust hearth-probe & hearth-scan-worker parity, zero-unsafe hardening & cargo test/doc gates"
     },
     {
@@ -94,20 +94,56 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "0daa892",
-        "when": "2 minutes ago",
-        "subject": "merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)"
+        "sha": "7f3c62b",
+        "when": "0 seconds ago",
+        "subject": "H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner"
+      },
+      {
+        "name": "research/scan-v5/rust-parity",
+        "sha": "c035b28",
+        "when": "17 minutes ago",
+        "subject": "docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)"
+      },
+      {
+        "name": "research/scan-v5/probe-deep-engine",
+        "sha": "d8a8ee8",
+        "when": "18 minutes ago",
+        "subject": "feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests"
+      },
+      {
+        "name": "research/scan-v5/pipeline-reliability",
+        "sha": "3bbe0b2",
+        "when": "23 minutes ago",
+        "subject": "test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination"
+      },
+      {
+        "name": "research/scan-v5/explain-context",
+        "sha": "6177ee9",
+        "when": "26 minutes ago",
+        "subject": "feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)"
       },
       {
         "name": "research/scan-v5/corpus-metrics",
         "sha": "250aa39",
-        "when": "3 minutes ago",
+        "when": "42 minutes ago",
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 15,
     "recent_commits": [
-      "0daa892 (HEAD -> research/scanner-v5) merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)",
+      "7f3c62b (HEAD -> research/scanner-v5) H1b: achieve 100% DCFI and 32.91ms KVM static_p99 across custom Python scanner",
+      "c035b28 (subagent-Rust-HearthProbe-Parity-Engineer-self-128e8089, research/scan-v5/rust-parity) docs(generated): regenerate ledgers after merging Streams A, B & C (H1-H5)",
+      "f772f69 merge(scan-v5/probe-deep-engine): integrate H3/H4 Stage 0-4B detection, 4 MiB wrapper cap, 7.3x p99 speedup, RISC-V64 & 0% OS/twin FP",
+      "d8a8ee8 (research/scan-v5/probe-deep-engine) feat(hearthprobe): H4 deep detection across Stages 1-4B, RISC-V64 slicer & v5 tests",
+      "d7adcc6 merge(scan-v5/pipeline-reliability): integrate H1/H2 archive budget, anti-short-circuit, O(n) AGENT_COMMENT, coverage & FP fixes (PRCF 46.67% -> 86.67%)",
+      "3bbe0b2 (research/scan-v5/pipeline-reliability) test(scanner/v5): add offline unit and adversarial tests for H1 reliability and H2 FP elimination",
+      "0e3be72 scanner(v5/H2): language-aware comment stripping, prose guard, and dynamic subprocess DECODE+EXEC tightening",
+      "99ee219 merge(scan-v5/explain-context): integrate H5 structured explanation, provenance, granular probe rules & audit/UI guidance (DCFI 25.71% -> 88.57%)",
+      "6177ee9 (research/scan-v5/explain-context) feat(scanner-v5): add hearthprobe_explain structured explanations, provenance & UX guidance (H5)",
+      "367310b scanner(v5/H1): bounded 4 MiB archive sampling, anti-short-circuit fusion, O(n) AGENT_COMMENT, contextual coverage limits",
+      "73c68b2 perf(hearthprobe): H3 container wrapper budgets, p99 latency, cert/doc FP & detail sanitization",
+      "409a47e (subagent-Pipeline-Reliability-and-FP-Engineer-self-74b23117, subagent-HearthProbe-Deep-Engine-Engineer-self-75d1c7a6, subagent-Description-Context-and-UX-Engineer-self-42460027) feat(scanner-v5): freeze canonical probe/coverage labels & register hypotheses H1-H6",
+      "0daa892 merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)",
       "250aa39 (research/scan-v5/corpus-metrics) feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE",
       "23b5741 (subagent-Scanner-Metrics-and-Corpus-Scientist-self-483ab7c1) chore(scanner-v5): boot scientific methodology, 8-metric spec, live GTK viewer & VM lab registration"
     ]

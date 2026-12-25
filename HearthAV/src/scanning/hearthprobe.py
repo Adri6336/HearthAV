@@ -431,12 +431,21 @@ def scan_bytes(
         })
 
     # Primary File Dispatch (Stage 3 for binary/bytecode, Stage 1+2 for text/script/other)
+    # Skip running the text pipeline over raw outer pure-container binary bytes when Stage 0
+    # already unpacked the archive members into extracted_views.
     stage3_runs = 0
     reentry_queue: list[tuple[str, bytes]] = []
+    _pure_outer_archive = (
+        bool(s0.get("extracted_views"))
+        and data.startswith((
+            b"PK\x03\x04", b"\x1f\x8b\x08", b"BZh", b"\xfd7zXZ\x00",
+            b"\x28\xb5\x2f\xfd", b"!<arch>\n", b"070701", b"070702",
+        ))
+    )
     if _is_binary_or_bytecode(p, data):
         stage3_runs += 1
         _run_binary_pipeline(p, data, collected_signals, add_limit=_add_limit)
-    else:
+    elif not _pure_outer_archive:
         _run_text_pipeline(
             p,
             data,
@@ -506,6 +515,25 @@ def scan_bytes(
                 continue
             stage3_runs += 1
             _run_binary_pipeline(rpath, rbytes, collected_signals, add_limit=_add_limit, view_label=rname)
+
+    # Corroborate 2+ archive private credential families when paired with an active T3+ member threat
+    cred_fams = s0.get("cred_families") or ()
+    if (
+        len(cred_fams) >= 2
+        and any(f in cred_fams for f in ("ssh_key", "aws_creds", "firefox_creds", "chromium_creds", "gnupg_priv", "kube_config"))
+        and not any(sig["code"] == "archive.private_stores_v2" for sig in collected_signals)
+        and any(sig["stage"] in ("stage2", "stage3") and sig["severity"] >= 6.5 for sig in collected_signals)
+    ):
+        collected_signals.append({
+            "code": "archive.private_stores_v2",
+            "severity": 7.5,
+            "mitre": _map_mitre("archive.private_stores_v2"),
+            "detail": (
+                f"Archive combines {len(cred_fams)} private credential families "
+                f"({', '.join(cred_fams)}) alongside an active suspicious payload"
+            ),
+            "stage": "stage0",
+        })
 
     # Stage 4: Calibrated Evidence Fusion
     verdict, tier, score, signals, detected = _fuse_evidence(collected_signals, limits)

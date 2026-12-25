@@ -945,8 +945,15 @@ OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendal
 TRANSFER = re.compile(rb"\bcurl\b[^\n]{0,300}[ \t](?:--data|--upload-file|--json|--form|-[dft][ \t@])")
 HTTP_UPLOAD = re.compile(rb"(?:urlopen|(?:urllib\.request\.)?request)\([^\n]{0,256}\bdata\s*=|\.request\([ \t]*['\"](?:post|put)['\"]")
 SECRETS = re.compile(rb"\.npmrc|\.pypirc|\.docker/config\.json|\.kube/config|\.config/gh/hosts|\.git-credentials|\.azure/|\.config/gcloud|\.netrc|login data|\.ssh/id_|key4\.db|\.aws/credentials|wallet\.dat|logins\.json|cookies\.sqlite")
+_SECRETS_LITERALS = (
+    b".npmrc", b".pypirc", b".docker/config.json", b".kube/config",
+    b".config/gh/hosts", b".git-credentials", b".azure/", b".config/gcloud",
+    b".netrc", b"login data", b".ssh/id_", b"key4.db",
+    b".aws/credentials", b"wallet.dat", b"logins.json", b"cookies.sqlite",
+)
 REMOTE = re.compile(rb"\b(?:curl|wget)\b|https?://|urlopen\(|requests\.get\(")
 PERSIST = re.compile(rb"\.config/autostart|systemctl\s{1,24}--user|authorized_keys|\.bashrc|crontab\b")
+_PERSIST_HINTS = (b".config/autostart", b"systemctl", b"authorized_keys", b".bashrc", b"crontab")
 TEMP = re.compile(rb"/(?:dev/shm|var/tmp|tmp)/")
 LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self/fd/)")
 
@@ -1099,18 +1106,29 @@ def _has_dynamic_subprocess(content):
     return False
 
 
+def _strip_comments_bounded(data, rx, *markers):
+    """Apply a full-line comment regex only through the last line containing a marker."""
+    last = max((data.rfind(m) for m in markers), default=-1)
+    if last == -1:
+        return data
+    nl = data.find(b"\n", last)
+    if nl == -1 or nl >= len(data) - 64:
+        return rx.sub(b"", data, count=65536)
+    return rx.sub(b"", data[:nl], count=65536) + data[nl:]
+
+
 def _strip_script_comments(path, data, script):
     """Strip bounded full-line comments by language while preserving line-1 shebangs."""
     suffix = path.suffix.lower()
     if suffix in (".py", ".pyw") or (script and b"python" in data[:256].lower().partition(b"\n")[0]):
-        return _PY_COMMENT_RE.sub(b"", data, count=65536)
+        return _strip_comments_bounded(data, _PY_COMMENT_RE, b"#", b">>>")
     if suffix in _SLASH_COMMENT_EXTS:
-        data = _SLASH_COMMENT_RE.sub(b"", data, count=65536)
+        data = _strip_comments_bounded(data, _SLASH_COMMENT_RE, b"//")
         if suffix == ".php":
-            data = _HASH_COMMENT_RE.sub(b"", data, count=65536)
+            data = _strip_comments_bounded(data, _HASH_COMMENT_RE, b"#")
         return data
     if suffix in _HASH_COMMENT_EXTS or path.name.lower() in _HASH_COMMENT_NAMES or script:
-        return _HASH_COMMENT_RE.sub(b"", data, count=65536)
+        return _strip_comments_bounded(data, _HASH_COMMENT_RE, b"#")
     return data
 
 
@@ -1136,7 +1154,7 @@ def _script_rules(path, content, launcher):
         outbound = TRANSFER.search(content)
     if not outbound and (b"urlopen(" in content or b"request(" in content):
         outbound = HTTP_UPLOAD.search(content)
-    secrets = SECRETS.search(content)
+    secrets = any(k in content for k in _SECRETS_LITERALS)
     remote = (any(k in content for k in (b"curl", b"wget", b"http", b"urlopen", b"requests.get"))
               and REMOTE.search(content))
     loader = (any(k in content for k in (b"ld_preload", b"memfd_create", b"fexecve", b"/proc/self/fd/"))
@@ -1182,7 +1200,7 @@ def _script_rules(path, content, launcher):
             findings.append("Combines recursive file search, encryption and deletion")
         elif b".write_bytes(" in content or b".truncate(" in content:
             findings.append(inspection.RECURSIVE_WRITE)
-    if remote and PERSIST.search(content) and (
+    if remote and any(k in content for k in _PERSIST_HINTS) and PERSIST.search(content) and (
             re.search(rb"\bchmod[ \t]|\bsystemctl\b[^\n]{0,80}\benable\b|(?<!>)>>(?!>)[ \t]*[^ \t\d]", content)):
         findings.append("References remote access and changes to startup or login settings")
     if loader and (TEMP.search(content) or remote):

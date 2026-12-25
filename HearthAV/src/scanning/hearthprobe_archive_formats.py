@@ -579,6 +579,7 @@ def _carve_zip_lfh_entries(
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -686,6 +687,7 @@ def inspect_zip_bytes(
 
     # Private credential store bundle detection (up to 512 entries — defeats 32-entry dilution!)
     families = _classify_cred_families(e.name for e in entries if e.uncomp_size > 0)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -914,6 +916,7 @@ def inspect_tar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) 
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1050,6 +1053,7 @@ def inspect_ar_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState) -
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",
@@ -1161,6 +1165,7 @@ def inspect_cpio_bytes(data: bytes, vprefix: str, depth: int, state: _ScanState)
         state.add_limit("archive:path_traversal_rejected")
 
     families = _classify_cred_families(member_names)
+    state.cred_families.update(families)
     if len(families) >= 3:
         state.add_signal(
             "archive.private_stores_v2",

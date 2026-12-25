@@ -79,6 +79,7 @@ class _ScanState:
     signals: list[tuple[str, float, str]] = field(default_factory=list)
     extracted_views: list[tuple[str, bytes]] = field(default_factory=list)
     limits: list[str] = field(default_factory=list)
+    cred_families: set[str] = field(default_factory=set)
     total_extracted: int = 0
     members_inspected: int = 0
     carved_objects: int = 0

@@ -880,23 +880,34 @@ def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
                 _push("a85", compact)
 
     # 4. Single linear pass for unquoted Hex / Base32 / Base64 tokens (PowerShell & nested B64)
-    for m in itertools.islice(_RE_ALNUM_RUN.finditer(scan_text), 128):
-        if len(candidates) >= MAX_CANDIDATES_PER_LAYER:
-            break
-        tok = m.group(0)
-        if tok in seen_tok:
-            continue
-        if len(set(tok[:128])) < 6:
-            continue
-        cset = set(tok)
-        if len(tok) >= 32 and len(tok) % 2 == 0 and cset <= _HEX_CHARS:
-            _push("hex", tok)
-        elif len(tok) >= 32 and cset <= _B32_CHARS and any(c in "234567" for c in tok):
-            _push("b32", tok)
-        else:
-            if tok.isalpha() and (tok.islower() or tok.isupper()) and len(tok) < 48:
+    # Fast C-level pre-check avoids regex scanning across large plain-English prose lacking >=24-char runs.
+    run_alnum_scan = True
+    if len(scan_text) >= 4096 and scan_text.isascii():
+        raw_ascii = scan_text.encode("ascii")
+        _run_tbl = getattr(_extract_codec_candidates, "_run_tbl", None)
+        if _run_tbl is None:
+            _al = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/_-="
+            _run_tbl = bytes.maketrans(_al, b"A" * len(_al))
+            _extract_codec_candidates._run_tbl = _run_tbl  # type: ignore[attr-defined]
+        run_alnum_scan = (b"A" * 24) in raw_ascii.translate(_run_tbl)
+    if run_alnum_scan:
+        for m in itertools.islice(_RE_ALNUM_RUN.finditer(scan_text), 128):
+            if len(candidates) >= MAX_CANDIDATES_PER_LAYER:
+                break
+            tok = m.group(0)
+            if tok in seen_tok:
                 continue
-            _push("b64", tok)
+            if len(set(tok[:128])) < 6:
+                continue
+            cset = set(tok)
+            if len(tok) >= 32 and len(tok) % 2 == 0 and cset <= _HEX_CHARS:
+                _push("hex", tok)
+            elif len(tok) >= 32 and cset <= _B32_CHARS and any(c in "234567" for c in tok):
+                _push("b32", tok)
+            else:
+                if tok.isalpha() and (tok.islower() or tok.isupper()) and len(tok) < 48:
+                    continue
+                _push("b64", tok)
 
     return candidates
 

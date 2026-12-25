@@ -170,7 +170,9 @@ _TOKEN = re.compile(rb"(?<![a-zA-Z0-9+/_-])[a-zA-Z0-9+/_-]{24,}={0,2}")
 _MULTILINE_B64 = re.compile(
     rb"(?<![a-zA-Z0-9+/_-])(?:[a-zA-Z0-9+/_-]{8,128}[ \t]{0,8}\r?\n[ \t]{0,16}){1,256}[a-zA-Z0-9+/_-]{4,128}={0,2}"
 )
+_WRAPPED_RUN = re.compile(rb"A{8}[ \t]{0,8}\r?\n")
 _QUOTED = re.compile(rb"""(['"])([a-zA-Z0-9_./:@() \t-]{16,4096})\1""")
+_HEX_ONLY = re.compile(rb"[0-9a-fA-F]+")
 _WHITESPACE = bytes(b" \t\r\n")
 _TOKEN_BYTES = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/_-"
 _TOKEN_RUN = bytes.maketrans(_TOKEN_BYTES, b"A" * len(_TOKEN_BYTES))
@@ -239,17 +241,22 @@ def _literal_candidates(content):
     multiline = b"\n" in content
     single = True
     if len(content) >= 4096:
-        # Regexes require runs of at least 8 and 24 alphabet bytes. For
-        # ordinary prose and source, skip impossible searches with a cheap
-        # byte translation. Overlap by 23 to include every boundary case.
+        # Regexes require runs of at least 8 and 24 alphabet bytes, and wrapped
+        # multi-line blocks require an 8-byte run immediately followed by optional
+        # spaces/tabs and a newline. Overlap by 23 to include every boundary case.
         single = wrapped = False
         for start in range(0, len(content), 65536):
             runs = content[start:start + 65536 + 23].translate(_TOKEN_RUN)
-            if b"A" * 24 in runs:
-                single = wrapped = True
-                break
-            if multiline and b"A" * 8 in runs:
+            if not single and b"A" * 24 in runs:
+                single = True
+            if multiline and not wrapped and (
+                b"AAAAAAAA\n" in runs
+                or b"AAAAAAAA\r" in runs
+                or ((b"AAAAAAAA " in runs or b"AAAAAAAA\t" in runs) and _WRAPPED_RUN.search(runs))
+            ):
                 wrapped = True
+            if single and (not multiline or wrapped):
+                break
         multiline = multiline and wrapped
     if multiline:
         for match in _MULTILINE_B64.finditer(content):
@@ -265,6 +272,7 @@ def _literal_candidates(content):
 def literals(data):
     """Breadth-first, with one global work budget across all branches and depths."""
     tried = accepted = encoded = total = 0
+    failed_tokens = set()
     pending = [(data, 1)]
     for content, depth in pending:
         for token in _literal_candidates(content):
@@ -273,7 +281,9 @@ def literals(data):
                 return
             tried += 1
             encoded += length
-            hex_text = length % 2 == 0 and re.fullmatch(rb"[0-9a-fA-F]+", token)
+            if length % 4 == 1 or token in failed_tokens:
+                continue
+            hex_text = length % 2 == 0 and _HEX_ONLY.fullmatch(token)
             bound = length // 2 if hex_text else len(token.rstrip(b"=")) * 3 // 4
             if total + bound > MAX_DECODED:
                 continue
@@ -283,12 +293,14 @@ def literals(data):
                 else:
                     decoded = base64.b64decode(token + b"=" * (-length % 4), altchars=b"-_", validate=True)
             except (binascii.Error, ValueError):
+                failed_tokens.add(token)
                 continue
             if not _is_text(decoded):
                 inflated = _maybe_inflate(decoded, MAX_DECODED - total)
                 if inflated and _is_text(inflated):
                     decoded = inflated
                 else:
+                    failed_tokens.add(token)
                     continue
             accepted += 1
             total += len(decoded)

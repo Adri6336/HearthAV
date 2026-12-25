@@ -1457,12 +1457,12 @@
         "code": [
           {
             "file": "src/scanning/scanner.py",
-            "line": 1562,
+            "line": 1580,
             "symbol": "scanner.FileInspection"
           },
           {
             "file": "src/scanning/scanner.py",
-            "line": 1723,
+            "line": 1741,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -3835,7 +3835,7 @@
         "hearthprobe_ml",
         "scan_files"
       ],
-      "loc": 602,
+      "loc": 630,
       "long_functions": [],
       "name": "hearthprobe",
       "path": "HearthAV/src/scanning/hearthprobe.py",
@@ -3871,7 +3871,7 @@
       "imports": [
         "hearthprobe_acg_rules"
       ],
-      "loc": 1317,
+      "loc": 1351,
       "long_functions": [],
       "name": "hearthprobe_acg",
       "path": "HearthAV/src/scanning/hearthprobe_acg.py",
@@ -3920,7 +3920,7 @@
       "imports": [
         "hearthprobe_container_common"
       ],
-      "loc": 1188,
+      "loc": 1193,
       "long_functions": [],
       "name": "hearthprobe_archive_formats",
       "path": "HearthAV/src/scanning/hearthprobe_archive_formats.py",
@@ -4080,7 +4080,7 @@
         "hearthprobe_polyglot"
       ],
       "imports": [],
-      "loc": 581,
+      "loc": 582,
       "long_functions": [],
       "name": "hearthprobe_container_common",
       "path": "HearthAV/src/scanning/hearthprobe_container_common.py",
@@ -4105,7 +4105,7 @@
         "hearthprobe_container_common",
         "hearthprobe_polyglot"
       ],
-      "loc": 697,
+      "loc": 698,
       "long_functions": [],
       "name": "hearthprobe_containers",
       "path": "HearthAV/src/scanning/hearthprobe_containers.py",
@@ -4139,7 +4139,7 @@
       "imports": [
         "hearthprobe_container_common"
       ],
-      "loc": 1081,
+      "loc": 1092,
       "long_functions": [],
       "name": "hearthprobe_deobf_codecs",
       "path": "HearthAV/src/scanning/hearthprobe_deobf_codecs.py",
@@ -5538,7 +5538,7 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 737,
+      "loc": 749,
       "long_functions": [],
       "name": "inspection",
       "path": "HearthAV/src/scanning/inspection.py",
@@ -6524,7 +6524,7 @@
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1808,
+      "loc": 1826,
       "long_functions": [],
       "name": "scanner",
       "path": "HearthAV/src/scanning/scanner.py",
@@ -11443,7 +11443,7 @@
         },
         {
           "kind": "deferred",
-          "line": 1737,
+          "line": 1755,
           "target": "src/scanning/scan_preflight.py"
         }
       ],
