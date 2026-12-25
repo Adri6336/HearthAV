@@ -126,7 +126,86 @@ Every contribution to HearthAV is governed by four binding pillars.
 
 ---
 
-## 4. Standard Verification & Pre-Commit Checklist
+## 4. Code Organization, Modularity & Separation-of-Concerns Contract
+
+HearthAV enforces strict structural organization and separation of concerns across Python, Rust, and C11 so security boundaries remain auditable, testable, and free of monolithic sprawl.
+
+### A. Domain-Organized Source Tree vs. Flat Staged Runtime
+
+Place every source and test file in its specialized domain directory under `HearthAV/`:
+
+| Directory | Responsibility | Mirror Test Suite |
+| :--- | :--- | :--- |
+| `HearthAV/src/audit_policy/` | Integrity guard, hash-chained ledger, events, typed preferences, MCP/audit | `HearthAV/tests/audit_policy/` |
+| `HearthAV/src/desktop_ui/` | GTK 3 dashboard, alert relay, widgets/mixins, audio, SteamOS | `HearthAV/tests/desktop_ui/` |
+| `HearthAV/src/hearthshell/` | Confined Bash/POSIX lexer, parser, deobfuscator, translator, PDG, URL policy | `HearthAV/tests/hearthshell/` |
+| `HearthAV/src/immune/` | Active immune monitor, verifier, persistence healing, C11 FFI bridge | `HearthAV/tests/immune/` |
+| `HearthAV/src/monitoring/` | Real-time download monitor, deception decoys, quarantine vault, response | `HearthAV/tests/monitoring/` |
+| `HearthAV/src/offline_rescue/` | Offline scan, recovery, mount policy, cross-view snapshots | `HearthAV/tests/offline_rescue/` |
+| `HearthAV/src/scanning/` | ClamAV/ML scanner, HearthProbe static container/binary/ACG engines | `HearthAV/tests/scanning/` |
+| `HearthAV/src/setup/` | Guided installer, bootloader/deb/plan/rollback helpers, TUI | `HearthAV/tests/setup/` |
+| `HearthAV/src/unified_core/` | Userspace bridges to `hearthd`, `hearth-ctl`, `hearth-policy` | `HearthAV/tests/unified_core/` |
+| `HearthAV/core/{crates,bins,bpf}/` | Rust workspace crates, daemons, and eBPF kernel programs | `cargo test --workspace` & `HearthAV/core/tests/` |
+| `HearthAV/native/` & `confinement/` | C11 helpers, AppArmor profiles, Landlock/seccomp sandbox | `HearthAV/tests/confinement/` & `native/` |
+| `HearthAV/packaging/` & `boot_rescue/` | Release/setup/portable builders, signing, Debian Live Rescue | `HearthAV/tests/setup/` & `vm/` |
+| `HearthAV/tools/` & `docs/` | Static doc/graph/ratchet generator (`gen_docs.py`), ledgers, guides | `HearthAV/tests/docs/` |
+
+- **Flat-runtime invariant for Python:** Keep extracted Python helpers as sibling flat `.py` files inside their `HearthAV/src/<domain>/` directory (do **not** introduce nested Python subpackages inside `src/<domain>/`). Installed and staged bundles (`/usr/lib/hearthav/`, `~/.local/share/hearthav-desktop/`, portable, `HearthAV-Setup.run`, offline companion, and Debian Live Rescue) flatten Python files into a single runtime directory for systemd, AppArmor, Landlock, and [guard.py](HearthAV/src/audit_policy/guard.py) integrity verification.
+
+### B. Automated Modularity & Size Ratchet Budgets
+
+[gen_docs.py](HearthAV/tools/gen_docs.py) (`--check`) automatically enforces the `size_budgets` block in [subsystems.json](HearthAV/docs/subsystems.json):
+
+- **Python runtime modules:** Hard ceiling `<= 2,000` LOC (preferred target `300–1,200` LOC). Do not add new `legacy_py_module_caps` entries; split cohesive concerns before a file crosses the limit.
+- **Python functions & methods:** Hard ceiling `< 300` LOC (preferred target `< 100` LOC). Decompose long dispatchers, state machines, or multi-stage pipelines into named phase helpers. Existing entries in `legacy_py_function_caps` are a strict **one-way ratchet**: they may never grow, must have their cap lowered whenever shrunk, and must be removed once refactored below `300` LOC.
+- **Rust workspace `.rs` files (`HearthAV/core/{crates,bins}`):** Hard ceiling `<= 2,500` LOC (preferred target `300–1,500` LOC). Split large Rust files into directory modules (`<module>/mod.rs` + focused submodules + dedicated `tests.rs`).
+- **Documentation discipline:** **100%** of classified Python runtime modules must declare a concise top-level docstring (`"""..."""`), and Rust workspace crates must compile cleanly under `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`.
+
+### C. Layered Separation of Concerns & Strict Acyclic DAG
+
+Structure every subsystem as a strict downward-only directed acyclic graph (DAG) with three clear layers:
+
+1. **Layer 1 — Pure Leaf Modules** (`*_defs.py`, `*_rules.py`, `*_ast.py`, `*_policy.py`, `*_status.py`, `*_plan.py`, `*_store.py`, `*_evidence.py`):
+   - Pure data models, rule tables, bounded parsers, policy classifiers, and formatting helpers.
+   - Zero GTK imports, zero systemd/process/network I/O, zero mutable cross-module state, and zero reverse imports of coordinators.
+2. **Layer 2 — Focused Domain Engines & Mixins** (`*_cpu.py`, `*_elf.py`, `*_codecs.py`, `*_extract.py`, `*_expand.py`, `*_emulators.py`, `desktop_{widgets,review,network,settings}.py`, `setup_{bootloader,deb}.py`, `deception_{decoys,attribution}.py`):
+   - Single-responsibility analyzers, format decoders, emulators, or UI page mixins depending only downward on Layer 1 leaves.
+3. **Layer 3 — Thin Coordinators & Compatibility Facades** (`desktop.py`, `setup_desktop.py`, `deception.py`, `hearthprobe_*.py`, `hearthshell_*.py`):
+   - Lifecycle orchestration, filesystem/IPC/subprocess I/O, GTK window assembly, and explicit re-exports of stable public symbols.
+
+**Non-negotiable architectural boundaries:**
+- **Zero cycles:** Never introduce runtime, module-level, or static import cycles ([python_graph.py](HearthAV/tools/python_graph.py) fails the build on unreviewed cycles).
+- **No reverse imports:** Never import a Layer 3 coordinator from a Layer 1/2 helper. Inject explicit state objects or callbacks (such as `_ScanState`, `_ParseContext`, or `path_cls`) instead of mutating coordinator globals across modules.
+- **UI/logic isolation:** Keep security policy, parsing, scanning, and state-machine decisions out of GTK widgets; never import `gi`/GTK or audio helpers (`voices.py`) from scanning, monitoring, or policy modules.
+
+### D. Flat-Shipping & Confinement Registration Checklist
+
+Whenever you add or split a Python runtime module, register it in **all** applicable inventories in the same commit:
+
+1. **Subsystem ownership:** Add the module to its single owning subsystem in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json).
+2. **Desktop & portable shipping:** Add to `SOURCES` (or `SHELL_MODULES` / `IMMUNE_MODULES`) in [HearthAV/src/audit_policy/guard.py](HearthAV/src/audit_policy/guard.py).
+3. **HearthShell Phase-2 worker preloading:** Any module imported by HearthShell MUST be listed in `SHELL_MODULES` in `guard.py` **and** pre-imported in [hearthshell_sandbox_worker.py](HearthAV/src/hearthshell/hearthshell_sandbox_worker.py) *before* Phase-2 Landlock + seccomp lockdown (the confined worker cannot open new `.py` files after lockdown).
+4. **Offline & Rescue editions:** Add scanner/recovery modules to `RUNTIME` in [HearthAV/src/offline_rescue/recovery.py](HearthAV/src/offline_rescue/recovery.py).
+5. **Installer bundle:** Add setup modules to `desktop_sources()` in [HearthAV/packaging/build-setup.py](HearthAV/packaging/build-setup.py) and update [HearthAV/tests/setup/test_source_bundle.py](HearthAV/tests/setup/test_source_bundle.py) when appropriate.
+6. **Verify closure:** Run `python3 HearthAV/tools/gen_docs.py && python3 HearthAV/tools/gen_docs.py --check` and `python3 -B -m unittest discover -s HearthAV/tests/docs -p 'test_*.py'`.
+
+### E. Idiomatic Python, Rust & C11 Best Practices
+
+- **Python:**
+  - Prefer explicit dependency injection and cohesive state containers over deep monkeypatching or mutable module globals.
+  - Unit-test pure leaf modules directly without GTK, systemd, or root privileges.
+  - Keep imports explicit (avoid wildcard `from foo import *` in new code except intentional compatibility facades where `__all__` is explicit), and verify no undefined symbols or broken re-exports after refactoring.
+  - When running tests that exercise `guard.check_folder` ownership/permission checks in restrictive environments, use `umask 022`.
+- **Rust (`HearthAV/core/`):**
+  - When splitting a module into `<name>/mod.rs`, keep the public API surface and `pub use` facade in `mod.rs`, share internal helpers across sibling files via `pub(super)`, and place large unit-test suites in `#[cfg(test)] mod tests;` (`tests.rs`).
+  - Avoid naming a child module after a standard-library import already in scope in `mod.rs` (e.g., prefer `offline_fs.rs` over `fs.rs` when `std::fs` is imported).
+  - Preserve `#![forbid(unsafe_code)]`, `#![deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used)]`, and zero compiler or `cargo doc` warnings.
+- **C11 & eBPF (`HearthAV/native/`, `HearthAV/core/bpf/`):**
+  - Keep wire-contract structs in minimal headers with explicit `_Static_assert` size/offset checks, bounded lengths, and clean `-std=c11 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2` builds.
+
+---
+
+## 5. Standard Verification & Pre-Commit Checklist
 
 Run these checks before committing to `main`:
 
@@ -134,25 +213,25 @@ Run these checks before committing to `main`:
 # 1. Regenerate auto-docs if structure, units, ABI, preferences, or CLI changed
 python3 HearthAV/tools/gen_docs.py
 
-# 2. Enforce zero doc drift, zero unclassified files, zero unallowlisted research refs, zero broken links
+# 2. Enforce zero doc drift, zero unclassified files, modularity budgets, and zero broken links
 python3 HearthAV/tools/gen_docs.py --check
 
 # 3. Run targeted Python unit tests (fast iteration)
 python3 -B -m unittest HearthAV/tests/docs/test_doc_generation.py HearthAV/tests/setup/test_source_bundle.py HearthAV/tests/scanning/test_inspection.py -v
 
 # 4. Run full Python unit test suite
-python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'
+umask 022 && python3 -B -m unittest discover -s HearthAV/tests -p 'test_*.py'
 
 # 5. Run full hermetic build & test harness (when C toolchain/headers are available)
 python3 HearthAV/packaging/check-source.py
 
 # 6. Run Rust workspace tests & strict doc checks (when cargo is available)
-(cd HearthAV/core && cargo test --workspace && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps)
+(cd HearthAV/core && cargo test --workspace --locked --offline && RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline)
 ```
 
 ### Pre-Commit Sign-Off
-- [ ] All new files/crates/units classified in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json)
-- [ ] `python3 HearthAV/tools/gen_docs.py --check` exits `0` (`0 broken` links)
+- [ ] All new files/crates/units classified in [HearthAV/docs/subsystems.json](HearthAV/docs/subsystems.json) and registered in shipping/confinement inventories (`guard.py`, `recovery.py`, `build-setup.py`, `hearthshell_sandbox_worker.py`)
+- [ ] `python3 HearthAV/tools/gen_docs.py --check` exits `0` (0 drift, 0 cycles, modularity budgets green, `0 broken` links)
 - [ ] New or modified security boundaries reflected in [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) / [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md)
 - [ ] Relevant unit/adversarial tests added and passing
 - [ ] No unintended edits to signed release artifacts or `research*/` trees
