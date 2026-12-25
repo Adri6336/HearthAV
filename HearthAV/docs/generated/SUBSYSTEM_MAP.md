@@ -189,11 +189,11 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 661 | 1 | 1 | — | 5 | Command review in a screen-edge window or a Wayland overlay. |
+| [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 723 | 1 | 1 | — | 6 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1563 | 4 | 16 | `FFI` | 15 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1613 | 4 | 16 | `FFI` | 15 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
-| [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 771 | 4 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
+| [`hearthshell_actionable.py`](../../src/hearthshell/hearthshell_actionable.py) | 1672 | 4 | 1 | — | 1 | HearthShell Layer-2 Explanation Fidelity & Actionable Defense Engine (H13/H14). |
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 948 | 7 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 5 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
@@ -216,14 +216,14 @@ flowchart LR
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | 1701 | 3 | 3 | — | 1 | Deterministic static PowerShell-on-Linux parser, deobfuscator, and threat translator (H5). |
 | [`hearthshell_powershell_rules.py`](../../src/hearthshell/hearthshell_powershell_rules.py) | 267 | 2 | 0 | — | 0 | Static PowerShell-on-Linux catalogs, resource bounds, and O(n) regexes for HearthShell. |
-| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1184 | 1 | 4 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
+| [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1189 | 1 | 4 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 783 | 3 | 6 | `subproc` | 2 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1231 | 5 | 2 | — | 1 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 240 | 5 | 0 | — | 2 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 801 | 0 | 33 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1735 | 6 | 14 | — | 8 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1754 | 6 | 14 | — | 8 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1844 | 2 | 3 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1336 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1434 | 7 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |

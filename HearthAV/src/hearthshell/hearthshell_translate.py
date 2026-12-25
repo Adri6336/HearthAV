@@ -1669,6 +1669,22 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             )
         )
 
+        layer_texts = [
+            str(layer.get("source_text") or "")
+            for layer in (self.pillar_b.get("layers") or [])
+            if isinstance(layer, dict) and layer.get("source_text")
+        ]
+        actionable = hs_act.build_actionable_defense(
+            tier_num=tier_num,
+            effects=effect_dicts,
+            effect_types=effect_types,
+            system_changes=system_changes,
+            extracted_iocs=extracted_iocs,
+            tls_assessment=tls_assessment,
+            command_text="\n".join(layer_texts),
+            recovered_commands=self.pillar_b.get("recovered_commands"),
+        )
+
         return {
             "schema_version": "hearthshell.pillar_c.v1",
             "input_sha256": self.pillar_b.get("input_sha256", ""),
@@ -1682,6 +1698,9 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             "plain_english_steps": plain_english_steps,
             "hearthroom": hearthroom,
             "rating": rating,
+            "blast_radius": actionable["blast_radius"],
+            "safe_alternatives": actionable["safe_alternatives"],
+            "mitre_techniques": actionable["mitre_techniques"],
             "url_provenance": url_provenance,
             "tls_assessment": tls_assessment,
             "hidden_behaviors_uncovered": list(self.hidden_behaviors),

@@ -573,6 +573,31 @@ def inspect_full(
     report["detonation"] = detonation_reports
     report["pinned_commands"] = pinned_commands
     report["ring1_parsers_confined"] = True
+    if (
+        not isinstance(report.get("blast_radius"), dict)
+        or not isinstance(report.get("safe_alternatives"), list)
+        or not isinstance(report.get("mitre_techniques"), list)
+        or fused_rating["tier_num"] > int(raw.get("tier_num", 0))
+    ):
+        import hearthshell_actionable as hs_act
+
+        act = hs_act.build_actionable_defense(
+            tier_num=int(fused_rating["tier_num"]),
+            effects=list(report.get("effects") or ()),
+            effect_types=list(report.get("effect_types") or ()),
+            system_changes=dict(report.get("system_changes") or {}),
+            extracted_iocs=dict(report.get("extracted_iocs") or {}),
+            tls_assessment=report.get("tls_assessment"),
+            command_text=text,
+        )
+        report["blast_radius"] = act["blast_radius"]
+        report["safe_alternatives"] = act["safe_alternatives"]
+        merged_mitre = sorted(
+            {*(report.get("mitre_techniques") or ()), *act["mitre_techniques"]}
+            if int(fused_rating["tier_num"]) > 0 or act["mitre_techniques"]
+            else ()
+        )
+        report["mitre_techniques"] = merged_mitre
     return report
 
 
@@ -1247,6 +1272,31 @@ def format_cli_report(report, *, verbose=False):
         lines.append("\nHash-pinned safe command (TOCTOU-proof):")
         for cmd in pinned:
             lines.append(f"  {cmd}")
+
+    br = report.get("blast_radius")
+    if isinstance(br, dict) and br.get("reversibility"):
+        doms = ", ".join(str(d) for d in (br.get("affected_domains") or ())) or "none"
+        lines.append(
+            f"\nBlast radius: {plain_step(str(br.get('reversibility', '')))} | "
+            f"privilege: {plain_step(str(br.get('privilege_scope', 'user')))} | "
+            f"persistence: {plain_step(str(br.get('persistence_scope', 'none')))} | "
+            f"data: {plain_step(str(br.get('data_exposure', 'none')))} | "
+            f"network egress: {'yes' if br.get('network_egress') else 'no'} | "
+            f"domains: {plain_step(doms)}"
+        )
+
+    mitre = [str(m) for m in (report.get("mitre_techniques") or ()) if isinstance(m, str) and m]
+    if mitre:
+        lines.append("MITRE ATT&CK: " + ", ".join(mitre))
+
+    alts = [a for a in (report.get("safe_alternatives") or ()) if isinstance(a, dict) and a.get("command")]
+    if alts:
+        lines.append("\nSafe alternatives:")
+        for alt in alts[:3]:
+            lines.append(f"  - {plain_step(str(alt.get('title', 'Safer option')))}")
+            lines.append(f"      $ {plain_step(str(alt.get('command', '')))}")
+            if alt.get("rationale"):
+                lines.append(f"      {plain_step(str(alt.get('rationale', '')))}")
 
     reasons = rating.get("reasons") or []
     if reasons:

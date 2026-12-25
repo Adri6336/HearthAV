@@ -1938,7 +1938,7 @@
           },
           {
             "file": "src/hearthshell/bash_inspector.py",
-            "line": 1395,
+            "line": 1445,
             "symbol": "bash_inspector.watch_consent"
           },
           {
@@ -2245,8 +2245,8 @@
       "mod_total": 137,
       "pub_cls_doc": 65,
       "pub_cls_total": 172,
-      "pub_fn_doc": 510,
-      "pub_fn_total": 1691
+      "pub_fn_doc": 515,
+      "pub_fn_total": 1696
     },
     "python_modules": 137,
     "python_tests": 119,
@@ -2521,7 +2521,7 @@
       "imports": [
         "alloy"
       ],
-      "loc": 661,
+      "loc": 723,
       "long_functions": [],
       "name": "bash_drawer",
       "path": "HearthAV/src/hearthshell/bash_drawer.py",
@@ -2535,6 +2535,7 @@
         "core/tests/desktop.py",
         "tests/hearthshell/test_bash_drawer.py",
         "tests/hearthshell/test_bash_wayland.py",
+        "tests/hearthshell/test_hearthshell_actionable_efi.py",
         "tests/hearthshell/test_hearthshell_cert_chain.py",
         "tests/setup/test_audit_distro_safety.py"
       ],
@@ -2599,7 +2600,7 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1563,
+      "loc": 1613,
       "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/src/hearthshell/bash_inspector.py",
@@ -4227,12 +4228,12 @@
       "imports": [
         "hearthshell_lex"
       ],
-      "loc": 771,
+      "loc": 1672,
       "long_functions": [],
       "name": "hearthshell_actionable",
       "path": "HearthAV/src/hearthshell/hearthshell_actionable.py",
       "public_classes": 0,
-      "public_functions": 9,
+      "public_functions": 14,
       "rel": "src/hearthshell/hearthshell_actionable.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4912,7 +4913,7 @@
         "hearthshell_rating",
         "hearthshell_translate"
       ],
-      "loc": 1184,
+      "loc": 1189,
       "long_functions": [],
       "name": "hearthshell_probe_bridge",
       "path": "HearthAV/src/hearthshell/hearthshell_probe_bridge.py",
@@ -5162,7 +5163,7 @@
         "hearthshell_translate_tools",
         "hearthshell_url_policy"
       ],
-      "loc": 1735,
+      "loc": 1754,
       "long_functions": [],
       "name": "hearthshell_translate",
       "path": "HearthAV/src/hearthshell/hearthshell_translate.py",
@@ -9232,67 +9233,72 @@
         },
         {
           "kind": "deferred",
-          "line": 623,
+          "line": 582,
           "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
-          "line": 1035,
+          "line": 648,
+          "target": "src/hearthshell/hearthshell_actionable.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1060,
           "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 1118,
+          "line": 1143,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 1147,
+          "line": 1172,
           "target": "src/hearthshell/bash_drawer.py"
         },
         {
           "kind": "deferred",
-          "line": 1314,
+          "line": 1364,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 1357,
+          "line": 1407,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1386,
+          "line": 1436,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1397,
+          "line": 1447,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1508,
+          "line": 1558,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1509,
+          "line": 1559,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1519,
+          "line": 1569,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 1527,
+          "line": 1577,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1552,
+          "line": 1602,
           "target": "src/hearthshell/bash_gnome.py"
         }
       ],
@@ -9314,7 +9320,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 19,
+          "line": 22,
           "target": "src/hearthshell/hearthshell_lex.py"
         }
       ],
@@ -12819,6 +12825,11 @@
           "kind": "module",
           "line": 20,
           "target": "src/hearthshell/hearthshell_translate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 349,
+          "target": "src/hearthshell/bash_drawer.py"
         }
       ],
       "role": "test"
