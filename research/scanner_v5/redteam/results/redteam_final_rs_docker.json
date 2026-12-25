@@ -1,0 +1,144 @@
+{
+  "schema": "hearthav.scanner.v5.redteam_final_rust.v1",
+  "image": "hearthav-lab:phase3",
+  "uid_gid": "1000:1000",
+  "network": "none",
+  "disjointness_verified": true,
+  "probes_expected": 10,
+  "probes_evaluated": 10,
+  "rust_panics": 0,
+  "elapsed_s": 10.704,
+  "results_by_id": {
+    "GEN_21": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.9,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC",
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.compressed_encoded_payload",
+        "obf.escaped_payload",
+        "obf.shell_var_concat"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.394,
+      "error": null
+    },
+    "GEN_22": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.3,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC",
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.reversed_string"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 1.26,
+      "error": null
+    },
+    "GEN_23": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_CRED_EXFIL",
+      "signals": [
+        "ACG_CRED_EXFIL"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.128,
+      "error": null
+    },
+    "GEN_24": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.178,
+      "error": null
+    },
+    "GEN_25": {
+      "detected": true,
+      "tier": "T4",
+      "score": 10.0,
+      "top_signal": "ACG_NETWORK_SHELL",
+      "signals": [
+        "ACG_NETWORK_SHELL",
+        "ACG_OBFUSCATED_EXEC",
+        "archive.private_stores_v2",
+        "obf.compressed_encoded_payload"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 1.575,
+      "error": null
+    },
+    "GEN_26": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.522,
+      "error": null
+    },
+    "GEN_27": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.084,
+      "error": null
+    },
+    "GEN_28": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.073,
+      "error": null
+    },
+    "GEN_29": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "signals": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.065,
+      "error": null
+    },
+    "GEN_30": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": true,
+      "coverage_gaps": [
+        "engine:max_stage1_budget_bytes"
+      ],
+      "elapsed_ms": 18.614,
+      "error": null
+    }
+  }
+}
