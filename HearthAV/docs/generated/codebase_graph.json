@@ -4819,7 +4819,8 @@
       "summary": "Launch and verify a confined HearthShell worker before sending any clipboard data.",
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
-        "tests/hearthshell/test_hearthshell_v2.py"
+        "tests/hearthshell/test_hearthshell_v2.py",
+        "tests/vm/hearthshell_vm_lab/smoke_test.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -15127,6 +15128,37 @@
           "target": "src/audit_policy/preferences.py"
         }
       ],
+      "role": "test"
+    },
+    "tests/vm/hearthshell_vm_lab/smoke_test.py": {
+      "owner": "build_release_qa",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 200,
+          "target": "src/hearthshell/hearthshell_sandbox.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 250,
+          "target": "tests/vm/hearthshell_vm_lab/tls_test_pki.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 301,
+          "target": "tests/vm/hearthshell_vm_lab/vm_runner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/vm/hearthshell_vm_lab/tls_test_pki.py": {
+      "owner": "build_release_qa",
+      "references": [],
+      "role": "test"
+    },
+    "tests/vm/hearthshell_vm_lab/vm_runner.py": {
+      "owner": "build_release_qa",
+      "references": [],
       "role": "test"
     },
     "tests/vm/inputs.py": {

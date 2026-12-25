@@ -213,7 +213,7 @@ flowchart LR
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
-| [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
+| [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 779 | 0 | 25 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1221 | 2 | 1 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
