@@ -31,6 +31,7 @@ if sys.version_info < (3, 10):
     sys.exit("HearthAV needs Python 3.10 or newer. Please update your Linux system first.")
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+import gate_eligibility
 import guard
 from guard import check_folder
 import portable
@@ -2327,6 +2328,16 @@ def _app_contents(folder):
 
 def publish(guide, work, app, steam_os, before, after, *, offline_info=None,
             previous_watch=None, watch_suspended=False, run_post_steps=False, folders=None):
+    """Commit desktop and optional unified core installation in strict rollback order.
+
+    Sequence:
+    1. Check cancellation, harden umask, snapshot existing app/shortcut state and suspend any active monitor.
+    2. Swap staged user files, desktop/menu shortcuts, CLI launcher and decoys under the installer lock.
+    3. Verify runtime readiness, start the requested watcher and commit the privileged core transaction.
+    4. Apply user protection choices and post-commit optional steps; failures before commit roll back owned
+       resources via setup_rollback without removing a replaced or nonempty Downloads directory, while
+       post-commit optional failures warn without rewinding committed history or tearing down the install.
+    """
     old = work/"previous"
     entry = work/"shortcut"
     published = icon_added = launcher_added = installed_watch = None
@@ -2872,21 +2883,11 @@ def completion(options, *, activation_only=False):
 
 def gate_dir_eligible(home=None, *, allow_missing_downloads=False):
     """Match gate/scope.rs and guard.check_folder: real dirs owned by user, no shared write."""
-    base = Path.home() if home is None else Path(home)
-    folder = base / "Downloads"
-    uid = os.getuid()
-    for path in (base, folder):
-        if allow_missing_downloads and path == folder and not os.path.lexists(path):
-            continue
-        try:
-            info = path.lstat()
-        except OSError:
-            return False
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != uid
-                or info.st_mode & 0o002
-                or (info.st_mode & 0o020 and not guard.personal_group(info.st_gid))):
-            return False
-    return True
+    return gate_eligibility.gate_dir_eligible(
+        home,
+        allow_missing_downloads=allow_missing_downloads,
+        personal_group_fn=guard.personal_group,
+    )
 
 
 def _source_result(options):

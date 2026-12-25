@@ -92,13 +92,14 @@ flowchart LR
 | [`alloy.py`](../../alloy.py) | 628 | 5 | 1 | — | 1 | Shared chrome for GTK 3 and the unprivileged installer. |
 | [`desktop.py`](../../desktop.py) | 3764 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`desktop_status.py`](../../desktop_status.py) | 338 | 1 | 3 | — | 1 | GTK-free dashboard status selection from sanitized monitor, service and guard snapshots. |
+| [`gate_eligibility.py`](../../gate_eligibility.py) | 98 | 1 | 1 | — | 1 | Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks. |
 | [`installer_tui.py`](../../installer_tui.py) | 1368 | 0 | 0 | `subproc` | 3 | HearthAV source installer. A terminal counterpart to the GTK setup wizard. |
 | [`notify.py`](../../notify.py) | 918 | 4 | 4 | `FFI` `subproc` | 28 | Desktop relay. Independent of scanner modules and its decision API. |
 | [`offline_ui.py`](../../offline_ui.py) | 911 | 1 | 3 | `subproc` | 4 | Unprivileged offline Rescue controls and report viewer. All scans run outside GTK. |
 | [`setup_apt.py`](../../setup_apt.py) | 76 | 1 | 0 | `subproc` | 1 | Select a distribution-only APT command for the source and bundled installers. |
 | [`setup_rollback.py`](../../setup_rollback.py) | 132 | 1 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_core.py`](../../setup_core.py) | 1008 | 2 | 0 | `subproc` | 6 | One isolated administrator transaction for the desktop edition of the unified core. |
-| [`setup_desktop.py`](../../setup_desktop.py) | 3341 | 1 | 17 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
+| [`setup_desktop.py`](../../setup_desktop.py) | 3342 | 1 | 18 | `subproc` | 16 | Install, update or remove HearthAV for your desktop account. |
 | [`setup_ui.py`](../../setup_ui.py) | 546 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../steam.py) | 181 | 1 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
 | [`voices.py`](../../voices.py) | 258 | 8 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -225,7 +226,7 @@ flowchart LR
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
-| [`guard.py`](../../guard.py) | 1957 | 26 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../guard.py) | 1957 | 27 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |

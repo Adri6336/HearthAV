@@ -59,7 +59,7 @@ class SourceBundle(unittest.TestCase):
         self.bundle = self.home / "HearthAV-Setup.run"
         portable.stage(self.source)
         for name in ("install.sh", "setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py",
-                     "steam.py", "freshclam_status.py", "rescue_iso.py", "build-setup.py", "system/orbit.wav"):
+                     "gate_eligibility.py", "steam.py", "freshclam_status.py", "rescue_iso.py", "build-setup.py", "system/orbit.wav"):
             shutil.copyfile(ROOT / name, self.source / name)
         subprocess.run([sys.executable, "-IB", self.source / "build-setup.py", self.bundle],
                        check=True, cwd="/", env={"HOME": str(self.home)})
@@ -99,3 +99,9 @@ class SourceBundle(unittest.TestCase):
             self.assertEqual(bundle.read(name), (ROOT/name).read_bytes())
         (self.source/name).write_bytes(b"changed")
         self.assertNotEqual(self.launch().returncode, 0)
+
+    def test_gate_eligibility_helper_is_bundled_without_portable_shipping(self):
+        name = "gate_eligibility.py"
+        self.assertNotIn(name, portable.sources())
+        with zipfile.ZipFile(self.bundle) as bundle:
+            self.assertEqual(bundle.read(name), (ROOT / name).read_bytes())

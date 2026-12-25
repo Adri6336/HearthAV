@@ -175,7 +175,7 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 if [[ ! -f "$HEARTH_DIR/setup_desktop.py" || ! -f "$HEARTH_DIR/setup_apt.py" || ! -f "$HEARTH_DIR/setup_rollback.py" ||
-      ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
+      ! -f "$HEARTH_DIR/gate_eligibility.py" || ! -f "$HEARTH_DIR/build-setup.py" || ! -f "$HEARTH_DIR/rescue_iso.py" || ! -f "$TUI_PY" ]]; then
     fail "Could not find HearthAV source files under $HEARTH_DIR. Run this script from the cloned HearthAV repository."
 fi
 
@@ -940,29 +940,13 @@ gate_dir_eligible() {
     local allow_missing=0
     [[ ${1:-} == --allow-missing-downloads ]] && allow_missing=1
     "$PY_BIN" -IB - "$HEARTH_DIR" "$allow_missing" <<'PYEOF' 2>/dev/null
-import os, stat, sys
-from pathlib import Path
+import sys
 
 sys.path.insert(0, sys.argv[1])
-import guard
+import gate_eligibility
 
-allow_missing = sys.argv[2] == "1"
-home = Path.home()
-dl = home / "Downloads"
-uid = os.getuid()
-for path in (home, dl):
-    if allow_missing and path == dl and not os.path.lexists(path):
-        continue
-    try:
-        info = path.lstat()
-    except OSError:
-        raise SystemExit(1)
-    if (not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != uid
-            or (info.st_mode & 0o002)
-            or ((info.st_mode & 0o020) and not guard.personal_group(info.st_gid))):
-        raise SystemExit(1)
-raise SystemExit(0)
+ok = gate_eligibility.gate_dir_eligible(allow_missing_downloads=sys.argv[2] == "1")
+raise SystemExit(0 if ok else 1)
 PYEOF
 }
 
@@ -1179,7 +1163,7 @@ arch, os_id, os_ver = sys.argv[2], sys.argv[3], sys.argv[4]
 h = hashlib.sha256()
 h.update(f"env:{arch}:{os_id}:{os_ver}:{sys.version_info[0]}.{sys.version_info[1]}\0".encode())
 PRUNE = {"target", "__pycache__", ".git", "node_modules"}
-for script_name in ("build-offline.py", "build-setup.py", "build-core.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
+for script_name in ("build-offline.py", "build-setup.py", "build-core.py", "gate_eligibility.py", "setup_apt.py", "setup_rollback.py", "rescue_iso.py"):
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")

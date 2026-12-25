@@ -2036,14 +2036,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 96,
-      "mod_total": 96,
-      "pub_cls_doc": 58,
-      "pub_cls_total": 165,
-      "pub_fn_doc": 472,
-      "pub_fn_total": 1610
+      "mod_doc": 97,
+      "mod_total": 97,
+      "pub_cls_doc": 60,
+      "pub_cls_total": 167,
+      "pub_fn_doc": 476,
+      "pub_fn_total": 1613
     },
-    "python_modules": 96,
+    "python_modules": 97,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2070,7 +2070,7 @@
         "hearthshell_translate"
       ]
     ],
-    "root_import_pairs": 286,
+    "root_import_pairs": 288,
     "runtime_cycles": [
       [
         "hearthshell_binary_explain.py",
@@ -2963,6 +2963,28 @@
       "uses_ctypes": false,
       "uses_subprocess": true
     },
+    "gate_eligibility": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "setup_desktop"
+      ],
+      "imports": [
+        "guard"
+      ],
+      "loc": 98,
+      "name": "gate_eligibility",
+      "path": "HearthAV/gate_eligibility.py",
+      "public_classes": 2,
+      "public_functions": 3,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Import-safe ordinary-user HearthGate ~/Downloads directory eligibility checks.",
+      "tests": [
+        "test_v2_installer_lifecycle.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "generation": {
       "has_typed_ffi": false,
       "imported_by": [
@@ -3002,6 +3024,7 @@
         "desktop",
         "desktop_status",
         "events",
+        "gate_eligibility",
         "generation",
         "installer",
         "intake",
@@ -4989,6 +5012,7 @@
         "deception",
         "events",
         "freshclam_status",
+        "gate_eligibility",
         "guard",
         "portable",
         "preferences",
@@ -5001,7 +5025,7 @@
         "steam",
         "voices"
       ],
-      "loc": 3341,
+      "loc": 3342,
       "name": "setup_desktop",
       "path": "HearthAV/setup_desktop.py",
       "public_classes": 4,
@@ -6648,6 +6672,17 @@
       "references": [],
       "role": "other"
     },
+    "gate_eligibility.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "guard.py"
+        }
+      ],
+      "role": "other"
+    },
     "generation.py": {
       "owner": "build_release_qa",
       "references": [
@@ -8194,7 +8229,7 @@
         {
           "kind": "module",
           "line": 34,
-          "target": "guard.py"
+          "target": "gate_eligibility.py"
         },
         {
           "kind": "module",
@@ -8204,111 +8239,116 @@
         {
           "kind": "module",
           "line": 36,
-          "target": "portable.py"
+          "target": "guard.py"
         },
         {
           "kind": "module",
           "line": 37,
-          "target": "rescue_iso.py"
+          "target": "portable.py"
         },
         {
           "kind": "module",
           "line": 38,
-          "target": "steam.py"
+          "target": "rescue_iso.py"
         },
         {
           "kind": "module",
           "line": 39,
-          "target": "setup_apt.py"
+          "target": "steam.py"
         },
         {
           "kind": "module",
           "line": 40,
-          "target": "setup_rollback.py"
+          "target": "setup_apt.py"
         },
         {
           "kind": "module",
           "line": 41,
-          "target": "setup_core.py"
+          "target": "setup_rollback.py"
         },
         {
           "kind": "module",
           "line": 42,
-          "target": "voices.py"
+          "target": "setup_core.py"
         },
         {
           "kind": "module",
           "line": 43,
+          "target": "voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 44,
           "target": "freshclam_status.py"
         },
         {
           "kind": "deferred",
-          "line": 848,
-          "target": "preferences.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 899,
+          "line": 849,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
           "line": 900,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 901,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 975,
+          "line": 976,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2167,
+          "line": 2168,
           "target": "scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 2307,
+          "line": 2308,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2405,
+          "line": 2416,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2742,
+          "line": 2753,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 2794,
+          "line": 2805,
           "target": "bash_gnome.py"
         },
         {
           "kind": "deferred",
-          "line": 2799,
+          "line": 2810,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 2808,
+          "line": 2819,
           "target": "events.py"
         },
         {
           "kind": "deferred",
-          "line": 2829,
+          "line": 2840,
           "target": "core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 2938,
+          "line": 2939,
           "target": "core_alerts.py"
         },
         {
           "kind": "conditional",
-          "line": 3329,
+          "line": 3330,
           "target": "setup_ui.py"
         }
       ],
@@ -11815,33 +11855,43 @@
           "target": "guard.py"
         },
         {
+          "kind": "deferred",
+          "line": 547,
+          "target": "gate_eligibility.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 548,
+          "target": "setup_desktop.py"
+        },
+        {
           "kind": "subprocess",
-          "line": 734,
+          "line": 802,
           "target": "installer_tui.py"
         },
         {
           "kind": "runpy",
-          "line": 910,
+          "line": 978,
           "target": "apparmor/hearthav-session"
         },
         {
           "kind": "deferred",
-          "line": 1011,
+          "line": 1079,
           "target": "rescue/unlock_ui.py"
         },
         {
           "kind": "deferred",
-          "line": 1167,
+          "line": 1235,
           "target": "setup_desktop.py"
         },
         {
           "kind": "runpy",
-          "line": 1172,
+          "line": 1240,
           "target": "build-setup.py"
         },
         {
           "kind": "deferred",
-          "line": 1186,
+          "line": 1254,
           "target": "setup_core.py"
         }
       ],
@@ -13254,6 +13304,7 @@
         "alloy",
         "desktop",
         "desktop_status",
+        "gate_eligibility",
         "installer_tui",
         "notify",
         "offline_ui",

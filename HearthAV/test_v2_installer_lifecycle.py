@@ -543,6 +543,74 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
             self.assertNotEqual(run_check().returncode, 0)
             self.assertNotEqual(run_check("--allow-missing-downloads").returncode, 0)
 
+    def test_shared_gate_predicate_parity_across_pure_desktop_and_shell(self):
+        import gate_eligibility
+        import setup_desktop
+
+        uid = 1000
+        ok_home = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=True, uid=uid, mode=0o40755, gid=uid)
+        ok_dl = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=True, uid=uid, mode=0o40755, gid=uid)
+        upg_dl = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=True, uid=uid, mode=0o40775, gid=uid, personal_group=True)
+        shared_dl = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=True, uid=uid, mode=0o40775, gid=100, personal_group=False)
+        missing_dl = gate_eligibility.DirObservation(exists=False, readable=True)
+        unreadable_dl = gate_eligibility.DirObservation(exists=True, readable=False)
+        wrong_owner = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=True, uid=0, mode=0o40755, gid=0)
+        symlink_dl = gate_eligibility.DirObservation(exists=True, readable=True, is_dir=False, uid=uid, mode=0o120777, gid=uid)
+
+        # Pure table assertions (preview vs strict).
+        matrix = (
+            (ok_home, ok_dl, True, True),
+            (ok_home, upg_dl, True, True),
+            (ok_home, missing_dl, True, False),
+            (ok_home, shared_dl, False, False),
+            (ok_home, unreadable_dl, False, False),
+            (ok_home, wrong_owner, False, False),
+            (ok_home, symlink_dl, False, False),
+            (wrong_owner, ok_dl, False, False),
+            (missing_dl, ok_dl, False, False),
+        )
+        for home_obs, dl_obs, exp_preview, exp_strict in matrix:
+            ev = gate_eligibility.GateDirEvidence(uid=uid, home=home_obs, downloads=dl_obs)
+            self.assertEqual(gate_eligibility.evaluate_gate_dir(ev, allow_missing_downloads=True), exp_preview)
+            self.assertEqual(gate_eligibility.evaluate_gate_dir(ev, allow_missing_downloads=False), exp_strict)
+
+        # Filesystem parity between setup_desktop.gate_dir_eligible and install-hearthav.sh gate_dir_eligible.
+        script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
+        m = re.search(r'(gate_dir_eligible\(\) \{.*?\n\})', script, re.DOTALL)
+        self.assertIsNotNone(m)
+        fn_src = m.group(1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir(mode=0o755)
+            home.chmod(0o755)
+            dl = home / "Downloads"
+
+            def shell_ok(preview: bool) -> bool:
+                arg = "--allow-missing-downloads" if preview else ""
+                cmd = f"set -euo pipefail\nPY_BIN={sys.executable!r}\nHEARTH_DIR={str(ROOT)!r}\n{fn_src}\ngate_dir_eligible {arg}\n"
+                return subprocess.run(["/bin/bash", "-c", cmd], env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, capture_output=True).returncode == 0
+
+            def assert_parity(case_name: str):
+                for preview in (False, True):
+                    with self.subTest(case=case_name, preview=preview):
+                        self.assertEqual(
+                            setup_desktop.gate_dir_eligible(home, allow_missing_downloads=preview),
+                            shell_ok(preview),
+                        )
+
+            assert_parity("missing_downloads")
+            dl.symlink_to(home / "dangling")
+            assert_parity("dangling_symlink")
+            dl.unlink()
+            dl.mkdir(mode=0o755)
+            dl.chmod(0o755)
+            assert_parity("real_0755")
+            dl.chmod(0o775)
+            assert_parity("group_write_0775")
+            dl.chmod(0o777)
+            assert_parity("world_write_0777")
+
     def test_post_reboot_helper_uses_finish_activation_and_preserves_trigger_on_cancel(self):
         script = (REPO / "install-hearthav.sh").read_text(encoding="utf-8")
         self.assertIn('--terminal --finish-activation --unified --wall "\\$wall_mode"', script)

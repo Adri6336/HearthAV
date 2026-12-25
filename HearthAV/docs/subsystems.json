@@ -136,6 +136,7 @@
         "alloy",
         "desktop",
         "desktop_status",
+        "gate_eligibility",
         "installer_tui",
         "notify",
         "offline_ui",
