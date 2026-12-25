@@ -1362,8 +1362,51 @@ pub(super) fn has_obfuscated_imds_url(txt: &str) -> bool {
     false
 }
 
+/// Extract normalized receiver target before `.read_bytes(`/`.write_bytes(`
+/// (supports bare `p`, `self.p`, `Path(entry.path)`, `pathlib.Path(x)`, and `(expr)`).
+fn extract_method_receiver(txt: &str, dot_pos: usize) -> Option<&str> {
+    let bytes = txt.as_bytes();
+    if dot_pos == 0 {
+        return None;
+    }
+    if bytes.get(dot_pos - 1) == Some(&b')') {
+        let mut depth = 0usize;
+        let mut b = dot_pos;
+        let floor = dot_pos.saturating_sub(96);
+        while b > floor {
+            b -= 1;
+            match bytes.get(b) {
+                Some(&b'\n') => return None,
+                Some(&b')') => depth += 1,
+                Some(&b'(') => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        let inner = txt.get(b + 1..dot_pos - 1)?.trim();
+                        if inner.is_empty() {
+                            return None;
+                        }
+                        return Some(inner);
+                    }
+                }
+                _ => {}
+            }
+        }
+        return None;
+    }
+    let mut b = dot_pos;
+    while b > 0
+        && bytes
+            .get(b - 1)
+            .is_some_and(|&ch| is_ident_byte(ch) || ch == b'.')
+    {
+        b -= 1;
+    }
+    let v = txt.get(b..dot_pos)?.trim();
+    if v.is_empty() { None } else { Some(v) }
+}
+
 /// Detect destructive in-place file overwrite (`r+b`/`.truncate(` or reading & overwriting
-/// the SAME path variable, distinguishing destructive ransomware from copy-only encrypted backups).
+/// the SAME path variable/expression, distinguishing destructive ransomware from copy-only encrypted backups).
 pub(super) fn has_inplace_overwrite(txt: &str) -> bool {
     let low = txt.to_ascii_lowercase();
     if low.contains("'r+b'")
@@ -1376,27 +1419,38 @@ pub(super) fn has_inplace_overwrite(txt: &str) -> bool {
     {
         return true;
     }
-    // Same-variable `<var>.read_bytes()` and `<var>.write_bytes(` (e.g. `p.write_bytes(...p.read_bytes()...)`)
+    // Same-target `<expr>.read_bytes()` / `Path(<expr>).read_bytes()` / `open(<expr>, 'rb')`
+    // paired with `<expr>.write_bytes(` / `Path(<expr>).write_bytes(` / `open(<expr>, 'wb')`
     let mut read_vars: HashSet<&str> = HashSet::new();
     for pat in [".read_bytes(", ".read_text("] {
         let mut s = 0usize;
         while let Some(rel) = txt.get(s..).and_then(|t| t.find(pat)) {
             let pos = s + rel;
-            let bytes = txt.as_bytes();
-            let mut b = pos;
-            while b > 0
-                && bytes
-                    .get(b - 1)
-                    .is_some_and(|&ch| is_ident_byte(ch) || ch == b'.')
-            {
-                b -= 1;
-            }
-            if let Some(v) = txt.get(b..pos) {
-                if !v.is_empty() {
-                    read_vars.insert(v);
-                }
+            if let Some(v) = extract_method_receiver(txt, pos) {
+                read_vars.insert(v);
             }
             s = pos + pat.len();
+        }
+    }
+    // Also collect `open(<expr>, 'r...')` targets into `read_vars` for cross-API matching
+    {
+        let mut s = 0usize;
+        while let Some(rel) = txt.get(s..).and_then(|t| t.find("open(")) {
+            let start = s + rel + 5;
+            if let Some(rest) = txt.get(start..) {
+                let line_end = rest.find('\n').unwrap_or(rest.len()).min(96);
+                let seg = rest.get(..line_end).unwrap_or("");
+                if let Some(comma) = seg.find(',') {
+                    let arg = seg.get(..comma).unwrap_or("").trim();
+                    let mode_seg = seg.get(comma + 1..).unwrap_or("").to_ascii_lowercase();
+                    if !arg.is_empty()
+                        && (mode_seg.contains("'r") || mode_seg.contains("\"r"))
+                    {
+                        read_vars.insert(arg);
+                    }
+                }
+            }
+            s = start;
         }
     }
     if !read_vars.is_empty() {
@@ -1404,16 +1458,7 @@ pub(super) fn has_inplace_overwrite(txt: &str) -> bool {
             let mut s = 0usize;
             while let Some(rel) = txt.get(s..).and_then(|t| t.find(pat)) {
                 let pos = s + rel;
-                let bytes = txt.as_bytes();
-                let mut b = pos;
-                while b > 0
-                    && bytes
-                        .get(b - 1)
-                        .is_some_and(|&ch| is_ident_byte(ch) || ch == b'.')
-                {
-                    b -= 1;
-                }
-                if let Some(v) = txt.get(b..pos) {
+                if let Some(v) = extract_method_receiver(txt, pos) {
                     if read_vars.contains(v) {
                         return true;
                     }

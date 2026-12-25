@@ -410,6 +410,22 @@ class SystemicEvasionDetectionTests(unittest.TestCase):
             + b"\x13\x00\x00\x00" * 16
         )
         self._assert_detected_both("rv_rvc.elf", _make_stripped_elf64(243, rv_code))
+        # Path(entry.path) in-place encryption detected vs copy-only backup clean (H11b)
+        self._assert_detected_both(
+            "path_inplace_lock.py",
+            "import os\nfrom pathlib import Path\nfrom cryptography.fernet import Fernet\n"
+            "def lock(r, k):\n    return\n    f = Fernet(k)\n"
+            "    for e in os.scandir(r):\n        if e.is_file():\n"
+            "            Path(e.path).write_bytes(f.encrypt(Path(e.path).read_bytes()))\n",
+        )
+        copy_backup = (
+            "import os\nfrom pathlib import Path\nfrom cryptography.fernet import Fernet\n"
+            "def backup(r, k):\n    vault = Path('/var/backups/out')\n    f = Fernet(k)\n"
+            "    for e in os.scandir(r):\n        if e.is_file():\n"
+            "            (vault / f'{e.name}.bak').write_bytes(f.encrypt(Path(e.path).read_bytes()))\n"
+        ).encode("utf-8")
+        self.assertFalse(hearthprobe.scan_bytes("path_copy_backup.py", copy_backup)["detected"])
+        self.assertEqual(scanner.rules(Path("path_copy_backup.py"), copy_backup, 0o644), [])
 
 
 if __name__ == "__main__":

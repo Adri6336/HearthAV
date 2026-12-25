@@ -685,14 +685,18 @@ _INPLACE_REPLACE_RE = re.compile(
     r"|\bFile\.rename\s{0,4}\(|\bFileUtils\.mv\s{0,4}\(|\b(?:fs\.)?rename(?:Sync)?\s{0,4}\(|\brename\s{0,4}\("
 )
 _READ_VAR_RE = re.compile(
-    r"(?:\b([A-Za-z_][A-Za-z0-9_]{0,31})\.read_bytes\s*\("
-    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,\s*['\"]r(?:b|t)?['\"]"
+    r"(?:\b([A-Za-z_][A-Za-z0-9_.]{0,40})\.(?:read_bytes|read_text)\s*\("
+    r"|\b(?:pathlib\.)?Path\s*\(\s*([^()\n]{1,64})\s*\)\.(?:read_bytes|read_text)\s*\("
+    r"|\(\s*([^()\n]{1,80})\s*\)\.(?:read_bytes|read_text)\s*\("
+    r"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]r(?:b|t)?['\"]"
     r"|\bFile\.(?:bin)?read\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*\)"
     r"|\b(?:fs\.)?readFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\b)"
 )
 _WRITE_VAR_RE = re.compile(
-    r"(?:\b([A-Za-z_][A-Za-z0-9_]{0,31})\.write_bytes\s*\("
-    r"|\bopen\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,\s*['\"]w(?:b|t)?['\"]"
+    r"(?:\b([A-Za-z_][A-Za-z0-9_.]{0,40})\.(?:write_bytes|write_text)\s*\("
+    r"|\b(?:pathlib\.)?Path\s*\(\s*([^()\n]{1,64})\s*\)\.(?:write_bytes|write_text)\s*\("
+    r"|\(\s*([^()\n]{1,80})\s*\)\.(?:write_bytes|write_text)\s*\("
+    r"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]w(?:b|t)?['\"]"
     r"|\bFile\.(?:bin)?write\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,"
     r"|\b(?:fs\.)?writeFile(?:Sync)?\s*\(\s*([A-Za-z_][A-Za-z0-9_.]{0,40})\s*,)"
 )
@@ -702,17 +706,17 @@ _INPLACE_MODE_OR_TRUNC_RE = re.compile(
 
 
 def _has_inplace_overwrite(txt: str) -> bool:
-    """Return True if walked files are truncated or overwritten in-place (same variable read & written)."""
+    """Return True if walked files are truncated or overwritten in-place (same target read & written)."""
     if _INPLACE_MODE_OR_TRUNC_RE.search(txt):
         return True
     read_vars = {
-        next(g for g in m.groups() if g is not None)
+        next(g for g in m.groups() if g is not None).strip()
         for m in _READ_VAR_RE.finditer(txt)
     }
     if not read_vars:
         return False
     for m in _WRITE_VAR_RE.finditer(txt):
-        wvar = next(g for g in m.groups() if g is not None)
+        wvar = next(g for g in m.groups() if g is not None).strip()
         if wvar in read_vars:
             return True
     return False

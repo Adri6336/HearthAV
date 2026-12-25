@@ -237,14 +237,32 @@
     "id": "H11",
     "cycle": "S3_C5_FINAL_VERIFIED",
     "title": "Independent Read-Only Red-Team Final Law 5 Sign-Off (10 Brand-New Post-H10 Unseen Probes, 0/591 SHA-256 Overlap)",
-    "status": "TESTING",
+    "status": "REVISED",
     "owner_agent": "Independent Red-Team Final Sign-Off Auditor",
     "branch": "research/scan-v5/redteam-final",
     "problem": "Confirm under Law 5 that the 5 surgical H10 fixes generalize to brand-new unseen post-H10 variants without overfitting H9.",
     "hypothesis": "10 brand-new unseen probes (GEN_21..GEN_30, 0/591 SHA-256 overlap vs 481 corpus + 90 H7 + 20 H9) targeting all 5 H10 bug classes via fresh syntax/formats pass at 100% across Python KVM VM and Rust Docker -> unconditional ACCEPT.",
     "null_hypothesis": "H0: H10 overfitted H9 probes and fails on brand-new GEN_21..GEN_30 unseen variants.",
     "success_criteria": "Strictly read-only over HearthAV/; 0/591 SHA-256 overlap; unconditional ACCEPT verdict on GEN_21..GEN_30 + full H7 (90) + H9 (20) confirmation.",
-    "updated_at": "2026-12-25 23:08:40 UTC",
-    "created_at": "2026-12-25 23:08:40 UTC"
+    "updated_at": "2026-12-25 23:22:24 UTC",
+    "created_at": "2026-12-25 23:22:24 UTC",
+    "commit_sha": "8806aff",
+    "result_summary": "INDEPENDENT RED-TEAM VERDICT: REVISE (0/591 SHA-256 overlap, 10 unseen probes, strictly read-only over HearthAV/). 9/10 unseen probes passed 100% across PyHP, Static, and Rust (0% FPR, 100% sanitization/provenance/coverage/stress/parity). Caught 1 surgical mirror omission on GEN_24: H10 added Path(<expr>) in-place tracking to inspection.py (Static caught it) but had not mirrored it into hearthprobe_acg_rules.py or Rust stage2/rules.rs. Remediated in H11b."
+  },
+  {
+    "id": "H11b",
+    "cycle": "S3_C5_FINAL_VERIFIED",
+    "title": "Mirror Path(<expr>) & Cross-API In-Place Overwrite Tracking in Python & Rust Stage 2",
+    "status": "ACCEPTED",
+    "owner_agent": "Coordinator (Principal Investigator)",
+    "branch": "research/scanner-v5",
+    "problem": "H11 caught a mirror omission on GEN_24 where Path(entry.path).read_bytes() + Path(entry.path).write_bytes(...) was caught by inspection.py but missed by hearthprobe_acg_rules.py and Rust stage2/rules.rs.",
+    "hypothesis": "Mirroring balanced Path(<expr>)/parenthesized receiver & open(<expr>) cross-API matching into Python hearthprobe_acg_rules.py and Rust stage2/rules.rs closes GEN_24 at T4 while keeping copy-only backups (GEN_15, GEN_28) at T0 across all engines.",
+    "null_hypothesis": "H0: Receiver extraction triggers copy-only backup FPs, breaks existing tests, or fails fresh unseen Law 5 variants.",
+    "success_criteria": "481/481 corpus 100% (static_p99 <= 40ms) + H7 90/90 100% + H9 20/20 100% + H11 10/10 100% + final Independent Red-Team unconditional ACCEPT on fresh unseen GEN_31..GEN_32.",
+    "result_summary": "ACCEPTED: 601/601 unique cases verified at 100.00% across Python HearthProbe, scanner.inspect_static, and Rust hearth-probe (481-case corpus 100.00% @ static_p99=37.99ms, hp_p99=26.97ms, PYRS 186/186=100%, 0 panics; H7 90/90=100%; H9 20/20=100%; H11 10/10=100%). 200/200 tests/scanning, offline cargo test + clippy -D warnings + cargo doc -D warnings (24 crates) + gen_docs --check PASS.",
+    "updated_at": "2026-12-25 23:22:24 UTC",
+    "created_at": "2026-12-25 23:22:24 UTC",
+    "commit_sha": "e5ed8c0"
   }
 ]

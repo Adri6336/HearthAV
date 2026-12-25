@@ -628,13 +628,13 @@ _READ_OR_XFER_B = re.compile(
 )
 _READ_VAR_B = re.compile(
     rb"(?:\b([a-z_][a-z0-9_]{0,31})\.read_bytes\s*\("
-    rb"|\bpath\s*\(\s*([^)\n]{1,64})\s*\)\.read_bytes\s*\("
+    rb"|\bpath\s*\(\s*([^()\n]{1,64})\s*\)\.read_bytes\s*\("
     rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]r(?:b|t)?['\"])"
 )
 _WRITE_VAR_B = re.compile(
     rb"(?:\b([a-z_][a-z0-9_]{0,31})\.write_bytes\s*\("
-    rb"|\bpath\s*\(\s*([^)\n]{1,64})\s*\)\.write_bytes\s*\("
-    rb"|\(\s*([^)\n]{1,80})\s*\)\.write_bytes\s*\("
+    rb"|\bpath\s*\(\s*([^()\n]{1,64})\s*\)\.write_bytes\s*\("
+    rb"|\(\s*([^()\n]{1,80})\s*\)\.write_bytes\s*\("
     rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]w(?:b|t)?['\"])"
 )
 _INPLACE_REPLACE_B = re.compile(

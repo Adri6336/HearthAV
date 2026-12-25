@@ -13835,13 +13835,13 @@
     },
     {
       "cycle_id": "S3_C5_FINAL_VERIFIED",
-      "description": "Post-H10 unified Python+Rust custom scanner verified across 481-case corpus, H7 90-probe & H9 20-probe suites",
+      "description": "Final verified Python+Rust Custom Scanner v5 (H1-H11b) in KVM VM & offline Rust lab (excl. ClamAV)",
       "clamav_excluded": true,
       "corpus_path": "/workspace/research/scanner_v5/corpus/scanner_v5_corpus.json",
       "corpus_sha256": "350c852ed9e4645cf99858ff1cf6afe81f2c04bc1a05003f7730ff128f9295c4",
       "cases_evaluated": 481,
       "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
-      "elapsed_s": 6.453,
+      "elapsed_s": 6.601,
       "summary": {
         "detection_recall_pct": 100.0,
         "benign_twin_fpr_pct": 0.0,
@@ -13850,7 +13850,7 @@
         "prcf_reliability_pct": 100.0,
         "moir_invariance_pct": 100.0,
         "frla_resilience_pct": 100.0,
-        "scan_p99_ms": 36.678,
+        "scan_p99_ms": 37.995,
         "pyrs_parity_pct": 100.0,
         "overall_v5_score_pct": 100.0
       },
@@ -14003,7 +14003,7 @@
           "score_pct": 100.0,
           "passed": 200,
           "total": 200,
-          "notes": "fuzz=200/200 (crash=0, hang=0, max=113.1ms); static p50=0.428ms p95=9.928ms p99=36.678ms (hp_p99=25.042ms)"
+          "notes": "fuzz=200/200 (crash=0, hang=0, max=108.8ms); static p50=0.445ms p95=10.994ms p99=37.995ms (hp_p99=26.974ms)"
         },
         "ind07_pyrs_parity": {
           "score_pct": 100.0,
@@ -14014,12 +14014,12 @@
       },
       "details": {
         "latency_ms": {
-          "static_p50_ms": 0.428,
-          "static_p95_ms": 9.928,
-          "static_p99_ms": 36.678,
-          "static_max_ms": 50.525,
-          "hearthprobe_p99_ms": 25.042,
-          "fuzz_max_ms": 113.131
+          "static_p50_ms": 0.445,
+          "static_p95_ms": 10.994,
+          "static_p99_ms": 37.995,
+          "static_max_ms": 50.863,
+          "hearthprobe_p99_ms": 26.974,
+          "fuzz_max_ms": 108.783
         },
         "pyrs_mismatches_count": 0,
         "pyrs_mismatches_sample": [],
@@ -15911,7 +15911,7 @@
       },
       "failing_cases_capped_at": 500,
       "failing_cases": [],
-      "recorded_at": "2026-12-25 23:08:40 UTC"
+      "recorded_at": "2026-12-25 23:22:24 UTC"
     }
   ]
 }
