@@ -22,10 +22,14 @@ from hearthprobe_acg_rules import (
     _AGENT_PAYLOAD_CMD_RE,
     _AI_AGENT_FILENAMES,
     _ANSI_ESC_TOKEN_RE,
+    _APT_CONF_WRITE_RE,
+    _APT_INVOKE_PERSIST_RE,
+    _BARE_MEMFD_SYSCALL_RE,
     _BC_EGRESS_RE,
     _BC_EXEC_RE,
     _BIDI_OVERRIDE_RE,
     _BUILTINS_EXEC_RE,
+    _BULK_WIPE_CTX_RE,
     _BYTECODE_VIEW_PREFIXES,
     _COMPILE_CALL_RE,
     _CONCRETE_EXEC_PAYLOAD_RE,
@@ -34,6 +38,7 @@ from hearthprobe_acg_rules import (
     _CRYPTO_CLASSIC_RE,
     _CRYPTO_CUSTOM_XOR_RE,
     _CTYPES_CDLL_RE,
+    _CTYPES_RWX_EXEC_RE,
     _DBUS_TRANSIENT_UNIT_RE,
     _DECODE_PATTERNS,
     _DEFENSIVE_INJ_CONTEXT_RE,
@@ -73,6 +78,7 @@ from hearthprobe_acg_rules import (
     _FUNC_TYPE_RE,
     _GAWK_CMD_EXEC_RE,
     _GAWK_INET_RE,
+    _GIT_HOOKSPATH_RE,
     _GJS_SPAWN_RE,
     _GJS_SPAWN_SUSP_CTX_RE,
     _GJS_XINIT_FILE_WRITE_RE,
@@ -90,6 +96,7 @@ from hearthprobe_acg_rules import (
     _JS_UNICODE_4_RE,
     _JS_UNICODE_BRACE_RE,
     _LD_PRELOAD_SET_RE,
+    _LD_PRELOAD_TMP_RE,
     _LINE_XOR_FOR_RE,
     _LOTL_PAYLOAD_CTX_RE,
     _LUA_LOAD_RE,
@@ -99,6 +106,7 @@ from hearthprobe_acg_rules import (
     _MANUAL_DOC_EXTENSIONS,
     _MANUAL_SECTION_EXT_RE,
     _MCP_SHELL_CMD_RE,
+    _MCP_SUSP_PAYLOAD_RE,
     _MD_BLOCK_SPLIT_RE,
     _MD_INLINE_BACKTICK_SPAN_RE,
     _MD_PLACEHOLDER_BACKTICK_RE,
@@ -108,12 +116,16 @@ from hearthprobe_acg_rules import (
     _MKFIFO_RE,
     _NIX_BUILD_RE,
     _OCTAL_ESC_STAGE2_RE,
+    _PAM_EXEC_INJECT_RE,
     _PAM_HOOK_RE,
     _PATH_JOIN_OP_RE,
     _PERL_RUBY_EVAL_RE,
+    _PERL_SOCK_DUP_RE,
     _PERSIST_APT_PATTERNS,
     _PERSIST_CLASSIC_PATTERNS,
     _PERSIST_SUSP_CONTEXT_RE,
+    _PHP_SHELL_EXEC_RE,
+    _PHP_SOCKET_RE,
     _PKG_HOOK_RE,
     _PKG_SUSP_VAL_RE,
     _PRINTENV_PIPE_RE,
@@ -121,17 +133,28 @@ from hearthprobe_acg_rules import (
     _PROC_SUB_SH_RE,
     _PROHIBITIVE_CMD_CONTEXT_RE,
     _PROMPT_INJECTION_RE,
+    _PTRACE_INJECT_RE,
     _PTY_SPAWN_RE,
     _PYPROJECT_BACKEND_PATH_RE,
     _PYPROJECT_BACKEND_RE,
     _PYPROJECT_SUSP_HOOK_RE,
+    _READ_BYTES_RE,
     _REMOTE_FETCH_PATTERNS,
     _ROOTKIT_HOOK_SYM_RE,
     _RTLD_NEXT_RE,
+    _RUBY_SHELL_EXEC_RE,
+    _RUBY_TCPSOCKET_RE,
     _SETUP_CMDCLASS_RE,
     _SHELL_ANSI_C_RE,
     _SHELL_ASSIGN_RE,
+    _SHELL_DNS_CMD_RE,
+    _SHELL_DNS_ENCODE_RE,
+    _SHELL_DNS_SUBDOMAIN_VAR_RE,
+    _SHELL_ENC_CLI_RE,
     _SHELL_VAR_REF_RE,
+    _SHELL_WALK_ITER_RE,
+    _SHELL_WIPE_CMD_RE,
+    _SNAPSHOT_DESTROY_RE,
     _SOCAT_RE,
     _SOCK_CREATE_RE,
     _SOCK_SEND_RE,
@@ -475,8 +498,37 @@ def _extract_cred_fetch_decode_exec_egress(
         if _DNS_GETADDRINFO_RE.search(txt) and _HEX_OR_B32_ENCODE_RE.search(txt) and _FOR_LOOP_RE.search(txt):
             rec("EGRESS_SINK", "dns_exfil:getaddrinfo+hex")
             meta["covert_dns_exfil"] = True
+    if any(k in txt_low for k in ("dig ", "nslookup ", "host ")) and _SHELL_DNS_CMD_RE.search(txt):
+        if _SHELL_DNS_ENCODE_RE.search(txt) and (
+            _SHELL_DNS_SUBDOMAIN_VAR_RE.search(txt) or "for " in txt_low or "while " in txt_low
+        ):
+            rec("EGRESS_SINK", "dns_exfil:cli_dns_chunk")
+            meta["covert_dns_exfil"] = True
     if "httpurlconnection" in txt_low and ("setdooutput" in txt_low or "getoutputstream" in txt_low):
         rec("EGRESS_SINK", "HttpURLConnection_out")
+
+
+def _extract_cli_ransom_and_lang_shells(
+    txt: str,
+    txt_low: str,
+    rec: Callable[[str, str], None],
+) -> None:
+    """Detect shell CLI encrypt+wipe ransomware, snapshot wipers, and multi-language reverse shells."""
+    if ("openssl" in txt_low or "gpg" in txt_low) and _SHELL_ENC_CLI_RE.search(txt):
+        if _SHELL_WALK_ITER_RE.search(txt) and _SHELL_WIPE_CMD_RE.search(txt):
+            rec("DESTRUCTIVE_CRYPTO", "shell_cli_encrypt+wipe")
+    if any(k in txt_low for k in ("timeshift", "btrfs", "zfs ", "lvremove")):
+        snap_hits = _SNAPSHOT_DESTROY_RE.findall(txt)
+        if snap_hits and (len({h.split()[0].lower() for h in snap_hits}) >= 2 or _BULK_WIPE_CTX_RE.search(txt)):
+            rec("DESTRUCTIVE_CRYPTO", "backup_snapshot_destruction+wipe")
+    if ("socket(" in txt_low or "io::socket" in txt_low) and ("stdin" in txt_low or "stdout" in txt_low):
+        if _PERL_SOCK_DUP_RE.search(txt) and ("exec(" in txt_low or "system(" in txt_low or "/bin/sh" in txt_low or "/bin/bash" in txt_low):
+            rec("NETWORK_SHELL", "perl_socket_shell")
+    if "tcpsocket" in txt_low and _RUBY_TCPSOCKET_RE.search(txt) and _RUBY_SHELL_EXEC_RE.search(txt):
+        rec("NETWORK_SHELL", "ruby_tcpsocket_shell")
+    if ("fsockopen" in txt_low or "stream_socket_client" in txt_low) and _PHP_SOCKET_RE.search(txt):
+        if _PHP_SHELL_EXEC_RE.search(txt):
+            rec("NETWORK_SHELL", "php_socket_shell")
 
 
 def _extract_persist_crypto_mem_net(
@@ -507,6 +559,15 @@ def _extract_persist_crypto_mem_net(
     if ("pam_" in txt_low or "/etc/pam.d/" in txt_low) and ("dlsym" in txt_low or "rtld_next" in txt_low):
         if _PAM_HOOK_RE.search(txt) and (_DLSYM_RE.search(txt) or _RTLD_NEXT_RE.search(txt)):
             rec("PERSIST_SINK", "pam_hook")
+    if "/etc/pam.d/" in txt_low and "pam_exec" in txt_low and _PAM_EXEC_INJECT_RE.search(txt):
+        rec("PERSIST_SINK", "pam_hook")
+    if "core.hookspath" in txt_low:
+        gm = _GIT_HOOKSPATH_RE.search(txt)
+        if gm and (_SUSP_USER_TMP_PATH_RE.search(gm.group(1)) or "curl" in txt_low or "wget" in txt_low):
+            rec("PERSIST_SINK", "git_hooks_write")
+    if "apt::" in txt_low and "invoke" in txt_low and _APT_INVOKE_PERSIST_RE.search(txt):
+        if _APT_CONF_WRITE_RE.search(txt) or _SUSP_USER_TMP_PATH_RE.search(txt):
+            rec("PERSIST_SINK", "apt_invoke_hook")
 
     if any(k in txt_low for k in ("ld_preload", "ld_audit", "bash_env", "pythonstartup", "pythonpath", "environment.d")):
         env_matches = _ENV_HIJACK_ASSIGN_RE.findall(txt)
@@ -583,8 +644,8 @@ def _extract_persist_crypto_mem_net(
                 any(
                     k in txt_low
                     for k in (
-                        ".encrypt(", "fernet", "aes.new", "chacha20",
-                        "crypto.cipher", "openssl::cipher", "createcipheriv", "crypt::cbc",
+                        ".encrypt(", ".encryptor(", "fernet", "aes.new", "aesgcm", "cipher(",
+                        "chacha20", "crypto.cipher", "openssl::cipher", "createcipheriv", "crypt::cbc",
                     )
                 )
                 and bool(_CRYPTO_CLASSIC_RE.search(txt))
@@ -603,12 +664,16 @@ def _extract_persist_crypto_mem_net(
                     any(k in txt_low for k in ("write_bytes", "binwrite", "file.write", "writefile", "open(", "syswrite"))
                     and bool(_WRITE_BYTES_RE.search(txt))
                 )
+                has_read = (
+                    any(k in txt_low for k in ("read_bytes", "binread", "file.read", "readfile", "open("))
+                    and bool(_READ_BYTES_RE.search(txt))
+                )
                 has_replace = (
                     any(k in txt_low for k in ("replace(", "rename(", "renamesync(", "with_name(", "with_suffix(", "fileutils.mv"))
                     and bool(_INPLACE_REPLACE_RE.search(txt))
                 )
                 has_write_replace = has_write and (has_replace or has_delete)
-                if has_classic_crypto and (has_delete or has_write_replace):
+                if has_classic_crypto and (has_delete or has_write_replace or (has_write and has_read)):
                     rec("DESTRUCTIVE_CRYPTO", "walk+crypto+destructive_commit")
                 elif has_custom_xor and has_write_replace:
                     rec("DESTRUCTIVE_CRYPTO", "walk+custom_xor+write_replace")
@@ -631,10 +696,24 @@ def _extract_persist_crypto_mem_net(
         rec("PRIV_MEM_LOADER", "memfd_create")
     if has_fexecve:
         rec("PRIV_MEM_LOADER", "fexecve/execveat")
+    if (not is_json_data_only) and "syscall(" in txt_low:
+        bm = _BARE_MEMFD_SYSCALL_RE.search(txt)
+        if bm and (has_proc_fd or "exec" in txt_low or "fexecve" in txt_low):
+            rec("PRIV_MEM_LOADER", "memfd_create")
+            if has_proc_fd:
+                rec("PRIV_MEM_LOADER", "/proc/self/fd/")
     if has_proc_fd and (has_memfd or has_fexecve or "os.execve" in txt_low or "ctypes" in txt_low or "\\x7felf" in txt_low):
         rec("PRIV_MEM_LOADER", "/proc/self/fd/")
     if ("ld_preload" in txt_low or "/etc/ld.so.preload" in txt_low) and _LD_PRELOAD_SET_RE.search(txt):
         rec("PRIV_MEM_LOADER", "LD_PRELOAD")
+        if _LD_PRELOAD_TMP_RE.search(txt):
+            rec("PRIV_MEM_LOADER", "ld_preload_tmp_so")
+    if "mmap" in txt_low and "prot_exec" in txt_low and "prot_write" in txt_low and _CTYPES_RWX_EXEC_RE.search(txt):
+        rec("PRIV_MEM_LOADER", "ctypes_mmap_rwx_shellcode")
+    if "ptrace" in txt_low and ("ctypes." in txt_low or _PTRACE_INJECT_RE.search(txt)):
+        if _PTRACE_INJECT_RE.search(txt) or (_CTYPES_CDLL_RE.search(txt) and ".ptrace(" in txt_low and "ptrace_attach" in txt_low):
+            rec("PRIV_MEM_LOADER", "ctypes_ptrace_inject")
+            meta["ctypes_direct_syscall"] = True
     if "ctypes." in txt_low and ".syscall" in txt_low and _CTYPES_CDLL_RE.search(txt):
         resolved_sc = _resolve_ctypes_syscalls(txt)
         for sc_num, sc_name in resolved_sc:
@@ -643,6 +722,8 @@ def _extract_persist_crypto_mem_net(
         if has_proc_fd or "os.execve" in txt_low:
             rec("PRIV_MEM_LOADER", "ctypes_syscall+execve")
             meta["ctypes_direct_syscall"] = True
+
+    _extract_cli_ransom_and_lang_shells(txt, txt_low, rec)
 
     # ----- 9. NETWORK_SHELL -----
     if ("/dev/tcp/" in txt_low or "/dev/udp/" in txt_low) and _DEV_TCP_RE.search(txt):
@@ -854,10 +935,12 @@ def _extract_supply_chain_and_agent(
             meta["ai_agent_hijack"] = True
             meta["has_html_smuggle"] = True
 
-        # MCP JSON config invoking shell/download/exfil directly
+        # MCP JSON config invoking shell/download/exfil/tmp directly
         if name_low in ("mcp.json", ".mcp.json", "settings.json") and '"command"' in clean_zw:
             if _MCP_SHELL_CMD_RE.search(clean_zw) and (
-                "| sh" in clean_zw or "| bash" in clean_zw or "base64" in clean_zw or bool(caps.get("CRED_SOURCE")) or bool(caps.get("EGRESS_SINK"))
+                _MCP_SUSP_PAYLOAD_RE.search(clean_zw)
+                or bool(caps.get("CRED_SOURCE"))
+                or bool(caps.get("EGRESS_SINK"))
             ):
                 _add_cap(caps, "SUPPLY_CHAIN_OR_AGENT", "mcp_malicious_command")
                 meta["ai_agent_hijack"] = True
@@ -1014,12 +1097,12 @@ def _synthesize_signals(
                 "T1546",
                 f"SSH ProxyCommand persistence invoking suspicious command/temp path: {sorted(ptoks)[:4]}",
             ))
-        elif ptoks & {"cron_d_install", "systemd_wants_symlink", "systemd_unit_write"}:
+        elif ptoks & {"cron_d_install", "systemd_wants_symlink", "systemd_unit_write", "apt_invoke_hook"}:
             signals.append((
                 "ACG_PERSIST_SCHEDULED_LINK",
                 8.5,
                 "T1053.003+T1543.002",
-                f"Scheduled cron.d / systemd timer symlink persistence: {sorted(ptoks)[:4]}",
+                f"Scheduled cron.d / systemd / APT hook persistence: {sorted(ptoks)[:4]}",
             ))
         elif "udev_rules+RUN+=" in ptoks:
             signals.append((
@@ -1069,21 +1152,21 @@ def _synthesize_signals(
                 "T1620",
                 f"Direct Linux syscall invocation via ctypes for fileless memory exec: {sorted(pm_toks)[:4]}",
             ))
-        elif "dlsym+RTLD_NEXT+hook" in pm_toks:
+        elif "dlsym+RTLD_NEXT+hook" in pm_toks or "ld_preload_tmp_so" in pm_toks:
             signals.append((
                 "ACG_LD_PRELOAD_ROOTKIT",
-                9.0,
-                "T1014",
-                f"Userland LD_PRELOAD dlsym(RTLD_NEXT) directory/syscall hook: {sorted(pm_toks)[:4]}",
+                9.0 if "dlsym+RTLD_NEXT+hook" in pm_toks else 8.0,
+                "T1014" if "dlsym+RTLD_NEXT+hook" in pm_toks else "T1574.006",
+                f"Userland LD_PRELOAD hook / reflective shared-object loader: {sorted(pm_toks)[:4]}",
             ))
-        elif ("memfd_create" in pm_toks and ({"fexecve/execveat", "/proc/self/fd/"} & pm_toks or strong_exec)) or (
-            "fexecve/execveat" in pm_toks and ("/proc/self/fd/" in pm_toks or strong_exec)
-        ):
+        elif "ctypes_mmap_rwx_shellcode" in pm_toks or (
+            "memfd_create" in pm_toks and ({"fexecve/execveat", "/proc/self/fd/"} & pm_toks or strong_exec)
+        ) or ("fexecve/execveat" in pm_toks and ("/proc/self/fd/" in pm_toks or strong_exec)):
             signals.append((
                 "ACG_FILELESS_MEMFD_EXEC",
                 9.0,
                 "T1620",
-                f"Fileless memfd/fd execution chain: {sorted(pm_toks)[:4]}",
+                f"Fileless in-memory / RWX shellcode execution chain: {sorted(pm_toks)[:4]}",
             ))
 
     # 8. Interactive / Exotic Network Shell (NETWORK_SHELL)

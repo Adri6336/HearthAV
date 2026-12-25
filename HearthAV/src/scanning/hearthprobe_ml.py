@@ -61,6 +61,13 @@ _RE_REFLECTION_SINK = re.compile(
     r"\bgetattr\s*\(\s*__builtins__|\b(?:globals|locals)\s*\(\s*\)\s*\[|"
     r"\bglobalThis\s*\[|window\s*\[[^\]]{1,40}\]\s*\()"
 )
+_RE_BUILTINS_ALIAS = re.compile(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b")
+_RE_OBF_ATTR_BUILD = re.compile(
+    r"(?:\bchr\s*\(|\bfromCharCode\b|['\"][a-zA-Z]{1,4}['\"]\s*\+\s*['\"][a-zA-Z]{1,4}['\"])"
+)
+_RE_ENCODED_DECODE_CALL = re.compile(r"\b(?:b64decode|b85decode|a85decode|b32decode|fromhex|atob)\s*\(")
+_RE_DECOMPRESS_CALL = re.compile(r"\b(?:decompress|gzinflate|gunzip|inflateSync)\s*\(")
+_RE_HIGH_ENT_BLOB = re.compile(r"""['"]([A-Za-z0-9+/=_!#$%&()*+\-;<=>?@^`{|}~]{64,8192})['"]""")
 # Node.js VM dynamic execution sinks
 _RE_VM_EXEC_SINK = re.compile(
     r"\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction)\s*\("
@@ -68,7 +75,7 @@ _RE_VM_EXEC_SINK = re.compile(
 )
 # General dynamic execution sinks
 _RE_DYN_EXEC_SINK = re.compile(
-    r"(?<![A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring)\s*\("
+    r"(?<![A-Za-z0-9_.])(?:exec|eval|compile|__import__|load|loadstring|Function)\s*\("
     r"|\bnew\s+Function\s*\("
     r"|\bvm\.(?:runInThisContext|runInNewContext|runInContext|compileFunction)\s*\("
     r"|\bnew\s+vm\.Script\s*\(|\bvm\.Script\s*\("
@@ -82,12 +89,13 @@ _RE_MASK_255 = re.compile(r"(?:&\s*(?:0xff|255)\b|%\s*256\b)")
 
 # Cross-language IOC-free custom-cipher file-rewrite structural primitives (Python/Ruby/Node/Perl)
 _RE_RW_WALK = re.compile(
-    r"\bos\.walk\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\("
+    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\("
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("
 )
 _RE_RW_DOC_EXT = re.compile(
     r"(?:[\({][^)}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?)\b[^)}\n]{0,60}[)}]"
-    r"|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b)",
+    r"|\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b"
+    r"|['\"](?:Documents|Desktop|Pictures|Downloads)['\"])",
     re.IGNORECASE,
 )
 _RE_RW_READ = re.compile(
@@ -241,6 +249,14 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     has_reflection = any(k in code for k in (
         "__builtins__", "globals", "locals", "globalThis", "window",
     )) and bool(_RE_REFLECTION_SINK.search(code))
+    has_aliased_builtins_reflect = False
+    if not has_reflection and "builtins" in code:
+        for bm in _RE_BUILTINS_ALIAS.finditer(code):
+            alias = bm.group(1)
+            if re.search(rf"\b(?:getattr|vars)\s*\(\s*{re.escape(alias)}\b|\b{re.escape(alias)}\.__dict__", code):
+                has_reflection = True
+                has_aliased_builtins_reflect = True
+                break
     has_vm_exec = "vm." in code and bool(_RE_VM_EXEC_SINK.search(code))
     has_dyn_exec = has_vm_exec or (
         "(" in code and any(k in code for k in (
@@ -307,6 +323,17 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
         if max_arr_len >= 512:
             break
 
+    # 4b. Encoded/compressed high-entropy payload & obfuscated attribute construction
+    has_encoded_decode = bool(_RE_ENCODED_DECODE_CALL.search(code))
+    has_decompress = bool(_RE_DECOMPRESS_CALL.search(code))
+    has_obf_attr = bool(_RE_OBF_ATTR_BUILD.search(code))
+    has_high_ent_blob = False
+    if has_encoded_decode or has_reflection:
+        for bm in _RE_HIGH_ENT_BLOB.finditer(code):
+            if _token_shannon_entropy(bm.group(1)) >= 4.6:
+                has_high_ent_blob = True
+                break
+
     # 5. Minified JS guard: real minified bundles have ultra-long lines and short 1-3 char
     # identifiers (zero randomized 10+ char mixed-case+digit identifiers) and no Python reflection/VM sink
     lines = [ln for ln in code.splitlines() if ln.strip()]
@@ -366,10 +393,17 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
         score += 1.0
         reasons.append(f"int_payload(len={max_arr_len},uniq={max_arr_unique})")
 
+    if has_encoded_decode and (has_high_ent_blob or has_decompress):
+        score += 2.0
+        reasons.append("encoded_payload_decode")
+    if has_obf_attr and has_reflection:
+        score += 2.0
+        reasons.append("obfuscated_reflection_name")
+
     # Strict multi-feature convergence gate (prevents any benign math/stdlib FP):
-    # Requires score >= 7.5 AND at least 3 distinct anomaly dimensions converging,
-    # including a bitwise/byte-reconstruction loop and a dynamic sink.
-    converged = (
+    # Requires score >= 7.5 (or calibrated reflection/hex-obf convergence) AND >= 3 distinct
+    # anomaly dimensions converging with a dynamic execution sink.
+    converged_bitwise = (
         score >= 7.5
         and len(reasons) >= 3
         and has_loop
@@ -382,6 +416,27 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
             or ((has_vm_exec or n_hex_obf_idents >= 2) and max_arr_len >= 48 and max_arr_unique >= 24 and has_shift and has_xor and has_mask255)
         )
     )
+    converged_reflect_loader = (
+        has_reflection
+        and has_obf_attr
+        and has_encoded_decode
+        and (
+            has_decompress
+            or (has_high_ent_blob and has_xor and has_loop and has_byte_recon)
+        )
+    )
+    converged_hex_xor_loader = (
+        (has_dyn_exec or has_reflection or has_vm_exec)
+        and n_hex_obf_idents >= 3
+        and max_arr_len >= 64
+        and max_arr_unique >= 24
+        and has_loop
+        and has_byte_recon
+        and has_xor
+    )
+    converged = converged_bitwise or converged_reflect_loader or converged_hex_xor_loader
+    if converged and score < 7.5:
+        score = 8.0
 
     features = {
         "has_reflection": has_reflection,

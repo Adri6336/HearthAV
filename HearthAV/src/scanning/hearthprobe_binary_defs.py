@@ -17,6 +17,7 @@ MAX_SYSCALL_SITES = 256
 MAX_SLICE_EVALS = 3072
 SYSCALL_BACK_WINDOW = 64
 ARM64_BACK_INSNS = 16
+RISCV_BACK_INSNS = 16
 MAX_INIT_ARRAY_PTRS = 64
 MAX_ENTROPY_SCAN_BYTES = 65536  # 64 KiB (E=256/bin for chi2)
 MAX_OVERLAY_SAMPLE_BYTES = 65536
@@ -69,6 +70,7 @@ DT_FILTER = 0x7FFFFFFF
 EM_386 = 3
 EM_X86_64 = 62
 EM_AARCH64 = 183
+EM_RISCV = 243
 EM_BPF = 247
 
 # Precomputed single-byte XOR translation tables (keys 1..255)
@@ -345,6 +347,28 @@ _ARM64_SYSCALL_NAMES: dict[int, str] = {
     221: "execve",
     226: "mprotect",
     268: "setns",
+    271: "process_vm_writev",
+    273: "finit_module",
+    279: "memfd_create",
+    280: "bpf",
+    281: "execveat",
+    282: "userfaultfd",
+    425: "io_uring_setup",
+}
+
+# Linux RISC-V (asm-generic ecall, a7/x17) monitored syscall names
+_RISCV_SYSCALL_NAMES: dict[int, str] = {
+    24: "dup3",
+    40: "mount",
+    97: "unshare",
+    105: "init_module",
+    117: "ptrace",
+    198: "socket",
+    203: "connect",
+    221: "execve",
+    226: "mprotect",
+    268: "setns",
+    270: "process_vm_writev",
     271: "process_vm_writev",
     273: "finit_module",
     279: "memfd_create",
