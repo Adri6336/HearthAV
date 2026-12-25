@@ -1,10 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_cyclic_imports": {
-    "hearthshell_binary_explain.py": ["hearthshell_translate.py"],
-    "hearthshell_provenance.py": ["hearthshell_binary_explain.py", "hearthshell_translate.py"],
-    "hearthshell_translate.py": ["hearthshell_provenance.py"]
-  },
+  "reviewed_cyclic_imports": {},
   "python_test_links": {
     "test_storage_reliability.py": ["hearthav"],
     "test_evidence_review.py": ["hearthav"]
@@ -247,7 +243,8 @@
         "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_url_policy"
       ],
       "rust_crates": [],
       "rust_bins": [],

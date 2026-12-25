@@ -2036,14 +2036,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 97,
-      "mod_total": 97,
+      "mod_doc": 98,
+      "mod_total": 98,
       "pub_cls_doc": 60,
       "pub_cls_total": 167,
-      "pub_fn_doc": 476,
-      "pub_fn_total": 1613
+      "pub_fn_doc": 478,
+      "pub_fn_total": 1615
     },
-    "python_modules": 97,
+    "python_modules": 98,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2063,21 +2063,10 @@
         "hearth_immune_persist",
         "hearth_immune_shadow",
         "hearth_immune_verify"
-      ],
-      [
-        "hearthshell_binary_explain",
-        "hearthshell_provenance",
-        "hearthshell_translate"
       ]
     ],
-    "root_import_pairs": 288,
-    "runtime_cycles": [
-      [
-        "hearthshell_binary_explain.py",
-        "hearthshell_provenance.py",
-        "hearthshell_translate.py"
-      ]
-    ],
+    "root_import_pairs": 291,
+    "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
       "hearthprobe",
@@ -3593,7 +3582,8 @@
         "hearthshell_probe_bridge",
         "hearthshell_provenance",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_url_policy"
       ],
       "imports": [],
       "loc": 369,
@@ -3744,21 +3734,20 @@
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
-        "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_sandbox_worker"
       ],
       "imports": [
         "generation",
         "hearthshell_binary_explain",
         "hearthshell_lex",
         "hearthshell_translate",
-        "web_reputation"
+        "hearthshell_url_policy"
       ],
-      "loc": 1156,
+      "loc": 819,
       "name": "hearthshell_provenance",
       "path": "HearthAV/hearthshell_provenance.py",
-      "public_classes": 1,
-      "public_functions": 11,
+      "public_classes": 0,
+      "public_functions": 10,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5).",
@@ -3829,9 +3818,10 @@
         "hearthshell_probe_bridge",
         "hearthshell_provenance",
         "hearthshell_rating",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_url_policy"
       ],
-      "loc": 753,
+      "loc": 754,
       "name": "hearthshell_sandbox_worker",
       "path": "HearthAV/hearthshell_sandbox_worker.py",
       "public_classes": 1,
@@ -3862,10 +3852,10 @@
         "hearthshell_nlg",
         "hearthshell_parser",
         "hearthshell_pdg",
-        "hearthshell_provenance",
-        "hearthshell_rating"
+        "hearthshell_rating",
+        "hearthshell_url_policy"
       ],
-      "loc": 5803,
+      "loc": 5795,
       "name": "hearthshell_translate",
       "path": "HearthAV/hearthshell_translate.py",
       "public_classes": 0,
@@ -3878,6 +3868,31 @@
         "test_hearthshell_v2.py",
         "test_v2_reverify_py.py",
         "test_v2_static_shell_self.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_url_policy": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_provenance",
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate"
+      ],
+      "imports": [
+        "hearthshell_lex",
+        "web_reputation"
+      ],
+      "loc": 409,
+      "name": "hearthshell_url_policy",
+      "path": "HearthAV/hearthshell_url_policy.py",
+      "public_classes": 1,
+      "public_functions": 3,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthShell offline URL provenance classification rules (`P0`-`P2`).",
+      "tests": [
+        "test_hearthshell_v2.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -5231,7 +5246,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
-        "hearthshell_provenance"
+        "hearthshell_url_policy"
       ],
       "imports": [
         "generation",
@@ -5464,6 +5479,10 @@
     "hearthshell_translate.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_translate.py",
       "portable": "hearthshell_translate.py"
+    },
+    "hearthshell_url_policy.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_url_policy.py",
+      "portable": "hearthshell_url_policy.py"
     },
     "hi_bindings.py": {
       "desktop": "/usr/lib/hearthav/hi_bindings.py",
@@ -7281,18 +7300,18 @@
           "target": "hearthshell_lex.py"
         },
         {
-          "kind": "deferred",
-          "line": 159,
-          "target": "web_reputation.py"
+          "kind": "module",
+          "line": 39,
+          "target": "hearthshell_url_policy.py"
         },
         {
           "kind": "deferred",
-          "line": 878,
+          "line": 541,
           "target": "generation.py"
         },
         {
           "kind": "deferred",
-          "line": 1093,
+          "line": 756,
           "target": "hearthshell_translate.py"
         }
       ],
@@ -7370,6 +7389,11 @@
           "kind": "deferred",
           "line": 257,
           "target": "hearthshell_translate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 258,
+          "target": "hearthshell_url_policy.py"
         }
       ],
       "role": "runtime"
@@ -7410,7 +7434,23 @@
         {
           "kind": "deferred",
           "line": 5691,
-          "target": "hearthshell_provenance.py"
+          "target": "hearthshell_url_policy.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "hearthshell_url_policy.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "hearthshell_lex.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 134,
+          "target": "web_reputation.py"
         }
       ],
       "role": "runtime"
@@ -9948,13 +9988,18 @@
           "target": "hearthshell_sandbox.py"
         },
         {
+          "kind": "deferred",
+          "line": 499,
+          "target": "hearthshell_url_policy.py"
+        },
+        {
           "kind": "subprocess",
-          "line": 830,
+          "line": 892,
           "target": "hearthav"
         },
         {
           "kind": "subprocess",
-          "line": 839,
+          "line": 901,
           "target": "hearthav"
         }
       ],
@@ -13423,7 +13468,8 @@
         "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",
-        "hearthshell_translate"
+        "hearthshell_translate",
+        "hearthshell_url_policy"
       ],
       "rust_bins": [],
       "rust_crates": [],

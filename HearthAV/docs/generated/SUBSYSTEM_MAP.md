@@ -179,17 +179,18 @@ flowchart LR
 | [`hearthshell_deobf.py`](../../hearthshell_deobf.py) | 7568 | 3 | 1 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_detonate.py`](../../hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_lex.py`](../../hearthshell_lex.py) | 369 | 10 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
+| [`hearthshell_lex.py`](../../hearthshell_lex.py) | 369 | 11 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
 | [`hearthshell_parser.py`](../../hearthshell_parser.py) | 3308 | 5 | 1 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
 | [`hearthshell_probe_bridge.py`](../../hearthshell_probe_bridge.py) | 2447 | 1 | 7 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
-| [`hearthshell_provenance.py`](../../hearthshell_provenance.py) | 1156 | 3 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
+| [`hearthshell_provenance.py`](../../hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | 1506 | 3 | 0 | `subproc` | 2 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | 753 | 0 | 12 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5803 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | 754 | 0 | 13 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_translate.py`](../../hearthshell_translate.py) | 5795 | 5 | 7 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_url_policy.py`](../../hearthshell_url_policy.py) | 409 | 3 | 2 | — | 1 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
 
 ## 6. HearthImmune Active Healing & Persistence (`hearth_immune`)
 
@@ -388,6 +389,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`hearthshell_sandbox.py`](../../hearthshell_sandbox.py) | /usr/lib/hearthav/hearthshell_sandbox.py | hearthshell_sandbox.py | — | — | — |
 | [`hearthshell_sandbox_worker.py`](../../hearthshell_sandbox_worker.py) | /usr/lib/hearthav/hearthshell_sandbox_worker.py | hearthshell_sandbox_worker.py | — | — | — |
 | [`hearthshell_translate.py`](../../hearthshell_translate.py) | /usr/lib/hearthav/hearthshell_translate.py | hearthshell_translate.py | — | — | — |
+| [`hearthshell_url_policy.py`](../../hearthshell_url_policy.py) | /usr/lib/hearthav/hearthshell_url_policy.py | hearthshell_url_policy.py | — | — | — |
 | [`hi_bindings.py`](../../hi_bindings.py) | /usr/lib/hearthav/hi_bindings.py | hi_bindings.py | — | — | — |
 | [`inspection.py`](../../inspection.py) | /usr/lib/hearthav/inspection.py | inspection.py | /usr/lib/hearthav-offline/runtime/inspection.py | /usr/lib/hearthav-rescue/inspection.py | — |
 | [`intake.py`](../../intake.py) | /usr/lib/hearthav/intake.py | intake.py | — | — | — |

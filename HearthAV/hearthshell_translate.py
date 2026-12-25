@@ -5688,16 +5688,8 @@ class _SemanticTranslator:
         url_provenance: list[dict[str, Any]] = []
         if self.urls:
             try:
-                import hearthshell_provenance as hs_prov
-                prov_rank = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5}
-                worst_rank = 99
-                for u in sorted(self.urls)[:16]:
-                    uc = hs_prov.classify_url_offline(u)
-                    url_provenance.append(uc)
-                    r = prov_rank.get(str(uc.get("tier", "P1")), 1)
-                    if r < worst_rank:
-                        worst_rank = r
-                        prov_tier = str(uc.get("tier", "P1"))
+                import hearthshell_url_policy as hs_url_policy
+                prov_tier, url_provenance = hs_url_policy.summarize_url_provenance(self.urls)
             except Exception:
                 prov_tier = "P1"
 

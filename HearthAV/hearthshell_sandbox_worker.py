@@ -255,6 +255,7 @@ def _main(argv: list[str] | None = None) -> int:
     import hearthshell_provenance as hs_prov  # noqa: F401
     import hearthshell_rating as hs_rating  # noqa: F401
     import hearthshell_translate as hs_translate
+    import hearthshell_url_policy as hs_url_policy  # noqa: F401
 
     # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
     # before Phase-2 revokes filesystem access.
