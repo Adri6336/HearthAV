@@ -226,7 +226,7 @@ class Coverage(unittest.TestCase):
         with scanner.regular(self.path) as fd:
             hits = scanner.inspect_static(self.path, fd, os.fstat(fd), offline=True)
         self.assertTrue(scanner.incomplete(hits))
-        self.assertEqual(alert_rules.classify(*hits[0])[:2], ("coverage", "coverage.probe"))
+        self.assertEqual(alert_rules.classify(*hits[0])[:2], ("coverage", "coverage.archive_bomb"))
 
     def test_final_clipped_member_and_stage_budget(self):
         buf = io.BytesIO()
@@ -241,7 +241,7 @@ class Coverage(unittest.TestCase):
 
     def test_zip_directory_alone_cannot_confirm_content_coverage(self):
         with zipfile.ZipFile(self.path, "w") as archive:
-            archive.writestr("readme.txt", bytes(scanner.SAMPLE))
+            archive.writestr("readme.txt", bytes(scanner.ARCHIVE_BUDGET))
         self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
         self.engine.scan.assert_called_once()
 

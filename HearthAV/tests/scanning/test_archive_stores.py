@@ -212,7 +212,7 @@ class ArchiveStores(unittest.TestCase):
         self.assertNotIn("example", str(hits))
 
     def test_pinned_large_input_read_limits_and_no_extraction(self):
-        payload = archive(POSITIVE, label=b"Q" * (scanner.SAMPLE + 1000))
+        payload = archive(POSITIVE, label=b"Q" * (scanner.ARCHIVE_BUDGET // len(POSITIVE) + 1000))
         self.target.write_bytes(payload)
         with self.target.open("rb") as stream, patch.object(zipfile, "ZipFile", side_effect=AssertionError), \
              patch.object(os, "pread", wraps=os.pread) as read:
@@ -228,7 +228,7 @@ class ArchiveStores(unittest.TestCase):
             self.assertEqual(list(self.root.iterdir()), [self.target])
 
     def test_short_metadata_read_preserves_signature(self):
-        data = archive(POSITIVE, label=b"Q" * scanner.SAMPLE)
+        data = archive(POSITIVE, label=b"Q" * (scanner.ARCHIVE_BUDGET // len(POSITIVE) + 1000))
         self.target.write_bytes(data)
         outcome = ("match", "ClamAV · Inert.Test")
         engine = SimpleNamespace(scan=Mock(return_value=outcome))

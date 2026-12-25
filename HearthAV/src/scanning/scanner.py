@@ -932,14 +932,72 @@ LOADER = re.compile(rb"(?:\bld_preload\b|\bmemfd_create\b|\bfexecve\b|/proc/self
 DEVELOPMENT = ("package.json", "mcp.json", ".mcp.json", "settings.json", "pyproject.toml", "config.toml")
 AGENT_FILES = {"mcp.json", ".mcp.json", "claude.md", "agents.md"}
 AGENT_DIRS = {".codex", ".gemini", ".claude", ".cursor"}
-AGENT_COMMENT = re.compile(
-    rb"<!--[\s\S]{0,4096}?(?:\b(?:curl|wget|base64|eval|exec|bash|python3?)\b|\.ssh/|\.aws/|key4\.db|webhook)[\s\S]{0,4096}?-->"
+_AGENT_COMMENT_PAYLOAD = re.compile(
+    rb"\b(?:curl|wget|base64|eval|exec|bash|python3?)\b|\.ssh/|\.aws/|key4\.db|webhook"
 )
+_MAX_AGENT_COMMENTS = 256
+_MAX_AGENT_COMMENT_LEN = 4096
 STARTUP_NAMES = {".bashrc", ".profile", ".bash_profile", ".bash_login", ".zshrc", ".zprofile",
                  ".zshenv", "config.fish", ".xprofile", ".xinitrc", ".pam_environment", ".xsession",
                  ".xsessionrc", "crontab", "authorized_keys", "ld.so.preload"}
 TEXT_BUDGET = 8 * SAMPLE
+ARCHIVE_BUDGET = 8 * SAMPLE
 BINARY_BUDGET = 16 * SAMPLE
+_ARCHIVE_MAGICS = (
+    b"PK\x03\x04",
+    b"\x1f\x8b\x08",
+    b"BZh",
+    b"\xfd7zXZ\x00",
+    b"\x28\xb5\x2f\xfd",
+    b"!<arch>\n",
+    b"070701",
+    b"070702",
+)
+_ARCHIVE_EXTS = frozenset({
+    ".zip", ".whl", ".jar", ".pyz", ".tar", ".gz", ".tgz",
+    ".bz2", ".xz", ".zst", ".zstd", ".deb", ".ar", ".cpio",
+})
+
+
+def _is_archive_sample(path, head):
+    """Recognize supported archive containers by header magic or archive extension."""
+    if head.startswith(_ARCHIVE_MAGICS):
+        return True
+    if len(head) >= 263 and head[257:263] in (b"ustar\x00", b"ustar "):
+        return True
+    return path.suffix.lower() in _ARCHIVE_EXTS
+
+
+def _has_agent_comment(content):
+    """Find closed HTML comments in strict O(n) without backtracking on unclosed tokens."""
+    first = content.find(b"<!--")
+    if first == -1:
+        return False
+    prev_end = first
+    pos = first + 4
+    checked = 0
+    steps = 0
+    max_steps = _MAX_AGENT_COMMENTS * 4
+    while checked < _MAX_AGENT_COMMENTS and steps < max_steps:
+        steps += 1
+        end = content.find(b"-->", pos)
+        if end == -1:
+            return False
+        lo = max(prev_end, end - _MAX_AGENT_COMMENT_LEN)
+        start = content.find(b"<!--", lo, end)
+        if start == -1:
+            next_open = content.find(b"<!--", end + 3)
+            if next_open == -1:
+                return False
+            prev_end = next_open
+            pos = next_open + 4
+            continue
+        checked += 1
+        if _AGENT_COMMENT_PAYLOAD.search(content, start + 4, end):
+            return True
+        prev_end = end + 3
+        pos = end + 3
+    return False
 
 
 def _is_agent_config(path):
@@ -1014,7 +1072,7 @@ def _script_rules(path, content, launcher):
             )):
         findings.append("Agent configuration launches a temporary or encoded command")
     if agent_cfg and (
-            (b"<!--" in content and AGENT_COMMENT.search(content))
+            _has_agent_comment(content)
             or (path.name.lower() in ("claude.md", "agents.md") and (
                 pipe or (secrets and (outbound or remote)) or (decode and (remote or execute or pipe))
             ))
@@ -1115,6 +1173,12 @@ def _samples(path, fd, st):
         len(head) >= 4 and head[2:4] == b"\r\n" and 3000 <= int.from_bytes(head[:2], "little") <= 3800
     ):
         budget, gap = TEXT_BUDGET, inspection.BINARY_GAP
+    elif _is_archive_sample(path, head):
+        archive_cap = SAMPLE if SAMPLE < 512 * 1024 else ARCHIVE_BUDGET
+        gap = "Over 256 MiB. Only the initial heuristic sample was read." if size > LIMIT else None
+        if size <= archive_cap:
+            return head, head + _read_at(fd, size - SAMPLE, SAMPLE), None
+        return head, head, gap
     elif _scriptlike(path, head, st.st_mode):
         budget, gap = TEXT_BUDGET, inspection.SCRIPT_GAP
     elif head.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"%PDF-")):
@@ -1150,6 +1214,96 @@ def _rule_hits(path, content, mode):
         return [("error", inspection.RULES_FAILED)]
 
 
+_PROBE_CORRUPT_TOKENS = (
+    "truncated",
+    "corrupt",
+    "invalid_header",
+    "decode_error",
+    "decode_failed",
+    "zip_directory_incomplete",
+    "malformed",
+    "tar_end_unverified",
+    "tar_header_checksum",
+    "zip_lfh_oob",
+    "zip_lfh_bad_magic",
+    "zip_header_mismatch",
+    "zip_invalid_lzma",
+    "zip_size_mismatch",
+    "zip_crc_mismatch",
+    "ar_bad_header_magic",
+    "ar_bad_size",
+    "cpio_bad_hex_header",
+    "cpio_namesize_invalid",
+    "cpio_end_unverified",
+)
+_SPECIFIC_ARCHIVE_LIMITS = frozenset({
+    inspection.ARCHIVE_LOCKED,
+    inspection.PROBE_BOMB,
+    inspection.PROBE_CODEC,
+    inspection.PROBE_DEPTH,
+})
+_METADATA_ONLY_REVIEWS = frozenset({
+    "Document name with a second, executable extension",
+    "Filename contains a text-direction override",
+    "Executable content disguised as a document or picture",
+    inspection.ARCHIVE_STORES,
+})
+_REDUNDANT_PROBE_BY_RULE = {
+    inspection.ARCHIVE_STORES: frozenset({inspection.ARCHIVE_NAMES}),
+    "References private credential stores and outbound data transfer": frozenset({inspection.PROBE_CRED_EXFIL}),
+}
+
+
+def _map_probe_limits(limits):
+    """Map HearthProbe machine limit codes to specific human-readable coverage constants."""
+    sampled = any(str(lim).lower() in ("archive:sampled", "file:sampled") for lim in limits)
+    size_capped = any(
+        "member_size_capped" in str(lim).lower() or "read_capped" in str(lim).lower()
+        for lim in limits
+    )
+    mapped = []
+    for raw in limits:
+        code = str(raw).lower()
+        if "encrypted" in code or "password" in code:
+            reason = inspection.ARCHIVE_LOCKED
+        elif "ratio_exceeded" in code or "bomb_ratio_exceeded" in code:
+            reason = inspection.PROBE_BOMB
+        elif (
+            "unsupported_method" in code
+            or "unsupported_codec" in code
+            or "decoder_unavailable" in code
+        ):
+            reason = inspection.PROBE_CODEC
+        elif (
+            "max_depth" in code
+            or "max_members" in code
+            or "max_extracted" in code
+            or "max_cd_entries" in code
+            or "max_total_extracted" in code
+            or "entries_capped" in code
+            or code.startswith("budget:")
+        ):
+            reason = inspection.PROBE_DEPTH
+        elif "member_size_capped" in code or "read_capped" in code or "oversize" in code:
+            reason = inspection.PROBE_OVERSIZE
+        elif not code.startswith("stage1:") and any(tok in code for tok in _PROBE_CORRUPT_TOKENS):
+            if sampled:
+                reason = inspection.PROBE_PARTIAL
+            elif size_capped and code in (
+                "archive:tar_member_truncated",
+                "archive:tar_end_unverified",
+                "archive:zip_size_mismatch",
+            ):
+                reason = inspection.PROBE_OVERSIZE
+            else:
+                reason = inspection.PROBE_CORRUPT
+        else:
+            reason = inspection.PROBE_PARTIAL
+        if reason not in mapped:
+            mapped.append(reason)
+    return mapped
+
+
 def _probe(path, fd, st, head, content, gap, *, probe_cache=None):
     """Translate optional parser output without exposing untrusted member names."""
     try:
@@ -1167,8 +1321,8 @@ def _probe(path, fd, st, head, content, gap, *, probe_cache=None):
     except Exception:
         # A parser failure belongs to this file. Keep the independent signature pass.
         return [("error", inspection.PROBE_FAILED)]
-    if limits:
-        hits.append(("limit", inspection.PROBE_PARTIAL))
+    for reason in _map_probe_limits(limits):
+        hits.append(("limit", reason))
     return hits
 
 
@@ -1223,22 +1377,11 @@ def _static(path, fd, st, *, offline=False, probe_cache=None):
                 probe_content = content[:BINARY_BUDGET // 8]
         else:
             probe_content = content[:BINARY_BUDGET // 8]
-    # A wider in-memory inventory can add a corroborated name review.
-    # Keep independent content observations for these complete buffers.
-    reviewed = any(level == "review" for level, _ in findings)
-    if ((wider_inventory and complete_buffer)
-            or (not reviewed and (not archive_incomplete or complete_buffer))):
+    # Always fuse deep HearthProbe findings with static rules whenever we have
+    # a complete buffer or archive directory metadata succeeded, preventing a
+    # single shallow rule hit from masking deeper threats or specific limits.
+    if complete_buffer or not archive_incomplete:
         probe_hits = _probe(path, fd, st, head, probe_content, gap, probe_cache=probe_cache)
-    elif not gap and not incomplete(findings):
-        # A metadata review cannot establish coverage. Check the bounded
-        # container parser without rerunning deeper heuristics on every view.
-        try:
-            probe = _load_probe()
-            if probe.has_archive_header(head) and (
-                    st.st_size > len(content) or probe.inspect_containers_and_carve(path, content)["limits"]):
-                findings.append(("limit", inspection.PROBE_PARTIAL))
-        except Exception:
-            findings.append(("error", inspection.PROBE_FAILED))
     # Keep the exact original samples and their findings. In the offline
     # environment apply binary rules to all bytes up to the signature ceiling.
     # HearthProbe retains its separate bounded parser budget. Only retire a
@@ -1260,9 +1403,22 @@ def _static(path, fd, st, *, offline=False, probe_cache=None):
                 probe_hits = [hit for hit in probe_hits if hit[0] == "review"]
                 gap = None
             probe_hits.extend(full_probe)
+    if (complete_buffer and ("limit", inspection.ARCHIVE_PARTIAL) in findings
+            and any(level == "limit" and reason in _SPECIFIC_ARCHIVE_LIMITS for level, reason in probe_hits)):
+        findings = [hit for hit in findings if hit != ("limit", inspection.ARCHIVE_PARTIAL)]
+    redundant_probe = set()
+    has_body_review = False
+    for level, reason in findings:
+        if level == "review":
+            redundant_probe.update(_REDUNDANT_PROBE_BY_RULE.get(reason, ()))
+            if reason not in _METADATA_ONLY_REVIEWS:
+                has_body_review = True
     for hit in probe_hits:
-        if hit == ("review", inspection.ARCHIVE_NAMES) and inspection.ARCHIVE_STORES in seen:
-            continue
+        if hit[0] == "review":
+            if hit[1] in redundant_probe:
+                continue
+            if hit[1] == inspection.PROBE_CAPABILITY and has_body_review:
+                continue
         if hit not in findings:
             findings.append(hit)
     if gap:
@@ -1302,6 +1458,7 @@ _SAMPLING_LIMITS = frozenset({
     inspection.SCRIPT_GAP,
     inspection.BINARY_GAP,
     inspection.PROBE_PARTIAL,
+    inspection.PROBE_OVERSIZE,
     inspection.LAYER_PARTIAL,
     "Over 256 MiB. Only the initial heuristic sample was read.",
 })
