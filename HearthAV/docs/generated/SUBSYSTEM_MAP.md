@@ -204,7 +204,8 @@ flowchart LR
 | [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1371 | 2 | 2 | — | 0 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
-| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1099 | 2 | 0 | — | 1 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell. |
+| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1343 | 2 | 1 | — | 1 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
+| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 372 | 2 | 0 | — | 0 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 12 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
@@ -215,7 +216,7 @@ flowchart LR
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 787 | 0 | 26 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 788 | 0 | 27 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1221 | 2 | 1 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1314 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
@@ -421,6 +422,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | /usr/lib/hearthav/hearthshell_detonate.py | hearthshell_detonate.py | hearthshell_detonate.py | — | — | — |
 | [`src/hearthshell/hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | /usr/lib/hearthav/hearthshell_dsl.py | hearthshell_dsl.py | hearthshell_dsl.py | — | — | — |
 | [`src/hearthshell/hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | /usr/lib/hearthav/hearthshell_gate.py | hearthshell_gate.py | hearthshell_gate.py | — | — | — |
+| [`src/hearthshell/hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | /usr/lib/hearthav/hearthshell_gate_rules.py | hearthshell_gate_rules.py | hearthshell_gate_rules.py | — | — | — |
 | [`src/hearthshell/hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | /usr/lib/hearthav/hearthshell_lex.py | hearthshell_lex.py | hearthshell_lex.py | — | — | — |
 | [`src/hearthshell/hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | /usr/lib/hearthav/hearthshell_local_context.py | hearthshell_local_context.py | hearthshell_local_context.py | — | — | — |
 | [`src/hearthshell/hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | /usr/lib/hearthav/hearthshell_nlg.py | hearthshell_nlg.py | hearthshell_nlg.py | — | — | — |

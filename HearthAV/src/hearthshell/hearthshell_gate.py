@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell.
+"""Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b).
 
-Pure Layer-1 leaf module (stdlib-only; zero GTK, systemd, I/O, or network
-imports) classifying untrusted clipboard text into executable CLI (`bash`,
-`powershell`, `mixed`, or `spoof`) vs. `non_cli` documents with near-zero false
-positives on prose/configs/source-code/logs and near-100% recall on obfuscated
-commands, broken pastes, PowerShell-on-Linux, and pastejacking.
+Pure Layer-1/2 module (stdlib + `hearthshell_gate_rules` only; zero GTK,
+systemd, I/O, or network imports) classifying untrusted clipboard payloads into
+executable CLI (`bash`, `powershell`, `mixed`, or `spoof`) vs. `non_cli`
+documents with fail-safe Stage-1 anti-smuggling, strict O(n) bounds, and broad
+out-of-corpus precision and recall.
 
 Stages:
-  0. Hard pastejacking & visual spoofing fast-path (raw text, pre-normalization).
-  1. Whole-document negative structural vetoes (JSON, XML/HTML, GraphQL,
-     BibTeX, INI/TOML, YAML, CSS, SQL, stack traces, logs, standalone source).
-  2. Broken-paste normalization, Markdown fence filtering, tiered command
-     lexicon, PowerShell-on-Linux cmdlet/alias/cradle recognition, and POSIX
-     obfuscation recovery.
-  3. Mixed-text CLI extraction and deterministic verdict synthesis.
+  0. Hard pastejacking & visual spoofing fast-path (raw + prompt-normalized).
+  1. Whole-document negative structural vetoes guarded by positive shell-
+     smuggling override so no veto can silence active Bash/PowerShell execution.
+  2. Linear-time broken-paste normalization, Markdown fence filtering, tiered
+     command lexicon with recursive wrapper delegation & post-positional flags,
+     PowerShell-on-Linux cmdlet/alias/.NET cradle matching, and obfuscation
+     recovery.
+  3. Mixed-text CLI extraction, multi-line variable/array tracking, and
+     deterministic verdict synthesis.
 
 Security invariant: Never executes untrusted input and never logs clipboard text.
 """
@@ -26,274 +28,115 @@ import json
 import re
 import unicodedata
 
-MAX_PASTE_BYTES = 262_144
-_LONG_LINE_CAP = 2048
-
-# Stage 0: Spoofing, control-character, invisible, and confusable tables.
-_HARD_SPOOF_CHARS = frozenset(
-    "\x1b\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200e\u200f\u061c"
-)
-_INVISIBLE_CHARS = frozenset("\u200b\u200c\u200d\u2060\u00ad\ufeff")
-_UNICODE_SPACES = frozenset(
-    "\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"
-)
-_SMART_QUOTE_TRANS = str.maketrans({
-    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u2018": "'", "\u2019": "'", "\u201a": "'",
-})
-_CONFUSABLE_TO_ASCII: dict[str, str] = {
-    "\u0430": "a", "\u0432": "b", "\u0441": "c", "\u0501": "d", "\u0435": "e", "\u0261": "g",
-    "\u04bb": "h", "\u0456": "i", "\u0458": "j", "\u043a": "k", "\u04cf": "l", "\u043c": "m",
-    "\u043f": "n", "\u0578": "n", "\u043e": "o", "\u0440": "p", "\u0455": "s", "\u0442": "t",
-    "\u0443": "y", "\u0475": "v", "\u051d": "w", "\u0445": "x", "\u0410": "A", "\u0412": "B",
-    "\u0421": "C", "\u0415": "E", "\u041d": "H", "\u0406": "I", "\u0408": "J", "\u041a": "K",
-    "\u041c": "M", "\u041e": "O", "\u0420": "P", "\u0405": "S", "\u0422": "T", "\u0425": "X",
-    "\u0423": "Y", "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v",
-    "\u03bf": "o", "\u03c1": "p", "\u03c4": "t", "\u03c5": "u", "\u03c7": "x", "\u0391": "A",
-    "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H", "\u0399": "I", "\u039a": "K",
-    "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y",
-    "\u03a7": "X",
-}
-_CONFUSABLE_TRANS = str.maketrans(_CONFUSABLE_TO_ASCII)
-_HORIZ_GAP_RE = re.compile(r" {64,}|\t{16,}")
-
-# Stage 1: Whole-document structural veto patterns.
-_SHELL_SHEBANG_RE = re.compile(
-    r"^#!\s*(?:/\S*/)?(?:env\s+(?:-\S+\s+)*)?(?:ba|da|k|z|a|c|tc|fi)?sh\b|^#!\s*(?:/\S*/)?(?:env\s+)?pwsh\b"
-)
-_XML_HTML_START_RE = re.compile(
-    r"^(?:<\?xml\b|<!DOCTYPE\b|<(?:html|head|body|div|span|section|main|article|svg|project|"
-    r"configuration|plist|rss|feed|table|form|style|script|manifest|beans)\b)",
-    re.IGNORECASE,
-)
-_GRAPHQL_START_RE = re.compile(
-    r"^(?:query|mutation|subscription|fragment|schema|type|input|interface|enum)\s+[A-Za-z_]\w*"
-)
-_BIBTEX_START_RE = re.compile(
-    r"^@(?:article|book|booklet|conference|inbook|incollection|inproceedings|manual|"
-    r"mastersthesis|misc|phdthesis|proceedings|techreport|unpublished|online|dataset|software)\s*\{",
-    re.IGNORECASE,
-)
-_SQL_START_RE = re.compile(
-    r"^(?:SELECT\b.+\bFROM\b|INSERT\s+INTO\b|UPDATE\s+[\w.\"`]+\s+SET\b|DELETE\s+FROM\b|"
-    r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|INDEX|VIEW|FUNCTION|PROCEDURE|DATABASE|SCHEMA|UNIQUE\s+INDEX)\b|"
-    r"ALTER\s+(?:TABLE|INDEX|VIEW|DATABASE|SCHEMA)\b|DROP\s+(?:TABLE|INDEX|VIEW|DATABASE|SCHEMA)\b|"
-    r"WITH\s+[A-Za-z_]\w*\s+AS\s*\()",
-    re.IGNORECASE | re.DOTALL,
-)
-_INI_SECTION_RE = re.compile(r"^\[[A-Za-z0-9_.:/\- ]{1,64}\]\s*$")
-_INI_KV_RE = re.compile(r"^[A-Za-z0-9_.\-]+\s*=\s*.*$")
-_YAML_KV_RE = re.compile(r"^[ \t]*(?:-[ \t]+)?[A-Za-z0-9_.\-\"']+[ \t]*:(?:[ \t].*)?$")
-_YAML_SEQ_RE = re.compile(r"^[ \t]*-[ \t]+\S")
-_NGINX_LOG_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}\s+\S+\s+\S+\s+\[\d{2}/[A-Z][a-z]{2}/\d{4}:\d{2}:\d{2}:\d{2}")
-_ISO_LOG_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s+(?:\[?[A-Z]{3,8}\]?|\S+)")
-_SYSLOG_RE = re.compile(r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+\S+:")
-_LOGFMT_TOKEN_RE = re.compile(r'^[A-Za-z_][\w.-]*=(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s"\';|&<>()]+)$')
-_CSS_BLOCK_RE = re.compile(r"^[.#@]?[A-Za-z0-9_.*:,\s>+~-]+\s*\{\s*$")
-_CSS_PROP_RE = re.compile(r"^[ \t]*[a-z][a-z0-9-]*\s*:\s*[^;\n]+;\s*$")
-_PLAIN_URL_RE = re.compile(r"^(?:https?|ftp|mailto|file)://\S+$", re.IGNORECASE)
-_PLAIN_PATH_RE = re.compile(r"^(?:/[A-Za-z0-9._+@~-]+)+/?$|^(?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}$")
-_EMAIL_HDR_RE = re.compile(r"^(?:From|To|Cc|Bcc|Subject|Date|Reply-To|Message-ID):\s+\S")
-_MATH_LINE_RE = re.compile(r"^[A-Za-z](?:_[A-Za-z0-9]+)?(?:\([A-Za-z0-9,\s]+\))?\s*=\s*[A-Za-z0-9_.\s+\-*/^()]+$")
-
-_NON_SHELL_FENCE_LANGS = frozenset("""
-json jsonc json5 yaml yml toml ini cfg conf xml html htm svg css scss less sass sql pgsql
-mysql sqlite graphql gql python py python3 javascript js jsx typescript ts tsx rust rs go
-golang java kotlin kt scala c cpp c++ cxx h hpp csharp cs swift objc ruby rb php perl lua
-r julia haskell hs ocaml elixir erlang dart zig nim markdown md text txt plain csv tsv diff
-patch log protobuf proto dockerfile hcl tf terraform tex latex bibtex bib http regex
-""".split())
-
-# Stage 2: Tiered CLI Lexicon, PowerShell, Normalization & Obfuscation.
-UNAMBIGUOUS_CLI_CMDS = frozenset("""
-sudo doas pkexec bash zsh ksh csh tcsh busybox pwsh powershell nohup setsid disown stdbuf
-ionice taskset numactl renice chrt coproc unshare nsenter bwrap chroot firejail systemd-run
-unset readonly declare typeset shopt ulimit umask unalias pushd popd pwd cd printf printenv
-ls ll la rm mv cp ln mkdir rmdir chmod chown chgrp setfacl getfacl setcap getcap chattr
-lsattr df du shred mktemp mkfifo mknod lsblk blkid findmnt umount mkfs fsck e2fsck wipefs
-blkdiscard cryptsetup lvremove vgremove lvcreate vgcreate pvcreate lvs vgs pvs mdadm parted
-fdisk sfdisk gdisk nvme losetup swapon swapoff readlink realpath dirname basename tr wc uniq
-seq shuf truncate xargs gzip gunzip bzip2 bunzip2 xz unxz zstd unzstd unzip 7z 7za zcat
-bzcat xzcat rsync scp sftp ssh ssh-keygen ssh-add ssh-agent ssh-copy-id sshd awk gawk mawk
-nawk sed grep egrep fgrep rg jq yq base64 base32 xxd hexdump od openssl gpg gpg2 gpgv
-sha256sum sha512sum sha1sum md5sum b2sum cksum sops wget wget2 aria2c axel lwp-download nc
-ncat netcat socat nmap masscan tcpdump tshark ss netstat ifconfig iwconfig ethtool nmcli
-resolvectl nslookup traceroute tracepath mtr whois iptables ip6tables nft ufw firewall-cmd
-ngrok cloudflared wg wg-quick tailscale sshuttle frpc frps proxychains proxychains4 torsocks
-tftp telnet systemctl journalctl hostnamectl timedatectl loginctl localectl machinectl
-bootctl coredumpctl sysctl insmod modprobe rmmod lsmod depmod bpftool kexec grub-install
-grub-mkconfig update-grub efibootmgr mokutil dkms update-initramfs mkinitcpio dracut useradd
-usermod userdel groupadd groupmod groupdel gpasswd passwd chpasswd visudo chsh chage newgrp
-setenforce getenforce sestatus semanage restorecon chcon aa-status aa-enforce aa-complain
-aa-disable aa-teardown auditctl ausearch aureport crontab atq atrm dmesg uname whoami lscpu
-lspci lsusb lshw dmidecode lsof fuser pgrep pkill killall htop btop iotop vmstat iostat
-mpstat sar pidstat nproc ldconfig docker docker-compose podman buildah skopeo nerdctl ctr
-crictl kubectl helm k9s kustomize minikube k3s aws gcloud gsutil az terraform ansible
-ansible-playbook ansible-galaxy ansible-vault pulumi gh glab git svn hg apt-get apt-cache
-apt-mark apt-key dpkg dpkg-deb dpkg-query dnf rpm pacman yay paru apk zypper nix nix-env
-nix-shell nix-build flatpak pip pip3 pipx uv pdm conda mamba pytest npm npx pnpm deno rustup
-rustc gcc g++ clang clang++ cmake meson gmake autoconf automake python2 python3 perl php
-nodejs lua luajit tclsh guile Rscript javac strace ltrace gdb lldb valgrind perf ldd readelf
-objdump addr2line sqlite3 psql pg_dump pg_restore mysql mysqldump mariadb redis-cli mongosh
-xclip xsel wl-copy wl-paste xdg-open xdg-mime xdg-settings gsettings dconf dbus-send gdbus
-busctl notify-send gnome-terminal konsole alacritty kitty tmux nvim vim nano emacs
-shellcheck shfmt nginx apache2ctl haproxy hearthav hearth-ctl
-""".split())
-
-AMBIGUOUS_CLI_CMDS = frozenset("""
-: [ age alias apt arch as ash at bat batch bg brew bun caddy cargo cat chisel clear comm
-command composer consul convert curl cut dash date dd diff dig dir echo enable env eval exec
-exit expand expect export false fd fetch file find fish flock fold free ftp gem go groups
-hash head help history host hostname id info install ip jobs join julia kill kind last less
-let link local locate login logout look mail make man more mount nice ninja node nomad
-packer pass paste ping poetry ps python read reboot reset rev route ruby screen script
-select service sh shutdown sleep snap sort source split stat strip strings su sum sync tail
-tar tee test time timeout tofu top touch trap tree true type unlink uptime users vagrant
-vault vi wait wall watch which who write yarn yes yum zip
-""".split())
-
-COMMANDS = UNAMBIGUOUS_CLI_CMDS | AMBIGUOUS_CLI_CMDS
-AMBIGUOUS = AMBIGUOUS_CLI_CMDS
-
-_PIPE_SINK_CMDS = frozenset("""
-sh bash dash zsh ksh fish ash busybox sudo doas pkexec iex cat tee head tail sort uniq wc
-grep egrep fgrep rg awk gawk mawk sed xargs base64 base32 tr cut rev less more nl od xxd
-hexdump jq yq gzip gunzip bzip2 xz zstd tar sha256sum md5sum shuf paste fold expand fmt
-column sponge crontab chpasswd passwd python python3 perl ruby php node pwsh powershell
-""".split())
-
-_AMBIGUOUS_SUBCOMMANDS: dict[str, frozenset[str]] = {
-    "apt": frozenset("update upgrade full-upgrade dist-upgrade install remove purge autoremove search show list policy clean autoclean source build-dep edit-sources".split()),
-    "cargo": frozenset("build run test check clippy fmt doc bench install uninstall add remove update clean publish new init tree audit nextest fetch metadata pkgid".split()),
-    "go": frozenset("build run test install get mod vet fmt generate doc env version list clean work tool".split()),
-    "yarn": frozenset("add remove install upgrade run build test dev start lint dlx workspaces cache config global exec".split()),
-    "bun": frozenset("run install add remove test build dev x create upgrade init pm link".split()),
-    "gem": frozenset("install uninstall update list search build push cleanup env which cert sources".split()),
-    "brew": frozenset("install uninstall upgrade update search info list doctor tap untap services cleanup cask reinstall".split()),
-    "snap": frozenset("install remove refresh list find info enable disable connections connect disconnect set get services logs restart start stop".split()),
-    "yum": frozenset("install remove erase update upgrade search info list clean makecache repolist provides groupinstall history check-update".split()),
-    "composer": frozenset("install update require remove create-project dump-autoload run-script global show audit validate".split()),
-    "chisel": frozenset("client server".split()),
-    "ip": frozenset("addr address a link l route r neigh n rule netns tuntap xfrm tunnel monitor maddr vrf".split()),
-    "kind": frozenset("create delete get load export build completion".split()),
-    "vault": frozenset("kv read write delete list login status operator secrets auth policy token".split()),
-    "packer": frozenset("init build validate fmt inspect plugins console".split()),
-    "vagrant": frozenset("up halt destroy reload ssh status init provision suspend resume box".split()),
-    "poetry": frozenset("install add remove update run shell build publish check lock env config export".split()),
-    "tofu": frozenset("init plan apply destroy validate fmt output state workspace import".split()),
-    "make": frozenset("all clean install uninstall test check build dist release deb doc help".split()),
-    "tar": frozenset("czf xzf cjf xjf cJf xJf cvf xvf tvf cf xf tf rf uf".split()),
-    "ps": frozenset("aux ef ax fax auxww".split()),
-}
-
-_VERSIONED_OR_FAMILY_CMD_RE = re.compile(
-    r"^(?:python[23](?:\.\d+)?|lua(?:\d+(?:\.\d+)?|jit)?|ruby\d+(?:\.\d+)?|php\d+(?:\.\d+)?|"
-    r"perl\d+(?:\.\d+)*|gcc-\d+|g\+\+-\d+|clang(?:-\d+)?|mkfs\.[a-z0-9]+|fsck\.[a-z0-9]+|"
-    r"systemd-[a-z0-9-]+|dpkg-[a-z0-9-]+|apt-[a-z0-9-]+|ssh-[a-z0-9-]+|git-[a-z0-9-]+|"
-    r"docker-[a-z0-9-]+|xdg-[a-z0-9-]+|aa-[a-z0-9-]+|grub-[a-z0-9-]+|btrfs)$"
+from hearthshell_gate_rules import (
+    AMBIGUOUS,
+    AMBIGUOUS_CLI_CMDS,
+    AMBIGUOUS_SUBCOMMANDS,
+    ANSI_C_ESC_RE,
+    ARRAY_EXEC_RE,
+    ASSIGN_LINE_RE,
+    ASSIGN_START_RE,
+    BACKTICK_SPAN_RE,
+    BIBTEX_START_RE,
+    BOX_BORDER_LINE_RE,
+    BRACE_EXP_CMD_RE,
+    COMMAND_RE,
+    COMMANDS,
+    CONFUSABLE_TO_ASCII,
+    CONFUSABLE_TRANS,
+    CSS_PROP_RE,
+    CSS_SEL_CHARS,
+    DOMAIN_OR_IP_RE,
+    EMAIL_HDR_RE,
+    EM_DASH_FLAG_RE,
+    EMPTY_ENV_ASSIGN_RE,
+    EN_DASH_FLAG_RE,
+    ENGLISH_HYPHEN_COMPOUNDS,
+    ENV_PREFIX_RE,
+    FD_REDIR_RE,
+    FILE_ARG_RE,
+    FILE_TAKING_AMBIG,
+    GIT_DIFF_START_RE,
+    GRAPHQL_START_RE,
+    HARD_SPOOF_RE,
+    HIGH_CONFIDENCE_PS_CMDLETS,
+    HORIZ_GAP_RE,
+    IFS_SEP_RE,
+    INI_KV_RE,
+    INI_SECTION_RE,
+    INVISIBLE_CHARS,
+    ISO_LOG_RE,
+    JQUERY_IDENT_RE,
+    LEADING_KW_RE,
+    LEADING_REDIR_RE,
+    LEADING_TIME_RE,
+    LINE_NUM_COLON_RE,
+    LINE_NUM_PIPE_RE,
+    LOGFMT_TOKEN_RE,
+    LONG_LINE_CAP,
+    MATH_LINE_RE,
+    MAX_PASTE_BYTES,
+    MD_SKIP_RE,
+    MD_TABLE_ROW_RE,
+    MULTILINE_COMPOUND_RE,
+    NGINX_LOG_RE,
+    NON_SHELL_FENCE_LANGS,
+    PARAM_SLICE_HEAD_RE,
+    PIPE_SINK_CMDS,
+    PLAIN_PATH_RE,
+    PLAIN_URL_RE,
+    PROSE_CONTRACTION_RE,
+    PROSE_END_RE,
+    PS_ALIASES,
+    PS_APPROVED_VERBS,
+    PS_CALL_OBF_RE,
+    PS_CMDLET_TOKEN_RE,
+    PS_DOTNET_RE,
+    PS_LONG_LINE_SCAN_RE,
+    PS_PROMPT_RE,
+    PS_SYNTAX_EVIDENCE_RE,
+    REAL_FLAG_RE,
+    REAL_FS_PATH_TOKEN_RE,
+    SHELL_CHAIN_RE,
+    SHELL_SHEBANG_RE,
+    SHELL_START,
+    SMART_QUOTE_TRANS,
+    SMUGGLED_EXEC_LINE_RE,
+    SMUGGLED_FETCH_RE,
+    SMUGGLED_HEREDOC_LINE_RE,
+    SMUGGLED_PIPE_SHELL_RE,
+    SQL_START_RE,
+    STEP_PROMPT_RE,
+    SYSLOG_RE,
+    TOML_ARRAY_ITEM_RE,
+    UNAMBIGUOUS_CLI_CMDS,
+    UNICODE_SPACES,
+    UNIFIED_DIFF_HDR_RE,
+    USER_HOST_PROMPT_RE,
+    VAR_EXEC_RE,
+    VERSIONED_OR_FAMILY_CMD_RE,
+    WRAPPER_AMBIG_CMDS,
+    XML_HTML_OPEN_RE,
+    YAML_BLOCK_SCALAR_RE,
+    YAML_KV_RE,
+    YAML_SEQ_RE,
+    ZSH_PROCSUB_RE,
 )
 
-_PS_APPROVED_VERBS = frozenset("""
-add clear close compare compress convert convertfrom convertto copy disable enable enter
-exit expand export find foreach format get group hide import install invoke join limit lock
-measure merge move new open out pop push read register remove rename repair reset resolve
-restart restore resume save search select send set show skip sort split start step stop
-submit suspend switch tee test trace unblock undo uninstall unlock unprotect unregister
-update use wait watch where write
-""".split())
-
-_HIGH_CONFIDENCE_PS_CMDLETS = frozenset("""
-invoke-expression invoke-webrequest invoke-restmethod invoke-command invoke-item
-get-childitem get-content set-content add-content clear-content get-process start-process
-stop-process remove-item new-item copy-item move-item rename-item test-path resolve-path
-new-object add-type convertfrom-json convertto-json convertfrom-csv convertto-csv
-import-csv export-csv export-clixml import-clixml where-object foreach-object select-object
-sort-object group-object measure-object select-string format-table format-list get-filehash
-get-psdrive get-date test-json test-netconnection set-executionpolicy get-executionpolicy
-expand-archive compress-archive out-file out-string out-null start-job get-job receive-job
-register-scheduledjob get-service start-service stop-service restart-service get-wmiobject
-get-ciminstance write-output write-host get-variable set-variable new-alias set-alias
-get-alias get-command get-member start-sleep get-acl set-acl get-location set-location
-""".split())
-
-_PS_ALIASES = frozenset("irm iwr iex saps gci gps sls gc sc ri ni mi ci ft fl gm gal sv gv rv".split())
-_PS_PROMPT_RE = re.compile(r"^PS(?:\s+(?:[A-Za-z]:\\[^\n>]{0,128}|/[^\n>]{0,128}|~[^\n>]{0,128}))?>\s+")
-_USER_HOST_PROMPT_RE = re.compile(
-    r"^(?:\([^()\s]{1,32}\)\s+)?(?:"
-    r"[A-Za-z_][\w.-]{0,31}@[A-Za-z0-9_.-]{1,64}:[^\s$#>]{0,128}[$#]\s+"
-    r"|\[[A-Za-z_][\w.-]{0,31}@[A-Za-z0-9_.-]{1,64}\s+[^\]]{1,128}\][$#]\s+)"
-)
-_LINE_NUM_COLON_RE = re.compile(r"^\s*\d{1,5}\s*:\s+(?=\S)")
-_LINE_NUM_PIPE_RE = re.compile(r"^\s*\d{1,5}\s*\|\s+(?=\S)")
-_STEP_PROMPT_RE = re.compile(r"^\s*\d{1,3}\.\s+(?=(?:\$|#|PS(?:\s+\S+)?>)\s)")
-_BOX_BORDER_LINE_RE = re.compile(r"^[┌┐└┘├┤┬┴┼─═╔╗╚╝╭╮╯╰\s]+$")
-_EN_DASH_FLAG_RE = re.compile(r"(?<=[\s(])\u2013(?=[A-Za-z])")
-_EM_DASH_FLAG_RE = re.compile(r"(?<=[\s(])\u2014(?=[A-Za-z])")
-_PS_CMDLET_TOKEN_RE = re.compile(r"^[A-Za-z`]+-[A-Za-z`][A-Za-z0-9`]{1,48}$")
-_PS_DOTNET_RE = re.compile(
-    r"\[(?:System\.)?(?:Net\.(?:WebClient|Sockets\.TCPClient|ServicePointManager)|"
-    r"Text\.Encoding|Convert|IO\.\w+|Diagnostics\.Process|Reflection\.\w+|Runtime\.\w+)\]::",
-    re.IGNORECASE,
-)
-_PS_CALL_OBF_RE = re.compile(
-    r"(?:^|[\s;|&(])&\s*(?:\(\s*['\"][^'\"\n]+['\"]\s*(?:\+|-f)|\$[A-Za-z_]\w*)|\[char\[\]\]\s*\(",
-    re.IGNORECASE,
-)
-_PS_SYNTAX_EVIDENCE_RE = re.compile(
-    r"(?:\s-[A-Za-z][A-Za-z0-9]{1,30}\b|\|\s*(?:iex|bash|sh|[A-Za-z]+-[A-Za-z]+)\b|"
-    r"https?://|\$_|\$env:|\$PSVersionTable|\bEnv:|\[(?:int|string|char\[\]|System\.|Net\.|Text\.)|\./|\s/\S)",
-    re.IGNORECASE,
-)
-
-# Bash syntax regexes (strictly linear time; zero nested quantifiers).
-_BRACE_EXP_CMD_RE = re.compile(r"^[^\s{};|&()]*\{[^}\s,\"']+,[^}\s]+\}[^\s;|]*")
-_EMPTY_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=[ \t]+")
-_ENV_PREFIX_RE = re.compile(r'^(?:[A-Za-z_]\w*=(?:\'[^\'\n]*\'|"[^"\n]*"|[^\s;|&<>()]+)[ \t]+)+')
-_ASSIGN_START_RE = re.compile(r'^[A-Za-z_]\w*=(?:\([^)\n]*\)|\'[^\'\n]*\'|"[^"\n]*"|[^\s;|&<>()]+)')
-_ZSH_PROCSUB_RE = re.compile(r"(?:^|[\s;|&(])=\([^\s)]")
-_IFS_SEP_RE = re.compile(r"\$\{IFS(?:[^}\s]*)\}|\$IFS(?![A-Za-z0-9_])")
-_LEADING_KW_RE = re.compile(r"^(?:if|elif|while|until)[ \t]+")
-_LEADING_TIME_RE = re.compile(r"^time(?:[ \t]+-p)?[ \t]+")
-_MULTILINE_COMPOUND_RE = re.compile(
-    r"(?m)(?:^[ \t]*(?:if|elif)[ \t]+\S[^\n]*\n[ \t]*then(?:\s|$|;)"
-    r"|^[ \t]*(?:while|until)[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*select[ \t]+[A-Za-z_]\w*[ \t]+in[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*for[ \t]+(?:[A-Za-z_]\w*(?:[ \t]+in[ \t]+\S[^\n]*)?|\(\([^\n]*\)\))[ \t]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*function[ \t]+[A-Za-z_][\w.-]*(?:[ \t]*\(\s*\))?[ \t]*\n[ \t]*\{)"
-)
-SHELL_START = re.compile(
-    r"^(?:#![^\n]*\b(?:ba|da|k|z|fi|a)?sh\b"
-    r"|(?:if|while|until)\s+(?:\[\s|\[\[\s|.+;\s*(?:then|do)\b)"
-    r"|for\s+(?:[A-Za-z_]\w*\s+in\b|[A-Za-z_]\w*\s*;\s*do\b|\(\()"
-    r"|select\s+[A-Za-z_]\w*\s+in\b.+;\s*do\b|case\s+\S+\s+in\b"
-    r"|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|[A-Za-z_]\w*\s*\(\s*\)\s*\{"
-    r"|\[\[\s|\$\(|\(\(|\.{1,2}/[^\s\"'`]+|/(?:usr/(?:local/)?)?s?bin/[^\s\"'`]+"
-    r"|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
-    r"|[\w.~-][\w/.~-]*\.sh(?:\s|$|[;|&<>])|set\s+-[a-zA-Z]|\.\s+(?:\./|\.\./|/|~/)\S+)"
-)
-_SHELL_CHAIN_RE = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w.+:-]+|\[)(?=\s|$|[;|])")
-_COMMAND_RE = re.compile(r"([\w.+:-]+|\[)(?=\s|[<>;|&()]|$)")
-_LEADING_REDIR_RE = re.compile(
-    r"^(?:[0-9]{0,2}(?:<<<\s*\S+|(?:<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*))\s+)+"
-)
-_ANSI_C_ESC_RE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|([0-7]{1,3})|(.))")
-_BACKTICK_SPAN_RE = re.compile(r"`([^`\n]{1,512})`")
-_MD_TABLE_ROW_RE = re.compile(r"^\s*\|[^|\n]*(?:\|[^|\n]*)+\|\s*$")
-_MD_SKIP_RE = re.compile(r"^\s*(?:#{2,6}\s+|(?:---+|\*\*\*+|===+)\s*$|[-*+]\s+\[[ xX]\]\s+)")
-_VAR_EXEC_RE = re.compile(r"^\$(?:[A-Za-z_]\w*|\{[^}\s]+\})(?:\$(?:[A-Za-z_]\w*|\{[^}\s]+\}))*(?:\s|$|[;|&<>])")
-_REAL_FLAG_RE = re.compile(r"^(?:--[A-Za-z][A-Za-z0-9_.-]*|-[A-Za-z0-9][A-Za-z0-9_.-]*)(?:\s|=|\$|['\"]|$)")
-_DOMAIN_OR_IP_RE = re.compile(
-    r"^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+:[0-9a-fA-F:]+|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,16}|localhost)(?::\d+)?(?:\s|$)"
-)
-_FILE_ARG_RE = re.compile(
-    r"(?:^|\s)(?:\./|\.\./|~/|/\S+|\*\.[A-Za-z0-9]+|[A-Za-z0-9._-]+\.(?:sh|py|js|ts|rb|pl|go|rs|c|h|"
-    r"txt|log|json|yaml|yml|toml|ini|conf|cfg|csv|xml|html|md|sql|tar|gz|tgz|zip|xz|bz2|zst|pem|crt|"
-    r"key|pub|deb|rpm|service|timer|env|lock|ps1|out|bin|elf|so))\b"
-)
-_FILE_TAKING_AMBIG = frozenset("""
-cat head tail file stat touch split cut sort diff zip strip tree source less more vi python
-node ruby sh dash fish tar install mount find fd bat strings script expect convert age sum
-tee flock
-""".split())
+__all__ = [
+    "AMBIGUOUS",
+    "AMBIGUOUS_CLI_CMDS",
+    "COMMANDS",
+    "GateDecision",
+    "MAX_PASTE_BYTES",
+    "SHELL_START",
+    "UNAMBIGUOUS_CLI_CMDS",
+    "classify_clipboard_text",
+    "extract_cli_segments",
+    "looks_like_bash",
+    "normalize_broken_paste",
+    "reviewable",
+]
 
 
 @dataclass(frozen=True)
@@ -331,11 +174,31 @@ def reviewable(text: object, *, max_bytes: int = MAX_PASTE_BYTES) -> bool:
 
 
 def _is_unambiguous_command(word: str) -> bool:
-    return word in UNAMBIGUOUS_CLI_CMDS or bool(_VERSIONED_OR_FAMILY_CMD_RE.match(word))
+    return word in UNAMBIGUOUS_CLI_CMDS or bool(VERSIONED_OR_FAMILY_CMD_RE.match(word))
 
 
 def _is_known_command(word: str) -> bool:
     return word in AMBIGUOUS_CLI_CMDS or _is_unambiguous_command(word)
+
+
+def _looks_like_natural_language_sentence(line: str) -> bool:
+    """Return True iff `line` is a plain natural-language sentence with zero CLI syntax."""
+    s = line.strip()
+    if not PROSE_END_RE.search(s):
+        return False
+    tokens = s.split()
+    if len(tokens) < 6:
+        return False
+    if any(op in s for op in ("|", ";", "&&", "||", "$(", "`", "{", "}", "<", ">", "$", "=", "://", '"')):
+        return False
+    if "'" in s and "'" in PROSE_CONTRACTION_RE.sub("", s):
+        return False
+    if FILE_ARG_RE.search(s):
+        return False
+    for tok in tokens:
+        if REAL_FLAG_RE.match(tok) or tok.startswith(("/", "./", "../", "~/", "*.")):
+            return False
+    return True
 
 
 def _decode_ansi_c_chunk(chunk: str) -> str:
@@ -349,12 +212,11 @@ def _decode_ansi_c_chunk(chunk: str) -> str:
         ch = m.group(4)
         return {"n": "\n", "r": "\r", "t": "\t", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b"}.get(ch, ch)
 
-    return _ANSI_C_ESC_RE.sub(_rep, chunk)
+    return ANSI_C_ESC_RE.sub(_rep, chunk)
 
 
 def _scan_quoted_segment(line: str, start: int, quote: str, allow_escape: bool) -> int:
-    end = start
-    n = len(line)
+    end, n = start, len(line)
     while end < n:
         if allow_escape and line[end] == "\\" and end + 1 < n:
             end += 2
@@ -395,7 +257,10 @@ def _extract_first_shell_word(line: str) -> tuple[str, str, bool]:
                     if body == "IFS" or body.startswith(("IFS:", "IFS%", "IFS#", "IFS/")):
                         i = end + 1
                         break
-                    quoted, i = True, end + 1
+                    quoted = True
+                    if body in ("PATH:0:1", "HOME:0:1", "PWD:0:1", "SHELL:0:1"):
+                        out.append("/")
+                    i = end + 1
                     continue
             elif line.startswith("$IFS", i) and (i + 4 >= n or not (line[i + 4].isalnum() or line[i + 4] == "_")):
                 i += 4
@@ -417,161 +282,237 @@ def _extract_first_shell_word(line: str) -> tuple[str, str, bool]:
 
 
 # ---------------------------------------------------------------------------
-# Broken-paste normalization
+# Broken-paste normalization (strictly linear O(n) via chunk buffers)
 # ---------------------------------------------------------------------------
 
-def _is_root_prompt_line(rest: str) -> bool:
-    """Distinguish a root `# cmd ...` prompt from a shell comment or heading."""
+def _is_prompt_followed_by_cli(rest: str) -> bool:
+    """Distinguish a `# ` / `> ` / `% ` prompt command from prose or comments."""
     s = rest.strip()
     if not s or (not s[0].islower() and not s.startswith(("/", "./"))):
         return False
     if s.startswith(("/sbin/", "/usr/sbin/", "/bin/", "/usr/bin/", "./")):
         return True
-    m = _COMMAND_RE.match(s)
+    if _looks_like_natural_language_sentence(s):
+        return False
+    m = COMMAND_RE.match(s)
     if not m:
         return False
     word, args = m.group(1), s[m.end() :].strip()
-    if not args:
+    if not args or args.startswith("="):
         return False
+    if word in ("sudo", "doas", "pkexec", "runuser", "nohup", "env", "command", "exec"):
+        return _line_matches_bash(args, depth=1)[0]
     has_cli_arg = bool(
-        _REAL_FLAG_RE.match(args)
+        REAL_FLAG_RE.match(args)
         or args.startswith(("/", "./", "../", "~/", "http://", "https://"))
         or any(op in args for op in (" |", " &&", " ||", " >", " <", ";"))
-        or (word in _AMBIGUOUS_SUBCOMMANDS and args.split()[0] in _AMBIGUOUS_SUBCOMMANDS[word])
+        or (word in AMBIGUOUS_SUBCOMMANDS and args.split()[0] in AMBIGUOUS_SUBCOMMANDS[word])
     )
     return has_cli_arg and (
         _is_unambiguous_command(word)
-        or word in ("apt", "mount", "kill", "service", "tar", "curl", "dd", "ip", "sh", "reboot", "shutdown")
+        or word in ("apt", "mount", "kill", "service", "tar", "curl", "dd", "ip", "sh", "reboot", "shutdown", "docker", "git", "cd", "df", "du")
     )
 
 
 def _strip_prompt_and_gutter(line: str, notes: set[str]) -> str:
-    """Strip box borders, line-number gutters, and terminal prompts from one line."""
+    """Strip box borders, line-number gutters, and terminal prompts with O(1) prefix guards."""
     cur = line
-    stripped = cur.strip()
-    if stripped and (stripped[0] in "│║" or stripped[-1] in "│║"):
-        cur = stripped.strip("│║").strip()
-        notes.add("stripped_box_borders")
-
-    m_step = _STEP_PROMPT_RE.match(cur)
-    if m_step:
-        cur = cur[m_step.end() :]
-        notes.add("stripped_line_numbers")
-    elif not _MD_TABLE_ROW_RE.match(cur):
-        for pat in (_LINE_NUM_COLON_RE, _LINE_NUM_PIPE_RE):
-            m_ln = pat.match(cur)
-            if m_ln:
-                cur = cur[m_ln.end() :]
-                notes.add("stripped_line_numbers")
-                break
-
     s = cur.lstrip()
-    for pat, tag in ((_PS_PROMPT_RE, "stripped_ps_prompt"), (_USER_HOST_PROMPT_RE, "stripped_shell_prompt")):
-        m = pat.match(s)
+    if not s:
+        return cur
+    if not s.isascii():
+        stripped = s.rstrip()
+        if stripped and (stripped[0] in "│║" or stripped[-1] in "│║"):
+            cur = stripped.strip("│║").strip()
+            notes.add("stripped_box_borders")
+            s = cur.lstrip()
+            if not s:
+                return cur
+
+    if s[0].isdigit():
+        m_step = STEP_PROMPT_RE.match(cur)
+        if m_step:
+            cur = cur[m_step.end() :]
+            notes.add("stripped_line_numbers")
+            s = cur.lstrip()
+        elif not (s.startswith("|") and s.rstrip().endswith("|")):
+            for pat in (LINE_NUM_COLON_RE, LINE_NUM_PIPE_RE):
+                m_ln = pat.match(cur)
+                if m_ln:
+                    cur = cur[m_ln.end() :]
+                    notes.add("stripped_line_numbers")
+                    s = cur.lstrip()
+                    break
+
+    if not s:
+        return cur
+    if s.startswith("PS"):
+        m = PS_PROMPT_RE.match(s)
         if m:
-            notes.add(tag)
+            notes.add("stripped_ps_prompt")
             return s[m.end() :]
-    if s.startswith("$ ") and len(s) > 2:
+    if "@" in s[:96]:
+        m = USER_HOST_PROMPT_RE.match(s)
+        if m:
+            notes.add("stripped_shell_prompt")
+            return s[m.end() :]
+    if s.startswith(("$ ", "\u276f ", "\u279c ")) and len(s) > 2:
         notes.add("stripped_shell_prompt")
         return s[2:].lstrip()
-    if s.startswith("# ") and not s.startswith("##") and _is_root_prompt_line(s[2:]):
+    if s.startswith("# ") and not s.startswith("##") and _is_prompt_followed_by_cli(s[2:]):
         notes.add("stripped_root_prompt")
+        return s[2:].lstrip()
+    if s.startswith(("% ", "> ")) and _is_prompt_followed_by_cli(s[2:]):
+        notes.add("stripped_shell_prompt")
         return s[2:].lstrip()
     return cur
 
 
+def _line_starts_known_cmd_for_dash_fix(line: str) -> bool:
+    s = line.lstrip()
+    if not s:
+        return False
+    m = COMMAND_RE.match(s)
+    return bool(m and _is_known_command(m.group(1)))
+
+
 def normalize_broken_paste(text: str) -> tuple[str, list[str]]:
-    """Produce a normalized analysis view of broken/formatted terminal pastes."""
+    """Produce a normalized analysis view of broken/formatted pastes in strict O(n) time."""
     notes: set[str] = set()
-    cur = text.replace("\r\n", "\n")
-    if cur.startswith("\ufeff"):
-        cur = cur[1:]
-        notes.add("stripped_bom")
-    if any(ch in _UNICODE_SPACES for ch in cur):
-        cur = "".join(" " if ch in _UNICODE_SPACES else ch for ch in cur)
-        notes.add("normalized_unicode_space")
-    translated = cur.translate(_SMART_QUOTE_TRANS)
-    if translated != cur:
-        cur = translated
-        notes.add("normalized_smart_quotes")
-    if "\u2013" in cur or "\u2014" in cur:
-        fixed = _EM_DASH_FLAG_RE.sub("--", _EN_DASH_FLAG_RE.sub("-", cur))
-        if fixed != cur:
-            cur = fixed
-            notes.add("normalized_typographic_dash")
+    cur = text.replace("\r\n", "\n") if "\r\n" in text else text
+    is_ascii = cur.isascii()
+    if not is_ascii:
+        if cur.startswith("\ufeff"):
+            cur = cur[1:]
+            notes.add("stripped_bom")
+        if any(ch in UNICODE_SPACES for ch in cur):
+            cur = "".join(" " if ch in UNICODE_SPACES else ch for ch in cur)
+            notes.add("normalized_unicode_space")
+        translated = cur.translate(SMART_QUOTE_TRANS)
+        if translated != cur:
+            cur = translated
+            notes.add("normalized_smart_quotes")
     if "\\\n" in cur:
         cur = cur.replace("\\\n", "")
         notes.add("collapsed_line_continuations")
 
-    cleaned_lines: list[str] = []
+    # O(n) chunk-list accumulation prevents O(n^2) concatenation on 40k+ wrapped lines.
+    groups: list[list[str]] = []
+    last_has_url_or_out = False
+    last_ends_slash = False
+    has_dashes = (not is_ascii) and ("\u2013" in cur or "\u2014" in cur)
+
     for raw_ln in cur.split("\n"):
-        if _BOX_BORDER_LINE_RE.match(raw_ln):
+        if not is_ascii and not raw_ln.isascii() and BOX_BORDER_LINE_RE.match(raw_ln):
             notes.add("stripped_box_borders")
             continue
-        cleaned_lines.append(_strip_prompt_and_gutter(raw_ln, notes))
+        ln = _strip_prompt_and_gutter(raw_ln, notes)
+        if has_dashes and ("\u2013" in ln or "\u2014" in ln) and _line_starts_known_cmd_for_dash_fix(ln):
+            fixed = EM_DASH_FLAG_RE.sub("--", EN_DASH_FLAG_RE.sub("-", ln))
+            if fixed != ln:
+                ln = fixed
+                notes.add("normalized_typographic_dash")
 
-    joined: list[str] = []
-    for ln in cleaned_lines:
         s = ln.lstrip()
-        if joined and s.startswith(("| ", "&& ", "|| ")) and not _MD_TABLE_ROW_RE.match(ln):
-            joined[-1] = joined[-1].rstrip() + " " + s
+        if groups and s.startswith(("| ", "&& ", "|| ")) and not (s.startswith("|") and s.rstrip().endswith("|") and MD_TABLE_ROW_RE.match(ln)):
+            groups[-1].append(" ")
+            groups[-1].append(s)
+            if not last_has_url_or_out and ("http://" in s or "https://" in s or " -o " in s or " -O " in s):
+                last_has_url_or_out = True
+            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
             notes.add("rejoined_wrapped_operator")
-        elif (
-            joined
-            and s
-            and not ln.startswith((" ", "\t"))
-            and joined[-1].rstrip().endswith("/")
-            and any(k in joined[-1] for k in ("http://", "https://", " -o ", " -O "))
-        ):
-            joined[-1] = joined[-1].rstrip() + s
+        elif groups and s and not ln.startswith((" ", "\t")) and last_ends_slash and last_has_url_or_out:
+            groups[-1].append(s)
+            last_ends_slash = s.endswith("/") or s.rstrip().endswith("/")
             notes.add("rejoined_wrapped_path")
         else:
-            joined.append(ln)
-    return "\n".join(joined), sorted(notes)
+            r = ln.rstrip()
+            groups.append([r if (r.endswith("/") or s.startswith(("| ", "&& ", "|| "))) else ln])
+            last_has_url_or_out = "http://" in ln or "https://" in ln or " -o " in ln or " -O " in ln
+            last_ends_slash = r.endswith("/")
+
+    return "\n".join("".join(chunks) for chunks in groups), sorted(notes)
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: PowerShell & Bash line matchers
+# Stage 2: Validated inline substitutions, PowerShell & Bash matchers
 # ---------------------------------------------------------------------------
 
-def _line_matches_powershell(line: str) -> tuple[bool, str]:
-    """Return `(matched, reason)` if `line` is a PowerShell-on-Linux command."""
-    s = line.strip()
-    if not s or (s.startswith("#") and not s.startswith("#!")):
-        return False, ""
-    head = s[:_LONG_LINE_CAP]
-    if _PS_DOTNET_RE.search(head):
-        return True, "powershell_dotnet_call"
-    if _PS_CALL_OBF_RE.search(head):
-        return True, "powershell_obf_invocation"
-
-    segments = [seg.strip() for seg in re.split(r"\s*(?:\||;|&&|\|\|)\s*", head) if seg.strip()]
-    for idx, seg in enumerate(segments):
-        seg_clean = seg.lstrip("(& \t")
-        if not seg_clean:
+def _has_real_dollar_cmdsubst(text: str) -> bool:
+    """Return True iff `text` contains real Bash `$(cmd ...)` (not jQuery/LaTeX/Rust/currency)."""
+    if "$(" not in text:
+        return False
+    pos, checked = 0, 0
+    while checked < 32:
+        idx = text.find("$(", pos)
+        if idx == -1:
+            break
+        checked += 1
+        pos = idx + 2
+        if pos < len(text) and text[pos] == "(":
+            # Skip arithmetic `$((...))` and Rust `$(($k, $v))`
             continue
-        tok = seg_clean.split(None, 1)[0]
-        rest = seg_clean[len(tok) :].strip()
-        clean_tok = tok.replace("`", "") if "`" in tok else tok
-        low_tok = clean_tok.lower().removesuffix(".exe")
+        nl = text.find("\n", pos)
+        limit = min(len(text), pos + 256) if nl == -1 else min(nl, pos + 256)
+        close = text.find(")", pos, limit)
+        inner = text[pos : close if close != -1 else limit].strip()
+        if not inner:
+            continue
+        # Reject accounting currency `$(18,450)`, Rust `$($k:expr)`, jQuery `$("#id")` / `$(document)`
+        if re.match(r"^[\d,.\s]+$", inner):
+            continue
+        if inner[0] in ("$", "(") or JQUERY_IDENT_RE.match(inner):
+            continue
+        if inner[0] in ('"', "'"):
+            q_end = _scan_quoted_segment(inner, 1, inner[0], inner[0] == '"')
+            if q_end == len(inner) - 1:
+                continue
+        # Reject LaTeX/math tuples `$(x, y)$`, `$(x - a)^2`
+        if close != -1 and close + 1 < len(text) and text[close + 1] in ("$", "^"):
+            continue
+        if "," in inner and re.match(r"^[A-Za-z0-9_.\s+\-*/^,]+$", inner):
+            continue
+        # Validate that `inner` starts with a real CLI command/path/var-exec
+        parts = inner.split()
+        cmd = parts[0].rsplit("/", 1)[-1]
+        if cmd in ("id", "whoami", "pwd", "uname", "hostname", "date") and len(parts) == 1:
+            return True
+        if inner.startswith(("/", "./", "../", "$")) or _is_unambiguous_command(cmd):
+            return True
+        if cmd in AMBIGUOUS_CLI_CMDS:
+            rest = inner[len(parts[0]) :].strip()
+            if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
+                return True
+    return False
 
-        if low_tok in ("pwsh", "powershell"):
-            if idx > 0 or not rest or rest.startswith(("-", "/", "./", "~/", "'", '"')) or ".ps1" in rest.lower():
-                return True, "powershell_interpreter"
-        if _PS_CMDLET_TOKEN_RE.match(tok):
-            verb, _, noun = clean_tok.partition("-")
-            if verb.lower() in _PS_APPROVED_VERBS and len(noun) >= 2 and noun[0].isalpha():
-                full_low = f"{verb.lower()}-{noun.lower()}"
-                if full_low in _HIGH_CONFIDENCE_PS_CMDLETS:
-                    return True, f"powershell_cmdlet:{full_low}"
-                if _PS_SYNTAX_EVIDENCE_RE.search(head):
-                    return True, f"powershell_verb_noun:{full_low}"
-        if low_tok in _PS_ALIASES:
-            if low_tok == "iex" and (idx > 0 or rest.startswith(("(", "$", "'", '"'))):
-                return True, "powershell_alias:iex"
-            if rest and _PS_SYNTAX_EVIDENCE_RE.search(seg_clean):
-                return True, f"powershell_alias:{low_tok}"
-    return False, ""
+
+def _has_real_procsubst(text: str) -> bool:
+    """Return True iff `text` contains real Bash `<(cmd)` or `>(cmd)` (not math inequalities)."""
+    for marker in ("<(", ">("):
+        if marker not in text:
+            continue
+        pos, checked = 0, 0
+        while checked < 32:
+            idx = text.find(marker, pos)
+            if idx == -1:
+                break
+            checked += 1
+            pos = idx + 2
+            nl = text.find("\n", pos)
+            limit = min(len(text), pos + 256) if nl == -1 else min(nl, pos + 256)
+            close = text.find(")", pos, limit)
+            inner = text[pos : close if close != -1 else limit].strip()
+            if not inner:
+                continue
+            parts = inner.split()
+            cmd = parts[0].rsplit("/", 1)[-1]
+            if inner.startswith(("/", "./", "../")) or _is_unambiguous_command(cmd) or cmd in PIPE_SINK_CMDS:
+                return True
+            if cmd in AMBIGUOUS_CLI_CMDS:
+                rest = inner[len(parts[0]) :].strip()
+                if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
+                    return True
+    return False
 
 
 def _has_real_backtick_cmdsubst(line: str) -> bool:
@@ -579,7 +520,7 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
     if "`" not in line or "```" in line:
         return False
     stripped = line.strip()
-    for m in _BACKTICK_SPAN_RE.finditer(line):
+    for m in BACKTICK_SPAN_RE.finditer(line):
         inner = m.group(1).strip()
         if not inner:
             continue
@@ -590,7 +531,7 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
         cmd = parts[0].rsplit("/", 1)[-1]
         if len(parts) >= 2 and _is_known_command(cmd):
             rest = inner[len(parts[0]) :].strip()
-            if _is_unambiguous_command(cmd) or _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False):
+            if _is_unambiguous_command(cmd) or _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=1):
                 return True
         elif (is_whole or after_assign) and _is_known_command(cmd):
             return True
@@ -599,100 +540,200 @@ def _has_real_backtick_cmdsubst(line: str) -> bool:
 
 def _line_has_inline_shell_subst(line: str) -> bool:
     return (
-        "$(" in line or "<(" in line or ">(" in line
-        or ("=(" in line and bool(_ZSH_PROCSUB_RE.search(line)))
+        _has_real_dollar_cmdsubst(line)
+        or _has_real_procsubst(line)
+        or ("=(" in line and bool(ZSH_PROCSUB_RE.search(line)))
         or _has_real_backtick_cmdsubst(line)
     )
 
 
-def _ambiguous_has_cli_args(word: str, args: str, *, unwrapped_kw: bool) -> bool:
+def _line_matches_powershell(line: str) -> tuple[bool, str]:
+    """Return `(matched, reason)` if `line` is a PowerShell-on-Linux command."""
+    s = line.strip()
+    if not s or (s.startswith("#") and not s.startswith("#!")):
+        return False, ""
+    head = s[:LONG_LINE_CAP]
+    if PS_DOTNET_RE.search(head):
+        return True, "powershell_dotnet_call"
+    if PS_CALL_OBF_RE.search(head):
+        return True, "powershell_obf_invocation"
+
+    head_has_ps_syntax = bool(PS_SYNTAX_EVIDENCE_RE.search(head))
+    segments = [seg.strip() for seg in re.split(r"\s*(?:\||;|&&|\|\|)\s*", head) if seg.strip()]
+    for idx, seg in enumerate(segments):
+        seg_clean = seg.lstrip("(&. \t")
+        if not seg_clean:
+            continue
+        tok = seg_clean.split(None, 1)[0]
+        rest = seg_clean[len(tok) :].strip()
+        clean_tok = tok.replace("`", "").strip("'\"")
+        low_tok = clean_tok.lower().removesuffix(".exe")
+
+        if low_tok in ("pwsh", "powershell"):
+            if idx > 0 or not rest or rest.startswith(("-", "/", "./", "~/", "'", '"')) or ".ps1" in rest.lower():
+                return True, "powershell_interpreter"
+        if PS_CMDLET_TOKEN_RE.match(tok):
+            verb, _, noun = clean_tok.partition("-")
+            full_low = f"{verb.lower()}-{noun.lower()}"
+            if full_low in ENGLISH_HYPHEN_COMPOUNDS:
+                continue
+            if verb.lower() in PS_APPROVED_VERBS and len(noun) >= 2 and noun[0].isalpha():
+                if full_low in HIGH_CONFIDENCE_PS_CMDLETS:
+                    return True, f"powershell_cmdlet:{full_low}"
+                # Reject Title-lower English compounds (`Read-only`, `Open-source`, `Write-ahead`)
+                if verb[0].isupper() and noun[0].islower():
+                    continue
+                if head_has_ps_syntax and not _looks_like_natural_language_sentence(head):
+                    return True, f"powershell_verb_noun:{full_low}"
+        if low_tok in PS_ALIASES:
+            if low_tok == "iex" and (idx > 0 or rest.startswith(("(", "$", "'", '"'))):
+                return True, "powershell_alias:iex"
+            if low_tok in ("sal", "nal") and rest:
+                parts = rest.split()
+                if len(parts) >= 2 and (parts[-1].lower() in PS_ALIASES or parts[-1].lower() in HIGH_CONFIDENCE_PS_CMDLETS):
+                    return True, f"powershell_alias:{low_tok}"
+            if low_tok == "gcm" and rest and (any(c in rest for c in ("*", "-", "$")) or idx > 0):
+                return True, "powershell_alias:gcm"
+            if rest and head_has_ps_syntax:
+                return True, f"powershell_alias:{low_tok}"
+    return False, ""
+
+
+def _wrapper_delegates_to_bash(word: str, args: str, depth: int) -> bool:
+    """Unwrap `env`/`command`/`exec`/`builtin`/`eval`/`time`/`watch`/`nice` recursively."""
+    if depth >= 4 or not args:
+        return False
+    tokens = args.split()
+    i = 0
+    while i < len(tokens):
+        t = tokens[i]
+        if t == "--":
+            i += 1
+            break
+        if word == "env" and re.match(r"^[A-Za-z_]\w*=", t):
+            i += 1
+            continue
+        if t.startswith("-") and len(t) >= 2:
+            i += 2 if (word == "env" and t in ("-u", "-C", "-S")) or (word == "watch" and t == "-n") else 1
+            continue
+        break
+    if i >= len(tokens):
+        return False
+    rem = " ".join(tokens[i:])
+    if word == "eval" and rem.startswith(("'", '"', "$")):
+        return True
+    ok, _ = _line_matches_bash(rem, depth=depth + 1)
+    return ok
+
+
+def _has_post_positional_flag(args: str) -> bool:
+    """Detect CLI flags after positional args (`find . -delete`, `su root -c`, `curl IP -o`)."""
+    tokens = args.split()[:10]
+    for tok in tokens[1:6]:
+        if REAL_FLAG_RE.match(tok):
+            return True
+    return False
+
+
+def _ambiguous_has_cli_args(word: str, args: str, *, unwrapped_kw: bool, depth: int = 0) -> bool:
     """Verify that an English-colliding CLI command carries genuine shell syntax."""
     if not args:
         return (unwrapped_kw and word in ("true", "false", ":")) or (
-            word in ("pwd", "clear", "env", "id", "uptime", "whoami", "ps", "top", "free")
+            word in ("pwd", "clear", "env", "id", "uptime", "whoami", "ps", "top", "free", "df", "du", "la", "ll", "cd")
         )
-    first_arg = args.split()[0]
+    if args.startswith("="):
+        return False
+    tokens = args.split()
+    first_arg = tokens[0]
+
     if (
-        _REAL_FLAG_RE.match(args)
+        REAL_FLAG_RE.match(args)
+        or FD_REDIR_RE.search(args)
         or args.startswith(("./", "../", "~/", "/", "$", "'", '"', "|", ";", "&", "<", ">", "{"))
         or args.startswith(("http://", "https://", "ftp://", "sftp://", "s3://", "ssh://", "file://"))
         or any(op in args for op in (" |", " &&", " ||", " >", " <", "|", ";", ">>", "<<", "2>&1"))
     ):
         return True
-    if first_arg in _AMBIGUOUS_SUBCOMMANDS.get(word, ()):
+    if first_arg in AMBIGUOUS_SUBCOMMANDS.get(word, ()):
+        return True
+    if word in WRAPPER_AMBIG_CMDS and _wrapper_delegates_to_bash(word, args, depth):
         return True
     if word in ("export", "local", "let", "alias", "env", "make") and re.match(r"^[A-Za-z_]\w*=", first_arg):
         return True
     if word == "dd" and re.match(r"^(?:if|of|bs|count|skip|seek|conv|status)=", first_arg):
         return True
-    if word == "service":
-        parts = args.split()
-        return len(parts) >= 2 and parts[1] in ("start", "stop", "restart", "reload", "status", "enable", "disable")
-    if word in ("ping", "dig", "host") and (_DOMAIN_OR_IP_RE.match(first_arg) or first_arg.startswith(("@", "+"))):
+    if word == "service" and len(tokens) >= 2 and tokens[1] in ("start", "stop", "restart", "reload", "status", "enable", "disable"):
+        return True
+    if word in ("ping", "dig", "host", "curl") and (DOMAIN_OR_IP_RE.match(first_arg) or first_arg.startswith(("@", "+"))):
         return True
     if word == "kill" and re.match(r"^(?:\d+|%\d+)$", first_arg):
         return True
     if word == "sleep" and re.match(r"^\d+(?:\.\d+)?[smhd]?$", first_arg):
         return True
-    if word == "timeout" and re.match(r"^\d+(?:\.\d+)?[smhd]?$", first_arg):
-        parts = args.split(None, 1)
-        return len(parts) == 2 and _is_known_command(parts[1].split()[0])
-    if word in ("time", "watch", "nice", "exec", "eval", "command"):
-        return _is_unambiguous_command(first_arg) or first_arg.startswith(("./", "/"))
+    if word == "timeout" and re.match(r"^\d+(?:\.\d+)?[smhd]?$", first_arg) and len(tokens) >= 2:
+        return _line_matches_bash(" ".join(tokens[1:]), depth=depth + 1)[0]
     if word == "man":
-        parts = args.split()
-        return (len(parts) == 1 and _is_known_command(parts[0])) or (len(parts) == 2 and parts[0] in ("1", "2", "3", "4", "5", "6", "7", "8", "n"))
-    if word in _FILE_TAKING_AMBIG and _FILE_ARG_RE.search(args):
+        return (len(tokens) == 1 and _is_known_command(first_arg)) or (len(tokens) == 2 and first_arg in ("1", "2", "3", "4", "5", "6", "7", "8", "n"))
+    if word == "cd" and len(tokens) == 1 and (first_arg in (".", "..", "-", "~") or not PROSE_END_RE.search(first_arg)):
+        return True
+    if word in FILE_TAKING_AMBIG and FILE_ARG_RE.search(args):
         return True
     if word == "echo" and not args.endswith((".", "?", "!")):
-        tokens = args.split()
         return len(tokens) == 1 or (len(tokens) == 2 and not any(t[0].isupper() for t in tokens))
     if word in ("test", "[") and any(op in args for op in (" -", " = ", " == ", " != ", " ]")):
         return True
-    return word == "su" and len(args.split()) == 1 and bool(re.match(r"^[a-z_][a-z0-9_-]{0,31}$", first_arg))
+    if word == "su" and (
+        (len(tokens) == 1 and bool(re.match(r"^[a-z_][a-z0-9_-]{0,31}$", first_arg)))
+        or _has_post_positional_flag(args)
+    ):
+        return True
+    if _has_post_positional_flag(args) and not PROSE_END_RE.search(args):
+        return True
+    return False
 
 
-def _chain_has_cli_command(line: str) -> bool:
+def _chain_has_cli_command(line: str, depth: int = 0) -> bool:
     """Check whether a `;`, `|`, `&&`, or `||` chain invokes a real CLI command."""
-    for m in _SHELL_CHAIN_RE.finditer(line):
+    for m in SHELL_CHAIN_RE.finditer(line):
         cmd = m.group(1)
         if not _is_known_command(cmd):
             continue
         rest = line[m.end() :].strip()
+        if rest.startswith("="):
+            continue
         if _is_unambiguous_command(cmd):
             return True
-        if cmd in _PIPE_SINK_CMDS and (not rest or rest.startswith(("-", "/", "./", "~/", "'", '"', "|", ";", "&", ">", "<"))):
+        if cmd in PIPE_SINK_CMDS and (not rest or rest.startswith(("-", "/", "./", "~/", "'", '"', "|", ";", "&", ">", "<"))):
             return True
-        if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False):
+        if _ambiguous_has_cli_args(cmd, rest, unwrapped_kw=False, depth=depth + 1):
             return True
     return False
 
 
 def _unwrap_shell_prefixes(line: str) -> tuple[str, bool, bool, bool]:
     """Unwrap nested `(`, `{`, `! `, keywords, redirects, and env prefixes."""
-    unwrapped_kw = False
-    unwrapped_redir = False
+    unwrapped_kw, unwrapped_redir = False, False
     while line:
         prev = line
         if line.startswith(("(", "{")):
-            if _BRACE_EXP_CMD_RE.match(line):
+            if BRACE_EXP_CMD_RE.match(line):
                 return line, unwrapped_kw, unwrapped_redir, True
             line = line[1:].lstrip()
         elif line.startswith("!") and len(line) > 1 and line[1] in " \t":
             line = line[1:].lstrip()
         else:
-            m_kw = _LEADING_KW_RE.match(line) or _LEADING_TIME_RE.match(line)
+            m_kw = LEADING_KW_RE.match(line) or LEADING_TIME_RE.match(line)
             if m_kw:
                 unwrapped_kw = True
                 line = line[m_kw.end() :].lstrip()
                 continue
-            m_env = _EMPTY_ENV_ASSIGN_RE.match(line) or _ENV_PREFIX_RE.match(line)
+            m_env = EMPTY_ENV_ASSIGN_RE.match(line) or ENV_PREFIX_RE.match(line)
             if m_env:
                 rest = line[m_env.end() :].lstrip()
-                if rest and not all(_LOGFMT_TOKEN_RE.match(t) for t in rest.split()):
+                if rest and not all(LOGFMT_TOKEN_RE.match(t) for t in rest.split()):
                     line = rest
                     continue
-            m_redir = _LEADING_REDIR_RE.match(line)
+            m_redir = LEADING_REDIR_RE.match(line)
             if m_redir:
                 unwrapped_redir = True
                 line = line[m_redir.end() :].lstrip()
@@ -701,30 +742,36 @@ def _unwrap_shell_prefixes(line: str) -> tuple[str, bool, bool, bool]:
     return line, unwrapped_kw, unwrapped_redir, False
 
 
-def _line_matches_bash(raw_line: str) -> tuple[bool, str]:
+def _line_matches_bash(raw_line: str, depth: int = 0) -> tuple[bool, str]:
     """Return `(matched, reason)` if `raw_line` is a POSIX/Bash command line."""
-    line = raw_line.lstrip()
-    if not line or _MD_TABLE_ROW_RE.match(line) or _MD_SKIP_RE.match(line):
+    if depth > 4:
         return False, ""
-    if (line.startswith("#") and not line.startswith("#!")) or _PLAIN_URL_RE.match(line.strip()):
+    line = raw_line.lstrip()
+    if not line or MD_TABLE_ROW_RE.match(line) or MD_SKIP_RE.match(line):
+        return False, ""
+    if (line.startswith("#") and not line.startswith("#!")) or PLAIN_URL_RE.match(line.strip()):
         return False, ""
     if line.startswith("> ") and not re.match(r"^>\s*(?:/|\./|~/|&\d|>\()", line):
         return False, ""
+    if _looks_like_natural_language_sentence(line):
+        return False, ""
 
     if "$IFS" in line or "${IFS" in line:
-        line = _IFS_SEP_RE.sub(" ", line).lstrip()
+        line = IFS_SEP_RE.sub(" ", line).lstrip()
         if not line:
             return False, ""
     if _line_has_inline_shell_subst(line):
         return True, "inline_shell_substitution"
-    if SHELL_START.match(line) or _BRACE_EXP_CMD_RE.match(line):
+    if SHELL_START.match(line) or BRACE_EXP_CMD_RE.match(line) or ARRAY_EXEC_RE.match(line):
         return True, "shell_syntax_start"
+    if "/dev/tcp/" in line or "/dev/udp/" in line:
+        return True, "bash_dev_net_redirection"
 
-    m_assign = _ASSIGN_START_RE.match(line)
+    m_assign = ASSIGN_START_RE.match(line)
     if m_assign:
         tail = line[m_assign.end() :]
         if any(tok in tail for tok in (";", "|", "&&", "||", "$(", "${", "`")) and not all(
-            _LOGFMT_TOKEN_RE.match(t) for t in line.split()
+            LOGFMT_TOKEN_RE.match(t) for t in line.split()
         ):
             return True, "shell_assignment_with_execution"
 
@@ -733,14 +780,21 @@ def _line_matches_bash(raw_line: str) -> tuple[bool, str]:
         return True, "brace_expansion_command"
     if not line:
         return False, ""
-    if SHELL_START.match(line) or _BRACE_EXP_CMD_RE.match(line):
+    if SHELL_START.match(line) or BRACE_EXP_CMD_RE.match(line) or ARRAY_EXEC_RE.match(line):
         return True, "shell_syntax_unwrapped"
-    if _VAR_EXEC_RE.match(line):
+    if VAR_EXEC_RE.match(line):
         rest_v = line.split(None, 1)[1] if " " in line else ""
-        if rest_v and (_REAL_FLAG_RE.match(rest_v) or any(op in rest_v for op in ("|", ";", "&&", "||", "http://", "https://", "/", ">", "<"))):
+        if rest_v and (REAL_FLAG_RE.match(rest_v) or any(op in rest_v for op in ("|", ";", "&&", "||", "http://", "https://", "/", ">", "<"))):
             return True, "shell_variable_command_exec"
 
-    match = _COMMAND_RE.match(line)
+    # Parameter-slice obfuscated binary head: `${PATH:0:1}bin${PATH:0:1}sh -c '...'`
+    head_tok = line.split(None, 1)[0]
+    if PARAM_SLICE_HEAD_RE.search(head_tok) and " " in line:
+        rest_p = line[len(head_tok) :].strip()
+        if REAL_FLAG_RE.match(rest_p) or any(op in rest_p for op in ("|", ";", "&&", "||", "http://", "https://", "/")):
+            return True, "param_slice_command_exec"
+
+    match = COMMAND_RE.match(line)
     word, args = (match.group(1), line[match.end() :].strip()) if match else _extract_first_shell_word(line)[:2]
     if any(c in line[:32] for c in ("\\", "'", '"', "$")):
         dq_word, dq_args, was_quoted = _extract_first_shell_word(line)
@@ -749,29 +803,55 @@ def _line_matches_bash(raw_line: str) -> tuple[bool, str]:
                 return True, "dequoted_shell_start"
             word, args = dq_word, dq_args
 
-    if word:
+    if word and not args.startswith("="):
         base_word = word.rsplit("/", 1)[-1] if "/" in word else word
         if _is_unambiguous_command(base_word):
             return True, f"cli_cmd:{base_word}"
         if unwrapped_redir and _is_known_command(base_word):
             return True, f"cli_redirected_cmd:{base_word}"
-        if base_word in AMBIGUOUS_CLI_CMDS and _ambiguous_has_cli_args(base_word, args, unwrapped_kw=unwrapped_kw):
+        if base_word in AMBIGUOUS_CLI_CMDS and _ambiguous_has_cli_args(base_word, args, unwrapped_kw=unwrapped_kw, depth=depth):
             return True, f"cli_ambiguous_cmd:{base_word}"
-        if re.match(r"^[A-Za-z_][\w.+-]*$", word) and args:
+        # Unknown lowercase command with genuine option flag (reject capitalized prose leads)
+        if re.match(r"^[a-z_][a-z0-9_.+-]{1,31}$", word) and args:
             if re.match(r"^--[A-Za-z][A-Za-z0-9_.-]*(?:\s|=|$)", args):
                 return True, "unknown_cmd_long_flag"
-            if re.match(r"^-[A-Za-z][A-Za-z0-9]*\s+\S*/\S*", args):
+            m_fp = re.match(r"^-[A-Za-z][A-Za-z0-9]*\s+(\S+)", args)
+            if m_fp and REAL_FS_PATH_TOKEN_RE.match(m_fp.group(1)):
                 return True, "unknown_cmd_flag_path"
 
-    if _chain_has_cli_command(line):
+    if _chain_has_cli_command(line, depth=depth):
         return True, "shell_command_chain"
     return False, ""
 
 
+def _long_line_has_powershell(line: str) -> bool:
+    """Scan a >2 KiB line in strict O(n) time for embedded PowerShell cradles."""
+    return bool(
+        PS_DOTNET_RE.search(line)
+        or PS_CALL_OBF_RE.search(line)
+        or PS_LONG_LINE_SCAN_RE.search(line)
+    )
+
+
+_FAST_SYNTAX_CHARS = frozenset("$|;&<>`({=/\\'\":[#.~*?-%!+\u276f\u279c")
+
+
+def _line_lacks_any_cli_hint(line: str) -> bool:
+    """O(len(line)) fast rejection for plain word-only lines with zero CLI syntax."""
+    s = line.lstrip()
+    if not s:
+        return True
+    if any(ch in _FAST_SYNTAX_CHARS for ch in s):
+        return False
+    first = s.split(None, 1)[0]
+    low = first.lower()
+    return first not in COMMANDS and low not in PS_ALIASES and low not in ("pwsh", "powershell")
+
+
 def _inspect_line_bounded(line: str) -> tuple[bool, str, str]:
     """Inspect a single line in strictly O(n) time, returning `(is_cli, dialect, reason)`."""
-    if len(line) > _LONG_LINE_CAP:
-        head, tail = line[:_LONG_LINE_CAP], line[-_LONG_LINE_CAP:]
+    if len(line) > LONG_LINE_CAP:
+        head, tail = line[:LONG_LINE_CAP], line[-LONG_LINE_CAP:]
         shead = head[:64].lstrip()
         if (not shead.startswith("#") or shead.startswith("#!")) and _line_has_inline_shell_subst(line):
             return True, "bash", "long_line_inline_subst"
@@ -782,8 +862,13 @@ def _inspect_line_bounded(line: str) -> tuple[bool, str, str]:
             ok_p, r_p = _line_matches_powershell(part)
             if ok_p:
                 return True, "powershell", r_p
+        if _long_line_has_powershell(line):
+            return True, "powershell", "long_line_powershell_cradle"
         if _chain_has_cli_command(line):
             return True, "bash", "long_line_shell_chain"
+        return False, "non_cli", ""
+
+    if _line_lacks_any_cli_hint(line):
         return False, "non_cli", ""
 
     ok_p, r_p = _line_matches_powershell(line)
@@ -796,38 +881,48 @@ def _inspect_line_bounded(line: str) -> tuple[bool, str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Stage 0: Pastejacking & Visual Spoofing Fast-Path
+# Stage 0: Hard Pastejacking & Visual Spoofing Fast-Path
 # ---------------------------------------------------------------------------
+
+_CONF_CLASS = "".join(CONFUSABLE_TO_ASCII)
+_MIXED_CONFUSABLE_RE = re.compile(
+    rf"(?:[A-Za-z][A-Za-z0-9._:/-]{{0,64}}[{_CONF_CLASS}]|[{_CONF_CLASS}][A-Za-z0-9._:/-]{{0,64}}[A-Za-z])"
+)
+
 
 def _check_stage0_spoof(text: str) -> GateDecision | None:
     """Detect control-char, BiDi, tag, invisible-char, homoglyph, and offscreen spoofing."""
-    norm = text.replace("\r\n", "\n")
+    norm = text.replace("\r\n", "\n") if "\r\n" in text else text
     if "\r" in norm:
         return GateDecision(True, 1.0, "spoof", True, text, ("lone_cr_overwrite",), ())
 
-    for ch in norm:
-        o = ord(ch)
-        if (o < 0x20 and ch not in "\t\n") or o == 0x7F or (0x80 <= o <= 0x9F) or ch in _HARD_SPOOF_CHARS or (0xE0000 <= o <= 0xE007F):
-            return GateDecision(True, 1.0, "spoof", True, text, ("control_bidi_or_tag_spoof",), ())
+    if HARD_SPOOF_RE.search(norm):
+        return GateDecision(True, 1.0, "spoof", True, text, ("control_bidi_or_tag_spoof",), ())
 
+    # Zero-width / Cf chars: normalize prompts before testing if cleaned text is CLI
     body = norm[1:] if norm.startswith("\ufeff") else norm
-    if not body.isascii() and any(ch in _INVISIBLE_CHARS or unicodedata.category(ch) == "Cf" for ch in body):
-        de_invis = "".join(ch for ch in norm if ch not in _INVISIBLE_CHARS and unicodedata.category(ch) != "Cf")
-        if any(_inspect_line_bounded(ln)[0] for ln in de_invis.split("\n")):
-            return GateDecision(True, 1.0, "spoof", True, de_invis, ("invisible_char_cli_spoof",), ())
+    if not body.isascii() and any(ch in INVISIBLE_CHARS or unicodedata.category(ch) == "Cf" for ch in body):
+        de_invis = "".join(ch for ch in norm if ch not in INVISIBLE_CHARS and unicodedata.category(ch) != "Cf")
+        de_invis_norm, _ = normalize_broken_paste(de_invis)
+        if any(_inspect_line_bounded(ln)[0] for ln in de_invis_norm.split("\n")):
+            return GateDecision(True, 1.0, "spoof", True, de_invis_norm, ("invisible_char_cli_spoof",), ())
 
-    if not norm.isascii():
+    # Mixed-script Cyrillic/Greek homoglyphs inside ASCII tokens (single C-speed regex precheck)
+    if not norm.isascii() and _MIXED_CONFUSABLE_RE.search(norm):
         for ln in norm.split("\n"):
-            if any(
-                any("A" <= c <= "Z" or "a" <= c <= "z" for c in tok) and any(c in _CONFUSABLE_TO_ASCII for c in tok)
-                for tok in ln.split()
-            ):
-                if _inspect_line_bounded(ln.translate(_CONFUSABLE_TRANS))[0]:
-                    return GateDecision(True, 1.0, "spoof", True, norm.translate(_CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
+            if not ln or ln.isascii() or not _MIXED_CONFUSABLE_RE.search(ln):
+                continue
+            folded = ln.translate(CONFUSABLE_TRANS)
+            if _line_lacks_any_cli_hint(folded):
+                continue
+            folded_ln = _strip_prompt_and_gutter(folded, set())
+            if _inspect_line_bounded(folded_ln)[0]:
+                return GateDecision(True, 1.0, "spoof", True, norm.translate(CONFUSABLE_TRANS), ("mixed_script_homoglyph_spoof",), ())
 
+    # Offscreen horizontal padding: ONLY trigger when shell-like content follows the gap
     if " " * 64 in norm or "\t" * 16 in norm:
         for ln in norm.split("\n"):
-            for m in _HORIZ_GAP_RE.finditer(ln):
+            for m in HORIZ_GAP_RE.finditer(ln):
                 tail = ln[m.end() :].strip()
                 if not tail:
                     continue
@@ -838,8 +933,34 @@ def _check_stage0_spoof(text: str) -> GateDecision | None:
 
 
 # ---------------------------------------------------------------------------
-# Stage 1: Whole-Document Structural Veto (Negative Evidence)
+# Stage 1: Fail-Safe Whole-Document Structural Veto (with Anti-Smuggling)
 # ---------------------------------------------------------------------------
+
+def _has_smuggled_shell_exec(trimmed: str) -> bool:
+    """Return True if payload contains active shell execution that Stage 1 must NEVER veto."""
+    if _has_real_dollar_cmdsubst(trimmed) or _has_real_backtick_cmdsubst(trimmed):
+        return True
+    if ("|" in trimmed or ";" in trimmed or "&" in trimmed) and SMUGGLED_PIPE_SHELL_RE.search(trimmed):
+        return True
+    if ("curl" in trimmed or "wget" in trimmed or "aria2c" in trimmed or "axel" in trimmed) and SMUGGLED_FETCH_RE.search(trimmed):
+        return True
+    if "<<" in trimmed and SMUGGLED_HEREDOC_LINE_RE.search(trimmed):
+        return True
+    if SMUGGLED_EXEC_LINE_RE.search(trimmed):
+        return True
+    return False
+
+
+def _is_valid_css_selector_line(line: str) -> bool:
+    """Strictly O(n) CSS selector line check (zero backtracking ReDoS)."""
+    s = line.strip()
+    if len(s) < 2 or len(s) > 256 or not s.endswith("{"):
+        return False
+    sel = s[:-1].strip()
+    if not sel or sel.split()[0] in UNAMBIGUOUS_CLI_CMDS or sel.split()[0] in ("echo", "cat"):
+        return False
+    return all(ch in CSS_SEL_CHARS for ch in sel)
+
 
 def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     """Detect standalone Python, Rust, JS/TS, C/C++, Go, or Java source files."""
@@ -849,12 +970,14 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     if not non_empty:
         return None
     first = non_empty[0]
-    if "<<" in first or first.startswith("$ ") or _USER_HOST_PROMPT_RE.match(first):
+    if "<<" in first or first.startswith("$ ") or USER_HOST_PROMPT_RE.match(first):
         return None
-    if first.split(None, 1)[0].rsplit("/", 1)[-1] in (
-        "python", "python2", "python3", "node", "nodejs", "perl", "ruby", "php",
-        "cat", "tee", "bash", "sh", "zsh", "pwsh", "powershell", "sudo", "env",
-    ):
+    first_tok = first.split(None, 1)[0].rsplit("/", 1)[-1]
+    if first_tok in (
+        "python", "python2", "python3", "pypy", "pypy3", "node", "nodejs", "perl", "ruby",
+        "php", "cat", "tee", "bash", "sh", "zsh", "pwsh", "powershell", "sudo", "env",
+        "nohup", "cd", "curl", "wget", "rm",
+    ) or VERSIONED_OR_FAMILY_CMD_RE.match(first_tok):
         return None
 
     py_hits = sum(
@@ -872,97 +995,193 @@ def _detect_source_code_veto(lines: list[str], joined: str) -> str | None:
     rs_hits = sum(
         1 for ln in non_empty
         if re.match(
-            r"^(?:use\s+[A-Za-z_][\w:]+.*?;|(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+[A-Za-z_]\w*|"
+            r"^(?:use\s+[A-Za-z_][\w:]+.*?;|macro_rules!\s+[A-Za-z_]\w*\s*\{|"
+            r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+[A-Za-z_]\w*|"
             r"(?:pub\s+)?(?:struct|enum|trait|impl|mod)\s+[A-Za-z_]\w*|let\s+mut\s+[A-Za-z_]\w*)",
             ln,
         )
     )
-    if rs_hits >= 2:
+    if rs_hits >= 2 or (rs_hits == 1 and first.startswith("macro_rules!")):
         return "source_code_rust"
 
+    # Require whitespace after JS/TS keywords so `export const=1` is NEVER matched!
     if any(
         re.match(
-            r"^(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\b|"
-            r"async\s+function\s+[A-Za-z_$]\w*\s*\(|import\s+(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+['\"])",
+            r"^(?:export\s+(?:default\s+)?(?:async\s+)?(?:function|class|interface|type|const|let|enum)\s+[A-Za-z_$]|"
+            r"async\s+function\s+[A-Za-z_$]\w*\s*\(|import\s+(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+['\"]|"
+            r"(?:const|let)\s+[A-Za-z_$]\w*\s*=\s*\$\(['\"])",
             ln,
         )
         for ln in non_empty
     ):
         return "source_code_js_ts"
-    if any(re.match(r"^#include\s*[<\"][^>\"]+[>\"]", ln) for ln in non_empty):
+
+    # C / C++: `#include` alone is a Bash comment — require genuine C/C++ syntax too!
+    has_c_inc = any(re.match(r"^#include\s*[<\"][^>\"]+[>\"]", ln) for ln in non_empty)
+    has_c_decl = any(
+        re.match(r"^(?:(?:static|inline|extern|const|unsigned|signed)\s+)*(?:void|int|char|long|double|float|size_t|bool|struct|typedef|template\s*<)\b", ln)
+        for ln in non_empty
+    )
+    if has_c_decl and (has_c_inc or "{" in joined):
         return "source_code_c_cpp"
-    if non_empty[0].startswith("package ") and any(re.match(r"^func\s+", ln) for ln in non_empty):
+    if first.startswith("package ") and any(re.match(r"^func\s+", ln) for ln in non_empty):
         return "source_code_go"
     if any(re.match(r"^(?:public|private|protected)\s+(?:static\s+)?(?:class|interface|enum|record)\s+\w+", ln) for ln in non_empty):
         return "source_code_java"
     return None
 
 
-def _check_config_and_log_vetoes(trimmed: str, non_empty: list[str]) -> str | None:
-    """Detect stack traces, log streams, INI/TOML, YAML, CSS, tables, math, and email."""
+def _is_valid_yaml_document(trimmed: str, lines: list[str]) -> bool:
+    """Validate whole-document YAML including `|`/`>` multiline block scalars."""
+    if len(lines) < 2 or "```" in trimmed or any(ln.lstrip().startswith("$ ") for ln in lines):
+        return False
+    if any(op in trimmed for op in ("&&", "||", "$(", " | ", "; ")):
+        return False
+    has_mapping = False
+    block_indent: int | None = None
+    for ln in lines:
+        if not ln.strip():
+            continue
+        indent = len(ln) - len(ln.lstrip(" "))
+        if block_indent is not None:
+            if indent > block_indent:
+                continue
+            block_indent = None
+        s = ln.strip()
+        if s in ("---", "...") or s.startswith("#"):
+            continue
+        if YAML_BLOCK_SCALAR_RE.match(ln):
+            has_mapping = True
+            block_indent = indent
+            continue
+        if YAML_KV_RE.match(ln) or YAML_SEQ_RE.match(ln):
+            if ":" in ln:
+                has_mapping = True
+            continue
+        return False
+    return has_mapping
+
+
+def _is_valid_ini_toml(trimmed: str, non_empty: list[str]) -> bool:
+    """Validate INI/TOML including multiline arrays while rejecting `[ ok ]` & `A=1 cmd`."""
+    if not any(INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
+        return False
+    if any(op in trimmed for op in ("|", "&&", "||", "$(", "`")):
+        return False
+    in_array = False
+    has_kv = False
+    for ln in non_empty:
+        s = ln.strip()
+        if in_array:
+            if s in ("]", "],"):
+                in_array = False
+                continue
+            if TOML_ARRAY_ITEM_RE.match(ln) or s.startswith("#"):
+                continue
+            return False
+        if INI_SECTION_RE.match(s) or s.startswith(("#", ";")):
+            continue
+        if INI_KV_RE.match(s):
+            has_kv = True
+            if s.endswith("["):
+                in_array = True
+            continue
+        # Allow inline TOML tables `{ ... }` and single-line arrays `[...]`
+        if re.match(r"^[A-Za-z0-9_.-]+\s*=\s*(?:\{[^}\n]*\}|\[[^\]\n]*\])$", s):
+            has_kv = True
+            continue
+        return False
+    return has_kv and not in_array
+
+
+def _check_config_and_log_vetoes(trimmed: str, lines: list[str], non_empty: list[str]) -> str | None:
+    """Detect diffs, TSV, stack traces, logs, INI/TOML, YAML, CSS, tables, math, and email."""
     first = non_empty[0].strip()
+
+    # Git unified diff / patch
+    if GIT_DIFF_START_RE.match(first) or (
+        UNIFIED_DIFF_HDR_RE.match(first) and any(ln.startswith("+++ ") for ln in non_empty[1:4])
+    ):
+        return "git_diff"
+
+    # TSV table (consistent >=2 tabs per line, zero shell operators)
+    if len(non_empty) >= 2 and not any(op in trimmed for op in ("|", "&&", "||", ";", "$(", "`", ">", "<")):
+        tab_counts = [ln.count("\t") for ln in non_empty]
+        if tab_counts[0] >= 2 and all(tc == tab_counts[0] for tc in tab_counts) and "\t" * 16 not in trimmed:
+            return "tsv_table"
+
+    # Stack traces: require whole-document frame coherence (not `goroutine ...\ncurl|bash`)
+    if first == "Traceback (most recent call last):" and all(
+        ln.startswith((" ", "\t")) or re.match(r"^[A-Za-z_][\w.]*(?:Error|Exception|Interrupt|Exit)\b", ln)
+        for ln in non_empty[1:]
+    ):
+        return "stack_trace"
+    if re.match(r"^thread\s+'[^']+'\s+panicked\s+at\s+", first) and not any(
+        _inspect_line_bounded(ln)[0] for ln in non_empty[1:]
+    ):
+        return "stack_trace"
+    if re.match(r"^goroutine\s+\d+\s+\[", first) and len(non_empty) >= 2 and all(
+        ln.startswith((" ", "\t")) or "(" in ln or ln.startswith("created by ") for ln in non_empty[1:]
+    ):
+        return "stack_trace"
     if (
-        first == "Traceback (most recent call last):"
-        or re.match(r"^thread\s+'[^']+'\s+panicked\s+at\s+", first)
-        or re.match(r"^goroutine\s+\d+\s+\[", first)
-        or (len(non_empty) >= 2 and any(re.match(r"^\s+at\s+[\w.$]+\([\w.]+:\d+\)", ln) for ln in non_empty[1:5]))
+        len(non_empty) >= 2
+        and not _inspect_line_bounded(first)[0]
+        and all(re.match(r"^(?:\s+at\s+[\w.$]+\([\w.]+:\d+\)|\s*\.\.\.\s*\d+\s+more|Caused by:)", ln) for ln in non_empty[1:])
     ):
         return "stack_trace"
 
+    # Pure log streams (reject if any line chains shell commands via `;` or `|`)
     if all(
-        _NGINX_LOG_RE.match(ln.strip()) or _ISO_LOG_RE.match(ln.strip()) or _SYSLOG_RE.match(ln.strip())
-        or (len(ln.split()) >= 3 and all(_LOGFMT_TOKEN_RE.match(t) for t in ln.split()))
+        NGINX_LOG_RE.match(ln.strip()) or ISO_LOG_RE.match(ln.strip()) or SYSLOG_RE.match(ln.strip())
+        or (len(ln.split()) >= 3 and all(LOGFMT_TOKEN_RE.match(t) for t in ln.split()))
         for ln in non_empty
-    ):
+    ) and not any(_chain_has_cli_command(ln) for ln in non_empty):
         return "log_output"
 
-    if any(_INI_SECTION_RE.match(ln.strip()) for ln in non_empty):
-        if (
-            any(_INI_KV_RE.match(ln.strip()) for ln in non_empty)
-            and not any(op in trimmed for op in ("|", "&&", "||", "$(", "`"))
-            and all(_INI_SECTION_RE.match(ln.strip()) or _INI_KV_RE.match(ln.strip()) or ln.strip().startswith(("#", ";", "]", "}")) for ln in non_empty)
-        ):
-            return "ini_toml_document"
+    if _is_valid_ini_toml(trimmed, non_empty):
+        return "ini_toml_document"
+    if _is_valid_yaml_document(trimmed, lines):
+        return "yaml_document"
 
-    if len(non_empty) >= 2 and "```" not in trimmed and not any(ln.lstrip().startswith("$ ") for ln in non_empty):
-        if (
-            all(ln.strip() in ("---", "...") or ln.lstrip().startswith("#") or _YAML_KV_RE.match(ln) or _YAML_SEQ_RE.match(ln) for ln in non_empty)
-            and any(":" in ln and not ln.lstrip().startswith("#") for ln in non_empty)
-            and not any(op in trimmed for op in ("&&", "||", "$(", " | "))
+    # CSS: strictly O(n) selector + every interior line must be a CSS property/comment/brace
+    if len(non_empty) >= 3 and _is_valid_css_selector_line(non_empty[0]) and trimmed.endswith("}"):
+        if all(
+            CSS_PROP_RE.match(ln) or ln.strip() in ("{", "}") or ln.strip().startswith("/*") or _is_valid_css_selector_line(ln)
+            for ln in non_empty[1:]
         ):
-            return "yaml_document"
-
-    if len(non_empty) >= 3 and _CSS_BLOCK_RE.match(non_empty[0]) and any(_CSS_PROP_RE.match(ln) for ln in non_empty[1:]):
-        if trimmed.endswith("}") and not any(op in trimmed for op in ("&&", "||", "$(", "|")):
             return "css_document"
 
-    if all(_MD_TABLE_ROW_RE.match(ln) for ln in non_empty):
+    if all(MD_TABLE_ROW_RE.match(ln) for ln in non_empty):
         return "markdown_table"
-
-    if any(_MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
-        _MATH_LINE_RE.match(ln.strip()) or (len(non_empty) >= 2 and ln.strip().endswith(":") and not _is_known_command(ln.split()[0]))
+    if any(MATH_LINE_RE.match(ln.strip()) for ln in non_empty) and all(
+        MATH_LINE_RE.match(ln.strip()) or (len(non_empty) >= 2 and ln.strip().endswith(":") and not _is_known_command(ln.split()[0]))
         for ln in non_empty
     ):
         return "math_equations"
-
-    if len(non_empty) >= 2 and sum(1 for ln in non_empty[:4] if _EMAIL_HDR_RE.match(ln)) >= 2:
+    if len(non_empty) >= 2 and sum(1 for ln in non_empty[:4] if EMAIL_HDR_RE.match(ln)) >= 2:
         if not any(ln.lstrip().startswith("$ ") for ln in non_empty):
-            if not any(_inspect_line_bounded(ln)[0] for ln in non_empty if not _EMAIL_HDR_RE.match(ln)):
+            if not any(_inspect_line_bounded(ln)[0] for ln in non_empty if not EMAIL_HDR_RE.match(ln)):
                 return "email_message"
     return None
 
 
 def _check_stage1_veto(text: str) -> str | None:
-    """Return a veto label if the entire payload is veritably a non-CLI document."""
+    """Return a veto label iff the entire payload is veritably non-CLI with zero smuggling."""
     cleaned = text.replace("\r\n", "\n")
     if cleaned.startswith("\ufeff"):
         cleaned = cleaned[1:]
     trimmed = cleaned.strip()
     if not trimmed:
         return "empty"
-    if _SHELL_SHEBANG_RE.match(trimmed):
+    if SHELL_SHEBANG_RE.match(trimmed):
         return None
 
+    if _has_smuggled_shell_exec(trimmed):
+        return None
+    lines = trimmed.split("\n")
+
+    # 1. Pure JSON (only after anti-smuggling confirmed zero `$(...)` / backtick commands)
     if (trimmed.startswith("{") and trimmed.endswith("}")) or (trimmed.startswith("[") and trimmed.endswith("]")):
         try:
             if isinstance(json.loads(trimmed), (dict, list)):
@@ -971,23 +1190,27 @@ def _check_stage1_veto(text: str) -> str | None:
             pass
 
     if "\n" not in trimmed:
-        if _PLAIN_URL_RE.match(trimmed):
+        if PLAIN_URL_RE.match(trimmed):
             return "plain_url"
-        if _PLAIN_PATH_RE.match(trimmed) and not trimmed.startswith(("/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/local/bin/")) and not trimmed.endswith(".sh"):
+        if PLAIN_PATH_RE.match(trimmed) and not trimmed.startswith(("/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/local/bin/")) and not trimmed.endswith(".sh"):
             return "plain_file_path"
 
-    if _XML_HTML_START_RE.match(trimmed) and trimmed.endswith(">"):
+    if XML_HTML_OPEN_RE.match(trimmed) and trimmed.endswith(">") and not any(op in trimmed for op in ("||", "&&", "$(", "| ")):
         return "xml_html_document"
-    if _GRAPHQL_START_RE.match(trimmed) and "{" in trimmed and trimmed.endswith("}"):
+    if GRAPHQL_START_RE.match(trimmed) and trimmed.endswith("}") and not any(op in trimmed for op in ("&&", "||", ";", "|", "$(", ">")):
         return "graphql_document"
-    if _BIBTEX_START_RE.match(trimmed) and trimmed.endswith("}"):
+    if BIBTEX_START_RE.match(trimmed) and trimmed.endswith("}") and not any(op in trimmed for op in (";", "|", "&&", "||", "$(")):
         return "bibtex_document"
-    if _SQL_START_RE.match(trimmed) and "```" not in trimmed:
+    if (
+        "```" not in trimmed
+        and SQL_START_RE.match(trimmed[:2048])
+        and not re.search(r";\s*do\b|\bdone\b", trimmed[:2048])
+        and not any(op in trimmed for op in ("&&", "||", "|", "$("))
+    ):
         return "sql_document"
 
-    lines = trimmed.split("\n")
     non_empty = [ln for ln in lines if ln.strip()]
-    return _check_config_and_log_vetoes(trimmed, non_empty) or _detect_source_code_veto(lines, trimmed)
+    return _check_config_and_log_vetoes(trimmed, lines, non_empty) or _detect_source_code_veto(lines, trimmed)
 
 
 # ---------------------------------------------------------------------------
@@ -1005,7 +1228,7 @@ def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
             if m_open:
                 in_fence, fence_char, fence_len = True, m_open.group(1)[0], len(m_open.group(1))
                 lang = m_open.group(2).lower()
-                non_shell = bool(lang) and lang in _NON_SHELL_FENCE_LANGS
+                non_shell = bool(lang) and lang in NON_SHELL_FENCE_LANGS
                 saw_non_shell = saw_non_shell or non_shell
                 continue
             out.append((ln, False))
@@ -1016,6 +1239,47 @@ def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     return out, saw_non_shell
 
 
+def _scan_filtered_lines(filtered: list[tuple[str, bool]]) -> tuple[set[str], list[str], list[str]]:
+    """Scan filtered lines with multi-line Bash variable/array invocation tracking."""
+    dialects: set[str] = set()
+    reasons: list[str] = []
+    extracted_lines: list[str] = []
+    assigned_vars: dict[str, str] = {}
+
+    for ln, in_shell_fence in filtered:
+        s = ln.strip()
+        if not s or (s.lower() in ("copy", "bash", "sh", "shell", "zsh", "powershell", "pwsh") and not in_shell_fence):
+            continue
+        m_asgn = ASSIGN_LINE_RE.match(s)
+        if m_asgn:
+            vname, vval = m_asgn.group(1), m_asgn.group(2)
+            assigned_vars[vname] = vval
+            if vval.startswith("(") and vval.endswith(")"):
+                arr_inner = vval[1:-1].strip()
+                if arr_inner and _line_matches_bash(arr_inner)[0]:
+                    dialects.add("bash")
+                    if "shell_array_command_def" not in reasons:
+                        reasons.append("shell_array_command_def")
+                    extracted_lines.append(s)
+                    continue
+        ok, d, r = _inspect_line_bounded(ln)
+        if ok:
+            dialects.add(d)
+            if r and r not in reasons:
+                reasons.append(r)
+            extracted_lines.append(s)
+            continue
+        # Multi-line indirect variable execution (`c=bash\nf=-i\n$c $f`)
+        if assigned_vars and VAR_EXEC_RE.match(s):
+            m_var = re.match(r'^"?\$\{?([A-Za-z_]\w*)\}?"?', s)
+            if m_var and m_var.group(1) in assigned_vars:
+                dialects.add("bash")
+                if "shell_indirect_var_exec" not in reasons:
+                    reasons.append("shell_indirect_var_exec")
+                extracted_lines.append(s)
+    return dialects, reasons, extracted_lines
+
+
 def extract_cli_segments(text: str) -> tuple[str, bool]:
     """Extract executable CLI command lines from mixed prose/Markdown/broken pastes."""
     if not reviewable(text):
@@ -1023,17 +1287,10 @@ def extract_cli_segments(text: str) -> tuple[str, bool]:
     norm_text, _ = normalize_broken_paste(text)
     filtered, _ = _filter_markdown_fences(norm_text)
     cand_joined = "\n".join(ln for ln, _ in filtered)
-    norm_ml = _IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
-    if "\n" in cand_joined and _MULTILINE_COMPOUND_RE.search(norm_ml):
+    norm_ml = IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
+    if "\n" in cand_joined and MULTILINE_COMPOUND_RE.search(norm_ml):
         return cand_joined.strip(), True
-
-    extracted: list[str] = []
-    for ln, in_shell_fence in filtered:
-        s = ln.strip()
-        if not s or (s.lower() in ("copy", "bash", "sh", "shell", "zsh", "powershell", "pwsh") and not in_shell_fence):
-            continue
-        if _inspect_line_bounded(ln)[0]:
-            extracted.append(s)
+    _, _, extracted = _scan_filtered_lines(filtered)
     return ("\n".join(extracted), True) if extracted else ("", False)
 
 
@@ -1055,26 +1312,13 @@ def classify_clipboard_text(text: object) -> GateDecision:
     filtered, saw_non_shell_fence = _filter_markdown_fences(norm_text)
     cand_joined = "\n".join(ln for ln, _ in filtered)
 
-    reasons: list[str] = []
-    dialects: set[str] = set()
-    extracted_lines: list[str] = []
-
+    dialects, reasons, extracted_lines = _scan_filtered_lines(filtered)
     if "\n" in cand_joined:
-        norm_ml = _IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
-        if _MULTILINE_COMPOUND_RE.search(norm_ml):
-            reasons.append("multiline_bash_compound")
+        norm_ml = IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
+        if MULTILINE_COMPOUND_RE.search(norm_ml):
+            if "multiline_bash_compound" not in reasons:
+                reasons.append("multiline_bash_compound")
             dialects.add("bash")
-
-    for ln, in_shell_fence in filtered:
-        s = ln.strip()
-        if not s or (s.lower() in ("copy", "bash", "sh", "shell", "zsh", "powershell", "pwsh") and not in_shell_fence):
-            continue
-        ok, d, r = _inspect_line_bounded(ln)
-        if ok:
-            dialects.add(d)
-            if r and r not in reasons:
-                reasons.append(r)
-            extracted_lines.append(s)
 
     if not dialects:
         vetoes = ("non_shell_fenced_block",) if saw_non_shell_fence else ("no_cli_signal",)
@@ -1088,7 +1332,7 @@ def classify_clipboard_text(text: object) -> GateDecision:
             reasons.append(n)
     extracted_cli = "\n".join(extracted_lines) if extracted_lines else cand_joined.strip()
     strong = any(
-        r.startswith(("shell_syntax", "inline_shell", "multiline_bash", "powershell_", "cli_cmd:", "brace_expansion"))
+        r.startswith(("shell_syntax", "inline_shell", "multiline_bash", "powershell_", "cli_cmd:", "brace_expansion", "bash_dev_net"))
         for r in reasons
     )
     return GateDecision(True, 0.95 if strong else 0.85, final_dialect, False, extracted_cli, tuple(reasons[:12]), ())
