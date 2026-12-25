@@ -18,7 +18,7 @@ You can cancel before setup starts. Once you continue, it downloads the software
 
 On a fresh install, guided setup plays [Orbit](system/orbit.wav) once when the scanner passes and setup finishes without warnings. The single-account system installer waits for its startup and health checks to pass. The full 5.83-second First Light chime continues if you immediately open HearthAV or close setup. **Silent** mutes it. Updates and manual scanner tests keep their usual feedback.
 
-To reproduce the chime from the [score](system/sound_design/orbit.py) with NumPy and SciPy, run `python3 sound_design/orbit.py /tmp/orbit.wav` from this directory. These dependencies are only for sound design.
+To reproduce the chime from the [score](system/sound_design/orbit.py) with NumPy and SciPy, run `python3 system/sound_design/orbit.py /tmp/orbit.wav` from this directory. These dependencies are only for sound design.
 
 ## Tested Linux systems
 
@@ -62,7 +62,7 @@ If you turned off sign-in checks, **Start watching** checks for changes until yo
 
 Use **Protection** to adjust power use or decide which background checks to run. **Use defaults** previews the suggested choices on both settings pages. Review the unsaved counts, then choose **Save settings** or **Discard** for both pages. **Watch running apps** must be on to check loaded code or pause matching apps. SteamOS shows only the desktop controls.
 
-Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](docs/guides/PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./build-hearthshell.sh` in this folder before opening the app. The regular build and guided installer compile the helpers automatically.
+Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](docs/guides/PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./packaging/build-hearthshell.sh` in this folder before opening the app. The regular build and guided installer compile the helpers automatically.
 
 In the Ar Lorg Dóchais desktop, **Protection → Notification sounds** saves your choice immediately. Choose **First Light**, **Polished Alloy** or **Silent**. Select an event and click **Play** to hear its cue. **Stop** ends the preview. The preview identifies each cue as **Status & completion**, **Attention & review** or **Critical threat**. Changing events, muting sounds or leaving Protection also stops playback. Playback needs a working desktop sound service with `paplay`, `pw-play` or `aplay`. Visual status and alerts remain available without sound. Turning off animations in the desktop settings keeps the waveform still.
 
@@ -131,8 +131,8 @@ To create the full standalone installer from this directory, prepare the [unifie
 
 ~~~sh
 work=$(mktemp -d)
-/usr/bin/python3 -IB build-core.py --unified "$work/core"
-/usr/bin/python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
+/usr/bin/python3 -IB packaging/build-core.py --unified "$work/core"
+/usr/bin/python3 -IB packaging/build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
 ~~~
 
 The builder verifies the staging inventory and includes the daemon, client, recovery tool and Landlock+seccomp `HearthProbe` + YARA-X scan worker. Omitting `--core` makes a scanner-only bundle. The scanner builds locally. See the [portable build guide](docs/guides/PORTABLE.md) for library requirements. The setup window uses Python 3.10+, GTK 3 and PyGObject. Zenity, KDialog and terminal prompts provide simpler fallbacks. SteamOS needs rootless Podman and a working desktop display. See the [VM results](docs/archive/vm-tests/VM-SETUP.md) and [privilege boundaries](docs/guides/SECURITY.md#guided-desktop-installation) for architecture details.
@@ -290,24 +290,10 @@ sudo apt install clamav clamav-freshclam libclamav12 python3 python3-gi gir1.2-g
 Obtain a trusted copy of the entire release, verify its provenance and compare the archive and package hashes to the release checksums through a trusted channel. A checksum included alongside a download cannot authenticate the publisher. From the extracted HearthAV directory inspect the package and run the unprivileged checks.
 
 ~~~sh
-sha256sum hearthav_*_amd64.deb
-dpkg-deb --info hearthav_*_amd64.deb
-dpkg-deb --contents hearthav_*_amd64.deb
-./tests.py
-./test_audit.py
-./test_decisions.py
-./test_security.py
-./test_resilience.py
-./test_platform.py
-./test_offline_reader.py
-python3 -B -m unittest test_rescue
-./test_hardening.py
-./test_adaptive.py
-./test_response.py
-for suite in test_inspection.py test_investigation.py test_observers.py test_preservation.py test_recovery.py
-do
-  /usr/bin/python3 -IB "$suite" || exit 1
-done
+sha256sum prebuilt/hearthav_*_amd64.deb
+dpkg-deb --info prebuilt/hearthav_*_amd64.deb
+dpkg-deb --contents prebuilt/hearthav_*_amd64.deb
+python3 -B -m unittest discover -s tests -p 'test*.py'
 ./hearthav self-test
 ~~~
 
@@ -335,17 +321,17 @@ Start in the checkout's `HearthAV/` directory as an ordinary user with the runti
 
 ~~~sh
 sudo apt install build-essential libclamav-dev libssl-dev dpkg-dev
-/usr/bin/python3 -IB check-source.py --core
+/usr/bin/python3 -IB packaging/check-source.py --core
 work=$(mktemp -d)
 mkdir "$work/HearthAV"
 tar --exclude=./core/target -cf - . | tar -xf - -C "$work/HearthAV"
 cd "$work/HearthAV" || exit 1
-./build.sh
-./build-shield.sh
-python3 -I -B package.py
+./packaging/build.sh
+./packaging/build-shield.sh
+python3 -I -B packaging/package.py
 ./hearthav --version
-dpkg-deb --info hearthav_*_amd64.deb
-./test_security.py
+dpkg-deb --info prebuilt/hearthav_*_amd64.deb
+python3 -B -m unittest tests/audit_policy/test_security.py
 ~~~
 
 For a separate system core build, follow the [Unified core guide](docs/guides/UNIFIED.md#build-and-check-without-installing).

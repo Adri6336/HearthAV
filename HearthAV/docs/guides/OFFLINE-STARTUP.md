@@ -65,9 +65,9 @@ From this directory, use the [unified build prerequisites](UNIFIED.md#build-and-
 ~~~sh
 work=$(mktemp -d)
 python3 -B sound_design/render.py
-python3 -IB build-core.py --unified "$work/core"
-python3 -IB build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
-python3 -IB build-offline.py --core "$work/core" "$work/HearthAV-Offline-amd64.deb"
+python3 -IB packaging/build-core.py --unified "$work/core"
+python3 -IB packaging/build-setup.py --core "$work/core" "$work/HearthAV-Setup.run"
+python3 -IB packaging/build-offline.py --core "$work/core" "$work/HearthAV-Offline-amd64.deb"
 python3 -B -m unittest test_alloy test_recovery test_offline_parallel test_archive_stores
 ~~~
 

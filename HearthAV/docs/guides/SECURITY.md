@@ -179,6 +179,6 @@ Full automated verification, adversarial Red/Blue Team remediation (46 findings)
 
 ### Release verification checklist
 
-- Run `python3 HearthAV/tools/gen_docs.py --check` and `python3 HearthAV/check-source.py --core --session --system-gate`.
+- Run `python3 HearthAV/tools/gen_docs.py --check` and `python3 HearthAV/packaging/check-source.py --core --session --system-gate`.
 - Run `cargo test --workspace --locked --offline` and `cargo clippy --workspace --all-targets -- -D warnings` (plus `--features hearth-bpf/live,hearthd/live`).
 - Verify `hearthd` inside QEMU guests across target kernel versions and exercise fresh install, update, and `--remove` uninstall of `HearthAV-Setup.run`.

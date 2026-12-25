@@ -400,7 +400,7 @@ def report(sources, modules, flows, summary, header):
         lines.append("- None (0 runtime import cycles).")
     for name, rows in flows.items():
         lines += ["", f"## {name}", "", "Reviewed sequence with checked symbol links. "
-                  "Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.", "",
+                  "Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.", "",
                   "| Decision | Code | Tests |", "| --- | --- | --- |"]
         for row in rows:
             cells = [", ".join(f"[`{s['symbol']}`](../../{s['file']}#L{s['line']})" for s in row[key])

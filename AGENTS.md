@@ -1,6 +1,6 @@
 # HearthAV Navigation Guide for AI Coding Agents & Security Auditors
 
-HearthAV is a polyglot Linux antivirus spanning Python (`HearthAV/*.py`), Rust (`HearthAV/core/`), C11/eBPF (`HearthAV/core/bpf/`, `HearthAV/lsm/`, `HearthAV/*.c`), systemd units, Polkit, and AppArmor.
+HearthAV is a polyglot Linux antivirus organized under `HearthAV/` into specialized domain directories: Python runtime modules (`HearthAV/src/<domain>/`), Rust workspace (`HearthAV/core/`), C11 native helpers (`HearthAV/native/`), eBPF & kernel confinement (`HearthAV/core/bpf/`, `HearthAV/confinement/`), offline boot & Debian Live Rescue (`HearthAV/boot_rescue/`), build/packaging/signing scripts (`HearthAV/packaging/`), systemd/Polkit/UI assets (`HearthAV/system/`), prebuilt artifacts (`HearthAV/prebuilt/`), documentation (`HearthAV/docs/`), doc tooling (`HearthAV/tools/`), and tests/QA/VM harnesses (`HearthAV/tests/`). Installed and staged runtime bundles remain flat (`/usr/lib/hearthav/`, `~/.local/share/hearthav-desktop/`, portable, `HearthAV-Setup.run`, offline companion, and Rescue).
 
 ## Mandatory Source-of-Truth Order
 

@@ -34,8 +34,8 @@ work=$(mktemp -d)
 (cd core && cargo test --locked --offline --workspace --all-features --all-targets)
 (cd core && cargo clippy --locked --offline --workspace --all-features --all-targets -- -D warnings)
 (cd core && cargo fmt --all -- --check)
-/usr/bin/python3 -IB check-source.py --core --session
-/usr/bin/python3 -IB build-core.py "$work/unified" --unified --deb
+/usr/bin/python3 -IB packaging/check-source.py --core --session
+/usr/bin/python3 -IB packaging/build-core.py "$work/unified" --unified --deb
 (cd "$work/unified" && sha256sum -c usr/share/doc/hearthav-core/SHA256SUMS)
 printf 'profile = "balanced"\n' | "$work/unified/usr/bin/hearth-ctl" diff -
 ```

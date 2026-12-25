@@ -237,7 +237,7 @@ To uninstall without losing your history or quarantined files, run `./install-he
 
 ## For administrators and developers
 
-HearthAV is written in Python (`HearthAV/*.py`), zero-unsafe Rust (`HearthAV/core/`), C11, and eBPF (`HearthAV/core/bpf/`, `HearthAV/lsm/`), paired with systemd units, Polkit policies, and AppArmor profiles under [GNU GPL v2.0](LICENSE).
+HearthAV is written in Python (`HearthAV/src/`), zero-unsafe Rust (`HearthAV/core/`), C11 (`HearthAV/native/`), and eBPF (`HearthAV/core/bpf/`, `HearthAV/confinement/`), paired with systemd units, Polkit policies, and AppArmor profiles under [GNU GPL v2.0](LICENSE).
 
 | Resource | Purpose |
 | :--- | :--- |

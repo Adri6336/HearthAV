@@ -6,7 +6,7 @@ This document defines how to develop, verify, and document changes in HearthAV s
 
 ## 1. Orientation & Source-of-Truth Order
 
-HearthAV is a polyglot Linux antivirus spanning Python (`HearthAV/*.py`), Rust (`HearthAV/core/`), C11/eBPF (`HearthAV/core/bpf/`, `HearthAV/lsm/`, `HearthAV/*.c`), systemd units, Polkit, and AppArmor.
+HearthAV is a polyglot Linux antivirus organized under `HearthAV/` into `src/<domain>/` (Python runtime modules), `core/` (Rust workspace and unified eBPF plane), `native/` (C11 sources), `confinement/` (AppArmor, exec-gate, LSM, python-policy, sandbox, sensor), `boot_rescue/` (offline boot & Debian Live Rescue), `packaging/` (build, staging, and release signing), `prebuilt/` (compiled native helpers), `system/` (systemd units, Polkit, icons, sound design, Firefox integration), `docs/` (guides, screenshots, generated ledgers, archive), `tools/` (doc & graph generators), and `tests/` (unit/regression suites, QA screenshots, VM harnesses). Installed/staged runtime trees remain flat for systemd, AppArmor, Landlock, and `guard.py` compatibility.
 
 Always consult sources in this strict order of authority:
 
@@ -15,11 +15,11 @@ Always consult sources in this strict order of authority:
    - [ARCHITECTURE_INDEX.md](HearthAV/docs/generated/ARCHITECTURE_INDEX.md) — Start here: subsystem graph, telemetry, high fan-in contract modules, and research-boundary audit
    - [PYTHON_DEPENDENCIES.md](HearthAV/docs/generated/PYTHON_DEPENDENCIES.md) — Callers, test references, runtime cycles, and the automatic quarantine and restore workflow
    - [TRUST_BOUNDARIES.md](HearthAV/docs/generated/TRUST_BOUNDARIES.md) — Every systemd unit's identity, capabilities, and hardening directives, plus Polkit and AppArmor boundaries
-   - [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) — eBPF hooks and maps, C `_Static_assert` locations, named Rust IPC endpoints and root Python `ctypes` imports
+   - [ABI_IPC_BPF_LEDGER.md](HearthAV/docs/generated/ABI_IPC_BPF_LEDGER.md) — eBPF hooks and maps, C `_Static_assert` locations, named Rust IPC endpoints and Python `ctypes` imports
    - [SUBSYSTEM_MAP.md](HearthAV/docs/generated/SUBSYSTEM_MAP.md) — Classified taxonomy of every Python module, Rust crate/binary, C/H unit, and systemd unit
-   - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, typed `preferences.py` keys, and `research*/` graduation status
+   - [CLI_AND_POLICY_SURFACE.md](HearthAV/docs/generated/CLI_AND_POLICY_SURFACE.md) — Live `hearthav` and `hearth-ctl` subcommands, typed `preferences_store.py` keys, and `research*/` graduation status
    - [codebase_graph.json](HearthAV/docs/generated/codebase_graph.json) — Machine-readable JSON graph for fast programmatic lookups
-3. **Active Operational Guides** in `HearthAV/` (`README.md`, `SECURITY.md`, `PROTECTION.md`, `INSPECTION.md`, `UNIFIED.md`, `AUDIT.md`, `VERIFY.md`, `PORTABLE.md`, `RECOVERY.md`, `OFFLINE-STARTUP.md`, `RESCUE.md`, `WEB.md`)
+3. **Active Operational Guides** in `HearthAV/README.md` and `HearthAV/docs/guides/` (`SECURITY.md`, `PROTECTION.md`, `INSPECTION.md`, `UNIFIED.md`, `HEARTH-DEFENSES.md`, `HEARTHGATE.md`, `AUDIT.md`, `VERIFY.md`, `PORTABLE.md`, `RECOVERY.md`, `OFFLINE-STARTUP.md`, `RESCUE.md`, `WEB.md`)
 4. **Do NOT rely on archived or R&D prose for current invariants:**
    - [HearthAV/docs/archive/README.md](HearthAV/docs/archive/README.md) holds 40 historical VM logs, legacy `0.1` core docs, and older point-in-time audits (unreliable for current code).
    - Top-level `research*/` trees hold R&D corpora, scorecards, and standalone prototypes (~1.5M LOC).
@@ -44,7 +44,7 @@ Whenever you add, rename, delete, or modify a Python module, Rust crate/binary, 
    python3 HearthAV/tools/gen_docs.py --check
    ```
 
-This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
+This `--check` gate is automatically enforced by [HearthAV/packaging/check-source.py](HearthAV/packaging/check-source.py) and [HearthAV/tests/docs/test_doc_generation.py](HearthAV/tests/docs/test_doc_generation.py). Never edit files inside `HearthAV/docs/generated/` by hand.
 
 ### Reviewing a Python change
 
@@ -58,7 +58,7 @@ The static graph recognizes local imports, selected literal script launches and 
 Run the focused audit checks from the repository root.
 
 ```sh
-(cd HearthAV && python3 -B -m unittest test_doc_abi test_doc_generation test_doc_graph test_doc_shipments)
+python3 -B -m unittest discover -s HearthAV/tests/docs -p 'test*.py'
 ```
 
 ---
@@ -138,13 +138,13 @@ python3 HearthAV/tools/gen_docs.py
 python3 HearthAV/tools/gen_docs.py --check
 
 # 3. Run targeted Python unit tests (fast iteration)
-(cd HearthAV && python3 -B -m unittest test_doc_generation.py test_source_bundle.py test_inspection.py -v)
+python3 -B -m unittest HearthAV/tests/docs/test_doc_generation.py HearthAV/tests/setup/test_source_bundle.py HearthAV/tests/scanning/test_inspection.py -v
 
 # 4. Run full Python unit test suite
-(cd HearthAV && python3 -B -m unittest discover -p 'test*.py')
+python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'
 
 # 5. Run full hermetic build & test harness (when C toolchain/headers are available)
-python3 HearthAV/check-source.py
+python3 HearthAV/packaging/check-source.py
 
 # 6. Run Rust workspace tests & strict doc checks (when cargo is available)
 (cd HearthAV/core && cargo test --workspace && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps)

@@ -20,7 +20,7 @@ This check includes entrypoints and nested sources. It excludes tests, build too
 
 ## Automatic download quarantine and restore
 
-Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+Reviewed sequence with checked symbol links. Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.
 
 | Decision | Code | Tests |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Reviewed sequence with checked symbol links. Test names can be passed to `python
 
 ## Held file assessment and release
 
-Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+Reviewed sequence with checked symbol links. Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.
 
 | Decision | Code | Tests |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Reviewed sequence with checked symbol links. Test names can be passed to `python
 
 ## Settings validation and activation
 
-Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+Reviewed sequence with checked symbol links. Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.
 
 | Decision | Code | Tests |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Reviewed sequence with checked symbol links. Test names can be passed to `python
 
 ## Dashboard status and redacted audit export
 
-Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+Reviewed sequence with checked symbol links. Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.
 
 | Decision | Code | Tests |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Reviewed sequence with checked symbol links. Test names can be passed to `python
 
 ## Installer gate eligibility and offline URL policy
 
-Reviewed sequence with checked symbol links. Test names can be passed to `python3 -B -m unittest` from `HearthAV/`.
+Reviewed sequence with checked symbol links. Test names can be run with `python3 -B -m unittest discover -s HearthAV/tests -p 'test*.py'`.
 
 | Decision | Code | Tests |
 | --- | --- | --- |

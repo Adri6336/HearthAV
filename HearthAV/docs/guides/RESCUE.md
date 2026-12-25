@@ -99,8 +99,8 @@ If the parts already exist, run only the second command. Use a new output path o
 Use a trusted Linux amd64 machine with Python 3, access to Docker, current official FreshClam databases, free disk space and network access for the Debian build. Run as a regular user. From the HearthAV source subdirectory run
 
 ```sh
-python3 -IB build-rescue.py ../output/rescue-new --refresh --github-parts
-python3 -IB build-offline.py ../output/rescue-new/HearthAV-Offline-amd64.deb
+python3 -IB packaging/build-rescue.py ../output/rescue-new --refresh --github-parts
+python3 -IB packaging/build-offline.py ../output/rescue-new/HearthAV-Offline-amd64.deb
 ```
 
 For a matched Unified release, pass `--core /path/to/staged-core` to both commands using the same [Unified core build](OFFLINE-STARTUP.md#build-and-test-without-installing) as `build-setup.py`. Both builders check the stage before recording exact program hashes and signals. Without that option, compiled core programs stay in ordinary review.

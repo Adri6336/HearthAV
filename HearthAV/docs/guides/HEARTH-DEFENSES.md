@@ -19,8 +19,8 @@ Use one installation method. Guided setup manages its own settings and receipt. 
 
    ```sh
    out=$(mktemp -d)
-   /usr/bin/python3 -IB HearthAV/build-core.py --unified --deb "$out/core"
-   /usr/bin/python3 -IB HearthAV/build-setup.py --core "$out/core" "$out/HearthAV-Setup.run"
+   /usr/bin/python3 -IB HearthAV/packaging/build-core.py --unified --deb "$out/core"
+   /usr/bin/python3 -IB HearthAV/packaging/build-setup.py --core "$out/core" "$out/HearthAV-Setup.run"
    (cd "$out/core" && sha256sum -c usr/share/doc/hearthav-core/SHA256SUMS)
    ```
 

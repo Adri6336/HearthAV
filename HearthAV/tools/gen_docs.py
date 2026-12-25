@@ -937,7 +937,7 @@ def render_architecture_index(
         "",
         "When orienting in this repository, follow this strict authority order:",
         "",
-        "1. **Live Source Code** (`HearthAV/*.py`, `HearthAV/core/`, `HearthAV/system/`, `HearthAV/lsm/`, `HearthAV/*.c/.h`)",
+        "1. **Live Source Code** (`HearthAV/src/`, `HearthAV/core/`, `HearthAV/native/`, `HearthAV/confinement/`, `HearthAV/boot_rescue/`, `HearthAV/packaging/`, `HearthAV/system/`)",
         "2. **Auto-Generated Ledgers** (`HearthAV/docs/generated/`, verified by `gen_docs.py --check`):",
         "   - [TRUST_BOUNDARIES.md](TRUST_BOUNDARIES.md) — Privilege, systemd capability, Polkit, and AppArmor attack surface",
         "   - [ABI_IPC_BPF_LEDGER.md](ABI_IPC_BPF_LEDGER.md) — eBPF kernel hooks, C `_Static_assert` wire contracts, Rust IPC, and Python `ctypes` FFI",
