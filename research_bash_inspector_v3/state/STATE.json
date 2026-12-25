@@ -1,0 +1,82 @@
+{
+  "program": "HearthShell Bash Inspector v3 \u2014 Scientific Improvement Program",
+  "branch": "research/bash-inspector-v3",
+  "started_at": "2026-12-25 13:58:01 UTC",
+  "updated_at": "2026-12-25 13:58:01 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Infrastructure & Reusable KVM VM Lab",
+  "vm_lab": {
+    "status": "BUILDING",
+    "isolation": "Hardware KVM (QEMU 8.2 + Linux 6.8 KVM kernel + -nic none + RO SquashFS/tmpfs)",
+    "kernel": "pending build",
+    "runs_completed": 0,
+    "last_run_at": null
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/bash-inspector-v3",
+      "status": "ACTIVE",
+      "focus": "Scientific orchestration, hypothesis design, merges"
+    },
+    {
+      "name": "VM Lab Architect",
+      "branch": "research/bi-v3/vm-lab",
+      "status": "PENDING",
+      "focus": "Reusable hardware-isolated KVM QEMU test VM + local TLS PKI"
+    },
+    {
+      "name": "Adversarial Corpus & Benchmark Scientist",
+      "branch": "research/bi-v3/corpus-adversarial",
+      "status": "PENDING",
+      "focus": "600+ case ground-truth corpus across 10 adversarial categories"
+    },
+    {
+      "name": "Gate & Classifier Engineer",
+      "branch": "research/bi-v3/gate-classifier",
+      "status": "PENDING",
+      "focus": "False-positive elimination, mixed text & broken paste classification"
+    },
+    {
+      "name": "Atlas & Vocabulary Architect",
+      "branch": "research/bi-v3/vocabulary-atlas",
+      "status": "PENDING",
+      "focus": "2,000+ Linux/POSIX/DevOps/PowerShell command & flag atlas"
+    },
+    {
+      "name": "Polyglot & Deobfuscation Engineer",
+      "branch": "research/bi-v3/polyglot-ps-py",
+      "status": "PENDING",
+      "focus": "PowerShell-on-Linux, deep Python AST, weird formatting & obfuscation"
+    },
+    {
+      "name": "TLS Cert & Chain Expansion Engineer",
+      "branch": "research/bi-v3/tls-chain-expand",
+      "status": "PENDING",
+      "focus": "X.509 cert judgment, opt-in remote chain expansion & GTK drawer UI"
+    },
+    {
+      "name": "Independent Red-Team & Peer Reviewer",
+      "branch": "research/bi-v3/redteam-reviewer",
+      "status": "PENDING",
+      "focus": "Adversarial bypass testing inside KVM VM & ACCEPT/REJECT verdicts"
+    }
+  ],
+  "git": {
+    "current_branch": "research/bash-inspector-v3",
+    "research_branches": [
+      {
+        "name": "research/bash-inspector-v3",
+        "sha": "8332d8c",
+        "when": "30 minutes ago",
+        "subject": "docs: remove obsolete audit journals and archived audit reports"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}
