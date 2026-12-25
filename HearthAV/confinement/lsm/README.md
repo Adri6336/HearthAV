@@ -30,9 +30,9 @@ From the HearthAV source directory as an ordinary user, run the offline test and
 ```sh
 work=$(mktemp -d)
 cc -std=c11 -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 \
-    lsm/test_gate.c -o "$work/test-gate"
+    confinement/lsm/test_gate.c -o "$work/test-gate"
 "$work/test-gate"
-./lsm/build.sh --core "$work/hearth-gate"
+./confinement/lsm/build.sh --core "$work/hearth-gate"
 ```
 
 The offline test uses simulated kernel helpers. The standalone build uses x86-64 Linux, a C compiler, Clang with the BPF backend, xxd, recent static libbpf and matching headers, libelf and zlib. There is no Python runtime dependency for this service. Supply an absolute tools tree and a directory containing `libbpf.a` and `include/bpf` as optional trailing arguments. Use an empty tools argument for system Clang or set `CLANG` to the absolute path of a BPF-capable compiler. Rebuild after libbpf updates. The loader requires kernel BTF, an active BPF LSM, `CONFIG_SECURITY_PATH`, and kernel support for the helpers and hooks used by the object. See the kernel's [LSM BPF API](https://docs.kernel.org/bpf/prog_lsm.html) and [Linux 7.0 hook list](https://github.com/torvalds/linux/blob/v7.0/kernel/bpf/bpf_lsm.c).
@@ -69,4 +69,4 @@ The policy checks kernel-resolved paths at specific operations. It does not trac
 
 The [disposable guest test](guest.py) and [static control](guest-probe.c) check direct launches, mappings and protection changes, hard links in both directions, long paths, SSH and browser grants, a separately copied executable and file mutations. They check procfs metadata and a denied open of `/proc/PID/mem` without reading process memory, tracing a process or executing a mapped test page. All test grants are for the disposable guest only.
 
-For compatibility, the original `lsm/build.sh OUTPUT_DIRECTORY` package workflow and `hearth-gate LOGIN` invocation remain available. That mode retains its Downloads interpreter read policy and checks executable mappings and protection changes. Core grants, hard-link controls and denial reporting are absent in this compatibility mode. Its separate desktop launcher still requires the matching CPython version. Avoid running both policies for the same account.
+For compatibility, the original `confinement/lsm/build.sh OUTPUT_DIRECTORY` package workflow and `hearth-gate LOGIN` invocation remain available. That mode retains its Downloads interpreter read policy and checks executable mappings and protection changes. Core grants, hard-link controls and denial reporting are absent in this compatibility mode. Its separate desktop launcher still requires the matching CPython version. Avoid running both policies for the same account.

@@ -14,12 +14,12 @@ encoding. The Python tests check parity between native binary and JSON events.
 
 ```sh
 work=$(mktemp -d)
-cc -std=c11 -O2 -Wall -Wextra -Werror sensor/test_sensor.c -o "$work/test-sensor"
+cc -std=c11 -O2 -Wall -Wextra -Werror confinement/sensor/test_sensor.c -o "$work/test-sensor"
 "$work/test-sensor" > "$work/fixtures.jsonl"
 "$work/test-sensor" --binary > "$work/fixtures.bin"
-/usr/bin/python3 -IBS test_correlation.py
-/usr/bin/python3 -IBS test_core.py
-./sensor/build.sh "$work/hearth-sensor"
+/usr/bin/python3 -IBS tests/unified_core/test_correlation.py
+/usr/bin/python3 -IBS tests/unified_core/test_core.py
+./confinement/sensor/build.sh "$work/hearth-sensor"
 ```
 
 The last command also needs BPF-capable Clang, xxd, a recent static libbpf and

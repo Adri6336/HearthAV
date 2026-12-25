@@ -44,8 +44,8 @@ From the HearthAV source directory, these commands print the sample policy
 and exercise the launcher with simulated transitions. They never load policy.
 
 ```sh
-/usr/bin/python3 -IBS apparmor/profile.py alex
-/usr/bin/python3 -IBS apparmor/test_session.py -v
+/usr/bin/python3 -IBS confinement/apparmor/profile.py alex
+/usr/bin/python3 -IBS confinement/apparmor/test_session.py -v
 ```
 
 The generator accepts `[a-z_][a-z0-9_-]{0,30}`, excluding `root` and
@@ -70,11 +70,11 @@ HearthAV source directory. Use the actual account name in place of `alex`.
 (
     set -euC
     test ! -e hearth-lsm.enabled
-    ./build.sh
-    ./build-shield.sh
-    ./python-policy/build.sh "$PWD/hearth-python3"
-    /usr/bin/python3 -IBS apparmor/profile.py alex > hearthav-session.profile
-    /usr/bin/python3 -IB package.py
+    ./packaging/build.sh
+    ./packaging/build-shield.sh
+    ./confinement/python-policy/build.sh "$PWD/hearth-python3"
+    /usr/bin/python3 -IBS confinement/apparmor/profile.py alex > hearthav-session.profile
+    /usr/bin/python3 -IB packaging/package.py
 )
 ~~~
 

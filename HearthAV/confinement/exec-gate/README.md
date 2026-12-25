@@ -88,15 +88,15 @@ It never creates a fanotify group, loads system policy or starts a service.
 
 ~~~sh
 work=$(mktemp -d)
-exec-gate/build.sh "$work/hearth-exec-gate"
+confinement/exec-gate/build.sh "$work/hearth-exec-gate"
 cc -std=c11 -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 \
    -fstack-protector-strong -Wl,-z,relro,-z,now,-z,noexecstack \
-   -o "$work/test_gate" exec-gate/test_gate.c
+   -o "$work/test_gate" confinement/exec-gate/test_gate.c
 "$work/test_gate"
 ~~~
 
-In a separate clean build tree, `exec-gate/build.sh` without arguments
-places `hearth-exec-gate` beside `guard.py`, selecting this package edition.
+In a separate clean build tree, `confinement/exec-gate/build.sh` without arguments
+places `hearth-exec-gate` at the HearthAV checkout root, selecting this package edition.
 The package includes the [unit](hearthav-exec-gate.service) and executable
 in the integrity inventory. The standard, BPF LSM and supervised session
 builds are separate. Never grant file capabilities to the helper or run

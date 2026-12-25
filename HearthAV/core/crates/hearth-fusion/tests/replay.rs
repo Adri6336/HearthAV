@@ -262,8 +262,10 @@ fn tier_zero_survives_unrelated_padding_and_repeated_denials_are_coalesced() {
 // Reuse the dev3 adversarial and negative sequences as well as the benchmark.
 // The JSON-only non-DNS local socket case has no v1 binary representation.
 const EDGE_CASES: &str = r#"
-import runpy,sys,unittest
+import os,runpy,sys,unittest
 b=runpy.run_path("../../../../benchmarks/core_replay.py")
+if os.path.isdir("../../../tests/unified_core"):
+    sys.path.insert(0, "../../../tests/unified_core")
 import test_correlation as suite
 original=suite.replay
 def replay(*records):

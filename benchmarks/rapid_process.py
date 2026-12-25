@@ -19,7 +19,12 @@ TRIALS = 10
 
 def run(home):
     os.environ["HOME"] = home
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "HearthAV"))
+    _hearth = Path(__file__).resolve().parents[1] / "HearthAV"
+    sys.path.insert(0, str(_hearth))
+    if (_hearth / "src").is_dir():
+        for _sub in sorted((_hearth / "src").iterdir()):
+            if _sub.is_dir():
+                sys.path.insert(0, str(_sub))
     from behavior import Processes
 
     class ChildOnly(Processes):

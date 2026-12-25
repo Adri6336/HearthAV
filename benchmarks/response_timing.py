@@ -38,14 +38,31 @@ def measure(folder, headers, *, warm=False):
     work.mkdir(mode=0o700)
     os.environ.clear()
     os.environ.update(HOME=str(home), TMPDIR=str(folder), PATH="/usr/bin:/bin", LANG="C.UTF-8")
-    for path in [SOURCE / "build.sh", SOURCE / "build-hearthshell.sh", SOURCE / "engine.c",
-                 *SOURCE.glob("hs_*.c"), *SOURCE.glob("hs_*.h"), *SOURCE.glob("*.py")]:
-        shutil.copy(path, work / path.name)
+    def _src(name):
+        for rel in (name, f"packaging/{name}", f"native/scanner/{name}",
+                    f"native/shield/{name}", f"native/immune/{name}",
+                    f"native/hearthshell/{name}", f"prebuilt/{name}"):
+            cand = SOURCE / rel
+            if cand.is_file():
+                return cand
+        return SOURCE / name
+
+    to_copy = [_src(n) for n in ("build.sh", "build-hearthshell.sh", "build-immune.sh", "engine.c", "hi_core.c", "hi_core.h", "hs_atlas.bin")]
+    for hs_root in (SOURCE, SOURCE / "native/hearthshell"):
+        if hs_root.is_dir():
+            to_copy.extend(hs_root.glob("hs_*.c"))
+            to_copy.extend(hs_root.glob("hs_*.h"))
+    for py_root in (SOURCE, SOURCE / "packaging", *(sorted((SOURCE / "src").iterdir()) if (SOURCE / "src").is_dir() else ())):
+        if py_root.is_dir():
+            to_copy.extend(py_root.glob("*.py"))
+    for path in to_copy:
+        if path.is_file():
+            shutil.copy(path, work / path.name)
     subprocess.run(["/bin/sh", "./build.sh", *headers], cwd=work, check=True)
     sys.path.insert(0, str(work))
     if warm:
         for name in ("build-shield.sh", "shield.c", "hearthav", "LICENSE"):
-            shutil.copy(SOURCE / name, work / name)
+            shutil.copy(_src(name), work / name)
         shutil.copytree(SOURCE / "system", work / "system")
         subprocess.run(["/bin/sh", "./build-shield.sh"], cwd=work, check=True)
         import package

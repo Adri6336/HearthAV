@@ -22,8 +22,8 @@ Interpreters that skip site processing, virtual environments that omit the syste
 From a private, clean development copy of the HearthAV directory, use a normal build account and matching system CPython 3.10 headers. The [gate build](../exec-gate/README.md#build-and-verify) selects native execution support. Only the additional site build selects the interpreter integration. The managed VM harness performs the selected build steps automatically.
 
 ~~~sh
-./exec-gate/build.sh
-./python-policy/build-site.sh "$PWD/_hearthav_policy.so"
+./confinement/exec-gate/build.sh
+./confinement/python-policy/build-site.sh "$PWD/_hearthav_policy.so"
 ~~~
 
 Rebuild the engine and shield before packaging. Use a separate staging tree without existing release artifacts. The site-enabled test package contains `/usr/lib/python3/dist-packages/hearthav-policy.pth` and `/usr/lib/hearthav/_hearthav_policy.so`. The [VM test](../../tests/vm/check-managed.py) extracts that package into a fresh guest. Neither build script installs any startup file or runs the extension on the host.

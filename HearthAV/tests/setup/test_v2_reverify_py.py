@@ -412,7 +412,9 @@ class TestRVA03SelfIdentityArgvOverwriteAndCgroup(unittest.TestCase):
             here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
 
             def _ver_dir(d, uid):
-                if here_in_tmp and Path(d).resolve() == self_identity.HERE.resolve():
+                resolved = Path(d).resolve()
+                here_resolved = self_identity.HERE.resolve()
+                if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
                     return True
                 return real_verified_dir(d, uid)
 
@@ -437,7 +439,9 @@ class TestRVA03SelfIdentityArgvOverwriteAndCgroup(unittest.TestCase):
             real_verified_dir = self_identity._is_verified_hearth_dir
 
             def _ver_dir(d, uid):
-                if here_in_tmp and Path(d).resolve() == self_identity.HERE.resolve():
+                resolved = Path(d).resolve()
+                here_resolved = self_identity.HERE.resolve()
+                if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
                     return True
                 return real_verified_dir(d, uid)
 

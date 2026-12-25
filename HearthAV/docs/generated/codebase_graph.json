@@ -2254,7 +2254,7 @@
       "pub_doc": 667,
       "pub_total": 1386,
       "rs_files": 166,
-      "rs_loc": 111358,
+      "rs_loc": 111360,
       "rs_mod_doc": 147
     },
     "rust_members": 24,
@@ -9779,7 +9779,7 @@
         },
         {
           "kind": "deferred",
-          "line": 165,
+          "line": 169,
           "target": "src/immune/hearth_immune.py"
         }
       ],
@@ -13109,7 +13109,7 @@
         },
         {
           "kind": "deferred",
-          "line": 827,
+          "line": 831,
           "target": "src/desktop_ui/desktop.py"
         }
       ],
@@ -13781,7 +13781,7 @@
         "hearth-abi"
       ],
       "kind": "crate",
-      "loc": 7638,
+      "loc": 7640,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."

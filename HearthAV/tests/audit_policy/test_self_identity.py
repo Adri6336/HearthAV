@@ -55,7 +55,9 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
             real_verified_dir = self_identity._is_verified_hearth_dir
             def verified_dir_for_here(directory, uid):
-                if here_in_tmp and Path(directory).resolve() == self_identity.HERE.resolve():
+                resolved = Path(directory).resolve()
+                here_resolved = self_identity.HERE.resolve()
+                if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
                     return True
                 return real_verified_dir(directory, uid)
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \
@@ -151,7 +153,9 @@ class SelfIdentitySecurityTests(unittest.TestCase):
             here_in_tmp = str(self_identity.HERE).startswith(("/tmp/", "/var/tmp/"))
             real_verified_dir = self_identity._is_verified_hearth_dir
             def verified_dir_for_here(directory, uid):
-                if here_in_tmp and Path(directory).resolve() == self_identity.HERE.resolve():
+                resolved = Path(directory).resolve()
+                here_resolved = self_identity.HERE.resolve()
+                if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
                     return True
                 return real_verified_dir(directory, uid)
             with patch.object(self_identity.os, "readlink", return_value="/usr/bin/python3"), \

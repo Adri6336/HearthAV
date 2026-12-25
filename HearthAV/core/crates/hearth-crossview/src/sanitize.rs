@@ -7,7 +7,7 @@
 //!   characters (`U+202A..=U+202E`, `U+2066..=U+2069`, `U+200E`, `U+200F`, `U+061C`).
 //! - Zero lone UTF-16 surrogates; invalid UTF-8 byte sequences escaped losslessly as `\xHH`.
 //! - `0.0%` false-positive rate on legitimate international UTF-8 (CJK, accented Latin, etc.).
-//! - Bit-for-bit canonical JSON serialization matching `HearthAV/crossview_snap.py` and
+//! - Bit-for-bit canonical JSON serialization matching `HearthAV/src/offline_rescue/crossview_snap.py` and
 //!   `hearthboot_crossview.py` (`sort_keys=True, separators=(",", ":"), ensure_ascii=True`).
 
 use crate::types::{

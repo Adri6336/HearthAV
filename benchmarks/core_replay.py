@@ -10,7 +10,10 @@ from statistics import median
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "HearthAV"))
+_HEARTH = Path(__file__).resolve().parents[1] / "HearthAV"
+for _path in (_HEARTH, _HEARTH / "src/unified_core"):
+    if _path.is_dir():
+        sys.path.insert(0, str(_path))
 from core import BinaryStream, CATEGORIES, FRAME, KINDS, Stream
 
 

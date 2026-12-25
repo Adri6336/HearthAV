@@ -151,7 +151,9 @@ class V2SelfIdentityLeaseDecoyPerfTests(unittest.TestCase):
         real_fn = self_identity._is_verified_hearth_dir
 
         def _wrapped(directory, uid):
-            if here_in_tmp and Path(directory).resolve() == self_identity.HERE.resolve():
+            resolved = Path(directory).resolve()
+            here_resolved = self_identity.HERE.resolve()
+            if here_in_tmp and (resolved == here_resolved or resolved.parent == here_resolved / "src"):
                 return True
             return real_fn(directory, uid)
 
