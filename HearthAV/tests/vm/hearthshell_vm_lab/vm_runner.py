@@ -30,7 +30,11 @@ from typing import Any, Sequence
 IMAGE_TAG = "hearthav-kvm-testvm:v1"
 VM_LAB_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = VM_LAB_DIR.parents[3]
-DEFAULT_PACK_ROOTS: tuple[str, ...] = ("HearthAV", "research_bash_inspector_v3")
+DEFAULT_PACK_ROOTS: tuple[str, ...] = (
+    "HearthAV",
+    "research_bash_inspector_v3",
+    "research_bash_inspector_v4",
+)
 
 _EXCLUDED_DIR_NAMES = frozenset({
     ".git",
