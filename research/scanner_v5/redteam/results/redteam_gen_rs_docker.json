@@ -1,0 +1,286 @@
+{
+  "schema": "hearthav.scanner.v5.redteam_gen_rust.v1",
+  "image": "hearthav-lab:phase3",
+  "uid_gid": "1000:1000",
+  "network": "none",
+  "disjointness_verified": true,
+  "probes_expected": 20,
+  "probes_evaluated": 20,
+  "rust_panics": 0,
+  "elapsed_s": 10.494,
+  "results_by_id": {
+    "GEN_01": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.3,
+      "top_signal": "ACG_NETWORK_SHELL",
+      "signals": [
+        "ACG_NETWORK_SHELL",
+        "ACG_OBFUSCATED_EXEC",
+        "obf.compressed_encoded_payload"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.269,
+      "error": null
+    },
+    "GEN_02": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.9,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC",
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.compressed_encoded_payload",
+        "obf.reversed_string",
+        "obf.escaped_payload",
+        "obf.shell_var_concat"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 1.682,
+      "error": null
+    },
+    "GEN_03": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.9,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC",
+        "ACG_STAGED_REMOTE_EXEC",
+        "obf.xor_single_byte_recovered"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.382,
+      "error": null
+    },
+    "GEN_04": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_CRED_EXFIL",
+      "signals": [
+        "ACG_CRED_EXFIL"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.074,
+      "error": null
+    },
+    "GEN_05": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_COVERT_DNS_EXFIL",
+      "signals": [
+        "ACG_COVERT_DNS_EXFIL"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.109,
+      "error": null
+    },
+    "GEN_06": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_PERSIST_CLASSIC",
+      "signals": [
+        "ACG_PERSIST_CLASSIC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.138,
+      "error": null
+    },
+    "GEN_07": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_SUPPLY_CHAIN_HOOK",
+      "signals": [
+        "ACG_SUPPLY_CHAIN_HOOK"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.093,
+      "error": null
+    },
+    "GEN_08": {
+      "detected": true,
+      "tier": "T4",
+      "score": 8.5,
+      "top_signal": "ACG_STEALTH_RANSOMWARE",
+      "signals": [
+        "ACG_STEALTH_RANSOMWARE"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.269,
+      "error": null
+    },
+    "GEN_09": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "elf.raw_syscall_fileless",
+      "signals": [
+        "elf.raw_syscall_fileless"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.024,
+      "error": null
+    },
+    "GEN_10": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.0,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.287,
+      "error": null
+    },
+    "GEN_11": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.077,
+      "error": null
+    },
+    "GEN_12": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.021,
+      "error": null
+    },
+    "GEN_13": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.0,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "signals": [
+        "ACG_STAGED_REMOTE_EXEC",
+        "ACG_OBFUSCATED_EXEC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.463,
+      "error": null
+    },
+    "GEN_14": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.0,
+      "top_signal": "ACG_CRED_EXFIL",
+      "signals": [
+        "ACG_CRED_EXFIL"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.047,
+      "error": null
+    },
+    "GEN_15": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.093,
+      "error": null
+    },
+    "GEN_16": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.245,
+      "error": null
+    },
+    "GEN_17": {
+      "detected": true,
+      "tier": "T3",
+      "score": 7.5,
+      "top_signal": "ACG_STAGED_REMOTE_EXEC",
+      "signals": [
+        "ACG_STAGED_REMOTE_EXEC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.128,
+      "error": null
+    },
+    "GEN_18": {
+      "detected": false,
+      "tier": "T0",
+      "score": 0.0,
+      "top_signal": "",
+      "signals": [],
+      "incomplete": true,
+      "coverage_gaps": [
+        "archive:member_size_capped:4194304",
+        "archive:tar_member_oob",
+        "archive:tar_end_unverified",
+        "engine:max_stage1_budget_bytes"
+      ],
+      "elapsed_ms": 32.836,
+      "error": null
+    },
+    "GEN_19": {
+      "detected": true,
+      "tier": "T3",
+      "score": 8.4,
+      "top_signal": "archive.private_stores_v2",
+      "signals": [
+        "archive.private_stores_v2",
+        "ACG_STAGED_REMOTE_EXEC"
+      ],
+      "incomplete": false,
+      "coverage_gaps": [],
+      "elapsed_ms": 0.144,
+      "error": null
+    },
+    "GEN_20": {
+      "detected": true,
+      "tier": "T4",
+      "score": 9.9,
+      "top_signal": "ACG_OBFUSCATED_EXEC",
+      "signals": [
+        "ACG_OBFUSCATED_EXEC",
+        "ACG_STAGED_REMOTE_EXEC",
+        "carve.embedded_elf"
+      ],
+      "incomplete": true,
+      "coverage_gaps": [
+        "elf:malformed_header:e_phnum_limit",
+        "elf:malformed_header:phdr_oob",
+        "elf:malformed_header:e_shnum_limit",
+        "elf:malformed_header:shdr_oob"
+      ],
+      "elapsed_ms": 5.764,
+      "error": null
+    }
+  }
+}
