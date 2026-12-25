@@ -35,6 +35,7 @@ class GuestReadiness(unittest.TestCase):
     def test_waits_for_a_loaded_view(self):
         self.assertEqual(self.show(["Getting ready to scan…", "Background checks are on"]), 2)
         self.assertEqual(self.show(["Review a signature match"]), 1)
+        self.assertEqual(self.show(["Review saved alerts"]), 1)
         self.assertEqual(self.show(["Activity needs review"]), 1)
         with self.assertRaisesRegex(RuntimeError, "shutdown"):
             self.show(["Checking files in the background"], closed=False)

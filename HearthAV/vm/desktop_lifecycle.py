@@ -206,9 +206,9 @@ def window_check():
     waiting = {"Checking protection…", "Getting ready to scan…", "Checking startup services",
                "Starting background checks…", "Stopping background checks…"}
     # Repeated controls or live unified sensor telemetry during setup/boot may
-    # surface an outstanding EICAR match or review alert in the overview headline.
+    # surface an outstanding EICAR match, saved alerts, or review alert in the overview headline.
     ready = {"Background checks are on", "Checking files in the background",
-             "Review a signature match", "Activity needs review"}
+             "Review a signature match", "Review saved alerts", "Activity needs review"}
     try:
         window.show_all()
         title = ""
