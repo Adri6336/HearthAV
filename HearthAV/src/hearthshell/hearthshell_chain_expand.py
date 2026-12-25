@@ -23,6 +23,7 @@ import re
 import time
 from typing import Any
 import urllib.parse
+import zlib
 
 import hearthshell_binary_explain as hs_bin
 import hearthshell_cert as hs_cert
@@ -61,6 +62,154 @@ def _is_binary_payload(raw_bytes: bytes) -> bool:
     if raw_bytes.startswith(_BINARY_MAGICS):
         return True
     return len(raw_bytes) >= 265 and raw_bytes[257:262] == b"ustar"
+
+
+def _is_text_content_type(content_type: str) -> bool:
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    if not ct:
+        return False
+    if ct.startswith("text/"):
+        return True
+    return any(
+        tok in ct
+        for tok in ("shellscript", "x-sh", "javascript", "json", "xml", "powershell", "python", "x-script")
+    )
+
+
+def _read_bounded_http_body(
+    resp: Any,
+    *,
+    status: int,
+    content_type: str,
+    content_encoding: str,
+    max_bytes: int,
+    timeout_s: float,
+) -> dict[str, Any]:
+    """Incrementally read an HTTP response with hard streaming byte & gzip-bomb caps."""
+    script_cap = min(max_bytes, MAX_SCRIPT_BYTES)
+    is_text_ct = _is_text_content_type(content_type)
+    effective_cap = script_cap if is_text_ct else max_bytes
+    enc = (content_encoding or "").strip().lower()
+
+    # Fail fast on declared Content-Length exceeding cap before reading body.
+    cl_raw = str(resp.getheader("Content-Length", "") or "").strip()
+    if cl_raw.isdigit() and int(cl_raw) > effective_cap:
+        return {
+            "ok": False,
+            "status": status,
+            "stream_capped": True,
+            "error": f"Remote artifact exceeded cap ({effective_cap} bytes; Content-Length={cl_raw}).",
+        }
+
+    buf = bytearray()
+    h = hashlib.sha256()
+    deadline = time.monotonic() + timeout_s
+    first_chunk = True
+
+    # Hostile or unexpected Content-Encoding: gzip/deflate (we requested identity).
+    # Decompress incrementally with hard memory + expansion-ratio bounds.
+    if enc in ("gzip", "x-gzip", "deflate"):
+        wbits = (zlib.MAX_WBITS | 32) if "gzip" in enc else zlib.MAX_WBITS
+        decomp = zlib.decompressobj(wbits)
+        comp_total = 0
+        try:
+            while True:
+                if time.monotonic() > deadline:
+                    return {"ok": False, "status": status, "error": "Remote fetch timed out."}
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                comp_total += len(chunk)
+                if comp_total > effective_cap:
+                    return {
+                        "ok": False,
+                        "status": status,
+                        "stream_capped": True,
+                        "error": f"Remote compressed stream exceeded cap ({effective_cap} bytes).",
+                    }
+                remaining = script_cap - len(buf) + 1
+                piece = decomp.decompress(chunk, max(1, remaining))
+                if piece:
+                    buf.extend(piece)
+                    h.update(piece)
+                if (
+                    len(buf) > script_cap
+                    or bool(decomp.unconsumed_tail)
+                    or (len(buf) > 256 * 1024 and len(buf) / max(1, comp_total) > 20.0)
+                ):
+                    return {
+                        "ok": False,
+                        "status": status,
+                        "stream_capped": True,
+                        "decompression_bomb": True,
+                        "error": (
+                            f"Hostile Content-Encoding: {enc} decompression bomb detected "
+                            f"(exceeded cap {script_cap} bytes or safe expansion ratio)."
+                        ),
+                    }
+            tail = decomp.flush(max(1, script_cap - len(buf) + 1))
+            if tail:
+                buf.extend(tail)
+                h.update(tail)
+            if len(buf) > script_cap or (len(buf) > 256 * 1024 and len(buf) / max(1, comp_total) > 20.0):
+                return {
+                    "ok": False,
+                    "status": status,
+                    "stream_capped": True,
+                    "decompression_bomb": True,
+                    "error": (
+                        f"Hostile Content-Encoding: {enc} decompression bomb detected "
+                        f"(exceeded cap {script_cap} bytes or safe expansion ratio)."
+                    ),
+                }
+        except zlib.error as exc:
+            return {
+                "ok": False,
+                "status": status,
+                "decompression_bomb": True,
+                "error": f"Corrupt or hostile Content-Encoding: {enc} stream ({exc}).",
+            }
+        return {
+            "ok": True,
+            "status": status,
+            "content_type": content_type[:120],
+            "size_bytes": len(buf),
+            "sha256": h.hexdigest(),
+            "data": bytes(buf),
+            "stream_capped": False,
+            "decompression_bomb": False,
+        }
+
+    while True:
+        if time.monotonic() > deadline:
+            return {"ok": False, "status": status, "error": "Remote fetch timed out."}
+        chunk = resp.read(65536)
+        if not chunk:
+            break
+        if first_chunk:
+            first_chunk = False
+            if not is_text_ct and not _is_binary_payload(chunk):
+                effective_cap = min(effective_cap, script_cap)
+        if len(buf) + len(chunk) > effective_cap:
+            return {
+                "ok": False,
+                "status": status,
+                "stream_capped": True,
+                "error": f"Remote artifact exceeded cap ({effective_cap} bytes; oversized stream aborted).",
+            }
+        buf.extend(chunk)
+        h.update(chunk)
+
+    return {
+        "ok": True,
+        "status": status,
+        "content_type": content_type[:120],
+        "size_bytes": len(buf),
+        "sha256": h.hexdigest(),
+        "data": bytes(buf),
+        "stream_capped": False,
+        "decompression_bomb": False,
+    }
 
 
 def _analyze_script_static(
@@ -232,35 +381,24 @@ def _single_verified_https_get(
         status = int(resp.status)
         location = resp.getheader("Location")
         content_type = str(resp.getheader("Content-Type", ""))
+        content_encoding = str(resp.getheader("Content-Encoding", ""))
         if status in (301, 302, 303, 307, 308) and location:
             conn.close()
             return {"ok": True, "status": status, "location": urllib.parse.urljoin(url, location), "data": b""}
-        buf = bytearray()
-        h = hashlib.sha256()
-        deadline = time.monotonic() + timeout_s
-        while True:
-            if time.monotonic() > deadline:
-                conn.close()
-                return {"ok": False, "status": status, "error": "Remote fetch timed out."}
-            chunk = resp.read(65536)
-            if not chunk:
-                break
-            if len(buf) + len(chunk) > max_bytes:
-                conn.close()
-                return {"ok": False, "status": status, "error": f"Remote artifact exceeded cap ({max_bytes} bytes)."}
-            buf.extend(chunk)
-            h.update(chunk)
+        body_res = _read_bounded_http_body(
+            resp,
+            status=status,
+            content_type=content_type,
+            content_encoding=content_encoding,
+            max_bytes=max_bytes,
+            timeout_s=timeout_s,
+        )
         conn.close()
+        if not body_res.get("ok"):
+            return body_res
         if status != 200:
             return {"ok": False, "status": status, "error": f"HTTP {status} from `{_safe(host, 80)}`."}
-        return {
-            "ok": True,
-            "status": status,
-            "content_type": content_type[:120],
-            "size_bytes": len(buf),
-            "sha256": h.hexdigest(),
-            "data": bytes(buf),
-        }
+        return body_res
     except (OSError, ssl.SSLError, http.client.HTTPException) as exc:
         try:
             if tls_sock is not None:
@@ -407,6 +545,8 @@ def _fetch_and_audit_hop_chain(
     final_body: bytes | None = None
     final_sha = ""
     fetch_error = ""
+    stream_capped = False
+    decompression_bomb = False
 
     for hop_idx in range(MAX_REDIRECT_HOPS + 1):
         cur_scheme = (urllib.parse.urlsplit(current).scheme or "").lower()
@@ -447,6 +587,8 @@ def _fetch_and_audit_hop_chain(
         )
         if not resp.get("ok"):
             fetch_error = str(resp.get("error") or "Download failed")
+            stream_capped = bool(resp.get("stream_capped"))
+            decompression_bomb = bool(resp.get("decompression_bomb"))
             break
         if resp.get("location"):
             prev_scheme, prev_url, current = cur_scheme, current, str(resp["location"])
@@ -495,6 +637,8 @@ def _fetch_and_audit_hop_chain(
         "cloaking": cloaking,
         "data": final_body,
         "sha256": final_sha,
+        "stream_capped": stream_capped,
+        "decompression_bomb": decompression_bomb,
         "error": fetch_error,
     }
 
@@ -629,6 +773,9 @@ def _summarize_cert_and_stages(
         any_cloak_incomplete |= bool((st.get("cloaking") or {}).get("probe_incomplete"))
         if not st.get("fetched"):
             any_unresolved_pipe = True
+            if st.get("decompression_bomb"):
+                any_non_pipe_threat = True
+                max_payload_level = 4
             continue
         if st.get("non_pipe_threats"):
             any_non_pipe_threat = True
@@ -941,11 +1088,20 @@ def expand_command_chain(
             "parent_url": _safe(parent_url, 200) if parent_url else None,
             "redirect_chain": [_safe(u, 200) for u in hop_res["redirect_chain"]],
             "fetched": bool(hop_res["ok"]),
+            "stream_capped": bool(hop_res.get("stream_capped")),
+            "decompression_bomb": bool(hop_res.get("decompression_bomb")),
             "sha256": hop_res["sha256"] or None,
             "certificate": hop_res["primary_cert"],
             "cloaking": hop_res.get("cloaking") or {},
             "error": _safe(hop_res["error"], 180) if hop_res["error"] else "",
         }
+        if not hop_res["ok"] and hop_res.get("error"):
+            err_msg = f"Stage {depth} fetch aborted: {_safe(hop_res['error'], 160)}"
+            disclosure_steps.append(err_msg)
+            disclosure_badges[err_msg] = (
+                "STREAM CAP" if hop_res.get("stream_capped") else "FETCH ALERT",
+                "danger",
+            )
         if hop_res["ok"] and hop_res["data"] is not None:
             expanded_hops += 1
             raw_payload: bytes = hop_res["data"]

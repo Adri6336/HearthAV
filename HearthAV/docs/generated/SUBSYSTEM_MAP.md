@@ -196,8 +196,8 @@ flowchart LR
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 948 | 7 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 5 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
-| [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 995 | 5 | 2 | `subproc` | 1 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
-| [`hearthshell_chain_expand.py`](../../src/hearthshell/hearthshell_chain_expand.py) | 1019 | 2 | 7 | — | 1 | HearthShell Opt-In Recursive Remote Command-Chain Expander (H9). |
+| [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 996 | 5 | 2 | `subproc` | 1 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
+| [`hearthshell_chain_expand.py`](../../src/hearthshell/hearthshell_chain_expand.py) | 1175 | 2 | 7 | — | 1 | HearthShell Opt-In Recursive Remote Command-Chain Expander (H9). |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1404 | 4 | 8 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | 1320 | 2 | 3 | — | 0 | HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin. |
 | [`hearthshell_deobf_cmds.py`](../../src/hearthshell/hearthshell_deobf_cmds.py) | 925 | 2 | 4 | — | 0 | HearthShell Pillar B command stream, codec, remote-fetch, and embedded interpreter handlers. |
@@ -209,7 +209,7 @@ flowchart LR
 | [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1398 | 2 | 1 | — | 1 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
 | [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 409 | 2 | 0 | — | 0 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 14 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
-| [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
+| [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 945 | 1 | 6 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 619 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | 1731 | 11 | 3 | — | 1 | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | [`hearthshell_pdg.py`](../../src/hearthshell/hearthshell_pdg.py) | 1241 | 3 | 3 | — | 0 | HearthRoom Stage 2-3: Interprocedural Shell PDG, Flag Unifier & E-Graph Idiom Rewriter. |
@@ -218,7 +218,7 @@ flowchart LR
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | 1184 | 1 | 4 | — | 0 | Check recovered commands and embedded data with HearthProbe in memory. |
 | [`hearthshell_probe_extract.py`](../../src/hearthshell/hearthshell_probe_extract.py) | 1442 | 2 | 4 | — | 0 | HearthShell Pillar D synthetic filename inference, pipeline emulation, and view extraction. |
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 783 | 3 | 6 | `subproc` | 2 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
-| [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1371 | 5 | 2 | — | 1 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
+| [`hearthshell_python_ast.py`](../../src/hearthshell/hearthshell_python_ast.py) | 1371 | 6 | 2 | — | 1 | Deep multi-layer Python AST static unfolder and threat explainer for HearthShell (H6). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 240 | 5 | 0 | — | 2 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 800 | 0 | 32 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |

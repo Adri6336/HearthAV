@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 432,
+    "root_import_pairs": 433,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -4321,7 +4321,7 @@
         "hearthshell_lex",
         "hearthshell_url_policy"
       ],
-      "loc": 995,
+      "loc": 996,
       "long_functions": [],
       "name": "hearthshell_cert",
       "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
@@ -4353,7 +4353,7 @@
         "hearthshell_translate",
         "hearthshell_url_policy"
       ],
-      "loc": 1019,
+      "loc": 1175,
       "long_functions": [],
       "name": "hearthshell_chain_expand",
       "path": "HearthAV/src/hearthshell/hearthshell_chain_expand.py",
@@ -4700,9 +4700,10 @@
         "hearthshell_binary_explain",
         "hearthshell_dsl",
         "hearthshell_lex",
+        "hearthshell_python_ast",
         "hearthshell_translate"
       ],
-      "loc": 892,
+      "loc": 945,
       "long_functions": [],
       "name": "hearthshell_local_context",
       "path": "HearthAV/src/hearthshell/hearthshell_local_context.py",
@@ -4961,6 +4962,7 @@
       "imported_by": [
         "hearthshell_deobf",
         "hearthshell_deobf_cmds",
+        "hearthshell_local_context",
         "hearthshell_sandbox_worker",
         "hearthshell_translate_commands",
         "hearthshell_translate_tools"
@@ -9323,37 +9325,37 @@
       "references": [
         {
           "kind": "module",
-          "line": 27,
+          "line": 28,
           "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "module",
-          "line": 28,
+          "line": 29,
           "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "module",
-          "line": 29,
+          "line": 30,
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "module",
-          "line": 30,
+          "line": 31,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "module",
-          "line": 31,
+          "line": 32,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "module",
-          "line": 32,
+          "line": 33,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         },
         {
           "kind": "deferred",
-          "line": 81,
+          "line": 230,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -9567,8 +9569,13 @@
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
+          "kind": "module",
+          "line": 32,
+          "target": "src/hearthshell/hearthshell_python_ast.py"
+        },
+        {
           "kind": "deferred",
-          "line": 603,
+          "line": 605,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],

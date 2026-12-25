@@ -29,6 +29,7 @@ import hearthshell_atlas as hs_atlas
 import hearthshell_binary_explain as hs_bin
 import hearthshell_dsl as hs_dsl
 import hearthshell_lex as hs_lex
+import hearthshell_python_ast as hs_py
 
 MAX_SCRIPT_BYTES = 256 * 1024
 MAX_LOCAL_BINARY_BYTES = 16 * 1024 * 1024
@@ -544,7 +545,8 @@ def _extract_invoked_local_targets(
         args = [str(a) for a in (rec.get("args") or [])]
 
         # Case 1: Shell/interpreter runner invoking a local script file
-        if base in _SCRIPT_RUNNERS or base in _PYTHON_RUNNERS:
+        is_py_runner = base in _PYTHON_RUNNERS or hs_py.is_python_command(base)
+        if base in _SCRIPT_RUNNERS or is_py_runner:
             skip_next = False
             for a in args:
                 if skip_next:
@@ -558,7 +560,7 @@ def _extract_invoked_local_targets(
                 p = _resolve_candidate(a)
                 if p is not None and str(p) not in seen:
                     seen.add(str(p))
-                    kind = "python" if base in _PYTHON_RUNNERS else "shell"
+                    kind = "python" if is_py_runner else "shell"
                     scripts.append((a, p, kind))
                 break
             continue
@@ -606,12 +608,45 @@ def _default_shell_script_analyzer(script_bytes: bytes) -> dict[str, Any]:
 
 def _default_python_script_analyzer(raw_bytes: bytes) -> dict[str, Any]:
     py_text = raw_bytes.decode("utf-8", errors="replace")
+    ast_rep = hs_py.analyze_python_code(py_text, source_binary="python3")
     py_exp = hs_dsl.explain_inline_interpreter("python3", ["-c", py_text])
+
+    ast_effects = [e for e in (ast_rep.get("effects") or []) if isinstance(e, dict)]
+    threat_effects = [e for e in ast_effects if e.get("is_threat")]
+    sev_rank = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 0}
+    max_threat_tier = max(
+        (sev_rank.get(str(e.get("severity", "LOW")).upper(), 2) for e in threat_effects),
+        default=0,
+    )
+    has_legacy_risk = bool(py_exp.is_threat or py_exp.risk_notes)
+    tier_num = max(max_threat_tier, 3 if has_legacy_risk else 1)
+
+    risk_notes: list[str] = []
+    for eff in threat_effects:
+        s = str(eff.get("summary") or "").strip()
+        if s and s not in risk_notes:
+            risk_notes.append(s)
+    for rn in py_exp.risk_notes:
+        if rn not in risk_notes:
+            risk_notes.append(rn)
+
+    details: list[str] = list(py_exp.details)
+    for hb in ast_rep.get("hidden_behaviors") or []:
+        if hb not in details:
+            details.append(str(hb))
+
+    summary = risk_notes[0] if risk_notes else str(py_exp.summary)
     return {
-        "summary": str(py_exp.summary),
-        "details": list(py_exp.details),
-        "risk_notes": list(py_exp.risk_notes),
-        "is_threat": bool(py_exp.is_threat),
+        "summary": summary,
+        "details": details,
+        "risk_notes": risk_notes,
+        "is_threat": bool(threat_effects or has_legacy_risk),
+        "tier_num": tier_num,
+        "iocs": ast_rep.get("iocs") or {},
+        "effects": ast_effects,
+        "files_read": list(ast_rep.get("files_read") or []),
+        "files_written_or_deleted": list(ast_rep.get("files_written_or_deleted") or []),
+        "persistence_locations": list(ast_rep.get("persistence_locations") or []),
         "limited": False,
     }
 
@@ -762,6 +797,13 @@ def inspect_local_context(
                     if py_rep.get("limited"):
                         any_limited = True
                     has_risk = bool(py_rep.get("is_threat") or py_rep.get("risk_notes"))
+                    raw_tnum = py_rep.get("tier_num")
+                    py_tier_num = (
+                        max(int(raw_tnum), 3 if has_risk else 1)
+                        if isinstance(raw_tnum, int)
+                        else (3 if has_risk else 1)
+                    )
+                    py_tier_num = min(4, max(0, py_tier_num))
                     py_summary = str(py_rep.get("summary") or "")
                     entry = {
                         "ref": _safe(ref, 120),
@@ -769,15 +811,19 @@ def inspect_local_context(
                         "kind": "python",
                         "sha256": hashlib.sha256(raw_bytes).hexdigest(),
                         "status": "INSPECTED",
-                        "tier": "T3" if has_risk else "T1",
-                        "tier_num": 3 if has_risk else 1,
+                        "tier": f"T{py_tier_num}",
+                        "tier_num": py_tier_num,
                         "tldr": py_summary,
                         "details": list(py_rep.get("details") or ()),
                         "risk_notes": list(py_rep.get("risk_notes") or ()),
+                        "iocs": py_rep.get("iocs") or {},
+                        "effects": list(py_rep.get("effects") or ()),
                         "confined_worker_pid": py_rep.get("confined_worker_pid"),
                     }
                     invoked_scripts.append(entry)
-                    summary_steps.append(f"Invoked local Python script `{_safe(ref, 100)}`: {py_summary}.")
+                    summary_steps.append(
+                        f"Invoked local Python script `{_safe(ref, 100)}` ({entry['tier']}): {py_summary}."
+                    )
                 else:
                     sub_rep = analyzer(raw_bytes)
                     if sub_rep.get("limited") or sub_rep.get("truncated_over_256kib"):
@@ -830,7 +876,14 @@ def inspect_local_context(
                         summary_steps.append(ns)
 
         if inspect_binaries:
+            verified_paths = {
+                str(r.get("raw_resolved_path", ""))
+                for r in resolved_commands
+                if r.get("provenance") == "LOCAL_VERIFIED" and r.get("raw_resolved_path")
+            }
             for ref, bpath in binaries:
+                if str(bpath) in verified_paths:
+                    continue
                 raw_bin, st, err = _open_read_regular(bpath, MAX_LOCAL_BINARY_BYTES, follow_symlinks=False)
                 if err or raw_bin is None or st is None:
                     continue
