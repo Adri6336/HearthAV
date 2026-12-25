@@ -63,6 +63,58 @@ class DistributionSources(unittest.TestCase):
         self.plan.return_value.stdout = index("https://gb.archive.ubuntu.com/ubuntu") + index("http://security.ubuntu.com")
         self.assertIn("Dir::Etc::sourcelist=/etc/apt/sources.list", apt.command())
 
+    def test_debian_mirror_file_list_accepts_distribution_mirrors_and_rejects_third_party_or_unsafe(self):
+        self.os_info["ID"] = "debian"
+        self.os_info["ID_LIKE"] = ""
+        mirror_uri = (
+            "'mirror+file:/etc/apt/mirrors/debian.list/dists/trixie/InRelease' mirror_InRelease 0 \n"
+            "'mirror+file:/etc/apt/mirrors/debian-security.list/dists/trixie-security/InRelease' sec_InRelease 0 \n"
+        )
+        self.plan.return_value.stdout = mirror_uri
+        dir_info = SimpleNamespace(st_mode=stat.S_IFDIR | 0o755, st_uid=0, st_size=4096)
+
+        def fake_lstat(path_self):
+            if str(path_self) == "/etc/apt/mirrors":
+                return dir_info
+            return self.info
+
+        def fake_read_text(path_self, **_kwargs):
+            if str(path_self).endswith("debian-security.list"):
+                return "https://deb.debian.org/debian-security\n"
+            return "# Debian official mirror\nhttps://deb.debian.org/debian\tpriority:1\n"
+
+        with patch.object(Path, "lstat", fake_lstat), patch.object(Path, "read_text", fake_read_text):
+            self.assertIn("Dir::Etc::sourcelist=/etc/apt/sources.list.d/debian.sources", apt.command())
+
+        # Third-party host inside mirror list must be rejected.
+        with patch.object(Path, "lstat", fake_lstat), \
+                patch.object(Path, "read_text", return_value="https://evil.example/debian\n"), \
+                self.assertRaisesRegex(ValueError, "distribution-only"):
+            apt.command()
+
+        # Empty mirror list must be rejected.
+        with patch.object(Path, "lstat", fake_lstat), \
+                patch.object(Path, "read_text", return_value="# comment only\n"), \
+                self.assertRaisesRegex(ValueError, "distribution-only"):
+            apt.command()
+
+        # Traversal or non-/etc/apt/mirrors path must be rejected.
+        self.plan.return_value.stdout = (
+            "'mirror+file:/tmp/debian.list/dists/trixie/InRelease' mirror_InRelease 0 \n"
+        )
+        with patch.object(Path, "lstat", fake_lstat), \
+                patch.object(Path, "read_text", return_value="https://deb.debian.org/debian\n"), \
+                self.assertRaisesRegex(ValueError, "distribution-only"):
+            apt.command()
+
+        # Writable /etc/apt/mirrors directory must be rejected.
+        self.plan.return_value.stdout = mirror_uri
+        bad_dir = SimpleNamespace(st_mode=stat.S_IFDIR | 0o777, st_uid=0, st_size=4096)
+        with patch.object(Path, "lstat", lambda p: bad_dir if str(p) == "/etc/apt/mirrors" else self.info), \
+                patch.object(Path, "read_text", fake_read_text), \
+                self.assertRaisesRegex(ValueError, "distribution-only"):
+            apt.command()
+
     def test_unsafe_configuration_is_never_offered_to_apt(self):
         for mode, uid in ((stat.S_IFLNK | 0o777, 0), (stat.S_IFREG | 0o666, 0), (stat.S_IFREG | 0o644, 1000)):
             self.info.st_mode, self.info.st_uid = mode, uid

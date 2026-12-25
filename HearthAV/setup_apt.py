@@ -19,6 +19,66 @@ SOURCES = {
 }
 # Match a complete archive hostname, including regional Ubuntu/Debian mirrors.
 _ARCHIVE = re.compile(r"^'https?://([a-z0-9.-]+)(?::[0-9]+)?/[^'\s]*' ", re.ASCII | re.IGNORECASE)
+# Debian cloud images use root-owned deb822 mirror+file lists under /etc/apt/mirrors/.
+_MIRROR_FILE = re.compile(
+    r"^'mirror\+file:(/etc/apt/mirrors/[A-Za-z0-9._-]+)/dists/[^'\s]*' ",
+    re.ASCII,
+)
+_MIRROR_URL = re.compile(r"^https?://([a-z0-9.-]+)(?::[0-9]+)?(?:/[^\s]*)?$", re.ASCII | re.IGNORECASE)
+_MIRRORS_DIR = Path("/etc/apt/mirrors")
+
+
+def _domain_allowed(host, domains):
+    lowered = host.lower()
+    return any(("." + lowered).endswith("." + d) for d in domains)
+
+
+def _trusted_root_file(path, *, max_bytes):
+    try:
+        meta = path.lstat()
+    except OSError:
+        return False
+    root_uid = os.stat(APT).st_uid
+    return (
+        stat.S_ISREG(meta.st_mode)
+        and meta.st_uid == root_uid
+        and meta.st_uid != os.getuid()
+        and not (meta.st_mode & 0o022)
+        and 0 < meta.st_size <= max_bytes
+    )
+
+
+def _mirror_list_allowed(mirror_path, domains, cache):
+    if mirror_path in cache:
+        return cache[mirror_path]
+    ok = False
+    try:
+        dir_meta = _MIRRORS_DIR.lstat()
+        root_uid = os.stat(APT).st_uid
+        path = Path(mirror_path)
+        if (
+            stat.S_ISDIR(dir_meta.st_mode)
+            and dir_meta.st_uid == root_uid
+            and dir_meta.st_uid != os.getuid()
+            and not (dir_meta.st_mode & 0o022)
+            and _trusted_root_file(path, max_bytes=64 * 1024)
+        ):
+            urls = []
+            for raw in path.read_text(encoding="utf-8", errors="strict").splitlines():
+                stripped = raw.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                first = stripped.split()[0]
+                match = _MIRROR_URL.match(first)
+                if not match or not _domain_allowed(match[1], domains):
+                    urls = []
+                    break
+                urls.append(first)
+            ok = bool(urls)
+    except (OSError, UnicodeError):
+        ok = False
+    cache[mirror_path] = ok
+    return ok
 
 
 def _distribution_only(args, domains):
@@ -31,10 +91,19 @@ def _distribution_only(args, domains):
     except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
         raise ValueError("Could not inspect APT sources. Check the distribution package list.") from exc
     lines = result.stdout.splitlines()
+    mirror_cache = {}
     for line in lines:
         match = _ARCHIVE.match(line)
-        if not match or not any(("." + match[1].lower()).endswith("." + d) for d in domains):
-            return False
+        if match:
+            if not _domain_allowed(match[1], domains):
+                return False
+            continue
+        mirror = _MIRROR_FILE.match(line)
+        if mirror:
+            if not _mirror_list_allowed(mirror[1], domains, mirror_cache):
+                return False
+            continue
+        return False
     return bool(lines)
 
 

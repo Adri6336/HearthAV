@@ -5174,7 +5174,7 @@
         "setup_desktop"
       ],
       "imports": [],
-      "loc": 76,
+      "loc": 145,
       "name": "setup_apt",
       "path": "HearthAV/setup_apt.py",
       "public_classes": 0,
