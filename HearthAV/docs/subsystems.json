@@ -277,6 +277,7 @@
         "hearthshell_parser",
         "hearthshell_pdg",
         "hearthshell_powershell",
+        "hearthshell_powershell_rules",
         "hearthshell_probe_bridge",
         "hearthshell_probe_extract",
         "hearthshell_provenance",

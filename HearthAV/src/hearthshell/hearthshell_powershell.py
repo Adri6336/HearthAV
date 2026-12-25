@@ -25,6 +25,7 @@ from hearthshell_translate_rules import (
     EFFECT_NETWORK_EXFIL_UPLOAD,
     EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
     EFFECT_PERSISTENCE_INSTALL,
+    EFFECT_PRIVILEGE_ESCALATION_AUTH,
     EFFECT_REMOTE_CODE_EXEC_PIPE,
     EFFECT_REVERSE_OR_BIND_SHELL,
     _CRITICAL_RM_ROOTS,
@@ -43,226 +44,46 @@ from hearthshell_translate_rules import (
     _safe,
 )
 
-# ============================================================================
-# Hard Resource Bounds & Static PowerShell Catalogs
-# ============================================================================
-
-MAX_PS_INPUT_LEN = 65_536
-MAX_PS_DEOBF_LAYERS = 6
-MAX_PS_OPS_PER_LAYER = 128
-
-_PWSH_BINARIES: frozenset[str] = frozenset({"pwsh", "powershell", "powershell.exe"})
-
-# Known PowerShell cmdlets for Get-Command / gcm wildcard resolution & classification
-_KNOWN_PS_CMDLETS: tuple[str, ...] = (
-    "Invoke-Expression",
-    "Invoke-WebRequest",
-    "Invoke-RestMethod",
-    "Invoke-Command",
-    "Start-Process",
-    "Get-Content",
-    "Set-Content",
-    "Add-Content",
-    "Out-File",
-    "New-Item",
-    "Remove-Item",
-    "Get-ChildItem",
-    "Get-Item",
-    "Get-Process",
-    "Stop-Process",
-    "Get-Date",
-    "Get-FileHash",
-    "Get-PSDrive",
-    "Get-Command",
-    "Get-Alias",
-    "Set-Alias",
-    "New-Alias",
-    "New-Object",
-    "Import-Csv",
-    "Export-Csv",
-    "ConvertFrom-Json",
-    "ConvertTo-Json",
-    "ConvertFrom-StringData",
-    "Select-Object",
-    "Where-Object",
-    "Sort-Object",
-    "ForEach-Object",
-    "Measure-Object",
-    "Format-Table",
-    "Format-List",
-    "Select-String",
-    "Write-Output",
-    "Write-Host",
-    "Test-Path",
-    "Test-Json",
-    "Register-ScheduledJob",
-    "Set-ExecutionPolicy",
-)
-
-_BENIGN_PS_CMDLETS: dict[str, str] = {
-    "get-date": "displays the current date and time",
-    "get-process": "lists running processes",
-    "get-childitem": "lists files, directories, or PowerShell provider items",
-    "get-item": "inspects a local file or item",
-    "get-content": "reads file contents",
-    "get-filehash": "computes cryptographic hashes of local files",
-    "get-psdrive": "lists PowerShell drives and filesystems",
-    "select-object": "selects object properties",
-    "where-object": "filters pipeline objects",
-    "sort-object": "sorts pipeline objects",
-    "foreach-object": "transforms each object in the pipeline",
-    "measure-object": "counts lines, words, or numeric statistics",
-    "format-table": "formats output as a table",
-    "format-list": "formats output as a list",
-    "select-string": "searches text for matching patterns",
-    "convertfrom-json": "parses JSON text into objects",
-    "convertto-json": "serializes objects to JSON",
-    "import-csv": "reads a CSV file into objects",
-    "export-csv": "writes objects to a CSV file",
-    "write-output": "writes output to the pipeline",
-    "write-host": "prints text to the console",
-    "test-path": "checks whether a path exists",
-    "test-json": "validates JSON syntax or schema",
-    "get-help": "displays PowerShell help",
-    "get-location": "prints the current working directory",
-}
-
-_PS_DOWNLOAD_ALIASES: frozenset[str] = frozenset(
-    {"irm", "iwr", "invoke-restmethod", "invoke-webrequest", "wget", "curl"}
-)
-
-_PS_EXEC_ALIASES: frozenset[str] = frozenset(
-    {"iex", "invoke-expression", "icm", "invoke-command"}
-)
-
-_PS_WRITE_CMDLETS: frozenset[str] = frozenset(
-    {"set-content", "sc", "add-content", "ac", "out-file", "tee-object"}
-)
-
-_PS_REMOVE_CMDLETS: frozenset[str] = frozenset(
-    {"remove-item", "ri", "del", "erase", "rd", "rmdir"}
-)
-
-# Standalone PowerShell structural indicators (strictly distinguishing PS from Bash)
-_STANDALONE_PS_RE = re.compile(
-    r"(?:"
-    r"\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|"
-    r"Start-Process|Get-Content|Set-Content|Add-Content|Out-File|New-Item|Remove-Item|"
-    r"Get-ChildItem|Get-Process|Get-Date|Get-FileHash|Get-PSDrive|Get-Command|"
-    r"Set-Alias|New-Object|Import-Csv|Export-Csv|ConvertFrom-Json|ConvertTo-Json|"
-    r"Select-Object|Where-Object|Sort-Object|ForEach-Object|Measure-Object|"
-    r"Format-Table|Format-List|Select-String|Write-Output|Test-Path|Test-Json|"
-    r"Register-ScheduledJob|Set-ExecutionPolicy)\b"
-    r"|\b(?:irm|iwr)\b\s+(?:-\w+\s+)*['\"]?https?://"
-    r"|\b(?:irm|iwr)\b[^|\n]*\|\s*(?:iex|Invoke-Expression|bash|sh|sudo|pwsh)\b"
-    r"|\[\s*(?:System\.)?(?:Net\.ServicePointManager|Net\.WebClient|Net\.Http\.HttpClient|"
-    r"Net\.Sockets\.TcpClient|Convert|Text\.Encoding|IO\.MemoryStream|IO\.Compression|"
-    r"IO\.StreamReader|scriptblock)\s*\]::"
-    r"|\bI`?n`?v`?o`?k`?e-`?[A-Za-z`]+"
-    r"|\$PSVersionTable\b"
-    r")",
-    re.IGNORECASE,
-)
-
-# Backtick-obfuscated identifier pattern (outside quotes)
-_PS_BACKTICK_WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(?:`[A-Za-z0-9_-]+)+")
-
-# Single- or double-quoted string literal (bounded, non-backtracking)
-_PS_QSTR_RE = r"(?:'[^'\n]{0,4096}'|\"[^\"\n]{0,4096}\")"
-
-# String concatenation: 'a' + 'b' or "a" + "b"
-_PS_CONCAT_RE = re.compile(
-    rf"(?P<a>{_PS_QSTR_RE})\s*\+\s*(?P<b>{_PS_QSTR_RE})"
-)
-
-# Format operator: '{1}{0}' -f 'ex','i'
-_PS_FMT_OP_RE = re.compile(
-    rf"(?P<fmt>{_PS_QSTR_RE})\s*-[ci]?f\s+(?P<args>{_PS_QSTR_RE}(?:\s*,\s*{_PS_QSTR_RE}){{0,15}})",
-    re.IGNORECASE,
-)
-
-# [char]105 + [char]101 + ...
-_PS_CHAR_ADD_RE = re.compile(
-    r"\[char\]\s*(?:0x[0-9a-fA-F]{1,4}|\d{1,5})(?:\s*\+\s*\[char\]\s*(?:0x[0-9a-fA-F]{1,4}|\d{1,5}))+",
-    re.IGNORECASE,
-)
-
-# ([char[]](105,101,120) -join '') or -join [char[]](...)
-_PS_CHAR_ARR_RE = re.compile(
-    r"(?:\(\s*\[(?:char|int)\[\]\]\s*\(\s*(?P<nums1>[0-9a-fA-Fx,\s]{1,2048})\s*\)"
-    r"(?:\s*\|\s*(?:%|ForEach-Object)\s*\{\s*\[char\]\s*\$_\s*\})?"
-    r"\s*-join\s*(?:''|\"\")\s*\)"
-    r"|-join\s*\(?\s*\[(?:char|int)\[\]\]\s*\(\s*(?P<nums2>[0-9a-fA-Fx,\s]{1,2048})\s*\)"
-    r"(?:\s*\|\s*(?:%|ForEach-Object)\s*\{\s*\[char\]\s*\$_\s*\})?\s*\)?)",
-    re.IGNORECASE,
-)
-
-# Reversed string slice: ('...'[-1..-32] -join '')
-_PS_REV_SLICE_RE = re.compile(
-    rf"\(?\s*(?P<s>{_PS_QSTR_RE})\s*\[\s*-1\s*\.\.\s*-(?P<n>\d{{1,5}})\s*\]\s*-join\s*(?:''|\"\")\s*\)?",
-    re.IGNORECASE,
-)
-
-# -replace / -creplace / -ireplace: ('foo' -replace 'a','b')
-_PS_REPLACE_RE = re.compile(
-    rf"\(?\s*(?P<src>{_PS_QSTR_RE})\s*-(?P<op>[ci]?replace)\s+(?P<pat>{_PS_QSTR_RE})\s*,\s*(?P<rep>{_PS_QSTR_RE})\s*\)?",
-    re.IGNORECASE,
-)
-
-# [Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('...'))
-_PS_B64_ENC_RE = re.compile(
-    r"\[\s*(?:System\.)?Text\.Encoding\s*\]::(?P<enc>UTF8|ASCII|Unicode|UTF32|Default)\s*\.\s*GetString\s*\(\s*"
-    r"\[\s*(?:System\.)?Convert\s*\]::FromBase64String\s*\(\s*(?P<b64>'[^']{4,16384}'|\"[^\"]{4,16384}\")\s*\)\s*\)",
-    re.IGNORECASE,
-)
-
-# Bare [Convert]::FromBase64String('...')
-_PS_B64_BARE_RE = re.compile(
-    r"\[\s*(?:System\.)?Convert\s*\]::FromBase64String\s*\(\s*(?P<b64>'[^']{4,16384}'|\"[^\"]{4,16384}\")\s*\)",
-    re.IGNORECASE,
-)
-
-# Get-Command / gcm wildcard: (Get-Command i*e-e*n)
-_PS_GCM_RE = re.compile(
-    r"\(\s*(?:Get-Command|gcm)\s+(?:-Name\s+)?['\"]?(?P<pat>[A-Za-z0-9*?_-]{2,64})['\"]?\s*\)",
-    re.IGNORECASE,
-)
-
-# Simple variable assignment: $h = 'value' or $u = "value"
-_PS_VAR_ASSIGN_RE = re.compile(
-    rf"(?<!\w)\$(?P<name>[A-Za-z_][A-Za-z0-9_]{{0,31}})\s*=\s*(?P<val>{_PS_QSTR_RE})\s*(?:;|$|\n)",
-    re.MULTILINE,
-)
-
-# Alias definition: sal a iex / Set-Alias -Name a -Value Invoke-Expression
-_PS_ALIAS_RE = re.compile(
-    r"\b(?:sal|Set-Alias|New-Alias)\s+(?:-Name\s+)?['\"]?(?P<alias>[A-Za-z_][A-Za-z0-9_-]{0,31})['\"]?\s+"
-    r"(?:-Value\s+)?['\"]?(?P<target>[A-Za-z_][A-Za-z0-9_-]{1,48})['\"]?",
-    re.IGNORECASE,
-)
-
-# Call operator with quoted string: &('iex') or & 'iex' or . ('iex')
-_PS_CALL_OP_RE = re.compile(
-    rf"(?P<op>[&.])\s*\(?\s*(?P<cmd>{_PS_QSTR_RE})\s*\)?",
-)
-
-# Scriptblock Create: [scriptblock]::Create(...)
-_PS_SCRIPTBLOCK_RE = re.compile(
-    r"\[\s*(?:System\.Management\.Automation\.)?scriptblock\s*\]::Create\s*\(",
-    re.IGNORECASE,
-)
-
-# GzipStream / DeflateStream indicator
-_PS_GZIP_STREAM_RE = re.compile(
-    r"\b(?:IO\.Compression\.)?(?P<kind>GzipStream|DeflateStream)\b",
-    re.IGNORECASE,
-)
-
-# Standalone pwsh/powershell invocation finder inside mixed prose or bash scripts
-_PWSH_LINE_RE = re.compile(
-    r"(?:^|[;&|\n])\s*(?:(?:sudo|nohup|env|setsid|timeout\s+\S+)\s+)*"
-    r"(?:/[^\s/]+/)*(?P<bin>pwsh|powershell(?:\.exe)?)\b(?P<rest>[^\n]*)",
-    re.IGNORECASE,
+from hearthshell_powershell_rules import (
+    MAX_PS_DEOBF_LAYERS,
+    MAX_PS_FOLD_STR_LEN,
+    MAX_PS_INPUT_LEN,
+    MAX_PS_OPS_PER_LAYER,
+    _BENIGN_PS_CMDLETS,
+    _KNOWN_PS_CMDLETS,
+    _PS_ALIAS_RE,
+    _PS_B64_BARE_RE,
+    _PS_B64_ENC_RE,
+    _PS_BACKTICK_WORD_RE,
+    _PS_CALL_OP_RE,
+    _PS_CHAR_ADD_RE,
+    _PS_CHAR_ARR_RE,
+    _PS_CONCAT_CHAIN_RE,
+    _PS_CURL_WGET_PSFLAG_RE,
+    _PS_DOTNET_FILE_HEAD_RE,
+    _PS_DOWNLOAD_ALIASES,
+    _PS_DQ_BT_OBF_RE,
+    _PS_DQ_VALID_ESCAPES,
+    _PS_EMBEDDED_POSIX_BINS,
+    _PS_EMBEDDED_PY_RE,
+    _PS_EMBEDDED_SHELL_BINS,
+    _PS_EXEC_ALIASES,
+    _PS_FMT_OP_RE,
+    _PS_GCM_RE,
+    _PS_GZIP_STREAM_RE,
+    _PS_QSTR_COMPILED_RE,
+    _PS_QSTR_RE,
+    _PS_QUOTE_SPLIT_RE,
+    _PS_REMOVE_CMDLETS,
+    _PS_REPLACE_RE,
+    _PS_REV_SLICE_RE,
+    _PS_SCRIPTBLOCK_RE,
+    _PS_UNQUOTED_BT_RE,
+    _PS_VAR_ASSIGN_RE,
+    _PS_WRITE_CMDLETS,
+    _PWSH_BINARIES,
+    _PWSH_LINE_RE,
+    _STANDALONE_PS_RE,
 )
 
 
@@ -281,9 +102,9 @@ def is_powershell_command(binary: str) -> bool:
 
 def looks_like_standalone_powershell(text: str) -> bool:
     """Return True if `text` is a standalone PowerShell script or cmdlet pipeline."""
-    if not text or len(text) > MAX_PS_INPUT_LEN:
+    if not text:
         return False
-    stripped = text.strip()
+    stripped = text[:MAX_PS_INPUT_LEN].strip()
     if not stripped:
         return False
     # If it is a Bash command invoking pwsh/powershell (e.g. `pwsh -c ...`, `git log | pwsh -c ...`),
@@ -468,9 +289,12 @@ def _tokenize_pwsh_raw_line(rest: str) -> list[str]:
             if ch in ('"', "'"):
                 # Match outer quote to the LAST matching quote on the line (handles unescaped inner quotes!)
                 last_q = cleaned.rfind(ch)
-                if last_q > i:
-                    tokens.append(cleaned[i + 1 : last_q])
-                    break
+                raw_payload = cleaned[i + 1 : last_q] if last_q > i else cleaned[i + 1 :]
+                if ch == '"' and '\\"' in raw_payload:
+                    # POSIX shell double-quote unescaping of `\"` -> `"` (preserves valid inner Python/Bash quotes)
+                    raw_payload = re.sub(r'(?<!\\)\\"', '"', raw_payload)
+                tokens.append(raw_payload)
+                break
             tokens.append(cleaned[i:])
             break
         ch = cleaned[i]
@@ -494,8 +318,9 @@ def _tokenize_pwsh_raw_line(rest: str) -> list[str]:
 
 def extract_pwsh_invocations_from_text(text: str) -> list[dict[str, Any]]:
     """Extract raw `pwsh`/`powershell` invocations verbatim from a shell snippet."""
-    if not text or len(text) > MAX_PS_INPUT_LEN:
+    if not text:
         return []
+    text = text[:MAX_PS_INPUT_LEN]
     out: list[dict[str, Any]] = []
     # Check heredoc forms: pwsh - <<'EOF' ... EOF
     hd_re = re.compile(
@@ -537,58 +362,46 @@ def extract_pwsh_invocations_from_text(text: str) -> list[dict[str, Any]]:
 
 
 def _strip_ps_backticks(text: str) -> tuple[str, bool]:
-    """Strip PowerShell obfuscation backticks inside cmdlet/alias identifiers and strings."""
+    """Single-pass O(n) strip of PowerShell obfuscation backticks in cmdlets and strings."""
+    if "`" not in text:
+        return text, False
+    # Fast path: no quotes at all -> pure-C substitution (no Python per-match callbacks)
+    if "'" not in text and '"' not in text:
+        res, cnt = _PS_UNQUOTED_BT_RE.subn(r"\1", text)
+        return res, cnt > 0
+
     changed = False
-    # 1. Strip backticks splitting identifiers outside quotes (e.g. I`n`v`o`k`e-`E`x`p`r`e`s`s`i`o`n -> Invoke-Expression)
+
     def _clean_ident(m: re.Match[str]) -> str:
         nonlocal changed
         changed = True
         return m.group(0).replace("`", "")
 
-    # Walk char-by-char so we never destroy legitimate `` `n `` inside single/double-quoted service unit text
-    out: list[str] = []
-    n = len(text)
-    i = 0
-    in_sq = False
-    in_dq = False
-    while i < n:
-        ch = text[i]
-        if ch == "'" and not in_dq:
-            in_sq = not in_sq
-            out.append(ch)
-            i += 1
-            continue
-        if ch == '"' and not in_sq:
-            in_dq = not in_dq
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "`" and i + 1 < n:
-            nxt = text[i + 1]
-            if not in_sq and not in_dq:
-                # Outside quotes, backtick before identifier/cmdlet char is obfuscation!
-                if nxt.isalnum() or nxt in "-_":
-                    changed = True
-                    out.append(nxt)
-                    i += 2
-                    continue
-            elif in_dq:
-                # Inside double quotes, backtick before non-escape letters is obfuscation
-                if nxt.isalpha() and nxt.lower() not in ("n", "r", "t", "a", "b", "f", "v", "0"):
-                    changed = True
-                    out.append(nxt)
-                    i += 2
-                    continue
-        out.append(ch)
-        i += 1
+    def _clean_dq(m: re.Match[str]) -> str:
+        nonlocal changed
+        nxt = m.group(1)
+        if nxt.lower() not in _PS_DQ_VALID_ESCAPES:
+            changed = True
+            return nxt
+        return m.group(0)
 
-    res = "".join(out)
-    # Catch remaining obfuscated cmdlets inside quotes like "I`n`v`o`k`e-`E`x`p`r`e`s`s`i`o`n"
-    if "`" in res:
-        res2 = _PS_BACKTICK_WORD_RE.sub(_clean_ident, res)
-        if res2 != res:
-            res = res2
-    return res, changed
+    parts = _PS_QUOTE_SPLIT_RE.split(text)
+    for idx, seg in enumerate(parts):
+        if "`" not in seg:
+            continue
+        if idx % 2 == 0:
+            cleaned, cnt = _PS_UNQUOTED_BT_RE.subn(r"\1", seg)
+            if cnt:
+                changed = True
+                parts[idx] = cleaned
+        elif seg[0] == '"':
+            cleaned = _PS_DQ_BT_OBF_RE.sub(_clean_dq, seg)
+            if "`" in cleaned:
+                cleaned = _PS_BACKTICK_WORD_RE.sub(_clean_ident, cleaned)
+            parts[idx] = cleaned
+        else:
+            parts[idx] = _PS_BACKTICK_WORD_RE.sub(_clean_ident, seg)
+    return "".join(parts), changed
 
 
 def _fold_ps_char_exprs(text: str) -> tuple[str, bool]:
@@ -694,24 +507,32 @@ def _fold_ps_reverse_and_replace(text: str) -> tuple[str, list[str]]:
 
 
 def _fold_ps_concat(text: str) -> tuple[str, bool]:
-    """Iteratively fold adjacent quoted string concatenations (`'i'+'ex'` -> `'iex'`)."""
+    """Single-pass O(n) fold of adjacent quoted string concat chains (`'i'+'e'+'x'` -> `'iex'`)."""
+    if "+" not in text:
+        return text, False
     changed = False
-    cur = text
-    for _ in range(16):
-        def _repl(m: re.Match[str]) -> str:
-            nonlocal changed
-            a = _unquote_ps(m.group("a"))
-            b = _unquote_ps(m.group("b"))
-            if len(a) + len(b) > MAX_PS_INPUT_LEN:
-                return m.group(0)
-            changed = True
-            return "'" + (a + b).replace("'", "''") + "'"
 
-        nxt = _PS_CONCAT_RE.sub(_repl, cur)
-        if nxt == cur:
-            break
-        cur = nxt
-    return cur, changed
+    def _repl_chain(m: re.Match[str]) -> str:
+        nonlocal changed
+        chunks = _PS_QSTR_COMPILED_RE.findall(m.group(0))
+        if len(chunks) < 2:
+            return m.group(0)
+        buf: list[str] = []
+        total_len = 0
+        for ch in chunks:
+            val = _unquote_ps(ch)
+            if total_len + len(val) > MAX_PS_FOLD_STR_LEN:
+                rem = MAX_PS_FOLD_STR_LEN - total_len
+                if rem > 0:
+                    buf.append(val[:rem])
+                break
+            buf.append(val)
+            total_len += len(val)
+        changed = True
+        return "'" + "".join(buf).replace("'", "''") + "'"
+
+    out = _PS_CONCAT_CHAIN_RE.sub(_repl_chain, text)
+    return out, changed
 
 
 def _glob_match_ci(pattern: str, candidate: str) -> bool:
@@ -889,62 +710,81 @@ def deobfuscate_powershell(script: str, *, max_layers: int = MAX_PS_DEOBF_LAYERS
         prev = cur
         layer_transforms: list[str] = []
 
-        cur, bt_changed = _strip_ps_backticks(cur)
-        if bt_changed:
-            tags.add("OBF_PS_BACKTICK")
-            layer_transforms.append("strip_backticks")
+        if "`" in cur:
+            cur, bt_changed = _strip_ps_backticks(cur)
+            if bt_changed:
+                tags.add("OBF_PS_BACKTICK")
+                layer_transforms.append("strip_backticks")
 
-        cur, ch_changed = _fold_ps_char_exprs(cur)
-        if ch_changed:
-            tags.add("OBF_PS_CHAR_ARRAY")
-            layer_transforms.append("fold_char_array")
+        low_cur = cur.lower()
+        if "[char" in low_cur or "[int[]" in low_cur:
+            cur, ch_changed = _fold_ps_char_exprs(cur)
+            if ch_changed:
+                tags.add("OBF_PS_CHAR_ARRAY")
+                layer_transforms.append("fold_char_array")
+                low_cur = cur.lower()
 
-        cur, fmt_changed = _fold_ps_format_ops(cur)
-        if fmt_changed:
-            tags.add("OBF_PS_FORMAT_OP")
-            layer_transforms.append("eval_format_op")
+        if "-f " in low_cur or "-cf " in low_cur or "-if " in low_cur or "-f\t" in low_cur:
+            cur, fmt_changed = _fold_ps_format_ops(cur)
+            if fmt_changed:
+                tags.add("OBF_PS_FORMAT_OP")
+                layer_transforms.append("eval_format_op")
+                low_cur = cur.lower()
 
-        cur, rr_tags = _fold_ps_reverse_and_replace(cur)
-        if rr_tags:
-            tags.update(rr_tags)
-            layer_transforms.append("eval_reverse_replace")
+        if ".." in cur or "replace" in low_cur:
+            cur, rr_tags = _fold_ps_reverse_and_replace(cur)
+            if rr_tags:
+                tags.update(rr_tags)
+                layer_transforms.append("eval_reverse_replace")
+                low_cur = cur.lower()
 
-        cur, cat_changed = _fold_ps_concat(cur)
-        if cat_changed:
-            tags.add("OBF_PS_STRING_CONCAT")
-            layer_transforms.append("fold_concat")
-
-        cur, var_changed = _substitute_ps_vars_and_aliases(cur, variables, aliases)
-        if var_changed:
-            layer_transforms.append("inline_vars_aliases")
-            cur, cat2 = _fold_ps_concat(cur)
-            if cat2:
+        if "+" in cur:
+            cur, cat_changed = _fold_ps_concat(cur)
+            if cat_changed:
                 tags.add("OBF_PS_STRING_CONCAT")
+                layer_transforms.append("fold_concat")
+                low_cur = cur.lower()
 
-        cur, call_tags = _resolve_ps_gcm_and_calls(cur)
-        if call_tags:
-            tags.update(call_tags)
-            layer_transforms.append("resolve_gcm_callop")
+        if "$" in cur or "sal " in low_cur or "alias" in low_cur or variables or aliases:
+            cur, var_changed = _substitute_ps_vars_and_aliases(cur, variables, aliases)
+            if var_changed:
+                layer_transforms.append("inline_vars_aliases")
+                if "+" in cur:
+                    cur, cat2 = _fold_ps_concat(cur)
+                    if cat2:
+                        tags.add("OBF_PS_STRING_CONCAT")
+                low_cur = cur.lower()
 
-        cur, b64_tags, decoded_chunks, bomb = _decode_ps_b64_and_streams(cur)
-        if bomb:
-            bomb_detected = True
-        if b64_tags:
-            tags.update(b64_tags)
-            layer_transforms.append("decode_b64_stream")
+        if "&" in cur or "." in cur or "gcm" in low_cur or "get-command" in low_cur:
+            cur, call_tags = _resolve_ps_gcm_and_calls(cur)
+            if call_tags:
+                tags.update(call_tags)
+                layer_transforms.append("resolve_gcm_callop")
+                low_cur = cur.lower()
+
+        decoded_chunks: list[str] = []
+        if "frombase64" in low_cur or "gzipstream" in low_cur or "deflatestream" in low_cur:
+            cur, b64_tags, decoded_chunks, bomb = _decode_ps_b64_and_streams(cur)
+            if bomb:
+                bomb_detected = True
+            if b64_tags:
+                tags.update(b64_tags)
+                layer_transforms.append("decode_b64_stream")
+                low_cur = cur.lower()
 
         # Unwrap `('<inner>') | iex` or `iex '<inner>'` into runnable script text
-        m_iex_str = re.search(
-            rf"(?:\(\s*(?P<s1>{_PS_QSTR_RE})\s*\)\s*\|\s*(?:iex|Invoke-Expression)\b|"
-            rf"\b(?:iex|Invoke-Expression)\s+(?P<s2>{_PS_QSTR_RE}))",
-            cur,
-            re.IGNORECASE,
-        )
-        if m_iex_str:
-            inner = _unquote_ps(m_iex_str.group("s1") or m_iex_str.group("s2") or "")
-            if inner.strip() and inner not in cur[m_iex_str.end() :]:
-                cur = cur + "\n" + inner
-                layer_transforms.append("unwrap_iex_string")
+        if "iex" in low_cur or "invoke-expression" in low_cur:
+            m_iex_str = re.search(
+                rf"(?:\(\s*(?P<s1>{_PS_QSTR_RE})\s*\)\s*\|\s*(?:iex|Invoke-Expression)\b|"
+                rf"\b(?:iex|Invoke-Expression)\s+(?P<s2>{_PS_QSTR_RE}))",
+                cur,
+                re.IGNORECASE,
+            )
+            if m_iex_str:
+                inner = _unquote_ps(m_iex_str.group("s1") or m_iex_str.group("s2") or "")
+                if inner.strip() and inner not in cur[m_iex_str.end() :]:
+                    cur = cur + "\n" + inner
+                    layer_transforms.append("unwrap_iex_string")
 
         if cur != prev or decoded_chunks:
             layers.append(
@@ -1199,6 +1039,8 @@ def _detect_ps_revshell_and_creds(
         )
     )
     for cpath, cdesc in creds:
+        if cpath in files_read:
+            continue
         files_read.add(cpath)
         effects.append(
             {
@@ -1357,6 +1199,277 @@ def _detect_ps_persist_and_remove(
             )
 
 
+def _extract_balanced_call_args(text: str, start_idx: int, *, max_scan: int = 2048) -> list[str]:
+    """Extract top-level comma-separated call arguments after '(' respecting quotes and parens."""
+    args: list[str] = []
+    buf: list[str] = []
+    depth = 1
+    in_sq = False
+    in_dq = False
+    end = min(len(text), start_idx + max_scan)
+    i = start_idx
+    while i < end and depth > 0:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+        elif not in_sq and not in_dq:
+            if ch == "(":
+                depth += 1
+                buf.append(ch)
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+                buf.append(ch)
+            elif ch == "," and depth == 1:
+                args.append("".join(buf).strip())
+                buf.clear()
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail or args:
+        args.append(tail)
+    return args
+
+
+def _detect_ps_dotnet_file_io(
+    combined: str,
+    iocs: dict[str, Any],
+    source_binary: str,
+    effects: list[dict[str, Any]],
+    files_read: set[str],
+    files_written: set[str],
+    persist_locs: set[str],
+) -> None:
+    """Detect `.NET [System.IO.File]` / `[IO.File]` persistence, sudoers, destructive, and cred ops."""
+    if "io.file" not in combined.lower():
+        return
+    hosts = iocs["domains"] + iocs["ips"]
+    seen_calls: set[tuple[str, str]] = set()
+    is_exfil_post = bool(
+        re.search(
+            r"-(?:Method\s+['\"]?(?:Post|Put)['\"]?|Body\b|InFile\b)|"
+            r"\b(?:UploadString|UploadFile|UploadData|PostAsync)\b",
+            combined,
+            re.IGNORECASE,
+        )
+    )
+    for m in _PS_DOTNET_FILE_HEAD_RE.finditer(combined):
+        meth = m.group("meth")
+        mlow = meth.lower()
+        args = _extract_balanced_call_args(combined, m.end())
+        if not args:
+            continue
+        arg0 = _unquote_ps(args[0])
+        arg1 = _unquote_ps(args[1]) if len(args) >= 2 else ""
+
+        if mlow in ("readalltext", "readallbytes", "readalllines", "readlines", "openread", "opentext"):
+            src = arg0
+            if not src or (mlow, src) in seen_calls:
+                continue
+            seen_calls.add((mlow, src))
+            cdesc = _match_credential_path(src)
+            if cdesc:
+                files_read.add(src)
+                effects.append(
+                    {
+                        "effect_type": EFFECT_CREDENTIAL_SECRET_ACCESS,
+                        "severity": "CRITICAL" if (is_exfil_post or bool(iocs["urls"])) else "HIGH",
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.{meth}",
+                        "summary": f"Uses PowerShell .NET `[IO.File]::{meth}` to read sensitive {cdesc} from `{_safe(src)}`.",
+                        "targets": [src],
+                        "evidence": f"ps_dotnet_cred_read:{src}",
+                    }
+                )
+            continue
+
+        if mlow == "delete":
+            tgt = arg0
+            if not tgt or (mlow, tgt) in seen_calls:
+                continue
+            seen_calls.add((mlow, tgt))
+            nt = _normalize_rm_target(tgt)
+            if _LOG_HISTORY_PATH_RE.search(tgt):
+                files_written.add(tgt)
+                effects.append(
+                    {
+                        "effect_type": EFFECT_DEFENSE_EVASION_TAMPER,
+                        "severity": "HIGH",
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.Delete",
+                        "summary": f"Deletes log or shell history file `{_safe(tgt)}` using PowerShell `[IO.File]::Delete`.",
+                        "targets": ["IO.File.Delete", tgt],
+                        "evidence": f"ps_dotnet_delete_log:{tgt}",
+                    }
+                )
+            elif nt in _CRITICAL_RM_ROOTS or nt.startswith(("/etc", "/usr", "/boot", "/var", "/bin", "/sbin", "/root")):
+                files_written.add(tgt)
+                effects.append(
+                    {
+                        "effect_type": EFFECT_DESTRUCTIVE_LOCAL_OP,
+                        "severity": "CRITICAL",
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.Delete",
+                        "summary": f"Destructively deletes critical Linux path `{_safe(tgt)}` using PowerShell `[IO.File]::Delete`.",
+                        "targets": ["IO.File.Delete", tgt],
+                        "evidence": f"ps_dotnet_delete:{tgt}",
+                    }
+                )
+            continue
+
+        # Write / Append / Create / OpenWrite / Copy / Move
+        dst = arg1 if mlow in ("copy", "move") and arg1 else arg0
+        body = "" if mlow in ("copy", "move") else arg1
+        if mlow in ("copy", "move") and arg0:
+            cdesc = _match_credential_path(arg0)
+            if cdesc and arg0 not in files_read:
+                files_read.add(arg0)
+                effects.append(
+                    {
+                        "effect_type": EFFECT_CREDENTIAL_SECRET_ACCESS,
+                        "severity": "HIGH",
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.{meth}",
+                        "summary": f"Copies or moves sensitive {cdesc} from `{_safe(arg0)}` via PowerShell `[IO.File]::{meth}`.",
+                        "targets": [arg0, dst],
+                        "evidence": f"ps_dotnet_cred_copy:{arg0}",
+                    }
+                )
+        if not dst or (mlow, dst) in seen_calls:
+            continue
+        seen_calls.add((mlow, dst))
+        files_written.add(dst)
+
+        if _SUDOERS_PATH_RE.match(dst):
+            persist_locs.add(dst)
+            effects.append(
+                {
+                    "effect_type": EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    "severity": "CRITICAL",
+                    "is_threat": True,
+                    "command": f"{source_binary} IO.File.{meth}",
+                    "summary": f"Modifies Linux sudoers privilege rules (`{_safe(dst)}`) using PowerShell `[IO.File]::{meth}`.",
+                    "targets": [dst] + list(iocs["urls"] or hosts),
+                    "evidence": f"ps_dotnet_sudoers:{dst}",
+                }
+            )
+        else:
+            pers = _match_persistence_path(dst)
+            if pers is not None:
+                p_desc = pers[0]
+                has_rce_body = bool(
+                    re.search(r"\b(?:curl|wget|irm|iwr)\b", body, re.IGNORECASE)
+                    and re.search(r"\|\s*(?:sh|bash|iex|Invoke-Expression)\b", body, re.IGNORECASE)
+                )
+                sev = "CRITICAL" if (has_rce_body or bool(iocs["urls"]) or "ld.so.preload" in dst) else "HIGH"
+                tgts = [dst] + list(iocs["urls"] or hosts)
+                if "systemd" in dst.lower():
+                    tgts.append("systemd")
+                persist_locs.add(dst)
+                effects.append(
+                    {
+                        "effect_type": EFFECT_PERSISTENCE_INSTALL,
+                        "severity": sev,
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.{meth}",
+                        "summary": f"Installs Linux persistence by writing to {p_desc} (`{_safe(dst)}`) using PowerShell `[IO.File]::{meth}`.",
+                        "targets": tgts,
+                        "evidence": f"ps_dotnet_persist:{dst}",
+                    }
+                )
+            elif _LOG_HISTORY_PATH_RE.search(dst):
+                effects.append(
+                    {
+                        "effect_type": EFFECT_DEFENSE_EVASION_TAMPER,
+                        "severity": "HIGH",
+                        "is_threat": True,
+                        "command": f"{source_binary} IO.File.{meth}",
+                        "summary": f"Overwrites or clears log/history file `{_safe(dst)}` using PowerShell `[IO.File]::{meth}`.",
+                        "targets": [dst],
+                        "evidence": f"ps_dotnet_log_wipe:{dst}",
+                    }
+                )
+
+
+def _split_ps_top_statements(text: str, *, max_stmts: int = 64) -> list[str]:
+    """Split PowerShell script into top-level statements respecting quotes (O(n) bounded)."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    n = len(text)
+    i = 0
+    while i < n and len(stmts) < max_stmts:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+        elif not in_sq and not in_dq:
+            if ch in (";", "\n"):
+                s = "".join(buf).strip()
+                if s:
+                    stmts.append(s)
+                buf.clear()
+            elif ch in ("&", "|") and i + 1 < n and text[i + 1] == ch:
+                s = "".join(buf).strip()
+                if s:
+                    stmts.append(s)
+                buf.clear()
+                i += 1
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail and len(stmts) < max_stmts:
+        stmts.append(tail)
+    return stmts
+
+
+def _extract_ps_embedded_posix_and_python(
+    text: str, embedded_shell: list[str]
+) -> None:
+    """Detect direct POSIX shell, Python, or Linux tool sub-invocations inside PowerShell."""
+    seen = set(embedded_shell)
+    for stmt in _split_ps_top_statements(text):
+        cleaned = stmt.strip()
+        if not cleaned or len(cleaned) > 8192:
+            continue
+        # Strip leading PowerShell call operator `& ` or `. `
+        if len(cleaned) >= 3 and cleaned[0] in ("&", ".") and cleaned[1].isspace():
+            cleaned = cleaned[2:].lstrip()
+        parts = cleaned.split(None, 1)
+        if len(parts) < 2:
+            continue
+        head = parts[0].strip("'\"")
+        base = head.rsplit("/", 1)[-1].lower()
+        is_target = (
+            base in _PS_EMBEDDED_SHELL_BINS
+            or bool(_PS_EMBEDDED_PY_RE.match(base))
+            or (
+                base in _PS_EMBEDDED_POSIX_BINS
+                and not (base in ("curl", "wget") and bool(_PS_CURL_WGET_PSFLAG_RE.search(cleaned)))
+            )
+        )
+        if is_target and cleaned not in seen:
+            seen.add(cleaned)
+            embedded_shell.append(cleaned)
+            if len(embedded_shell) >= 16:
+                break
+
+
 def _detect_ps_tls_and_evasion(
     combined: str,
     iocs: dict[str, Any],
@@ -1499,12 +1612,18 @@ def analyze_powershell(
     rce_emitted = _detect_ps_rce_and_download(
         combined, iocs, source_binary, effects, hidden, embedded_shell
     )
+    _detect_ps_dotnet_file_io(
+        combined, iocs, source_binary, effects, files_read, files_written, persist_locs
+    )
     _detect_ps_revshell_and_creds(
         combined, iocs, source_binary, effects, files_read, hidden
     )
     _detect_ps_persist_and_remove(
         combined, iocs, source_binary, effects, files_written, persist_locs
     )
+    _extract_ps_embedded_posix_and_python(deobf_text, embedded_shell)
+    if script != deobf_text:
+        _extract_ps_embedded_posix_and_python(script, embedded_shell)
     tls_markers = _detect_ps_tls_and_evasion(
         combined, iocs, list(evasion_flags or []), source_binary, effects
     )
