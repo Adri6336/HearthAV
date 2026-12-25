@@ -70,6 +70,35 @@ _PY_METACLASS_DUNDERS: frozenset[str] = frozenset(
         "__reduce__", "__reduce_ex__", "__class_getitem__", "__enter__",
     }
 )
+_PY_REFLECTION_HIGH_DUNDERS: frozenset[str] = frozenset(
+    {"__subclasses__", "__globals__"}
+)
+_PY_REFLECTION_HIERARCHY_DUNDERS: frozenset[str] = frozenset(
+    {"__base__", "__bases__", "__mro__"}
+)
+_PY_REFLECTION_ALL_DUNDERS: frozenset[str] = frozenset(
+    {
+        "__class__", "__base__", "__bases__", "__mro__", "__subclasses__",
+        "__globals__", "__builtins__", "__dict__", "__code__", "__closure__",
+        "__loader__", "__spec__", "__import__",
+    }
+)
+_PY_REFLECTION_SKIP_CALLS: frozenset[str] = frozenset(
+    {
+        "getattr", "builtins.getattr", "__builtins__.getattr",
+        "hasattr", "isinstance", "issubclass", "next", "filter", "map",
+        "list", "tuple", "set", "dict", "print", "type", "repr", "str", "len",
+        "__import__", "builtins.__import__", "__builtins__.__import__",
+    }
+)
+_PY_REFLECTION_SKIP_METHS: frozenset[str] = frozenset(
+    {"__subclasses__", "mro", "keys", "values", "items", "get", "startswith", "endswith"}
+)
+_PY_SHELL_CMD_HINT_RE = re.compile(
+    r"(?:\b(?:sh|bash|dash|zsh|curl|wget|fetch|nc|ncat|socat|python3?|perl|ruby|php|chmod|chown|rm|shred|crontab|iptables|nft|ssh|scp|cat|id|whoami|uname)\b|"
+    r"https?://|/dev/tcp/|/bin/(?:ba)?sh|\|)",
+    re.IGNORECASE,
+)
 
 _PY_SHELL_EXEC_FUNCS: frozenset[str] = frozenset(
     {
@@ -230,6 +259,75 @@ class _LayerAnalyzer:
         self.has_socket_connect = False
         self.has_shell_spawn = False
         self.has_mem_loader = False
+        self.reflection_attrs: set[str] = set()
+        self.has_reflection_escape = False
+        self.reflective_vars: set[str] = set()
+
+    def _note_reflection_attr(self, attr: str) -> None:
+        if attr not in _PY_REFLECTION_ALL_DUNDERS:
+            return
+        self.reflection_attrs.add(attr)
+        if attr in _PY_REFLECTION_HIGH_DUNDERS:
+            self.has_reflection_escape = True
+            self.obf_tags.add("OBF_PYTHON_REFLECTION")
+        elif attr in _PY_REFLECTION_HIERARCHY_DUNDERS and (
+            "__class__" in self.reflection_attrs or attr == "__mro__"
+        ):
+            self.has_reflection_escape = True
+            self.obf_tags.add("OBF_PYTHON_REFLECTION")
+        elif attr == "__builtins__" and bool(
+            self.reflection_attrs
+            & {"__globals__", "__subclasses__", "__mro__", "__base__", "__bases__"}
+        ):
+            self.has_reflection_escape = True
+            self.obf_tags.add("OBF_PYTHON_REFLECTION")
+
+    def _expr_is_reflective(self, node: ast.AST) -> bool:
+        """Bounded AST check for reflection chains or variables derived from reflection."""
+        seen = 0
+        for sub in ast.walk(node):
+            seen += 1
+            if seen > 64:
+                break
+            if isinstance(sub, ast.Name) and sub.id in self.reflective_vars:
+                return True
+            if isinstance(sub, ast.Attribute) and sub.attr in (
+                _PY_REFLECTION_HIGH_DUNDERS | _PY_REFLECTION_HIERARCHY_DUNDERS
+            ):
+                return True
+            if (
+                isinstance(sub, ast.Constant)
+                and isinstance(sub.value, str)
+                and sub.value in (_PY_REFLECTION_HIGH_DUNDERS | _PY_REFLECTION_HIERARCHY_DUNDERS)
+            ):
+                return True
+        return False
+
+    def _extract_reflective_call_payloads(
+        self, cname: str, meth: str, args: list[Any], kwargs: dict[str, Any]
+    ) -> None:
+        """Extract inner shell or Python payloads passed to reflective/sandbox-escape callables."""
+        if not args or cname in _PY_REFLECTION_SKIP_CALLS or meth in _PY_REFLECTION_SKIP_METHS:
+            return
+        first = args[0]
+        if isinstance(first, (list, tuple)):
+            str_items = [x for x in first if isinstance(x, str) and x.strip()]
+            if str_items:
+                self.has_shell_spawn = True
+                for payload in _extract_exec_spawn_payloads("subprocess.Popen", [str_items]):
+                    if payload not in self.shell_payloads:
+                        self.shell_payloads.append(payload)
+            return
+        if isinstance(first, str) and first.strip():
+            s = first.strip()
+            if cname in ("eval", "exec") or meth in ("eval", "exec"):
+                self.has_exec_or_eval = True
+                self.nested_python.append((cname or meth, s))
+                return
+            if kwargs.get("shell") is True or _PY_SHELL_CMD_HINT_RE.search(s):
+                self.has_shell_spawn = True
+                if s not in self.shell_payloads:
+                    self.shell_payloads.append(s)
 
     def _tick(self) -> bool:
         self.steps += 1
@@ -260,10 +358,14 @@ class _LayerAnalyzer:
                 self.alias_map[al.asname or al.name] = full
             return
         if isinstance(stmt, ast.Assign):
+            had_refl = self.has_reflection_escape
             val = self._eval_expr(stmt.value)
+            is_refl_val = (self.has_reflection_escape and not had_refl) or self._expr_is_reflective(stmt.value)
             rname = self._resolve_name(stmt.value) if val is _UNKNOWN else ""
             for tgt in stmt.targets:
                 if isinstance(tgt, ast.Name):
+                    if is_refl_val:
+                        self.reflective_vars.add(tgt.id)
                     if val is not _UNKNOWN:
                         self.vars[tgt.id] = val
                     elif rname:
@@ -354,12 +456,15 @@ class _LayerAnalyzer:
         if isinstance(node, ast.Name):
             return self.alias_map.get(node.id, node.id)
         if isinstance(node, ast.Attribute):
+            self._note_reflection_attr(node.attr)
             base = self._resolve_name(node.value)
             return f"{base}.{node.attr}" if base else node.attr
         if isinstance(node, ast.Subscript):
             # __builtins__['exec'], __builtins__.__dict__['exec'], builtins.__dict__['eval']
             base = self._resolve_name(node.value)
             key = self._eval_expr(node.slice)
+            if isinstance(key, str):
+                self._note_reflection_attr(key)
             if isinstance(key, str) and any(
                 b in base for b in ("__builtins__", "builtins", "__dict__", "globals")
             ):
@@ -381,6 +486,7 @@ class _LayerAnalyzer:
                 obj_name = self._resolve_name(node.args[0])
                 attr = self._eval_expr(node.args[1])
                 if isinstance(attr, str) and attr:
+                    self._note_reflection_attr(attr)
                     self.obf_tags.add("OBF_PYTHON_GETATTR_DISPATCH")
                     return f"{obj_name}.{attr}" if obj_name else attr
             if cname in ("vars", "builtins.vars", "__builtins__.vars") and node.args:
@@ -402,6 +508,7 @@ class _LayerAnalyzer:
                 self.tls_bypass_markers.append("CERT_NONE")
             return self.vars.get(node.id, _UNKNOWN)
         if isinstance(node, ast.Attribute):
+            self._note_reflection_attr(node.attr)
             full = self._resolve_name(node)
             if full == "os.environ":
                 self.has_env_read = True
@@ -465,7 +572,7 @@ class _LayerAnalyzer:
             return res
         if isinstance(node, ast.Subscript):
             return self._eval_subscript(node)
-        if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             return self._eval_comprehension(node)
         if isinstance(node, ast.Lambda):
             self._eval_expr(node.body)
@@ -511,13 +618,13 @@ class _LayerAnalyzer:
                 return self.env_vars[key]
             return _UNKNOWN
         val = self._eval_expr(node.value)
-        if val is _UNKNOWN or not isinstance(val, (str, bytes, bytearray, list, tuple, dict)):
-            return _UNKNOWN
         sl = node.slice
         if isinstance(sl, ast.Slice):
             lo = self._eval_expr(sl.lower) if sl.lower else None
             hi = self._eval_expr(sl.upper) if sl.upper else None
             st = self._eval_expr(sl.step) if sl.step else None
+            if val is _UNKNOWN or not isinstance(val, (str, bytes, bytearray, list, tuple)):
+                return _UNKNOWN
             if _UNKNOWN in (lo, hi, st):
                 return _UNKNOWN
             if st == -1:
@@ -527,6 +634,10 @@ class _LayerAnalyzer:
             except Exception:
                 return _UNKNOWN
         idx = self._eval_expr(sl)
+        if isinstance(idx, str):
+            self._note_reflection_attr(idx)
+        if val is _UNKNOWN or not isinstance(val, (str, bytes, bytearray, list, tuple, dict)):
+            return _UNKNOWN
         if isinstance(val, dict) and idx in val:
             return val[idx]
         if isinstance(idx, int) and isinstance(val, (str, bytes, bytearray, list, tuple)):
@@ -534,34 +645,56 @@ class _LayerAnalyzer:
                 return val[idx]
         return _UNKNOWN
 
-    def _eval_comprehension(self, node: ast.ListComp | ast.GeneratorExp) -> Any:
-        if len(node.generators) != 1:
-            return _UNKNOWN
-        gen = node.generators[0]
-        if not isinstance(gen.target, ast.Name):
-            return _UNKNOWN
-        it = self._eval_expr(gen.iter)
-        if not isinstance(it, (list, tuple, bytes, bytearray, str, range)):
-            return _UNKNOWN
-        out: list[Any] = []
-        old = self.vars.get(gen.target.id, _UNKNOWN)
-        for item in list(it)[:2048]:
-            if not self._tick():
-                break
-            self.vars[gen.target.id] = item
-            ev = self._eval_expr(node.elt)
-            if ev is _UNKNOWN:
-                if old is _UNKNOWN:
-                    self.vars.pop(gen.target.id, None)
-                else:
-                    self.vars[gen.target.id] = old
-                return _UNKNOWN
-            out.append(ev)
-        if old is _UNKNOWN:
-            self.vars.pop(gen.target.id, None)
+    def _walk_comprehension_body(
+        self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+    ) -> None:
+        if isinstance(node, ast.DictComp):
+            self._eval_expr(node.key)
+            self._eval_expr(node.value)
         else:
-            self.vars[gen.target.id] = old
-        return out
+            self._eval_expr(node.elt)
+
+    def _eval_comprehension(
+        self, node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+    ) -> Any:
+        # Concrete single-generator fast path (e.g. [chr(x ^ k) for x in [...]])
+        if (
+            isinstance(node, (ast.ListComp, ast.GeneratorExp))
+            and len(node.generators) == 1
+            and isinstance(node.generators[0].target, ast.Name)
+            and not node.generators[0].ifs
+        ):
+            gen = node.generators[0]
+            it = self._eval_expr(gen.iter)
+            if isinstance(it, (list, tuple, bytes, bytearray, str, range)):
+                out: list[Any] = []
+                old = self.vars.get(gen.target.id, _UNKNOWN)
+                try:
+                    for item in list(it)[:2048]:
+                        if not self._tick():
+                            break
+                        self.vars[gen.target.id] = item
+                        ev = self._eval_expr(node.elt)
+                        if ev is _UNKNOWN:
+                            return _UNKNOWN
+                        out.append(ev)
+                    return out
+                finally:
+                    if old is _UNKNOWN:
+                        self.vars.pop(gen.target.id, None)
+                    else:
+                        self.vars[gen.target.id] = old
+            # Unknown/non-iterable gen.iter: ALWAYS walk elt so inner calls/reflection are analyzed!
+            self._eval_expr(node.elt)
+            return _UNKNOWN
+
+        # General path: multi-generator, filtered (`if ...`), SetComp, or DictComp
+        for gen in node.generators:
+            self._eval_expr(gen.iter)
+            for cond in gen.ifs:
+                self._eval_expr(cond)
+        self._walk_comprehension_body(node)
+        return _UNKNOWN
 
     def _apply_binop(self, op: ast.operator, lhs: Any, rhs: Any) -> Any:
         try:
@@ -635,16 +768,22 @@ class _LayerAnalyzer:
                     self.alias_map[pname] = saved_aliases[pname]
 
     def _eval_call(self, node: ast.Call) -> Any:
+        had_refl_before = self.has_reflection_escape
         cname = self._resolve_name(node.func)
         if cname:
             self.called_funcs.add(cname)
 
-        # Evaluate receiver first for method calls (Path().write_text, "".join, b.decode, open().write)
+        # Evaluate receiver or complex callable target (`[...][0](...)`, `next(...)(...)`, `a.b(...)`)
         recv = _UNKNOWN
         meth = ""
         if isinstance(node.func, ast.Attribute):
             recv = self._eval_expr(node.func.value)
             meth = node.func.attr
+            self._note_reflection_attr(meth)
+        elif isinstance(node.func, (ast.Subscript, ast.Call, ast.IfExp, ast.NamedExpr)):
+            self._eval_expr(node.func)
+
+        func_is_reflective = (self.has_reflection_escape and not had_refl_before) or self._expr_is_reflective(node.func)
 
         args = [self._eval_expr(a) for a in node.args]
         kwargs: dict[str, Any] = {}
@@ -660,6 +799,13 @@ class _LayerAnalyzer:
         # Immediately-invoked lambda: `(lambda fn, cmd: fn(cmd))(__import__('os').system, '...')`
         if isinstance(node.func, ast.Lambda):
             return self._eval_inline_lambda_call(node.func, node.args, args, kwargs)
+
+        # Reflective sandbox-escape callable invocation (`[c for c in ...][0](['sh', '-c', '...'])`)
+        if func_is_reflective and cname not in _PY_SHELL_EXEC_FUNCS and cname not in (
+            "exec", "eval", "builtins.exec", "builtins.eval",
+            "__builtins__.exec", "__builtins__.eval",
+        ):
+            self._extract_reflective_call_payloads(cname, meth, args, kwargs)
 
         # Reflective dynamic class/metaclass hook: `type('X', (), {'__init_subclass__': ...})`
         if (
@@ -951,7 +1097,9 @@ def _extract_py_iocs(texts: list[str]) -> dict[str, Any]:
     joined = "\n".join(texts)
 
     for m in _URL_RE.finditer(joined):
-        u = m.group(0).rstrip(".,;:'\")}]")
+        u = m.group(0).split("|", 1)[0].rstrip(".,;:'\")}]")
+        if not u:
+            continue
         urls.add(u)
         host, port = _extract_host_from_url(u)
         if host:
@@ -1219,7 +1367,7 @@ def _synthesize_python_effects(
     )
 
     if (obf_tags or from_obf_pipe) and (has_exec or has_shell):
-        sev = "CRITICAL" if (has_net_fetch or len(all_texts) >= 2 or from_obf_pipe) else "HIGH"
+        sev = "CRITICAL" if (has_net_fetch or len(all_texts) >= 2 or from_obf_pipe or "OBF_PYTHON_REFLECTION" in obf_tags) else "HIGH"
         effects.append({
             "effect_type": EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
             "severity": sev,
@@ -1230,6 +1378,17 @@ def _synthesize_python_effects(
             "evidence": "py_ast_obf_exec",
         })
         hidden.append(f"Unfolded {len(all_texts)} Python layer(s) revealing: `{_safe(all_texts[-1], max_len=120)}`.")
+    elif "OBF_PYTHON_REFLECTION" in obf_tags:
+        effects.append({
+            "effect_type": EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+            "severity": "CRITICAL" if has_net_fetch else "HIGH",
+            "is_threat": True,
+            "command": f"{source_binary} (reflection)",
+            "summary": f"Uses Python reflection/sandbox-escape chain ({', '.join(sorted(obf_tags)[:3])}) inside inline `{_safe(source_binary)}`.",
+            "targets": sorted(obf_tags)[:4] + url_tgts,
+            "evidence": "py_ast_reflection_escape",
+        })
+        hidden.append(f"Python reflection/sandbox-escape chain detected in `{_safe(source_binary)}`.")
     elif has_shell and not any(e["is_threat"] for e in effects):
         effects.append({
             "effect_type": EFFECT_GTFOBINS_PROXY_EXEC,

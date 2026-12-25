@@ -67,6 +67,7 @@ from hearthshell_powershell_rules import (
     _PS_EMBEDDED_POSIX_BINS,
     _PS_EMBEDDED_PY_RE,
     _PS_EMBEDDED_SHELL_BINS,
+    _PS_ENV_HOME_PREFIX_RE,
     _PS_EXEC_ALIASES,
     _PS_FMT_OP_RE,
     _PS_GCM_RE,
@@ -78,6 +79,8 @@ from hearthshell_powershell_rules import (
     _PS_REPLACE_RE,
     _PS_REV_SLICE_RE,
     _PS_SCRIPTBLOCK_RE,
+    _PS_SPLAT_HEAD_RE,
+    _PS_SPLAT_REF_RE,
     _PS_UNQUOTED_BT_RE,
     _PS_VAR_ASSIGN_RE,
     _PS_WRITE_CMDLETS,
@@ -85,6 +88,11 @@ from hearthshell_powershell_rules import (
     _PWSH_HEREDOC_RE,
     _PWSH_LINE_RE,
     _STANDALONE_PS_RE,
+    _detect_ps_staged_download_exec,
+    _extract_balanced_call_args,
+    _extract_balanced_delim,
+    _split_ps_top_statements,
+    _unquote_ps,
 )
 
 
@@ -116,13 +124,6 @@ def looks_like_standalone_powershell(text: str) -> bool:
     if stripped.startswith("#!") and "pwsh" not in stripped.splitlines()[0].lower():
         return False
     return bool(_STANDALONE_PS_RE.search(stripped))
-
-
-def _unquote_ps(s: str) -> str:
-    s = s.strip()
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
-        return s[1:-1]
-    return s
 
 
 def _decode_b64_ps_command(b64_text: str) -> tuple[str | None, str]:
@@ -594,44 +595,6 @@ def _resolve_ps_gcm_and_calls(text: str) -> tuple[str, list[str]]:
     return out, tags
 
 
-_PS_SPLAT_HEAD_RE = re.compile(
-    r"(?<!\w)\$(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*@(?P<open>[\{\(])"
-)
-_PS_SPLAT_REF_RE = re.compile(
-    r"(?<![A-Za-z0-9_'\"@])@(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})(?![A-Za-z0-9_\(\{])"
-)
-_PS_ENV_HOME_PREFIX_RE = re.compile(r"^\$\{?env:HOME\}?", re.IGNORECASE)
-
-
-def _extract_balanced_delim(
-    text: str, start_idx: int, open_ch: str, close_ch: str, *, max_scan: int = 4096
-) -> tuple[str, int] | None:
-    """Extract balanced `{...}` or `(...)` body respecting quotes in O(n) bounded time."""
-    depth = 1
-    in_sq = False
-    in_dq = False
-    end = min(len(text), start_idx + max_scan)
-    i = start_idx
-    while i < end and depth > 0:
-        ch = text[i]
-        if ch == "'" and not in_dq:
-            in_sq = not in_sq
-        elif ch == '"' and not in_sq:
-            in_dq = not in_dq
-        elif ch == "`" and in_dq and i + 1 < end:
-            i += 2
-            continue
-        elif not in_sq and not in_dq:
-            if ch == open_ch:
-                depth += 1
-            elif ch == close_ch:
-                depth -= 1
-                if depth == 0:
-                    return text[start_idx:i], i + 1
-        i += 1
-    return None
-
-
 def _render_ps_hashtable_splat(body: str) -> str:
     """Convert PowerShell `@{ Key = Val; ... }` body into `-Key Val ...` tokens (capped)."""
     entries: list[str] = []
@@ -1013,8 +976,11 @@ def _detect_ps_rce_and_download(
     effects: list[dict[str, Any]],
     hidden: list[str],
     embedded_shell: list[str],
+    *,
+    deobf_text: str = "",
+    raw_script: str = "",
 ) -> bool:
-    """Detect PowerShell download-and-execute cradles, DownloadFile staging, and Start-Process."""
+    """Detect PowerShell download-and-execute cradles, staged OutFile/DownloadFile exec, and Start-Process."""
     emitted = False
     hosts = iocs["domains"] + iocs["ips"]
     target_label = _safe(hosts[0], max_len=96) if hosts else "a remote server"
@@ -1038,13 +1004,7 @@ def _detect_ps_rce_and_download(
             re.IGNORECASE,
         )
     )
-    has_download_file = bool(
-        re.search(r"\bDownloadFile\s*\(", combined, re.IGNORECASE)
-    )
-    has_exec_dropped = bool(
-        re.search(r"\bchmod\s+\+x\b|(?:/tmp/|/dev/shm/|/var/tmp/)\S+", combined)
-        and (has_download_file or re.search(r"-OutFile\b", combined, re.IGNORECASE))
-    )
+    staged_hit = _detect_ps_staged_download_exec(deobf_text or combined, raw_script, combined)
 
     if has_web_fetch and has_exec_sink:
         sink_m = re.search(
@@ -1075,20 +1035,27 @@ def _detect_ps_rce_and_download(
         hidden.append(f"PowerShell download-and-execute cradle contacting `{target_label}` via `{_safe(sink_name)}`.")
         emitted = True
 
-    elif has_download_file and has_exec_dropped:
+    elif staged_hit is not None:
+        dl_src, staged_path, exec_mech = staged_hit
+        extra_t = [dl_src]
+        if staged_path and staged_path not in extra_t:
+            extra_t.append(staged_path)
         effects.append(
             {
                 "effect_type": EFFECT_REMOTE_CODE_EXEC_PIPE,
                 "severity": "CRITICAL",
                 "is_threat": True,
-                "command": f"{source_binary} DownloadFile",
+                "command": f"{source_binary} {dl_src}",
                 "summary": (
-                    f"Uses PowerShell `WebClient.DownloadFile` to download a payload from `{target_label}`, "
-                    f"mark it executable, and run it locally."
+                    f"Uses PowerShell `{_safe(dl_src)}` to download a payload from `{target_label}` "
+                    f"to `{_safe(staged_path, max_len=96)}` and execute it locally via `{_safe(exec_mech)}`."
                 ),
-                "targets": url_targets + ["DownloadFile"],
-                "evidence": "ps_download_file_exec",
+                "targets": url_targets + extra_t,
+                "evidence": f"ps_staged_download_exec:{dl_src}:{exec_mech}",
             }
+        )
+        hidden.append(
+            f"PowerShell staged download-and-execute from `{target_label}` via `{_safe(dl_src)}` -> `{_safe(staged_path, max_len=96)}` (`{_safe(exec_mech)}`)."
         )
         emitted = True
 
@@ -1348,46 +1315,6 @@ def _detect_ps_persist_and_remove(
             )
 
 
-def _extract_balanced_call_args(text: str, start_idx: int, *, max_scan: int = 2048) -> list[str]:
-    """Extract top-level comma-separated call arguments after '(' respecting quotes and parens."""
-    args: list[str] = []
-    buf: list[str] = []
-    depth = 1
-    in_sq = False
-    in_dq = False
-    end = min(len(text), start_idx + max_scan)
-    i = start_idx
-    while i < end and depth > 0:
-        ch = text[i]
-        if ch == "'" and not in_dq:
-            in_sq = not in_sq
-            buf.append(ch)
-        elif ch == '"' and not in_sq:
-            in_dq = not in_dq
-            buf.append(ch)
-        elif not in_sq and not in_dq:
-            if ch == "(":
-                depth += 1
-                buf.append(ch)
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-                buf.append(ch)
-            elif ch == "," and depth == 1:
-                args.append("".join(buf).strip())
-                buf.clear()
-            else:
-                buf.append(ch)
-        else:
-            buf.append(ch)
-        i += 1
-    tail = "".join(buf).strip()
-    if tail or args:
-        args.append(tail)
-    return args
-
-
 def _detect_ps_dotnet_file_io(
     combined: str,
     iocs: dict[str, Any],
@@ -1546,45 +1473,6 @@ def _detect_ps_dotnet_file_io(
                         "evidence": f"ps_dotnet_log_wipe:{dst}",
                     }
                 )
-
-
-def _split_ps_top_statements(text: str, *, max_stmts: int = 64) -> list[str]:
-    """Split PowerShell script into top-level statements respecting quotes (O(n) bounded)."""
-    stmts: list[str] = []
-    buf: list[str] = []
-    in_sq = False
-    in_dq = False
-    n = len(text)
-    i = 0
-    while i < n and len(stmts) < max_stmts:
-        ch = text[i]
-        if ch == "'" and not in_dq:
-            in_sq = not in_sq
-            buf.append(ch)
-        elif ch == '"' and not in_sq:
-            in_dq = not in_dq
-            buf.append(ch)
-        elif not in_sq and not in_dq:
-            if ch in (";", "\n"):
-                s = "".join(buf).strip()
-                if s:
-                    stmts.append(s)
-                buf.clear()
-            elif ch in ("&", "|") and i + 1 < n and text[i + 1] == ch:
-                s = "".join(buf).strip()
-                if s:
-                    stmts.append(s)
-                buf.clear()
-                i += 1
-            else:
-                buf.append(ch)
-        else:
-            buf.append(ch)
-        i += 1
-    tail = "".join(buf).strip()
-    if tail and len(stmts) < max_stmts:
-        stmts.append(tail)
-    return stmts
 
 
 def _extract_ps_embedded_posix_and_python(
@@ -1759,7 +1647,14 @@ def analyze_powershell(
         )
 
     rce_emitted = _detect_ps_rce_and_download(
-        combined, iocs, source_binary, effects, hidden, embedded_shell
+        combined,
+        iocs,
+        source_binary,
+        effects,
+        hidden,
+        embedded_shell,
+        deobf_text=deobf_text,
+        raw_script=script,
     )
     _detect_ps_dotnet_file_io(
         combined, iocs, source_binary, effects, files_read, files_written, persist_locs

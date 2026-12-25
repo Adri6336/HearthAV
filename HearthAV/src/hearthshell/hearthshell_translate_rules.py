@@ -162,7 +162,7 @@ _PACKAGE_MANAGERS: frozenset[str] = frozenset(
     {
         "apt", "apt-get", "apt-cache", "dpkg", "dnf", "yum", "rpm",
         "pacman", "zypper", "apk", "flatpak", "snap",
-        "pip", "pip3", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "composer", "brew",
+        "pip", "pip3", "uv", "uvx", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "composer", "brew",
     }
 )
 
@@ -571,9 +571,19 @@ def _looks_like_domain(token: str) -> bool:
     return bool(_DOMAIN_RE.match(t))
 
 
+_CREDENTIAL_PATH_ANY_RE = re.compile(
+    "|".join(f"(?:{rx.pattern})" for rx, _ in _CREDENTIAL_PATH_PATTERNS)
+)
+_PERSISTENCE_PATH_ANY_RE = re.compile(
+    "|".join(f"(?:{rx.pattern})" for rx, _, _ in _PERSISTENCE_PATH_PATTERNS)
+)
+
+
 def _match_credential_path(path: str) -> str | None:
     p = path.strip().strip("'\"")
-    if not p:
+    if not p or p.startswith(("http://", "https://", "ftp://")):
+        return None
+    if not _CREDENTIAL_PATH_ANY_RE.search(p):
         return None
     for rx, desc in _CREDENTIAL_PATH_PATTERNS:
         if rx.search(p):
@@ -583,7 +593,9 @@ def _match_credential_path(path: str) -> str | None:
 
 def _match_persistence_path(path: str) -> tuple[str, str] | None:
     p = path.strip().strip("'\"")
-    if not p:
+    if not p or p.startswith(("http://", "https://", "ftp://")):
+        return None
+    if not _PERSISTENCE_PATH_ANY_RE.search(p):
         return None
     for rx, desc, sev in _PERSISTENCE_PATH_PATTERNS:
         if rx.search(p):
@@ -614,6 +626,66 @@ def _find_inline_credential_paths(text: str) -> list[tuple[str, str]]:
                 seen.add(val)
                 hits.append((val, desc))
     return hits
+
+
+_FLOOD_BENIGN_FIND_DANGER_FLAGS: frozenset[str] = frozenset(
+    {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprintf"}
+)
+_FLOOD_CRED_HINTS: tuple[str, ...] = (
+    "id_rsa", "id_ed25519", "*.key", "*.pem", "shadow", "credentials", "key4.db",
+    ".ssh", ".aws", ".kube", ".gnupg", "password", "secret", "token", ".netrc", ".env",
+)
+_FLOOD_FETCH_RISKY_HINTS: tuple[str, ...] = (
+    "-o", "-O", "--out", "-d", "--data", "-F", "--form", "-T", "--upload",
+    "-X", "--request", "-K", "--config", "-k", "--insecure", "--cacert",
+    "--capath", "--no-check-certificate", "--post-", "--body-", "@",
+    "http://", "ftp://", "file://", "gopher://", "dict://",
+    "169.254.169.254", "169.254.170.2", "metadata.google.internal", "100.100.100.200",
+    "localhost", "127.0.0.1",
+)
+
+
+def _is_repetitive_benign_flood_cmd(
+    b: str,
+    args: list[str],
+    *,
+    redirs: list[dict[str, Any]],
+    via_admin: bool,
+    tainted: bool,
+    pango_already_flagged: bool = False,
+) -> str | None:
+    """Classify strictly proven low-risk commands for non-bypassable >256-cmd flood dedup.
+
+    Returns a dedup bucket name ONLY for strictly read-only/benign commands with zero
+    redirections, zero admin privileges, zero taint, and zero security/credential flags.
+    Every threat, exec, exfil, write, or privileged command returns None and is ALWAYS lowered.
+    """
+    if via_admin or tainted or redirs:
+        return None
+    if b in ("echo", "printf", "true", "false", ":"):
+        if not pango_already_flagged and any("<" in a for a in args):
+            return None
+        if any(_match_credential_path(a) is not None for a in args):
+            return None
+        return f"flood_echo:{b}"
+    if b == "find":
+        for a in args:
+            al = a.lower()
+            if al in _FLOOD_BENIGN_FIND_DANGER_FLAGS or any(h in al for h in _FLOOD_CRED_HINTS):
+                return None
+            if _match_credential_path(a) is not None:
+                return None
+        return "flood_find_ro"
+    if b in ("curl", "wget"):
+        for a in args:
+            if any(h in a for h in _FLOOD_FETCH_RISKY_HINTS):
+                return None
+            if a.startswith("-") and not a.startswith("--") and any(ch in a[1:] for ch in "oOdFTXKk"):
+                return None
+            if _match_credential_path(a) is not None:
+                return None
+        return f"flood_fetch_ro:{b}"
+    return None
 
 
 def _extract_sudoers_principal(text: str) -> str | None:
