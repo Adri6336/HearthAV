@@ -1,0 +1,83 @@
+{
+  "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
+  "branch": "research/bash-inspector-v4",
+  "started_at": "2026-12-25 18:39:35 UTC",
+  "updated_at": "2026-12-25 18:39:35 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 0 \u00b7 Defining 7 Moved-Goalpost Defense Indicators & Launching Session 2",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
+    "kernel": "Linux 6.8.0-163-generic (KVM)",
+    "runs_completed": 1,
+    "last_run_at": "2026-12-25 18:39:35 UTC"
+  },
+  "kpis": {
+    "baseline": {},
+    "current": {}
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/bash-inspector-v4",
+      "status": "ACTIVE",
+      "focus": "Session 2 orchestration, hypothesis design, KVM verification, merges"
+    },
+    {
+      "name": "Defense Metrics & Adversarial Suite Scientist",
+      "branch": "research/bi-v4/corpus-v4-metrics",
+      "status": "PENDING",
+      "focus": "7-indicator v4 defense corpus, metamorphic clusters, 18-scenario PKI & local-context VM lab"
+    },
+    {
+      "name": "Explanation Fidelity & Actionable Defense Engineer",
+      "branch": "research/bi-v4/explain-actionable",
+      "status": "PENDING",
+      "focus": "Anti-flooding disclosure (EFI), blast-radius, reversibility, MITRE & safe alternatives (ADSS)"
+    },
+    {
+      "name": "Polyglot, Cloud & Supply-Chain Engineer",
+      "branch": "research/bi-v4/polyglot-supplychain",
+      "status": "PENDING",
+      "focus": "gawk/node/perl/ruby/php/lua unfolding, K8s/Helm/Pip/Npm/Make escapes (PLRD) & kill-chains (KCC)"
+    },
+    {
+      "name": "Metamorphic, Local-Context & Resilience Engineer",
+      "branch": "research/bi-v4/metamorphic-resilience",
+      "status": "PENDING",
+      "focus": "Metamorphic invariance (MIR), live PKI/HTTP bombs & local-context (SCLH), p99 & fuzzing (TLDC)"
+    },
+    {
+      "name": "Independent Red-Team Wargame Reviewer",
+      "branch": "research/bi-v4/redteam-v4",
+      "status": "PENDING",
+      "focus": "Unseen multi-indicator adversarial audits, benign-twin traps & ACCEPT/REVISE/REJECT sign-off"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/bi-v4/blue-hardening-v4",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team Wargame findings & final generalization"
+    }
+  ],
+  "git": {
+    "current_branch": "research/bash-inspector-v4",
+    "base_branch": "research/bash-inspector-v3",
+    "research_branches": [
+      {
+        "name": "research/bash-inspector-v3",
+        "sha": "0fbdc32",
+        "when": "16 minutes ago",
+        "subject": "chore(research): sync consolidated single-branch tracker state"
+      },
+      {
+        "name": "research/bash-inspector-v4",
+        "sha": "0fbdc32",
+        "when": "16 minutes ago",
+        "subject": "chore(research): sync consolidated single-branch tracker state"
+      }
+    ],
+    "commits_ahead_of_v3": 0,
+    "recent_commits": []
+  }
+}
