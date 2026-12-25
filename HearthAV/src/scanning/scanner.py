@@ -919,6 +919,28 @@ DECODE = re.compile(
     rb"|\bchr\([ \t]{0,4}[0-9]{1,3}[ \t]{0,4}\)[ \t]{0,8}[+,][ \t]{0,8}chr\("
 )
 EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process|subprocess\.")
+_DYNAMIC_EXEC = re.compile(rb"\b(?:eval|exec|invoke-expression|iex|new function)\b|child_process")
+_SUBPROCESS_CALL = re.compile(
+    rb"subprocess\.(?:run|popen|call|check_output|check_call|getoutput|getstatusoutput)[ \t]*\("
+)
+_SUBPROCESS_RISKY_CTX = re.compile(
+    rb"\bshell[ \t]*=[ \t]*true\b"
+    rb"|['\"](?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\"]"
+    rb"|['\"](?:/(?:usr/)?bin/)?(?:python3?|perl|ruby|php|node|pwsh|powershell)['\"]"
+    rb"|['\"]-(?:c|e|ec|enc|encodedcommand)['\"]"
+    rb"|\bstdin[ \t]*=[ \t]*subprocess\.pipe\b"
+    rb"|/(?:tmp|dev/shm|var/tmp)/"
+)
+_PROSE_DOC_EXTS = frozenset({".md", ".markdown", ".rst", ".txt"})
+_HASH_COMMENT_EXTS = frozenset({
+    ".sh", ".bash", ".zsh", ".ksh", ".fish", ".pl", ".rb",
+    ".ps1", ".psm1", ".r", ".yaml", ".yml", ".toml",
+})
+_SLASH_COMMENT_EXTS = frozenset({".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".php"})
+_HASH_COMMENT_NAMES = frozenset({"makefile", "dockerfile"})
+_PY_COMMENT_RE = re.compile(rb"(?m)^[ \t]*(?:#(?!!)|>>>[ \t])[^\n]*")
+_HASH_COMMENT_RE = re.compile(rb"(?m)^[ \t]*#(?!!)[^\n]*")
+_SLASH_COMMENT_RE = re.compile(rb"(?m)^[ \t]*//[^\n]*")
 OUTBOUND = re.compile(rb"requests\.(?:post|put)\b|webhook|send_document|\.sendall\(|\.upload_file\(|\.sendfile\(")
 TRANSFER = re.compile(rb"\bcurl\b[^\n]{0,300}[ \t](?:--data|--upload-file|--json|--form|-[dft][ \t@])")
 HTTP_UPLOAD = re.compile(rb"(?:urlopen|(?:urllib\.request\.)?request)\([^\n]{0,256}\bdata\s*=|\.request\([ \t]*['\"](?:post|put)['\"]")
@@ -1032,6 +1054,66 @@ def _download_pipe(content):
     return False
 
 
+def _call_arg_slice(content, open_paren_end, limit=384):
+    """Return bounded bytes inside a balanced function-call argument list."""
+    end = min(len(content), open_paren_end + limit)
+    depth = 1
+    i = open_paren_end
+    while i < end:
+        byte = content[i]
+        if byte == 40:  # '('
+            depth += 1
+        elif byte == 41:  # ')'
+            depth -= 1
+            if depth == 0:
+                return content[open_paren_end:i]
+        i += 1
+    return content[open_paren_end:end]
+
+
+def _has_dynamic_subprocess(content):
+    """Distinguish dynamic/shell subprocess execution from benign fixed argv lists."""
+    checked = 0
+    for match in _SUBPROCESS_CALL.finditer(content):
+        checked += 1
+        if checked > 32:
+            break
+        call = match.group(0)
+        if b"getoutput" in call or b"getstatusoutput" in call:
+            return True
+        args = _call_arg_slice(content, match.end())
+        if _SUBPROCESS_RISKY_CTX.search(args):
+            return True
+        stripped = args.lstrip()
+        if stripped.startswith(b"args="):
+            stripped = stripped[5:].lstrip()
+        if not stripped:
+            continue
+        if stripped[:1] not in (b"[", b"("):
+            return True
+        inner = stripped[1:].lstrip()
+        if inner and inner[:1] not in (b"'", b'"'):
+            return True
+        if DECODE.search(args):
+            return True
+    return False
+
+
+def _strip_script_comments(path, data, script):
+    """Strip bounded full-line comments by language while preserving line-1 shebangs."""
+    suffix = path.suffix.lower()
+    if suffix in (".py", ".pyw") or (script and b"python" in data[:256].lower().partition(b"\n")[0]):
+        return _PY_COMMENT_RE.sub(b"", data, count=65536)
+    if suffix in _SLASH_COMMENT_EXTS:
+        data = _SLASH_COMMENT_RE.sub(b"", data, count=65536)
+        if suffix == ".php":
+            data = _HASH_COMMENT_RE.sub(b"", data, count=65536)
+        return data
+    if suffix in _HASH_COMMENT_EXTS or path.name.lower() in _HASH_COMMENT_NAMES or script:
+        return _HASH_COMMENT_RE.sub(b"", data, count=65536)
+    return data
+
+
 def _script_rules(path, content, launcher):
     suffix = path.suffix.lower()
     developer = path.name in DEVELOPMENT
@@ -1041,9 +1123,12 @@ def _script_rules(path, content, launcher):
                                          b"zlib.decompress", b"marshal.loads", b"codecs.decode",
                                          b"rot_13", b"rot13", b"raw_unicode_escape", b"chr"))
               and DECODE.search(content))
-    execute = (any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
-                                          b"new function", b"child_process", b"subprocess"))
-               and EXEC.search(content))
+    execute = (
+        (any(k in content for k in (b"eval", b"exec", b"iex", b"invoke-expression",
+                                    b"new function", b"child_process"))
+         and bool(_DYNAMIC_EXEC.search(content)))
+        or (b"subprocess." in content and _has_dynamic_subprocess(content))
+    )
     pipe = _download_pipe(content)
     outbound = (any(k in content for k in (b"requests.", b"webhook", b"send", b"upload"))
                 and OUTBOUND.search(content))
@@ -1134,13 +1219,16 @@ def rules(path, data, mode, *, command=False):
     if binary:
         findings.extend(inspection.binary(data))
         return findings
+    if not command and suffix in _PROSE_DOC_EXTS and not script and not _is_agent_config(path):
+        start = data[:4096].removeprefix(b"\xef\xbb\xbf").lstrip()
+        if not start.startswith((b"<?php", b"<script", b"[Desktop Entry]")):
+            return findings
     if not (command or _scriptlike(path, data, mode)):
         return findings
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         data = data.decode("utf-16", "ignore").encode()
-    if suffix in (".py", ".pyw") or (script and b"python" in data[:256].lower().partition(b"\n")[0]):
-        # Bound substitutions even when presented with millions of tiny comments.
-        data = re.sub(rb"(?m)^[ \t]*(?:#|>>>[ \t])[^\n]*", b"", data, count=65536)
+    if not command:
+        data = _strip_script_comments(path, data, script)
     launcher = data[:4096].lstrip().startswith(b"[Desktop Entry]")
     findings.extend(_script_rules(path, data.lower(), launcher))
     projected = inspection.normalized(data)
