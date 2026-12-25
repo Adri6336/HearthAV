@@ -2251,11 +2251,11 @@
     "python_modules": 129,
     "python_tests": 114,
     "rust_docstrings": {
-      "pub_doc": 682,
-      "pub_total": 1531,
-      "rs_files": 177,
-      "rs_loc": 111444,
-      "rs_mod_doc": 158
+      "pub_doc": 684,
+      "pub_total": 1599,
+      "rs_files": 188,
+      "rs_loc": 111530,
+      "rs_mod_doc": 169
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -15430,7 +15430,7 @@
         "hearth-rawfs"
       ],
       "kind": "crate",
-      "loc": 8363,
+      "loc": 8382,
       "name": "hearth-crossview",
       "path": "HearthAV/core/crates/hearth-crossview",
       "summary": "`hearth-crossview` \u2014 Production `#![forbid(unsafe_code)]` HearthBoot Cross-View Truth"
@@ -15526,7 +15526,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 10294,
+      "loc": 10317,
       "name": "hearth-kernel-forensics",
       "path": "HearthAV/core/crates/hearth-kernel-forensics",
       "summary": "HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`),"
@@ -15594,7 +15594,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 4339,
+      "loc": 4348,
       "name": "hearth-provenance",
       "path": "HearthAV/core/crates/hearth-provenance",
       "summary": "`hearth-provenance` \u2014 Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector."
@@ -15606,7 +15606,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 10808,
+      "loc": 10825,
       "name": "hearth-rawfs",
       "path": "HearthAV/core/crates/hearth-rawfs",
       "summary": "`hearth-rawfs` \u2014 HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk &"
@@ -15640,7 +15640,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 7714,
+      "loc": 7732,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
