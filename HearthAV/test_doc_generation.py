@@ -43,6 +43,27 @@ class AutoDocumentationDrift(unittest.TestCase):
         self.assertEqual(units["system/hearthav-monitor@.service"]["identity"], "%i")
 
     @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
+    def test_privileged_cap_unit_cannot_belong_to_unprivileged_subsystem(self):
+        from tools import gen_docs
+
+        manifest = {
+            "subsystems": [
+                {
+                    "id": "unpriv",
+                    "privilege": "unprivileged-user",
+                    "py_modules": [],
+                    "rust_crates": [],
+                    "rust_bins": [],
+                    "c_files": [],
+                    "systemd_units": ["system/fixture-cap.service"],
+                }
+            ]
+        }
+        trust = {"units": [{"unit": "system/fixture-cap.service", "flags": ["PRIVILEGED_CAPS"]}]}
+        _, errors = gen_docs.audit_classification(manifest, {}, {}, trust)
+        self.assertTrue(any("Privilege-tier mismatch" in err and "fixture-cap.service" in err for err in errors), errors)
+
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
     def test_extracted_preferences_match_live_schema(self):
         from tools import gen_docs
         import preferences

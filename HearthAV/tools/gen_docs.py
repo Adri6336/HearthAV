@@ -739,6 +739,17 @@ def audit_classification(manifest: dict, py_mods: dict, rust_items: dict, trust:
             if f not in c_to_sub:
                 errors.append(f"Unclassified root C/H file: HearthAV/{f} — add it to HearthAV/docs/subsystems.json")
 
+    # Enforce privilege-tier consistency: units holding Linux capabilities must belong to a privileged-kernel subsystem.
+    sub_privilege = {sub["id"]: sub["privilege"] for sub in subs}
+    for u in trust["units"]:
+        if "PRIVILEGED_CAPS" in u["flags"]:
+            owner = unit_to_sub.get(u["unit"])
+            if owner and sub_privilege.get(owner) != "privileged-kernel":
+                errors.append(
+                    f"Privilege-tier mismatch: HearthAV/{u['unit']} holds Linux capabilities "
+                    f"but belongs to '{owner}' ({sub_privilege.get(owner)}) instead of a privileged-kernel subsystem"
+                )
+
     return {"mod_to_sub": mod_to_sub, "rust_to_sub": rust_to_sub, "unit_to_sub": unit_to_sub}, errors
 
 

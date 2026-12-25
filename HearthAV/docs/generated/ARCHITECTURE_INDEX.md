@@ -51,12 +51,11 @@ flowchart LR
     audit_policy_integrity -->|4 py imports| monitoring_response
     audit_policy_integrity -->|9 py imports| scanning_engines
     audit_policy_integrity -->|1 py imports| unified_core_bpf
-    bash_inspector -->|4 py imports| audit_policy_integrity
-    bash_inspector -->|1 py imports| build_release_qa
+    bash_inspector -->|5 py imports| audit_policy_integrity
     bash_inspector -->|1 py imports| desktop_ux
     bash_inspector -->|1 py imports| monitoring_response
     bash_inspector -->|3 py imports| scanning_engines
-    build_release_qa -->|4 py imports| audit_policy_integrity
+    build_release_qa -->|3 py imports| audit_policy_integrity
     build_release_qa -->|3 py imports| desktop_ux
     build_release_qa -->|1 py imports| monitoring_response
     build_release_qa -->|1 py imports| offline_boot_rescue
@@ -72,8 +71,7 @@ flowchart LR
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
-    monitoring_response -->|29 py imports| audit_policy_integrity
-    monitoring_response -->|1 py imports| build_release_qa
+    monitoring_response -->|30 py imports| audit_policy_integrity
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
     monitoring_response -->|14 py imports| scanning_engines
@@ -81,8 +79,7 @@ flowchart LR
     offline_boot_rescue -->|2 py imports| scanning_engines
     scanning_engines -->|3 py imports| audit_policy_integrity
     scanning_engines -->|1 py imports| monitoring_response
-    unified_core_bpf -->|1 py imports| audit_policy_integrity
-    unified_core_bpf -->|1 py imports| build_release_qa
+    unified_core_bpf -->|2 py imports| audit_policy_integrity
     unified_core_bpf -->|IPC/sockets| audit_policy_integrity
     unified_core_bpf -->|hearth-probe| scanning_engines
     offline_boot_rescue -->|hearth-probe| scanning_engines

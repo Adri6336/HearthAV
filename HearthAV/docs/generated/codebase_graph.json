@@ -6896,7 +6896,7 @@
       "role": "other"
     },
     "generation.py": {
-      "owner": "build_release_qa",
+      "owner": "audit_policy_integrity",
       "references": [
         {
           "kind": "module",
@@ -9695,12 +9695,17 @@
         },
         {
           "kind": "deferred",
-          "line": 48,
+          "line": 68,
+          "target": "tools/gen_docs.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 69,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 49,
+          "line": 70,
           "target": "preferences_store.py"
         }
       ],
@@ -13602,7 +13607,6 @@
       ],
       "systemd_units": [
         "system/hearthav-monitor@.service",
-        "system/hearthav-protect@.service",
         "system/hearthav-verify@.service",
         "system/hearthav-verify@.timer"
       ]
@@ -13687,6 +13691,7 @@
         "core_alerts",
         "decisions",
         "events",
+        "generation",
         "guard",
         "investigation",
         "ledger",
@@ -13783,6 +13788,7 @@
         "system/hearthav-input@.service",
         "system/hearthav-job@.service",
         "system/hearthav-lsm@.service",
+        "system/hearthav-protect@.service",
         "system/hearthav-sensor@.service",
         "system/hearthav-shield@.service"
       ]
@@ -13833,7 +13839,6 @@
         "build-core",
         "build-setup",
         "check-source",
-        "generation",
         "installer",
         "package",
         "portable",

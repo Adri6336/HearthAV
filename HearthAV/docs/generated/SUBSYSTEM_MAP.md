@@ -138,7 +138,7 @@ flowchart LR
 - **Privilege Tier:** `unprivileged-user`
 - **Purpose:** Live filesystem/process/browser monitoring, adaptive anomaly learning, decoy traps, Firefox reputation checks, quarantine vault, and bounded pause/response.
 - **Subdirectories:** [`HearthAV/system/firefox`](../../system/firefox)
-- **Systemd Units:** [`system/hearthav-monitor@.service`](../../system/hearthav-monitor@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-verify@.service`](../../system/hearthav-verify@.service), [`system/hearthav-verify@.timer`](../../system/hearthav-verify@.timer)
+- **Systemd Units:** [`system/hearthav-monitor@.service`](../../system/hearthav-monitor@.service), [`system/hearthav-verify@.service`](../../system/hearthav-verify@.service), [`system/hearthav-verify@.timer`](../../system/hearthav-verify@.timer)
 
 ### Python Modules
 
@@ -227,6 +227,7 @@ flowchart LR
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
+| [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`guard.py`](../../guard.py) | 1957 | 27 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
@@ -276,7 +277,7 @@ flowchart LR
 - **Purpose:** Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.
 - **Subdirectories:** [`HearthAV/apparmor`](../../apparmor), [`HearthAV/exec-gate`](../../exec-gate), [`HearthAV/lsm`](../../lsm), [`HearthAV/python-policy`](../../python-policy), [`HearthAV/sandbox`](../../sandbox), [`HearthAV/sensor`](../../sensor)
 - **Root C/H Files:** [`HearthAV/shield.c`](../../shield.c)
-- **Systemd Units:** [`exec-gate/hearthav-exec-gate.service`](../../exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
+- **Systemd Units:** [`exec-gate/hearthav-exec-gate.service`](../../exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
 
 ### Python Modules
 
@@ -328,7 +329,6 @@ flowchart LR
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../build-setup.py) | 408 | 0 | 4 | — | 5 | Build the single-file installer from the desktop and a verified unified core stage. |
 | [`check-source.py`](../../check-source.py) | 105 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
-| [`generation.py`](../../generation.py) | 275 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
 | [`portable.py`](../../portable.py) | 301 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
