@@ -157,14 +157,16 @@
     "id": "H7",
     "cycle": "S3_C3_REDTEAM_AUDIT",
     "title": "Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes)",
-    "status": "TESTING",
+    "status": "REJECTED",
     "owner_agent": "Independent Red-Team Reviewer",
     "branch": "research/scan-v5/redteam",
     "problem": "100.00% on the internal 481-case corpus does not prove generalization against unseen attacker evasions, realistic benign developer/sysadmin twins, description/context spoofing, parser-bomb/ReDoS edge cases, or Python<->Rust differential blind spots.",
     "hypothesis": "An independent read-only Red-Team agent authoring 80-90 SHA-256 disjoint unseen adversarial probes across all 8 custom-scanner surfaces (strictly excluding ClamAV) will either confirm resilient generalization (>=95% recall, <=1% twin FPR, 0 injection leaks, 0 crashes/hangs, >=95% Py<->Rust parity -> ACCEPT) or expose concrete root-cause blind spots/FPs/context defects requiring Blue-Team remediation (REVISE/REJECT).",
     "null_hypothesis": "H0: The v5 custom scanner overfits the internal benchmark corpus and fails on unseen evasions, minimal-pair benign developer/admin tools, adversarial markup/provenance spoofing, or Py/Rust differentials.",
     "success_criteria": "Strictly read-only over HearthAV/ (git diff HearthAV/ == empty); 0 SHA-256 overlap with scanner_v5_corpus.json; executed in KVM VM + offline Rust lab; formal ACCEPT / REVISE / REJECT verdict saved under research/scanner_v5/redteam/.",
-    "updated_at": "2026-12-25 21:55:40 UTC",
-    "created_at": "2026-12-25 21:55:40 UTC"
+    "updated_at": "2026-12-25 22:12:01 UTC",
+    "created_at": "2026-12-25 22:12:01 UTC",
+    "commit_sha": "87314ef",
+    "result_summary": "INDEPENDENT RED-TEAM VERDICT: REJECT (0/481 SHA-256 overlap, 90 unseen probes, strictly read-only over HearthAV/). Exposed genuine overfitting behind our 100% internal score: Suite A unseen recall 18.75% (6/32; PyHP 6/32, Static 12/32, Rust 7/32), Suite B realistic benign-twin FPR 58.33% (14/24; PyHP 10/24, Static 14/24, Rust 12/24), Suite C context/sanitization 68.42% (13/19; 4 sanitization leaks, 1 ]-provenance bug, 1 opaque >4MiB coverage bug), Suite D fuzz/ReDoS 100.0% (15/15, 0 crashes/panics/hangs, max 81.9ms/Rust 30.8ms), Suite E Py<->Rust parity 94.44% (85/90, 0 panics, 5 hard verdict diffs + 1 signal diff). 14 general root-cause bug classes (RC-A1..A7, RC-B1..B3, RC-C1..C3, RC-E1) handed to Blue-Team Hardening (H8a/H8b)."
   }
 ]

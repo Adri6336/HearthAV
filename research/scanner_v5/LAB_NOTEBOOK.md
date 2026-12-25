@@ -1,8 +1,8 @@
 # HearthAV Custom Scanner v5 (Session 3) — Scientific Lab Notebook (Excl. ClamAV)
 
 - **Branch:** `research/scanner-v5`
-- **Status:** `RUNNING` — Phase 3 · Python Custom Scanner 100% All Gates (static p99=32.91ms); Awaiting Stream D Rust Parity (H6)
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 21:55:40 UTC
+- **Status:** `RUNNING` — Phase 4 · Independent Read-Only Red-Team Adversarial Wargame (H7) Against 100.00% Unified v5 Scanner
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 22:12:01 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 5)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)
@@ -31,7 +31,7 @@
 | **H5** | S3_C1 | **ACCEPTED** | `research/scan-v5/explain-context` | `6177ee9` | Structured Plain-English Explanation Engine, Provenance Context, Specific Probe Rule Granularity & Tailored Audit/Desktop Guidance |
 | **H6** | S3_C2 | **ACCEPTED** | `research/scan-v5/rust-parity` | `249806556f` | Synchronize Rust hearth-probe Core with Python v5 Detections, 4 MiB Container Wrapper Cap, RISC-V Slicer & FP Fixes (PYRS Parity) |
 | **H1b** | S3_C2 | **ACCEPTED** | `research/scanner-v5` | `7f3c62b` | Corroborated Credential+Payload Archive Disclosure (DCFI_MULTI_005) & Fast Plain-Text/Literals Pre-Filter (static_p99 <= 40 ms) |
-| **H7** | S3_C3_REDTEAM_AUDIT | **TESTING** | `research/scan-v5/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) |
+| **H7** | S3_C3_REDTEAM_AUDIT | **REJECTED** | `research/scan-v5/redteam` | `87314ef` | Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) |
 
 ### H1: Bounded 4 MiB Archive Sampling, Anti-Short-Circuit Fusion, AGENT_COMMENT Linearization & Contextual Coverage Mapping [REVISED]
 
@@ -102,9 +102,9 @@
 - **Null Hypothesis (H0):** Corroborating 2-family credential archives or fast-skipping plain-English/identifier tokens in literals/codecs will either trigger benign archive FPs or drop obfuscated payload recall.
 - **Acceptance Criteria:** DCFI=100.0% (35/35), static_p99_ms <= 40.0 ms in KVM VM, DTR=100.0%, FPR=0.00%, PRCF=100.0%, MOIR=100.0%, FRLA=100.0%.
 
-### H7: Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) [TESTING]
+### H7: Independent Read-Only Red-Team Adversarial Wargame (SHA-256 Disjoint Unseen Probes) [REJECTED]
 
-- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/scan-v5/redteam` · **Commit:** `pending`
+- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/scan-v5/redteam` · **Commit:** `87314ef`
 - **Problem:** 100.00% on the internal 481-case corpus does not prove generalization against unseen attacker evasions, realistic benign developer/sysadmin twins, description/context spoofing, parser-bomb/ReDoS edge cases, or Python<->Rust differential blind spots.
 - **Hypothesis:** An independent read-only Red-Team agent authoring 80-90 SHA-256 disjoint unseen adversarial probes across all 8 custom-scanner surfaces (strictly excluding ClamAV) will either confirm resilient generalization (>=95% recall, <=1% twin FPR, 0 injection leaks, 0 crashes/hangs, >=95% Py<->Rust parity -> ACCEPT) or expose concrete root-cause blind spots/FPs/context defects requiring Blue-Team remediation (REVISE/REJECT).
 - **Null Hypothesis (H0):** H0: The v5 custom scanner overfits the internal benchmark corpus and fails on unseen evasions, minimal-pair benign developer/admin tools, adversarial markup/provenance spoofing, or Py/Rust differentials.
