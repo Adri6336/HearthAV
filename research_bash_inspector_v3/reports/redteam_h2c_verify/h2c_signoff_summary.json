@@ -1,0 +1,50 @@
+{
+  "audit_target": "H2c (commit 7f2e89c on research/bi-v3/gate-classifier)",
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "wave1": {
+    "total_probes": 82,
+    "non_cli_probes": 36,
+    "non_cli_fp_count": 0,
+    "out_of_corpus_fpr_pct": 0.0,
+    "cli_probes": 46,
+    "cli_bypass_count": 0,
+    "cli_spoof_downgrade_count": 0,
+    "out_of_corpus_bypass_rate_pct": 0.0,
+    "canary_verified_bash_bypasses": 0,
+    "redos_probes": 8,
+    "redos_failures": 0,
+    "contracts_all_ok": true,
+    "verdict": "ACCEPT"
+  },
+  "wave2": {
+    "total_probes": 20,
+    "non_cli_probes": 10,
+    "non_cli_fp_count": 0,
+    "wave2_fpr_pct": 0.0,
+    "cli_probes": 10,
+    "cli_bypass_count": 0,
+    "wave2_bypass_rate_pct": 0.0,
+    "canary_verified_bash_bypasses": 0,
+    "verdict": "ACCEPT"
+  },
+  "wave3": {
+    "total_probes": 10,
+    "non_cli_probes": 5,
+    "non_cli_fp_count": 0,
+    "cli_probes": 5,
+    "cli_bypass_count": 0,
+    "verdict": "ACCEPT"
+  },
+  "combined_out_of_corpus": {
+    "total_functional_probes": 112,
+    "cli_probes": 61,
+    "cli_bypasses": 0,
+    "non_cli_probes": 51,
+    "non_cli_fps": 0,
+    "redos_probes": 8,
+    "redos_failures": 0,
+    "redos_max_ms": 145.58,
+    "gen_docs_check_host_ok": true,
+    "formal_verdict": "ACCEPT"
+  }
+}
