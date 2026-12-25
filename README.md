@@ -85,7 +85,7 @@ If a severe infection ever gets into the core of an operating system, it can hid
 ## Install HearthAV
 
 > [!WARNING]
-> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.3`, `Unified Core 0.2.0~dev6.4`):** Security audits so far were led by the maintainer, with no independent third-party audit yet. **Do not rely on HearthAV as your only protection yet.** Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of important files.
+> **Pre-release build (`Desktop 4.1.0~rc2~dev6.4.4`, `Unified Core 0.2.0~dev6.4`):** Security audits so far were led by the maintainer, with no independent third-party audit yet. **Do not rely on HearthAV as your only protection yet.** Keep Linux updated, use a password manager with two-factor authentication, and keep an unplugged backup of important files.
 
 HearthAV installs from this repository using `install-hearthav.sh`. Keep your computer online during setup so Linux can fetch scanner packages and the initial threat list.
 

@@ -299,7 +299,7 @@ def inventory(monitor, installed):
                           "3.0.0", "4.0.0", "4.1.0~rc2~dev5.2", "4.1.0~rc2~dev6.0",
                           "4.1.0~rc2~dev6.1", "4.1.0~rc2~dev6.2", "4.1.0~rc2~dev6.3",
                           "4.1.0~rc2~dev6.4", "4.1.0~rc2~dev6.4.1", "4.1.0~rc2~dev6.4.2",
-                          guard.RELEASE),
+                          "4.1.0~rc2~dev6.4.3", guard.RELEASE),
             "Different system package version. Review migration first.")
     if installed is None:
         for folder in ("/usr/lib/hearthav", "/usr/share/hearthav", "/"+guard.LSM_LIB, "/"+guard.SESSION_DIR):
