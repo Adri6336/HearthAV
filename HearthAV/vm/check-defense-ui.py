@@ -25,7 +25,7 @@ def settle():
 
 def check(options, available, choice, *, installed=False, picture=None, wall_support=None):
     wizard = Wizard()
-    wizard.step = lambda text: None
+    wizard.step = lambda text, fraction=None: None
 
     def use_page(draw):
         draw()

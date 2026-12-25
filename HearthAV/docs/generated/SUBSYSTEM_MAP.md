@@ -154,7 +154,7 @@ flowchart LR
 | [`mountpolicy.py`](../../mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../response.py) | 866 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
-| [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 0 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
+| [`resume.py`](../../resume.py) | 44 | 1 | 0 | — | 1 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
 | [`trap_alerts.py`](../../trap_alerts.py) | 54 | 4 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
 | [`vault.py`](../../vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
 | [`web_reputation.py`](../../web_reputation.py) | 202 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |

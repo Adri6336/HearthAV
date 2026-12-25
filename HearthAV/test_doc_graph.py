@@ -96,6 +96,13 @@ subprocess.run(["/bin/echo", "other.py"])
         self.assertEqual([(r["target"], r["kind"]) for r in refs], [
             ("boot/premount.py", "module"), ("build.py", "subprocess"), ("other.py", "runpy")
         ])
+        sibling_refs = graph.references(
+            ast.parse('runpy.run_path(str(HERE / "profile.py"))'),
+            "apparmor/test_session.py",
+            {"apparmor/profile.py"},
+            {},
+        )
+        self.assertEqual([(r["target"], r["kind"]) for r in sibling_refs], [("apparmor/profile.py", "runpy")])
 
     def test_cycle_groups_exclude_dependents(self):
         edges = {"a": {"b"}, "b": {"c"}, "c": {"b"}, "d": set()}

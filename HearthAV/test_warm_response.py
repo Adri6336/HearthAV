@@ -22,6 +22,7 @@ import guard
 import notify
 import preferences
 import response as r
+import resume
 import scanner
 import test_response
 import vault
@@ -335,9 +336,30 @@ class Worker(unittest.TestCase):
         self.addCleanup(os.close, write)
         os.write(write, b"\x01")
         with patch.object(signal, "pidfd_send_signal") as send, \
-             patch.object(time, "monotonic", side_effect=[0, 0, r.resume.RESCUE_SECONDS + 1]):
-            r.resume.watch(read, (998, 999))
+             patch.object(time, "monotonic", side_effect=[0, 0, resume.RESCUE_SECONDS + 1]):
+            resume.watch(read, (998, 999))
         send.assert_called_once_with(999, signal.SIGCONT)
+
+    def test_resume_helper_rejects_empty_oversized_or_root_invocation(self):
+        script = str(Path(__file__).resolve().with_name("resume.py"))
+        for argv, uid in (
+            ([script], 1000),
+            ([script] + ["3"] * (resume.MAX_IMAGES + 1), 1000),
+            ([script, "3"], 0),
+        ):
+            with self.subTest(argc=len(argv) - 1, uid=uid), \
+                 patch.object(sys, "argv", argv), \
+                 patch.object(os, "getuid", return_value=uid), \
+                 self.assertRaises(SystemExit) as exited:
+                runpy.run_path(script, run_name="__main__")
+            self.assertEqual(exited.exception.code, 2)
+        read, write = os.pipe()
+        self.addCleanup(os.close, read)
+        self.addCleanup(os.close, write)
+        os.write(write, b"\x00\x05")
+        with patch.object(signal, "pidfd_send_signal") as send:
+            resume.watch(read, (998,))
+        send.assert_called_once_with(998, signal.SIGCONT)
 
     def test_guest_rescue_control_waits_for_the_real_watchdog_interval(self):
         fixture = Path(__file__).resolve().parent / "vm" / "race.py"

@@ -40,8 +40,12 @@ def test():
         invocation.return_value(GLib.Variant("(u)", (7,)))
 
         def respond():
-            action = CASES[len(received)-1][1]
-            for payload in ((8, "review"), (8, "guide"), (7, "forged"), (7, action or "dismiss")):
+            title, action = CASES[len(received)-1]
+            critical = notify.NOTICES[title][0]
+            forged = ((8, "review"), (8, "guide"), (7, "forged"))
+            if not critical:
+                forged += ((7, "guide"),)
+            for payload in (*forged, (7, action or "dismiss")):
                 conn.emit_signal(sender, PATH, NAME, "ActionInvoked", GLib.Variant("(us)", payload))
             conn.emit_signal(sender, PATH, NAME, "NotificationClosed", GLib.Variant("(uu)", (7, 2)))
             return False
@@ -77,7 +81,11 @@ def test():
             critical = notify.NOTICES[title][0]
             assert data[:3] == ("HearthAV", 0, "dialog-error" if critical else "security-high")
             assert data[3:5] == ("HearthAV — " + title, notify.notice_body(title))
-            assert data[5] == ["review", "View activity", "guide", "Open recovery guide"]
+            expected_actions = (
+                ["review", "View activity", "guide", "Open recovery guide"]
+                if critical else ["review", "View activity"]
+            )
+            assert data[5] == expected_actions
             assert data[6:] == (({"urgency": 2}, 0) if critical else ({}, 30000))
     finally:
         if proc and proc.poll() is None:

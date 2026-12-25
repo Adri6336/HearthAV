@@ -5213,7 +5213,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe.",
-      "tests": [],
+      "tests": [
+        "test_warm_response.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -6323,7 +6325,18 @@
     },
     "apparmor/test_session.py": {
       "owner": "legacy_kernel_confinement",
-      "references": [],
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 16,
+          "target": "apparmor/profile.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 17,
+          "target": "apparmor/hearthav-session"
+        }
+      ],
       "role": "test"
     },
     "audit.py": {
@@ -6760,6 +6773,56 @@
           "kind": "runpy",
           "line": 274,
           "target": "vm/check-shield.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 477,
+          "target": "core/bpf/tests/providers.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 479,
+          "target": "core/bpf/tests/authorization.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 481,
+          "target": "core/bpf/tests/zones.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 485,
+          "target": "core/bpf/tests/controls.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 489,
+          "target": "core/bpf/tests/online.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 491,
+          "target": "core/bpf/tests/reboots.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 494,
+          "target": "core/bpf/tests/defenses.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 496,
+          "target": "core/bpf/tests/defense_soak.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 502,
+          "target": "core/bpf/tests/gate_lifecycle.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 504,
+          "target": "core/bpf/tests/setup_guest.py"
         }
       ],
       "role": "test"
@@ -13071,16 +13134,21 @@
         {
           "kind": "module",
           "line": 25,
-          "target": "scanner.py"
+          "target": "resume.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "test_response.py"
+          "target": "scanner.py"
         },
         {
           "kind": "module",
           "line": 27,
+          "target": "test_response.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
           "target": "vault.py"
         }
       ],
@@ -13272,6 +13340,11 @@
       "owner": "build_release_qa",
       "references": [
         {
+          "kind": "runpy",
+          "line": 18,
+          "target": "vm/check-shield.py"
+        },
+        {
           "kind": "subprocess",
           "line": 363,
           "target": "package.py"
@@ -13281,12 +13354,29 @@
     },
     "vm/check-shield.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 248,
+          "target": "vm/core_guest.py"
+        }
+      ],
       "role": "test"
     },
     "vm/check-watchdog.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 151,
+          "target": "vm/check-shield.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 152,
+          "target": "vm/check-managed.py"
+        }
+      ],
       "role": "test"
     },
     "vm/check_session_stop.py": {
@@ -13327,7 +13417,13 @@
     },
     "vm/core_guest.py": {
       "owner": "build_release_qa",
-      "references": [],
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 182,
+          "target": "vm/check-managed.py"
+        }
+      ],
       "role": "test"
     },
     "vm/desktop_lifecycle.py": {

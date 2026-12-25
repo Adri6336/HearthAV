@@ -78,7 +78,7 @@ def imported_paths(node, folder, paths, staged):
         yield lookup(f"{module}.{alias.name}" if module else alias.name)
 
 
-def launched_script(call, paths):
+def launched_script(call, paths, folder=Path(".")):
     """Identify literal script operands only, never an arbitrary string in a test."""
     if not call.args:
         return
@@ -118,6 +118,10 @@ def launched_script(call, paths):
     target = Path(*parts).as_posix()
     if target in paths:
         return target, kind
+    if folder != Path("."):
+        sibling = (folder / target).as_posix()
+        if sibling in paths:
+            return sibling, kind
 
 
 def references(tree, source, paths, staged):
@@ -129,7 +133,7 @@ def references(tree, source, paths, staged):
             for target in sorted(set(imported_paths(node, Path(source).parent, paths, staged)) - {None, source}):
                 result.append({"target": target, "kind": kind, "line": node.lineno})
         elif isinstance(node, ast.Call) and is_test(Path(source)):
-            launch = launched_script(node, paths)
+            launch = launched_script(node, paths, Path(source).parent)
             if launch:
                 result.append({"target": launch[0], "kind": launch[1], "line": node.lineno})
     return sorted(result, key=lambda ref: ref["line"])
