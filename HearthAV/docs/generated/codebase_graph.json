@@ -1858,7 +1858,7 @@
       "pub_fn_total": 1582
     },
     "python_modules": 92,
-    "python_tests": 112,
+    "python_tests": 113,
     "rust_docstrings": {
       "pub_doc": 667,
       "pub_total": 1386,
@@ -2067,6 +2067,7 @@
         "test_mountpolicy.py",
         "test_observers.py",
         "test_resilience.py",
+        "test_scan_decisions.py",
         "test_security.py",
         "test_shield.py",
         "test_unified.py",
@@ -2618,6 +2619,7 @@
         "test_localization.py",
         "test_notice_delivery.py",
         "test_popos_ux_fixes.py",
+        "test_scan_decisions.py",
         "test_v2_reverify_py.py",
         "test_v2_ux_guard.py",
         "test_vault_inventory.py",
@@ -2693,6 +2695,7 @@
         "test_relay_lifecycle.py",
         "test_resilience.py",
         "test_response.py",
+        "test_scan_decisions.py",
         "test_scanner_contract.py",
         "test_security.py",
         "test_setup_protection.py",
@@ -2870,6 +2873,7 @@
         "test_policy.py",
         "test_resilience.py",
         "test_response.py",
+        "test_scan_decisions.py",
         "test_scan_files.py",
         "test_scan_preflight.py",
         "test_security.py",
@@ -3701,6 +3705,7 @@
         "test_monitor_audit.py",
         "test_offline_parallel.py",
         "test_scan_audit.py",
+        "test_scan_decisions.py",
         "test_scan_files.py",
         "test_scanner_contract.py",
         "test_v2_static_shell_self.py",
@@ -3947,6 +3952,7 @@
         "test_resilience.py",
         "test_response.py",
         "test_scan_audit.py",
+        "test_scan_decisions.py",
         "test_scanner_contract.py",
         "test_self_identity.py",
         "test_unified.py",
@@ -4258,6 +4264,7 @@
         "test_observers.py",
         "test_policy.py",
         "test_response.py",
+        "test_scan_decisions.py",
         "test_setup_protection.py",
         "test_v2_runtime_immune.py",
         "test_verifier_status.py",
@@ -4407,6 +4414,7 @@
         "test_mountpolicy.py",
         "test_policy.py",
         "test_response.py",
+        "test_scan_decisions.py",
         "test_self_identity.py",
         "test_warm_response.py",
         "vm/race.py"
@@ -4567,6 +4575,7 @@
         "test_resilience.py",
         "test_response.py",
         "test_scan_audit.py",
+        "test_scan_decisions.py",
         "test_scan_files.py",
         "test_scan_preflight.py",
         "test_scanner_contract.py",
@@ -10676,6 +10685,62 @@
         {
           "kind": "runpy",
           "line": 379,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "test_scan_decisions.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "events.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "response.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 54,
+          "target": "desktop.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 117,
           "target": "hearthav"
         }
       ],
