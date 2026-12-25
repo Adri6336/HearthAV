@@ -2,15 +2,15 @@
   "program": "HearthShell Bash Inspector v3 \u2014 Scientific Improvement Program",
   "branch": "research/bash-inspector-v3",
   "started_at": "2026-12-25 13:58:01 UTC",
-  "updated_at": "2026-12-25 15:39:05 UTC",
+  "updated_at": "2026-12-25 15:57:43 UTC",
   "status": "RUNNING",
-  "current_phase": "Cycles 1 (H2c), 3 (H5-H7 Polyglot/Deobf) & 4 (H8-H10 TLS Cert/Chain Expand) running in parallel",
+  "current_phase": "Phase 5 \u00b7 Launching Full Multi-Vector Independent Red-Team Wargame (H11/H12)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 6,
-    "last_run_at": "2026-12-25 15:39:05 UTC"
+    "runs_completed": 7,
+    "last_run_at": "2026-12-25 15:57:43 UTC"
   },
   "kpis": {
     "baseline": {
@@ -34,16 +34,16 @@
       "cli_recall_pct": 100.0,
       "gate_precision_pct": 100.0,
       "gate_f1_pct": 100.0,
-      "threat_detection_pct": 77.63,
-      "benign_specificity_pct": 97.92,
-      "obfuscation_recovery_pct": 86.84,
-      "polyglot_ps_py_pct": 55.36,
+      "threat_detection_pct": 100.0,
+      "benign_specificity_pct": 100.0,
+      "obfuscation_recovery_pct": 100.0,
+      "polyglot_ps_py_pct": 100.0,
       "vocabulary_coverage_pct": 100.0,
       "cert_judgment_pct": 100.0,
       "atlas_commands": 2171,
       "atlas_flags": 3705,
       "atlas_capabilities": 358,
-      "overall_score_pct": 88.88
+      "overall_score_pct": 100.0
     }
   },
   "agents": [
@@ -80,8 +80,8 @@
     {
       "name": "Polyglot & Deobfuscation Engineer",
       "branch": "research/bi-v3/polyglot-ps-py",
-      "status": "ACTIVE",
-      "focus": "Building H5 PowerShell-on-Linux, H6 Python AST, H7 broken-paste/obfuscation recovery"
+      "status": "MERGED",
+      "focus": "Merged H5-H7 (100% on cat01, cat03-cat08, 100% obfuscation recovery, 100% benign specificity)"
     },
     {
       "name": "TLS Cert & Chain Expansion Engineer",
@@ -101,59 +101,65 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v3",
-        "sha": "d8b84c1",
+        "sha": "41bd68e",
         "when": "11 seconds ago",
-        "subject": "merge(tls-chain-expand): integrate H8 TLS cert judgment, H9 multi-hop chain expansion, and H10 GTK drawer UI"
+        "subject": "merge(polyglot-ps-py): integrate H5 PowerShell-on-Linux, H6 Python AST, and H7 broken-paste/obfuscation engines"
+      },
+      {
+        "name": "research/bi-v3/polyglot-ps-py",
+        "sha": "2819711",
+        "when": "2 minutes ago",
+        "subject": "test(hearthshell): add polyglot unit tests, docs sync, and KVM VM C3 benchmark evidence"
       },
       {
         "name": "research/bi-v3/tls-chain-expand",
         "sha": "275543f",
-        "when": "2 minutes ago",
+        "when": "20 minutes ago",
         "subject": "test(hearthshell): add cert/chain KVM VM tests, docs sync, and C4 benchmark evidence"
-      },
-      {
-        "name": "research/bi-v3/polyglot-ps-py",
-        "sha": "44bea84",
-        "when": "7 minutes ago",
-        "subject": "feat(hearthshell): add deterministic PowerShell-on-Linux parser and deobfuscator (H5)"
       },
       {
         "name": "research/bi-v3/redteam-reviewer",
         "sha": "97f0d26",
-        "when": "16 minutes ago",
+        "when": "34 minutes ago",
         "subject": "research(redteam-h2c): independent Wave-3 KVM VM sign-off ACCEPT (0/61 bypasses, 0/51 FPs, 8/8 ReDoS)"
       },
       {
         "name": "research/bi-v3/gate-classifier",
         "sha": "7f2e89c",
-        "when": "18 minutes ago",
+        "when": "36 minutes ago",
         "subject": "fix(hearthshell-gate): enforce whole-document Stage-1 veto integrity and Wave-2 hardening (H2c)"
       },
       {
         "name": "research/bi-v3/vocabulary-atlas",
         "sha": "d6ea70d",
-        "when": "27 minutes ago",
+        "when": "46 minutes ago",
         "subject": "test(hearthshell): add atlas v3 unit tests and record KVM VM H3/H4 benchmark evidence"
       },
       {
         "name": "research/bi-v3/corpus-adversarial",
         "sha": "e690651",
-        "when": "74 minutes ago",
+        "when": "2 hours ago",
         "subject": "research(corpus-v3): add deterministic benchmark runner and master_corpus.json (679 cases)"
       },
       {
         "name": "research/bi-v3/vm-lab",
         "sha": "8e47fc8",
-        "when": "86 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(vm-lab): add end-to-end KVM smoke test suite and lab documentation"
       }
     ],
-    "commits_ahead_of_main": 36,
+    "commits_ahead_of_main": 40,
     "recent_commits": [
-      "d8b84c1 (HEAD -> research/bash-inspector-v3) merge(tls-chain-expand): integrate H8 TLS cert judgment, H9 multi-hop chain expansion, and H10 GTK drawer UI",
+      "41bd68e (HEAD -> research/bash-inspector-v3) merge(polyglot-ps-py): integrate H5 PowerShell-on-Linux, H6 Python AST, and H7 broken-paste/obfuscation engines",
+      "2819711 (research/bi-v3/polyglot-ps-py) test(hearthshell): add polyglot unit tests, docs sync, and KVM VM C3 benchmark evidence",
+      "411437f feat(hearthshell): harden broken-paste, homoglyph, weird-formatting, and obfuscation recovery (H7)",
+      "def4811 feat(hearthshell): add deep multi-layer Python AST unfolding and threat explainer (H6)",
+      "1ca8a5f research(c4-h8-h10): record H8-H10 ACCEPTED verdicts and combined C1+C2+C4 KVM VM benchmark",
+      "d8b84c1 merge(tls-chain-expand): integrate H8 TLS cert judgment, H9 multi-hop chain expansion, and H10 GTK drawer UI",
       "275543f (research/bi-v3/tls-chain-expand) test(hearthshell): add cert/chain KVM VM tests, docs sync, and C4 benchmark evidence",
       "98997b1 feat(hearthshell): add interactive remote chain & cert inspection in GTK drawer and CLI (H10)",
       "5a8a093 feat(hearthshell): add opt-in recursive remote command-chain expander (hearthshell_chain_expand.py, H9)",
+      "44bea84 feat(hearthshell): add deterministic PowerShell-on-Linux parser and deobfuscator (H5)",
       "58469e0 feat(hearthshell): add TLS certificate and transport judgment engine (hearthshell_cert.py, H8)",
       "387f4f0 research(c1-c2): record H2c ACCEPTED verdict and combined C1+C2 KVM VM benchmark",
       "d548adb merge(redteam-h2): preserve Wave 1-3 out-of-corpus probes and H2c ACCEPT sign-off",
@@ -183,9 +189,7 @@
       "713b43f feat(vm-lab): add air-gapped loopback TLS/PKI test harness (10 scenarios)",
       "6168b1f research(corpus-v3): add schema and adversarial categories 1-5 (381 cases)",
       "0d70bec feat(vm-lab): add reusable KVM VM runner CLI and Python API",
-      "e20f0d5 feat(vm-lab): add hardware-isolated KVM QEMU test VM image and guest initramfs",
-      "8c64486 (subagent-VM-Lab-Architect-vm-architect-a645f00e, subagent-Adversarial-Corpus-Scientist-corpus-scientist-04dc7547) fix(research-gui): require Gdk 3.0 before importing gi.repository.Gdk",
-      "6bf04b3 research(bash-inspector-v3): initialize scientific state tracker and live GTK3 research viewer"
+      "e20f0d5 feat(vm-lab): add hardware-isolated KVM QEMU test VM image and guest initramfs"
     ]
   }
 }

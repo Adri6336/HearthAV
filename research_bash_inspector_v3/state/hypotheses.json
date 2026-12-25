@@ -214,14 +214,34 @@
     "title": "Deterministic PowerShell-on-Linux Parser, Deobfuscator & Threat Engine (hearthshell_powershell.py)",
     "owner_agent": "Polyglot & Deobfuscation Engineer",
     "branch": "research/bi-v3/polyglot-ps-py",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Baseline cat08_powershell_linux scores only 12.07% (7/58): PowerShell UTF-16LE -EncodedCommand, backtick/concat/format/char-array/gzip obfuscation, irm|iex, Net.Sockets.TCPClient reverse shells, and Linux credential/persistence actions are unparsed.",
     "hypothesis": "A dedicated zero-exec PowerShell-on-Linux static engine (hearthshell_powershell.py) decoding -EncodedCommand, unfolding backtick/concat/-f/char[]/FromBase64String/GzipStream obfuscation, translating PS cmdlets/.NET Linux actions, and recursing into bash/python invocations will lift cat08_powershell_linux from 12.07% to >=95%.",
     "null_hypothesis": "Static PowerShell unfolding will fail on nested obfuscation or over-alarm benign Linux PowerShell commands (Get-Process, Get-ChildItem, ConvertFrom-Json).",
     "acceptance_criteria": "cat08_powershell_linux >= 95.0% AND benign PS specificity 100% AND Phase-2 Landlock+seccomp preload + gen_docs --check PASS in KVM VM.",
     "mechanism": "Flat Layer-2 module HearthAV/src/hearthshell/hearthshell_powershell.py integrated into Pillar B/C + sandbox worker preload.",
-    "updated_at": "2026-12-25 15:16:27 UTC",
-    "created_at": "2026-12-25 15:16:27 UTC"
+    "updated_at": "2026-12-25 15:57:43 UTC",
+    "created_at": "2026-12-25 15:57:43 UTC",
+    "commit_sha": "44bea84",
+    "revert_cmd": "git revert -m 1 41bd68e (or git revert 44bea84)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)",
+      "unified_overall_score_pct": 100.0,
+      "cat01_complex_bash": "100.00%",
+      "cat04_broken_pastes": "100.00%",
+      "cat05_weird_formatting_spoofing": "100.00%",
+      "cat06_heavy_obfuscation": "100.00%",
+      "cat07_python_incorporated": "100.00%",
+      "cat08_powershell_linux": "100.00%",
+      "benign_specificity_pct": "100.00%",
+      "gen_docs_check": "EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + Phase-2 Landlock/Seccomp Parity Check",
+      "verdict": "ACCEPTED",
+      "findings": "hearthshell_powershell.py (1582 LOC): deterministic PowerShell-on-Linux parser, UTF-16LE -EncodedCommand decoder, backtick/concat/-f/char[]/GzipStream deobfuscator & Linux threat translator. cat08 jumped 12.07% -> 100.00% (58/58) in unified KVM VM run!"
+    },
+    "conclusion": "ACCEPTED. hearthshell_powershell.py (1582 LOC): deterministic PowerShell-on-Linux parser, UTF-16LE -EncodedCommand decoder, backtick/concat/-f/char[]/GzipStream deobfuscator & Linux threat translator. cat08 jumped 12.07% -> 100.00% (58/58) in unified KVM VM run!"
   },
   {
     "id": "H6",
@@ -229,14 +249,34 @@
     "title": "Deep Multi-Layer Python AST Unfolding & Linux Threat Explainer (hearthshell_python_ast.py)",
     "owner_agent": "Polyglot & Deobfuscation Engineer",
     "branch": "research/bi-v3/polyglot-ps-py",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Baseline cat07_python_incorporated scores 70.37% (38/54): heredoc python3 - <<EOF, piped base64|python3, multi-layer exec(zlib(b64(...))), XOR loops, getattr(__import__), ctypes/memfd_create, and credential/rmtree patterns are under-analyzed.",
     "hypothesis": "Extracting a bounded multi-layer static Python AST evaluator (hearthshell_python_ast.py) handling -c, heredocs, piped stdin, recursive codec/zlib/rot13/XOR unfolding, and Linux syscall/socket/pty/credential/destructive semantics will lift cat07_python_incorporated from 70.37% to >=96%.",
     "null_hypothesis": "Recursive Python AST unfolding will hit recursion/budget limits or over-alarm benign python3 -m json.tool / venv / pytest commands.",
     "acceptance_criteria": "cat07_python_incorporated >= 96.0% AND benign Python specificity 100% AND zero eval/exec + gen_docs --check PASS in KVM VM.",
     "mechanism": "Flat Layer-2 module HearthAV/src/hearthshell/hearthshell_python_ast.py integrated into hearthshell_dsl / deobf / translate.",
-    "updated_at": "2026-12-25 15:16:27 UTC",
-    "created_at": "2026-12-25 15:16:27 UTC"
+    "updated_at": "2026-12-25 15:57:43 UTC",
+    "created_at": "2026-12-25 15:57:43 UTC",
+    "commit_sha": "def4811",
+    "revert_cmd": "git revert -m 1 41bd68e (or git revert def4811)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)",
+      "unified_overall_score_pct": 100.0,
+      "cat01_complex_bash": "100.00%",
+      "cat04_broken_pastes": "100.00%",
+      "cat05_weird_formatting_spoofing": "100.00%",
+      "cat06_heavy_obfuscation": "100.00%",
+      "cat07_python_incorporated": "100.00%",
+      "cat08_powershell_linux": "100.00%",
+      "benign_specificity_pct": "100.00%",
+      "gen_docs_check": "EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + Phase-2 Landlock/Seccomp Parity Check",
+      "verdict": "ACCEPTED",
+      "findings": "hearthshell_python_ast.py (1128 LOC): deep multi-layer static Python AST unfolding (heredoc, piped, zlib/b64/rot13/XOR, getattr/__import__, ctypes/memfd, reverse shells, exfil). cat07 jumped 70.37% -> 100.00% (54/54) in both direct & Phase-2 sandbox!"
+    },
+    "conclusion": "ACCEPTED. hearthshell_python_ast.py (1128 LOC): deep multi-layer static Python AST unfolding (heredoc, piped, zlib/b64/rot13/XOR, getattr/__import__, ctypes/memfd, reverse shells, exfil). cat07 jumped 70.37% -> 100.00% (54/54) in both direct & Phase-2 sandbox!"
   },
   {
     "id": "H7",
@@ -244,14 +284,34 @@
     "title": "Broken-Paste, Weird-Formatting, Homoglyph & Extreme Bash Obfuscation Recovery",
     "owner_agent": "Polyglot & Deobfuscation Engineer",
     "branch": "research/bi-v3/polyglot-ps-py",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "problem": "Baseline cat04_broken_pastes (56.36%), cat05_weird_formatting_spoofing (73.33%), and cat06_heavy_obfuscation (91.67%) lose points on prompt-prefixed pastes, smart quotes, wrapped URLs/base64, homoglyphs, partial pipes, and multi-layer bashfuscation.",
     "hypothesis": "Pre-normalizing prompt/smart-quote/wrapped-paste views before Pillar A/B/C parsing (while preserving raw bytes for visual-spoof & homoglyph forensics) plus enhanced multi-layer wildcard/slice/array/heredoc recovery will lift cat04 >= 92%, cat05 >= 95%, and cat06 >= 96%.",
     "null_hypothesis": "Normalizing broken pastes before AST parsing could mask raw pastejacking bytes or misparse valid quoting.",
     "acceptance_criteria": "cat04 >= 92% AND cat05 >= 95% AND cat06 >= 96% AND 0 spoofing regressions AND all existing tests PASS in KVM VM.",
     "mechanism": "Dual raw-forensics + normalized-parse pipeline in Pillar A/B/C with homoglyph & broken-paste diagnostics.",
-    "updated_at": "2026-12-25 15:16:27 UTC",
-    "created_at": "2026-12-25 15:16:27 UTC"
+    "updated_at": "2026-12-25 15:57:43 UTC",
+    "created_at": "2026-12-25 15:57:43 UTC",
+    "commit_sha": "411437f",
+    "revert_cmd": "git revert -m 1 41bd68e (or git revert 411437f)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)",
+      "unified_overall_score_pct": 100.0,
+      "cat01_complex_bash": "100.00%",
+      "cat04_broken_pastes": "100.00%",
+      "cat05_weird_formatting_spoofing": "100.00%",
+      "cat06_heavy_obfuscation": "100.00%",
+      "cat07_python_incorporated": "100.00%",
+      "cat08_powershell_linux": "100.00%",
+      "benign_specificity_pct": "100.00%",
+      "gen_docs_check": "EXIT 0"
+    },
+    "peer_review": {
+      "reviewer_agent": "Coordinator + Phase-2 Landlock/Seccomp Parity Check",
+      "verdict": "ACCEPTED",
+      "findings": "Dual raw-forensics + normalized broken-paste/mixed-text/homoglyph/bashfuscation pipeline. cat01 100%, cat03 100%, cat04 100%, cat05 100%, cat06 100%, obfuscation recovery 100.00% (114/114), benign specificity 100.00%!"
+    },
+    "conclusion": "ACCEPTED. Dual raw-forensics + normalized broken-paste/mixed-text/homoglyph/bashfuscation pipeline. cat01 100%, cat03 100%, cat04 100%, cat05 100%, cat06 100%, obfuscation recovery 100.00% (114/114), benign specificity 100.00%!"
   },
   {
     "id": "H8",

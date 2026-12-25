@@ -2,8 +2,8 @@
 
 - **Branch:** `research/bash-inspector-v3`
 - **Status:** `RUNNING` — Cycles 1 (H2c), 3 (H5-H7 Polyglot/Deobf) & 4 (H8-H10 TLS Cert/Chain Expand) running in parallel
-- **Started:** 2026-12-25 13:58:01 UTC · **Last Updated:** 2026-12-25 15:39:05 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none), runs: 6)
+- **Started:** 2026-12-25 13:58:01 UTC · **Last Updated:** 2026-12-25 15:57:43 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none), runs: 7)
 
 ## Headline KPI Progression (KVM VM Measured)
 
@@ -13,16 +13,16 @@
 | `cli_recall_pct` | `94.76` | `100.0` | `+5.24` |
 | `gate_precision_pct` | `90.71` | `100.0` | `+9.29` |
 | `gate_f1_pct` | `92.69` | `100.0` | `+7.31` |
-| `threat_detection_pct` | `66.76` | `77.63` | `+10.87` |
-| `benign_specificity_pct` | `93.06` | `97.92` | `+4.86` |
-| `obfuscation_recovery_pct` | `83.33` | `86.84` | `+3.51` |
-| `polyglot_ps_py_pct` | `40.18` | `55.36` | `+15.18` |
+| `threat_detection_pct` | `66.76` | `100.0` | `+33.24` |
+| `benign_specificity_pct` | `93.06` | `100.0` | `+6.94` |
+| `obfuscation_recovery_pct` | `83.33` | `100.0` | `+16.67` |
+| `polyglot_ps_py_pct` | `40.18` | `100.0` | `+59.82` |
 | `vocabulary_coverage_pct` | `90.91` | `100.0` | `+9.09` |
 | `cert_judgment_pct` | `50.0` | `100.0` | `+50.00` |
 | `atlas_commands` | `411` | `2171` | `+1760` |
 | `atlas_flags` | `908` | `3705` | `+2797` |
 | `atlas_capabilities` | `105` | `358` | `+253` |
-| `overall_score_pct` | `73.17` | `88.88` | `+15.71` |
+| `overall_score_pct` | `73.17` | `100.0` | `+26.83` |
 
 ## Hypotheses Ledger
 
@@ -34,9 +34,9 @@
 | **H4** | Cycle 2 | **ACCEPTED** | `research/bi-v3/vocabulary-atlas` | `10863cd` | Deterministic Linux Role-Bitmask & Command-Family Semantic Fallback Engine |
 | **H2b** | Cycle 1 (Rev 2) | **REVISED** | `research/bi-v3/gate-classifier` | `47f9575` | Hardened Anti-Smuggling, Strictly O(n), Out-of-Corpus Resilient CLI Gate (hearthshell_gate.py v2) |
 | **H2c** | Cycle 1 (Rev 3) | **ACCEPTED** | `research/bi-v3/gate-classifier` | `7f2e89c` | Whole-Document Structural Veto Integrity & Zero-Whack-a-Mole CLI Gate (hearthshell_gate.py v3) |
-| **H5** | Cycle 3 | **TESTING** | `research/bi-v3/polyglot-ps-py` | `—` | Deterministic PowerShell-on-Linux Parser, Deobfuscator & Threat Engine (hearthshell_powershell.py) |
-| **H6** | Cycle 3 | **TESTING** | `research/bi-v3/polyglot-ps-py` | `—` | Deep Multi-Layer Python AST Unfolding & Linux Threat Explainer (hearthshell_python_ast.py) |
-| **H7** | Cycle 3 | **TESTING** | `research/bi-v3/polyglot-ps-py` | `—` | Broken-Paste, Weird-Formatting, Homoglyph & Extreme Bash Obfuscation Recovery |
+| **H5** | Cycle 3 | **ACCEPTED** | `research/bi-v3/polyglot-ps-py` | `44bea84` | Deterministic PowerShell-on-Linux Parser, Deobfuscator & Threat Engine (hearthshell_powershell.py) |
+| **H6** | Cycle 3 | **ACCEPTED** | `research/bi-v3/polyglot-ps-py` | `def4811` | Deep Multi-Layer Python AST Unfolding & Linux Threat Explainer (hearthshell_python_ast.py) |
+| **H7** | Cycle 3 | **ACCEPTED** | `research/bi-v3/polyglot-ps-py` | `411437f` | Broken-Paste, Weird-Formatting, Homoglyph & Extreme Bash Obfuscation Recovery |
 | **H8** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `58469e0` | Deterministic TLS Certificate & Transport Judgment Engine (hearthshell_cert.py) |
 | **H9** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `5a8a093` | Opt-In Recursive Remote Command-Chain Expander & Holistic Disclosure (hearthshell_chain_expand.py) |
 | **H10** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `98997b1` | Interactive User-Prompted Deep Inspection & Certificate Disclosure in GTK Drawer (bash_drawer.py) |
@@ -106,26 +106,38 @@
 - **Conclusion:** ACCEPTED after 3-wave independent Red-Team KVM VM audit! Non-CLI FPR plummeted from 30.49% -> 0.00% (0/215 total across corpus + 3 unseen waves) while CLI Recall rose from 94.76% -> 100.00% (576/576, 0 bypasses) and worst-case 200 KiB ReDoS dropped 382x to <146 ms.
 - **Revert Command:** `git revert -m 1 d497301 (or git revert 7f2e89c)`
 
-### H5: Deterministic PowerShell-on-Linux Parser, Deobfuscator & Threat Engine (hearthshell_powershell.py) [TESTING]
+### H5: Deterministic PowerShell-on-Linux Parser, Deobfuscator & Threat Engine (hearthshell_powershell.py) [ACCEPTED]
 
-- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `pending`
+- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `44bea84`
 - **Problem:** Baseline cat08_powershell_linux scores only 12.07% (7/58): PowerShell UTF-16LE -EncodedCommand, backtick/concat/format/char-array/gzip obfuscation, irm|iex, Net.Sockets.TCPClient reverse shells, and Linux credential/persistence actions are unparsed.
 - **Hypothesis:** A dedicated zero-exec PowerShell-on-Linux static engine (hearthshell_powershell.py) decoding -EncodedCommand, unfolding backtick/concat/-f/char[]/FromBase64String/GzipStream obfuscation, translating PS cmdlets/.NET Linux actions, and recursing into bash/python invocations will lift cat08_powershell_linux from 12.07% to >=95%.
 - **Acceptance Criteria:** cat08_powershell_linux >= 95.0% AND benign PS specificity 100% AND Phase-2 Landlock+seccomp preload + gen_docs --check PASS in KVM VM.
+- **KVM VM Evidence:** `{"benign_specificity_pct": "100.00%", "cat01_complex_bash": "100.00%", "cat04_broken_pastes": "100.00%", "cat05_weird_formatting_spoofing": "100.00%", "cat06_heavy_obfuscation": "100.00%", "cat07_python_incorporated": "100.00%", "cat08_powershell_linux": "100.00%", "gen_docs_check": "EXIT 0", "unified_overall_score_pct": 100.0, "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)"}`
+- **Peer Review (Coordinator + Phase-2 Landlock/Seccomp Parity Check):** **ACCEPTED** — hearthshell_powershell.py (1582 LOC): deterministic PowerShell-on-Linux parser, UTF-16LE -EncodedCommand decoder, backtick/concat/-f/char[]/GzipStream deobfuscator & Linux threat translator. cat08 jumped 12.07% -> 100.00% (58/58) in unified KVM VM run!
+- **Conclusion:** ACCEPTED. hearthshell_powershell.py (1582 LOC): deterministic PowerShell-on-Linux parser, UTF-16LE -EncodedCommand decoder, backtick/concat/-f/char[]/GzipStream deobfuscator & Linux threat translator. cat08 jumped 12.07% -> 100.00% (58/58) in unified KVM VM run!
+- **Revert Command:** `git revert -m 1 41bd68e (or git revert 44bea84)`
 
-### H6: Deep Multi-Layer Python AST Unfolding & Linux Threat Explainer (hearthshell_python_ast.py) [TESTING]
+### H6: Deep Multi-Layer Python AST Unfolding & Linux Threat Explainer (hearthshell_python_ast.py) [ACCEPTED]
 
-- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `pending`
+- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `def4811`
 - **Problem:** Baseline cat07_python_incorporated scores 70.37% (38/54): heredoc python3 - <<EOF, piped base64|python3, multi-layer exec(zlib(b64(...))), XOR loops, getattr(__import__), ctypes/memfd_create, and credential/rmtree patterns are under-analyzed.
 - **Hypothesis:** Extracting a bounded multi-layer static Python AST evaluator (hearthshell_python_ast.py) handling -c, heredocs, piped stdin, recursive codec/zlib/rot13/XOR unfolding, and Linux syscall/socket/pty/credential/destructive semantics will lift cat07_python_incorporated from 70.37% to >=96%.
 - **Acceptance Criteria:** cat07_python_incorporated >= 96.0% AND benign Python specificity 100% AND zero eval/exec + gen_docs --check PASS in KVM VM.
+- **KVM VM Evidence:** `{"benign_specificity_pct": "100.00%", "cat01_complex_bash": "100.00%", "cat04_broken_pastes": "100.00%", "cat05_weird_formatting_spoofing": "100.00%", "cat06_heavy_obfuscation": "100.00%", "cat07_python_incorporated": "100.00%", "cat08_powershell_linux": "100.00%", "gen_docs_check": "EXIT 0", "unified_overall_score_pct": 100.0, "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)"}`
+- **Peer Review (Coordinator + Phase-2 Landlock/Seccomp Parity Check):** **ACCEPTED** — hearthshell_python_ast.py (1128 LOC): deep multi-layer static Python AST unfolding (heredoc, piped, zlib/b64/rot13/XOR, getattr/__import__, ctypes/memfd, reverse shells, exfil). cat07 jumped 70.37% -> 100.00% (54/54) in both direct & Phase-2 sandbox!
+- **Conclusion:** ACCEPTED. hearthshell_python_ast.py (1128 LOC): deep multi-layer static Python AST unfolding (heredoc, piped, zlib/b64/rot13/XOR, getattr/__import__, ctypes/memfd, reverse shells, exfil). cat07 jumped 70.37% -> 100.00% (54/54) in both direct & Phase-2 sandbox!
+- **Revert Command:** `git revert -m 1 41bd68e (or git revert def4811)`
 
-### H7: Broken-Paste, Weird-Formatting, Homoglyph & Extreme Bash Obfuscation Recovery [TESTING]
+### H7: Broken-Paste, Weird-Formatting, Homoglyph & Extreme Bash Obfuscation Recovery [ACCEPTED]
 
-- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `pending`
+- **Owner:** Polyglot & Deobfuscation Engineer · **Branch:** `research/bi-v3/polyglot-ps-py` · **Commit:** `411437f`
 - **Problem:** Baseline cat04_broken_pastes (56.36%), cat05_weird_formatting_spoofing (73.33%), and cat06_heavy_obfuscation (91.67%) lose points on prompt-prefixed pastes, smart quotes, wrapped URLs/base64, homoglyphs, partial pipes, and multi-layer bashfuscation.
 - **Hypothesis:** Pre-normalizing prompt/smart-quote/wrapped-paste views before Pillar A/B/C parsing (while preserving raw bytes for visual-spoof & homoglyph forensics) plus enhanced multi-layer wildcard/slice/array/heredoc recovery will lift cat04 >= 92%, cat05 >= 95%, and cat06 >= 96%.
 - **Acceptance Criteria:** cat04 >= 92% AND cat05 >= 95% AND cat06 >= 96% AND 0 spoofing regressions AND all existing tests PASS in KVM VM.
+- **KVM VM Evidence:** `{"benign_specificity_pct": "100.00%", "cat01_complex_bash": "100.00%", "cat04_broken_pastes": "100.00%", "cat05_weird_formatting_spoofing": "100.00%", "cat06_heavy_obfuscation": "100.00%", "cat07_python_incorporated": "100.00%", "cat08_powershell_linux": "100.00%", "gen_docs_check": "EXIT 0", "unified_overall_score_pct": 100.0, "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)"}`
+- **Peer Review (Coordinator + Phase-2 Landlock/Seccomp Parity Check):** **ACCEPTED** — Dual raw-forensics + normalized broken-paste/mixed-text/homoglyph/bashfuscation pipeline. cat01 100%, cat03 100%, cat04 100%, cat05 100%, cat06 100%, obfuscation recovery 100.00% (114/114), benign specificity 100.00%!
+- **Conclusion:** ACCEPTED. Dual raw-forensics + normalized broken-paste/mixed-text/homoglyph/bashfuscation pipeline. cat01 100%, cat03 100%, cat04 100%, cat05 100%, cat06 100%, obfuscation recovery 100.00% (114/114), benign specificity 100.00%!
+- **Revert Command:** `git revert -m 1 41bd68e (or git revert 411437f)`
 
 ### H8: Deterministic TLS Certificate & Transport Judgment Engine (hearthshell_cert.py) [ACCEPTED]
 
@@ -166,3 +178,4 @@
 - **C2_H3_H4** (2026-12-25 15:12:51 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 97.89, "cert_judgment_pct": 61.9, "cli_recall_pct": 94.76, "gate_f1_pct": 92.69, "gate_precision_pct": 90.71, "non_cli_fpr_pct": 30.49, "obfuscation_recovery_pct": 83.33, "overall_score_pct": 77.18, "polyglot_ps_py_pct": 43.75, "threat_detection_pct": 72.1, "vocabulary_coverage_pct": 100.0}`
 - **C1_C2_COMBINED** (2026-12-25 15:24:35 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 97.92, "cert_judgment_pct": 50.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 83.33, "overall_score_pct": 81.76, "polyglot_ps_py_pct": 49.11, "threat_detection_pct": 72.78, "vocabulary_coverage_pct": 100.0}`
 - **C1_C2_C4_COMBINED** (2026-12-25 15:39:05 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 97.92, "cert_judgment_pct": 100.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 86.84, "overall_score_pct": 88.88, "polyglot_ps_py_pct": 55.36, "threat_detection_pct": 77.63, "vocabulary_coverage_pct": 100.0}`
+- **C1_C4_UNIFIED** (2026-12-25 15:57:43 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 100.0, "cert_judgment_pct": 100.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 100.0, "overall_score_pct": 100.0, "polyglot_ps_py_pct": 100.0, "threat_detection_pct": 100.0, "vocabulary_coverage_pct": 100.0}`
