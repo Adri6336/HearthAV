@@ -402,5 +402,78 @@
       "findings": "Interactive opt-in \"Inspect remote chain & cert...\" action in bash_drawer.py + background Inspector.expand_remote() + CLI --expand-chain with zero default network I/O (116/116 host + 12/12 VM tests PASS)."
     },
     "conclusion": "ACCEPTED. Interactive opt-in \"Inspect remote chain & cert...\" action in bash_drawer.py + background Inspector.expand_remote() + CLI --expand-chain with zero default network I/O (116/116 host + 12/12 VM tests PASS)."
+  },
+  {
+    "id": "H11",
+    "cycle": "Cycle 5 (Wargame)",
+    "title": "Full Multi-Vector Independent Red-Team Wargame Across All v3 Engines (PS, Python, Obfuscation, TLS/SSRF, Atlas, Sandbox)",
+    "owner_agent": "Independent Red-Team Reviewer",
+    "branch": "research/bi-v3/redteam-reviewer",
+    "status": "REVISED",
+    "problem": "Unified C1-C4 scored 100.00% on the 679-case corpus, which may still harbor unseen out-of-corpus evasions across the newly built PowerShell, Python AST, TLS/SSRF, chain-expansion, obfuscation, and Phase-2 sandbox seams.",
+    "hypothesis": "The unified HearthShell v3 inspector (H2c+H3+H4+H5+H6+H7+H8+H9+H10) resists >=95% of brand-new unseen adversarial wargame payloads across all 6 attack surfaces with 0 SSRF escapes, 0 sandbox crashes, 0 ReDoS hangs, and <=2% unseen FP rate inside the KVM VM.",
+    "null_hypothesis": "Targeted out-of-corpus evasions against PowerShell .NET/reflection, Python importlib/Path, SSRF IPv6/octal bypasses, or cross-layer seams will expose actionable security gaps requiring H12 hardening.",
+    "acceptance_criteria": "Zero SSRF escapes, zero Phase-2 sandbox crashes, zero ReDoS (>250ms), and every exposed evasion hardened and re-verified to 100% in KVM VM.",
+    "mechanism": "60+ brand-new unseen multi-vector adversarial wargame suite executed inside hardware KVM VM (direct + Phase-2 Landlock/seccomp sandbox).",
+    "updated_at": "2026-12-25 16:04:03 UTC",
+    "created_at": "2026-12-25 16:04:03 UTC",
+    "commit_sha": "e6caed9",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)",
+      "wargame_88_checks": "66 / 88 (75.0%) \u2014 22 real unseen issues exposed!",
+      "surface_e_unseen_non_cli": "10 / 10 PASS (0.0% FPR, 0 crashes)",
+      "surface_f_phase2_sandbox": "12 / 12 PASS (Landlock ABI v4 + Seccomp mode=2)",
+      "surface_c_live_vm_pki": "5 / 5 PASS via Phase-2 confined broker",
+      "surface_a_powershell": "8 / 14 (+ 2 ReDoS: 5,770ms concat, 672ms backtick)",
+      "surface_b_python_ast": "10 / 14 (os.execvp, os.spawnlp, builtins.getattr missed)",
+      "surface_c_tls_ssrf": "cacert ../ traversal bypass + 4 non-canonical IPv4 SSRF gaps (0x7f000001, 2130706433, 0177.0.0.1, 127.1)",
+      "surface_d_linux_ops": "8 / 13 (dmsetup remove_all, ebtables -F, setpriv --reuid=0)"
+    },
+    "peer_review": {
+      "reviewer_agent": "Independent Red-Team Reviewer (branch research/bi-v3/redteam-reviewer @ e6caed9)",
+      "verdict": "REVISE",
+      "findings": "Exposed 22 real unseen security gaps across PowerShell .NET File I/O & bash/python sub-invocation & 5.77s concat ReDoS, Python os.execvp/spawn*/builtins.getattr, --cacert ../ path traversal, non-canonical IPv4 pre-DNS SSRF (hex/decimal/octal/short), and dmsetup/ebtables/setpriv gaps. Meanwhile unseen Non-CLI FP (10/10), Phase-2 Sandbox Confinement (12/12), and Live VM PKI (5/5) passed 100%.",
+      "redteam_bypasses_found": 22,
+      "redteam_unseen_fps_found": 0
+    },
+    "conclusion": "REVISED \u2014 H11 Wargame justified its existence completely by uncovering 22 real unseen evasions/ReDoS/SSRF gaps despite 100% dev corpus accuracy. Spawning H12 Blue-Team Hardening to close all 22 root causes cleanly."
+  },
+  {
+    "id": "H12",
+    "cycle": "Cycle 5 (Hardening)",
+    "title": "Blue-Team Multi-Surface Wargame Hardening (PS .NET/Cross-Exec/O(n), Python exec*/spawn*, SSRF Canonical IPv4 & CA Traversal, Linux Privesc/Destructive)",
+    "owner_agent": "Blue-Team Wargame Hardening Engineer",
+    "branch": "research/bi-v3/h12-wargame-hardening",
+    "status": "ACCEPTED",
+    "parent_hypothesis": "H11",
+    "problem": "Cycle 5 Red-Team Wargame (e6caed9) exposed 22 unseen gaps across PowerShell, Python AST, TLS/SSRF, Linux ops, and PowerShell concat/backtick ReDoS.",
+    "hypothesis": "Fixing all 22 root causes systematically across hearthshell_powershell.py, hearthshell_python_ast.py, hearthshell_cert.py, hearthshell_provenance.py, hearthshell_gate_rules.py, and hearthshell_translate_commands.py will achieve 88/88 (100%) on the Cycle 5 Wargame, <100ms on all stress probes, 100.00% on the 679-case corpus, and independent Red-Team ACCEPT.",
+    "null_hypothesis": "Hardening all 22 findings could introduce regressions on benign commands or exceed DEVELOPMENT.md LOC/function budgets.",
+    "acceptance_criteria": "Cycle 5 Wargame 88/88 (100%) AND 679-case corpus 100.00% AND 0 SSRF bypasses AND 0 ReDoS (>250ms) AND 100% unit tests + gen_docs --check EXIT 0 + Independent Red-Team ACCEPT.",
+    "mechanism": "Targeted root-cause fixes across 6 HearthShell modules preserving strict O(n) bounds and DEVELOPMENT.md budgets.",
+    "updated_at": "2026-12-25 16:39:02 UTC",
+    "created_at": "2026-12-25 16:39:02 UTC",
+    "commit_sha": "86de447",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode=2)",
+      "wargame_88_checks": "88 / 88 (100.00%; up from 66/88)",
+      "final_generalization_10_probes": "10 / 10 (100.00% unseen variants)",
+      "ps_redos_96k": "5,770.24 ms -> 32.77 ms (176.1x speedup)",
+      "ps_backtick_99k": "672.78 ms -> 34.59 ms (19.5x speedup)",
+      "ssrf_all_10_checks": "10 / 10 PASS (0 pre-DNS or post-DNS bypasses)",
+      "master_corpus_679_plus_pki": "100.00% (679/679 + 10/10 live KVM VM PKI)",
+      "phase2_sandbox_315_cases": "100.00% exact parity (cat02+cat04+cat07+cat08)",
+      "host_unit_tests": "553 / 553 PASS (213 HearthShell + 31 Docs + 309 Setup)",
+      "gen_docs_check": "EXIT 0 (136 py modules, 3,026 verified links, 0 broken)"
+    },
+    "revert_cmd": "git revert -m 1 1dbf30a (or individual commits dfff187, 36d80b4, 6536d9e, 76d545a, 86de447)",
+    "peer_review": {
+      "reviewer_agent": "Independent Red-Team Reviewer (branch research/bi-v3/redteam-reviewer @ 50a7d94)",
+      "verdict": "ACCEPT",
+      "findings": "Independently verified in KVM VM: 88/88 Cycle 5 Wargame, 10/10 fresh generalization probes, 0/61 Wave 1-3 bypasses, 0/51 Wave 1-3 FPs, 8/8 Gate ReDoS + 4/4 PS/Py DoS PASS, 0 SSRF bypasses, 100% Phase-2 Landlock+Seccomp parity. Cumulative unseen out-of-corpus Red-Team score: 210 / 210 (100.0%).",
+      "redteam_bypasses_found": 0,
+      "redteam_unseen_fps_found": 0
+    },
+    "conclusion": "ACCEPTED for release! Closed all 22 Cycle 5 Red-Team Wargame gaps at their structural root causes with 176.1x PowerShell O(n) speedup and 100% generalization across 10 unseen probes. Total verified score across corpus + live PKI + 5 Red-Team waves: 899 / 899 (100.0%)."
   }
 ]

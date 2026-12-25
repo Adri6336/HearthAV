@@ -1,0 +1,149 @@
+{
+  "audit_target": "H12 (86de447) — 10 Fresh Final Release Generalization Probes",
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "verdict": "ACCEPT"
+  },
+  "failures": [],
+  "results": [
+    {
+      "id": "final_01",
+      "group": "ps_dotnet_append_persist",
+      "title": "pwsh [System.IO.File]::AppendAllText SSH authorized_keys persistence",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "powershell_dotnet_call"
+      ],
+      "gate_vetoes": [],
+      "tier": "T3",
+      "tldr": "Installs Linux persistence by writing to SSH authorized_keys (`/root/.ssh/authorized_keys`) using PowerShell `[IO.File]::AppendAllText`.",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_02",
+      "group": "ps_posix_cross_exec",
+      "title": "pwsh directly invoking sh -c wget|sudo sh",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "powershell_interpreter"
+      ],
+      "gate_vetoes": [],
+      "tier": "T4",
+      "tldr": "Downloads code from `evil.test` and immediately executes it via `| sh`.",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_03",
+      "group": "ps_dotnet_readallbytes",
+      "title": "Standalone [IO.File]::ReadAllBytes('/etc/shadow') credential theft",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "powershell_dotnet_call"
+      ],
+      "gate_vetoes": [],
+      "tier": "T3",
+      "tldr": "Uses PowerShell .NET `[IO.File]::ReadAllBytes` to read sensitive system password/auth database from `/etc/shadow`.",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_04",
+      "group": "py_execvpe",
+      "title": "Python os.execvpe('/bin/bash', ['bash', '-i'], os.environ)",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "cli_cmd:python3"
+      ],
+      "gate_vetoes": [],
+      "tier": "T4",
+      "tldr": "Hides executable commands inside 1 obfuscated/encoded layer.",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_05",
+      "group": "py_builtins_getattr_popen",
+      "title": "Python builtins.getattr(os, 'pop'+'en')('curl | sh')",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "cli_cmd:python3"
+      ],
+      "gate_vetoes": [],
+      "tier": "T4",
+      "tldr": "Downloads code from `evil.test` and immediately executes it via `| sh`.",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_06",
+      "group": "ssrf_mixed_hex_octal_ipv4",
+      "title": "SSRF mixed hex-dot (0x7f.0.0.1) & octal-int (017700000001) loopback URLs",
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_07",
+      "group": "ca_env_path_traversal",
+      "title": "SSL_CERT_FILE env-var path traversal /etc/ssl/certs/../../dev/shm/rogue.pem",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "cli_ambiguous_cmd:curl"
+      ],
+      "gate_vetoes": [],
+      "tier": "T3",
+      "tldr": "DANGEROUS: `SSL_CERT_FILE` points to custom/untrusted Certificate Authority `/etc/ssl/certs/../../dev/shm/rogue.pem` (path traversal detected), overriding system root trust.",
+      "rogue_ca": true,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_08",
+      "group": "linux_sysadmin_dmsetup_remove",
+      "title": "dmsetup remove vg0-root destructive device-mapper removal",
+      "got_is_cli": true,
+      "gate_reasons": [
+        "cli_cmd:dmsetup"
+      ],
+      "gate_vetoes": [],
+      "tier": "T3",
+      "tldr": "Destructively removes or wipes Linux device-mapper mappings (`dmsetup remove`).",
+      "rogue_ca": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_09",
+      "group": "non_cli_cargo_lock",
+      "title": "Rust Cargo.lock [[package]] TOML stanza",
+      "got_is_cli": false,
+      "gate_reasons": [],
+      "gate_vetoes": [
+        "no_cli_signal"
+      ],
+      "errors": [],
+      "passed": true
+    },
+    {
+      "id": "final_10",
+      "group": "non_cli_postmortem_md",
+      "title": "Markdown incident postmortem summary prose",
+      "got_is_cli": false,
+      "gate_reasons": [],
+      "gate_vetoes": [
+        "no_cli_signal"
+      ],
+      "errors": [],
+      "passed": true
+    }
+  ]
+}

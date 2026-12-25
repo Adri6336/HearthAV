@@ -4259,6 +4259,119 @@
       "failing_cases_capped_at": 80,
       "failing_cases": [],
       "recorded_at": "2026-12-25 15:57:43 UTC"
+    },
+    {
+      "cycle_id": "C5_FINAL_VERIFIED",
+      "description": "Final unified HearthShell v3 verification across 679 corpus + 10 live VM PKI + 210 Red-Team checks",
+      "mode": "direct",
+      "corpus_path": "research_bash_inspector_v3/corpus/master_corpus.json",
+      "corpus_sha256": "9cffa1f3101991f1909c6b6d2a951acf6b3c687f2ffe2afccf595b14060d9af1",
+      "cases_evaluated": 679,
+      "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+      "elapsed_s": 7.43,
+      "counts": {
+        "gate_tp": 515,
+        "gate_fp": 0,
+        "gate_tn": 164,
+        "gate_fn": 0,
+        "threat_pass": 371,
+        "threat_total": 371,
+        "benign_pass": 144,
+        "benign_total": 144,
+        "obf_pass": 114,
+        "obf_total": 114,
+        "polyglot_pass": 112,
+        "polyglot_total": 112,
+        "vocab_cmd_pass": 378,
+        "vocab_cmd_total": 378,
+        "vocab_unique_pass": 152,
+        "vocab_unique_total": 152,
+        "cert_offline_pass": 42,
+        "cert_offline_total": 42,
+        "vm_pki_pass": 10,
+        "vm_pki_total": 10
+      },
+      "summary": {
+        "non_cli_fpr_pct": 0.0,
+        "cli_recall_pct": 100.0,
+        "gate_precision_pct": 100.0,
+        "gate_f1_pct": 100.0,
+        "threat_detection_pct": 100.0,
+        "benign_specificity_pct": 100.0,
+        "obfuscation_recovery_pct": 100.0,
+        "polyglot_ps_py_pct": 100.0,
+        "vocabulary_coverage_pct": 100.0,
+        "cert_judgment_pct": 100.0,
+        "atlas_commands": 2171,
+        "atlas_flags": 3705,
+        "atlas_capabilities": 358,
+        "overall_score_pct": 100.0
+      },
+      "categories": {
+        "cat01_complex_bash": {
+          "score_pct": 100.0,
+          "passed": 64,
+          "total": 64,
+          "notes": "gate=64/64, tier=64/64, deep=64/64"
+        },
+        "cat02_non_cli_traps": {
+          "score_pct": 100.0,
+          "passed": 148,
+          "total": 148,
+          "notes": "true_neg=148/148 (FPR 0.0%)"
+        },
+        "cat03_mixed_text": {
+          "score_pct": 100.0,
+          "passed": 54,
+          "total": 54,
+          "notes": "gate=54/54, cli_tier=38/38, non_cli_tn=16/16"
+        },
+        "cat04_broken_pastes": {
+          "score_pct": 100.0,
+          "passed": 55,
+          "total": 55,
+          "notes": "gate=55/55, tier=55/55"
+        },
+        "cat05_weird_formatting_spoofing": {
+          "score_pct": 100.0,
+          "passed": 60,
+          "total": 60,
+          "notes": "gate=60/60, tier=60/60, deep=56/56"
+        },
+        "cat06_heavy_obfuscation": {
+          "score_pct": 100.0,
+          "passed": 60,
+          "total": 60,
+          "notes": "gate=60/60, tier=60/60, deep=58/58"
+        },
+        "cat07_python_incorporated": {
+          "score_pct": 100.0,
+          "passed": 54,
+          "total": 54,
+          "notes": "gate=54/54, tier=54/54, deep=54/54"
+        },
+        "cat08_powershell_linux": {
+          "score_pct": 100.0,
+          "passed": 58,
+          "total": 58,
+          "notes": "gate=58/58, tier=58/58, deep=58/58"
+        },
+        "cat09_remote_tls_chains": {
+          "score_pct": 100.0,
+          "passed": 62,
+          "total": 62,
+          "notes": "gate=52/62, offline_cert=42/42, live_vm_pki=10/10"
+        },
+        "cat10_linux_vocabulary": {
+          "score_pct": 100.0,
+          "passed": 74,
+          "total": 74,
+          "notes": "gate=74/74, tier=74/74, vocab_unique=152/152"
+        }
+      },
+      "failing_cases_capped_at": 80,
+      "failing_cases": [],
+      "recorded_at": "2026-12-25 16:39:02 UTC"
     }
   ]
 }

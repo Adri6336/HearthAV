@@ -1,9 +1,9 @@
 # HearthShell Bash Inspector v3 — Scientific Lab Notebook
 
 - **Branch:** `research/bash-inspector-v3`
-- **Status:** `RUNNING` — Cycles 1 (H2c), 3 (H5-H7 Polyglot/Deobf) & 4 (H8-H10 TLS Cert/Chain Expand) running in parallel
-- **Started:** 2026-12-25 13:58:01 UTC · **Last Updated:** 2026-12-25 15:57:43 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none), runs: 7)
+- **Status:** `RUNNING` — Phase 5 · Launching Full Multi-Vector Independent Red-Team Wargame (H11/H12)
+- **Started:** 2026-12-25 13:58:01 UTC · **Last Updated:** 2026-12-25 16:39:02 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (QEMU 8.2, RO ext4 + RAM tmpfs overlay, uid=1000, NoNewPrivs, -nic none), runs: 8)
 
 ## Headline KPI Progression (KVM VM Measured)
 
@@ -40,6 +40,8 @@
 | **H8** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `58469e0` | Deterministic TLS Certificate & Transport Judgment Engine (hearthshell_cert.py) |
 | **H9** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `5a8a093` | Opt-In Recursive Remote Command-Chain Expander & Holistic Disclosure (hearthshell_chain_expand.py) |
 | **H10** | Cycle 4 | **ACCEPTED** | `research/bi-v3/tls-chain-expand` | `98997b1` | Interactive User-Prompted Deep Inspection & Certificate Disclosure in GTK Drawer (bash_drawer.py) |
+| **H11** | Cycle 5 (Wargame) | **REVISED** | `research/bi-v3/redteam-reviewer` | `e6caed9` | Full Multi-Vector Independent Red-Team Wargame Across All v3 Engines (PS, Python, Obfuscation, TLS/SSRF, Atlas, Sandbox) |
+| **H12** | Cycle 5 (Hardening) | **ACCEPTED** | `research/bi-v3/h12-wargame-hardening` | `86de447` | Blue-Team Multi-Surface Wargame Hardening (PS .NET/Cross-Exec/O(n), Python exec*/spawn*, SSRF Canonical IPv4 & CA Traversal, Linux Privesc/Destructive) |
 
 ### H1: Strict Whitelist-Only CLI Gate (Remove Ambiguous Words & Backticks) [REJECTED]
 
@@ -172,6 +174,27 @@
 - **Conclusion:** ACCEPTED. Interactive opt-in "Inspect remote chain & cert..." action in bash_drawer.py + background Inspector.expand_remote() + CLI --expand-chain with zero default network I/O (116/116 host + 12/12 VM tests PASS).
 - **Revert Command:** `git revert -m 1 d8b84c1 (or git revert 98997b1)`
 
+### H11: Full Multi-Vector Independent Red-Team Wargame Across All v3 Engines (PS, Python, Obfuscation, TLS/SSRF, Atlas, Sandbox) [REVISED]
+
+- **Owner:** Independent Red-Team Reviewer · **Branch:** `research/bi-v3/redteam-reviewer` · **Commit:** `e6caed9`
+- **Problem:** Unified C1-C4 scored 100.00% on the 679-case corpus, which may still harbor unseen out-of-corpus evasions across the newly built PowerShell, Python AST, TLS/SSRF, chain-expansion, obfuscation, and Phase-2 sandbox seams.
+- **Hypothesis:** The unified HearthShell v3 inspector (H2c+H3+H4+H5+H6+H7+H8+H9+H10) resists >=95% of brand-new unseen adversarial wargame payloads across all 6 attack surfaces with 0 SSRF escapes, 0 sandbox crashes, 0 ReDoS hangs, and <=2% unseen FP rate inside the KVM VM.
+- **Acceptance Criteria:** Zero SSRF escapes, zero Phase-2 sandbox crashes, zero ReDoS (>250ms), and every exposed evasion hardened and re-verified to 100% in KVM VM.
+- **KVM VM Evidence:** `{"surface_a_powershell": "8 / 14 (+ 2 ReDoS: 5,770ms concat, 672ms backtick)", "surface_b_python_ast": "10 / 14 (os.execvp, os.spawnlp, builtins.getattr missed)", "surface_c_live_vm_pki": "5 / 5 PASS via Phase-2 confined broker", "surface_c_tls_ssrf": "cacert ../ traversal bypass + 4 non-canonical IPv4 SSRF gaps (0x7f000001, 2130706433, 0177.0.0.1, 127.1)", "surface_d_linux_ops": "8 / 13 (dmsetup remove_all, ebtables -F, setpriv --reuid=0)", "surface_e_unseen_non_cli": "10 / 10 PASS (0.0% FPR, 0 crashes)", "surface_f_phase2_sandbox": "12 / 12 PASS (Landlock ABI v4 + Seccomp mode=2)", "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock/seccomp)", "wargame_88_checks": "66 / 88 (75.0%) \u2014 22 real unseen issues exposed!"}`
+- **Peer Review (Independent Red-Team Reviewer (branch research/bi-v3/redteam-reviewer @ e6caed9)):** **REVISE** — Exposed 22 real unseen security gaps across PowerShell .NET File I/O & bash/python sub-invocation & 5.77s concat ReDoS, Python os.execvp/spawn*/builtins.getattr, --cacert ../ path traversal, non-canonical IPv4 pre-DNS SSRF (hex/decimal/octal/short), and dmsetup/ebtables/setpriv gaps. Meanwhile unseen Non-CLI FP (10/10), Phase-2 Sandbox Confinement (12/12), and Live VM PKI (5/5) passed 100%.
+- **Conclusion:** REVISED — H11 Wargame justified its existence completely by uncovering 22 real unseen evasions/ReDoS/SSRF gaps despite 100% dev corpus accuracy. Spawning H12 Blue-Team Hardening to close all 22 root causes cleanly.
+
+### H12: Blue-Team Multi-Surface Wargame Hardening (PS .NET/Cross-Exec/O(n), Python exec*/spawn*, SSRF Canonical IPv4 & CA Traversal, Linux Privesc/Destructive) [ACCEPTED]
+
+- **Owner:** Blue-Team Wargame Hardening Engineer · **Branch:** `research/bi-v3/h12-wargame-hardening` · **Commit:** `86de447`
+- **Problem:** Cycle 5 Red-Team Wargame (e6caed9) exposed 22 unseen gaps across PowerShell, Python AST, TLS/SSRF, Linux ops, and PowerShell concat/backtick ReDoS.
+- **Hypothesis:** Fixing all 22 root causes systematically across hearthshell_powershell.py, hearthshell_python_ast.py, hearthshell_cert.py, hearthshell_provenance.py, hearthshell_gate_rules.py, and hearthshell_translate_commands.py will achieve 88/88 (100%) on the Cycle 5 Wargame, <100ms on all stress probes, 100.00% on the 679-case corpus, and independent Red-Team ACCEPT.
+- **Acceptance Criteria:** Cycle 5 Wargame 88/88 (100%) AND 679-case corpus 100.00% AND 0 SSRF bypasses AND 0 ReDoS (>250ms) AND 100% unit tests + gen_docs --check EXIT 0 + Independent Red-Team ACCEPT.
+- **KVM VM Evidence:** `{"final_generalization_10_probes": "10 / 10 (100.00% unseen variants)", "gen_docs_check": "EXIT 0 (136 py modules, 3,026 verified links, 0 broken)", "host_unit_tests": "553 / 553 PASS (213 HearthShell + 31 Docs + 309 Setup)", "master_corpus_679_plus_pki": "100.00% (679/679 + 10/10 live KVM VM PKI)", "phase2_sandbox_315_cases": "100.00% exact parity (cat02+cat04+cat07+cat08)", "ps_backtick_99k": "672.78 ms -> 34.59 ms (19.5x speedup)", "ps_redos_96k": "5,770.24 ms -> 32.77 ms (176.1x speedup)", "ssrf_all_10_checks": "10 / 10 PASS (0 pre-DNS or post-DNS bypasses)", "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode=2)", "wargame_88_checks": "88 / 88 (100.00%; up from 66/88)"}`
+- **Peer Review (Independent Red-Team Reviewer (branch research/bi-v3/redteam-reviewer @ 50a7d94)):** **ACCEPT** — Independently verified in KVM VM: 88/88 Cycle 5 Wargame, 10/10 fresh generalization probes, 0/61 Wave 1-3 bypasses, 0/51 Wave 1-3 FPs, 8/8 Gate ReDoS + 4/4 PS/Py DoS PASS, 0 SSRF bypasses, 100% Phase-2 Landlock+Seccomp parity. Cumulative unseen out-of-corpus Red-Team score: 210 / 210 (100.0%).
+- **Conclusion:** ACCEPTED for release! Closed all 22 Cycle 5 Red-Team Wargame gaps at their structural root causes with 176.1x PowerShell O(n) speedup and 100% generalization across 10 unseen probes. Total verified score across corpus + live PKI + 5 Red-Team waves: 899 / 899 (100.0%).
+- **Revert Command:** `git revert -m 1 1dbf30a (or individual commits dfff187, 36d80b4, 6536d9e, 76d545a, 86de447)`
+
 ## VM Benchmark Cycles
 
 - **C0_BASELINE** (2026-12-25 14:26:45 UTC): `{"atlas_capabilities": 105, "atlas_commands": 411, "atlas_flags": 908, "benign_specificity_pct": 93.06, "cert_judgment_pct": 50.0, "cli_recall_pct": 94.76, "gate_f1_pct": 92.69, "gate_precision_pct": 90.71, "non_cli_fpr_pct": 30.49, "obfuscation_recovery_pct": 83.33, "overall_score_pct": 73.17, "polyglot_ps_py_pct": 40.18, "threat_detection_pct": 66.76, "vocabulary_coverage_pct": 90.91}`
@@ -179,3 +202,4 @@
 - **C1_C2_COMBINED** (2026-12-25 15:24:35 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 97.92, "cert_judgment_pct": 50.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 83.33, "overall_score_pct": 81.76, "polyglot_ps_py_pct": 49.11, "threat_detection_pct": 72.78, "vocabulary_coverage_pct": 100.0}`
 - **C1_C2_C4_COMBINED** (2026-12-25 15:39:05 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 97.92, "cert_judgment_pct": 100.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 86.84, "overall_score_pct": 88.88, "polyglot_ps_py_pct": 55.36, "threat_detection_pct": 77.63, "vocabulary_coverage_pct": 100.0}`
 - **C1_C4_UNIFIED** (2026-12-25 15:57:43 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 100.0, "cert_judgment_pct": 100.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 100.0, "overall_score_pct": 100.0, "polyglot_ps_py_pct": 100.0, "threat_detection_pct": 100.0, "vocabulary_coverage_pct": 100.0}`
+- **C5_FINAL_VERIFIED** (2026-12-25 16:39:02 UTC): `{"atlas_capabilities": 358, "atlas_commands": 2171, "atlas_flags": 3705, "benign_specificity_pct": 100.0, "cert_judgment_pct": 100.0, "cli_recall_pct": 100.0, "gate_f1_pct": 100.0, "gate_precision_pct": 100.0, "non_cli_fpr_pct": 0.0, "obfuscation_recovery_pct": 100.0, "overall_score_pct": 100.0, "polyglot_ps_py_pct": 100.0, "threat_detection_pct": 100.0, "vocabulary_coverage_pct": 100.0}`
