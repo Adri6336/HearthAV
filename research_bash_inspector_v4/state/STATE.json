@@ -2,7 +2,7 @@
   "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
   "branch": "research/bash-inspector-v4",
   "started_at": "2026-12-25 18:39:35 UTC",
-  "updated_at": "2026-12-25 19:20:46 UTC",
+  "updated_at": "2026-12-25 19:23:43 UTC",
   "status": "RUNNING",
   "current_phase": "Cycles 1\u20133 \u00b7 Parallel Multi-Agent Engineering (H13\u2013H19)",
   "vm_lab": {
@@ -54,8 +54,8 @@
     {
       "name": "Explanation Fidelity & Actionable Defense Engineer",
       "branch": "research/bi-v4/explain-actionable",
-      "status": "ACTIVE",
-      "focus": "Implementing H13 (EFI anti-flooding) & H14 (ADSS blast-radius/safe-alt/MITRE)"
+      "status": "MERGED",
+      "focus": "Merged H13 (EFI) & H14 (ADSS, hearthshell_actionable.py 1672 LOC, p99=0.5ms)"
     },
     {
       "name": "Polyglot, Cloud & Supply-Chain Engineer",
@@ -88,45 +88,49 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v4",
-        "sha": "8ea2a9c",
-        "when": "14 seconds ago",
-        "subject": "merge(bi-v4/mir-sclh-tldc): integrate H17 MIR (100%), H18 SCLH (24/24), and H19 TLDC (p99 14.66ms, 200/200 fuzz)"
+        "sha": "75283f2",
+        "when": "0 seconds ago",
+        "subject": "merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE"
+      },
+      {
+        "name": "research/bi-v4/explain-actionable",
+        "sha": "0862102",
+        "when": "66 seconds ago",
+        "subject": "H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine"
       },
       {
         "name": "research/bi-v4/metamorphic-resilience",
         "sha": "701edf1",
-        "when": "2 minutes ago",
-        "subject": "perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)"
-      },
-      {
-        "name": "research/bi-v4/explain-actionable",
-        "sha": "3037526",
         "when": "5 minutes ago",
-        "subject": "H13(EFI): Risk-prioritized anti-flooding disclosure & multi-threat TL;DR engine"
+        "subject": "perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)"
       },
       {
         "name": "research/bi-v4/polyglot-supplychain",
         "sha": "bcbbbb3",
-        "when": "6 minutes ago",
+        "when": "9 minutes ago",
         "subject": "H15: Add static polyglot runtime decoder and cloud/supply-chain analyzer"
       },
       {
         "name": "research/bi-v4/corpus-v4-metrics",
         "sha": "11111d8",
-        "when": "20 minutes ago",
+        "when": "23 minutes ago",
         "subject": "feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics"
       },
       {
         "name": "research/bash-inspector-v3",
         "sha": "0fbdc32",
-        "when": "57 minutes ago",
+        "when": "60 minutes ago",
         "subject": "chore(research): sync consolidated single-branch tracker state"
       }
     ],
-    "commits_ahead_of_v3": 10,
+    "commits_ahead_of_v3": 14,
     "recent_commits": [
-      "8ea2a9c (HEAD -> research/bash-inspector-v4) merge(bi-v4/mir-sclh-tldc): integrate H17 MIR (100%), H18 SCLH (24/24), and H19 TLDC (p99 14.66ms, 200/200 fuzz)",
+      "75283f2 (HEAD -> research/bash-inspector-v4) merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE",
+      "0862102 (research/bi-v4/explain-actionable) H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine",
+      "d1560d3 chore(research-v4): record S2_C3_MIR_SCLH_TLDC KVM results and H17-H19 verdicts",
+      "8ea2a9c merge(bi-v4/mir-sclh-tldc): integrate H17 MIR (100%), H18 SCLH (24/24), and H19 TLDC (p99 14.66ms, 200/200 fuzz)",
       "701edf1 (research/bi-v4/metamorphic-resilience) perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)",
+      "3037526 H13(EFI): Risk-prioritized anti-flooding disclosure & multi-threat TL;DR engine",
       "c767b9f feat(hearthshell): H18 live PKI streaming caps, loopback 307 cross-host & local-context hardening (SCLH 83.33% -> 100%)",
       "63e3ea2 feat(hearthshell): H17 cross-dialect metamorphic invariance (MIR 65% -> 100%)",
       "6947b29 (subagent-Polyglot--Cloud---Supply-Chain-Engineer-v4-defense-engineer-5c6e2b74, subagent-Metamorphic--Context---Resilience-Engineer-v4-defense-engineer-acd46f11, subagent-Explanation-Fidelity---Actionable-Engineer-v4-defense-engineer-d87d4b9b) chore(research-v4): record S2_C0_BASELINE KVM VM telemetry in live tracker",
