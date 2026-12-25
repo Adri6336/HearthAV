@@ -356,6 +356,27 @@ class _ToolsAndExecMixin:
             else:
                 summary = f"Runs `pacman`{admin_note}."
                 sev = "MEDIUM" if via_admin else "LOW"
+        elif b in ("uv", "uvx"):
+            if b == "uvx" or (action == "tool" and pkgs and pkgs[0] in ("run", "install")):
+                sub_act = f"{b} {action} {pkgs[0]}".strip() if action == "tool" and pkgs else b
+                target_pkgs = pkgs[1:] if (action == "tool" and pkgs) else pos
+                summary = f"Installs or runs Python tool {_fmt_list_safe(target_pkgs) or 'packages'} using `{_safe(sub_act)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action == "pip" and pkgs and pkgs[0] in ("install", "sync"):
+                summary = f"Installs {_fmt_list_safe(pkgs[1:]) or 'dependencies'} using `uv pip`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action == "pip" and pkgs and pkgs[0] in ("list", "show", "freeze", "tree", "check"):
+                summary = f"Runs `uv pip {_safe(pkgs[0])}` (read-only)."
+                sev = "INFO"
+            elif action in ("add", "sync", "install", "lock", "venv"):
+                summary = f"Manages Python environment/packages ({_fmt_list_safe(pkgs) or action}) using `uv {_safe(action)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action in ("version", "python", "cache") or (not action and any(a in ("-V", "--version", "-h", "--help") for a in args)):
+                summary = f"Runs `uv {_safe(action or '--version')}`."
+                sev = "INFO"
+            else:
+                summary = f"Runs `uv {_safe(action)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
         elif b in ("pip", "pip3", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "flatpak", "snap", "brew", "dpkg"):
             if action in ("install", "add", "i", "ci"):
                 summary = f"Installs {_fmt_list_safe(pkgs) or 'dependencies'} using `{_safe(b)}`{admin_note}."

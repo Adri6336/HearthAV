@@ -265,6 +265,7 @@ def _preload_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any, Any]:
     import hearthshell_nlg as hs_nlg  # noqa: F401
     import hearthshell_parser as hs_parser  # noqa: F401
     import hearthshell_pdg as hs_pdg  # noqa: F401
+    import hearthshell_polyglot_rules as hs_polyglot_rules  # noqa: F401
     import hearthshell_polyglot_rt as hs_polyglot_rt  # noqa: F401
     import hearthshell_powershell as hs_powershell  # noqa: F401
     import hearthshell_powershell_rules as hs_powershell_rules  # noqa: F401

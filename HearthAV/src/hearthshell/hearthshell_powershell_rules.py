@@ -27,6 +27,7 @@ _KNOWN_PS_CMDLETS: tuple[str, ...] = (
     "Invoke-WebRequest",
     "Invoke-RestMethod",
     "Invoke-Command",
+    "Invoke-Item",
     "Start-Process",
     "Get-Content",
     "Set-Content",
@@ -114,7 +115,7 @@ _PS_REMOVE_CMDLETS: frozenset[str] = frozenset(
 # Standalone PowerShell structural indicators (strictly distinguishing PS from Bash)
 _STANDALONE_PS_RE = re.compile(
     r"(?:"
-    r"\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|"
+    r"\b(?:Invoke-Expression|Invoke-WebRequest|Invoke-RestMethod|Invoke-Command|Invoke-Item|"
     r"Start-Process|Get-Content|Set-Content|Add-Content|Out-File|New-Item|Remove-Item|"
     r"Get-ChildItem|Get-Process|Get-Date|Get-FileHash|Get-PSDrive|Get-Command|"
     r"Set-Alias|New-Object|Import-Csv|Export-Csv|ConvertFrom-Json|ConvertTo-Json|"
@@ -276,3 +277,351 @@ _PWSH_HEREDOC_RE = re.compile(
     r"(?P<body>.*?)\n(?P=delim)(?:\s|$)",
     re.IGNORECASE | re.DOTALL,
 )
+
+# Splatting & environment path normalization regexes
+_PS_SPLAT_HEAD_RE = re.compile(
+    r"(?<!\w)\$(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*@(?P<open>[\{\(])"
+)
+_PS_SPLAT_REF_RE = re.compile(
+    r"(?<![A-Za-z0-9_'\"@])@(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})(?![A-Za-z0-9_\(\{])"
+)
+_PS_ENV_HOME_PREFIX_RE = re.compile(r"^\$\{?env:HOME\}?|^\$HOME\b", re.IGNORECASE)
+_PS_ENV_TEMP_PREFIX_RE = re.compile(r"^\$\{?env:(?:TEMP|TMP)\}?", re.IGNORECASE)
+
+# Staged download-to-disk & subsequent local execution matchers (strictly O(n))
+_PS_DOWNLOAD_CMD_RE = re.compile(
+    r"\b(?P<cmd>Invoke-WebRequest|Invoke-RestMethod|iwr|irm|wget|curl)\b",
+    re.IGNORECASE,
+)
+_PS_DOWNLOAD_FILE_HEAD_RE = re.compile(
+    r"\b(?P<meth>DownloadFile(?:TaskAsync|Async)?)\s*\(",
+    re.IGNORECASE,
+)
+_PS_OUTFILE_ARG_RE = re.compile(
+    r"(?:^|[\s(])['\"]?-(?:OutFile|OutFil|OutFi|OutF|o|O|-output)['\"]?(?:\s*[:=]\s*|\s+)"
+    r"(?P<path>'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s;|&)'\"<>]{1,512})",
+    re.IGNORECASE,
+)
+_PS_PIPE_WRITE_PATH_RE = re.compile(
+    r"\|\s*(?:Out-File|Set-Content|Add-Content|sc|ac)\b[^\n;]{0,120}?"
+    r"(?:-(?:FilePath|Path|LiteralPath)\s+|(?:\s+))(?P<path>'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|(?:/|~|\./|\$)[^\s;|&)'\"<>]{1,512})",
+    re.IGNORECASE,
+)
+_PS_REDIR_WRITE_PATH_RE = re.compile(
+    r"(?:^|\s)>>?\s*(?P<path>'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s;|&)'\"<>]{1,512})"
+)
+_PS_CALL_EXEC_STMT_RE = re.compile(
+    r"^(?P<op>[&.])\s*\(?\s*(?P<path>'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s;|&)'\"]{1,512})\)?"
+)
+_PS_LAUNCH_CMD_RE = re.compile(
+    r"\b(?P<cmd>Start-Process|saps|Invoke-Item|ii)\b(?P<rest>[^\n;]{0,600})",
+    re.IGNORECASE,
+)
+_PS_LAUNCH_PATH_FLAG_RE = re.compile(
+    r"['\"]?-(?:FilePath|Path|LiteralPath)['\"]?(?:\s*[:=]\s*|\s+)"
+    r"(?P<path>'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s;|&)'\"<>]{1,512})",
+    re.IGNORECASE,
+)
+_PS_INTERP_EXEC_STMT_RE = re.compile(
+    r"^(?:(?:sudo|nohup|env|setsid)\s+)*(?P<bin>(?:/(?:usr/)?bin/)?"
+    r"(?:bash|sh|dash|zsh|ksh|pwsh|powershell(?:\.exe)?|python(?:\d+(?:\.\d+)?)?|perl|ruby|php|node))\b(?P<rest>[^\n;]{0,600})",
+    re.IGNORECASE,
+)
+_PS_READ_EXEC_STMT_RE = re.compile(
+    r"(?:\b(?:Get-Content|gc|cat|type)\b|\[\s*(?:System\.)?IO\.File\s*\]::ReadAll(?:Text|Lines)\s*\()",
+    re.IGNORECASE,
+)
+_PS_STAGED_TMP_PATH_RE = re.compile(
+    r"^(?:/tmp/|/dev/shm/|/var/tmp/|\./)",
+)
+_PS_LAUNCH_VAL_FLAGS: frozenset[str] = frozenset(
+    {
+        "-windowstyle", "-w", "-workingdirectory", "-verb", "-credential",
+        "-redirectstandardoutput", "-redirectstandarderror", "-redirectstandardinput",
+        "-argumentlist", "-args",
+    }
+)
+
+
+# ============================================================================
+# Pure Bounded PowerShell Lexical & Staged Download-Exec Helpers (stdlib-only)
+# ============================================================================
+
+
+def _unquote_ps(s: str) -> str:
+    s = s.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ("'", '"'):
+        return s[1:-1]
+    return s
+
+
+def _extract_balanced_delim(
+    text: str, start_idx: int, open_ch: str, close_ch: str, *, max_scan: int = 4096
+) -> tuple[str, int] | None:
+    """Extract balanced `{...}` or `(...)` body respecting quotes in O(n) bounded time."""
+    depth = 1
+    in_sq = False
+    in_dq = False
+    end = min(len(text), start_idx + max_scan)
+    i = start_idx
+    while i < end and depth > 0:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+        elif ch == "`" and in_dq and i + 1 < end:
+            i += 2
+            continue
+        elif not in_sq and not in_dq:
+            if ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return text[start_idx:i], i + 1
+        i += 1
+    return None
+
+
+def _extract_balanced_call_args(text: str, start_idx: int, *, max_scan: int = 2048) -> list[str]:
+    """Extract top-level comma-separated call arguments after '(' respecting quotes and parens."""
+    args: list[str] = []
+    buf: list[str] = []
+    depth = 1
+    in_sq = False
+    in_dq = False
+    end = min(len(text), start_idx + max_scan)
+    i = start_idx
+    while i < end and depth > 0:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+        elif not in_sq and not in_dq:
+            if ch == "(":
+                depth += 1
+                buf.append(ch)
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+                buf.append(ch)
+            elif ch == "," and depth == 1:
+                args.append("".join(buf).strip())
+                buf.clear()
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail or args:
+        args.append(tail)
+    return args
+
+
+def _split_ps_top_statements(text: str, *, max_stmts: int = 64) -> list[str]:
+    """Split PowerShell script into top-level statements respecting quotes (O(n) bounded)."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    n = len(text)
+    i = 0
+    while i < n and len(stmts) < max_stmts:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+        elif not in_sq and not in_dq:
+            if ch in (";", "\n"):
+                s = "".join(buf).strip()
+                if s:
+                    stmts.append(s)
+                buf.clear()
+            elif ch in ("&", "|") and i + 1 < n and text[i + 1] == ch:
+                s = "".join(buf).strip()
+                if s:
+                    stmts.append(s)
+                buf.clear()
+                i += 1
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail and len(stmts) < max_stmts:
+        stmts.append(tail)
+    return stmts
+
+
+def _norm_ps_stage_path(raw: str) -> str:
+    """Normalize a PowerShell file path token for staged download-and-exec correlation."""
+    p = _unquote_ps(raw.strip().rstrip(",;)")).strip()
+    p = p.lstrip("(").rstrip(")")
+    p = _unquote_ps(p)
+    if not p or p.startswith("-") or len(p) > 512:
+        return ""
+    p = _PS_ENV_HOME_PREFIX_RE.sub("~", p)
+    p = _PS_ENV_TEMP_PREFIX_RE.sub("/tmp", p)
+    p = p.replace("\\", "/")
+    while "//" in p:
+        p = p.replace("//", "/")
+    return p.rstrip("/") if len(p) > 1 else p
+
+
+def _collect_ps_staged_downloads(stmts: list[str], combined: str) -> dict[str, tuple[int, str]]:
+    """Collect `{normalized_path: (stmt_idx, source_kind)}` written by PowerShell downloads."""
+    staged: dict[str, tuple[int, str]] = {}
+    has_any_fetch = bool(
+        _PS_DOWNLOAD_CMD_RE.search(combined)
+        or _PS_DOWNLOAD_FILE_HEAD_RE.search(combined)
+        or re.search(r"\b(?:DownloadString|DownloadData|GetStringAsync|GetByteArrayAsync)\b", combined, re.IGNORECASE)
+    )
+    if not has_any_fetch:
+        return staged
+
+    for idx, stmt in enumerate(stmts):
+        for m_df in _PS_DOWNLOAD_FILE_HEAD_RE.finditer(stmt):
+            df_args = _extract_balanced_call_args(stmt, m_df.end())
+            if len(df_args) >= 2:
+                dst = _norm_ps_stage_path(df_args[1])
+                if dst and dst not in staged:
+                    staged[dst] = (idx, "DownloadFile")
+
+        m_dl = _PS_DOWNLOAD_CMD_RE.search(stmt)
+        if m_dl:
+            dl_name = m_dl.group("cmd")
+            for m_out in _PS_OUTFILE_ARG_RE.finditer(stmt):
+                dst = _norm_ps_stage_path(m_out.group("path"))
+                if dst and dst not in staged:
+                    staged[dst] = (idx, dl_name)
+            for m_pw in _PS_PIPE_WRITE_PATH_RE.finditer(stmt):
+                dst = _norm_ps_stage_path(m_pw.group("path"))
+                if dst and dst not in staged:
+                    staged[dst] = (idx, dl_name)
+            for m_rd in _PS_REDIR_WRITE_PATH_RE.finditer(stmt):
+                dst = _norm_ps_stage_path(m_rd.group("path"))
+                if dst and dst not in ("/dev/null", "$null") and dst not in staged:
+                    staged[dst] = (idx, dl_name)
+
+        if "io.file" in stmt.lower():
+            for m_io in _PS_DOTNET_FILE_HEAD_RE.finditer(stmt):
+                if m_io.group("meth").lower().startswith(("writeall", "create")):
+                    io_args = _extract_balanced_call_args(stmt, m_io.end())
+                    if io_args:
+                        dst = _norm_ps_stage_path(io_args[0])
+                        if dst and dst not in staged:
+                            staged[dst] = (idx, f"IO.File.{m_io.group('meth')}")
+    return staged
+
+
+def _match_ps_exec_target(
+    stmt: str, idx: int, staged: dict[str, tuple[int, str]], min_dl_idx: int
+) -> tuple[str, str, str] | None:
+    """Return `(dl_source, target_path, exec_mech)` if `stmt` executes a staged download path."""
+    cleaned = stmt.strip()
+    if not cleaned:
+        return None
+
+    def _resolve(cand_raw: str) -> tuple[str, str] | None:
+        p = _norm_ps_stage_path(cand_raw)
+        if not p:
+            return None
+        if p in staged and idx >= staged[p][0]:
+            return staged[p][1], p
+        if idx > min_dl_idx and _PS_STAGED_TMP_PATH_RE.match(p):
+            first_src = next(iter(staged.values()))[1]
+            return first_src, p
+        return None
+
+    m_call = _PS_CALL_EXEC_STMT_RE.match(cleaned)
+    if m_call:
+        hit = _resolve(m_call.group("path"))
+        if hit is not None:
+            return hit[0], hit[1], m_call.group("op")
+
+    m_launch = _PS_LAUNCH_CMD_RE.search(cleaned)
+    if m_launch:
+        l_cmd = m_launch.group("cmd")
+        l_rest = m_launch.group("rest")
+        m_fp = _PS_LAUNCH_PATH_FLAG_RE.search(l_rest)
+        if m_fp:
+            hit = _resolve(m_fp.group("path"))
+            if hit is not None:
+                return hit[0], hit[1], l_cmd
+        toks = re.findall(r"'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s,;]+", l_rest)
+        skip_next = False
+        for tok in toks:
+            if skip_next:
+                skip_next = False
+                hit = _resolve(tok)
+                if hit is not None:
+                    return hit[0], hit[1], l_cmd
+                continue
+            unq = _unquote_ps(tok)
+            if unq.startswith("-"):
+                if unq.lower() in _PS_LAUNCH_VAL_FLAGS:
+                    skip_next = True
+                continue
+            hit = _resolve(tok)
+            if hit is not None:
+                return hit[0], hit[1], l_cmd
+
+    if _PS_READ_EXEC_STMT_RE.search(cleaned) and re.search(
+        r"\b(?:iex|Invoke-Expression|icm|Invoke-Command|pwsh|bash|sh)\b",
+        cleaned,
+        re.IGNORECASE,
+    ):
+        for path_k, (dl_idx, dl_src) in staged.items():
+            if idx >= dl_idx and path_k in cleaned:
+                return dl_src, path_k, "Invoke-Expression"
+
+    m_interp = _PS_INTERP_EXEC_STMT_RE.match(cleaned)
+    if m_interp:
+        ibin = m_interp.group("bin").rsplit("/", 1)[-1]
+        for tok in re.findall(r"'[^'\n]{1,512}'|\"[^\"\n]{1,512}\"|[^\s,;]+", m_interp.group("rest")):
+            hit = _resolve(tok)
+            if hit is not None:
+                return hit[0], hit[1], ibin
+
+    head_str = re.sub(r"^(?:(?:sudo|nohup|env|setsid)\s+)+", "", cleaned)
+    head_tok = head_str.split(None, 1)[0] if head_str else ""
+    if head_tok:
+        p = _norm_ps_stage_path(head_tok)
+        if p in staged and idx > staged[p][0]:
+            return staged[p][1], p, "direct exec"
+        if idx > min_dl_idx and _PS_STAGED_TMP_PATH_RE.match(p):
+            first_src = next(iter(staged.values()))[1]
+            return first_src, p, "direct exec"
+    return None
+
+
+def _detect_ps_staged_download_exec(
+    deobf_text: str, raw_script: str, combined: str
+) -> tuple[str, str, str] | None:
+    """Detect multi-statement PowerShell download-to-disk followed by local execution."""
+    candidates = [deobf_text]
+    if raw_script and raw_script != deobf_text:
+        candidates.append(raw_script)
+    for text in candidates:
+        stmts = _split_ps_top_statements(text)
+        if not stmts:
+            continue
+        staged = _collect_ps_staged_downloads(stmts, combined)
+        if not staged:
+            continue
+        min_dl_idx = min(v[0] for v in staged.values())
+        for idx, stmt in enumerate(stmts):
+            hit = _match_ps_exec_target(stmt, idx, staged, min_dl_idx)
+            if hit is not None:
+                return hit
+    return None

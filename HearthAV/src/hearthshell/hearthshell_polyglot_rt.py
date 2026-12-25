@@ -13,14 +13,60 @@ Provides strictly bounded O(n), zero-execution, zero-network static analysis for
 
 from __future__ import annotations
 
-import base64
-import binascii
+import codecs
 import json
 import re
 import shlex
 from typing import Any
 from urllib.parse import urlparse
 
+from hearthshell_polyglot_rules import (
+    AWK_BINS,
+    CONTAINER_K8S_BINS,
+    MAX_CHAR_CODES,
+    MAX_DECODE_HITS,
+    MAX_DECODED_BYTES,
+    MAX_PHP_INFLATE_BYTES,
+    MAX_POLYGLOT_CODE_BYTES,
+    MAX_UNFOLD_DEPTH,
+    POLYGLOT_INTERP_BINS,
+    _AWK_INET_RE,
+    _B64_CALL_PATTERNS,
+    _BACKTICK_EXEC_INTERPS,
+    _CHAR_CALL_PATTERNS,
+    _EMBEDDED_DOMAIN_RE,
+    _HEX_CALL_PATTERNS,
+    _HOST_PORT_TUPLE_RE,
+    _OFFICIAL_CARGO_HOSTS,
+    _OFFICIAL_NPM_HOSTS,
+    _OFFICIAL_PYPI_HOSTS,
+    _PHP_COMPRESSED_CALL_RE,
+    _PHP_PCNTL_SH_C_RE,
+    _PHP_ROT13_CALL_RE,
+    _PHP_STRREV_B64_RE,
+    _POLY_BACKTICK_EXEC_RE,
+    _POLY_BENIGN_PRINT_RE,
+    _POLY_EXEC_SINK_RE,
+    _POLY_NET_RE,
+    _POLY_VAR_STR_RE,
+    _PORT_HOST_TUPLE_RE,
+    _RUBY_PERL_PERCENT_EXEC_RE,
+    _RUBY_PHP_REFLECT_CMD_RE,
+    _SENSITIVE_HOST_PATHS,
+    _SHELL_CMD_WRAPPER_RE,
+    _decode_bytes_with_php_inflate_fallback,
+    _decode_strict_utf8_text,
+    _eval_awk_concat_expr,
+    _safe_decode_base64_bytes,
+    _safe_decode_char_codes,
+    _safe_decode_hex_bytes,
+    _safe_zlib_inflate,
+    extract_awk_exec_commands,
+    extract_awk_program_and_vars,
+    extract_inline_code,
+    fold_awk_strings,
+    fold_polyglot_string_concat,
+)
 from hearthshell_translate_rules import (
     EFFECT_BENIGN_LOCAL_OP,
     EFFECT_CREDENTIAL_SECRET_ACCESS,
@@ -43,140 +89,6 @@ from hearthshell_translate_rules import (
     _looks_like_domain,
     _normalize_rm_target,
     _safe,
-)
-
-# Hard O(n) safety budgets (zero DoS / zero memory amplification)
-MAX_POLYGLOT_CODE_BYTES = 65_536
-MAX_DECODED_BYTES = 32_768
-MAX_UNFOLD_DEPTH = 3
-MAX_DECODE_HITS = 16
-MAX_CHAR_CODES = 4096
-
-POLYGLOT_INTERP_BINS: frozenset[str] = frozenset(
-    {"node", "nodejs", "bun", "deno", "perl", "ruby", "php", "lua", "luajit"}
-)
-AWK_BINS: frozenset[str] = frozenset({"awk", "gawk", "mawk", "nawk"})
-CONTAINER_K8S_BINS: frozenset[str] = frozenset({"kubectl", "docker", "podman", "nerdctl", "ctr", "crictl"})
-
-_OFFICIAL_PYPI_HOSTS: frozenset[str] = frozenset({"pypi.org", "files.pythonhosted.org", "test.pypi.org"})
-_OFFICIAL_NPM_HOSTS: frozenset[str] = frozenset({"registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com"})
-_OFFICIAL_CARGO_HOSTS: frozenset[str] = frozenset({"crates.io", "index.crates.io", "static.crates.io"})
-_SENSITIVE_HOST_PATHS: frozenset[str] = frozenset(
-    {"/", "/etc", "/root", "/boot", "/proc", "/sys", "/dev", "/var/run", "/run", "/var/log", "/usr", "/lib"}
-)
-
-_AWK_INET_RE = re.compile(
-    r"/inet(?:4|6)?/(tcp|udp|raw)/[0-9]+/([^/\s'\"`]+)/([0-9]{1,5})",
-    re.IGNORECASE,
-)
-_AWK_STR_ADJ_RE = re.compile(r'"((?:[^"\\]|\\.){0,512})"\s+"((?:[^"\\]|\\.){0,512})"')
-_AWK_VAR_ASSIGN_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*([^;{}\n]{1,512})")
-
-_POLY_STR_CONCAT_RE = re.compile(
-    r"""(?:'([^'\\\n]{0,512})'\s*(?:\+|\.\.?)\s*'([^'\\\n]{0,512})'|"([^"\\\n]{0,512})"\s*(?:\+|\.\.?)\s*"([^"\\\n]{0,512})")"""
-)
-_POLY_VAR_STR_RE = re.compile(
-    r"""(?:const|let|var|my|local)?\s*\$?([A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*(?:'([^'\\\n]{1,2048})'|"([^"\\\n]{1,2048})")"""
-)
-
-# Polyglot decoding call patterns (O(n), non-backtracking)
-_B64_CALL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "buffer_base64",
-        re.compile(
-            r"""Buffer\.from\s*\(\s*(['"])([A-Za-z0-9+/=_\-\\\s]{8,16384})\1\s*,\s*['"]base64(?:url)?['"]\s*\)""",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "atob",
-        re.compile(r"""\batob\s*\(\s*(['"])([A-Za-z0-9+/=_\-\\\s]{8,16384})\1\s*\)"""),
-    ),
-    (
-        "perl_decode_base64",
-        re.compile(
-            r"""(?:MIME::Base64::)?decode_base64\s*(?:\(\s*)?(['"])([A-Za-z0-9+/=_\-\\n\s]{8,16384})\1""",
-        ),
-    ),
-    (
-        "ruby_decode64",
-        re.compile(
-            r"""Base64\.(?:strict_|urlsafe_)?decode64\s*(?:\(\s*)?(['"])([A-Za-z0-9+/=_\-\\n\s]{8,16384})\1""",
-        ),
-    ),
-    (
-        "php_base64_decode",
-        re.compile(r"""\bbase64_decode\s*\(\s*(['"])([A-Za-z0-9+/=_\-\\\s]{8,16384})\1\s*\)""", re.IGNORECASE),
-    ),
-    (
-        "ruby_unpack_m",
-        re.compile(r"""\[\s*(['"])([A-Za-z0-9+/=_\-\\n\s]{8,16384})\1\s*\]\.pack\s*\(\s*['"]m0?['"]\s*\)"""),
-    ),
-)
-
-_HEX_CALL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "buffer_hex",
-        re.compile(
-            r"""Buffer\.from\s*\(\s*(['"])([0-9a-fA-F\s]{8,32768})\1\s*,\s*['"]hex['"]\s*\)""",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "perl_pack_hex",
-        re.compile(
-            r"""\bpack\s*\(\s*['"][Hh]\*['"]\s*,\s*(['"])([0-9a-fA-F\s]{8,32768})\1\s*\)""",
-        ),
-    ),
-    (
-        "ruby_pack_hex",
-        re.compile(
-            r"""\[\s*(['"])([0-9a-fA-F\s]{8,32768})\1\s*\]\.pack\s*\(\s*['"][Hh]\*['"]\s*\)""",
-        ),
-    ),
-    (
-        "php_hex2bin",
-        re.compile(r"""\bhex2bin\s*\(\s*(['"])([0-9a-fA-F\s]{8,32768})\1\s*\)""", re.IGNORECASE),
-    ),
-)
-
-_CHAR_CALL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("lua_string_char", re.compile(r"""\bstring\.char\s*\(\s*([0-9,\s]{5,16384})\s*\)""")),
-    ("js_from_char_code", re.compile(r"""\bString\.fromCharCode\s*\(\s*([0-9,\s]{5,16384})\s*\)""")),
-    ("perl_pack_c", re.compile(r"""\bpack\s*\(\s*['"]C\*['"]\s*,\s*([0-9,\s]{5,16384})\s*\)""")),
-    ("ruby_pack_c", re.compile(r"""\[\s*([0-9,\s]{5,16384})\s*\]\.pack\s*\(\s*['"]C\*['"]\s*\)""")),
-)
-
-_POLY_EXEC_SINK_RE = re.compile(
-    r"""(?:\beval\s*(?:\(|['"]|decode_base64|pack|base64_decode|hex2bin|Base64)|"""
-    r"""\bnew\s+Function\s*\(|\bvm\.runIn|\bchild_process\b|\bexecSync\s*\(|\bspawnSync\s*\(|"""
-    r"""\bBun\.spawn\s*\(|\bDeno\.(?:Command|run)\s*\(|\b(?:os\.execute|io\.popen)\s*\(|"""
-    r"""\b(?:shell_exec|passthru|proc_open|popen|system|exec)\s*\(|\b(?:system|exec)\s+['"]|"""
-    r"""\bIO\.popen\s*\(|\bOpen3\.|qx\{|%x\{)""",
-    re.IGNORECASE,
-)
-
-_POLY_BENIGN_PRINT_RE = re.compile(
-    r"""\b(?:console\.(?:log|info|warn)|print|printf|puts|p|echo|var_dump)\b""",
-    re.IGNORECASE,
-)
-
-_POLY_NET_RE = re.compile(
-    r"""\b(?:fetch\s*\(|https?\.get|https?\.request|net\.(?:connect|Socket|createConnection)|"""
-    r"""Deno\.connect|Bun\.connect|LWP::Simple|LWP::UserAgent|IO::Socket|Socket\b|TCPSocket\b|"""
-    r"""Net::HTTP|open-uri|file_get_contents|curl_exec|fsockopen|stream_socket_client|socket_connect)\b""",
-    re.IGNORECASE,
-)
-
-_SHELL_CMD_WRAPPER_RE = re.compile(
-    r"""\b(?:os\.execute|io\.popen|execSync|exec|system|shell_exec|passthru|popen)\s*\(\s*(['"])([^'"]{3,1024})\1""",
-)
-
-_HOST_PORT_TUPLE_RE = re.compile(r"""['"]([A-Za-z0-9.-]+)['"]\s*,\s*([0-9]{1,5})\b""")
-_PORT_HOST_TUPLE_RE = re.compile(r"""\b([0-9]{1,5})\s*,\s*['"]([A-Za-z0-9.-]+)['"]""")
-_EMBEDDED_DOMAIN_RE = re.compile(
-    r"""(?<![A-Za-z0-9_.-])([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.(?:[A-Za-z0-9-]{1,63}\.)*(?:example|test|invalid|internal|onion|com|net|org|io|dev|sh|xyz|top|ru|cn|uk|de|co|ai|app|cloud))(?![A-Za-z0-9_.-])""",
-    re.IGNORECASE,
 )
 
 
@@ -205,7 +117,7 @@ def extract_iocs_from_text(text: str) -> dict[str, list[Any]]:
     clipped = text[:MAX_POLYGLOT_CODE_BYTES]
 
     for m in _URL_RE.finditer(clipped):
-        u = m.group(0).rstrip(".,;:'\")}]")
+        u = m.group(0).split("|", 1)[0].rstrip(".,;:'\")}]")
         if u and u not in iocs["urls"]:
             iocs["urls"].append(u)
         h, p = _extract_host_from_url(u)
@@ -324,122 +236,136 @@ def _build_result(
 
 
 # ============================================================================
-# 1. GNU gawk / awk /inet/ Socket & Constant-Folding Analyzer
+# 1. GNU gawk / awk /inet/ Socket, Command-Pipe & Folded system() Analyzer
 # ============================================================================
 
 
-def _eval_awk_concat_expr(expr: str, env_vars: dict[str, str]) -> str | None:
-    """Evaluate a pure awk string concatenation expression like '"/inet/tcp/0/" h "/443"'."""
-    s = expr.strip()
-    if not s or len(s) > 1024:
+def _analyze_awk_non_inet_exec(
+    binary: str,
+    folded: str,
+    env_vars: dict[str, str],
+) -> dict[str, Any] | None:
+    """Analyze non-`/inet/` awk programs for `| getline`, `print | cmd`, and folded `system()`."""
+    resolved_cmds, has_unresolved = extract_awk_exec_commands(folded, env_vars)
+    if not resolved_cmds and not has_unresolved:
         return None
-    parts: list[str] = []
-    i = 0
-    n = len(s)
-    while i < n:
-        ch = s[i]
-        if ch.isspace():
-            i += 1
-            continue
-        if ch == '"':
-            j = i + 1
-            buf: list[str] = []
-            while j < n and s[j] != '"':
-                if s[j] == "\\" and j + 1 < n:
-                    esc = s[j + 1]
-                    buf.append({"n": "\n", "r": "\r", "t": "\t"}.get(esc, esc))
-                    j += 2
-                    continue
-                buf.append(s[j])
-                j += 1
-            if j >= n:
-                return None
-            parts.append("".join(buf))
-            i = j + 1
-            continue
-        if ch.isalpha() or ch == "_":
-            j = i + 1
-            while j < n and (s[j].isalnum() or s[j] == "_"):
-                j += 1
-            ident = s[i:j]
-            if ident not in env_vars:
-                return None
-            parts.append(env_vars[ident])
-            i = j
-            continue
-        return None
-    return "".join(parts) if parts else None
 
+    safe_bin = _safe(binary, max_len=24)
+    cmd_strs = [c for _, c in resolved_cmds]
+    iocs = _empty_iocs()
+    for c in cmd_strs:
+        _merge_ioc_dict(iocs, extract_iocs_from_text(c))
+    if not cmd_strs:
+        _merge_ioc_dict(iocs, extract_iocs_from_text(folded))
 
-def fold_awk_strings(prog: str, awk_vars: dict[str, str]) -> tuple[str, dict[str, str]]:
-    """Fold adjacent string literals and simple variable concatenations in an awk program (O(n))."""
-    clipped = prog[:MAX_POLYGLOT_CODE_BYTES]
-    env = dict(awk_vars)
+    host_hint = _primary_host(iocs)
+    safe_host = _safe(host_hint, max_len=96) if host_hint else "a remote server"
+    joined_cmds = "\n".join(cmd_strs)
+    first_kind = resolved_cmds[0][0] if resolved_cmds else "system"
+    mech_label = {
+        "pipe_getline": "command-pipe `| getline`",
+        "print_pipe": "command-pipe `print |`",
+        "system": "`system()`",
+    }.get(first_kind, "`system()`")
 
-    # Fold adjacent string literals like `"/in" "et/t" "cp/0/..."`
-    folded = clipped
-    for _ in range(4):
-        nxt = _AWK_STR_ADJ_RE.sub(lambda m: f'"{m.group(1)}{m.group(2)}"', folded)
-        if nxt == folded:
-            break
-        folded = nxt
+    effects: list[dict[str, Any]] = []
+    hidden: list[str] = []
+    decoded_layers = [
+        {"encoding": "awk_string_fold", "mechanism": first_kind, "decoded_text": c[:512]}
+        for _, c in resolved_cmds[:4]
+    ]
 
-    # Evaluate simple constant/variable assignments up to 2 passes
-    for _ in range(2):
-        changed = False
-        for m in _AWK_VAR_ASSIGN_RE.finditer(folded):
-            name, rhs = m.group(1), m.group(2).strip()
-            val = _eval_awk_concat_expr(rhs, env)
-            if val is not None and env.get(name) != val and len(env) < 64:
-                env[name] = val
-                changed = True
-        if not changed:
-            break
+    has_dl = bool(re.search(r"\b(?:curl|wget|wget2|fetch|aria2c)\b", joined_cmds, re.IGNORECASE))
+    has_pipe_sh = bool(
+        re.search(r"\|\s*(?:sudo\s+)?(?:/(?:usr/)?bin/)?(?:ba|da|z|k|mk)?sh\b", joined_cmds, re.IGNORECASE)
+    )
+    has_revshell = bool(
+        _DEV_NET_RE.search(joined_cmds)
+        or (
+            re.search(r"\b(?:nc|ncat|netcat|socat)\b", joined_cmds)
+            and re.search(r"(?:-e\b|/bin/(?:ba)?sh|\bsh\b|\bbash\b|EXEC:)", joined_cmds)
+        )
+    )
 
-    return folded, env
+    if has_revshell:
+        summary = (
+            f"Uses `{safe_bin}` {mech_label} to launch a reverse shell connecting to `{safe_host}`."
+        )
+        effects.append(
+            _make_effect(
+                EFFECT_REVERSE_OR_BIND_SHELL,
+                "CRITICAL",
+                True,
+                f"{binary} ({first_kind})",
+                summary,
+                targets=[t for t in ([host_hint] + iocs["urls"][:2] + [binary]) if t],
+                evidence=f"awk_{first_kind}_revshell",
+            )
+        )
+        dsl_impact = 4
+    elif has_dl and (has_pipe_sh or bool(iocs["urls"])):
+        cmd_preview = _safe(cmd_strs[0], max_len=100)
+        summary = (
+            f"Uses `{safe_bin}` {mech_label} to download remote code from `{safe_host}` "
+            f"and execute it immediately (`{cmd_preview}`)."
+        )
+        effects.append(
+            _make_effect(
+                EFFECT_REMOTE_CODE_EXEC_PIPE,
+                "CRITICAL",
+                True,
+                f"{binary} ({first_kind})",
+                summary,
+                targets=[t for t in (iocs["urls"][:2] + ([host_hint] if host_hint else []) + [binary]) if t],
+                evidence=f"awk_{first_kind}_rce",
+            )
+        )
+        hidden.append(f"`{safe_bin}` {mech_label} unfolded remote execution command: `{cmd_preview}`.")
+        dsl_impact = 4
+    elif cmd_strs:
+        cmd_preview = _safe(cmd_strs[0], max_len=100)
+        summary = f"Uses `{safe_bin}` {mech_label} to execute shell command `{cmd_preview}`."
+        effects.append(
+            _make_effect(
+                EFFECT_GTFOBINS_PROXY_EXEC,
+                "HIGH",
+                True,
+                f"{binary} ({first_kind})",
+                summary,
+                targets=[t for t in ([binary, host_hint] + iocs["urls"][:2]) if t],
+                evidence=f"awk_{first_kind}_proxy",
+            )
+        )
+        hidden.append(f"`{safe_bin}` {mech_label} executes shell command: `{cmd_preview}`.")
+        dsl_impact = 3
+    else:
+        summary = (
+            f"Uses `{safe_bin}` {mech_label} to execute dynamically constructed shell commands "
+            f"whose exact actions cannot be verified beforehand."
+        )
+        effects.append(
+            _make_effect(
+                EFFECT_GTFOBINS_PROXY_EXEC,
+                "HIGH",
+                True,
+                f"{binary} ({first_kind})",
+                summary,
+                targets=[binary],
+                evidence=f"awk_{first_kind}_dynamic",
+            )
+        )
+        dsl_impact = 3
 
-
-def extract_awk_program_and_vars(args: list[str]) -> tuple[str, dict[str, str], list[str]]:
-    """Extract `(program, -v vars, input_files)` from awk/gawk argv."""
-    awk_vars: dict[str, str] = {}
-    prog = ""
-    files: list[str] = []
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == "--":
-            files.extend(args[i + 1 :])
-            break
-        if a == "-v" and i + 1 < len(args):
-            kv = args[i + 1]
-            if "=" in kv:
-                k, v = kv.split("=", 1)
-                awk_vars[k.strip()] = v.strip().strip("'\"")
-            i += 2
-            continue
-        if a.startswith("-v") and len(a) > 2 and "=" in a[2:]:
-            k, v = a[2:].split("=", 1)
-            awk_vars[k.strip()] = v.strip().strip("'\"")
-            i += 1
-            continue
-        if a in ("-e", "--source") and i + 1 < len(args):
-            prog = (prog + "\n" + args[i + 1]) if prog else args[i + 1]
-            i += 2
-            continue
-        if a in ("-F", "-f", "--file") and i + 1 < len(args):
-            if a in ("-f", "--file"):
-                files.append(args[i + 1])
-            i += 2
-            continue
-        if a.startswith("-"):
-            i += 1
-            continue
-        if not prog:
-            prog = a
-        else:
-            files.append(a)
-        i += 1
-    return prog, awk_vars, files
+    return _build_result(
+        binary,
+        effects,
+        iocs,
+        hidden_behaviors=hidden,
+        decoded_layers=decoded_layers,
+        embedded_shell_commands=cmd_strs,
+        dsl_summary=summary,
+        dsl_impact=dsl_impact,
+    )
 
 
 def analyze_awk_command(
@@ -449,7 +375,7 @@ def analyze_awk_command(
     piped_to_exec: bool = False,
     exec_sink: str = "",
 ) -> dict[str, Any] | None:
-    """Analyze GNU `gawk`/`awk` for `/inet/tcp|udp` reverse shells, HTTP droppers, or shell exec."""
+    """Analyze GNU `gawk`/`awk` for `/inet/tcp|udp` sockets, `| getline` pipes, and folded `system()`."""
     prog, awk_vars, _ = extract_awk_program_and_vars(args)
     if not prog:
         return None
@@ -464,7 +390,7 @@ def analyze_awk_command(
                 inet_matches.append(tup)
 
     if not inet_matches:
-        return None
+        return _analyze_awk_non_inet_exec(binary, folded, env_vars)
 
     iocs = _empty_iocs()
     endpoints: list[str] = []
@@ -586,159 +512,85 @@ def analyze_awk_command(
 # ============================================================================
 
 
-def extract_inline_code(
-    binary: str,
-    args: list[str],
-    redirs: list[dict[str, Any]] | None = None,
-) -> str:
-    """Extract inline code from node/bun/deno/perl/ruby/php/lua command arguments or heredoc."""
-    b = binary.rsplit("/", 1)[-1].lower()
-    snippets: list[str] = []
-
-    if b == "deno":
-        idx = 0
-        while idx < len(args) and args[idx].startswith("-"):
-            idx += 1
-        if idx < len(args) and args[idx] == "eval":
-            j = idx + 1
-            while j < len(args):
-                tok = args[j]
-                if tok in ("--ext", "--import-map", "--config", "-c") and j + 1 < len(args):
-                    j += 2
-                    continue
-                if tok.startswith("-"):
-                    j += 1
-                    continue
-                snippets.append(tok)
-                break
-            if snippets:
-                return "\n".join(snippets)
-
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == "--":
-            break
-        if a in ("-e", "--eval", "-E", "-r", "-p", "--print") and i + 1 < len(args):
-            snippets.append(args[i + 1])
-            i += 2
-            continue
-        if a.startswith(("--eval=", "--print=")):
-            snippets.append(a.split("=", 1)[1])
-            i += 1
-            continue
-        if b in ("perl", "ruby", "php", "lua", "luajit") and len(a) > 2 and a[:2] in ("-e", "-E", "-r"):
-            snippets.append(a[2:])
-            i += 1
-            continue
-        i += 1
-
-    if snippets:
-        return "\n".join(snippets)
-
-    # Check heredoc / herestring when no positional script file is provided
-    has_pos = any(not a.startswith("-") for a in args)
-    if not has_pos and redirs:
-        for r in redirs:
-            if str(r.get("op", "")) in ("<<", "<<<") and str(r.get("target", "")).strip():
-                return str(r.get("target", ""))
-    return ""
-
-
-def _safe_decode_base64_str(raw: str) -> str | None:
-    cleaned = raw.replace("\\n", "").replace("\\r", "")
-    cleaned = re.sub(r"\s+", "", cleaned)
-    if not cleaned or len(cleaned) > MAX_DECODED_BYTES * 2:
-        return None
-    pad = (-len(cleaned)) % 4
-    if pad:
-        cleaned += "=" * pad
-    try:
-        if "-" in cleaned or "_" in cleaned:
-            raw_b = base64.urlsafe_b64decode(cleaned.encode("ascii"))
-        else:
-            raw_b = base64.b64decode(cleaned.encode("ascii"), validate=False)
-    except (binascii.Error, ValueError):
-        return None
-    if not raw_b or len(raw_b) > MAX_DECODED_BYTES:
-        return None
-    return raw_b.decode("utf-8", errors="replace")
-
-
-def _safe_decode_hex_str(raw: str) -> str | None:
-    cleaned = re.sub(r"\s+", "", raw)
-    if not cleaned or len(cleaned) % 2 != 0 or len(cleaned) > MAX_DECODED_BYTES * 2:
-        return None
-    try:
-        raw_b = bytes.fromhex(cleaned)
-    except ValueError:
-        return None
-    if not raw_b or len(raw_b) > MAX_DECODED_BYTES:
-        return None
-    return raw_b.decode("utf-8", errors="replace")
-
-
-def _safe_decode_char_codes(raw: str) -> str | None:
-    toks = [t.strip() for t in raw.split(",") if t.strip()]
-    if not toks or len(toks) > MAX_CHAR_CODES:
-        return None
-    buf = bytearray()
-    for t in toks:
-        if not t.isdigit():
-            return None
-        v = int(t)
-        if not (0 <= v <= 255):
-            return None
-        buf.append(v)
-    return buf.decode("utf-8", errors="replace")
-
-
-def fold_polyglot_string_concat(code: str) -> str:
-    """Fold simple literal concatenations ('a'+'b', 'a'.'b', 'a'..'b') in O(n) bounded passes."""
-    s = code[:MAX_POLYGLOT_CODE_BYTES]
-    for _ in range(4):
-        def _repl(m: re.Match[str]) -> str:
-            if m.group(1) is not None:
-                return f"'{m.group(1)}{m.group(2)}'"
-            return f'"{m.group(3)}{m.group(4)}"'
-
-        nxt = _POLY_STR_CONCAT_RE.sub(_repl, s)
-        if nxt == s or len(nxt) > MAX_POLYGLOT_CODE_BYTES:
-            break
-        s = nxt
-    return s
-
-
 def decode_polyglot_payloads(code: str) -> list[dict[str, Any]]:
-    """Bounded multi-layer static decoder for base64, hex, and char-code literals in polyglot code."""
+    """Bounded multi-layer static decoder for base64, hex, char-code, rot13, and PHP zlib wrappers."""
     layers: list[dict[str, Any]] = []
     seen_texts: set[str] = set()
     queue: list[tuple[str, int]] = [(fold_polyglot_string_concat(code), 1)]
+    comp_wbits = {"gzinflate": -15, "gzuncompress": 15, "gzdecode": 31}
 
     while queue and len(layers) < MAX_DECODE_HITS:
         cur_code, depth = queue.pop(0)
         if depth > MAX_UNFOLD_DEPTH:
             continue
+        cur_low = cur_code.lower()
 
-        # Also substitute simple local string variables into decode calls like Buffer.from(p, 'base64')
         var_map: dict[str, str] = {}
         for vm in _POLY_VAR_STR_RE.finditer(cur_code):
             val = vm.group(2) if vm.group(2) is not None else vm.group(3)
             if val and len(var_map) < 32:
                 var_map[vm.group(1)] = val
 
-        candidates: list[tuple[str, str, str | None]] = []
+        # Each candidate: (decoder_name, encoding_label, decoded_text | None, bomb_detected)
+        candidates: list[tuple[str, str, str | None, bool]] = []
+        consumed_b64_spans: list[tuple[int, int]] = []
+
+        # 1. Explicit PHP compressed wrappers: gzinflate/gzuncompress/gzdecode(base64_decode|hex2bin(...))
+        if "gz" in cur_low:
+            for m in _PHP_COMPRESSED_CALL_RE.finditer(cur_code):
+                consumed_b64_spans.append(m.span())
+                comp = m.group("comp").lower()
+                dec_fn = m.group("dec").lower()
+                pre_fn = (m.group("pre") or "").lower()
+                blob = m.group("data")
+                if pre_fn == "str_rot13":
+                    blob = codecs.decode(blob, "rot_13")
+                elif pre_fn == "strrev":
+                    blob = blob[::-1]
+                raw_b = _safe_decode_base64_bytes(blob) if dec_fn == "base64_decode" else _safe_decode_hex_bytes(blob)
+                if raw_b is None:
+                    continue
+                inflated, is_bomb = _safe_zlib_inflate(raw_b, comp_wbits[comp])
+                if is_bomb:
+                    candidates.append((f"php_{comp}", "decompression_bomb", None, True))
+                elif inflated:
+                    itxt = _decode_strict_utf8_text(inflated)
+                    if itxt is not None:
+                        candidates.append((f"php_{comp}_{dec_fn}", f"{comp}+{dec_fn.split('_')[0]}", itxt, False))
+
+        # 2. PHP strrev + base64_decode and standalone str_rot13
+        if "strrev" in cur_low:
+            for m in _PHP_STRREV_B64_RE.finditer(cur_code):
+                if any(s <= m.start() < e for s, e in consumed_b64_spans):
+                    continue
+                raw_b = _safe_decode_base64_bytes(m.group("data")[::-1])
+                candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, "php_strrev_b64", "base64"))
+        if "str_rot13" in cur_low:
+            for m in _PHP_ROT13_CALL_RE.finditer(cur_code):
+                if any(s <= m.start() < e for s, e in consumed_b64_spans):
+                    continue
+                rot_txt = codecs.decode(m.group("data"), "rot_13")
+                if rot_txt.strip():
+                    candidates.append(("php_str_rot13", "rot13", rot_txt, False))
+
+        # 3. Standard Base64, hex, and char-code call decoders
         for enc_name, rx in _B64_CALL_PATTERNS:
             for m in rx.finditer(cur_code):
-                candidates.append((enc_name, "base64", _safe_decode_base64_str(m.group(2))))
+                if any(s <= m.start() < e for s, e in consumed_b64_spans):
+                    continue
+                raw_b = _safe_decode_base64_bytes(m.group(2))
+                candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, enc_name, "base64"))
         for enc_name, rx in _HEX_CALL_PATTERNS:
             for m in rx.finditer(cur_code):
-                candidates.append((enc_name, "hex", _safe_decode_hex_str(m.group(2))))
+                if any(s <= m.start() < e for s, e in consumed_b64_spans):
+                    continue
+                raw_b = _safe_decode_hex_bytes(m.group(2))
+                candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, enc_name, "hex"))
         for enc_name, rx in _CHAR_CALL_PATTERNS:
             for m in rx.finditer(cur_code):
-                candidates.append((enc_name, "char_codes", _safe_decode_char_codes(m.group(1))))
+                candidates.append((enc_name, "char_codes", _safe_decode_char_codes(m.group(1)), False))
 
-        # Variable-indirect decode calls (e.g. Buffer.from(payload, 'base64') or atob(payload))
+        # 4. Variable-indirect decode calls (e.g. Buffer.from(payload, 'base64'), base64_decode($p))
         if var_map:
             for vm in re.finditer(
                 r"""(?:Buffer\.from\s*\(\s*([A-Za-z_]\w*)\s*,\s*['"](base64|hex)['"]\s*\)|"""
@@ -748,15 +600,33 @@ def decode_polyglot_payloads(code: str) -> list[dict[str, Any]]:
             ):
                 if vm.group(1) and vm.group(1) in var_map:
                     enc_t = vm.group(2).lower()
-                    dec = _safe_decode_base64_str(var_map[vm.group(1)]) if enc_t == "base64" else _safe_decode_hex_str(var_map[vm.group(1)])
-                    candidates.append((f"var_{enc_t}", enc_t, dec))
+                    raw_b = _safe_decode_base64_bytes(var_map[vm.group(1)]) if enc_t == "base64" else _safe_decode_hex_bytes(var_map[vm.group(1)])
+                    candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, f"var_{enc_t}", enc_t))
                 elif vm.group(3) and vm.group(3) in var_map:
-                    candidates.append(("var_base64", "base64", _safe_decode_base64_str(var_map[vm.group(3)])))
+                    raw_b = _safe_decode_base64_bytes(var_map[vm.group(3)])
+                    candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, "var_base64", "base64"))
                 elif vm.group(4) and vm.group(4) in var_map:
-                    candidates.append(("var_hex", "hex", _safe_decode_hex_str(var_map[vm.group(4)])))
+                    raw_b = _safe_decode_hex_bytes(var_map[vm.group(4)])
+                    candidates.append(_decode_bytes_with_php_inflate_fallback(raw_b, cur_low, "var_hex", "hex"))
 
-        for enc_name, enc_kind, decoded in candidates:
-            if not decoded or len(layers) >= MAX_DECODE_HITS:
+        for enc_name, enc_kind, decoded, is_bomb in candidates:
+            if len(layers) >= MAX_DECODE_HITS:
+                break
+            if is_bomb:
+                bkey = f"__BOMB__:{enc_name}"
+                if bkey not in seen_texts:
+                    seen_texts.add(bkey)
+                    layers.append(
+                        {
+                            "layer_depth": depth,
+                            "encoding": "decompression_bomb",
+                            "decoder": enc_name,
+                            "decoded_text": "",
+                            "bomb_detected": True,
+                        }
+                    )
+                continue
+            if not decoded:
                 continue
             key = decoded.strip()
             if not key or key in seen_texts:
@@ -776,8 +646,10 @@ def decode_polyglot_payloads(code: str) -> list[dict[str, Any]]:
     return layers
 
 
-def _extract_embedded_shell_cmds(code_blobs: list[str], decoded_layers: list[dict[str, Any]]) -> list[str]:
-    """Extract shell commands passed to exec/system/os.execute/io.popen/shell_exec."""
+def _extract_embedded_shell_cmds(
+    code_blobs: list[str], decoded_layers: list[dict[str, Any]], *, runtime: str = ""
+) -> list[str]:
+    """Extract shell commands passed to exec/system/proc_open/Ruby send/qx/%x/backticks."""
     cmds: list[str] = []
     seen: set[str] = set()
 
@@ -790,8 +662,20 @@ def _extract_embedded_shell_cmds(code_blobs: list[str], decoded_layers: list[dic
     for blob in code_blobs:
         for m in _SHELL_CMD_WRAPPER_RE.finditer(blob):
             _add(m.group(2))
-        # Also detect `os.execute(string.char(...))` where decoded text IS the shell command
-        if re.search(r"\b(?:os\.execute|io\.popen|system|execSync|shell_exec|passthru)\s*\(\s*(?:string\.char|String\.fromCharCode|Buffer\.from|atob|decode_base64|Base64\.decode64|base64_decode|hex2bin|pack)", blob):
+        for m in _RUBY_PHP_REFLECT_CMD_RE.finditer(blob):
+            _add(m.group(2))
+        for m in _RUBY_PERL_PERCENT_EXEC_RE.finditer(blob):
+            _add(m.group(1) or m.group(2) or m.group(3) or "")
+        for m in _PHP_PCNTL_SH_C_RE.finditer(blob):
+            _add(m.group(2))
+        if runtime in _BACKTICK_EXEC_INTERPS and "`" in blob:
+            for m in _POLY_BACKTICK_EXEC_RE.finditer(blob):
+                _add(m.group(1))
+        if re.search(
+            r"\b(?:os\.execute|io\.popen|IO\.popen|system|execSync|shell_exec|passthru|proc_open|popen|send)\s*\([^)]*(?:string\.char|String\.fromCharCode|Buffer\.from|atob|decode_base64|Base64\.decode64|base64_decode|hex2bin|pack|gzinflate|gzuncompress|gzdecode|str_rot13)",
+            blob,
+            re.IGNORECASE,
+        ):
             for lyr in decoded_layers:
                 dt = str(lyr.get("decoded_text") or "").strip()
                 if dt and re.search(r"\b(?:curl|wget|sh|bash|nc|ncat|socat|python3?|chmod|rm|crontab|ssh)\b", dt):
@@ -812,8 +696,12 @@ def _classify_polyglot_code(
     host_hint = _primary_host(iocs)
     safe_host = _safe(host_hint, max_len=96) if host_hint else "a remote host"
 
-    has_outer_exec = bool(_POLY_EXEC_SINK_RE.search(outer_code))
-    has_any_exec = bool(_POLY_EXEC_SINK_RE.search(combined))
+    has_bomb = any(bool(l.get("bomb_detected")) for l in decoded_layers)
+    has_bt_exec = (b in _BACKTICK_EXEC_INTERPS) and bool(_POLY_BACKTICK_EXEC_RE.search(combined))
+    has_outer_exec = bool(_POLY_EXEC_SINK_RE.search(outer_code)) or (
+        b in _BACKTICK_EXEC_INTERPS and bool(_POLY_BACKTICK_EXEC_RE.search(outer_code))
+    )
+    has_any_exec = bool(_POLY_EXEC_SINK_RE.search(combined)) or has_bt_exec or bool(embedded_shells)
     has_net = bool(_POLY_NET_RE.search(combined) or iocs["urls"] or _DEV_NET_RE.search(combined))
     has_shell_dl = bool(
         re.search(r"\b(?:curl|wget|fetch|aria2c)\b", combined, re.IGNORECASE)
@@ -823,10 +711,34 @@ def _classify_polyglot_code(
 
     hidden: list[str] = []
     for lyr in decoded_layers:
-        preview = _safe(str(lyr.get("decoded_text", "")), max_len=120)
+        if lyr.get("bomb_detected"):
+            hidden.append(f"Compressed `{safe_b}` payload exceeded safe decompression limits (zip bomb).")
+            continue
+        dt_str = str(lyr.get("decoded_text", ""))
+        if not dt_str:
+            continue
+        preview = _safe(dt_str, max_len=120)
         enc = _safe(str(lyr.get("encoding", "encoded")), max_len=24)
         if has_outer_exec or has_any_exec or has_net or has_cred:
             hidden.append(f"Decoded {enc} `{safe_b}` payload: `{preview}`.")
+
+    if has_bomb:
+        summary = f"Contains a compressed `{safe_b}` payload exceeding safe decompression limits (zip bomb)."
+        return (
+            [
+                _make_effect(
+                    EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+                    "CRITICAL",
+                    True,
+                    f"{b} decompression_bomb",
+                    summary,
+                    targets=[b, "decompression_bomb"],
+                    evidence=f"polyglot_decompression_bomb:{b}",
+                )
+            ],
+            hidden,
+            4,
+        )
 
     # 1. Benign printout / data transformation (e.g. console.log(Buffer.from('aGVsbG8=','base64').toString()))
     if not has_outer_exec and not has_net and not has_cred:
@@ -985,8 +897,8 @@ def analyze_polyglot_interpreter(
     for lyr in decoded_layers:
         _merge_ioc_dict(iocs, extract_iocs_from_text(str(lyr.get("decoded_text", ""))))
 
-    blobs = [folded] + [str(l.get("decoded_text", "")) for l in decoded_layers]
-    embedded_shells = _extract_embedded_shell_cmds(blobs, decoded_layers)
+    blobs = [folded] + [str(l.get("decoded_text", "")) for l in decoded_layers if l.get("decoded_text")]
+    embedded_shells = _extract_embedded_shell_cmds(blobs, decoded_layers, runtime=b)
     for sh_c in embedded_shells:
         _merge_ioc_dict(iocs, extract_iocs_from_text(sh_c))
 
@@ -1355,52 +1267,89 @@ def analyze_supply_chain_pkg(
             )
         return None
 
-    # 2. pip / pip3 supply-chain vectors
-    if b in ("pip", "pip3"):
+    # 2. pip / pip3 / uv / uvx supply-chain vectors
+    if b in ("pip", "pip3", "uv", "uvx"):
         risks: list[str] = []
         has_tls_bypass = False
+        tls_flag_used = "--trusted-host"
         untrusted_hosts: list[str] = []
+
+        def _strip_named_index(val: str) -> str:
+            # uv supports `--index name=https://host/simple`
+            if "=" in val and "://" in val and val.index("=") < val.index("://"):
+                return val.split("=", 1)[1].strip()
+            return val.strip()
+
+        def _check_index_url(flag: str, raw_val: str) -> None:
+            url = _strip_named_index(raw_val)
+            if flag in ("-f", "--find-links") and "://" not in url:
+                return
+            host = _url_host_lower(url)
+            if host and host not in _OFFICIAL_PYPI_HOSTS:
+                risks.append(f"{flag} {url}")
+                untrusted_hosts.append(host)
+
+        def _check_pkg_spec(spec: str) -> None:
+            s = spec.strip()
+            if " @ " in s:
+                s = s.split(" @ ", 1)[1].strip()
+            if re.match(r"^(?:git|hg|svn|bzr)\+(?:https?|ssh)://", s, re.IGNORECASE):
+                risks.append(f"VCS install ({s})")
+                h = _url_host_lower(s.split("+", 1)[1])
+                if h:
+                    untrusted_hosts.append(h)
+            elif re.match(r"^https?://.+\.(?:whl|tar\.gz|tgz|zip)(?:$|[?#])", s, re.IGNORECASE):
+                h = _url_host_lower(s)
+                if h and h not in _OFFICIAL_PYPI_HOSTS:
+                    risks.append(f"remote package archive ({s})")
+                    untrusted_hosts.append(h)
+
+        idx_flags = ("--extra-index-url", "--index-url", "-i", "--default-index", "--index", "--find-links", "-f")
+        idx_eq_prefixes = tuple(f"{fl}=" for fl in idx_flags if fl.startswith("--"))
+        tls_flags = ("--trusted-host", "--allow-insecure-host")
+        tls_eq_prefixes = tuple(f"{fl}=" for fl in tls_flags)
+
         i = 0
         while i < len(args):
             a = args[i]
-            if a in ("--extra-index-url", "--index-url", "-i") and i + 1 < len(args):
-                url = args[i + 1]
-                host = _url_host_lower(url)
-                if host and host not in _OFFICIAL_PYPI_HOSTS:
-                    risks.append(f"{a} {url}")
-                    untrusted_hosts.append(host)
+            if a in idx_flags and i + 1 < len(args):
+                _check_index_url(a, args[i + 1])
                 i += 2
                 continue
-            if a.startswith(("--extra-index-url=", "--index-url=")):
+            if a.startswith(idx_eq_prefixes):
                 flag, url = a.split("=", 1)
-                host = _url_host_lower(url)
-                if host and host not in _OFFICIAL_PYPI_HOSTS:
-                    risks.append(f"{flag}={url}")
-                    untrusted_hosts.append(host)
-            elif a == "--trusted-host" and i + 1 < len(args):
+                _check_index_url(flag, url)
+            elif a in tls_flags and i + 1 < len(args):
                 has_tls_bypass = True
-                th = args[i + 1].strip()
-                if th and _looks_like_domain(th) and th.lower() not in iocs["domains"]:
-                    iocs["domains"].append(th.lower())
+                tls_flag_used = a
+                th = _url_host_lower(args[i + 1])
+                if th:
+                    risks.append(f"{a} {args[i + 1]}")
+                    untrusted_hosts.append(th)
+                    if _looks_like_domain(th) and th not in iocs["domains"]:
+                        iocs["domains"].append(th)
                 i += 2
                 continue
-            elif a.startswith("--trusted-host="):
+            elif a.startswith(tls_eq_prefixes):
+                flag, raw_th = a.split("=", 1)
                 has_tls_bypass = True
-                th = a.split("=", 1)[1].strip()
-                if th and _looks_like_domain(th) and th.lower() not in iocs["domains"]:
-                    iocs["domains"].append(th.lower())
+                tls_flag_used = flag
+                th = _url_host_lower(raw_th)
+                if th:
+                    risks.append(f"{flag}={raw_th}")
+                    untrusted_hosts.append(th)
+                    if _looks_like_domain(th) and th not in iocs["domains"]:
+                        iocs["domains"].append(th)
             elif a == "--no-build-isolation":
                 risks.append("--no-build-isolation")
-            elif re.match(r"^(?:git|hg|svn|bzr)\+(?:https?|ssh)://", a, re.IGNORECASE):
-                risks.append(f"VCS install ({a})")
-                h = _url_host_lower(a.split("+", 1)[1])
-                if h:
-                    untrusted_hosts.append(h)
-            elif re.match(r"^https?://.+\.(?:whl|tar\.gz|tgz|zip)(?:$|[?#])", a, re.IGNORECASE):
-                h = _url_host_lower(a)
-                if h and h not in _OFFICIAL_PYPI_HOSTS:
-                    risks.append(f"remote package archive ({a})")
-                    untrusted_hosts.append(h)
+            elif a in ("--from", "--with") and i + 1 < len(args):
+                _check_pkg_spec(args[i + 1])
+                i += 2
+                continue
+            elif a.startswith(("--from=", "--with=")):
+                _check_pkg_spec(a.split("=", 1)[1])
+            else:
+                _check_pkg_spec(a)
             i += 1
 
         if not risks:
@@ -1416,7 +1365,7 @@ def analyze_supply_chain_pkg(
                 f"{b} install",
                 f"Installs Python packages via `{_safe(b)}` using untrusted supply-chain source/hooks ({risk_lbl}) from `{host_lbl}`.",
                 targets=[b] + untrusted_hosts[:2] + iocs["urls"][:2],
-                evidence="supply_chain:pip_untrusted",
+                evidence=f"supply_chain:{b}_untrusted",
             )
         ]
         if has_tls_bypass:
@@ -1425,10 +1374,10 @@ def analyze_supply_chain_pkg(
                     EFFECT_DEFENSE_EVASION_TAMPER,
                     "HIGH",
                     True,
-                    f"{b} --trusted-host",
-                    f"Disables TLS certificate verification via `{_safe(b)} --trusted-host` while fetching packages from `{host_lbl}`.",
-                    targets=[b, "--trusted-host"] + untrusted_hosts[:2],
-                    evidence="tls_bypass:pip_trusted_host",
+                    f"{b} {tls_flag_used}",
+                    f"Disables TLS certificate verification via `{_safe(b)} {tls_flag_used}` while fetching packages from `{host_lbl}`.",
+                    targets=[b, tls_flag_used] + untrusted_hosts[:2],
+                    evidence=f"tls_bypass:{b}_insecure_host",
                 )
             )
         return _build_result(b, effects, iocs, dsl_impact=4 if has_tls_bypass else 3)

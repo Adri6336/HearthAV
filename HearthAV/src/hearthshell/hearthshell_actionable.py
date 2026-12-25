@@ -859,7 +859,9 @@ _RE_LOG_HISTORY_WIPE = re.compile(
     re.IGNORECASE,
 )
 _RE_PIP_HAZARD = re.compile(
-    r"\bpip3?\b[^\n]{0,200}(?:--extra-index-url|--trusted-host|--no-build-isolation)",
+    r"\b(?:pip3?|uvx?)\b[^\n]{0,200}(?:--extra-index-url|--default-index|--find-links|"
+    r"--trusted-host|--allow-insecure-host|--no-build-isolation|git\+(?:https?|ssh)://|"
+    r"--index-url(?:=|\s+)https?://(?!pypi\.org\b|files\.pythonhosted\.org\b))",
     re.IGNORECASE,
 )
 _RE_NPM_CUSTOM_REG = re.compile(r"\b(?:npm|yarn|pnpm)\b[^\n]{0,160}--registry(?:=|\s+)", re.IGNORECASE)
@@ -928,21 +930,48 @@ def _extract_actionable_context(
     network_targets = [str(n) for n in (system_changes.get("network_targets") or ()) if n]
     uses_admin = bool(system_changes.get("uses_admin_privileges"))
 
-    has_disk_wipe = bool(_RE_DISK_WIPE.search(text))
-    has_rm_rf = bool(_RE_RM_RF.search(text))
-    has_world_writable = bool(_RE_CHMOD_WORLD.search(text))
-    has_suid = bool(_RE_CHMOD_SUID.search(text)) or any(
+    has_disk_wipe = (
+        ("dd" in text_low or "mkfs" in text_low or "wipefs" in text_low or "blkdiscard" in text_low)
+        and bool(_RE_DISK_WIPE.search(text))
+    )
+    has_rm_rf = ("rm " in text or "rm\t" in text) and bool(_RE_RM_RF.search(text))
+    has_chmod_kw = "chmod" in text
+    has_world_writable = has_chmod_kw and bool(_RE_CHMOD_WORLD.search(text))
+    has_suid = (has_chmod_kw and bool(_RE_CHMOD_SUID.search(text))) or any(
         "suid" in str(e.get("summary") or "").lower() for e in effects if isinstance(e, dict)
     )
-    has_container_escape = bool(_RE_CONTAINER_ESCAPE.search(text))
-    has_kernel_host = has_disk_wipe or has_container_escape or bool(_RE_KERNEL_HOST_OP.search(text))
-    has_priv_group = bool(_RE_PRIV_GROUP_MOD.search(text))
-    has_firewall = bool(_RE_FIREWALL_MOD.search(text))
-    sec_svc_m = _RE_SEC_SVC_DISABLE.search(text)
+    has_container_escape = (
+        any(k in text_low for k in ("privileged", "/:/host", "docker.sock", "hostpid", "hostnetwork", "hostpath", "cluster-admin", "sys_admin", "apparmor=unconfined"))
+        and bool(_RE_CONTAINER_ESCAPE.search(text))
+    )
+    has_kernel_host = (
+        has_disk_wipe
+        or has_container_escape
+        or (
+            any(k in text_low for k in ("ld.so.preload", "insmod", "modprobe", "rmmod", "sysctl", "setenforce"))
+            and bool(_RE_KERNEL_HOST_OP.search(text))
+        )
+    )
+    has_priv_group = (
+        ("usermod" in text_low or "gpasswd" in text_low or "adduser" in text_low)
+        and bool(_RE_PRIV_GROUP_MOD.search(text))
+    )
+    has_firewall = (
+        ("ufw" in text_low or "iptables" in text_low or "nft" in text_low or "firewall-cmd" in text_low)
+        and bool(_RE_FIREWALL_MOD.search(text))
+    )
+    sec_svc_m = _RE_SEC_SVC_DISABLE.search(text) if "systemctl" in text_low else None
     has_sec_svc = bool(sec_svc_m)
     sec_svc_name = sec_svc_m.group(1) if sec_svc_m else ""
-    has_cred_search = bool(_RE_CRED_SEARCH.search(text))
-    has_log_wipe = bool(_RE_LOG_HISTORY_WIPE.search(text))
+    has_cred_search = (
+        "find" in text_low
+        and any(k in text_low for k in ("*.key", "*.pem", "id_rsa", "id_ed25519", "credentials", "/etc/shadow", "key4.db"))
+        and bool(_RE_CRED_SEARCH.search(text))
+    )
+    has_log_wipe = (
+        any(k in text_low for k in ("/var/log", "auth.log", "syslog", "history", "histfile", "shred"))
+        and bool(_RE_LOG_HISTORY_WIPE.search(text))
+    )
     has_ssh_hostkey_bypass = bool(tls.get("ssh_host_key_disabled"))
     has_tls_bypass = bool(
         tls.get("tls_disabled")
@@ -951,15 +980,18 @@ def _extract_actionable_context(
         or tls.get("weak_tls_protocol")
         or has_ssh_hostkey_bypass
     )
-    has_pip_hazard = bool(_RE_PIP_HAZARD.search(text))
-    has_npm_reg = bool(_RE_NPM_CUSTOM_REG.search(text))
-    has_helm_pr = bool(_RE_HELM_POST_RENDERER.search(text))
-    has_git_ssl_false = bool(_RE_GIT_SSL_FALSE.search(text))
-    has_git_hook = bool(_RE_GIT_HOOK_EXEC.search(text))
-    has_node_tls_zero = bool(_RE_NODE_TLS_ZERO.search(text))
-    has_ssh_proxy = bool(_RE_SSH_PROXY_CMD.search(text))
-    has_pwsh_remote = bool(_RE_PWSH_REMOTE.search(text))
-    has_py_remote = bool(_RE_PY_REMOTE_EXEC.search(text))
+    has_pip_hazard = ("pip" in text_low or "uv" in text_low) and bool(_RE_PIP_HAZARD.search(text))
+    has_npm_reg = ("--registry" in text_low) and bool(_RE_NPM_CUSTOM_REG.search(text))
+    has_helm_pr = ("--post-renderer" in text_low) and bool(_RE_HELM_POST_RENDERER.search(text))
+    has_git_ssl_false = ("sslverify" in text_low) and bool(_RE_GIT_SSL_FALSE.search(text))
+    has_git_hook = ("core." in text_low and "git" in text_low) and bool(_RE_GIT_HOOK_EXEC.search(text))
+    has_node_tls_zero = "NODE_TLS_REJECT_UNAUTHORIZED" in text and bool(_RE_NODE_TLS_ZERO.search(text))
+    has_ssh_proxy = ("proxycommand" in text_low or "localcommand" in text_low) and bool(_RE_SSH_PROXY_CMD.search(text))
+    has_pwsh_remote = (
+        any(k in text_low for k in ("irm", "iwr", "invoke-webrequest", "invoke-restmethod"))
+        and bool(_RE_PWSH_REMOTE.search(text))
+    )
+    has_py_remote = ("python" in text_low) and bool(_RE_PY_REMOTE_EXEC.search(text))
     has_supply_chain = has_pip_hazard or has_npm_reg or has_helm_pr or has_git_hook
 
     return {

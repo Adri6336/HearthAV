@@ -92,6 +92,7 @@ from hearthshell_translate_rules import (
     _is_benign_ro_bwrap,
     _is_benign_xdg_mime_default,
     _is_ip,
+    _is_repetitive_benign_flood_cmd,
     _is_restrictive_permission_hardening,
     _is_risky_modprobe,
     _is_sensitive_mount_target,
@@ -556,12 +557,33 @@ class _CommandsLoweringMixin:
         allowlisted_raws = {
             str(x.get("raw", "")) for x in self.pillar_b.get("benign_allowlisted_evals", [])
         }
+        flood_dedup_active = len(cmds) > 256
+        flood_bucket_counts: dict[str, int] = {}
+        pango_flagged = False
 
         for idx, c in enumerate(cmds):
             if idx in skip_indices:
                 continue
             self._position = idx
             via_admin = idx in sudo_wrapped_indices
+            if flood_dedup_active:
+                c_argv = [str(x) for x in c.get("argv", [])]
+                c_bin = str(c.get("resolved_binary", c_argv[0].rsplit("/", 1)[-1] if c_argv else ""))
+                if c_argv and c_argv[0] not in self.tainted_files:
+                    bucket = _is_repetitive_benign_flood_cmd(
+                        c_bin,
+                        c_argv[1:],
+                        redirs=list(c.get("redirections", [])),
+                        via_admin=via_admin,
+                        tainted=bool(c.get("tainted", False)),
+                        pango_already_flagged=pango_flagged,
+                    )
+                    if bucket is not None:
+                        seen_n = flood_bucket_counts.get(bucket, 0) + 1
+                        flood_bucket_counts[bucket] = seen_n
+                        cap = 24 if bucket.startswith("flood_fetch_ro:") else 8
+                        if seen_n > cap:
+                            continue
             self._lower_single_command(
                 c,
                 cmd_idx=idx,
@@ -569,6 +591,8 @@ class _CommandsLoweringMixin:
                 allowlisted_raws=allowlisted_raws,
                 executed_tainted_files=executed_tainted_files,
             )
+            if flood_dedup_active and not pango_flagged:
+                pango_flagged = any(e.effect_type == EFFECT_VISUAL_SPOOF_OR_PASTEJACK for e in self.effects)
 
     def _inspect_redirections(self, cmd: dict[str, Any], lid: int) -> bool:
         """Inspect redirections on a command for /dev/tcp, persistence, sudoers, repo-trust, truncation, stealth."""

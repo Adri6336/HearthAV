@@ -278,6 +278,7 @@
         "hearthshell_nlg",
         "hearthshell_parser",
         "hearthshell_pdg",
+        "hearthshell_polyglot_rules",
         "hearthshell_polyglot_rt",
         "hearthshell_powershell",
         "hearthshell_powershell_rules",

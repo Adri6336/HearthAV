@@ -737,6 +737,10 @@ class _ExpansionMixin:
         self, word: hs_parser.Word, env: AbsEnv, layer_id: int, depth: int, is_cmd_pos: bool = False
     ) -> list[AbsVal]:
         """Evaluate a Word with brace expansion, parameter expansion, and exact POSIX IFS splitting."""
+        if len(word.parts) == 1 and type(word.parts[0]) is hs_parser.LiteralPart:
+            txt = word.parts[0].text
+            if txt == word.raw and "\\" not in txt and not txt.startswith("~"):
+                return [AbsVal.concrete(txt)]
         expanded_words, _ = self._expand_word_braces(word)
         results: list[AbsVal] = []
         ifs = env.get_ifs()
