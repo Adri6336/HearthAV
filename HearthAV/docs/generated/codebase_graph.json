@@ -2245,11 +2245,11 @@
       "mod_total": 129,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
-      "pub_fn_doc": 479,
-      "pub_fn_total": 1654
+      "pub_fn_doc": 480,
+      "pub_fn_total": 1655
     },
     "python_modules": 129,
-    "python_tests": 114,
+    "python_tests": 115,
     "rust_docstrings": {
       "pub_doc": 684,
       "pub_total": 1599,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 396,
+    "root_import_pairs": 398,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -4237,15 +4237,17 @@
         "hearthshell_local_context",
         "hearthshell_nlg",
         "hearthshell_pdg",
-        "hearthshell_sandbox_worker"
+        "hearthshell_sandbox_worker",
+        "hearthshell_translate_commands",
+        "hearthshell_translate_rules"
       ],
       "imports": [],
-      "loc": 718,
+      "loc": 948,
       "long_functions": [],
       "name": "hearthshell_atlas",
       "path": "HearthAV/src/hearthshell/hearthshell_atlas.py",
       "public_classes": 4,
-      "public_functions": 12,
+      "public_functions": 13,
       "rel": "src/hearthshell/hearthshell_atlas.py",
       "runtime_paths": [],
       "so_targets": [
@@ -4253,6 +4255,7 @@
       ],
       "summary": "Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser.",
       "tests": [
+        "tests/hearthshell/test_hearthshell_atlas_v3.py",
         "tests/hearthshell/test_hearthshell_v2.py"
       ],
       "uses_ctypes": true,
@@ -4916,6 +4919,7 @@
       "summary": "Describe effects of recovered commands and assign a risk tier, without running them.",
       "tests": [
         "tests/hearthshell/test_audit_static_shell.py",
+        "tests/hearthshell/test_hearthshell_atlas_v3.py",
         "tests/hearthshell/test_hearthshell_v2.py",
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/setup/test_v2_reverify_py.py"
@@ -4931,9 +4935,10 @@
         "hearthshell_translate"
       ],
       "imports": [
+        "hearthshell_atlas",
         "hearthshell_translate_rules"
       ],
-      "loc": 1221,
+      "loc": 1760,
       "long_functions": [],
       "name": "hearthshell_translate_commands",
       "path": "HearthAV/src/hearthshell/hearthshell_translate_commands.py",
@@ -4982,10 +4987,11 @@
         "hearthshell_translate_tools"
       ],
       "imports": [
+        "hearthshell_atlas",
         "hearthshell_lex",
         "hearthshell_parser"
       ],
-      "loc": 1017,
+      "loc": 1433,
       "long_functions": [],
       "name": "hearthshell_translate_rules",
       "path": "HearthAV/src/hearthshell/hearthshell_translate_rules.py",
@@ -9547,6 +9553,11 @@
         {
           "kind": "module",
           "line": 9,
+          "target": "src/hearthshell/hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
           "target": "src/hearthshell/hearthshell_translate_rules.py"
         }
       ],
@@ -9569,11 +9580,16 @@
         {
           "kind": "module",
           "line": 13,
-          "target": "src/hearthshell/hearthshell_lex.py"
+          "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "module",
           "line": 14,
+          "target": "src/hearthshell/hearthshell_lex.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
           "target": "src/hearthshell/hearthshell_parser.py"
         }
       ],
@@ -12236,6 +12252,22 @@
           "kind": "deferred",
           "line": 540,
           "target": "src/desktop_ui/desktop.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/hearthshell/test_hearthshell_atlas_v3.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/hearthshell/hearthshell_atlas.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
       "role": "test"

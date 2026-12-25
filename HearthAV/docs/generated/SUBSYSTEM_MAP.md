@@ -194,7 +194,7 @@ flowchart LR
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1619 | 4 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 622 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
-| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 718 | 5 | 0 | `FFI` | 1 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
+| [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 948 | 7 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1166 | 4 | 6 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | 1320 | 2 | 3 | — | 0 | HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin. |
@@ -215,10 +215,10 @@ flowchart LR
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 779 | 0 | 25 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
-| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 4 | Describe effects of recovered commands and assign a risk tier, without running them. |
-| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1221 | 2 | 1 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
+| [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 5 | Describe effects of recovered commands and assign a risk tier, without running them. |
+| [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1760 | 2 | 2 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1314 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
-| [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1017 | 5 | 2 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
+| [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1433 | 5 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1258 | 2 | 2 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
 | [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 409 | 3 | 2 | — | 1 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
 | [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1090 | 2 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |

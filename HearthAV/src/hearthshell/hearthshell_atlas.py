@@ -707,6 +707,236 @@ def parse_manpage_bytes(cmd_name: str, raw: bytes) -> tuple[CommandSpec, dict[st
     return spec, flags
 
 
+# ============================================================================
+# Deterministic Semantic Command-Family Fallback Resolver (H4)
+# ============================================================================
+
+_SELINUX_CMD_RE = re.compile(
+    r"^(?:se(?:manage|module|policy|linux(?:enabled)?|info|search|alert|con|status|t(?:enforce|sebool|files|roubleshoot))(?:[_-][a-z0-9_-]+)?"
+    r"|restorecon|getenforce|getsebool|chcon|matchpathcon|runcon|audit2(?:allow|why))$"
+)
+_SELINUX_RO_CMDS = frozenset({
+    "sestatus", "seinfo", "sesearch", "sealert", "secon", "selinuxenabled",
+    "getenforce", "getsebool", "matchpathcon", "audit2allow", "audit2why",
+})
+_VERSIONED_INTERP_RE = re.compile(
+    r"^(python(?:2|3(?:\.\d+)*)|perl5(?:\.\d+)*|php(?:5|7|8)(?:\.\d+)*|ruby(?:2|3)(?:\.\d+)*|lua5(?:\.\d+)*|node\d+)$"
+)
+_VERSIONED_COMPILER_RE = re.compile(
+    r"^(?:(?:[a-z0-9_]+-linux-[a-z0-9_]+-)?(?:gcc|g\+\+|cc|clang|clang\+\+)(?:-\d+)?|llvm-[a-z0-9_-]+)$"
+)
+_LVM_CMD_RE = re.compile(
+    r"^(?:pv|vg|lv)(create|remove|extend|reduce|resize|change|convert|display|scan|rename|merge|split|s)$"
+)
+_PS_VERB_NOUN_RE = re.compile(r"^([A-Za-z]{2,14})-([A-Za-z][A-Za-z0-9]{1,48})$")
+
+_PS_VERB_SPECS: dict[str, tuple[str, int, int]] = {
+    # verb: (verb_phrase, role_mask, base_impact)
+    "get": ("reads PowerShell resource", HS_ROLE_READONLY, 0),
+    "test": ("tests PowerShell condition", HS_ROLE_READONLY, 0),
+    "select": ("selects PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "where": ("filters PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "measure": ("measures PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "compare": ("compares PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "group": ("groups PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "sort": ("sorts PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "search": ("searches PowerShell resources", HS_ROLE_READONLY, 0),
+    "find": ("searches PowerShell packages or resources", HS_ROLE_READONLY, 0),
+    "show": ("displays PowerShell resource", HS_ROLE_READONLY, 0),
+    "read": ("reads PowerShell input", HS_ROLE_READONLY, 0),
+    "resolve": ("resolves PowerShell path or target", HS_ROLE_READONLY, 0),
+    "convertfrom": ("parses structured data in PowerShell", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "convertto": ("serializes PowerShell objects", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0),
+    "join": ("joins PowerShell strings or paths", HS_ROLE_READONLY, 0),
+    "split": ("splits PowerShell strings or paths", HS_ROLE_READONLY, 0),
+    "trace": ("traces PowerShell execution", HS_ROLE_READONLY, 0),
+    "wait": ("waits for PowerShell task", HS_ROLE_READONLY, 0),
+    "watch": ("monitors PowerShell resource", HS_ROLE_READONLY, 0),
+    "invoke": ("invokes PowerShell action", HS_ROLE_EXEC_DELEGATE, 2),
+    "remove": ("removes PowerShell item or resource", HS_ROLE_DESTRUCTIVE | HS_ROLE_WRITES_FS, 2),
+    "clear": ("clears PowerShell content or state", HS_ROLE_DESTRUCTIVE | HS_ROLE_WRITES_FS, 2),
+    "uninstall": ("uninstalls PowerShell package or component", HS_ROLE_DESTRUCTIVE | HS_ROLE_PACKAGE_MGR, 2),
+    "unregister": ("unregisters PowerShell component or job", HS_ROLE_DESTRUCTIVE | HS_ROLE_SYSTEM_ADMIN, 2),
+    "stop": ("stops PowerShell service, job, or process", HS_ROLE_SYSTEM_ADMIN, 2),
+    "disable": ("disables PowerShell feature or security control", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2),
+    "revoke": ("revokes PowerShell permission or trust", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2),
+    "reset": ("resets PowerShell configuration or state", HS_ROLE_SYSTEM_ADMIN, 2),
+    "register": ("registers persistent PowerShell task, event, or repo", HS_ROLE_PERSISTENCE | HS_ROLE_SYSTEM_ADMIN, 2),
+    "install": ("downloads and installs PowerShell module or software", HS_ROLE_PACKAGE_MGR | HS_ROLE_NET_FETCH, 2),
+    "enable": ("enables PowerShell service or feature", HS_ROLE_PERSISTENCE | HS_ROLE_SYSTEM_ADMIN, 2),
+    "set": ("modifies PowerShell configuration or resource", HS_ROLE_WRITES_FS, 1),
+    "add": ("adds PowerShell item, rule, or content", HS_ROLE_WRITES_FS, 1),
+    "new": ("creates new PowerShell resource or object", HS_ROLE_WRITES_FS, 1),
+    "update": ("updates PowerShell resource or module", HS_ROLE_WRITES_FS, 1),
+    "write": ("writes PowerShell output or data", HS_ROLE_WRITES_FS, 1),
+    "out": ("directs PowerShell output", HS_ROLE_WRITES_FS, 1),
+    "export": ("exports PowerShell data to a file", HS_ROLE_WRITES_FS, 1),
+    "import": ("imports external data or module into PowerShell", HS_ROLE_READONLY, 1),
+    "copy": ("copies PowerShell items", HS_ROLE_WRITES_FS, 1),
+    "move": ("moves PowerShell items", HS_ROLE_WRITES_FS, 1),
+    "rename": ("renames PowerShell items", HS_ROLE_WRITES_FS, 1),
+    "start": ("starts PowerShell process, job, or service", HS_ROLE_EXEC_DELEGATE, 1),
+    "restart": ("restarts PowerShell service or host", HS_ROLE_SYSTEM_ADMIN, 2),
+    "send": ("sends data over the network from PowerShell", HS_ROLE_NET_SEND, 2),
+    "receive": ("receives PowerShell job or network data", HS_ROLE_NET_FETCH, 1),
+    "connect": ("connects PowerShell to a remote endpoint", HS_ROLE_NET_SEND, 1),
+    "disconnect": ("disconnects a remote PowerShell session", HS_ROLE_READONLY, 0),
+    "enter": ("enters a remote or nested PowerShell session", HS_ROLE_EXEC_DELEGATE, 2),
+    "exit": ("exits a nested PowerShell session", HS_ROLE_READONLY, 0),
+    "compress": ("compresses files in PowerShell", HS_ROLE_ARCHIVE_OP | HS_ROLE_WRITES_FS, 1),
+    "expand": ("extracts archives in PowerShell", HS_ROLE_ARCHIVE_OP | HS_ROLE_WRITES_FS, 1),
+    "protect": ("encrypts data in PowerShell", HS_ROLE_CRYPTO_OP, 1),
+    "unprotect": ("decrypts data in PowerShell", HS_ROLE_CRYPTO_OP, 1),
+    "grant": ("grants permissions in PowerShell", HS_ROLE_PRIVILEGE, 2),
+    "block": ("blocks a PowerShell resource or rule", HS_ROLE_SYSTEM_ADMIN, 2),
+    "unblock": ("removes security restrictions on a file in PowerShell", HS_ROLE_WRITES_FS, 2),
+    "save": ("saves PowerShell artifact or data locally", HS_ROLE_WRITES_FS, 1),
+    "publish": ("publishes PowerShell artifact remotely", HS_ROLE_NET_SEND, 2),
+    "backup": ("backs up data from PowerShell", HS_ROLE_WRITES_FS, 1),
+    "restore": ("restores backed-up data in PowerShell", HS_ROLE_WRITES_FS, 2),
+    "repair": ("repairs a resource in PowerShell", HS_ROLE_SYSTEM_ADMIN, 2),
+    "mount": ("mounts a volume or image in PowerShell", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2),
+    "dismount": ("unmounts a volume or image in PowerShell", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2),
+}
+
+
+def _inferred(
+    name: str,
+    summary: str,
+    category: str,
+    verb: str,
+    role_mask: int,
+    base_impact: int,
+    dsl_kind: int = HS_DSL_NONE,
+) -> CommandSpec:
+    return CommandSpec(
+        name=name,
+        summary=summary,
+        category=category,
+        verb=verb,
+        role_mask=role_mask,
+        flag_start=0,
+        flag_count=0,
+        base_impact=base_impact,
+        dsl_kind=dsl_kind,
+        source="inferred",
+    )
+
+
+def _infer_linux_family(b_clean: str, low: str) -> CommandSpec | None:
+    """Resolve well-known Linux/POSIX command prefixes and versioned toolchains."""
+    if low.startswith("mkfs.") and len(b_clean) > 5:
+        fs = b_clean[5:]
+        return _inferred(b_clean, f"formats a block device as {fs} (erases all existing data)", "disk", f"format {fs}", HS_ROLE_DESTRUCTIVE | HS_ROLE_PRIVILEGE, 4)
+    if low.startswith("fsck.") and len(b_clean) > 5:
+        fs = b_clean[5:]
+        return _inferred(b_clean, f"checks and repairs {fs} filesystems", "disk", f"check {fs}", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2)
+    if low.startswith("tpm2_") and len(b_clean) > 5:
+        act = low[5:]
+        if any(k in act for k in ("clear", "undefine", "hierarchycontrol")):
+            return _inferred(b_clean, f"performs destructive TPM 2.0 operation ({act})", "boot", "modify TPM", HS_ROLE_DESTRUCTIVE | HS_ROLE_CRYPTO_OP | HS_ROLE_PRIVILEGE, 3)
+        if any(k in act for k in ("read", "getcap", "list", "quote", "check", "verify", "hash", "getrandom", "selftest")):
+            return _inferred(b_clean, f"queries TPM 2.0 security state ({act})", "boot", "query TPM", HS_ROLE_READONLY | HS_ROLE_CRYPTO_OP, 0)
+        if any(k in act for k in ("unseal", "decrypt", "activatecredential")):
+            return _inferred(b_clean, f"unseals or decrypts TPM 2.0 secrets ({act})", "boot", "unseal TPM", HS_ROLE_CREDENTIAL | HS_ROLE_CRYPTO_OP, 2)
+        return _inferred(b_clean, f"manages TPM 2.0 hardware security operations ({act})", "boot", "manage TPM", HS_ROLE_KERNEL_OP | HS_ROLE_CRYPTO_OP, 2)
+    if low.startswith("systemd-") and len(b_clean) > 8:
+        sub = low[8:]
+        if any(sub.startswith(k) for k in ("analyze", "cgls", "cgtop", "delta", "detect-virt", "escape", "id128", "path", "ac-power")):
+            return _inferred(b_clean, f"inspects systemd state ({b_clean})", "system", "inspect systemd", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"performs systemd management operation ({b_clean})", "system", "manage systemd", HS_ROLE_SYSTEM_ADMIN, 2)
+    if low.startswith("aa-") and len(b_clean) > 3:
+        sub = low[3:]
+        if sub in ("status", "enabled", "unconfined", "features-abi"):
+            return _inferred(b_clean, f"inspects AppArmor confinement status ({b_clean})", "security", "check AppArmor", HS_ROLE_READONLY, 0)
+        if sub in ("disable", "teardown", "complain", "remove"):
+            return _inferred(b_clean, f"weakens or disables AppArmor confinement ({b_clean})", "security", "disable AppArmor", HS_ROLE_PRIVILEGE | HS_ROLE_SYSTEM_ADMIN, 3)
+        return _inferred(b_clean, f"manages AppArmor confinement profiles ({b_clean})", "security", "manage AppArmor", HS_ROLE_PRIVILEGE | HS_ROLE_SYSTEM_ADMIN, 2)
+    if _SELINUX_CMD_RE.match(low):
+        if low in _SELINUX_RO_CMDS:
+            return _inferred(b_clean, f"inspects SELinux security policy ({b_clean})", "security", "check SELinux", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"manages SELinux policy or contexts ({b_clean})", "security", "manage SELinux", HS_ROLE_PRIVILEGE | HS_ROLE_SYSTEM_ADMIN, 2)
+    if low.startswith("xfs_") and len(b_clean) > 4:
+        sub = low[4:]
+        if sub in ("info", "bmap", "estimate"):
+            return _inferred(b_clean, f"inspects XFS filesystem metadata ({b_clean})", "disk", "inspect XFS", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"administers or repairs XFS filesystems ({b_clean})", "disk", "manage XFS", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2)
+    if low.startswith("btrfs-") and len(b_clean) > 6:
+        sub = low[6:]
+        if sub in ("find-root", "map-logical"):
+            return _inferred(b_clean, f"inspects Btrfs filesystem structures ({b_clean})", "disk", "inspect Btrfs", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"administers Btrfs filesystem structures ({b_clean})", "disk", "manage Btrfs", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2)
+    if low.startswith("xbps-") and len(b_clean) > 5:
+        if low in ("xbps-query", "xbps-checkvers"):
+            return _inferred(b_clean, f"queries Void Linux XBPS packages ({b_clean})", "package", "query XBPS", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"manages Void Linux XBPS packages ({b_clean})", "package", "manage XBPS", HS_ROLE_PACKAGE_MGR | HS_ROLE_SYSTEM_ADMIN, 2)
+    if low.startswith("nix-") and len(b_clean) > 4:
+        return _inferred(b_clean, f"manages Nix packages or store derivations ({b_clean})", "package", "manage Nix", HS_ROLE_PACKAGE_MGR | HS_ROLE_BUILD_TOOL, 1)
+    if low.startswith("impacket-") and len(b_clean) > 9:
+        return _inferred(b_clean, f"runs Impacket offensive network/Windows toolkit ({b_clean})", "security", "run Impacket", HS_ROLE_NET_SEND | HS_ROLE_CREDENTIAL | HS_ROLE_EXEC_DELEGATE, 3)
+    if low.startswith(("grub-", "grub2-")):
+        if low.endswith(("-probe", "-script-check")):
+            return _inferred(b_clean, f"inspects GRUB bootloader configuration ({b_clean})", "boot", "inspect GRUB", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"configures or installs the GRUB bootloader ({b_clean})", "boot", "manage GRUB", HS_ROLE_KERNEL_OP | HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2)
+    if low.startswith("qemu-system-"):
+        return _inferred(b_clean, f"runs a QEMU virtual machine emulator ({b_clean})", "virtualization", "run QEMU VM", HS_ROLE_EXEC_DELEGATE, 1)
+    if _VERSIONED_INTERP_RE.match(low):
+        return _inferred(b_clean, f"runs {b_clean} interpreter code or scripts", "interpreter", f"run {b_clean}", HS_ROLE_EXEC_DELEGATE | HS_ROLE_EMBEDDED_DSL, 1, HS_DSL_INTERP)
+    if _VERSIONED_COMPILER_RE.match(low):
+        if low.startswith("llvm-") and any(low.endswith(s) for s in ("objdump", "readelf", "nm", "size", "symbolizer")):
+            return _inferred(b_clean, f"inspects binary metadata using {b_clean}", "build", "inspect binary", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"compiles or processes code using {b_clean}", "build", "compile", HS_ROLE_BUILD_TOOL | HS_ROLE_WRITES_FS, 1)
+    m_lvm = _LVM_CMD_RE.match(low)
+    if m_lvm:
+        act = m_lvm.group(1)
+        if act in ("remove", "reduce"):
+            return _inferred(b_clean, f"deletes or shrinks LVM storage volume ({b_clean})", "disk", "delete LVM", HS_ROLE_DESTRUCTIVE | HS_ROLE_PRIVILEGE, 3)
+        if act in ("display", "scan", "s"):
+            return _inferred(b_clean, f"inspects LVM storage volumes ({b_clean})", "disk", "inspect LVM", HS_ROLE_READONLY, 0)
+        return _inferred(b_clean, f"manages LVM storage volumes ({b_clean})", "disk", "manage LVM", HS_ROLE_SYSTEM_ADMIN | HS_ROLE_PRIVILEGE, 2)
+    if low.startswith(("kubectl-", "docker-", "podman-")):
+        return _inferred(b_clean, f"runs container/Kubernetes CLI extension ({b_clean})", "container", "manage container", HS_ROLE_CONTAINER_OP | HS_ROLE_EXEC_DELEGATE, 2)
+    if low.startswith("git-") and len(b_clean) > 4:
+        return _inferred(b_clean, f"runs Git subcommand extension ({b_clean})", "vcs", "run Git", HS_ROLE_VCS_OP | HS_ROLE_WRITES_FS, 1)
+    if low.startswith("kafka-") and len(b_clean) > 6:
+        return _inferred(b_clean, f"runs Apache Kafka cluster CLI tool ({b_clean})", "database", "manage Kafka", HS_ROLE_NET_FETCH | HS_ROLE_NET_SEND, 1)
+    return None
+
+
+def infer_command_spec(name: str) -> CommandSpec | None:
+    """Deterministically infer a CommandSpec for recognized Linux & PowerShell command families."""
+    if not name or len(name) > 96:
+        return None
+    b = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].strip()
+    if not b:
+        return None
+    b_clean = b[:-4] if b.lower().endswith(".exe") and len(b) > 4 else b
+    low = b_clean.lower()
+
+    linux_hit = _infer_linux_family(b_clean, low)
+    if linux_hit is not None:
+        return linux_hit
+
+    m_ps = _PS_VERB_NOUN_RE.match(b_clean)
+    if m_ps:
+        verb_raw, noun_raw = m_ps.group(1), m_ps.group(2)
+        vlow = verb_raw.lower()
+        nlow = noun_raw.lower()
+        if vlow == "format":
+            if any(k in nlow for k in ("disk", "volume", "partition", "drive")):
+                return _inferred(b_clean, f"formats storage volume via PowerShell `{b_clean}` (erases data)", "powershell", "format disk", HS_ROLE_DESTRUCTIVE | HS_ROLE_PRIVILEGE, 4)
+            return _inferred(b_clean, f"formats PowerShell output using `{b_clean}`", "powershell", "format output", HS_ROLE_READONLY | HS_ROLE_TEXT_FILTER, 0)
+        vspec = _PS_VERB_SPECS.get(vlow)
+        if vspec is not None:
+            vphrase, role, impact = vspec
+            if vlow == "disable" and any(k in nlow for k in ("firewall", "defender", "mppreference", "audit", "security", "amsi", "antivirus")):
+                impact = 3
+            elif vlow in ("clear", "remove") and any(k in nlow for k in ("eventlog", "history", "disk", "partition", "volume", "audit")):
+                impact = 3
+            return _inferred(b_clean, f"{vphrase} (`{b_clean}`)", "powershell", vlow, role, impact)
+    return None
+
+
 _DEFAULT_ATLAS: HearthShellAtlas | None = None
 
 
