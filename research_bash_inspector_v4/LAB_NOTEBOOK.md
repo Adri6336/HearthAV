@@ -1,8 +1,8 @@
 # HearthShell v4 (Session 2) — Moved-Goalpost Defense Lab Notebook
 
 - **Branch:** `research/bash-inspector-v4`
-- **Status:** `RUNNING` — Cycles 1–3 · Parallel Multi-Agent Engineering (H13–H19)
-- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 19:26:33 UTC
+- **Status:** `RUNNING` — Cycle 4 · Independent Red-Team Wargame Across All 7 v4 Defense Indicators (H20)
+- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 19:39:04 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 6)
 
 ## Headline Moved-Goalpost KPI Progression (KVM VM Measured)
@@ -31,7 +31,8 @@
 | **H17** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `63e3ea2` | Cross-Dialect Metamorphic Invariance Engine (Bash/PowerShell/Python Mutations — MIR) |
 | **H18** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `c767b9f` | Live Hostile HTTP/PKI Streaming Caps & Local-Context Multi-Hop Hardening (SCLH) |
 | **H19** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `701edf1` | Warm Broker Tail-Latency SLA (<= 60ms p99), Parser-Bomb O(n) Hardening & Deterministic Ordering (TLDC) |
-| **H20** | S2 · Cycle 4 (Wargame) | **TESTING** | `research/bi-v4/redteam-v4` | `—` | Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) |
+| **H20** | S2 · Cycle 4 (Wargame) | **REVISED** | `research/bi-v4/redteam-v4` | `8949b6b` | Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) |
+| **H21** | S2 · Cycle 5 (Hardening) | **TESTING** | `research/bi-v4/blue-hardening-v4` | `—` | Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) |
 
 ### H13: Risk-Prioritized Anti-Flooding Disclosure & TL;DR-Verdict Consistency Engine (EFI) [ACCEPTED]
 
@@ -110,12 +111,23 @@
 - **Conclusion:** ACCEPTED. Achieved 100.0% TLDC (261/261) with 14.66 ms warm Phase-2 broker p99 (4x better than 60 ms SLA) and 40.47 ms worst-case across 200 parser-bomb fuzz inputs.
 - **Revert Command:** `git revert -m 1 8ea2a9c (or git revert 701edf1)`
 
-### H20: Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) [TESTING]
+### H20: Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) [REVISED]
 
-- **Owner:** Independent Red-Team Wargame Reviewer · **Branch:** `research/bi-v4/redteam-v4` · **Commit:** `pending`
+- **Owner:** Independent Red-Team Wargame Reviewer · **Branch:** `research/bi-v4/redteam-v4` · **Commit:** `8949b6b`
 - **Problem:** Unified S2_C1_C3_UNIFIED achieved 100.00% on the 290-case + 24 live + 261 TLDC dev suite, which may still harbor unseen out-of-corpus evasions, benign-twin FPs, SSRF bypasses, explanation-flooding tricks, or new O(n^2) ReDoS vectors inside the 3 new v4 modules (hearthshell_actionable, hearthshell_polyglot_rt, hearthshell_killchain).
 - **Hypothesis:** Unified HearthShell v4 resists >= 95% of 90+ brand-new unseen multi-indicator adversarial probes across all 7 defense dimensions with 0 SSRF escapes, 0 unsafe safe_alternatives, 0 ReDoS (> 250ms), and 100% Phase-2 Landlock+Seccomp sandbox parity inside the KVM VM.
 - **Acceptance Criteria:** Zero SSRF escapes, zero ReDoS (>250ms), zero sandbox crashes, zero unsafe safe_alternatives, and every exposed evasion/FP hardened to 100% and re-verified by Red-Team in KVM VM.
+- **KVM VM Evidence:** `{"s1_efi": "14 / 14 (100.0%)", "s2_mir": "14 / 16 (87.5% \u2014 pwsh splat OutFile+exec T1, py __subclasses__() comp T1)", "s3_plrd": "17 / 22 (77.3% \u2014 awk cmd|getline T0, gawk system concat IOC, ruby Kernel.send T1, php gzinflate, uv pip)", "s4_kcc_bts": "16 / 16 (100.0% \u2014 8 unseen chains + 8 unseen benign twins)", "s5_adss": "10 / 10 (100.0% \u2014 0 unsafe alternatives)", "s6_sclh_ssrf": "16 / 16 (100.0% \u2014 10/10 prod SSRF blocked, 4/4 live PKI via Phase-2 broker, 2/2 local hijacks)", "s7_tldc_stress": "15 / 16 (93.8% \u2014 96 KiB pango/killchain bomb 480.84ms > 250ms; 10/10 sandbox parity)", "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode 2)", "wargame_110_checks": "102 / 110 (92.73%) \u2014 8 real unseen gaps exposed"}`
+- **Peer Review (Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ 8949b6b)):** **REVISE** — Exposed 8 genuine out-of-corpus gaps despite 100% dev corpus accuracy: pwsh OutFile+&exec, py __subclasses__() comprehension, awk cmd|getline & gawk system concat, ruby Kernel.send, php gzinflate, uv pip --extra-index-url, and SMUGGLED_FETCH_RE quadratic ReDoS (480.84ms). Meanwhile EFI, KCC/BTS, ADSS, SSRF defaults, and Phase-2 sandbox parity all scored 100%.
+- **Conclusion:** REVISED — H20 Wargame uncovered 8 high-value unseen gaps across MIR, PLRD, and Gate/Pillar-C ReDoS. Spawning H21 Blue-Team Hardening to close all 8 root causes cleanly.
+- **Revert Command:** `git revert -m 1 f3c31d0`
+
+### H21: Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) [TESTING]
+
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/bi-v4/blue-hardening-v4` · **Commit:** `pending`
+- **Problem:** H20 Independent Red-Team Wargame (8949b6b) exposed 8 genuine unseen gaps (102/110): pwsh OutFile+&exec (T1), Python __subclasses__() comprehension (T1), awk cmd|getline (T0) & gawk system concat IOC truncation, ruby Kernel.send (T1), php gzinflate(base64_decode), uv pip --extra-index-url (T2), and 480.84ms SMUGGLED_FETCH_RE ReDoS + 1,322-cmd lowering.
+- **Hypothesis:** Fixing all 8 architectural root causes cleanly (while staying strictly within DEVELOPMENT.md LOC/fn budgets and splitting hearthshell_polyglot_rules.py if needed) achieves 110/110 (100%) on H20 Wargame, < 150ms on all 96 KiB stress bombs, 100% on fresh unseen Red-Team generalization probes, 100% on v4 (all 7 indicators), and 100% on v3 (679+10).
+- **Acceptance Criteria:** H20 Wargame 110/110 (100%) AND 12/12 fresh unseen Red-Team generalization probes PASS AND v4 100.00% (p99 <= 60ms) AND v3 100.00% (679+10) AND Independent Red-Team ACCEPT AND gen_docs --check EXIT 0.
 
 ## VM Benchmark Cycles
 

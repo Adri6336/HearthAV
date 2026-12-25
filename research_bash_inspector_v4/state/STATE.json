@@ -2,9 +2,9 @@
   "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
   "branch": "research/bash-inspector-v4",
   "started_at": "2026-12-25 18:39:35 UTC",
-  "updated_at": "2026-12-25 19:26:33 UTC",
+  "updated_at": "2026-12-25 19:39:04 UTC",
   "status": "RUNNING",
-  "current_phase": "Cycle 4 \u00b7 Independent Red-Team Wargame Across All 7 v4 Defense Indicators (H20)",
+  "current_phase": "Cycle 5 \u00b7 Blue-Team Root-Cause Hardening of All 8 H20 Wargame Findings (H21)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
@@ -72,14 +72,14 @@
     {
       "name": "Independent Red-Team Wargame Reviewer",
       "branch": "research/bi-v4/redteam-v4",
-      "status": "ACTIVE",
-      "focus": "Running H20 90+ probe unseen multi-indicator wargame across all 7 defense surfaces in KVM VM"
+      "status": "DONE",
+      "focus": "H20 Wargame complete (102/110 -> REVISE, 8 gaps found); awaiting H21 re-audit + generalization sign-off"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/bi-v4/blue-hardening-v4",
-      "status": "PENDING",
-      "focus": "Root-cause remediation of Red-Team Wargame findings & final generalization"
+      "status": "ACTIVE",
+      "focus": "Closing all 8 H20 Wargame root causes on research/bi-v4/blue-hardening-v4"
     }
   ],
   "git": {
@@ -88,44 +88,53 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v4",
-        "sha": "cd328ce",
-        "when": "86 seconds ago",
-        "subject": "merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3"
+        "sha": "f3c31d0",
+        "when": "0 seconds ago",
+        "subject": "merge(bi-v4/redteam-v4): integrate H20 110-check unseen Red-Team Wargame (102/110 -> REVISE)"
+      },
+      {
+        "name": "research/bi-v4/redteam-v4",
+        "sha": "8949b6b",
+        "when": "74 seconds ago",
+        "subject": "test(redteam-v4): H20 110-check unseen KVM wargame & REVISE audit report (102/110 = 92.73%)"
       },
       {
         "name": "research/bi-v4/polyglot-supplychain",
         "sha": "91ac1a2",
-        "when": "3 minutes ago",
+        "when": "15 minutes ago",
         "subject": "H16: Add cross-step compound kill-chain correlator and benign-twin calibration"
       },
       {
         "name": "research/bi-v4/explain-actionable",
         "sha": "0862102",
-        "when": "4 minutes ago",
+        "when": "16 minutes ago",
         "subject": "H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine"
       },
       {
         "name": "research/bi-v4/metamorphic-resilience",
         "sha": "701edf1",
-        "when": "8 minutes ago",
+        "when": "21 minutes ago",
         "subject": "perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)"
       },
       {
         "name": "research/bi-v4/corpus-v4-metrics",
         "sha": "11111d8",
-        "when": "26 minutes ago",
+        "when": "38 minutes ago",
         "subject": "feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics"
       },
       {
         "name": "research/bash-inspector-v3",
         "sha": "0fbdc32",
-        "when": "63 minutes ago",
+        "when": "75 minutes ago",
         "subject": "chore(research): sync consolidated single-branch tracker state"
       }
     ],
-    "commits_ahead_of_v3": 18,
+    "commits_ahead_of_v3": 21,
     "recent_commits": [
-      "cd328ce (HEAD -> research/bash-inspector-v4) merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3",
+      "f3c31d0 (HEAD -> research/bash-inspector-v4) merge(bi-v4/redteam-v4): integrate H20 110-check unseen Red-Team Wargame (102/110 -> REVISE)",
+      "8949b6b (research/bi-v4/redteam-v4) test(redteam-v4): H20 110-check unseen KVM wargame & REVISE audit report (102/110 = 92.73%)",
+      "aef1b10 (subagent-Independent-Red-Team-Wargame-Reviewer-v4-redteam-reviewer-ba5c3fe0) chore(research-v4): record S2_C1_C3_UNIFIED (100%) and open Cycle 4 Red-Team Wargame (H20)",
+      "cd328ce merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3",
       "91ac1a2 (research/bi-v4/polyglot-supplychain) H16: Add cross-step compound kill-chain correlator and benign-twin calibration",
       "eae8277 chore(research-v4): record H13-H14 merge and verdicts in live tracker",
       "75283f2 merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE",

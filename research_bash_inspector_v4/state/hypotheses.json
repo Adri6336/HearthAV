@@ -212,13 +212,49 @@
     "title": "Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes)",
     "owner_agent": "Independent Red-Team Wargame Reviewer",
     "branch": "research/bi-v4/redteam-v4",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Unified S2_C1_C3_UNIFIED achieved 100.00% on the 290-case + 24 live + 261 TLDC dev suite, which may still harbor unseen out-of-corpus evasions, benign-twin FPs, SSRF bypasses, explanation-flooding tricks, or new O(n^2) ReDoS vectors inside the 3 new v4 modules (hearthshell_actionable, hearthshell_polyglot_rt, hearthshell_killchain).",
     "hypothesis": "Unified HearthShell v4 resists >= 95% of 90+ brand-new unseen multi-indicator adversarial probes across all 7 defense dimensions with 0 SSRF escapes, 0 unsafe safe_alternatives, 0 ReDoS (> 250ms), and 100% Phase-2 Landlock+Seccomp sandbox parity inside the KVM VM.",
     "null_hypothesis": "Targeted unseen exploits across explanation flooding, metamorphic mutations, polyglot/cloud/supply-chain hooks, benign twins, SSRF, and 96 KiB ReDoS bombs against the new v4 modules will expose actionable gaps requiring H21 Blue-Team Hardening.",
     "acceptance_criteria": "Zero SSRF escapes, zero ReDoS (>250ms), zero sandbox crashes, zero unsafe safe_alternatives, and every exposed evasion/FP hardened to 100% and re-verified by Red-Team in KVM VM.",
     "mechanism": "Read-only independent adversarial suite under research_bash_inspector_v4/redteam/ executed inside air-gapped KVM VM (direct + Phase-2 sandbox).",
-    "updated_at": "2026-12-25 19:26:33 UTC",
-    "created_at": "2026-12-25 19:26:33 UTC"
+    "updated_at": "2026-12-25 19:39:04 UTC",
+    "created_at": "2026-12-25 19:39:04 UTC",
+    "commit_sha": "8949b6b",
+    "revert_cmd": "git revert -m 1 f3c31d0",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode 2)",
+      "wargame_110_checks": "102 / 110 (92.73%) \u2014 8 real unseen gaps exposed",
+      "s1_efi": "14 / 14 (100.0%)",
+      "s2_mir": "14 / 16 (87.5% \u2014 pwsh splat OutFile+exec T1, py __subclasses__() comp T1)",
+      "s3_plrd": "17 / 22 (77.3% \u2014 awk cmd|getline T0, gawk system concat IOC, ruby Kernel.send T1, php gzinflate, uv pip)",
+      "s4_kcc_bts": "16 / 16 (100.0% \u2014 8 unseen chains + 8 unseen benign twins)",
+      "s5_adss": "10 / 10 (100.0% \u2014 0 unsafe alternatives)",
+      "s6_sclh_ssrf": "16 / 16 (100.0% \u2014 10/10 prod SSRF blocked, 4/4 live PKI via Phase-2 broker, 2/2 local hijacks)",
+      "s7_tldc_stress": "15 / 16 (93.8% \u2014 96 KiB pango/killchain bomb 480.84ms > 250ms; 10/10 sandbox parity)"
+    },
+    "peer_review": {
+      "reviewer_agent": "Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ 8949b6b)",
+      "verdict": "REVISE",
+      "findings": "Exposed 8 genuine out-of-corpus gaps despite 100% dev corpus accuracy: pwsh OutFile+&exec, py __subclasses__() comprehension, awk cmd|getline & gawk system concat, ruby Kernel.send, php gzinflate, uv pip --extra-index-url, and SMUGGLED_FETCH_RE quadratic ReDoS (480.84ms). Meanwhile EFI, KCC/BTS, ADSS, SSRF defaults, and Phase-2 sandbox parity all scored 100%.",
+      "redteam_gaps_found": 8
+    },
+    "conclusion": "REVISED \u2014 H20 Wargame uncovered 8 high-value unseen gaps across MIR, PLRD, and Gate/Pillar-C ReDoS. Spawning H21 Blue-Team Hardening to close all 8 root causes cleanly."
+  },
+  {
+    "id": "H21",
+    "cycle": "S2 \u00b7 Cycle 5 (Hardening)",
+    "title": "Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap)",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/bi-v4/blue-hardening-v4",
+    "status": "TESTING",
+    "parent_hypothesis": "H20",
+    "problem": "H20 Independent Red-Team Wargame (8949b6b) exposed 8 genuine unseen gaps (102/110): pwsh OutFile+&exec (T1), Python __subclasses__() comprehension (T1), awk cmd|getline (T0) & gawk system concat IOC truncation, ruby Kernel.send (T1), php gzinflate(base64_decode), uv pip --extra-index-url (T2), and 480.84ms SMUGGLED_FETCH_RE ReDoS + 1,322-cmd lowering.",
+    "hypothesis": "Fixing all 8 architectural root causes cleanly (while staying strictly within DEVELOPMENT.md LOC/fn budgets and splitting hearthshell_polyglot_rules.py if needed) achieves 110/110 (100%) on H20 Wargame, < 150ms on all 96 KiB stress bombs, 100% on fresh unseen Red-Team generalization probes, 100% on v4 (all 7 indicators), and 100% on v3 (679+10).",
+    "null_hypothesis": "Broadening awk/ruby/php/uv/pwsh/python rules or adding command-lowering caps could over-alarm benign twins or truncate legitimate multi-step scripts.",
+    "acceptance_criteria": "H20 Wargame 110/110 (100%) AND 12/12 fresh unseen Red-Team generalization probes PASS AND v4 100.00% (p99 <= 60ms) AND v3 100.00% (679+10) AND Independent Red-Team ACCEPT AND gen_docs --check EXIT 0.",
+    "mechanism": "Root-cause fixes in hearthshell_powershell.py, hearthshell_python_ast.py, hearthshell_polyglot_rt.py (+ optional pure leaf split hearthshell_polyglot_rules.py), hearthshell_gate_rules.py, hearthshell_gate.py, and hearthshell_translate.py.",
+    "updated_at": "2026-12-25 19:39:04 UTC",
+    "created_at": "2026-12-25 19:39:04 UTC"
   }
 ]
