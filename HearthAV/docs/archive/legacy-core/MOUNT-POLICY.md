@@ -80,7 +80,7 @@ XDG_DOWNLOAD_DIR="/srv/hearthav/1000/Downloads"
 
 ## Quarantine and recovery
 
-The execution restriction is independent of [automatic actions](../../../PROTECTION.md#when-hearthav-can-act). Re-enable them only after checking the new location. Consent is bound to the selected path. An invalid profile cannot authorize a response elsewhere. If a previous opt-in was left on during relocation, investigate the mismatch and follow [settings recovery](../../../PROTECTION.md#if-hearthav-cannot-verify-settings).
+The execution restriction is independent of [automatic actions](../../guides/PROTECTION.md#when-hearthav-can-act). Re-enable them only after checking the new location. Consent is bound to the selected path. An invalid profile cannot authorize a response elsewhere. If a previous opt-in was left on during relocation, investigate the mismatch and follow [settings recovery](../../guides/PROTECTION.md#if-hearthav-cannot-verify-settings).
 
 The private sibling `Quarantine` permits [atomic, no-overwrite moves on one mount](https://man7.org/linux/man-pages/man2/rename.2.html). HearthAV checks the source and both parent mount IDs, strips execute permissions and keeps the restore proof in the usual home journal. Manual and automated quarantine of these downloads require the verified profile. The monitor can run with a read-only view. The desktop responder needs writable access and adequate free space. Other eligible home files still use the home vault.
 

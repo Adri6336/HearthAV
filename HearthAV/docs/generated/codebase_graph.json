@@ -2244,8 +2244,8 @@
       "mod_total": 98,
       "pub_cls_doc": 61,
       "pub_cls_total": 168,
-      "pub_fn_doc": 478,
-      "pub_fn_total": 1617
+      "pub_fn_doc": 479,
+      "pub_fn_total": 1618
     },
     "python_modules": 98,
     "python_tests": 114,
@@ -2793,7 +2793,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 105,
+      "loc": 109,
       "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/check-source.py",
@@ -4926,12 +4926,12 @@
         "guard",
         "scanner"
       ],
-      "loc": 301,
+      "loc": 313,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/portable.py",
       "public_classes": 0,
-      "public_functions": 15,
+      "public_functions": 16,
       "runtime_paths": [
         "/run/systemd/system"
       ],
@@ -14188,7 +14188,7 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "example-report"
+        "docs/example-report"
       ],
       "systemd_units": [
         "system/hearthav-guard.service"

@@ -1,6 +1,6 @@
 # Independent cold verification of file patterns
 
-An official pattern can recognize the same sequence of bytes in files with different SHA-256 digests. This lets some additional downloads use an independent on-demand verifier when the [warm engine](WARM-RESPONSE.md) is unavailable. Each file still needs its own fresh strong detection, its own matching whole-file digest and [authorization for automatic quarantine](../../../PROTECTION.md#when-hearthav-can-act). A new digest alone supplies no evidence of danger. This check cannot identify an unknown threat without a matching known rule.
+An official pattern can recognize the same sequence of bytes in files with different SHA-256 digests. This lets some additional downloads use an independent on-demand verifier when the [warm engine](WARM-RESPONSE.md) is unavailable. Each file still needs its own fresh strong detection, its own matching whole-file digest and [authorization for automatic quarantine](../../guides/PROTECTION.md#when-hearthav-can-act). A new digest alone supplies no evidence of danger. This check cannot identify an unknown threat without a matching known rule.
 
 ## Which patterns qualify
 

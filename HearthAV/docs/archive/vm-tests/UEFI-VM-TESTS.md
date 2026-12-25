@@ -4,9 +4,9 @@
 
 **16 December 2026 UTC.** All 91 automated tests passed in the Pop!_OS guest. A separate recovery VM detected the single added EFI file on a copy of the test volume. An ordinary reboot produced no new critical event. Changing the virtual BIOS version produced an alert naming exactly that field.
 
-![Pop!_OS guest desktop with the critical GNOME notification, current status and the guard journal showing a BIOS version change](../../../UEFI-alert.jpg)
+![Pop!_OS guest desktop with the critical GNOME notification, current status and the guard journal showing a BIOS version change](../../images/UEFI-alert.jpg)
 
-The screenshot is from the virtual machine. “Boot guard healthy” describes the service. The separate system change remains visible in the status and journal. See [interpretation and offline verification](../legacy-core/PLATFORM.md), [audit API](../../../AUDIT.md) and [security boundaries](../../../SECURITY.md).
+The screenshot is from the virtual machine. “Boot guard healthy” describes the service. The separate system change remains visible in the status and journal. See [interpretation and offline verification](../legacy-core/PLATFORM.md), [audit API](../../guides/AUDIT.md) and [security boundaries](../../guides/SECURITY.md).
 
 ## Environment
 

@@ -7,7 +7,7 @@ that any browser is checking addresses.
 
 ## What gets checked
 
-The [Firefox listener](system/firefox/background.js) handles HTTP and HTTPS page and frame
+The [Firefox listener](../../system/firefox/background.js) handles HTTP and HTTPS page and frame
 requests exposed to [onBeforeRequest](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest/onBeforeRequest).
 It checks each observable [redirect target](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest)
 again. A match on a top-level GET opens a local warning page. A match in a frame or on
@@ -20,7 +20,7 @@ The extension retrieves a verified snapshot at startup and every 30 seconds thro
 [Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging).
 The only query is the constant JSON string `"snapshot"`. URLs and lookup hashes stay inside
 the extension. It reads no browser history, sends no network requests and installs no TLS
-certificate. The [native host](web_reputation.py) accepts no lookup or update commands.
+certificate. The [native host](../../web_reputation.py) accepts no lookup or update commands.
 It runs as the browsing account. Browser settings, native host selection and the extension
 itself remain under the control of that account. This is unsuitable as proof of managed
 enforcement.
@@ -30,10 +30,10 @@ timeout or unusable list. A nonmatch has unknown safety. Unavailable checks leav
 own decision in effect. No request receives an affirmative safety verdict. Keep the extension
 pinned during evaluation. The badge is transient and the extension saves no navigation log.
 
-The [local warning page](system/firefox/blocked.html) hides the original address. It explains
+The [local warning page](../../system/firefox/blocked.html) hides the original address. It explains
 how to go back and what to do if you already signed in. This example was captured locally in Firefox.
 
-![HearthAV warning page with the Go back shortcut and guidance for a sign-in or a suspected mistake](HearthAV-Firefox.png)
+![HearthAV warning page with the Go back shortcut and guidance for a sign-in or a suspected mistake](../images/HearthAV-Firefox.png)
 
 ## Sign a test list offline
 
@@ -127,7 +127,7 @@ listener using simulated browser APIs. This does not establish coverage on a liv
 
 ## Firefox integration test
 
-[The browser fixture](core/tests/firefox.py) uses a disposable profile, temporary add-on,
+[The browser fixture](../../core/tests/firefox.py) uses a disposable profile, temporary add-on,
 throwaway signing key and local HTTP server. It refuses to run with any interface other
 than loopback. Run as an ordinary user on a Linux test system with Firefox, Python 3,
 OpenSSL 3, iproute2, unprivileged user namespaces and util-linux.

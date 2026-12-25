@@ -36,7 +36,7 @@ For a complete sample with 33–64 entries, the scanner keeps the independent co
 
 HearthProbe can review ZIP, TAR, ar and CPIO member names. Its broader rule recognizes more filenames, including account configuration names, and uses a three-family threshold without the strict SSH or browser requirement. A partial directory can still contain useful names. A broad hint can therefore coexist with a coverage limit. The result is advisory.
 
-The separate container reader checks bounded content in memory. Where available it compares ZIP sizes and CRCs and checks TAR header sums. These are consistency checks. They do not authenticate files or prove safety. A large archive, an unsupported layout or a clipped member can prompt an incomplete scan. The [inspection guide](../../../INSPECTION.md) describes additional budgets and the independent ClamAV worker.
+The separate container reader checks bounded content in memory. Where available it compares ZIP sizes and CRCs and checks TAR header sums. These are consistency checks. They do not authenticate files or prove safety. A large archive, an unsupported layout or a clipped member can prompt an incomplete scan. The [inspection guide](../../guides/INSPECTION.md) describes additional budgets and the independent ClamAV worker.
 
 ## Reproduce the checks
 

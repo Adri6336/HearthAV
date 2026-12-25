@@ -301,7 +301,7 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "example-report"
+        "docs/example-report"
       ],
       "c_files": [],
       "systemd_units": [

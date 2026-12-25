@@ -311,7 +311,7 @@ case "$OS_ID" in
         elif [[ $_like_dnf -eq 1 && $_like_apt -eq 0 ]]; then
             PKG_FAMILY="dnf"
         else
-            fail "Automatic installation supports Pop!_OS, Ubuntu, Debian, Linux Mint, Fedora, and RHEL-family desktops (detected: $OS_PRETTY). See HearthAV/PORTABLE.md for other distributions."
+            fail "Automatic installation supports Pop!_OS, Ubuntu, Debian, Linux Mint, Fedora, and RHEL-family desktops (detected: $OS_PRETTY). See HearthAV/docs/guides/PORTABLE.md for other distributions."
         fi
         ;;
 esac
@@ -335,7 +335,7 @@ fi
 # Fail fast on unsupported immutable ostree images (except SteamOS) and EOL RHEL < 9.
 if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]]; then
     if [[ -e /run/ostree-booted || $OS_VARIANT_ID == *-atomic || $OS_VARIANT_ID =~ ^(silverblue|kinoite|sericea|onyx|coreos)$ ]]; then
-        fail "Read-only ostree/atomic Linux ($OS_PRETTY) is not supported by ./install-hearthav.sh. See HearthAV/PORTABLE.md."
+        fail "Read-only ostree/atomic Linux ($OS_PRETTY) is not supported by ./install-hearthav.sh. See HearthAV/docs/guides/PORTABLE.md."
     fi
     if [[ $IS_RHEL_FAMILY -eq 1 && $OS_MAJOR =~ ^[0-9]+$ && $OS_MAJOR -lt 9 ]]; then
         fail "RHEL/Enterprise Linux $OS_VERSION_ID is too old (requires EL 9 or newer)."
@@ -345,7 +345,7 @@ if [[ $PKG_FAMILY != "steam" && $ACTION != "uninstall" && $ACTION != "purge" ]];
         fail "A system-packaged or legacy HearthAV installation already exists. Remove it first (or run ./install-hearthav.sh --uninstall)."
     fi
     if [[ $CHECK_ONLY -eq 0 && ! -d /run/systemd/system ]]; then
-        fail "Automatic installation requires a booted systemd Linux desktop (/run/systemd/system is missing). See HearthAV/PORTABLE.md."
+        fail "Automatic installation requires a booted systemd Linux desktop (/run/systemd/system is missing). See HearthAV/docs/guides/PORTABLE.md."
     fi
 fi
 

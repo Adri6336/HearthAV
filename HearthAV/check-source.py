@@ -30,10 +30,14 @@ def main():
         for pattern in ("*.py", "*.c", "hs_*.h", "hs_atlas.bin", "hi_core.h", "hearthav", "LICENSE", "install.sh",
                         "uninstall.sh", "build.sh", "build-shield.sh", "build-hearthshell.sh",
                         "build-bpf.sh", "build-offline-reader.sh",
-                        "build-immune.sh", "hearthav-offline-reader", "AUDIT.md", "PORTABLE.md",
-                        "OFFLINE-STARTUP.md", "WEB.md"):
+                        "build-immune.sh", "hearthav-offline-reader"):
             for source in ROOT.glob(pattern):
                 shutil.copy(source, work/source.name)
+        (work / "docs" / "guides").mkdir(parents=True, exist_ok=True)
+        for guide in ("AUDIT.md", "PORTABLE.md", "OFFLINE-STARTUP.md", "WEB.md"):
+            src_guide = ROOT / "docs" / "guides" / guide
+            if src_guide.is_file():
+                shutil.copy(src_guide, work / "docs" / "guides" / guide)
         shutil.copytree(ROOT/"system", work/"system")
         shutil.copytree(ROOT/"core/system", work/"core/system")
         # The local lifecycle and watchdog tests import these guest helpers.

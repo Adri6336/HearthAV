@@ -121,9 +121,9 @@ OFFLINE_BUILD_FILES = (
 def desktop_sources():
     files = portable.sources() | {"setup_desktop.py", "setup_ui.py", "setup_core.py", "setup_apt.py", "setup_rollback.py", "gate_eligibility.py", "steam.py",
                                   "freshclam_status.py", "rescue_iso.py", "system/orbit.wav"}
-    if all((portable.ROOT / name).is_file() for name in OFFLINE_BUILD_FILES):
+    if all(portable.source_path(name).is_file() for name in OFFLINE_BUILD_FILES):
         files |= set(OFFLINE_BUILD_FILES)
-    return {name: (portable.ROOT/name).read_bytes() for name in files}
+    return {name: portable.source_path(name).read_bytes() for name in files}
 
 
 def source_id(contents):
@@ -326,7 +326,7 @@ def check_source(bundle):
     except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError, UnicodeError):
         pass
     raise SystemExit("The adjacent installer does not match these desktop sources. "
-                     "Use a fresh build from build-release.sh. See HearthAV/VERIFY.md.")
+                     "Use a fresh build from build-release.sh. See HearthAV/docs/guides/VERIFY.md.")
 
 
 def _file_pin(path, max_bytes):

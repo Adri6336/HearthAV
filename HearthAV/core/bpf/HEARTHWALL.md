@@ -11,7 +11,7 @@ HearthWall uses the same embedded CO-RE object and daemon as the HearthAV file, 
 
 The daemon limits Strict to a confirmed managed Strict or Lockdown firewall with retained coverage. **Strict Ethernet filtering is host-wide on attached interfaces**, including traffic for system services and forwarded traffic. XDP runs before socket assignment. It cannot establish the user or process. Existing LSM denials, nftables, conntrack and ordinary kernel transport handling remain in force in all modes.
 
-For the [combined setup and administrator commands](../../HEARTH-DEFENSES.md), build the matching desktop and core. The [analysis engine](../crates/hearth-wall/README.md) describes how observations turn into recommendations.
+For the [combined setup and administrator commands](../../docs/guides/HEARTH-DEFENSES.md), build the matching desktop and core. The [analysis engine](../crates/hearth-wall/README.md) describes how observations turn into recommendations.
 
 ## Attribution and privacy
 

@@ -19,7 +19,7 @@
 <br>
 
 <p align="center">
-  <img src="HearthAV/HearthAV-preview.png" alt="HearthAV Overview window showing active background protection, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
+  <img src="HearthAV/docs/images/HearthAV-preview.png" alt="HearthAV Overview window showing active background protection, six status tiles, Quick scan, Scan a file, and a footer confirming scans stay on your computer" width="860"><br>
   <sub>HearthAV Overview with active background protection, Bash Inspector, Unified network defense, and Debian Live Rescue ready.</sub>
 </p>
 
@@ -56,7 +56,7 @@ A common scam ("ClickFix") skips file downloads altogether. A fake pop-up on a w
 When you copy a shell command on a supported 64-bit Intel/AMD Linux desktop, HearthAV clears your clipboard, checks the text locally without ever running it, and opens a side drawer showing invisible characters and a plain-English **What it would do** list. Its offline dictionary covers over 400 Linux tools and 900 options with no internet calls. Risky commands put **Discard command** front and center and ask you to confirm before putting dangerous text back on your clipboard.
 
 <p align="center">
-  <img src="HearthAV/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a dangerous download-and-run command with numbered plain-English steps and a green Discard command button" width="410"><br>
+  <img src="HearthAV/docs/images/HearthAV-Bash.png" alt="HearthAV Bash Inspector drawer flagging a dangerous download-and-run command with numbered plain-English steps and a green Discard command button" width="410"><br>
   <sub>Bash Inspector breaking down a copied download-and-run command locally before anything can run.</sub>
 </p>
 
@@ -118,7 +118,7 @@ HearthAV installs from this repository using `install-hearthav.sh`. Keep your co
 4. **Enter your password when Linux asks and wait for the self-test:** Downloading the first threat database and building the scanner can take several minutes. Once the built-in harmless test scan passes, the [Orbit welcome chime](HearthAV/system/orbit.wav) plays once (unless muted) and **HearthAV** appears in your Applications menu.
 
 <p align="center">
-  <img src="HearthAV/HearthAV-Installer.png" alt="Interactive terminal setup menu for install-hearthav.sh showing the HearthAV shield and all 11 protection toggles" width="780"><br>
+  <img src="HearthAV/docs/images/HearthAV-Installer.png" alt="Interactive terminal setup menu for install-hearthav.sh showing the HearthAV shield and all 11 protection toggles" width="780"><br>
   <sub>The <code>./install-hearthav.sh</code> menu with balanced defaults pre-selected.</sub>
 </p>
 
@@ -180,7 +180,7 @@ To get a second opinion from a friend or an AI assistant, select a finding in **
 To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
 
 <p align="center">
-  <img src="HearthAV/HearthAV-Activity.png" alt="HearthAV Activity window showing a signature match, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
+  <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing a signature match, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
   <sub>Reviewing findings in Activity with one-click Quarantine, Restore, and local report export.</sub>
 </p>
 

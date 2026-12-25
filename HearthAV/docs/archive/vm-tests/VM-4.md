@@ -25,14 +25,14 @@ done
 ./hearthav self-test
 ~~~
 
-The 15 suites contain 202 tests. The 78 additions cover 24 inspection cases, 13 investigation cases, 10 browser and kernel reporting cases, 12 backup cases and 19 recovery cases. The other 124 cover core scanning, decisions, the audit API, hardening, resilience, recovery comparison, platform checks, learning and response. The [inspection guide](../../../INSPECTION.md) describes synthetic cost measurements. No malicious program was run.
+The 15 suites contain 202 tests. The 78 additions cover 24 inspection cases, 13 investigation cases, 10 browser and kernel reporting cases, 12 backup cases and 19 recovery cases. The other 124 cover core scanning, decisions, the audit API, hardening, resilience, recovery comparison, platform checks, learning and response. The [inspection guide](../../guides/INSPECTION.md) describes synthetic cost measurements. No malicious program was run.
 
 ## Findings during development
 
 - A systemd 249 restriction prevented the shield from using openat2. The final template retains the hardened path lookup, drops both setup capabilities before readiness and uses a dedicated account. The optional unit omits the incompatible RestrictSUIDSGID setting.
 - An early test found a second file during a scan limited to one explicit test folder. The browser watcher is now scoped to ordinary profile monitoring. The regression passed on retest with an inert browser manifest present.
 - The original media checks rejected Pop!_OS mount utilities because they have a distribution-provided setuid bit. The recovery broker allows the specific protected system mount and umount tools in its already elevated phase. Media files still may not be setuid.
-- In an early LUKS plus LVM run, background activation of the guest volume prevented cleanup. The program reported the failure, the source hash stayed unchanged and the throwaway guest was shut down. The final release refuses to open mappings unless a recovery OS with LVM explicitly disables autoactivation. The program never changes this setting. See [preparing a disposable recovery environment](../../../RECOVERY.md#prepare-lvm-in-a-disposable-recovery-os).
+- In an early LUKS plus LVM run, background activation of the guest volume prevented cleanup. The program reported the failure, the source hash stayed unchanged and the throwaway guest was shut down. The final release refuses to open mappings unless a recovery OS with LVM explicitly disables autoactivation. The program never changes this setting. See [preparing a disposable recovery environment](../../guides/RECOVERY.md#prepare-lvm-in-a-disposable-recovery-os).
 - Early test-harness attempts encountered guest preparation and sudo prompt errors. Preparation and authentication were corrected before rerunning the package. A later UI review improved coverage warnings and the wording for individual findings.
 
 ## Encrypted recovery
@@ -41,7 +41,7 @@ The final supplementary ISO was attached as read-only media. All six internal ch
 
 For both layouts, the scanner submitted eight files, reported the single expected EICAR match in a mode 0600 file inside a root-only directory, returned SHA-256 metadata for all six simulated protected files, and recorded zero gaps. Exit code 1 indicated a finding. Each encrypted source had the same digest before and after scanning. Device-mapper reported no remaining devices. A wrong-key test on a preliminary build also refused the unlock and left the source hash unchanged.
 
-The filesystem fixtures were small. A full scan of a populated laptop remains untested. Larger files, unusual layouts and active hardware compromise remain outside these results. Read [coverage and cleanup limits](../../../RECOVERY.md#coverage-boundaries).
+The filesystem fixtures were small. A full scan of a populated laptop remains untested. Larger files, unusual layouts and active hardware compromise remain outside these results. Read [coverage and cleanup limits](../../guides/RECOVERY.md#coverage-boundaries).
 
 ## Final package results
 
@@ -53,7 +53,7 @@ All **202 automated checks passed** in a fresh guest. The scanner self-test sepa
 | Kernel enforcement | Copies of the harmless system true program in Downloads and an existing subdirectory both returned shell exit 126 with operation denied. The original program outside the protected tree returned 0. After readiness the listener's effective, permitted, inheritable and ambient capability sets were empty. The bounding set retained only its two setup capabilities. NoNewPrivs was 1. |
 | Protected changes | A harmless change under /etc/cron.d produced a system-configuration observation. The listener recorded two denials and three change events. Several kernel events can describe one change. |
 | Coverage | A new subdirectory changed kernel coverage to degraded. After a controlled service restart, the number of marked directories rose from two to three and the reported gap cleared. |
-| Browser and AI | An inert extension manifest requesting broad site access and cookie permission generated browser.permissions. The installed GTK window displayed the [overview](../../../HearthAV4-overview.png), [advanced controls](../../../HearthAV4-advanced.png) and [review queue](../../../HearthAV4-investigate.png). A separate isolated GTK check exercised keyboard navigation, focus changes and GUI export. The guest CLI wrote the example report and AI instructions with mode 0600. The independent SHA-256 comparison of the pair passed. |
+| Browser and AI | An inert extension manifest requesting broad site access and cookie permission generated browser.permissions. The installed GTK window displayed the [overview](../../images/HearthAV4-overview.png), [advanced controls](../../images/HearthAV4-advanced.png) and [review queue](../../images/HearthAV4-investigate.png). A separate isolated GTK check exercised keyboard navigation, focus changes and GUI export. The guest CLI wrote the example report and AI instructions with mode 0600. The independent SHA-256 comparison of the pair passed. |
 | Recovery copies | The installed preserve command copied a document to a separate ext4 loop filesystem, then checked it against the recorded digest. Copy and verification returned 0. An altered copy returned 2. No backup disk was attached to the host. |
 | Boot | The same guest disk booted with a new boot ID. The shield, guard and monitor were active, the existing three directories were marked and direct execution remained denied. After initialization, the monitor and guard reported healthy. |
 | Tamper | Changing browser.py from 0644 to 0600 produced an integrity alarm identifying the file. After restoring the original permissions, verification recovered. |
@@ -61,4 +61,4 @@ All **202 automated checks passed** in a fresh guest. The scanner self-test sepa
 
 The last two disposable guests were stopped at the hypervisor after their checks finished. Their shutdown commands waited for fresh guest authentication. The boot persistence check had already used a separate completed boot cycle.
 
-The example report records an earlier directory coverage warning, the later refreshed barrier and visibility gaps on the live guest. A healthy service can still lack visibility. The test network was disconnected. TCP logic was exercised with synthetic records, without real traffic inspection. For threat modeling, see [detection scope](../../../INSPECTION.md), [kernel coverage](../legacy-core/SHIELD.md) and the [security review](../../../SECURITY.md).
+The example report records an earlier directory coverage warning, the later refreshed barrier and visibility gaps on the live guest. A healthy service can still lack visibility. The test network was disconnected. TCP logic was exercised with synthetic records, without real traffic inspection. For threat modeling, see [detection scope](../../guides/INSPECTION.md), [kernel coverage](../legacy-core/SHIELD.md) and the [security review](../../guides/SECURITY.md).

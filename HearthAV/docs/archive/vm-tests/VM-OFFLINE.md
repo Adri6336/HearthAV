@@ -1,6 +1,6 @@
 # Encrypted Pop!_OS offline scan test
 
-This is a test of the [desktop startup flow](../../../OFFLINE-STARTUP.md). The guest booted from its own encrypted disk through UEFI. HearthAV requested the one-time boot from the desktop. The scanner started before the normal root mount and continued into the installed system when it finished.
+This is a test of the [desktop startup flow](../../guides/OFFLINE-STARTUP.md). The guest booted from its own encrypted disk through UEFI. HearthAV requested the one-time boot from the desktop. The scanner started before the normal root mount and continued into the installed system when it finished.
 
 ## Test system
 
@@ -16,7 +16,7 @@ This is a test of the [desktop startup flow](../../../OFFLINE-STARTUP.md). The g
 | [Initial build](../../../qa/offline-uefi/first-scan.png) · `f442909` | 88 min 54 s | 177,283 | 9.09 | 1 | 488 | 238 |
 | [Updated build](../../../qa/offline-uefi/complete.png) · `2eb2780` | 87 min 33 s | 177,296 | 9.11 | 1 | 488 | 238 |
 
-Both runs went from [preparation](../../../qa/offline-uefi/prepared.png) through [read-only inspection](../../../qa/offline-uefi/running.png) to the [desktop](../../../qa/offline-uefi/returned.png). The two guests had slightly different files after the installer update and cancellation test. Both returned automatically and identified the root-owned EICAR file. The [updated report](../../../HearthAV-Offline.png) showed the Linux path and the signature `Eicar-Test-Signature`.
+Both runs went from [preparation](../../../qa/offline-uefi/prepared.png) through [read-only inspection](../../../qa/offline-uefi/running.png) to the [desktop](../../../qa/offline-uefi/returned.png). The two guests had slightly different files after the installer update and cancellation test. Both returned automatically and identified the root-owned EICAR file. The [updated report](../../images/HearthAV-Offline.png) showed the Linux path and the signature `Eicar-Test-Signature`.
 
 **Coverage was incomplete.** The final report separated the single signature match from 488 heuristic findings, with 256 review details retained. Heuristics also flagged software in this test environment, including the installer. Those observations need review and are not confirmed infections. The 238 gaps included 109 ZIP metadata limitations, 91 large binaries that received sampled static checks and two Firefox archives that hit the ClamAV time limit. For example, HearthAV's 42-entry sound bank exceeds the private-store check's 32-entry ZIP limit. The normal signature check still runs on these ZIPs.
 
@@ -41,7 +41,7 @@ The original JSON kept only 256 of 488 review details. To investigate the missin
 Both new VM runs retained **500 heuristic indicators** and one EICAR match. All 501 path-and-reason pairs agreed between the two reports, including repeat counts. Of these, 496 also had identical SHA-256 digests. The remaining five were on the rebuilt installer, `engine.c` and two package status files that changed during the update.
 
 - The [first retest](../../../qa/offline-uefi/parallel-report.png) separated 378 indicators across 349 exact distribution files. Of the 122 remaining indicators, 80 came from files matching the HearthAV build.
-- The [final report](../../../qa/offline-uefi/preview5-report.png) also separated 72 expected indicators across 19 [HearthAV sources](../../../qa/offline-uefi/preview5-source.png). Both groups were checked against their packaged indexes. They remain inspectable and exportable. See the [matching conditions](../../../OFFLINE-STARTUP.md#read-the-result).
+- The [final report](../../../qa/offline-uefi/preview5-report.png) also separated 72 expected indicators across 19 [HearthAV sources](../../../qa/offline-uefi/preview5-source.png). Both groups were checked against their packaged indexes. They remain inspectable and exportable. See the [matching conditions](../../guides/OFFLINE-STARTUP.md#read-the-result).
 - All 50 remaining review items on 37 files were examined by comparing hashes with the ISO and build artifacts. Of these, 39 matched 31 distribution files, including firmware, system configuration and package metadata. Eight matched the installer and two compiled HearthAV programs. Three were capability signals in the local manual index and the current and previous dpkg status files. These files remain visible for review. A matching digest alone cannot establish that software is safe in its current context.
 
 The 89.8% reduction describes items requiring review. It does not measure a false-positive rate or establish malware recall. These tests used a stock OS, synthetic regression cases and a harmless test signature.

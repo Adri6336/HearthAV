@@ -82,4 +82,4 @@ fi
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1700000000 --mode=go-w \
     -czf HearthAV-linux-x86_64.tar.gz README.md HearthAV HearthAV-Setup.run \
     HearthAV-Offline-amd64.deb HearthAV-Rescue-amd64.deb "${test_modules[@]}"
-echo "Built HearthAV $version in $out. Review the files before signing as described in HearthAV/VERIFY.md."
+echo "Built HearthAV $version in $out. Review the files before signing as described in HearthAV/docs/guides/VERIFY.md."

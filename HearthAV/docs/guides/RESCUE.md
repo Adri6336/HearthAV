@@ -2,7 +2,7 @@
 
 **Unsigned x86-64 UEFI live scanner.** Rescue boots Debian Live into the Ar Lorg Dóchais interface and checks one selected ext4 volume. The installed OS stays shut down. You choose when to scan, stop, save and leave. Rescue performs no quarantine or repair. Because the live image is unsigned and has no Secure Boot trust chain, Secure Boot must be disabled to boot it.
 
-![Rescue drive selection with an example volume](HearthAV-Rescue.png)
+![Rescue drive selection with an example volume](../images/HearthAV-Rescue.png)
 
 ## Choose how to start
 
@@ -105,12 +105,12 @@ python3 -IB build-offline.py ../output/rescue-new/HearthAV-Offline-amd64.deb
 
 For a matched Unified release, pass `--core /path/to/staged-core` to both commands using the same [Unified core build](OFFLINE-STARTUP.md#build-and-test-without-installing) as `build-setup.py`. Both builders check the stage before recording exact program hashes and signals. Without that option, compiled core programs stay in ordinary review.
 
-The companion build also needs a C toolchain, libclamav development headers and dpkg. Follow [the desktop build guide](README.md) for the matching installer. Use `--definitions DIR` to supply a trusted snapshot with one each of main, daily and bytecode in CVD or CLD form. Build into a new directory. The build uses an allowlist of sources, packages the existing code-synthesized sound bank, compiles the offline engine inside Debian, and creates the ISO and image package without attaching host devices or mounting the host EFI partition. The builder does not update the machine's boot loader.
+The companion build also needs a C toolchain, libclamav development headers and dpkg. Follow [the desktop build guide](../../README.md) for the matching installer. Use `--definitions DIR` to supply a trusted snapshot with one each of main, daily and bytecode in CVD or CLD form. Build into a new directory. The build uses an allowlist of sources, packages the existing code-synthesized sound bank, compiles the offline engine inside Debian, and creates the ISO and image package without attaching host devices or mounting the host EFI partition. The builder does not update the machine's boot loader.
 
 The build compresses both live filesystems with XZ, loads most drivers after the RAM root mounts, and sizes the FAT partition from the actual boot files. The kiosk uses software rendering. The builder checks the compressed base for the UI, scanner libraries and storage tools, compares all three compressed databases to their inputs, and reads the kernel and initrd back from the FAT image. Omit `--github-parts` if you only need the ISO, package and checksum file.
 
-The Linux base must support the [scanner’s Landlock ABI 3 requirement](recovery.py). [Tiny Core 17.1’s stock x86-64 kernel configuration](https://distro.ibiblio.org/tinycorelinux/17.x/x86_64/release/src/kernel/linux-6.18.35/config-6.18.35-tinycore64) disables `CONFIG_SECURITY`, which [Landlock requires](https://github.com/torvalds/linux/blob/v6.18/security/landlock/Kconfig). Using that distribution would require a custom kernel and a separate port of the live environment.
+The Linux base must support the [scanner’s Landlock ABI 3 requirement](../../recovery.py). [Tiny Core 17.1’s stock x86-64 kernel configuration](https://distro.ibiblio.org/tinycorelinux/17.x/x86_64/release/src/kernel/linux-6.18.35/config-6.18.35-tinycore64) disables `CONFIG_SECURITY`, which [Landlock requires](https://github.com/torvalds/linux/blob/v6.18/security/landlock/Kconfig). Using that distribution would require a custom kernel and a separate port of the live environment.
 
 Rebuild to refresh bundled definitions and Debian packages. Installing new host definitions alone does not refresh Rescue. This image uses Debian's ClamAV 1.4 LTS library. Its archive scanning works, but HearthAV's extra 1.5 nested-layer review callback is unavailable. The report records this engine limitation. Old definitions or an incorrect clock can cause coverage warnings.
 
-See the [encrypted Pop!_OS retest and limitations](docs/archive/vm-tests/VM-RESCUE-RETEST.md) and the [original test](docs/archive/vm-tests/VM-RESCUE.md).
+See the [encrypted Pop!_OS retest and limitations](../archive/vm-tests/VM-RESCUE-RETEST.md) and the [original test](../archive/vm-tests/VM-RESCUE.md).

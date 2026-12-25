@@ -15,7 +15,7 @@ HearthImmune keeps its separate desktop preference for active healing. Selecting
 
 Use one installation method. Guided setup manages its own settings and receipt. The separate system packages are for administrators who manage the files themselves.
 
-1. From the repository root, build a matching installer using the [build prerequisites](UNIFIED.md#build-and-check-without-installing) and the [desktop build guide](README.md#rebuild-from-source) (or use the release bundle built by `build-release.sh`). Use an ordinary user and a new output directory.
+1. From the repository root, build a matching installer using the [build prerequisites](UNIFIED.md#build-and-check-without-installing) and the [desktop build guide](../../README.md#rebuild-from-source) (or use the release bundle built by `build-release.sh`). Use an ordinary user and a new output directory.
 
    ```sh
    out=$(mktemp -d)
@@ -48,7 +48,7 @@ For a separately installed [unified core](UNIFIED.md#administrator-configuration
 | `gate` | `1000 shadow /home/alex/Downloads` | One row per directory. Omission or an empty file disables the gate. See [directory and scan requirements](HEARTHGATE.md). |
 | `wall-neighbors` | `eth0 192.0.2.1 02:00:00:00:00:01` | Optional static interface, unicast IPv4 or IPv6 address and unicast MAC, separated by single spaces. Omit unless independently verified. Requires Wall. |
 
-An unmanaged neighbor file permits up to 1,024 distinct interface and address pairs in 96 KiB. The [managed policy](docs/archive/legacy-core/MANAGED.md#signed-policy) caps each configuration value at 4 KiB. A learned address never becomes a pin. Renamed or missing interfaces and unowned links can suspend responses. Check coverage again after network or mount changes.
+An unmanaged neighbor file permits up to 1,024 distinct interface and address pairs in 96 KiB. The [managed policy](../archive/legacy-core/MANAGED.md#signed-policy) caps each configuration value at 4 KiB. A learned address never becomes a pin. Renamed or missing interfaces and unowned links can suspend responses. Check coverage again after network or mount changes.
 
 Apply a reviewed unmanaged configuration by restarting `hearthd.service` in a maintenance window. Systemd starts the separate `hearth-gate.service` when needed. The desktop cannot edit the root files. Use these read-only commands as the guest administrator.
 
@@ -76,17 +76,17 @@ On an unmanaged host with Wall hooks already loaded, `hearth-ctl wall-rollout of
 | Strict job isolation | Freeze an independently supervised, dedicated job after checking the live task, scope and zone | Inspect the job with its supervisor. A separate `hearth-ctl release ZONE` is required to resume an isolated scope. |
 | Gate heuristic refusal | Refuse a single direct execution | On an unmanaged host, `hearth-ctl gate-reverse ID` queues a scoped exception. Verify the result and retry. The deterministic test marker is excluded. |
 
-Strict requires a reviewed [managed generation](docs/archive/legacy-core/MANAGED.md), retained links and a confirmed Strict or Lockdown firewall. During the pre-enrollment trial, a Strict request runs in shadow. **Strict Ethernet drops affect the entire attached interface**, including system and forwarded traffic. Only the pinned, verified supervised scope is eligible for job isolation. Managed policy rejects ad hoc Wall rollout, flow release and Gate exceptions. Follow its maintenance process to change policy.
+Strict requires a reviewed [managed generation](../archive/legacy-core/MANAGED.md), retained links and a confirmed Strict or Lockdown firewall. During the pre-enrollment trial, a Strict request runs in shadow. **Strict Ethernet drops affect the entire attached interface**, including system and forwarded traffic. Only the pinned, verified supervised scope is eligible for job isolation. Managed policy rejects ad hoc Wall rollout, flow release and Gate exceptions. Follow its maintenance process to change policy.
 
 On telemetry loss, Wall withdraws autonomous eligibility and Gate limits heuristic denials. Investigate and restore coverage before restarting. A timeout, missing worker or full queue can allow an unchecked launch. Directory marks do not cover nested directories, interpreter reads or executable mappings. Service restarts can interrupt monitoring. Kernel safe mode disables both components. See [recovery instructions](UNIFIED.md#connectivity-restart-and-recovery).
 
 ## Data handling and verification
 
-Wall processes bounded packet prefixes, socket identity and timing in memory. Prefixes can contain sensitive bytes. TLS and SSH analysis uses visible handshake fields. QUIC analysis uses public Initial headers. Gate sends a read-only descriptor to a confined scanner. Account reports omit raw packet data, paths, peers, content hashes and other accounts' activity. The desktop consumes versioned, per-account notices and separate aggregates. See the [audit export](AUDIT.md), [analysis limits](core/crates/hearth-wall/README.md) and [kernel coverage](core/bpf/HEARTHWALL.md).
+Wall processes bounded packet prefixes, socket identity and timing in memory. Prefixes can contain sensitive bytes. TLS and SSH analysis uses visible handshake fields. QUIC analysis uses public Initial headers. Gate sends a read-only descriptor to a confined scanner. Account reports omit raw packet data, paths, peers, content hashes and other accounts' activity. The desktop consumes versioned, per-account notices and separate aggregates. See the [audit export](AUDIT.md), [analysis limits](../../core/crates/hearth-wall/README.md) and [kernel coverage](../../core/bpf/HEARTHWALL.md).
 
 For offline analysis, `hearthd replay wall v2` accepts consecutive 128-byte v2 event records on stdin. `hearthd replay wall stream` accepts a one-byte tag (0 for an event, 1 for a private Wall sample), a two-byte little-endian record length and the record. Both emit JSON recommendations in shadow without opening the live plane. Use synthetic inputs and protect any local captures.
 
-From `HearthAV/core`, follow the [guest prerequisites](core/bpf/README.md#build-and-verify). Set `KERNEL` to the trusted guest kernel and `MODULES` to its matching module tree ending in `/kernel`. The harness boots an isolated guest. Never run its inner scripts on a working host.
+From `HearthAV/core`, follow the [guest prerequisites](../../core/bpf/README.md#build-and-verify). Set `KERNEL` to the trusted guest kernel and `MODULES` to its matching module tree ending in `/kernel`. The harness boots an isolated guest. Never run its inner scripts on a working host.
 
 ```sh
 cargo test --locked --offline --workspace --all-features --all-targets
@@ -95,7 +95,7 @@ python3 -I bpf/tests/guest.py --kernel "$KERNEL" --daemon target/release/hearthd
     --systemd --firewall "$MODULES" --defenses target/release --instruction-clock
 ```
 
-Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. Use `--recovery target/release/hearth-recovery` in a third run to exhaust the daemon’s start limit, verify release of Gate marks and test refusal to start without descriptor storage. Expect `HEARTH_DEFENSES_RELEASED_PASS`. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
+Expect `HEARTH_DEFENSES_PASS` and `HEARTH_DAEMON_PASS`. Repeat with `--no-bpf-lsm` for the fallback. Use `--handover` and `--reboots` in separate runs for process failure and recovery boots. Use `--recovery target/release/hearth-recovery` in a third run to exhaust the daemon’s start limit, verify release of Gate marks and test refusal to start without descriptor storage. Expect `HEARTH_DEFENSES_RELEASED_PASS`. The instruction clock makes functional guest checks repeatable. Use normal timing for the separate [Gate lifecycle](HEARTHGATE.md#developer-checks) and [Ethernet and socket](../../core/bpf/HEARTHWALL.md#disconnected-guest-verification) probes. These tests do not establish physical-machine latency, detection rates or performance under sustained load.
 
 For a faster, offline check of account attribution and redaction, run `python3 -IB tests/wall_stream.py target/release/hearthd`. This streams a day of synthetic timestamps for 64 accounts, including DNS exchanges, split TLS handshakes, SSH greetings, public QUIC headers and known review events. It checks each account's observations against the input times and checks peak resident memory against a 128 MiB target after replay. It never opens a network connection. Expect `HEARTH_WALL_STREAM_PASS`.
 

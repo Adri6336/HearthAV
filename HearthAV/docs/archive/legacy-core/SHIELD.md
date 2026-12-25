@@ -10,7 +10,7 @@ At startup the updated helper checks the [XDG user directory configuration](http
 
 Before enabling or restarting the service, review the selected folder and all parents. The account controls this configuration and can influence which directory is blocked at the next start. An unreadable, unsafe or unsupported setting causes startup to fail. The helper uses the literal Downloads directory only when the configuration or Downloads entry is absent. It also refuses the [external Downloads mount](MOUNT-POLICY.md). Disable this service before switching profiles. Automatic response separately requires a verified opt-in for the selected path and refuses an invalid configuration. The scanner may inspect a wider set of folders.
 
-A change to this configuration can cause a gap warning. The listener retains its existing marks until restart. After reviewing a change, restart the monitor and any enabled shield to pick up a new location. Review automatic actions under [Protection](../../../PROTECTION.md#if-hearthav-cannot-verify-settings).
+A change to this configuration can cause a gap warning. The listener retains its existing marks until restart. After reviewing a change, restart the monitor and any enabled shield to pick up a new location. Review automatic actions under [Protection](../../guides/PROTECTION.md#if-hearthav-cannot-verify-settings).
 
 ## Administrator setup
 

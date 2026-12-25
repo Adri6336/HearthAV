@@ -15,7 +15,7 @@
 
 | Group | Contents | Why Archived |
 | :--- | :--- | :--- |
-| [vm-tests/](vm-tests/) | 16 VM validation logs (`VM-*.md`, `POP-VM-TESTS.md`, `UEFI-VM-TESTS.md`, `OFFLINE-VM-TESTS.md`) | Point-in-time test snapshots tied to older releases/candidates. |
-| [audits/](audits/) | 4 historical audits (`DEFENSE-AUDIT.md`, `AUDIT-FOLLOWUP.md`, `DESIGN-AUDIT.md`, `THREAT-REVIEW.md`) | Capture earlier revision baselines (`dev5.2`, `dev6.4`, `4.0`). |
-| [legacy-core/](legacy-core/) | 10 legacy `0.1 RC1` / `4.0` shield, mount, intake, and managed notes (`CORE.md`, `SHIELD.md`, `MANAGED.md`, etc.) | Superseded or partially replaced by the Rust/eBPF Unified Core (`HearthAV/core/`). |
-| [design-notes/](design-notes/) | 10 point-in-time component research and latency notes (`ADAPTIVE-RESEARCH.md`, `BEHAVIOR-RESEARCH.md`, `WARM-RESPONSE.md`, etc.) | Reflect earlier experiments; verify current behavior in live code and generated ledgers. |
+| [vm-tests/](vm-tests) | 16 VM validation logs (`VM-*.md`, `POP-VM-TESTS.md`, `UEFI-VM-TESTS.md`, `OFFLINE-VM-TESTS.md`) | Point-in-time test snapshots tied to older releases/candidates. |
+| [audits/](audits) | 4 historical audits (`DEFENSE-AUDIT.md`, `AUDIT-FOLLOWUP.md`, `DESIGN-AUDIT.md`, `THREAT-REVIEW.md`) | Capture earlier revision baselines (`dev5.2`, `dev6.4`, `4.0`). |
+| [legacy-core/](legacy-core) | 10 legacy `0.1 RC1` / `4.0` shield, mount, intake, and managed notes (`CORE.md`, `SHIELD.md`, `MANAGED.md`, etc.) | Superseded or partially replaced by the Rust/eBPF Unified Core (`HearthAV/core/`). |
+| [design-notes/](design-notes) | 10 point-in-time component research and latency notes (`ADAPTIVE-RESEARCH.md`, `BEHAVIOR-RESEARCH.md`, `WARM-RESPONSE.md`, etc.) | Reflect earlier experiments; verify current behavior in live code and generated ledgers. |

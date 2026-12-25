@@ -213,7 +213,7 @@ flowchart LR
 
 - **Privilege Tier:** `service-sandboxed`
 - **Purpose:** Hash-chained event journal, typed preferences, reversible safe decisions, read-only/scoped MCP audit server, and independent installation integrity watcher.
-- **Subdirectories:** [`HearthAV/example-report`](../../example-report)
+- **Subdirectories:** [`HearthAV/docs/example-report`](../../docs/example-report)
 - **Systemd Units:** [`system/hearthav-guard.service`](../../system/hearthav-guard.service)
 
 ### Python Modules
@@ -328,10 +328,10 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
 | [`build-setup.py`](../../build-setup.py) | 408 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../check-source.py) | 105 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`check-source.py`](../../check-source.py) | 109 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
 | [`package.py`](../../package.py) | 352 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../portable.py) | 301 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`portable.py`](../../portable.py) | 313 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../release-sign.py) | 99 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints

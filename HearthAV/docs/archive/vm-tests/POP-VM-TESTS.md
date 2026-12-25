@@ -2,9 +2,9 @@
 
 **Result on 16 December 2026 UTC** — Installation, online updates, reboot, tamper alarms, rollback detection and automatic scanner recovery passed in a disposable KVM guest. All 77 automated tests passed there. This was a functional and defensive test by the implementer. It does not measure the probability of detecting a particular adversary.
 
-[Security model and recovery](../../../SECURITY.md) · [Installation guide](../../../README.md) · [Audit API](../../../AUDIT.md) · [Bundle checksums (GitHub Releases)](https://github.com/Adri6336/HearthAV/releases)
+[Security model and recovery](../../guides/SECURITY.md) · [Installation guide](../../../README.md) · [Audit API](../../guides/AUDIT.md) · [Bundle checksums (GitHub Releases)](https://github.com/Adri6336/HearthAV/releases)
 
-![Pop!_OS guest showing the GNOME critical notification, the HearthAV integrity warning and two pairs of harmless test events](../../../Pop-alert.jpg)
+![Pop!_OS guest showing the GNOME critical notification, the HearthAV integrity warning and two pairs of harmless test events](../../images/Pop-alert.jpg)
 
 The screenshot shows a deliberate permission change to the installed launcher. The existing activity entries came from the separate, harmless process and startup checks below. The critical alert comes from the independent guard.
 
@@ -64,4 +64,4 @@ On the final package, the test paused the main loop at 04:24:19. The guard recor
 | test_security.py | 27 | Package, services, ledger, quarantine and notification safeguards |
 | test_resilience.py | 15 | Checkpoints, definition readiness, watchdog messages, audit rollback, executable mappings and alerts |
 
-The 15 additional cases include synthetic reports of a lower signature version, a malformed checkpoint, mismatched scanner identity and a deleted-file mapping. No downgrade was applied to downloaded antivirus data. EICAR and benign fixtures test whether these paths work. They cannot benchmark a targeted attacker. The service raises alerts after observation. Short-lived activity, privileged processes, unseen accounts and compromised system components remain important limitations. See [security boundaries](../../../SECURITY.md#privilege-and-data-boundaries).
+The 15 additional cases include synthetic reports of a lower signature version, a malformed checkpoint, mismatched scanner identity and a deleted-file mapping. No downgrade was applied to downloaded antivirus data. EICAR and benign fixtures test whether these paths work. They cannot benchmark a targeted attacker. The service raises alerts after observation. Short-lived activity, privileged processes, unseen accounts and compromised system components remain important limitations. See [security boundaries](../../guides/SECURITY.md#privilege-and-data-boundaries).

@@ -1,6 +1,6 @@
 # HearthAV portable Linux build
 
-For guided installation, see [Set up the app](README.md#set-up-the-app) and use the verified installer or build one from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual portable build.
+For guided installation, see [Set up the app](../../README.md#set-up-the-app) and use the verified installer or build one from a trusted checkout. It builds the same scanner and uses a separate history folder. The instructions below are for a manual portable build.
 
 Keep a portable profile separate from any system installation. The self-test uses temporary fixture files and leaves the journal alone.
 
@@ -62,4 +62,4 @@ Portable builds on x86-64 Arch and openSUSE Tumbleweed guests passed the sandbox
 
 On Alpine 3.25.1 with OpenRC, use the portable build. The guided installer stops before making changes. The test guest passed the foreground monitor, GTK overview, manual scans and vault restore with ClamAV 1.4.7. Its monitor checked files serially because it could not confirm memory limits. GTK needs the icon themes even when the application SVG loads. Arrange regular FreshClam updates through your distribution.
 
-See [tested Linux systems and kernel requirements](README.md#tested-linux-systems) for supported distributions. The separate Debian package targets the `libclamav12` 1.5 family.
+See [tested Linux systems and kernel requirements](../../README.md#tested-linux-systems) for supported distributions. The separate Debian package targets the `libclamav12` 1.5 family.

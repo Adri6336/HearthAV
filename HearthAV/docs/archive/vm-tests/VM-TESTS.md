@@ -45,7 +45,7 @@ The console reported pending startup checks with exit 2, then healthy with exit 
 
 At 03:55:33 UTC the guest administrator appended an inert comment to the installed scanner. At 03:55:44.365 the guard wrote a priority-2 integrity alarm. This time the scanner was still running when the alarm arrived. D-Bus recorded the critical notification at 03:55:47.777 with urgency 2 and no requested timeout. The running GTK window changed its banner independently.
 
-![Guest desktop showing the critical guard banner and notification](../../../VM-alert.png)
+![Guest desktop showing the critical guard banner and notification](../../images/VM-alert.png)
 
 At 03:56:02 a requested service restart failed. The verifier named usr/lib/hearthav/scanner.py and reported a content mismatch. The verified original file was restored and package verification returned 0.
 
@@ -62,4 +62,4 @@ The guest used Ubuntu 22.04.5 with Xvfb and Dunst. The real Pop!_OS desktop, its
 
 These tests exercised benign samples and controlled file changes. They provide no detection-rate estimate for unknown malware. A privileged attacker controlling the OS, guard, logs and desktop can interfere with reporting. The application signals changes and blocks a new scanner start on verification failure. It does not automatically repair altered code.
 
-The [security review](../../../SECURITY.md) describes how to investigate incidents. The accompanying screenshot is from the test account on the final guest.
+The [security review](../../guides/SECURITY.md) describes how to investigate incidents. The accompanying screenshot is from the test account on the final guest.

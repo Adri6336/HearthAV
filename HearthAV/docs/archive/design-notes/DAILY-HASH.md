@@ -1,6 +1,6 @@
 # Independent cold verification of exact file hashes
 
-A small subset of confirmed downloads can be checked quickly even when the [warm responder](WARM-RESPONSE.md) is unavailable. The managed desktop relay must already have a fresh, unsuppressed signature finding from the full scanner. This path is limited to automatic quarantine with process pausing disabled. The [ordinary restrictions](../../../PROTECTION.md#when-hearthav-can-act), including independent evidence checks and renewed authorization inside the vault transaction, still apply.
+A small subset of confirmed downloads can be checked quickly even when the [warm responder](WARM-RESPONSE.md) is unavailable. The managed desktop relay must already have a fresh, unsuppressed signature finding from the full scanner. This path is limited to automatic quarantine with process pausing disabled. The [ordinary restrictions](../../guides/PROTECTION.md#when-hearthav-can-act), including independent evidence checks and renewed authorization inside the vault transaction, still apply.
 
 The [pattern verifier](DAILY-PATTERN.md) can handle selected official rules after a missed exact lookup. Both checks require full independent agreement with the original file digest and rule. See the [new VM results](../vm-tests/VM-PLAIN.md).
 

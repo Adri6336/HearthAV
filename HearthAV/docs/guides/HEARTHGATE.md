@@ -6,7 +6,7 @@ See [the integrated setup and validation guide](HEARTH-DEFENSES.md) to evaluate 
 
 ## Desktop setup
 
-From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent shared group or other writes (a user private group `0775` is permitted). Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.
+From the account to protect, preview `sh HearthAV-Setup.run --check --unified --gate shadow` using a matching build of [desktop setup](../../README.md). Its single scope is the existing `~/Downloads` directory. Both the home and Downloads must belong to the user, be real directories and prevent shared group or other writes (a user private group `0775` is permitted). Omit `--check` to review the installation prompts. Rerun unified setup with `--gate enforce` or `--gate off` to change the mode. Let setup maintain its own receipt and configuration files.
 
 ## Administrator-provisioned directories
 
@@ -26,7 +26,7 @@ For example, to observe two directories for account 1000, use the following cont
 - Use real directories one to twelve levels below `/home/<account>`. The name is literal. The administrator supplies the mapping. `/home` must be root-owned. Each subsequent component must belong to the configured UID. All components must prevent group and other writes. A separate local home mount is supported. Symlinks and nested mounts below it are rejected.
 - Supported filesystem checks cover ext4, XFS, Btrfs, tmpfs and ramfs. One unsafe or unavailable scope prevents activation of this companion generation. Other daemon controls continue independently.
 
-Apply a reviewed change by restarting `hearthd.service` during maintenance. The daemon starts the companion automatically. It checks the confined scanner with a clean sample, the test marker and a read-only copy of the installed unit at `/usr/lib/systemd/system/hearth-gate.service` before reporting readiness. On a configured system check `systemctl status hearth-gate.service` and the root command `hearth-ctl gate-status` after worker startup. A running daemon alone does not indicate active execution checks. Configuration is read at startup. To disable the component, empty the file and restart the daemon. Use the [managed maintenance procedure](docs/archive/legacy-core/MANAGED.md) for managed installations.
+Apply a reviewed change by restarting `hearthd.service` during maintenance. The daemon starts the companion automatically. It checks the confined scanner with a clean sample, the test marker and a read-only copy of the installed unit at `/usr/lib/systemd/system/hearth-gate.service` before reporting readiness. On a configured system check `systemctl status hearth-gate.service` and the root command `hearth-ctl gate-status` after worker startup. A running daemon alone does not indicate active execution checks. Configuration is read at startup. To disable the component, empty the file and restart the daemon. Use the [managed maintenance procedure](../archive/legacy-core/MANAGED.md) for managed installations.
 
 ## Interpret a decision
 
@@ -42,7 +42,7 @@ The gate cannot cover ordinary file reads by interpreters, executable mappings, 
 | T3 | Complete scan with an eligible individual Probe signal of severity at least 8 | Deny and report `gate.denied`, subject to safeguards |
 | T4 | Eligible individual signal of severity at least 8.5 plus a YARA match, or the built-in deterministic test marker | Deny and report `gate.denied`. The two-engine heuristic remains reversible. |
 
-Gate permits heuristic refusal only for [selected stage and rule pairs](core/bins/hearth-scan-worker/src/gate.rs) and a total score of at least 8. A high combined score can come from unrelated operations in a legitimate utility. New rules and broad correlations alone stay advisory, including when a YARA match is also present. The strongest eligible signal supplies the reversal identifier for the rule.
+Gate permits heuristic refusal only for [selected stage and rule pairs](../../core/bins/hearth-scan-worker/src/gate.rs) and a total score of at least 8. A high combined score can come from unrelated operations in a legitimate utility. New rules and broad correlations alone stay advisory, including when a YARA match is also present. The strongest eligible signal supplies the reversal identifier for the rule.
 
 Both heuristic engines inspect static bytes. Their agreement does not establish observed runtime behavior. The deterministic control is the worker's small EICAR test signature. It verifies the decision path and provides no general malware detection guarantee. Shadow mode permits every execution from this component and reports T2 through T4 findings as reviews.
 
@@ -89,7 +89,7 @@ python3 -IB tests/worker_controls.py target/release/hearth-scan-worker --gate --
 
 The test checks installed file content against the local package inventory and passes read-only descriptors to a confined worker. It never executes the samples or marks a directory. Reported microseconds cover the worker round trip over a local socket with the file already open. They exclude the kernel permission wait, queuing in a live Gate service and final policy checks. The worker receives confirmation only for complete, timely clear results. The sample does not establish field detection or false-positive rates.
 
-For the [disconnected lifecycle guest](core/bpf/tests/gate_lifecycle.py), follow the [guest prerequisites](core/bpf/README.md). Supply the guest kernel path in `KERNEL` and use the release build for timing checks.
+For the [disconnected lifecycle guest](../../core/bpf/tests/gate_lifecycle.py), follow the [guest prerequisites](../../core/bpf/README.md). Supply the guest kernel path in `KERNEL` and use the release build for timing checks.
 
 ```sh
 cargo build --release --locked -p hearthd -p hearth-ctl -p hearth-scan-worker --features hearthd/live

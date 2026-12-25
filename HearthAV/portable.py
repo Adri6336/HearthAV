@@ -246,11 +246,23 @@ def sources():
     }
 
 
+def source_path(name):
+    """Locate a staged file in a flat runtime tree or the organized source checkout."""
+    direct = ROOT / name
+    if direct.is_file():
+        return direct
+    for subdir in ("docs/guides",):
+        candidate = ROOT / subdir / name
+        if candidate.is_file():
+            return candidate
+    return direct
+
+
 def stage(folder):
     (folder / "system").mkdir(parents=True)
     for name in sorted(sources()):
         dest = folder / name
-        shutil.copyfile(ROOT / name, dest)
+        shutil.copyfile(source_path(name), dest)
         if name.endswith(".py") or name == "hearthav":
             compile(dest.read_bytes(), name, "exec")
         dest.chmod(0o755 if name in ("hearthav", "portable.py", "build.sh") else 0o644)

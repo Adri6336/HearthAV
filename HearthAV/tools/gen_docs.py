@@ -900,11 +900,11 @@ def render_architecture_index(
         "   - [codebase_graph.json](codebase_graph.json) — Machine-readable JSON graph for programmatic queries",
         "3. **Active Operational Guides & Engineering Contracts:** "
         "[README.md](../../../README.md), [DEVELOPMENT.md](../../../DEVELOPMENT.md), [HearthAV/README.md](../../README.md), "
-        "[PROTECTION.md](../../PROTECTION.md), [INSPECTION.md](../../INSPECTION.md), [UNIFIED.md](../../UNIFIED.md), "
-        "[HEARTH-DEFENSES.md](../../HEARTH-DEFENSES.md), [HEARTHGATE.md](../../HEARTHGATE.md), [AUDIT.md](../../AUDIT.md), "
-        "[SECURITY.md](../../SECURITY.md), [VERIFY.md](../../VERIFY.md), [PORTABLE.md](../../PORTABLE.md), "
-        "[RECOVERY.md](../../RECOVERY.md), [OFFLINE-STARTUP.md](../../OFFLINE-STARTUP.md), [RESCUE.md](../../RESCUE.md), "
-        "[WEB.md](../../WEB.md), [PHASE_3.md](../PHASE_3.md)",
+        "[PROTECTION.md](../guides/PROTECTION.md), [INSPECTION.md](../guides/INSPECTION.md), [UNIFIED.md](../guides/UNIFIED.md), "
+        "[HEARTH-DEFENSES.md](../guides/HEARTH-DEFENSES.md), [HEARTHGATE.md](../guides/HEARTHGATE.md), [AUDIT.md](../guides/AUDIT.md), "
+        "[SECURITY.md](../guides/SECURITY.md), [VERIFY.md](../guides/VERIFY.md), [PORTABLE.md](../guides/PORTABLE.md), "
+        "[RECOVERY.md](../guides/RECOVERY.md), [OFFLINE-STARTUP.md](../guides/OFFLINE-STARTUP.md), [RESCUE.md](../guides/RESCUE.md), "
+        "[WEB.md](../guides/WEB.md), [PHASE_3.md](../PHASE_3.md)",
         "4. **Historical Archive — DO NOT TRUST FOR CURRENT INVARIANTS**: [HearthAV/docs/archive/README.md](../archive/README.md) (40 archived point-in-time VM logs, legacy 0.1 core docs, and earlier audits) and top-level `research*/` directories.",
         "",
         "## 2. Live Codebase Telemetry",

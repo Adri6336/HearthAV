@@ -14,7 +14,7 @@ I checked the SHA-256 of the [original report](VM-RESCUE.md#full-scan-and-report
 | OpenSSH `ssh-keysign` | 1 | 1 | Same image bytes, but privileged mode `4755` on the installed system |
 | Manual-page index and package status databases | 3 | 3 | Different bytes from the installer versions |
 
-The older Rescue image recognized its system-installed runtime but lacked an account binding for desktop files. It also lacked reference entries for compiled core programs. The distribution index used different static inspection settings from the offline workers and omitted several installation files. Preview 2 records the complete offline review reasons with each reference and adds the [account and build checks](../../../RESCUE.md#interpreting-recognized-files).
+The older Rescue image recognized its system-installed runtime but lacked an account binding for desktop files. It also lacked reference entries for compiled core programs. The distribution index used different static inspection settings from the offline workers and omitted several installation files. Preview 2 records the complete offline review reasons with each reference and adds the [account and build checks](../../guides/RESCUE.md#interpreting-recognized-files).
 
 I replayed both scanners against **59 files** from the pinned ISO. These include the 31 distribution files with matching review hashes and 28 files with inspection gaps matched by path and size. The old report had no content hash for some gap-only files. Every one of the 47 earlier static signals survived on these identical inputs. The full pass added three signals across the 32-bit and 64-bit Gallium libraries. The rebuilt index retained every prior path and reason.
 

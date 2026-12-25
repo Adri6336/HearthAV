@@ -1,6 +1,6 @@
 # File novelty and learning safeguards
 
-The monitor can ask a person to review an unfamiliar file. A model score never authorizes a pause, a quarantine or a kernel denial. Turning off `learn` suspends scoring and training. [Protection settings](../../../PROTECTION.md) describe the separate response controls.
+The monitor can ask a person to review an unfamiliar file. A model score never authorizes a pause, a quarantine or a kernel denial. Turning off `learn` suspends scoring and training. [Protection settings](../../guides/PROTECTION.md) describe the separate response controls.
 
 ## Why pair signals
 
@@ -16,7 +16,7 @@ The model uses up to 16 KiB of the first 512 KiB supplied by the scanner for cod
 
 - During warm-up, any positive file indicator after entropy excludes the sample. Once ready, the model can learn a single remote, execution, encoding or launcher cue from a clean scan below the outlier threshold. Findings, credential stores, persistence, transfers and combinations of indicators remain excluded. A burst of similar files can use at most 16 of 64 updates per 60-second window. The group uses binary, script and execute flags plus scaled size and entropy rounded to eighths. Only successful updates consume either quota.
 - After 128 accepted updates, both models withhold above-threshold samples even while waiting for 30 minutes of enabled checkpoint time. Reviews still require both milestones. Recent identities, quotas and review cooldowns stay in memory. The status field `alerts` counts candidate anomalies before the one-review-per-model-per-minute limit.
-- The calibration window retains up to 128 scalar reconstruction losses, each clipped before it contributes. The model limits weight movement against the frozen warm-up weights and a second reference refreshed every 64 accepted updates. The version 3 checkpoint authenticates these values and counters alongside each seven-field numeric model. Failed reads and incomplete process observations cannot supply new training data. A verified legacy profile starts with its original model weights and no recoverable loss window. The [upgrade guidance](../../../PROTECTION.md#how-learning-works) explains downgrade compatibility.
+- The calibration window retains up to 128 scalar reconstruction losses, each clipped before it contributes. The model limits weight movement against the frozen warm-up weights and a second reference refreshed every 64 accepted updates. The version 3 checkpoint authenticates these values and counters alongside each seven-field numeric model. Failed reads and incomplete process observations cannot supply new training data. A verified legacy profile starts with its original model weights and no recoverable loss window. The [upgrade guidance](../../guides/PROTECTION.md#how-learning-works) explains downgrade compatibility.
 
 ## Reproducible checks
 

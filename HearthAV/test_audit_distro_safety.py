@@ -366,7 +366,7 @@ class TestAud028PackageAndInstallerCompat(unittest.TestCase):
 
 class TestAud029OfflineConstraintsAndDocs(unittest.TestCase):
     def test_offline_startup_md_documents_1_0_constraints_honestly(self):
-        doc = (ROOT / "OFFLINE-STARTUP.md").read_text(encoding="utf-8")
+        doc = (ROOT / "docs/guides/OFFLINE-STARTUP.md").read_text(encoding="utf-8")
         for term in ("initramfs-tools", "systemd-boot", "ext4", "dpkg", "dracut", "mkinitcpio", "GRUB2", "pacman"):
             self.assertIn(term, doc)
 
@@ -540,7 +540,7 @@ class TestAud042MultiDistroPolish(unittest.TestCase):
             self.assertEqual(meta["shell-version"], expected)
 
     def test_web_md_documents_lib64_and_sandboxed_firefox(self):
-        doc = (ROOT / "WEB.md").read_text(encoding="utf-8")
+        doc = (ROOT / "docs/guides/WEB.md").read_text(encoding="utf-8")
         self.assertIn("/usr/lib64/mozilla/native-messaging-hosts/", doc)
         self.assertIn("Snap", doc)
         self.assertIn("Flatpak", doc)

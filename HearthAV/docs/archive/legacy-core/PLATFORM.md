@@ -1,6 +1,6 @@
 # Reviewing privileged access and boot integrity
 
-For a full filesystem scan of a LUKS or unencrypted target, use the [recovery scanner](../../../RECOVERY.md). The selected-file reference comparison below is a separate workflow.
+For a full filesystem scan of a LUKS or unencrypted target, use the [recovery scanner](../../guides/RECOVERY.md). The selected-file reference comparison below is a separate workflow.
 
 HearthAV watches for signs that a privileged account, boot component or kernel setting changed. A change can be entirely legitimate. No combination of these local checks can certify a machine as clean. A compromised kernel can falsify both module listings and file contents. Compromised firmware can report an expected version.
 
@@ -33,7 +33,7 @@ The independent guard compares module sets about every 15 seconds. It also reads
 
 About once a minute the guard checks selected executables and boot artifacts, including kernel and initramfs names, the dynamic loader, PAM, sudo, systemd and diagnostic utilities. See `CORE` and `BOOT_CONFIG` in [guard.py](../../../guard.py). It tracks metadata and hashes, reuses unchanged readable file hashes and clears the cache roughly hourly or on restart. Each pass is limited to 512 boot directory entries, 384 MiB per file and a 1 GiB file budget. If a protected file is unreadable, the journal identifies the reduced coverage. The live service leaves the EFI volume to offline inspection.
 
-The private checkpoint holds the most recent observation. Only changes after that baseline are meaningful for comparisons. The local journal keeps up to 32 file details per survey and a total count. Current signals and the latest critical change remain accessible through the [audit API](../../../AUDIT.md). No alert automatically rewrites the machine, loads a module, grants extra privileges or changes boot policy. A privileged actor can replace the baseline or silence a local reporter. Keep protected copies elsewhere.
+The private checkpoint holds the most recent observation. Only changes after that baseline are meaningful for comparisons. The local journal keeps up to 32 file details per survey and a total count. Current signals and the latest critical change remain accessible through the [audit API](../../guides/AUDIT.md). No alert automatically rewrites the machine, loads a module, grants extra privileges or changes boot policy. A privileged actor can replace the baseline or silence a local reporter. Keep protected copies elsewhere.
 
 ## Offline verification from a trusted recovery environment
 
@@ -54,7 +54,7 @@ sudo mount -t iso9660 -o loop,ro,nosuid,nodev,exec /path/to/HearthAV-offline-too
 (cd /mnt/hearthav-tools && sha256sum -c checksums)
 ~~~
 
-Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](../../../offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](../../../SECURITY.md#offline-reader) describes the privilege boundary.
+Stop on any error. Run the Python verifier as your ordinary recovery user. It uses sudo only for the [restricted reader](../../../offline-reader.c) on the verified image. Type any password at the recovery terminal. Never run the verifier itself under sudo, grant the reader setuid or make protected files world-readable. The [security review](../../guides/SECURITY.md#offline-reader) describes the privilege boundary.
 
 ### Separate Linux boot volume
 

@@ -23,7 +23,7 @@ The changed sources require a rebuild. The host configuration, signed 4.0 files,
 
 Three specialist agents reviewed kernel controls, detection and response, and networking. The lead review checked integration, release materials, user experience and recovery. Tests used inert files, offline replay and disconnected guests. No live malware, hostile websites, personal traffic or real advanced persistent threats were used.
 
-**Reviewed 17 December 2026** in Chicago. Desktop `4.1.0~rc2~dev5.2` and core `0.2.0~dev5.2` sources, plus this review's changes. Base commit `44981bf80367727a2b2c68e42d188d851ee8755f`. See the [build comparison](../../../../README.md) and [unified evaluation](../../../UNIFIED.md).
+**Reviewed 17 December 2026** in Chicago. Desktop `4.1.0~rc2~dev5.2` and core `0.2.0~dev5.2` sources, plus this review's changes. Base commit `44981bf80367727a2b2c68e42d188d851ee8755f`. See the [build comparison](../../../../README.md) and [unified evaluation](../../guides/UNIFIED.md).
 
 ## Threat model and priorities
 
@@ -64,7 +64,7 @@ Localized folders, alternate mounts, account changes, open handles, existing wri
 
 ### Who can change protection
 
-**P1 open | Self-protection is limited.** [Guarded mode](../../../core/bpf/self.bpf.c) restricts operations on selected service files and kernel objects. The administrator and PID 1 retain recovery access. The [maintenance window](../../../UNIFIED.md) binds a signed transition to the boot, old and new manifests and a deadline. Verify the new manifest independently. Treat old write handles and writable mappings as unresolved exposure. Never make a password prompt the sole barrier to disabling protection.
+**P1 open | Self-protection is limited.** [Guarded mode](../../../core/bpf/self.bpf.c) restricts operations on selected service files and kernel objects. The administrator and PID 1 retain recovery access. The [maintenance window](../../guides/UNIFIED.md) binds a signed transition to the boot, old and new manifests and a deadline. Verify the new manifest independently. Treat old write handles and writable mappings as unresolved exposure. Never make a password prompt the sole barrier to disabling protection.
 
 ## Scanning, response and behavior
 
@@ -80,7 +80,7 @@ Retain fresh identity checks and a recoverable vault. Implement a managed hold b
 
 ### Unknown activity and manipulation
 
-**P1 open | Learning is evidence for review.** The [fusion pipeline](../../../core/crates/hearth-fusion/README.md) links seven stateful rules with process history and statistical context. Pending training waits at least 24 hours and is discarded on lost telemetry. Graph eviction, missing ancestry and unfamiliar workloads still affect confidence. Separate desktop learning has its own [warm-up and local settings](../../../PROTECTION.md).
+**P1 open | Learning is evidence for review.** The [fusion pipeline](../../../core/crates/hearth-fusion/README.md) links seven stateful rules with process history and statistical context. Pending training waits at least 24 hours and is discarded on lost telemetry. Graph eviction, missing ancestry and unfamiliar workloads still affect confidence. Separate desktop learning has its own [warm-up and local settings](../../guides/PROTECTION.md).
 
 Keep deterministic restrictions independent of learned history. Suspend learning when evidence is incomplete. Require held-out validation before promoting a rule to automatic containment. Never let a friendly-looking alert description authorize a security change.
 
@@ -96,7 +96,7 @@ The explicit [recovery profile](../../../core/crates/hearth-netlink/src/compile.
 
 **P0 open | Hostile-page protection is incomplete.** [Browser inspection](../../../browser.py) watches selected extension files and native messaging registrations. The [TLS parser](../../../core/crates/hearth-netlink/src/tls.rs) has no verified live browser enforcement path. DNS permissions apply to supervised jobs. An approved IP can serve many sites. None of these controls establishes that a login page or redirect is trustworthy.
 
-The [signed feed](../../../core/crates/hearth-feed/src/lib.rs) needs an administrator-selected source, trust key and activation. No production endpoint ships enabled. The firewall caps live sets at 16,384 weighted elements. The [previous evaluation](../../../UNIFIED.md) reports memory exhaustion during a 250,000-address guest trial. Preserve capacity checks, source licensing, expiry and rollback.
+The [signed feed](../../../core/crates/hearth-feed/src/lib.rs) needs an administrator-selected source, trust key and activation. No production endpoint ships enabled. The firewall caps live sets at 16,384 weighted elements. The [previous evaluation](../../guides/UNIFIED.md) reports memory exhaustion during a 250,000-address guest trial. Preserve capacity checks, source licensing, expiry and rollback.
 
 ### Intrusion defense
 
@@ -168,7 +168,7 @@ The test rejected a pending profile, confirmed Strict and repeated file and stat
 | Power loss and safe boot | [Four boots](../../../core/bpf/tests/reboots.py) on one temporary disk left a pending policy, restored confirmed state, exercised safe mode without retained links, then restored ordinary service. |
 | Terminal startup failure | On the unchanged retry, exhausting startup attempts released the BPF links. The separate service restored the confirmed firewall. Refusal of descriptor storage prevented readiness. |
 
-The [handover harness](../../../core/bpf/tests/guest.py#L165) checks connection attempts before a packet is sent. It cannot establish continuity of process history, DNS replies or in-flight work. Earlier [project testing](../../../UNIFIED.md) reports two overloaded 120-second startup timeouts, both passing on lighter retries. A clean guest run here leaves that release risk open.
+The [handover harness](../../../core/bpf/tests/guest.py#L165) checks connection attempts before a packet is sent. It cannot establish continuity of process history, DNS replies or in-flight work. Earlier [project testing](../../guides/UNIFIED.md) reports two overloaded 120-second startup timeouts, both passing on lighter retries. A clean guest run here leaves that release risk open.
 
 ## How to check protection
 
@@ -191,7 +191,7 @@ Add separate counters at the kernel, event queue, grouping and desktop delivery 
 
 ### P1 open | Decisions require separate authority
 
-Keep the [audit interface](../../../AUDIT.md) read-only by default. Treat paths, names and descriptions as untrusted input to any assistant. Require separate trusted approval for exceptions. Keep a protected checkpoint outside the monitored account and record loss of evidence across service interruptions.
+Keep the [audit interface](../../guides/AUDIT.md) read-only by default. Treat paths, names and descriptions as untrusted input to any assistant. Require separate trusted approval for exceptions. Keep a protected checkpoint outside the monitored account and record loss of evidence across service interruptions.
 
 ## Plan for a kernel-required default
 
@@ -269,7 +269,7 @@ Halt expansion on a lost recovery route, unauthorized access in any mandatory pr
 
 ### Release provenance and calibration
 
-The original 4.0.0 Ed25519 signature verified with its bundled public key. All ten signed SHA-256 entries matched using original release contents. The mixed checkout differs in `scanner.py` and `inspection.py` as [documented](../../../VERIFY.md). This verifies consistency. Obtain the key fingerprint independently before relying on publisher identity.
+The original 4.0.0 Ed25519 signature verified with its bundled public key. All ten signed SHA-256 entries matched using original release contents. The mixed checkout differs in `scanner.py` and `inspection.py` as [documented](../../guides/VERIFY.md). This verifies consistency. Obtain the key fingerprint independently before relying on publisher identity.
 
 The historical [offline dependency check](../../../core/tests/advisories.py) compared 267 registry packages and 171 version checks with RustSec snapshot `79da0be5562ad9d0ef2455b2ec0144c376375db4`. It flagged chrono 0.4.46 as unmaintained, RUSTSEC-2026-0543. The [subsequent dependency audit](../../../../research/reports/hearth-audit.md#dependency-maintenance) used a newer snapshot, updated Wasmtime and removed this build dependency in source. Repeat the check, review native dependencies and assign a maintainer before signing.
 
