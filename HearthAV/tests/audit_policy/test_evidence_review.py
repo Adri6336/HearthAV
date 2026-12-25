@@ -365,8 +365,12 @@ class Evidence(unittest.TestCase):
             log.emit("match", files[0], MATCH[1])
             log.emit("review", files[1], inspection.ORIGIN_TCP + " (PID 42)", "a" * 64)
         gtk, worker = Mock(), Mock()
-        stack.enter_context(patch.dict(self.window.save_report.__globals__, Gtk=gtk, Pango=Mock(),
+        pango = Mock()
+        stack.enter_context(patch.dict(self.window.save_report.__globals__, Gtk=gtk, Pango=pango,
                                       threading=SimpleNamespace(Thread=worker)))
+        box_globals = self.window.save_report.__globals__["box"].__globals__
+        if box_globals is not self.window.save_report.__globals__:
+            stack.enter_context(patch.dict(box_globals, Gtk=gtk, Pango=pango))
         window = Mock(closed=False, exporting=False, review_loading=False, job=None, review_rows=[],
                       review=None, review_id=None)
         for method in ("display_review", "choose_case", "set_exporting", "saved_report"):

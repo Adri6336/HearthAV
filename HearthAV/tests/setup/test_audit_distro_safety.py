@@ -466,7 +466,11 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
             os.umask(prev)
 
     def test_immune_heal_ui_copy_is_honest_about_on_demand_cli(self):
-        desktop_src = _paths.source_path("desktop.py").read_text(encoding="utf-8")
+        desktop_src = (
+            _paths.source_path("desktop.py").read_text(encoding="utf-8")
+            + "\n"
+            + _paths.source_path("desktop_widgets.py").read_text(encoding="utf-8")
+        )
         setup_ui_src = _paths.source_path("setup_ui.py").read_text(encoding="utf-8")
         setup_src = _paths.source_path("setup_desktop.py").read_text(encoding="utf-8")
         for text in (desktop_src, setup_ui_src, setup_src):

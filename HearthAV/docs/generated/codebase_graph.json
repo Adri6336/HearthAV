@@ -1637,7 +1637,7 @@
           },
           {
             "file": "src/desktop_ui/desktop.py",
-            "line": 2788,
+            "line": 793,
             "symbol": "desktop.Window.apply_status"
           }
         ],
@@ -1709,7 +1709,7 @@
         "tests": [
           {
             "file": "tests/audit_policy/test_evidence_review.py",
-            "line": 423,
+            "line": 427,
             "symbol": "test_evidence_review.Evidence.test_activity_export_no_selection_cancel_and_replaced_record"
           },
           {
@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 98,
-      "mod_total": 98,
-      "pub_cls_doc": 61,
-      "pub_cls_total": 168,
+      "mod_doc": 102,
+      "mod_total": 102,
+      "pub_cls_doc": 64,
+      "pub_cls_total": 171,
       "pub_fn_doc": 479,
       "pub_fn_total": 1618
     },
-    "python_modules": 98,
+    "python_modules": 102,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 289,
+    "root_import_pairs": 316,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2355,6 +2355,9 @@
       "imported_by": [
         "bash_drawer",
         "desktop",
+        "desktop_review",
+        "desktop_settings",
+        "desktop_widgets",
         "notify",
         "offline_ui",
         "setup_ui"
@@ -2384,6 +2387,8 @@
       "imported_by": [
         "audit_mcp",
         "desktop",
+        "desktop_review",
+        "desktop_widgets",
         "investigation"
       ],
       "imports": [
@@ -2531,7 +2536,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
-        "desktop",
+        "desktop_settings",
         "setup_desktop"
       ],
       "imports": [
@@ -2562,6 +2567,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
+        "desktop_settings",
         "preferences",
         "setup_desktop"
       ],
@@ -2612,7 +2618,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "bash_inspector",
-        "desktop"
+        "desktop_settings"
       ],
       "imports": [
         "hearthshell_sandbox"
@@ -2855,6 +2861,7 @@
         "audit",
         "decisions",
         "desktop",
+        "desktop_network",
         "desktop_status",
         "events",
         "monitor",
@@ -3031,28 +3038,28 @@
       "imports": [
         "alloy",
         "audit",
-        "bash_gnome",
         "bash_inspector",
-        "bash_wayland",
         "core_alerts",
+        "desktop_network",
+        "desktop_review",
+        "desktop_settings",
         "desktop_status",
+        "desktop_widgets",
         "events",
         "guard",
         "hearth_immune",
-        "investigation",
         "offline_ui",
         "preferences",
         "scanner",
-        "vault",
         "voices",
         "web_reputation"
       ],
-      "loc": 3764,
+      "loc": 1367,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
       "public_classes": 1,
-      "public_functions": 138,
+      "public_functions": 30,
       "rel": "src/desktop_ui/desktop.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3075,6 +3082,92 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "desktop_network": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "core_alerts",
+        "desktop_widgets"
+      ],
+      "loc": 636,
+      "long_functions": [],
+      "name": "desktop_network",
+      "path": "HearthAV/src/desktop_ui/desktop_network.py",
+      "public_classes": 1,
+      "public_functions": 29,
+      "rel": "src/desktop_ui/desktop_network.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Network firewall, VPN, HearthWall, and per-app permission controls for desktop.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": true
+    },
+    "desktop_review": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "alloy",
+        "audit",
+        "desktop_widgets",
+        "events",
+        "investigation",
+        "scanner",
+        "vault",
+        "voices"
+      ],
+      "loc": 991,
+      "long_functions": [],
+      "name": "desktop_review",
+      "path": "HearthAV/src/desktop_ui/desktop_review.py",
+      "public_classes": 1,
+      "public_functions": 36,
+      "rel": "src/desktop_ui/desktop_review.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Activity table, investigation review, decision, quarantine, and restore views for desktop.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "desktop_settings": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop"
+      ],
+      "imports": [
+        "alloy",
+        "bash_gnome",
+        "bash_inspector",
+        "bash_wayland",
+        "desktop_widgets",
+        "events",
+        "hearth_immune",
+        "preferences",
+        "scanner",
+        "voices"
+      ],
+      "loc": 491,
+      "long_functions": [],
+      "name": "desktop_settings",
+      "path": "HearthAV/src/desktop_ui/desktop_settings.py",
+      "public_classes": 1,
+      "public_functions": 23,
+      "rel": "src/desktop_ui/desktop_settings.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Protection settings, Bash inspector controls, and audio preferences for desktop.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "desktop_status": {
       "ffi_mode": "none",
@@ -3103,6 +3196,38 @@
       "uses_ctypes": false,
       "uses_subprocess": false
     },
+    "desktop_widgets": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "desktop",
+        "desktop_network",
+        "desktop_review",
+        "desktop_settings"
+      ],
+      "imports": [
+        "alloy",
+        "audit",
+        "events",
+        "investigation",
+        "offline_ui",
+        "preferences",
+        "scanner"
+      ],
+      "loc": 450,
+      "long_functions": [],
+      "name": "desktop_widgets",
+      "path": "HearthAV/src/desktop_ui/desktop_widgets.py",
+      "public_classes": 0,
+      "public_functions": 20,
+      "rel": "src/desktop_ui/desktop_widgets.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "events": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -3114,6 +3239,9 @@
         "browser",
         "deception",
         "desktop",
+        "desktop_review",
+        "desktop_settings",
+        "desktop_widgets",
         "intake",
         "monitor",
         "preferences",
@@ -3412,6 +3540,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
+        "desktop_settings",
         "monitor",
         "preferences"
       ],
@@ -4572,7 +4701,8 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "desktop"
+        "desktop_review",
+        "desktop_widgets"
       ],
       "imports": [
         "audit",
@@ -4923,7 +5053,8 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
-        "desktop"
+        "desktop",
+        "desktop_widgets"
       ],
       "imports": [
         "alloy",
@@ -5026,6 +5157,8 @@
         "audit",
         "browser",
         "desktop",
+        "desktop_settings",
+        "desktop_widgets",
         "monitor",
         "response",
         "setup_desktop"
@@ -5363,7 +5496,10 @@
         "build-offline",
         "deception",
         "desktop",
+        "desktop_review",
+        "desktop_settings",
         "desktop_status",
+        "desktop_widgets",
         "events",
         "hearth_immune",
         "intake",
@@ -5755,7 +5891,7 @@
       "ffi_mode": "typed",
       "has_typed_ffi": true,
       "imported_by": [
-        "desktop",
+        "desktop_review",
         "intake",
         "response"
       ],
@@ -5801,6 +5937,8 @@
       "imported_by": [
         "alloy",
         "desktop",
+        "desktop_review",
+        "desktop_settings",
         "events",
         "installer",
         "notify",
@@ -5972,10 +6110,30 @@
       "portable": "desktop.py",
       "setup": "desktop.py"
     },
+    "src/desktop_ui/desktop_network.py": {
+      "desktop": "/usr/lib/hearthav/desktop_network.py",
+      "portable": "desktop_network.py",
+      "setup": "desktop_network.py"
+    },
+    "src/desktop_ui/desktop_review.py": {
+      "desktop": "/usr/lib/hearthav/desktop_review.py",
+      "portable": "desktop_review.py",
+      "setup": "desktop_review.py"
+    },
+    "src/desktop_ui/desktop_settings.py": {
+      "desktop": "/usr/lib/hearthav/desktop_settings.py",
+      "portable": "desktop_settings.py",
+      "setup": "desktop_settings.py"
+    },
     "src/desktop_ui/desktop_status.py": {
       "desktop": "/usr/lib/hearthav/desktop_status.py",
       "portable": "desktop_status.py",
       "setup": "desktop_status.py"
+    },
+    "src/desktop_ui/desktop_widgets.py": {
+      "desktop": "/usr/lib/hearthav/desktop_widgets.py",
+      "portable": "desktop_widgets.py",
+      "setup": "desktop_widgets.py"
     },
     "src/desktop_ui/notify.py": {
       "desktop": "/usr/lib/hearthav/notify.py",
@@ -7510,108 +7668,226 @@
       "references": [
         {
           "kind": "module",
-          "line": 21,
+          "line": 16,
           "target": "src/audit_policy/audit.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 17,
           "target": "src/audit_policy/core_alerts.py"
         },
         {
           "kind": "module",
-          "line": 23,
+          "line": 18,
           "target": "src/desktop_ui/desktop_status.py"
         },
         {
           "kind": "module",
-          "line": 24,
-          "target": "src/audit_policy/investigation.py"
-        },
-        {
-          "kind": "module",
-          "line": 25,
+          "line": 19,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "module",
-          "line": 26,
+          "line": 20,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "module",
-          "line": 27,
+          "line": 21,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "module",
-          "line": 28,
-          "target": "src/monitoring/vault.py"
-        },
-        {
-          "kind": "module",
-          "line": 29,
+          "line": 22,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "module",
-          "line": 31,
+          "line": 24,
           "target": "src/desktop_ui/alloy.py"
         },
         {
           "kind": "module",
-          "line": 32,
+          "line": 25,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "module",
-          "line": 33,
+          "line": 26,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "module",
-          "line": 34,
+          "line": 27,
           "target": "src/desktop_ui/voices.py"
         },
         {
           "kind": "module",
-          "line": 35,
+          "line": 28,
           "target": "src/desktop_ui/offline_ui.py"
         },
         {
-          "kind": "deferred",
-          "line": 2344,
-          "target": "src/hearthshell/bash_wayland.py"
+          "kind": "module",
+          "line": 30,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        },
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/desktop_ui/desktop_review.py"
+        },
+        {
+          "kind": "module",
+          "line": 32,
+          "target": "src/desktop_ui/desktop_network.py"
+        },
+        {
+          "kind": "module",
+          "line": 33,
+          "target": "src/desktop_ui/desktop_settings.py"
         },
         {
           "kind": "deferred",
-          "line": 2354,
-          "target": "src/hearthshell/bash_gnome.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2383,
-          "target": "src/hearthshell/bash_gnome.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2396,
-          "target": "src/hearthshell/bash_gnome.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2406,
-          "target": "src/hearthshell/bash_gnome.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2438,
-          "target": "src/hearthshell/bash_wayland.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2655,
+          "line": 660,
           "target": "src/monitoring/web_reputation.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_network.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/audit_policy/core_alerts.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_review.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/audit_policy/audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/audit_policy/investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/monitoring/vault.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/scanning/scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_settings.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 11,
+          "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/hearthshell/bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/audit_policy/preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/desktop_ui/voices.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/scanning/scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 232,
+          "target": "src/hearthshell/bash_wayland.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 242,
+          "target": "src/hearthshell/bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 271,
+          "target": "src/hearthshell/bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 284,
+          "target": "src/hearthshell/bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 294,
+          "target": "src/hearthshell/bash_gnome.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 326,
+          "target": "src/hearthshell/bash_wayland.py"
         }
       ],
       "role": "runtime"
@@ -7633,6 +7909,47 @@
           "kind": "module",
           "line": 8,
           "target": "src/scanning/scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/desktop_ui/desktop_widgets.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/audit_policy/audit.py"
+        },
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/audit_policy/investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/audit_policy/preferences.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/scanning/scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/desktop_ui/alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/desktop_ui/offline_ui.py"
         }
       ],
       "role": "runtime"
@@ -14006,7 +14323,11 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_network",
+        "desktop_review",
+        "desktop_settings",
         "desktop_status",
+        "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
         "notify",
