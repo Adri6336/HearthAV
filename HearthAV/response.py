@@ -152,15 +152,39 @@ class DesktopVerifier:
         self.child = None
 
 
-def eligible(path, sha, reason):
-    return (
-        type(sha) is str
+def is_eligible_for_root(path, sha, reason, root):
+    """Deterministic response eligibility check against an explicit response root.
+
+    An unavailable (None) or non-absolute root never broadens scope.
+    """
+    return bool(
+        root is not None
+        and isinstance(root, Path)
+        and root.is_absolute()
+        and isinstance(path, Path)
+        and type(sha) is str
         and DIGEST.fullmatch(sha)
+        and type(reason) is str
         and RULE.fullmatch(reason)
         and path.is_absolute()
         and ".." not in path.parts
-        and scanner.response_root() in path.parents
+        and root in path.parents
         and path.suffix.lower() not in ARCHIVES
+    )
+
+
+def eligible(path, sha, reason):
+    """Compatibility entrypoint checking eligibility against the current response root."""
+    return is_eligible_for_root(path, sha, reason, scanner.response_root())
+
+
+def confirms_exact_match(view: scanner.FileInspection, expected_sha: str, expected_reason: str) -> bool:
+    """Return True only when an independent scan view is complete and confirms digest and rule."""
+    return bool(
+        view.stamp
+        and view.sha == expected_sha
+        and view.has_match(expected_reason)
+        and not view.incomplete
     )
 
 
@@ -516,8 +540,7 @@ class OnDemand(ExitStack):
                 # Bind each request separately, even when the engine is reused.
                 if self.daily and self.daily.supports(sha, reason):
                     hits, actual, tag = scanner.inspect_file(path, self.daily)
-                    if (tag and actual == sha and ("match", reason) in hits
-                            and not scanner.incomplete(hits)):
+                    if confirms_exact_match(scanner.FileInspection.from_raw(hits, actual, tag), sha, reason):
                         candidate = hits, actual, tag
             except (ValueError, OSError, RuntimeError):
                 # A narrow verifier cannot establish cleanliness or authorize
@@ -551,14 +574,10 @@ def handle(log, engine, ident, *, current=None):
         engine, (hits, actual, tag), current = engine.inspect(original, options)
     else:
         hits, actual, tag = scanner.inspect_file(path, engine)
+    view = scanner.FileInspection.from_raw(hits, actual, tag)
     if not scanner.current_definitions(engine.info.get("db_time")):
         raise ValueError("Stale definitions")
-    if (
-        not tag
-        or actual != sha
-        or ("match", reason) not in hits
-        or scanner.incomplete(hits)
-    ):
+    if not confirms_exact_match(view, sha, reason):
         raise ValueError("Independent scan did not confirm this exact signature")
     identity, native = binding(path, sha)
     if scanner.stamp(identity) != tag:

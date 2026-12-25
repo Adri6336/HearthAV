@@ -1484,7 +1484,7 @@
         "code": [
           {
             "file": "response.py",
-            "line": 183,
+            "line": 207,
             "symbol": "response.request"
           },
           {
@@ -1511,17 +1511,17 @@
         "code": [
           {
             "file": "response.py",
-            "line": 540,
+            "line": 563,
             "symbol": "response.handle"
           },
           {
             "file": "response.py",
-            "line": 446,
+            "line": 470,
             "symbol": "response.confirm"
           },
           {
             "file": "response.py",
-            "line": 420,
+            "line": 444,
             "symbol": "response.confirm_scan"
           }
         ],
@@ -1534,7 +1534,7 @@
           },
           {
             "file": "test_response.py",
-            "line": 597,
+            "line": 715,
             "symbol": "test_response.DesktopResponse.test_confirmation_requires_independent_matching_scan"
           }
         ]
@@ -1854,8 +1854,8 @@
       "mod_total": 92,
       "pub_cls_doc": 57,
       "pub_cls_total": 164,
-      "pub_fn_doc": 461,
-      "pub_fn_total": 1593
+      "pub_fn_doc": 464,
+      "pub_fn_total": 1595
     },
     "python_modules": 92,
     "python_tests": 113,
@@ -4399,11 +4399,11 @@
         "scanner",
         "vault"
       ],
-      "loc": 847,
+      "loc": 866,
       "name": "response",
       "path": "HearthAV/response.py",
       "public_classes": 4,
-      "public_functions": 29,
+      "public_functions": 31,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Optional same-account containment for a freshly confirmed download.",

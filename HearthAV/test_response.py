@@ -566,6 +566,124 @@ class Responses(ResponseFixture):
         self.assertNotIn("pause_resumed", self.actions())
         self.assertTrue(self.log.integrity()["valid"])
 
+    def test_is_eligible_for_root_is_pure_and_unavailable_root_fails_closed(self):
+        root = self.path.parent
+        self.assertTrue(r.is_eligible_for_root(self.path, self.sha, self.rule, root))
+        self.assertFalse(r.is_eligible_for_root(self.path, self.sha, self.rule, None))
+        self.assertFalse(r.is_eligible_for_root(self.path, self.sha, self.rule, Path("relative/Downloads")))
+        self.assertFalse(r.is_eligible_for_root(Path("relative/file"), self.sha, self.rule, root))
+        self.assertFalse(r.is_eligible_for_root(root / "sub" / ".." / "fixture", self.sha, self.rule, root))
+        self.assertFalse(r.is_eligible_for_root(root / "archive.ZIP", self.sha, self.rule, root))
+        self.assertFalse(r.is_eligible_for_root(self.path, "not-a-digest", self.rule, root))
+        self.assertFalse(r.is_eligible_for_root(self.path, self.sha, "ClamAV · Heuristics.Test", root))
+        self.assertFalse(r.is_eligible_for_root(self.path, self.sha, "ClamAV · PUA.Test", root))
+        with patch.object(scanner, "response_root", return_value=None):
+            self.assertFalse(r.eligible(self.path, self.sha, self.rule))
+
+    def test_confirms_exact_match_rejects_partial_wrong_rule_or_missing_stamp(self):
+        tag = (1, 2, 3, 4, 5, 0o100600)
+        good = scanner.FileInspection.from_raw([("match", self.rule)], self.sha, tag)
+        self.assertTrue(r.confirms_exact_match(good, self.sha, self.rule))
+        self.assertFalse(r.confirms_exact_match(
+            scanner.FileInspection.from_raw([("match", self.rule)], self.sha, None), self.sha, self.rule
+        ))
+        self.assertFalse(r.confirms_exact_match(
+            scanner.FileInspection.from_raw([("match", self.rule)], "0" * 64, tag), self.sha, self.rule
+        ))
+        self.assertFalse(r.confirms_exact_match(
+            scanner.FileInspection.from_raw([("match", "ClamAV · Other")], self.sha, tag), self.sha, self.rule
+        ))
+        self.assertFalse(r.confirms_exact_match(
+            scanner.FileInspection.from_raw([("match", self.rule), ("limit", "partial")], self.sha, tag),
+            self.sha, self.rule,
+        ))
+
+    def test_replacement_inode_with_identical_bytes_is_rejected(self):
+        replacement = self.path.with_name("replacement.tmp")
+        replacement.write_bytes(b"inert")
+        replacement.chmod(0o600)
+        os.replace(replacement, self.path)
+        with self.assertRaisesRegex(ValueError, "Replaced download"):
+            r.handle(self.log, self.engine, self.ident)
+        self.assertTrue(self.path.exists())
+        self.assertEqual(list(vault.items()), [])
+
+    def test_opt_out_or_approval_between_scan_and_claim_blocks_action(self):
+        for mode in ("opt_out", "approval"):
+            with self.subTest(mode=mode):
+                path = self.path.with_name(f"mid-{mode}")
+                path.write_bytes(b"inert")
+                path.chmod(0o600)
+                self.log.emit("match", path, self.rule, self.sha)
+                ident = r.request(self.log, path, self.sha, self.rule, self.config,
+                                  scan_tag=scanner.stamp(path.stat()))
+                self.assertGreater(ident, 0)
+                orig_inspect = scanner.inspect_file
+
+                def mutate_after_scan(target, eng):
+                    res = orig_inspect(target, eng)
+                    if mode == "opt_out":
+                        p.save({"auto_quarantine": False}, self.log)
+                    else:
+                        row = next(row for row in self.log.recent(with_ids=True) if row[5] == ident)
+                        self.log.decide(row[5], row[6]["review_token"], True)
+                    return res
+
+                expected_msg = "State changed while verifying" if mode == "opt_out" else "No current, unapproved signature match"
+                with patch.object(scanner, "inspect_file", side_effect=mutate_after_scan), \
+                        self.assertRaisesRegex(ValueError, expected_msg):
+                    r.handle(self.log, self.engine, ident)
+                self.assertTrue(path.exists())
+                if mode == "opt_out":
+                    p.save({"auto_quarantine": True}, self.log)
+
+    def test_authority_expiry_after_proof_prep_prevents_pause_and_second_claim(self):
+        path, ident = self.queue_native(True)
+        orig_confirm = r.confirm
+        calls = 0
+
+        def expire_after_prep(*args):
+            nonlocal calls
+            orig_confirm(*args)
+            calls += 1
+            if calls == 2:
+                self.engine.info["db_time"] = 0
+
+        with patch.object(r, "confirm", side_effect=expire_after_prep), \
+                self.fake_images() as (signals, _, _), \
+                self.assertRaisesRegex(ValueError, "Stale definitions"):
+            r.handle(self.log, self.engine, ident)
+        self.assertEqual(signals, [])
+        self.assertTrue(path.exists())
+        self.assertEqual(list(vault.items()), [])
+        self.assertEqual(self.log.db.execute("SELECT count(*) FROM vault_proofs").fetchone()[0], 0)
+        # Request was already consumed before vault preparation; retrying cannot cause a second pause.
+        self.engine.info["db_time"] = time.time()
+        with self.fake_images() as (signals2, _, _), \
+                self.assertRaisesRegex(ValueError, "Response already consumed"):
+            r.handle(self.log, self.engine, ident)
+        self.assertEqual(signals2, [])
+        self.assertTrue(self.log.integrity()["valid"])
+
+    def test_handle_preserves_restorable_proof_when_final_audit_commit_fails(self):
+        add = r.ledger.add
+
+        def fail_final(db, action, *args, **kwargs):
+            add(db, action, *args, **kwargs)
+            if action == "quarantined":
+                raise sqlite3.OperationalError("simulated final commit error")
+
+        with patch.object(r.ledger, "add", side_effect=fail_final), \
+                self.assertRaisesRegex(RuntimeError, "moved to quarantine"):
+            r.handle(self.log, self.engine, self.ident)
+        self.assertFalse(self.path.exists())
+        key, info = next(vault.items())
+        self.assertEqual(info["sha"], self.sha)
+        self.assertTrue(self.log.integrity()["valid"])
+        vault.restore(key)
+        self.assertEqual(self.path.read_bytes(), b"inert")
+        self.assertTrue(self.log.integrity()["valid"])
+
 
 class DesktopResponse(ResponseFixture):
     """A live guided monitor may submit only its own fresh scan for confirmation."""
