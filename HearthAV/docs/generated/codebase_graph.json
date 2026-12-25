@@ -2251,11 +2251,11 @@
     "python_modules": 129,
     "python_tests": 114,
     "rust_docstrings": {
-      "pub_doc": 667,
-      "pub_total": 1386,
-      "rs_files": 166,
-      "rs_loc": 111360,
-      "rs_mod_doc": 147
+      "pub_doc": 682,
+      "pub_total": 1531,
+      "rs_files": 177,
+      "rs_loc": 111444,
+      "rs_mod_doc": 158
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -15582,7 +15582,7 @@
       ],
       "deps": [],
       "kind": "crate",
-      "loc": 20230,
+      "loc": 20314,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"

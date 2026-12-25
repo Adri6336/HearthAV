@@ -25,11 +25,11 @@ When orienting in this repository, follow this strict authority order:
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
 | Root Python Modules (non-test / test) | **129** (94,212 LOC) / **114** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,360 LOC across 166 `.rs` files) |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,444 LOC across 177 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **129/129** (100%) / **29.0%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **129/129** (100%) / **29.0%** / **44.5%** |
 
 ## 3. Subsystem Context Graph
 
