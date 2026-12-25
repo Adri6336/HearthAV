@@ -57,8 +57,9 @@ _RE_LOOP = re.compile(
 
 # Reflection / dynamic builtin lookup sinks (stronger indicator than plain eval)
 _RE_REFLECTION_SINK = re.compile(
-    r"(?:\bvars\s*\(\s*__builtins__\s*\)|__builtins__\s*(?:\.__dict__|\s*\[)|"
-    r"\bgetattr\s*\(\s*__builtins__|\b(?:globals|locals)\s*\(\s*\)\s*\[|"
+    r"(?:\bvars\s*\(\s*(?:__builtins__|builtins)\s*\)|(?:__builtins__|builtins)\s*(?:\.__dict__|\s*\[)|"
+    r"\bgetattr\s*\(\s*(?:__builtins__|builtins)\b|\b(?:globals|locals)\s*\(\s*\)\s*\[|"
+    r"\bimport_module\s*\([^\n]{1,120}\)[\s\S]{0,200}\bgetattr\s*\(|"
     r"\bglobalThis\s*\[|window\s*\[[^\]]{1,40}\]\s*\()"
 )
 _RE_BUILTINS_ALIAS = re.compile(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b")
@@ -89,7 +90,7 @@ _RE_MASK_255 = re.compile(r"(?:&\s*(?:0xff|255)\b|%\s*256\b)")
 
 # Cross-language IOC-free custom-cipher file-rewrite structural primitives (Python/Ruby/Node/Perl)
 _RE_RW_WALK = re.compile(
-    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\("
+    r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.(?:walk|scandir)\s*\(|\bscandir\s*\(|\.(?:r)?glob\s*\(|\bDir\.glob\s*\(|\bFind\.find\s*\("
     r"|\bFile::Find\b|\bfs\.(?:promises\.)?readdir(?:Sync)?\s*\(|\breaddirSync\s*\("
 )
 _RE_RW_DOC_EXT = re.compile(
@@ -111,7 +112,7 @@ _RE_RW_WRITE = re.compile(
 )
 _RE_RW_COMMIT = re.compile(
     r"\bFile\.(?:rename|delete|unlink)\s*\(|\b(?:fs\.)?(?:rename|unlink|rm)Sync\s*\("
-    r"|\b(?:os\.)?(?:replace|rename|remove|unlink)\s*\(|\.(?:replace|rename|unlink|with_name|with_suffix)\s*\("
+    r"|\bshutil\.move\s*\(|\b(?:os\.)?(?:replace|rename|remove|unlink)\s*\(|\.(?:replace|rename|unlink|with_name|with_suffix)\s*\("
     r"|\brename\s*\(|\bunlink\s*(?:\(|\$[A-Za-z_])"
 )
 
@@ -247,10 +248,10 @@ def score_unknown_script_obfuscation(path: Path, data: bytes) -> dict[str, Any]:
     # Each pattern requires one of these literal tokens. Avoid scanning
     # large ordinary scripts with all three expressions on every pass.
     has_reflection = any(k in code for k in (
-        "__builtins__", "globals", "locals", "globalThis", "window",
+        "__builtins__", "builtins", "import_module", "globals", "locals", "globalThis", "window",
     )) and bool(_RE_REFLECTION_SINK.search(code))
     has_aliased_builtins_reflect = False
-    if not has_reflection and "builtins" in code:
+    if not has_reflection and "builtins" in code and ("getattr" in code or "vars" in code or "__dict__" in code):
         for bm in _RE_BUILTINS_ALIAS.finditer(code):
             alias = bm.group(1)
             if re.search(rf"\b(?:getattr|vars)\s*\(\s*{re.escape(alias)}\b|\b{re.escape(alias)}\.__dict__", code):

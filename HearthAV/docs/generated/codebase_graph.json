@@ -1457,12 +1457,12 @@
         "code": [
           {
             "file": "src/scanning/scanner.py",
-            "line": 1580,
+            "line": 1674,
             "symbol": "scanner.FileInspection"
           },
           {
             "file": "src/scanning/scanner.py",
-            "line": 1741,
+            "line": 1835,
             "symbol": "scanner.inspect_file"
           },
           {
@@ -1659,7 +1659,7 @@
         "code": [
           {
             "file": "src/audit_policy/audit_records.py",
-            "line": 905,
+            "line": 941,
             "symbol": "audit_records.snapshot"
           },
           {
@@ -2245,11 +2245,11 @@
       "mod_total": 141,
       "pub_cls_doc": 65,
       "pub_cls_total": 172,
-      "pub_fn_doc": 536,
-      "pub_fn_total": 1720
+      "pub_fn_doc": 541,
+      "pub_fn_total": 1725
     },
     "python_modules": 141,
-    "python_tests": 125,
+    "python_tests": 126,
     "rust_docstrings": {
       "pub_doc": 687,
       "pub_total": 1605,
@@ -2352,6 +2352,7 @@
         "tests/monitoring/test_deception.py",
         "tests/monitoring/test_deception_calibration.py",
         "tests/monitoring/test_decoy_safety.py",
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_scan_audit.py",
@@ -2498,7 +2499,7 @@
         "scanner",
         "trap_alerts"
       ],
-      "loc": 973,
+      "loc": 1009,
       "long_functions": [],
       "name": "audit_records",
       "path": "HearthAV/src/audit_policy/audit_records.py",
@@ -2511,6 +2512,7 @@
       "tests": [
         "tests/audit_policy/test_investigation.py",
         "tests/audit_policy/test_investigation_compat.py",
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe_explain_v5.py"
       ],
       "uses_ctypes": false,
@@ -3850,6 +3852,7 @@
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/immune/test_v2_runtime_immune.py",
         "tests/offline_rescue/test_offline_parallel.py",
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_hearthprobe_deep_v5.py",
         "tests/scanning/test_hearthprobe_explain_v5.py",
@@ -3871,7 +3874,7 @@
       "imports": [
         "hearthprobe_acg_rules"
       ],
-      "loc": 1351,
+      "loc": 1515,
       "long_functions": [],
       "name": "hearthprobe_acg",
       "path": "HearthAV/src/scanning/hearthprobe_acg.py",
@@ -3896,7 +3899,7 @@
         "hearthprobe_acg"
       ],
       "imports": [],
-      "loc": 1169,
+      "loc": 1524,
       "long_functions": [],
       "name": "hearthprobe_acg_rules",
       "path": "HearthAV/src/scanning/hearthprobe_acg_rules.py",
@@ -4052,7 +4055,7 @@
         "hearthprobe_binary_defs",
         "hearthprobe_container_common"
       ],
-      "loc": 1720,
+      "loc": 1802,
       "long_functions": [],
       "name": "hearthprobe_binary_elf",
       "path": "HearthAV/src/scanning/hearthprobe_binary_elf.py",
@@ -4080,7 +4083,7 @@
         "hearthprobe_polyglot"
       ],
       "imports": [],
-      "loc": 582,
+      "loc": 625,
       "long_functions": [],
       "name": "hearthprobe_container_common",
       "path": "HearthAV/src/scanning/hearthprobe_container_common.py",
@@ -4139,7 +4142,7 @@
       "imports": [
         "hearthprobe_container_common"
       ],
-      "loc": 1092,
+      "loc": 1178,
       "long_functions": [],
       "name": "hearthprobe_deobf_codecs",
       "path": "HearthAV/src/scanning/hearthprobe_deobf_codecs.py",
@@ -4162,7 +4165,7 @@
       "imports": [
         "hearthprobe_deobf_codecs"
       ],
-      "loc": 1195,
+      "loc": 1295,
       "long_functions": [],
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/src/scanning/hearthprobe_deobfuscate.py",
@@ -4192,7 +4195,7 @@
       "imports": [
         "inspection"
       ],
-      "loc": 1341,
+      "loc": 1360,
       "long_functions": [],
       "name": "hearthprobe_explain",
       "path": "HearthAV/src/scanning/hearthprobe_explain.py",
@@ -4203,6 +4206,7 @@
       "so_targets": [],
       "summary": "HearthProbe-Py v5 \u2014 Structured Explanations, Provenance, Sanitization & Rule Mapping.",
       "tests": [
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe_explain_v5.py"
       ],
       "uses_ctypes": false,
@@ -4215,7 +4219,7 @@
         "hearthprobe"
       ],
       "imports": [],
-      "loc": 475,
+      "loc": 476,
       "long_functions": [],
       "name": "hearthprobe_ml",
       "path": "HearthAV/src/scanning/hearthprobe_ml.py",
@@ -5538,12 +5542,12 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 749,
+      "loc": 955,
       "long_functions": [],
       "name": "inspection",
       "path": "HearthAV/src/scanning/inspection.py",
       "public_classes": 0,
-      "public_functions": 12,
+      "public_functions": 17,
       "rel": "src/scanning/inspection.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -5562,6 +5566,7 @@
         "tests/monitoring/test_monitor_audit.py",
         "tests/offline_rescue/test_offline_parallel.py",
         "tests/scanning/test_archive_stores.py",
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_inspection.py",
@@ -6524,7 +6529,7 @@
         "scan_preflight",
         "self_identity"
       ],
-      "loc": 1826,
+      "loc": 1920,
       "long_functions": [],
       "name": "scanner",
       "path": "HearthAV/src/scanning/scanner.py",
@@ -6579,6 +6584,7 @@
         "tests/offline_rescue/test_offline_safety.py",
         "tests/offline_rescue/test_recovery.py",
         "tests/scanning/test_archive_stores.py",
+        "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_definition_readiness.py",
         "tests/scanning/test_filename_portability.py",
         "tests/scanning/test_hearthprobe.py",
@@ -8704,7 +8710,7 @@
         },
         {
           "kind": "deferred",
-          "line": 658,
+          "line": 694,
           "target": "src/monitoring/trap_alerts.py"
         }
       ],
@@ -11443,7 +11449,7 @@
         },
         {
           "kind": "deferred",
-          "line": 1755,
+          "line": 1849,
           "target": "src/scanning/scan_preflight.py"
         }
       ],
@@ -14816,6 +14822,42 @@
         {
           "kind": "module",
           "line": 63,
+          "target": "src/scanning/scanner.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/scanning/test_blue_hardening_v5.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/audit_policy/alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/audit_policy/audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/scanning/hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/scanning/hearthprobe_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/scanning/inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
           "target": "src/scanning/scanner.py"
         }
       ],

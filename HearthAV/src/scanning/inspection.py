@@ -595,8 +595,214 @@ def archive_inventory(fd, size, head, *, extended=False, with_span=False):
     return (*result, count > 32) if with_span else result
 
 
-_IMDS_HOSTS = (b"169.254.169.254", b"168.63.129.16", b"metadata.google.internal", b"100.100.100.200")
-_IMDS_KEYWORDS = (b"iam", b"token", b"security-credentials", b"instance/attributes", b"meta-data")
+_IMDS_HOSTS = (
+    b"169.254.169.254", b"169.254.170.2", b"168.63.129.16",
+    b"metadata.google.internal", b"100.100.100.200",
+    b"2852039166", b"0xa9fea9fe", b"0xa9.0xfe.0xa9.0xfe",
+    b"0251.0376.0251.0376", b"025177524776",
+    b"169.254.43518", b"169.16689662", b"a9fe:a9fe",
+)
+_IMDS_KEYWORDS = (
+    b"iam", b"token", b"security-credentials", b"instance/attributes",
+    b"meta-data", b"metadata/identity", b"v2/credentials", b"oauth2/token",
+    b"latest/api/token", b"metadata:true", b"metadata: true",
+)
+_PY_DOC_OPEN_B = re.compile(rb'^[ \t]*[rRuU]{0,2}("""|\'\'\')')
+_PY_DEF_CLASS_B = re.compile(rb"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+")
+_MD_DEFENSIVE_LINE_B = re.compile(
+    rb"\b(?:never|do\s+not|don't|must\s+not|forbid|prohibit|avoid|refuse|block|reject|"
+    rb"detect|alert|watch\s+(?:out\s+)?for|warning|example|hardening|mitigation|remediation)\b",
+    re.IGNORECASE,
+)
+_MD_BT_SPAN_B = re.compile(rb"`[^`\n]{1,160}`")
+_MD_PLACEHOLDER_BT_B = re.compile(rb"`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`")
+_EXISTENCE_ONLY_B = re.compile(
+    rb"(?:\bos\.path\.(?:exists|isfile|isdir|lexists)\s*\(|\bos\.access\s*\("
+    rb"|\.(?:exists|is_file|is_dir)\s*\(\s*\)|\bfs\.exists(?:sync)?\s*\("
+    rb"|\bfile\.(?:exist\?|file\?)|\b(?:file_exists|is_file)\s*\("
+    rb"|\btest\s+-[efdr]\s|\[\s+-[efdr]\s|\[\[\s+-[efdr]\s)"
+)
+_READ_OR_XFER_B = re.compile(
+    rb"(?:\bopen\s*\(|\bread(?:_text|_bytes|file|lines?)?\b|\bfile_get_contents\b|\bfile\.read\b"
+    rb"|\b(?:cat|head|tail|cp|tar|zip|gzip|base64|xxd|curl|wget|scp|rsync|nc|ncat)\b|\bload\s*\()"
+)
+_READ_VAR_B = re.compile(
+    rb"(?:\b([a-z_][a-z0-9_]{0,31})\.read_bytes\s*\("
+    rb"|\bopen\s*\(\s*([a-z_][a-z0-9_.]{0,40})\s*,\s*['\"]r(?:b|t)?['\"])"
+)
+_WRITE_VAR_B = re.compile(
+    rb"(?:\b([a-z_][a-z0-9_]{0,31})\.write_bytes\s*\("
+    rb"|\bopen\s*\(\s*([a-z_][a-z0-9_.]{0,40})\s*,\s*['\"]w(?:b|t)?['\"])"
+)
+_INPLACE_REPLACE_B = re.compile(
+    rb"(?:\.truncate\s*\(|\bopen\s*\([^)\n]{1,100}['\"](?:r\+b?|rb\+|w\+b?)['\"]"
+    rb"|\bshutil\.move\s*\(|\bos\.(?:rename|replace)\s*\(|\.(?:rename|replace)\s*\()"
+)
+
+
+def strip_python_docstrings_bytes(data: bytes) -> bytes:
+    """Strip genuine module/class/def Python docstrings from raw bytes unless `__doc__` is read."""
+    if (b'"""' not in data and b"'''" not in data) or b"__doc__" in data:
+        return data
+    lines = data.splitlines(keepends=True)
+    out = []
+    expect_doc = True
+    in_sig = False
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        s = line.strip()
+        if not s or s.startswith(b"#"):
+            out.append(line)
+            i += 1
+            continue
+        if in_sig:
+            out.append(line)
+            if s.endswith(b":") or b"):" in s:
+                in_sig = False
+                expect_doc = True
+            i += 1
+            continue
+        if expect_doc:
+            dm = _PY_DOC_OPEN_B.match(line)
+            if dm:
+                q = dm.group(1)
+                rest = line[dm.end():]
+                if q in rest:
+                    after = rest.split(q, 1)[1].strip()
+                    if not after or after.startswith(b"#"):
+                        out.append(b"\n")
+                        expect_doc = False
+                        i += 1
+                        continue
+                else:
+                    end_idx = -1
+                    total = len(line)
+                    j = i + 1
+                    while j < n and (j - i) <= 128 and total < 16384:
+                        total += len(lines[j])
+                        if q in lines[j]:
+                            after = lines[j].split(q, 1)[1].strip()
+                            if not after or after.startswith(b"#"):
+                                end_idx = j
+                            break
+                        j += 1
+                    if end_idx != -1:
+                        out.extend(b"\n" for _ in range(end_idx - i + 1))
+                        expect_doc = False
+                        i = end_idx + 1
+                        continue
+            if s.startswith(b"from __future__ import "):
+                out.append(line)
+                i += 1
+                continue
+        if _PY_DEF_CLASS_B.match(line):
+            out.append(line)
+            if s.endswith(b":"):
+                expect_doc = True
+                in_sig = False
+            else:
+                expect_doc = False
+                in_sig = True
+            i += 1
+            continue
+        expect_doc = False
+        out.append(line)
+        i += 1
+    return b"".join(out)
+
+
+def strip_defensive_md_backticks(content: bytes) -> bytes:
+    """Strip inline backticked examples on defensive/prohibitive prose lines in Markdown."""
+    if b"`" not in content:
+        return content
+    out = []
+    for line in content.splitlines(keepends=True):
+        if b"`" in line and b"<!--" not in line:
+            if _MD_DEFENSIVE_LINE_B.search(line):
+                line = _MD_BT_SPAN_B.sub(b" ", line)
+            else:
+                line = _MD_PLACEHOLDER_BT_B.sub(b" ", line)
+        out.append(line)
+    return b"".join(out)
+
+
+def has_non_existence_secret(content: bytes, literals: tuple[bytes, ...]) -> bool:
+    """Return True if any credential literal appears outside pure existence/stat checks."""
+    for lit in literals:
+        pos = 0
+        while True:
+            idx = content.find(lit, pos)
+            if idx == -1:
+                break
+            line_start = content.rfind(b"\n", 0, idx) + 1
+            line_end = content.find(b"\n", idx + len(lit))
+            if line_end == -1:
+                line_end = len(content)
+            line = content[line_start:line_end]
+            if _EXISTENCE_ONLY_B.search(line) and not _READ_OR_XFER_B.search(line):
+                pos = line_end
+                continue
+            return True
+    return False
+
+
+def has_inplace_crypto_rewrite(content: bytes) -> bool:
+    """Return True if lowercased code truncates, moves/renames, or overwrites the same read variable."""
+    if _INPLACE_REPLACE_B.search(content):
+        return True
+    read_vars = {
+        next(g for g in m.groups() if g is not None)
+        for m in _READ_VAR_B.finditer(content)
+    }
+    if not read_vars:
+        return b".write_bytes(" in content and not _WRITE_VAR_B.search(content)
+    for m in _WRITE_VAR_B.finditer(content):
+        wvar = next(g for g in m.groups() if g is not None)
+        if wvar in read_vars:
+            return True
+    return False
+
+
+_SH_OBF_CAND_B = re.compile(
+    rb"['\"\\](?:(?<=[A-Za-z0-9_]['\"])[A-Za-z0-9_/-]|(?<=')'[A-Za-z]|(?<=\")\"[A-Za-z]"
+    rb"|(?<=[A-Za-z0-9_]\\)[A-Za-z]|(?<=[\s;|&]\\)[A-Za-z]{2,}|(?<=^\\)[A-Za-z]{2,})"
+)
+_SH_WORD_TOK_B = re.compile(rb"[^\s;|&()`<>]+")
+_SH_EMBED_CHARS_B = re.compile(rb"^[A-Za-z0-9_./:'\"\\-]+$")
+
+
+def fold_shell_word_escapes(data: bytes) -> bytes:
+    """Fold POSIX inline quote-splitting (`c'u'r'l`) and unquoted `b\\a\\s\\h` escapes on shell bytes."""
+    if (b"'" not in data and b'"' not in data and b"\\" not in data) or not _SH_OBF_CAND_B.search(data):
+        return data
+
+    def _unq_tok(m):
+        tok = m.group(0)
+        if (b"'" not in tok and b'"' not in tok and b"\\" not in tok) or b"=" in tok or len(tok) < 3:
+            return tok
+        if not _SH_EMBED_CHARS_B.match(tok):
+            return tok
+        out = tok
+        if b"'" in out or b'"' in out:
+            q0 = out[:1]
+            other = b'"' if q0 == b"'" else b"'"
+            is_pure = q0 in (b"'", b'"') and out[-1:] == q0 and out.count(q0) == 2 and other not in out
+            if not is_pure:
+                out = out.replace(b"'", b"").replace(b'"', b"")
+        if b"\\" in out:
+            if not (out.count(b"\\") == 1 and re.search(rb"\\[nrtabfv0xuU]", out)):
+                out = out.replace(b"\\", b"")
+        return out if len(out) >= 2 else tok
+
+    out_lines = []
+    for line in data.splitlines(keepends=True):
+        if line.lstrip().startswith(b"#") or not _SH_OBF_CAND_B.search(line):
+            out_lines.append(line)
+            continue
+        out_lines.append(_SH_WORD_TOK_B.sub(_unq_tok, line, count=256))
+    return b"".join(out_lines)
 _MKFIFO_LINE = re.compile(rb"\bmkfifo\b[^\n]{0,256}(?:\b(?:nc|ncat|netcat)\b|\|[^\n]{0,128}\b(?:ba|da|z)?sh\b|\b(?:ba|da|z)?sh\b[^\n]{0,64}-i\b)")
 _NETCAT = re.compile(rb"\b(?:nc|ncat|netcat)\b")
 _SOCAT_EXEC = re.compile(rb"\bsocat\b[^\n]{0,256}\bexec:")

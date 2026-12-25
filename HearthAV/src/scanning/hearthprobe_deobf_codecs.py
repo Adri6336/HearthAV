@@ -351,28 +351,89 @@ _OPAQUE_BINARY_NEEDLES: tuple[bytes, ...] = (
 )
 
 
-def _is_valid_der_sequence(raw: bytes) -> bool:
-    """Verify ASN.1 DER SEQUENCE TLV framing matches decoded PEM block length."""
-    n = len(raw)
-    if n < 16 or raw[0] != 0x30:
-        return False
-    lb = raw[1]
+_PEM_SCRIPT_CTX_RE = re.compile(
+    r"(?:\b(?:b64decode|b85decode|a85decode|b32decode|frombase64string|atob|eval|exec|getattr|builtins)\s*[(\.]"
+    r"|\bBuffer\.from\s*\(|\bimport\s+(?:base64|builtins|os|sys|zlib|lzma|bz2|gzip)\b|\^)",
+    re.IGNORECASE,
+)
+
+
+def _der_read_tlv(raw: bytes, pos: int, end: int) -> tuple[int, int, int] | None:
+    """Read one ASN.1 DER TLV header at `pos`, returning `(tag, body_start, body_end)`."""
+    if pos + 2 > end:
+        return None
+    tag = raw[pos]
+    lb = raw[pos + 1]
     if lb < 0x80:
-        expected = 2 + lb
-    elif lb == 0x81 and n >= 3:
-        expected = 3 + raw[2]
-    elif lb == 0x82 and n >= 4:
-        expected = 4 + ((raw[2] << 8) | raw[3])
-    elif lb == 0x83 and n >= 5:
-        expected = 5 + ((raw[2] << 16) | (raw[3] << 8) | raw[4])
+        bstart = pos + 2
+        blen = lb
+    elif lb == 0x81 and pos + 3 <= end:
+        bstart = pos + 3
+        blen = raw[pos + 2]
+    elif lb == 0x82 and pos + 4 <= end:
+        bstart = pos + 4
+        blen = (raw[pos + 2] << 8) | raw[pos + 3]
+    elif lb == 0x83 and pos + 5 <= end:
+        bstart = pos + 5
+        blen = (raw[pos + 2] << 16) | (raw[pos + 3] << 8) | raw[pos + 4]
     else:
+        return None
+    bend = bstart + blen
+    if bend > end:
+        return None
+    return tag, bstart, bend
+
+
+def _is_valid_der_sequence(raw: bytes) -> bool:
+    """Verify full ASN.1 DER X.509 certificate / CRL / SPKI structure (defeats 2-byte prefix spoof)."""
+    n = len(raw)
+    if n < 32 or raw[0] != 0x30:
         return False
-    return abs(expected - n) <= 4
+    outer = _der_read_tlv(raw, 0, n)
+    if outer is None:
+        return False
+    _otag, obody_start, obody_end = outer
+    if abs(obody_end - n) > 2:
+        return False
+
+    # Walk direct children of outer SEQUENCE (bounded to 8 children)
+    children: list[tuple[int, int, int]] = []
+    pos = obody_start
+    while pos < obody_end and len(children) < 8:
+        child = _der_read_tlv(raw, pos, obody_end)
+        if child is None:
+            return False
+        children.append(child)
+        pos = child[2]
+    if pos != obody_end or len(children) < 2:
+        return False
+
+    # X.509 Certificate / CRL / CSR: SEQUENCE { SEQUENCE (tbs), SEQUENCE { OID ... }, BIT STRING }
+    if (
+        len(children) == 3
+        and children[0][0] == 0x30
+        and children[1][0] == 0x30
+        and children[2][0] == 0x03
+    ):
+        alg = _der_read_tlv(raw, children[1][1], children[1][2])
+        return alg is not None and alg[0] == 0x06
+
+    # SubjectPublicKeyInfo: SEQUENCE { SEQUENCE { OID ... }, BIT STRING }
+    if len(children) == 2 and children[0][0] == 0x30 and children[1][0] == 0x03:
+        alg = _der_read_tlv(raw, children[0][1], children[0][2])
+        return alg is not None and alg[0] == 0x06
+
+    # PKCS#1 RSA public key: SEQUENCE { INTEGER (n), INTEGER (e) }
+    if len(children) == 2 and children[0][0] == 0x02 and children[1][0] == 0x02:
+        return (children[0][2] - children[0][1]) >= 32
+    return False
 
 
-def _strip_verified_pem_cert_blocks(text: str) -> str:
-    """Strip verified ASN.1 DER PEM certificate/CRL/public-key armor blocks before XOR/codec scan."""
-    if "-----BEGIN " not in text:
+def _strip_verified_pem_cert_blocks(text: str, *, allow_strip: bool = True) -> str:
+    """Strip verified X.509 ASN.1 DER PEM blocks in non-script files before XOR/codec scan."""
+    if not allow_strip or "-----BEGIN " not in text or "-----END " not in text:
+        return text
+    if text.lstrip().startswith("#!") or _PEM_SCRIPT_CTX_RE.search(text[:8192]):
         return text
 
     def _repl(m: re.Match[str]) -> str:
@@ -805,11 +866,11 @@ def _cryptanalyze_xor_blob(
 # ---------------------------------------------------------------------------
 # (b) Multi-Codec Candidate Extraction & Recursive Decoder
 # ---------------------------------------------------------------------------
-def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
+def _extract_codec_candidates(text: str, *, allow_pem_strip: bool = True) -> list[tuple[str, str]]:
     """Extract bounded (codec_hint, token) candidates from a text layer in O(n) time."""
     candidates: list[tuple[str, str]] = []
     seen_tok: set[str] = set()
-    scan_text = _strip_verified_pem_cert_blocks(text[:MAX_NORM_INPUT_BYTES])
+    scan_text = _strip_verified_pem_cert_blocks(text[:MAX_NORM_INPUT_BYTES], allow_strip=allow_pem_strip)
 
     def _push(kind: str, tok: str) -> None:
         if len(candidates) >= MAX_CANDIDATES_PER_LAYER:
@@ -826,6 +887,19 @@ def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
         if clean not in seen_tok:
             seen_tok.add(clean)
             candidates.append((kind, clean))
+
+    # 0. Any unstripped PEM armor blocks (fake DER / embedded in scripts) joined across line wraps
+    if "-----BEGIN " in scan_text and "-----END " in scan_text:
+        for m in itertools.islice(
+            re.finditer(
+                r"-----BEGIN [A-Z0-9 ]{3,40}-----\s*([A-Za-z0-9+/=\s]{24,65536}?)\s*-----END [A-Z0-9 ]{3,40}-----",
+                scan_text,
+            ),
+            8,
+        ):
+            compact = "".join(m.group(1).split())
+            if len(compact) >= 24 and set(compact) <= _B64_CHARS:
+                _push("b64", compact)
 
     # 1. Explicit hex calls (`bytes.fromhex(...)`, `hex2bin(...)`, `pack('H*', ...)`)
     if "fromhex" in scan_text or "hex2bin" in scan_text or "pack(" in scan_text:
@@ -947,6 +1021,34 @@ def _decode_single_token(kind: str, tok: str) -> bytes | None:
     return raw[:MAX_ITEM_DECODED_BYTES]
 
 
+def _is_viable_transformed_candidate(cand: str) -> bool:
+    """Accept transformed text containing plaintext cribs OR a valid encoded/compressed layer."""
+    compact = cand.strip()
+    if len(compact) < 12:
+        return False
+    cb = compact.encode("utf-8", errors="ignore")
+    low = cb.lower()
+    # 1. Direct semantic crib hit (e.g. bash command / URL / script)
+    if _count_cribs(cb) >= 1 or any(c.lower() in low for c in _REVERSED_CRIBS):
+        return True
+    # 2. Valid encoded layer (Hex / Base32 / Base64) ready for next worklist depth!
+    if " " not in compact and "\n" not in compact:
+        cset = set(compact)
+        if len(compact) >= 24 and len(compact) % 2 == 0 and cset <= _HEX_CHARS:
+            dec = _decode_single_token("hex", compact)
+            if dec and (_printable_ratio(dec) >= 0.75 or _try_bounded_decompress(dec) is not None):
+                return True
+        if len(compact) >= 32 and cset <= _B32_CHARS and any(c in "234567" for c in compact):
+            dec = _decode_single_token("b32", compact)
+            if dec and (_printable_ratio(dec) >= 0.75 or _try_bounded_decompress(dec) is not None):
+                return True
+        if len(compact) >= 24 and cset <= _B64_CHARS:
+            dec = _decode_single_token("b64", compact)
+            if dec and (_printable_ratio(dec) >= 0.75 or _try_bounded_decompress(dec) is not None):
+                return True
+    return False
+
+
 def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
     """Recover ROT13, `tr` Caesar-shifted, or `charCodeAt`/`ord` constant-shifted payloads.
 
@@ -998,28 +1100,6 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
     hits: list[tuple[str, bytes]] = []
     seen_out: set[bytes] = set()
 
-    def _is_viable_shifted(cand: str) -> bool:
-        compact = cand.strip()
-        if len(compact) < 12:
-            return False
-        cb = compact.encode("utf-8", errors="ignore")
-        low = cb.lower()
-        # 1. Direct semantic crib hit (e.g. bash command / URL / script)
-        if _count_cribs(cb) >= 1 or any(c.lower() in low for c in _REVERSED_CRIBS):
-            return True
-        # 2. Valid encoded layer (Hex / Base32 / Base64) ready for next worklist depth!
-        if " " not in compact and "\n" not in compact:
-            cset = set(compact)
-            if len(compact) >= 24 and len(compact) % 2 == 0 and cset <= _HEX_CHARS:
-                return True
-            if len(compact) >= 32 and cset <= _B32_CHARS and any(c in "234567" for c in compact):
-                return True
-            if len(compact) >= 24 and cset <= _B64_CHARS:
-                dec = _decode_single_token("b64", compact)
-                if dec and (_printable_ratio(dec) >= 0.75 or _try_bounded_decompress(dec) is not None):
-                    return True
-        return False
-
     for tag, spec in transforms:
         kind = spec[0]  # type: ignore[index]
         for lit in literals:
@@ -1048,7 +1128,7 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
                 cand = "".join(chars)
             if cand == lit:
                 continue
-            if _is_viable_shifted(cand):
+            if _is_viable_transformed_candidate(cand):
                 out_b = cand.encode("utf-8", errors="ignore")
                 if out_b not in seen_out:
                     seen_out.add(out_b)
@@ -1057,7 +1137,7 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
 
 
 def _extract_reversed_strings(text: str) -> list[bytes]:
-    """When `rev` / `[::-1]` / `.reverse()` / `strrev` appears, recover reversed strings with cribs."""
+    """When `rev` / `[::-1]` / `.reverse()` / `strrev` appears, recover reversed commands or encoded blobs."""
     scan = text[:MAX_NORM_INPUT_BYTES]
     if "rev" not in scan and "::-1" not in scan:
         return []
@@ -1067,19 +1147,25 @@ def _extract_reversed_strings(text: str) -> list[bytes]:
     seen: set[bytes] = set()
 
     def _test_rev(s: str) -> None:
-        rev_b = s[::-1].encode("utf-8", errors="ignore")
-        low = rev_b.lower()
-        if any(c.lower() in low for c in _REVERSED_CRIBS):
+        rev_s = s[::-1]
+        if _is_viable_transformed_candidate(rev_s):
+            rev_b = rev_s.encode("utf-8", errors="ignore")
             if rev_b not in seen:
                 seen.add(rev_b)
                 hits.append(rev_b)
 
-    for qre in (_RE_QUOTED_MULTILINE_S, _RE_QUOTED_MULTILINE_D):
+    for qre in (_RE_QUOTED_MULTILINE_S, _RE_QUOTED_MULTILINE_D, _RE_QUOTED_BACKTICK):
         count = 0
         for m in qre.finditer(scan):
             _test_rev(m.group(1))
             count += 1
             if count >= 32 or len(hits) >= 8:
+                break
+
+    if len(hits) < 8:
+        for m in itertools.islice(_RE_ALNUM_RUN.finditer(scan), 32):
+            _test_rev(m.group(0))
+            if len(hits) >= 8:
                 break
 
     if not hits and len(scan) <= 4096:

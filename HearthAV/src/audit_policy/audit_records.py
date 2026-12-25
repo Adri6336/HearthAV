@@ -551,6 +551,42 @@ def location(raw, *, home=None):
     return "other"
 
 
+_LOCAL_HAS_ANSI_RE = re.compile(r"[\x1b\x90\x98\x9b\x9d\x9e\x9f]")
+_LOCAL_ANSI_STR_TERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[^\x07\x1b\x9c]{0,4096}(?:\x07|\x1b\\|\x9c)"
+)
+_LOCAL_ANSI_STR_UNTERM_RE = re.compile(
+    r"(?:\x1b[\]PX^_]|[\x90\x98\x9d\x9e\x9f])[\x20-\x7e]*"
+)
+_LOCAL_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?")
+_LOCAL_ANSI_ESC2_RE = re.compile(r"\x1b[ -/]*[@-Z\\-_~]")
+_LOCAL_AMP_RE = re.compile(r"&(?!(?:amp|lt|gt);)")
+
+
+def _safe_local_detail(value, max_len):
+    """Sanitize local detail fields against ANSI escapes, controls, BiDi/Tags, and Pango/XML markup."""
+    text = str(value)
+    if _LOCAL_HAS_ANSI_RE.search(text):
+        text = _LOCAL_ANSI_STR_TERM_RE.sub("", text)
+        text = _LOCAL_ANSI_CSI_RE.sub("", text)
+        text = _LOCAL_ANSI_STR_UNTERM_RE.sub("", text)
+        text = _LOCAL_ANSI_ESC2_RE.sub("", text)
+    text = safe(text)
+    if "&" in text:
+        text = _LOCAL_AMP_RE.sub("&amp;", text)
+    if "<" in text:
+        text = text.replace("<", "&lt;")
+    if ">" in text:
+        text = text.replace(">", "&gt;")
+    if len(text) > max_len:
+        cut = text[:max_len]
+        amp = cut.rfind("&")
+        if amp != -1 and amp >= len(cut) - 4:
+            cut = cut[:amp]
+        return cut
+    return text
+
+
 def record(row, details, *, home=None):
     level = row["level"]
     if level not in LEVELS or not isinstance(row["path"], bytes) or not isinstance(row["reason"], str):
@@ -569,8 +605,8 @@ def record(row, details, *, home=None):
             "subject_ref": hashlib.sha256(raw).hexdigest()[:24],
             "sha256": sha.lower() if HASH.fullmatch(sha) else None}
     if details:
-        item["local_details"] = {"subject": safe(os.fsdecode(raw))[:4096],
-                                 "original_reason": safe(row["reason"])[:1000]}
+        item["local_details"] = {"subject": _safe_local_detail(os.fsdecode(raw), 4096),
+                                 "original_reason": _safe_local_detail(row["reason"], 1000)}
     return item
 
 

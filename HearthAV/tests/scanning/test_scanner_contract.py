@@ -241,7 +241,7 @@ class ArchiveBoundaries(LocalScan):
                 self.path.write_bytes(data)
                 self.assertEqual(self.scan(), [])
                 self.path.write_bytes(data * 2)
-                self.assertIn(("limit", inspection.PROBE_PARTIAL), self.scan())
+                self.assertIn(("limit", inspection.PROBE_OVERSIZE), self.scan())
 
 
 class ArchiveConsistency(LocalScan):
