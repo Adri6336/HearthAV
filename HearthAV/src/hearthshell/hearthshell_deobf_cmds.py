@@ -131,31 +131,33 @@ class _CommandHandlersMixin:
                 if wf.text and wf.text.strip():
                     chunks.append(wf.text)
 
-        if chunks and depth < MAX_UNWRAP_LAYERS:
+        cron_depth = getattr(self, "_cron_eval_depth", 0)
+        if chunks and depth < MAX_UNWRAP_LAYERS and cron_depth < 2:
             unwrapped = 0
-            for blob in chunks:
-                for raw_line in blob.splitlines()[:64]:
-                    line = raw_line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    m = _CRON_SPECIAL_RE.match(line) or _CRON_FIVE_FIELD_RE.match(line)
-                    if not m:
-                        continue
-                    cmd_body = m.group("cmd").strip()
-                    if not cmd_body:
-                        continue
-                    self.unwrap_script_layer(
-                        cmd_body,
-                        parent_layer_id=layer_id,
-                        transform_chain=["crontab scheduled payload"],
-                        depth=depth + 1,
-                        env=env.clone(),
-                    )
-                    unwrapped += 1
+            self._cron_eval_depth = cron_depth + 1
+            try:
+                for blob in chunks:
+                    for raw_line in blob.splitlines()[:64]:
+                        line = raw_line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        m = _CRON_SPECIAL_RE.match(line) or _CRON_FIVE_FIELD_RE.match(line)
+                        if not m:
+                            continue
+                        cmd_body = m.group("cmd").strip()
+                        if not cmd_body or not self._tick():
+                            continue
+                        sub_ast = hs_parser.parse_bash(cmd_body)
+                        if sub_ast.budget_exceeded:
+                            self._add_budget_flag("PARSER_BUDGET_EXCEEDED")
+                        self.eval_script(sub_ast, env.clone(), layer_id, depth)
+                        unwrapped += 1
+                        if unwrapped >= 8:
+                            break
                     if unwrapped >= 8:
                         break
-                if unwrapped >= 8:
-                    break
+            finally:
+                self._cron_eval_depth = cron_depth
         return AbsVal.concrete("")
 
     def _cmd_at_batch(
@@ -168,14 +170,17 @@ class _CommandHandlersMixin:
         depth: int,
     ) -> AbsVal:
         """Extract and unwrap shell payloads scheduled via `at`/`batch` stdin or heredoc."""
-        if stdin is not None and stdin.text and stdin.text.strip() and depth < MAX_UNWRAP_LAYERS:
-            self.unwrap_script_layer(
-                stdin.text,
-                parent_layer_id=layer_id,
-                transform_chain=[f"{head} scheduled payload"],
-                depth=depth + 1,
-                env=env.clone(),
-            )
+        cron_depth = getattr(self, "_cron_eval_depth", 0)
+        if stdin is not None and stdin.text and stdin.text.strip() and depth < MAX_UNWRAP_LAYERS and cron_depth < 2:
+            self._cron_eval_depth = cron_depth + 1
+            try:
+                if self._tick():
+                    sub_ast = hs_parser.parse_bash(stdin.text)
+                    if sub_ast.budget_exceeded:
+                        self._add_budget_flag("PARSER_BUDGET_EXCEEDED")
+                    self.eval_script(sub_ast, env.clone(), layer_id, depth)
+            finally:
+                self._cron_eval_depth = cron_depth
         return AbsVal.concrete("")
 
     def _cmd_echo(self, argv: list[str], argv_vals: list[AbsVal]) -> AbsVal:

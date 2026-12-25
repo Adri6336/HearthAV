@@ -187,7 +187,16 @@ class _BuiltinsAndWrappersMixin:
                     severity="HIGH",
                 )
             # Statically inspect alias definition payload even if not yet invoked (RS-02)!
-            if aval.strip() and self._alias_depth < MAX_FUNC_CALL_DEPTH:
+            # Bound eager unwrapping on massive benign alias floods while always inspecting
+            # shadows of sensitive commands or aliases with dangerous shell/network tokens.
+            is_sensitive_alias = aname in _SENSITIVE_SHADOW_COMMANDS or any(
+                tok in aval
+                for tok in ("|", ";", "&", "$(", "`", "curl", "wget", "http://", "https://", "eval", "exec", "bash", "sh ", "python", "pwsh", "/dev/tcp", "nc ", "socat", "chmod", "sudo", "crontab", "rm ")
+            )
+            if aval.strip() and self._alias_depth < MAX_FUNC_CALL_DEPTH and (
+                is_sensitive_alias or self._alias_def_unwraps < 32
+            ):
+                self._alias_def_unwraps += 1
                 self._alias_depth += 1
                 try:
                     self.unwrap_script_layer(

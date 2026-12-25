@@ -82,6 +82,7 @@ from hearthshell_powershell_rules import (
     _PS_VAR_ASSIGN_RE,
     _PS_WRITE_CMDLETS,
     _PWSH_BINARIES,
+    _PWSH_HEREDOC_RE,
     _PWSH_LINE_RE,
     _STANDALONE_PS_RE,
 )
@@ -321,22 +322,21 @@ def extract_pwsh_invocations_from_text(text: str) -> list[dict[str, Any]]:
     if not text:
         return []
     text = text[:MAX_PS_INPUT_LEN]
+    low = text.lower()
+    if "pwsh" not in low and "powershell" not in low:
+        return []
     out: list[dict[str, Any]] = []
     # Check heredoc forms: pwsh - <<'EOF' ... EOF
-    hd_re = re.compile(
-        r"(?P<bin>\b(?:pwsh|powershell(?:\.exe)?))\b(?P<flags>[^\n]*?)<<-?\s*['\"]?(?P<delim>[A-Za-z_][A-Za-z0-9_]*)['\"]?\s*\n"
-        r"(?P<body>.*?)\n(?P=delim)(?:\s|$)",
-        re.IGNORECASE | re.DOTALL,
-    )
     consumed_spans: list[tuple[int, int]] = []
-    for m in hd_re.finditer(text):
-        consumed_spans.append(m.span())
-        bin_name = m.group("bin")
-        flag_toks = _tokenize_pwsh_raw_line(m.group("flags"))
-        inv = unwrap_pwsh_invocation([bin_name] + flag_toks, stdin_text=m.group("body"))
-        inv["binary"] = bin_name
-        inv["via_admin"] = bool(re.search(r"\b(?:sudo|doas|pkexec)\b", text[: m.start()].splitlines()[-1] if text[: m.start()] else ""))
-        out.append(inv)
+    if "<<" in text:
+        for m in _PWSH_HEREDOC_RE.finditer(text):
+            consumed_spans.append(m.span())
+            bin_name = m.group("bin")
+            flag_toks = _tokenize_pwsh_raw_line(m.group("flags"))
+            inv = unwrap_pwsh_invocation([bin_name] + flag_toks, stdin_text=m.group("body"))
+            inv["binary"] = bin_name
+            inv["via_admin"] = bool(re.search(r"\b(?:sudo|doas|pkexec)\b", text[: m.start()].splitlines()[-1] if text[: m.start()] else ""))
+            out.append(inv)
 
     for m in _PWSH_LINE_RE.finditer(text):
         if any(s <= m.start() < e for s, e in consumed_spans):

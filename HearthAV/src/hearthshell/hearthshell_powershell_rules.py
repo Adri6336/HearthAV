@@ -263,8 +263,16 @@ _PS_GZIP_STREAM_RE = re.compile(
 )
 
 # Standalone pwsh/powershell invocation finder inside mixed prose or bash scripts
+# Strictly uses horizontal whitespace `[ \t]` (never `\s`) to guarantee O(n) on newline floods.
 _PWSH_LINE_RE = re.compile(
-    r"(?:^|[;&|\n])\s*(?:(?:sudo|nohup|env|setsid|timeout\s+\S+)\s+)*"
+    r"(?:^|[;&|\n])[ \t]*(?:(?:sudo|nohup|env|setsid|timeout[ \t]+\S+)[ \t]+)*"
     r"(?:/[^\s/]+/)*(?P<bin>pwsh|powershell(?:\.exe)?)\b(?P<rest>[^\n]*)",
     re.IGNORECASE,
+)
+
+# Precompiled heredoc invocation pattern (`pwsh - <<'EOF' ... EOF`)
+_PWSH_HEREDOC_RE = re.compile(
+    r"(?P<bin>\b(?:pwsh|powershell(?:\.exe)?))\b(?P<flags>[^\n]*?)<<-?[ \t]*['\"]?(?P<delim>[A-Za-z_][A-Za-z0-9_]*)['\"]?[ \t]*\n"
+    r"(?P<body>.*?)\n(?P=delim)(?:\s|$)",
+    re.IGNORECASE | re.DOTALL,
 )

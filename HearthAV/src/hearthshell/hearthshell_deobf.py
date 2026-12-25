@@ -168,6 +168,7 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         self.max_layer_depth = 0
         self._func_call_depth = 0
         self._alias_depth = 0
+        self._alias_def_unwraps = 0
         self._cmdsubst_depth = 0
 
         self.root_env = AbsEnv()
