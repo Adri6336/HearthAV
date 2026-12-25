@@ -9,6 +9,7 @@ import shlex
 from typing import Any
 
 import hearthshell_deobf as hs_deobf
+import hearthshell_polyglot_rt as hs_poly
 import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
@@ -285,8 +286,20 @@ class _ToolsAndExecMixin:
             evidence=f"kernel_modprobe:{b}",
         )
 
-    def _lower_package_manager(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
+    def _lower_package_manager(
+        self,
+        b: str,
+        args: list[str],
+        lid: int,
+        via_admin: bool,
+        *,
+        cmd: dict[str, Any] | None = None,
+    ) -> None:
         joined = " ".join(args)
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        sc_res = hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin, prefix_env=prefix_env)
+        if self._merge_polyglot_result(sc_res, lid):
+            return
         # 1. GTFOBins apt/apt-get Pre-Invoke / Post-Invoke hook abuse!
         if b in ("apt", "apt-get") and re.search(
             r"(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre|Post)-Invoke)",
@@ -510,25 +523,35 @@ class _ToolsAndExecMixin:
                 elif re.fullmatch(r"core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor)", a, re.IGNORECASE) and i + 1 < len(args):
                     cfg_vals.append(args[i + 1].strip("'\""))
             is_global_persist = "config" in args and ("--global" in args or "--system" in args)
+            is_hooks_path = cfg_key.lower() == "core.hookspath"
+            sub_threat = False
+            if not is_hooks_path:
+                for cv in cfg_vals[:2]:
+                    if self._analyze_inline_shell_payload(cv, lid):
+                        sub_threat = True
             git_tgts = ["git", cfg_key] + cfg_vals[:2] + git_hosts[:2]
             val_hint = f" (`{_safe(cfg_vals[0], max_len=80)}`)" if cfg_vals else ""
-            if is_global_persist:
+            if is_global_persist or is_hooks_path:
                 self._add_effect(
                     effect_type=EFFECT_PERSISTENCE_INSTALL,
-                    severity="HIGH",
+                    severity="CRITICAL" if sub_threat else "HIGH",
                     is_threat=True,
                     layer_id=lid,
-                    command="git config --global",
-                    summary=f"Persists a Git execution hook (`{_safe(cfg_key)}`{val_hint}) in global Git configuration (`~/.gitconfig`) so future Git commands execute attacker code.",
+                    command="git config --global" if is_global_persist else "git -c core.hooksPath",
+                    summary=(
+                        f"Persists a Git execution hook (`{_safe(cfg_key)}`{val_hint}) in global Git configuration (`~/.gitconfig`) so future Git commands execute attacker code."
+                        if is_global_persist
+                        else f"Redirects Git hooks (`{_safe(cfg_key)}`{val_hint}) for repository persistence and arbitrary hook execution."
+                    ),
                     targets=git_tgts,
-                    evidence=f"persist:git_global:{cfg_key}",
+                    evidence=f"persist:git_global:{cfg_key}" if is_global_persist else "persist:git_hooks_path",
                 )
-                self.persistence_locations.add("~/.gitconfig")
-                self.sensitive_paths.add("~/.gitconfig")
+                self.persistence_locations.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
+                self.sensitive_paths.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
                 return
             self._add_effect(
                 effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
-                severity="HIGH",
+                severity="CRITICAL" if sub_threat else "HIGH",
                 is_threat=True,
                 layer_id=lid,
                 command="git",
@@ -692,6 +715,9 @@ class _ToolsAndExecMixin:
         *,
         redirs: list[dict[str, Any]] | None = None,
     ) -> None:
+        make_res = hs_poly.analyze_build_iac_command("make", args, redirs=redirs)
+        if self._merge_polyglot_result(make_res, lid):
+            return
         joined = " ".join(args)
         if "--eval" in joined and ("shell" in joined or "$(" in joined or "`" in joined):
             self._add_effect(
@@ -884,6 +910,10 @@ class _ToolsAndExecMixin:
                     mod_idx = i + 1
                     has_py_mod = True
                     break
+            if has_py_mod and mod_name == "pip":
+                pip_res = hs_poly.analyze_supply_chain_pkg("pip", args[mod_idx + 1 :], via_admin=via_admin)
+                if self._merge_polyglot_result(pip_res, lid):
+                    return
             if has_py_mod and any(a in ("-h", "--help") for a in args[mod_idx + 1 :]):
                 self._add_effect(
                     effect_type=EFFECT_BENIGN_LOCAL_OP,
@@ -977,6 +1007,11 @@ class _ToolsAndExecMixin:
         if is_py and code.strip():
             self._lower_python_ast_code(b, code, lid, via_admin, cmd)
             return
+
+        if not is_py and b.lower() in hs_poly.POLYGLOT_INTERP_BINS:
+            poly_res = hs_poly.analyze_polyglot_interpreter(b, args, redirs=redirs, via_admin=via_admin)
+            if self._merge_polyglot_result(poly_res, lid):
+                return
 
         if not code:
             # Running a normal script or module (`python3 -m venv .venv`, `python3 app.py`)

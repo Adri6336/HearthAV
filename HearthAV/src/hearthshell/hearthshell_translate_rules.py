@@ -105,7 +105,7 @@ _SHELL_BINS: frozenset[str] = frozenset(
 )
 
 _INTERP_BINS: frozenset[str] = frozenset(
-    {"python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "lua"}
+    {"python", "python2", "python3", "perl", "ruby", "php", "node", "nodejs", "lua", "luajit", "bun", "deno"}
 )
 
 _EXEC_SINK_BINS: frozenset[str] = _SHELL_BINS | _INTERP_BINS | frozenset({"eval", "source", "."})

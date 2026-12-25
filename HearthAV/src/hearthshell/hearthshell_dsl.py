@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 import hearthshell_lex as hs_lex
+import hearthshell_polyglot_rt as hs_poly
 
 
 def _safe(text: str, max_len: int = 120) -> str:
@@ -205,6 +206,18 @@ _AWK_CMP_RE = re.compile(r"(\$\d+|NF|NR)\s*(==|!=|>=|<=|>|<|~|!~)\s*([^\s&|;{}]{
 
 
 def explain_awk(args: list[str]) -> DslAnalysis:
+    awk_rt = hs_poly.analyze_awk_command("awk", args)
+    if awk_rt is not None:
+        iocs = awk_rt.get("iocs") or {}
+        return DslAnalysis(
+            dsl_kind="awk",
+            summary=str(awk_rt.get("dsl_summary") or "Opens a direct GNU awk network socket."),
+            details=list(awk_rt.get("hidden_behaviors") or []),
+            urls=list(iocs.get("urls") or []) + list(iocs.get("domains") or []) + list(iocs.get("ips") or []),
+            risk_notes=list(awk_rt.get("hidden_behaviors") or ["Opens direct network sockets via GNU awk `/inet/`."]),
+            impact=int(awk_rt.get("dsl_impact", 4)),
+            is_threat=bool(awk_rt.get("is_threat", True)),
+        )
     delim = ""
     prog = ""
     files: list[str] = []
@@ -945,6 +958,22 @@ def explain_inline_interpreter(cmd: str, args: list[str]) -> DslAnalysis:
         if pos:
             return DslAnalysis("python", f"Runs local Python script `{_safe(pos[0], 80)}`.", read_paths=[pos[0]], impact=1)
         return DslAnalysis("python", f"Starts an interactive `{_safe(b, 20)}` interpreter.", impact=0)
+
+    # Node / Bun / Deno / Perl / Ruby / PHP / Lua inline (delegated to Layer-2 polyglot static unfolder)
+    if b.lower() in hs_poly.POLYGLOT_INTERP_BINS:
+        poly_rt = hs_poly.analyze_polyglot_interpreter(b, args)
+        if poly_rt is not None:
+            iocs = poly_rt.get("iocs") or {}
+            return DslAnalysis(
+                dsl_kind="interpreter",
+                summary=str(poly_rt.get("dsl_summary") or f"Runs an inline `{_safe(b, 20)}` snippet."),
+                details=list(poly_rt.get("hidden_behaviors") or []),
+                read_paths=list(poly_rt.get("files_read") or []),
+                urls=list(iocs.get("urls") or []),
+                risk_notes=list(poly_rt.get("hidden_behaviors") or []),
+                impact=int(poly_rt.get("dsl_impact", 0)),
+                is_threat=bool(poly_rt.get("is_threat", False)),
+            )
 
     # Node / Perl / Ruby / PHP / Lua inline
     code = ""

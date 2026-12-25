@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 import hearthshell_atlas as hs_atlas
+import hearthshell_polyglot_rt as hs_poly
 import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
@@ -219,6 +220,19 @@ class _CommandsLoweringMixin:
                     steps=(f"Downloads code from `{target_label}`.",
                            f"Sends the download straight to `{_safe(exec_bin)}` to run it{admin}."),
                 )
+            elif fetch_idx is None:
+                awk_idx = next((i for i, b in enumerate(bins) if b in hs_poly.AWK_BINS), None)
+                if awk_idx is not None:
+                    awk_sink = next((i for i, b in enumerate(bins) if i > awk_idx and b in _EXEC_SINK_BINS), None)
+                    if awk_sink is not None:
+                        awk_res = hs_poly.analyze_awk_command(
+                            bins[awk_idx],
+                            [str(x) for x in pipe[awk_idx].get("argv", [])[1:]],
+                            piped_to_exec=True,
+                            exec_sink=bins[awk_sink],
+                        )
+                        if self._merge_polyglot_result(awk_res, lid):
+                            self._awk_pipe_handled.add(id(pipe[awk_idx]))
 
             # 2. Reverse shell pipeline: cat <fifo> | sh | nc/openssl OR openssl s_client | sh
             has_shell = any(b in _SHELL_BINS for b in bins)
@@ -673,6 +687,16 @@ class _CommandsLoweringMixin:
                     self.sensitive_paths.add(tgt)
                     emitted_threat = True
                     continue
+
+                # Terraform HCL local-exec provisioner written via heredoc/echo
+                if tgt.lower().endswith((".tf", ".tf.json", ".hcl")):
+                    hcl_chunks = [str(rr.get("target", "")) for rr in redirs if str(rr.get("op", "")) in ("<<", "<<<")]
+                    if b in ("echo", "printf"):
+                        hcl_chunks.extend(a.replace("\\n", "\n") for a in cmd_args)
+                    tf_res = hs_poly.analyze_terraform_hcl("\n".join(hcl_chunks), target_file=tgt)
+                    if self._merge_polyglot_result(tf_res, lid):
+                        emitted_threat = True
+                        continue
 
                 # Package repository & signing keyring trust tampering
                 repo_desc = _match_repo_trust_path(tgt)
@@ -1179,8 +1203,21 @@ class _CommandsLoweringMixin:
                 evidence="pass_read",
             )
             return True
+        if b in hs_poly.AWK_BINS:
+            if cmd is not None and id(cmd) in self._awk_pipe_handled:
+                return True
+            if self._merge_polyglot_result(hs_poly.analyze_awk_command(b, args), lid):
+                return True
+        if b == "helm" and self._merge_polyglot_result(hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin), lid):
+            return True
+        if b in ("cmake", "terraform", "tofu", "ansible", "ansible-playbook", "nix", "nix-shell"):
+            if self._merge_polyglot_result(hs_poly.analyze_build_iac_command(b, args, redirs=redirs), lid):
+                return True
+        if b in hs_poly.CONTAINER_K8S_BINS:
+            if self._merge_polyglot_result(hs_poly.analyze_container_or_k8s(b, args, redirs=redirs), lid):
+                return True
         if b in _PACKAGE_MANAGERS:
-            self._lower_package_manager(b, args, lid, via_admin)
+            self._lower_package_manager(b, args, lid, via_admin, cmd=cmd)
             return True
         if b == "find":
             self._lower_find(args, lid, via_admin)
@@ -1266,7 +1303,7 @@ class _CommandsLoweringMixin:
                     evidence="local_file_write",
                 )
             return
-        if b in ("docker", "podman", "kubectl"):
+        if b in ("docker", "podman", "kubectl", "nerdctl", "ctr"):
             self._lower_container_command_with_atlas(b, args, lid, via_admin)
             return
         if b == "export" and args:
