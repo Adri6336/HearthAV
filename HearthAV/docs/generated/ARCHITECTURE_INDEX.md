@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **139** (109,172 LOC) / **121** test suites |
+| Root Python Modules (non-test / test) | **139** (109,575 LOC) / **121** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,530 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
@@ -141,9 +141,9 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,938** | `bash_inspector` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
-| [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | **1,850** | `bash_inspector` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,847** | `bash_inspector` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,843** | `bash_inspector` | — |
+| [`hearthshell_powershell.py`](../../src/hearthshell/hearthshell_powershell.py) | **1,745** | `bash_inspector` | — |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **1,731** | `bash_inspector` | — |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | **1,726** | `bash_inspector` | — |
 

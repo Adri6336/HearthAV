@@ -4925,7 +4925,7 @@
         "hearthshell_powershell_rules",
         "hearthshell_translate_rules"
       ],
-      "loc": 1850,
+      "loc": 1745,
       "long_functions": [],
       "name": "hearthshell_powershell",
       "path": "HearthAV/src/hearthshell/hearthshell_powershell.py",
@@ -4950,7 +4950,7 @@
         "hearthshell_sandbox_worker"
       ],
       "imports": [],
-      "loc": 278,
+      "loc": 627,
       "long_functions": [],
       "name": "hearthshell_powershell_rules",
       "path": "HearthAV/src/hearthshell/hearthshell_powershell_rules.py",
@@ -5067,7 +5067,7 @@
         "hearthshell_deobf_env",
         "hearthshell_translate_rules"
       ],
-      "loc": 1371,
+      "loc": 1530,
       "long_functions": [],
       "name": "hearthshell_python_ast",
       "path": "HearthAV/src/hearthshell/hearthshell_python_ast.py",
