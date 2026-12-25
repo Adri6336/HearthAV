@@ -105,7 +105,7 @@
       "hearth_immune_verify.py:verify": 443,
       "hearthshell_binary_explain.py:_inspect_elf_deep": 323,
       "hearthshell_pdg.py:rewrite_idioms": 328,
-      "hearthshell_sandbox_worker.py:_main": 538
+      "hearthshell_sandbox_worker.py:_main": 514
     },
     "legacy_rust_file_caps": {}
   },
@@ -259,6 +259,7 @@
         "hearthshell_ast",
         "hearthshell_atlas",
         "hearthshell_binary_explain",
+        "hearthshell_cert",
         "hearthshell_deobf",
         "hearthshell_deobf_builtins",
         "hearthshell_deobf_cmds",

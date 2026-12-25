@@ -1113,6 +1113,43 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             )
         return "Read-only local operation with no suspicious behavior detected."
 
+    def _apply_offline_tls_posture(
+        self,
+        tier_num: int,
+        headline: str,
+        recommendation: str,
+        plain_english_steps: list[str],
+    ) -> tuple[int, str, str, dict[str, Any]]:
+        """Evaluate offline TLS/transport posture and apply non-compensatory tier elevation."""
+        import hearthshell_cert as hs_cert
+
+        layer_texts = [
+            str(layer.get("source_text") or "")
+            for layer in (self.pillar_b.get("layers") or [])
+            if isinstance(layer, dict) and layer.get("source_text")
+        ]
+        cmd_text = "\n".join(layer_texts)
+        tls_assessment = hs_cert.analyze_command_tls_posture(cmd_text, urls=sorted(self.urls))
+        for extra_u in tls_assessment.get("urls_analyzed") or ():
+            if extra_u and extra_u not in self.urls:
+                self.urls.add(extra_u)
+
+        existing_lower = {s.lower() for s in plain_english_steps}
+        for step_txt in tls_assessment.get("plain_english_steps") or ():
+            if step_txt and step_txt.lower() not in existing_lower:
+                plain_english_steps.append(f"{len(plain_english_steps) + 1}. {step_txt}")
+                existing_lower.add(step_txt.lower())
+
+        rec_tier = int(tls_assessment.get("recommended_min_tier", 0))
+        if rec_tier > tier_num:
+            tier_num = rec_tier
+            recommendation = self._build_recommendation(tier_num)
+            top_msg = (tls_assessment.get("plain_english_steps") or [""])[0]
+            prefix = TIER_TO_VERDICT[tier_num][1]
+            if top_msg:
+                headline = f"{prefix}: {top_msg}"
+        return tier_num, headline, recommendation, tls_assessment
+
     # ------------------------------------------------------------------------
     # Full Translation Pipeline
     # ------------------------------------------------------------------------
@@ -1258,7 +1295,16 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 seen_et.add(et)
                 effect_types.append(et)
 
-        # 5c. Baseline 5-Axis Holistic Rating (offline URL provenance when URLs exist)
+        # 5c. Offline TLS/transport posture & Baseline 5-Axis Holistic Rating
+        old_tier_num = tier_num
+        tier_num, headline, recommendation, tls_assessment = self._apply_offline_tls_posture(
+            tier_num, headline, recommendation, plain_english_steps
+        )
+        tier_label, verdict = TIER_TO_VERDICT[tier_num]
+        if tier_num > old_tier_num and tier_num >= 3:
+            hearthroom = dict(hearthroom)
+            hearthroom["tldr"] = headline
+
         prov_tier = "N/A"
         url_provenance: list[dict[str, Any]] = []
         if self.urls:
@@ -1276,6 +1322,12 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         elif self.urls:
             integrity_level = 2
 
+        tls_weakened = bool(
+            tls_assessment.get("tls_disabled")
+            or tls_assessment.get("rogue_ca")
+            or tls_assessment.get("weak_tls_protocol")
+            or tls_assessment.get("ssh_host_key_disabled")
+        )
         rating = hs_rating.compute_holistic_rating(
             hs_rating.RatingInputs(
                 base_tier_num=tier_num,
@@ -1286,6 +1338,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 coverage="LIMITED" if bool(self.pillar_b.get("budget_flags")) else "HIGH",
                 has_remote_exec=(EFFECT_REMOTE_CODE_EXEC_PIPE in effect_types),
                 is_hash_pinned=False,
+                tls_weakened=tls_weakened,
             )
         )
 
@@ -1321,6 +1374,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             "hearthroom": hearthroom,
             "rating": rating,
             "url_provenance": url_provenance,
+            "tls_assessment": tls_assessment,
             "hidden_behaviors_uncovered": list(self.hidden_behaviors),
             "effects": effect_dicts,
             "effect_types": effect_types,

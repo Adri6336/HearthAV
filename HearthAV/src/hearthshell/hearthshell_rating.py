@@ -65,6 +65,22 @@ _TIER_META = {
     4: ("T4", "CRITICAL", "F"),
 }
 
+_CERT_CRITICAL_STATUSES = frozenset({
+    "self_signed",
+    "expired",
+    "not_yet_valid",
+    "hostname_mismatch",
+    "untrusted_ca",
+    "https_to_http_downgrade",
+    "plaintext_http",
+    "cloaking_detected",
+})
+_CERT_DANGER_STATUSES = frozenset({
+    "weak_key",
+    "weak_signature",
+    "cross_org_redirect",
+})
+
 
 @dataclass
 class RatingInputs:
@@ -76,6 +92,11 @@ class RatingInputs:
     coverage: str = "HIGH"            # HIGH, PARTIAL, LIMITED
     has_remote_exec: bool = False
     is_hash_pinned: bool = False
+    cert_status: str = ""             # valid, self_signed, expired, hostname_mismatch, weak_key, ...
+    cert_grade: str = ""              # A, A-, B, C, D, F
+    tls_weakened: bool = False
+    cross_org_redirect: bool = False
+    downgrade_detected: bool = False
     reasons: list[str] = field(default_factory=list)
 
 
@@ -112,6 +133,23 @@ def compute_holistic_rating(inp: RatingInputs) -> dict[str, Any]:
         )
 
     # ---- Strict Non-Compensatory Dominance Rules (Provenance NEVER overrides threats!) ----
+    cert_status = str(inp.cert_status or "").strip().lower()
+    if inp.downgrade_detected or cert_status == "https_to_http_downgrade":
+        tier_num = 4
+        reasons.append("HTTPS redirected to unencrypted plaintext HTTP (TLS downgrade attack / MITM risk).")
+    elif cert_status in _CERT_CRITICAL_STATUSES:
+        tier_num = 4
+        reasons.append(f"TLS certificate verification failed ({cert_status}); transport origin cannot be trusted.")
+    elif inp.cross_org_redirect or cert_status == "cross_org_redirect":
+        tier_num = max(tier_num, 3)
+        reasons.append("Redirected across distinct TLS certificate organizations; verify the final publisher.")
+    elif cert_status in _CERT_DANGER_STATUSES:
+        tier_num = max(tier_num, 3)
+        reasons.append(f"TLS certificate uses weak cryptography ({cert_status}).")
+    if inp.tls_weakened:
+        tier_num = max(tier_num, 2)
+        reasons.append("Command weakens or disables TLS certificate verification or forces a deprecated protocol.")
+
     if prov == "P0":
         tier_num = 4
         reasons.append("Source is hostile, typosquatted, plaintext HTTP, or exhibited server-side cloaking (P0).")
@@ -176,6 +214,19 @@ def compute_holistic_rating(inp: RatingInputs) -> dict[str, Any]:
         {"axis": "Coverage", "code": cv_code, "label": cv_desc, "role": cv_role},
     ]
 
+    axes: dict[str, Any] = {
+        "intent": {"level": intent, "code": il_code, "label": il_desc},
+        "provenance": {"tier": prov, "code": pr_code, "label": pr_desc},
+        "payload": {"level": payload, "code": pl_code, "label": pl_desc},
+        "integrity": {"level": integrity, "code": ig_code, "label": ig_desc},
+        "coverage": {"level": cov, "code": cv_code, "label": cv_desc},
+    }
+    if cert_status:
+        axes["certificate"] = {
+            "status": cert_status,
+            "grade": str(inp.cert_grade or ("A" if cert_status == "valid" else "F")),
+        }
+
     return {
         "schema_version": "hearthshell.rating.v2",
         "tier": tier_label,
@@ -183,13 +234,7 @@ def compute_holistic_rating(inp: RatingInputs) -> dict[str, Any]:
         "verdict": verdict,
         "grade": grade,
         "non_compensatory": True,
-        "axes": {
-            "intent": {"level": intent, "code": il_code, "label": il_desc},
-            "provenance": {"tier": prov, "code": pr_code, "label": pr_desc},
-            "payload": {"level": payload, "code": pl_code, "label": pl_desc},
-            "integrity": {"level": integrity, "code": ig_code, "label": ig_desc},
-            "coverage": {"level": cov, "code": cv_code, "label": cv_desc},
-        },
+        "axes": axes,
         "pills": pills,
         "reasons": reasons[:8],
     }
