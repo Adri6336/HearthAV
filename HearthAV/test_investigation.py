@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-2.0-only
 """Run against temporary local journals. No personal state, signals, browser or network access."""
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import audit
 import audit_mcp
+import audit_records
 import events
 import inspection
 import investigation as review
@@ -179,7 +182,7 @@ class Investigation(unittest.TestCase):
 
     def test_read_limit_retained_gap_and_older_focus(self):
         self.fixtures()
-        with patch.object(review, "WINDOW", 2):
+        with patch.object(audit_records, "WINDOW", 2):
             view = self.call("investigate", id=1)
             self.assertEqual(view["older_omitted"], 2)
             self.assertEqual(view["examined"], 3)
@@ -428,6 +431,20 @@ class Investigation(unittest.TestCase):
         for kw in ({"id": False}, {"id": 1, "seconds": 3601}, {"id": 1, "seconds": 0}, {"id": 1, "limit": 51},
                    {"id": 1, "include_details": True}, {"id": 1, "path": "file"}):
             self.assertTrue(rpc("tools/call", name="hearthav_investigate", arguments=kw)["result"]["isError"])
+
+    def test_audit_records_redacted_projection_is_isolated_from_local_export(self):
+        self.fixtures()
+        with audit.history() as db:
+            snap = audit_records.snapshot(db, {}, home=self.home)
+        blob = json.dumps(snap)
+        self.assertNotIn("PRIVATE-SECRET", blob)
+        self.assertNotIn("local_details", blob)
+        self.assertNotIn(str(self.home), blob)
+        # Direct audit.cli(["export"]) without the CLI composition root refuses safely.
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(audit.cli(["export"]), 2)
+        self.assertEqual(json.loads(out.getvalue())["error"]["code"], "export_unavailable")
 
 
 if __name__ == "__main__":

@@ -732,7 +732,11 @@ def main():
         return preservation.cli(sys.argv[2:])
     if sys.argv[1:2] == ["audit"]:
         import audit
-        return audit.cli(sys.argv[2:])
+        export_fn = None
+        if "export" in sys.argv[2:]:
+            import investigation
+            export_fn = investigation.export
+        return audit.cli(sys.argv[2:], export_report=export_fn)
     if sys.argv[1:2] == ["decoy"]:
         import deception
         return deception.cli(sys.argv[2:])

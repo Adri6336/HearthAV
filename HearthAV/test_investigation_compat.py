@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import audit
 import audit_mcp
+import audit_records
 import deception
 import events
 import investigation as review
@@ -341,7 +342,7 @@ class ActionWindows(LocalHistory):
 
     def test_event_window_omissions_are_visible_even_when_all_groups_fit(self):
         self.document_gap()
-        with patch.object(review, "WINDOW", 1):
+        with patch.object(audit_records, "WINDOW", 1):
             result = self.call("triage", limit=1)
             self.assertEqual(result["group_count"], 1)
             self.assertEqual(result["older_omitted"], 3)
@@ -398,7 +399,7 @@ class BoundedSummaries(LocalHistory):
         records = [(dict(id=i, at="2026-12-20T00:00:00Z", subject="S" + str(i), content=None,
                          rule_id="other.review", level="review", kind="other", approval_id=None,
                          coverage_gap=False), i, None) for i in range(1, 6001)]
-        with patch.object(review, "advice", wraps=review.advice) as advice:
+        with patch.object(audit_records, "advice", wraps=audit_records.advice) as advice:
             result = review.triage(records, True, 5)
         self.assertEqual(result["group_count"], 6000)
         self.assertEqual(advice.call_count, 5)

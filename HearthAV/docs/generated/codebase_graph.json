@@ -2036,14 +2036,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 95,
-      "mod_total": 95,
+      "mod_doc": 96,
+      "mod_total": 96,
       "pub_cls_doc": 58,
       "pub_cls_total": 165,
-      "pub_fn_doc": 470,
-      "pub_fn_total": 1606
+      "pub_fn_doc": 472,
+      "pub_fn_total": 1610
     },
-    "python_modules": 95,
+    "python_modules": 96,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2068,22 +2068,14 @@
         "hearthshell_binary_explain",
         "hearthshell_provenance",
         "hearthshell_translate"
-      ],
-      [
-        "audit",
-        "investigation"
       ]
     ],
-    "root_import_pairs": 284,
+    "root_import_pairs": 286,
     "runtime_cycles": [
       [
         "hearthshell_binary_explain.py",
         "hearthshell_provenance.py",
         "hearthshell_translate.py"
-      ],
-      [
-        "audit.py",
-        "investigation.py"
       ]
     ],
     "scanner_reachable_root_modules": [
@@ -2135,8 +2127,8 @@
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
-        "events",
-        "investigation"
+        "audit_records",
+        "events"
       ],
       "imports": [
         "core_alerts",
@@ -2199,24 +2191,23 @@
       ],
       "imports": [
         "alert_rules",
+        "audit_records",
         "core_alerts",
         "decisions",
         "events",
         "guard",
-        "investigation",
         "ledger",
         "mountpolicy",
         "notify",
         "preferences",
         "preservation",
-        "scanner",
-        "trap_alerts"
+        "scanner"
       ],
-      "loc": 853,
+      "loc": 664,
       "name": "audit",
       "path": "HearthAV/audit.py",
-      "public_classes": 2,
-      "public_functions": 31,
+      "public_classes": 1,
+      "public_functions": 23,
       "runtime_paths": [],
       "so_targets": [],
       "summary": "HearthAV audit v1. Read the local event journal without opening flagged files.",
@@ -2269,6 +2260,33 @@
         "test_audit.py",
         "test_decisions.py",
         "test_hardening.py",
+        "test_investigation.py",
+        "test_investigation_compat.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "audit_records": {
+      "has_typed_ffi": false,
+      "imported_by": [
+        "audit",
+        "investigation"
+      ],
+      "imports": [
+        "alert_rules",
+        "ledger",
+        "scanner",
+        "trap_alerts"
+      ],
+      "loc": 731,
+      "name": "audit_records",
+      "path": "HearthAV/audit_records.py",
+      "public_classes": 1,
+      "public_functions": 18,
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Redacted audit row validation, classification, guidance and snapshot projection.",
+      "tests": [
         "test_investigation.py",
         "test_investigation_compat.py"
       ],
@@ -4026,24 +4044,22 @@
     "investigation": {
       "has_typed_ffi": false,
       "imported_by": [
-        "audit",
         "desktop"
       ],
       "imports": [
-        "alert_rules",
         "audit",
+        "audit_records",
         "guard",
-        "ledger",
         "scanner"
       ],
-      "loc": 811,
+      "loc": 335,
       "name": "investigation",
       "path": "HearthAV/investigation.py",
       "public_classes": 0,
-      "public_functions": 14,
+      "public_functions": 8,
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Read-only case review plus a local-only, explicitly requested text export.",
+      "summary": "Local-only case enrichment, service coverage snapshot and private text export.",
       "tests": [
         "test_audit.py",
         "test_deception.py",
@@ -4058,11 +4074,11 @@
       "has_typed_ffi": false,
       "imported_by": [
         "audit",
+        "audit_records",
         "decisions",
         "events",
         "intake",
         "intake_policy",
-        "investigation",
         "preferences",
         "preferences_store",
         "response",
@@ -4751,6 +4767,7 @@
       "imported_by": [
         "adaptive",
         "audit",
+        "audit_records",
         "bash_inspector",
         "behavior",
         "browser",
@@ -5097,7 +5114,7 @@
       "has_typed_ffi": false,
       "imported_by": [
         "alert_rules",
-        "audit",
+        "audit_records",
         "deception",
         "notify"
       ],
@@ -5235,6 +5252,10 @@
     "audit_mcp.py": {
       "desktop": "/usr/lib/hearthav/audit_mcp.py",
       "portable": "audit_mcp.py"
+    },
+    "audit_records.py": {
+      "desktop": "/usr/lib/hearthav/audit_records.py",
+      "portable": "audit_records.py"
     },
     "bash_drawer.py": {
       "desktop": "/usr/lib/hearthav/bash_drawer.py",
@@ -5658,78 +5679,73 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
+          "line": 13,
           "target": "scanner.py"
         },
         {
           "kind": "module",
-          "line": 16,
+          "line": 14,
           "target": "mountpolicy.py"
         },
         {
           "kind": "module",
-          "line": 17,
+          "line": 15,
           "target": "preservation.py"
         },
         {
           "kind": "module",
-          "line": 18,
+          "line": 16,
           "target": "decisions.py"
         },
         {
           "kind": "module",
-          "line": 19,
+          "line": 17,
           "target": "ledger.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 18,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 19,
           "target": "alert_rules.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 20,
+          "target": "audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 43,
           "target": "core_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 58,
+          "line": 47,
           "target": "events.py"
         },
         {
           "kind": "deferred",
-          "line": 90,
+          "line": 79,
           "target": "notify.py"
         },
         {
           "kind": "deferred",
-          "line": 91,
+          "line": 80,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 542,
-          "target": "trap_alerts.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 581,
-          "target": "investigation.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 708,
+          "line": 518,
           "target": "events.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 833,
-          "target": "investigation.py"
         }
       ],
       "role": "runtime"
@@ -5746,6 +5762,37 @@
           "kind": "module",
           "line": 6,
           "target": "audit.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "audit_records.py": {
+      "owner": "audit_policy_integrity",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "ledger.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 418,
+          "target": "trap_alerts.py"
         }
       ],
       "role": "runtime"
@@ -6863,41 +6910,46 @@
         {
           "kind": "deferred",
           "line": 737,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 741,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 740,
+          "line": 744,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 743,
+          "line": 747,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 790,
+          "line": 794,
           "target": "audit_mcp.py"
         },
         {
           "kind": "deferred",
-          "line": 795,
+          "line": 799,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 829,
+          "line": 833,
           "target": "monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 833,
+          "line": 837,
           "target": "desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 859,
+          "line": 863,
           "target": "vault.py"
         }
       ],
@@ -7451,27 +7503,27 @@
       "references": [
         {
           "kind": "module",
-          "line": 15,
-          "target": "alert_rules.py"
-        },
-        {
-          "kind": "module",
-          "line": 16,
+          "line": 12,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 17,
+          "line": 13,
+          "target": "audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 29,
           "target": "guard.py"
         },
         {
           "kind": "module",
-          "line": 18,
-          "target": "ledger.py"
-        },
-        {
-          "kind": "module",
-          "line": 19,
+          "line": 30,
           "target": "scanner.py"
         }
       ],
@@ -10039,42 +10091,47 @@
       "references": [
         {
           "kind": "module",
-          "line": 19,
+          "line": 21,
           "target": "audit.py"
         },
         {
           "kind": "module",
-          "line": 20,
+          "line": 22,
           "target": "audit_mcp.py"
         },
         {
           "kind": "module",
-          "line": 21,
+          "line": 23,
+          "target": "audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
           "target": "events.py"
         },
         {
           "kind": "module",
-          "line": 22,
+          "line": 25,
           "target": "inspection.py"
         },
         {
           "kind": "module",
-          "line": 23,
+          "line": 26,
           "target": "investigation.py"
         },
         {
           "kind": "subprocess",
-          "line": 61,
+          "line": 64,
           "target": "hearthav"
         },
         {
           "kind": "deferred",
-          "line": 133,
+          "line": 136,
           "target": "desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 157,
+          "line": 160,
           "target": "desktop.py"
         }
       ],
@@ -10096,26 +10153,31 @@
         {
           "kind": "module",
           "line": 13,
-          "target": "deception.py"
+          "target": "audit_records.py"
         },
         {
           "kind": "module",
           "line": 14,
-          "target": "events.py"
+          "target": "deception.py"
         },
         {
           "kind": "module",
           "line": 15,
-          "target": "investigation.py"
+          "target": "events.py"
         },
         {
           "kind": "module",
           "line": 16,
+          "target": "investigation.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
           "target": "ledger.py"
         },
         {
           "kind": "deferred",
-          "line": 282,
+          "line": 283,
           "target": "decisions.py"
         }
       ],
@@ -13351,6 +13413,7 @@
         "alert_rules",
         "audit",
         "audit_mcp",
+        "audit_records",
         "core_alerts",
         "decisions",
         "events",

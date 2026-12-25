@@ -1,11 +1,9 @@
 {
   "schema_version": 1,
   "reviewed_cyclic_imports": {
-    "audit.py": ["investigation.py"],
     "hearthshell_binary_explain.py": ["hearthshell_translate.py"],
     "hearthshell_provenance.py": ["hearthshell_binary_explain.py", "hearthshell_translate.py"],
-    "hearthshell_translate.py": ["hearthshell_provenance.py"],
-    "investigation.py": ["audit.py"]
+    "hearthshell_translate.py": ["hearthshell_provenance.py"]
   },
   "python_test_links": {
     "test_storage_reliability.py": ["hearthav"],
@@ -297,6 +295,7 @@
         "alert_rules",
         "audit",
         "audit_mcp",
+        "audit_records",
         "core_alerts",
         "decisions",
         "events",

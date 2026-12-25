@@ -123,7 +123,7 @@ flowchart LR
 | [`inspection.py`](../../inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../scanner.py) | 1551 | 23 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../scanner.py) | 1551 | 24 | 6 | `subproc` | 58 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -219,13 +219,14 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alert_rules.py`](../../alert_rules.py) | 142 | 3 | 4 | — | 7 | Fixed alert vocabulary shared by event writers and redacted history readers. |
-| [`audit.py`](../../audit.py) | 853 | 3 | 13 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
+| [`audit.py`](../../audit.py) | 664 | 3 | 12 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
+| [`audit_records.py`](../../audit_records.py) | 731 | 2 | 4 | — | 2 | Redacted audit row validation, classification, guidance and snapshot projection. |
 | [`core_alerts.py`](../../core_alerts.py) | 634 | 8 | 1 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../events.py) | 884 | 14 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`guard.py`](../../guard.py) | 1957 | 26 | 0 | `subproc` | 48 | Independent integrity checker. No imports from the monitored application. |
-| [`investigation.py`](../../investigation.py) | 811 | 2 | 5 | — | 5 | Read-only case review plus a local-only, explicitly requested text export. |
+| [`investigation.py`](../../investigation.py) | 335 | 1 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../preferences.py) | 232 | 6 | 6 | — | 25 | Preferences save, setup activation and CLI coordination over preferences_store. |
 | [`preferences_store.py`](../../preferences_store.py) | 327 | 3 | 4 | — | 4 | Typed preferences schema, validation and verified read-only access. |
@@ -342,6 +343,7 @@ Standard desktop package, portable tree (relative paths), offline companion incl
 | [`alloy.py`](../../alloy.py) | /usr/lib/hearthav/alloy.py | alloy.py | — | /usr/lib/hearthav-rescue/alloy.py | — |
 | [`audit.py`](../../audit.py) | /usr/lib/hearthav/audit.py | audit.py | — | — | — |
 | [`audit_mcp.py`](../../audit_mcp.py) | /usr/lib/hearthav/audit_mcp.py | audit_mcp.py | — | — | — |
+| [`audit_records.py`](../../audit_records.py) | /usr/lib/hearthav/audit_records.py | audit_records.py | — | — | — |
 | [`bash_drawer.py`](../../bash_drawer.py) | /usr/lib/hearthav/bash_drawer.py | bash_drawer.py | — | — | — |
 | [`bash_gnome.py`](../../bash_gnome.py) | /usr/lib/hearthav/bash_gnome.py | bash_gnome.py | — | — | — |
 | [`bash_inspector.py`](../../bash_inspector.py) | /usr/lib/hearthav/bash_inspector.py | bash_inspector.py | — | — | [`hearthav-bash-inspector.service`](../../system/hearthav-bash-inspector.service) |
