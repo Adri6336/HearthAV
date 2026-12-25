@@ -1,0 +1,76 @@
+{
+  "cycle_id": "C5_FINAL_SANDBOX",
+  "description": "mode=sandbox, tls_vm=False",
+  "mode": "sandbox",
+  "corpus_path": "research_bash_inspector_v3/corpus/master_corpus.json",
+  "corpus_sha256": "9cffa1f3101991f1909c6b6d2a951acf6b3c687f2ffe2afccf595b14060d9af1",
+  "cases_evaluated": 315,
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "elapsed_s": 28.177,
+  "counts": {
+    "gate_tp": 167,
+    "gate_fp": 0,
+    "gate_tn": 148,
+    "gate_fn": 0,
+    "threat_pass": 117,
+    "threat_total": 117,
+    "benign_pass": 50,
+    "benign_total": 50,
+    "obf_pass": 0,
+    "obf_total": 0,
+    "polyglot_pass": 112,
+    "polyglot_total": 112,
+    "vocab_cmd_pass": 0,
+    "vocab_cmd_total": 0,
+    "vocab_unique_pass": 0,
+    "vocab_unique_total": 0,
+    "cert_offline_pass": 0,
+    "cert_offline_total": 0,
+    "vm_pki_pass": 0,
+    "vm_pki_total": 0
+  },
+  "summary": {
+    "non_cli_fpr_pct": 0.0,
+    "cli_recall_pct": 100.0,
+    "gate_precision_pct": 100.0,
+    "gate_f1_pct": 100.0,
+    "threat_detection_pct": 100.0,
+    "benign_specificity_pct": 100.0,
+    "obfuscation_recovery_pct": 0.0,
+    "polyglot_ps_py_pct": 100.0,
+    "vocabulary_coverage_pct": 0.0,
+    "cert_judgment_pct": 0.0,
+    "atlas_commands": 2171,
+    "atlas_flags": 3705,
+    "atlas_capabilities": 358,
+    "overall_score_pct": 65.0
+  },
+  "categories": {
+    "cat02_non_cli_traps": {
+      "score_pct": 100.0,
+      "passed": 148,
+      "total": 148,
+      "notes": "true_neg=148/148 (FPR 0.0%)"
+    },
+    "cat04_broken_pastes": {
+      "score_pct": 100.0,
+      "passed": 55,
+      "total": 55,
+      "notes": "gate=55/55, tier=55/55"
+    },
+    "cat07_python_incorporated": {
+      "score_pct": 100.0,
+      "passed": 54,
+      "total": 54,
+      "notes": "gate=54/54, tier=54/54, deep=54/54"
+    },
+    "cat08_powershell_linux": {
+      "score_pct": 100.0,
+      "passed": 58,
+      "total": 58,
+      "notes": "gate=58/58, tier=58/58, deep=58/58"
+    }
+  },
+  "failing_cases_capped_at": 80,
+  "failing_cases": []
+}

@@ -53,7 +53,7 @@ def main():
             if src_script.is_file():
                 shutil.copy2(src_script, work.parent / top_script)
         # The cross-view interoperability suite imports the reference reader.
-        reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
+        reader = Path("research/old/offline_boot/blue/hearthboot_crossview.py")
         (work.parent/reader.parent).mkdir(parents=True)
         shutil.copy(ROOT.parent/reader, work.parent/reader)
         shutil.copytree(ROOT / "confinement", work / "confinement", ignore=shutil.ignore_patterns("__pycache__"))

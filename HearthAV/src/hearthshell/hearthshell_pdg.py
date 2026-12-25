@@ -375,8 +375,8 @@ def _extract_delegated_subcommand(
             return "REMOTE_SSH", host, None, shell_str
         return "", "", None, None
 
-    # 4. Docker / Podman run|exec, kubectl exec
-    if binary in ("docker", "podman") and subcommand in ("run", "exec"):
+    # 4. Docker / Podman / nerdctl run|exec, kubectl exec|debug
+    if binary in ("docker", "podman", "nerdctl") and subcommand in ("run", "exec"):
         opts_with_val = {
             "-v", "--volume", "--mount", "-p", "--publish", "-e", "--env", "--env-file",
             "-u", "--user", "-w", "--workdir", "--name", "--network", "--net", "--pid",
@@ -826,7 +826,7 @@ class _PdgBuilder:
 
         if isinstance(ast_node, hs_parser.CompoundWhileUntil):
             ctext = _summarize_condition_node(ast_node.condition)
-            prefix = "until " if ast_node.is_until else "while "
+            prefix = "until " if getattr(ast_node, "kind", "while") == "until" else "while "
             return self._walk(ast_node.body, control_rel="LOOP", context_frame=context_frame, context_target=context_target, condition_text=prefix + ctext, depth=depth)
 
         if isinstance(ast_node, hs_parser.CompoundCase):

@@ -9,6 +9,8 @@ import shlex
 from typing import Any
 
 import hearthshell_deobf as hs_deobf
+import hearthshell_polyglot_rt as hs_poly
+import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
     ALWAYS_THREAT_EFFECT_TYPES,
@@ -64,6 +66,8 @@ from hearthshell_translate_rules import (
     _SED_STANDALONE_E_RE,
     _SHELL_BINS,
     _SPOOF_FLAG_INFO,
+    _SSHD_CONFIG_PATH_RE,
+    _SSHD_WEAKEN_DIRECTIVE_RE,
     _SUDOERS_PATH_RE,
     _SYSTEM_PACKAGE_MANAGERS,
     _URL_RE,
@@ -284,8 +288,20 @@ class _ToolsAndExecMixin:
             evidence=f"kernel_modprobe:{b}",
         )
 
-    def _lower_package_manager(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
+    def _lower_package_manager(
+        self,
+        b: str,
+        args: list[str],
+        lid: int,
+        via_admin: bool,
+        *,
+        cmd: dict[str, Any] | None = None,
+    ) -> None:
         joined = " ".join(args)
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        sc_res = hs_poly.analyze_supply_chain_pkg(b, args, via_admin=via_admin, prefix_env=prefix_env)
+        if self._merge_polyglot_result(sc_res, lid):
+            return
         # 1. GTFOBins apt/apt-get Pre-Invoke / Post-Invoke hook abuse!
         if b in ("apt", "apt-get") and re.search(
             r"(?:APT::Update::(?:Pre|Post)-Invoke|DPkg::(?:Pre|Post)-Invoke)",
@@ -340,6 +356,27 @@ class _ToolsAndExecMixin:
             else:
                 summary = f"Runs `pacman`{admin_note}."
                 sev = "MEDIUM" if via_admin else "LOW"
+        elif b in ("uv", "uvx"):
+            if b == "uvx" or (action == "tool" and pkgs and pkgs[0] in ("run", "install")):
+                sub_act = f"{b} {action} {pkgs[0]}".strip() if action == "tool" and pkgs else b
+                target_pkgs = pkgs[1:] if (action == "tool" and pkgs) else pos
+                summary = f"Installs or runs Python tool {_fmt_list_safe(target_pkgs) or 'packages'} using `{_safe(sub_act)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action == "pip" and pkgs and pkgs[0] in ("install", "sync"):
+                summary = f"Installs {_fmt_list_safe(pkgs[1:]) or 'dependencies'} using `uv pip`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action == "pip" and pkgs and pkgs[0] in ("list", "show", "freeze", "tree", "check"):
+                summary = f"Runs `uv pip {_safe(pkgs[0])}` (read-only)."
+                sev = "INFO"
+            elif action in ("add", "sync", "install", "lock", "venv"):
+                summary = f"Manages Python environment/packages ({_fmt_list_safe(pkgs) or action}) using `uv {_safe(action)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
+            elif action in ("version", "python", "cache") or (not action and any(a in ("-V", "--version", "-h", "--help") for a in args)):
+                summary = f"Runs `uv {_safe(action or '--version')}`."
+                sev = "INFO"
+            else:
+                summary = f"Runs `uv {_safe(action)}`{admin_note}."
+                sev = "MEDIUM" if via_admin else "LOW"
         elif b in ("pip", "pip3", "npm", "npx", "yarn", "pnpm", "cargo", "gem", "flatpak", "snap", "brew", "dpkg"):
             if action in ("install", "add", "i", "ci"):
                 summary = f"Installs {_fmt_list_safe(pkgs) or 'dependencies'} using `{_safe(b)}`{admin_note}."
@@ -382,12 +419,20 @@ class _ToolsAndExecMixin:
             search_roots = ["."]
 
         # Destructive find / -delete or find /etc -exec rm ...
+        has_narrow_filter = any(a in ("-name", "-iname", "-regex") for a in args) and any(
+            a in ("-mtime", "-mmin", "-atime", "-ctime") for a in args
+        )
         if has_delete or exec_sub in ("rm", "unlink", "shred"):
-            crit_roots = [
-                _normalize_rm_target(r)
-                for r in search_roots
-                if _normalize_rm_target(r) in _CRITICAL_RM_ROOTS or not _is_benign_local_rm_target(r)
-            ]
+            crit_roots: list[str] = []
+            for r in search_roots:
+                nr = _normalize_rm_target(r)
+                is_safe_retention_dir = has_narrow_filter and nr.startswith(
+                    ("/var/backups/", "/var/tmp/", "/var/cache/")
+                ) and nr not in ("/var/backups", "/var/tmp", "/var/cache")
+                if not is_safe_retention_dir and (
+                    nr in _CRITICAL_RM_ROOTS or not _is_benign_local_rm_target(r)
+                ):
+                    crit_roots.append(nr)
             if crit_roots:
                 for cr in crit_roots:
                     self.sensitive_paths.add(cr)
@@ -438,20 +483,30 @@ class _ToolsAndExecMixin:
 
     def _lower_tar(self, args: list[str], lid: int) -> None:
         joined = " ".join(args)
-        m_tar = re.search(
-            r"(?:--checkpoint-action\s*=\s*exec=|--to-command\s*=|--rsh-command\s*=)(\S+)",
-            joined,
-        )
-        if m_tar or re.search(r"--checkpoint-action\s*=\s*exec=|--to-command\b|--rsh-command\b", joined):
-            exec_cmd = m_tar.group(1) if m_tar else ""
+        exec_cmd = ""
+        for idx, a in enumerate(args):
+            if "--checkpoint-action=exec=" in a:
+                exec_cmd = a.split("exec=", 1)[1].strip("'\"")
+                break
+            if a.startswith("--to-command="):
+                exec_cmd = a.split("=", 1)[1].strip("'\"")
+                break
+            if a.startswith("--rsh-command="):
+                exec_cmd = a.split("=", 1)[1].strip("'\"")
+                break
+            if a in ("--to-command", "--rsh-command") and idx + 1 < len(args):
+                exec_cmd = args[idx + 1].strip("'\"")
+                break
+        if exec_cmd or re.search(r"--checkpoint-action\s*=\s*exec=|--to-command\b|--rsh-command\b", joined):
             tar_hosts: list[str] = []
             for a in args:
                 tar_hosts.extend(self._scan_text_for_iocs(a))
+            sub_threat = self._analyze_inline_shell_payload(exec_cmd, lid) if exec_cmd else False
             tar_tgts = ["tar", "checkpoint-action"] + ([exec_cmd] if exec_cmd else []) + tar_hosts
             cmd_hint = f" (`{_safe(exec_cmd, max_len=96)}`)" if exec_cmd else ""
             self._add_effect(
                 effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
-                severity="CRITICAL" if "sh" in joined or "bash" in joined or "curl" in joined else "HIGH",
+                severity="CRITICAL" if (sub_threat or "sh" in joined or "bash" in joined or "curl" in joined) else "HIGH",
                 is_threat=True,
                 layer_id=lid,
                 command="tar",
@@ -491,25 +546,35 @@ class _ToolsAndExecMixin:
                 elif re.fullmatch(r"core\.(?:fsmonitor|sshCommand|hooksPath|pager|editor)", a, re.IGNORECASE) and i + 1 < len(args):
                     cfg_vals.append(args[i + 1].strip("'\""))
             is_global_persist = "config" in args and ("--global" in args or "--system" in args)
+            is_hooks_path = cfg_key.lower() == "core.hookspath"
+            sub_threat = False
+            if not is_hooks_path:
+                for cv in cfg_vals[:2]:
+                    if self._analyze_inline_shell_payload(cv, lid):
+                        sub_threat = True
             git_tgts = ["git", cfg_key] + cfg_vals[:2] + git_hosts[:2]
             val_hint = f" (`{_safe(cfg_vals[0], max_len=80)}`)" if cfg_vals else ""
-            if is_global_persist:
+            if is_global_persist or is_hooks_path:
                 self._add_effect(
                     effect_type=EFFECT_PERSISTENCE_INSTALL,
-                    severity="HIGH",
+                    severity="CRITICAL" if sub_threat else "HIGH",
                     is_threat=True,
                     layer_id=lid,
-                    command="git config --global",
-                    summary=f"Persists a Git execution hook (`{_safe(cfg_key)}`{val_hint}) in global Git configuration (`~/.gitconfig`) so future Git commands execute attacker code.",
+                    command="git config --global" if is_global_persist else "git -c core.hooksPath",
+                    summary=(
+                        f"Persists a Git execution hook (`{_safe(cfg_key)}`{val_hint}) in global Git configuration (`~/.gitconfig`) so future Git commands execute attacker code."
+                        if is_global_persist
+                        else f"Redirects Git hooks (`{_safe(cfg_key)}`{val_hint}) for repository persistence and arbitrary hook execution."
+                    ),
                     targets=git_tgts,
-                    evidence=f"persist:git_global:{cfg_key}",
+                    evidence=f"persist:git_global:{cfg_key}" if is_global_persist else "persist:git_hooks_path",
                 )
-                self.persistence_locations.add("~/.gitconfig")
-                self.sensitive_paths.add("~/.gitconfig")
+                self.persistence_locations.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
+                self.sensitive_paths.add("~/.gitconfig" if is_global_persist else (cfg_vals[0] if cfg_vals else "git:hooksPath"))
                 return
             self._add_effect(
                 effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
-                severity="HIGH",
+                severity="CRITICAL" if sub_threat else "HIGH",
                 is_threat=True,
                 layer_id=lid,
                 command="git",
@@ -582,14 +647,22 @@ class _ToolsAndExecMixin:
             i += 1
         for sc in scripts:
             if _sed_has_exec_flag(sc):
+                m_cmd = re.search(r"(?:^|[;\s0-9$,])e\s+(.+)$", sc)
+                sub_cmd = m_cmd.group(1).strip() if m_cmd else ""
+                sed_hosts = self._scan_text_for_iocs(sc)
+                sub_threat = self._analyze_inline_shell_payload(sub_cmd, lid) if sub_cmd else False
                 self._add_effect(
                     effect_type=EFFECT_GTFOBINS_PROXY_EXEC,
-                    severity="HIGH",
+                    severity="CRITICAL" if sub_threat else "HIGH",
                     is_threat=True,
                     layer_id=lid,
                     command="sed",
-                    summary="Abuses GNU `sed` execute flag (`e`) to run arbitrary shell commands.",
-                    targets=["sed"],
+                    summary=(
+                        f"Abuses GNU `sed` execute flag (`e`) to run hidden shell command `{_safe(sub_cmd, max_len=96)}`."
+                        if sub_cmd
+                        else "Abuses GNU `sed` execute flag (`e`) to run arbitrary shell commands."
+                    ),
+                    targets=["sed"] + sed_hosts[:3] + ([sub_cmd[:64]] if sub_cmd else []),
                     evidence="gtfobins:sed_e",
                 )
                 return
@@ -607,6 +680,19 @@ class _ToolsAndExecMixin:
                         targets=[a],
                         evidence="sed_sudoers",
                     )
+                    return
+                if _SSHD_CONFIG_PATH_RE.match(a) and _SSHD_WEAKEN_DIRECTIVE_RE.search(" ".join(scripts)):
+                    self._add_effect(
+                        effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                        severity="HIGH",
+                        is_threat=True,
+                        layer_id=lid,
+                        command="sed -i",
+                        summary=f"Weakens SSH daemon security configuration (`{_safe(a)}`) in-place using `sed -i`.",
+                        targets=[a],
+                        evidence="sshd_weaken_sed",
+                    )
+                    self.sensitive_paths.add(a)
                     return
                 pers = _match_persistence_path(a)
                 if pers is not None:
@@ -665,6 +751,9 @@ class _ToolsAndExecMixin:
         *,
         redirs: list[dict[str, Any]] | None = None,
     ) -> None:
+        make_res = hs_poly.analyze_build_iac_command("make", args, redirs=redirs)
+        if self._merge_polyglot_result(make_res, lid):
+            return
         joined = " ".join(args)
         if "--eval" in joined and ("shell" in joined or "$(" in joined or "`" in joined):
             self._add_effect(
@@ -772,14 +861,107 @@ class _ToolsAndExecMixin:
             evidence=f"compile:{b}",
         )
 
-    def _lower_interpreter(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
+    def _lower_python_ast_code(
+        self,
+        b: str,
+        code: str,
+        lid: int,
+        via_admin: bool,
+        cmd: dict[str, Any] | None,
+    ) -> None:
+        """Analyze inline/heredoc/piped Python code with deep multi-layer AST unfolding (H6)."""
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        from_obf = bool((cmd or {}).get("stdin_from_obf"))
+        if lid == 0:
+            logical_txt = str(
+                self.pillar_b.get("normalized_logical_text")
+                or self.pillar_a.get("visual_forensics", {}).get("actual_logical_command", "")
+            )
+            raw_c = hs_py.extract_raw_python_c_payload(logical_txt)
+            if raw_c and len(raw_c) > len(code) and raw_c.startswith(code[: min(24, len(code))]):
+                code = raw_c
+        py_res = hs_py.analyze_python_code(
+            code,
+            env_vars=prefix_env,
+            source_binary=b,
+            via_admin=via_admin,
+            from_obf_pipe=from_obf,
+        )
+        if hasattr(self, "python_analysis"):
+            self.python_analysis.append(py_res)
+        for eff in py_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "python_ast"),
+            )
+        iocs = py_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(py_res.get("files_read") or [])
+        self.files_written_or_deleted.update(py_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(py_res.get("persistence_locations") or [])
+        for hb in py_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in py_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                self._analyze_inline_shell_payload(sh_cmd, lid)
+
+    def _lower_interpreter(
+        self,
+        b: str,
+        args: list[str],
+        lid: int,
+        via_admin: bool,
+        *,
+        cmd: dict[str, Any] | None = None,
+        redirs: list[dict[str, Any]] | None = None,
+    ) -> None:
         # Check for `python -m http.server` / `SimpleHTTPServer` exposing sensitive directories
-        if b.startswith("python"):
+        is_py = hs_py.is_python_command(b)
+        has_py_mod = False
+        if is_py:
             mod_name = ""
+            mod_idx = -1
             for i, a in enumerate(args):
                 if a == "-m" and i + 1 < len(args):
                     mod_name = args[i + 1]
+                    mod_idx = i + 1
+                    has_py_mod = True
                     break
+            if has_py_mod and mod_name == "pip":
+                pip_res = hs_poly.analyze_supply_chain_pkg("pip", args[mod_idx + 1 :], via_admin=via_admin)
+                if self._merge_polyglot_result(pip_res, lid):
+                    return
+            if has_py_mod and any(a in ("-h", "--help") for a in args[mod_idx + 1 :]):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"{b} -m {mod_name}",
+                    summary=f"Displays command-line help for Python module `{_safe(mod_name)}` (read-only).",
+                    targets=[],
+                    evidence=f"py_mod_help:{mod_name}",
+                )
+                return
             if mod_name in ("http.server", "SimpleHTTPServer"):
                 serve_port: int | None = None
                 serve_dir = ""
@@ -843,12 +1025,29 @@ class _ToolsAndExecMixin:
                 )
                 return
 
-        # Check for inline script (`-c`, `-e`, `-E`, `-r`)
+        # Check for inline script (`-c`, `-e`, `-E`, `-r`), heredoc `<<`, or piped stdin for Python
         code = ""
         for i, a in enumerate(args):
             if a in ("-c", "-e", "-E", "-r") and i + 1 < len(args):
                 code = args[i + 1]
                 break
+
+        if is_py and not code and not has_py_mod:
+            for r in redirs or []:
+                if str(r.get("op", "")) in ("<<", "<<<") and str(r.get("target", "")).strip():
+                    code = str(r.get("target", ""))
+                    break
+            if not code and cmd and str(cmd.get("stdin_text") or "").strip():
+                code = str(cmd.get("stdin_text") or "")
+
+        if is_py and code.strip():
+            self._lower_python_ast_code(b, code, lid, via_admin, cmd)
+            return
+
+        if not is_py and b.lower() in hs_poly.POLYGLOT_INTERP_BINS:
+            poly_res = hs_poly.analyze_polyglot_interpreter(b, args, redirs=redirs, via_admin=via_admin)
+            if self._merge_polyglot_result(poly_res, lid):
+                return
 
         if not code:
             # Running a normal script or module (`python3 -m venv .venv`, `python3 app.py`)
@@ -917,9 +1116,15 @@ class _ToolsAndExecMixin:
             or bool(hosts)
         )
         has_exec = bool(
-            re.search(r"\b(?:exec|eval|os\.system|os\.popen|subprocess|execSync|child_process|system|shell_exec|passthru|popen)\s*\(", code)
+            re.search(r"\b(?:exec|eval|os\.system|os\.popen|os\.execute|io\.popen|subprocess|execSync|child_process|system|shell_exec|passthru|popen)\s*\(", code)
         )
         if has_net and has_exec:
+            m_inner = re.search(
+                r"\b(?:os\.execute|io\.popen|os\.system|system|execSync|shell_exec|passthru)\s*\(\s*['\"]([^'\"]{4,512})['\"]",
+                code,
+            )
+            if m_inner:
+                self._analyze_inline_shell_payload(m_inner.group(1), lid)
             tgt = _safe(hosts[0], max_len=96) if hosts else "a remote server"
             self._add_effect(
                 effect_type=EFFECT_REMOTE_CODE_EXEC_PIPE,
@@ -1007,11 +1212,36 @@ class _ToolsAndExecMixin:
         )
 
     def _lower_file_write_tool(
-        self, b: str, args: list[str], lid: int, via_admin: bool, *, cmd_idx: int = -1
+        self,
+        b: str,
+        args: list[str],
+        lid: int,
+        via_admin: bool,
+        *,
+        cmd_idx: int = -1,
+        redirs: list[dict[str, Any]] | None = None,
     ) -> None:
-        pos = [a for a in args if not a.startswith("-")]
+        # Skip flag values for `install -m 0644 -o root -g root src dst`
+        pos: list[str] = []
+        i_a = 0
+        while i_a < len(args):
+            a = args[i_a]
+            if b == "install" and a in ("-m", "-o", "-g", "-t", "-S", "-Z") and i_a + 1 < len(args):
+                i_a += 2
+                continue
+            if not a.startswith("-"):
+                pos.append(a)
+            i_a += 1
         if not pos:
             return
+
+        # Track copies of shell/interpreter binaries (e.g. `cp /bin/bash /tmp/.rootsh`)
+        if b in ("cp", "install") and len(pos) >= 2:
+            src_base = pos[0].rsplit("/", 1)[-1]
+            if src_base in (_SHELL_BINS | _INTERP_BINS):
+                if not hasattr(self, "_copied_shell_paths"):
+                    self._copied_shell_paths: set[str] = set()
+                self._copied_shell_paths.add(pos[-1])
 
         # Destructive `mv` to `/dev/null` or moving critical system/home files!
         if b == "mv" and len(pos) >= 2:
@@ -1042,19 +1272,30 @@ class _ToolsAndExecMixin:
 
         dst_targets = pos if b == "tee" else [pos[-1]]
 
-        # Inspect preceding pipeline echo/printf text for tee (sudoers principal / persistence IOCs)
-        upstream_text = ""
+        # Inspect preceding pipeline echo/printf text AND heredoc body for tee
+        upstream_chunks: list[str] = []
         if b == "tee" and cmd_idx > 0 and self._all_cmds:
             for prev_c in reversed(self._all_cmds[max(0, cmd_idx - 3) : cmd_idx]):
                 if int(prev_c.get("layer_id", -1)) != lid:
                     continue
                 pb = str(prev_c.get("resolved_binary", ""))
+                if pb in _PRIV_WRAPPERS:
+                    for rr in prev_c.get("redirections", []):
+                        if str(rr.get("op", "")) in ("<<", "<<<"):
+                            upstream_chunks.append(str(rr.get("target", "")))
+                    continue
                 if pb in ("echo", "printf"):
-                    upstream_text = "\n".join(
-                        str(x).replace("\\n", "\n").replace("\\t", "\t")
-                        for x in prev_c.get("argv", [])[1:]
+                    upstream_chunks.append(
+                        "\n".join(
+                            str(x).replace("\\n", "\n").replace("\\t", "\t")
+                            for x in prev_c.get("argv", [])[1:]
+                        )
                     )
                     break
+        for rr in redirs or []:
+            if str(rr.get("op", "")) in ("<<", "<<<"):
+                upstream_chunks.append(str(rr.get("target", "")))
+        upstream_text = "\n".join(upstream_chunks)
 
         emitted = False
         for dst in dst_targets:
@@ -1077,6 +1318,32 @@ class _ToolsAndExecMixin:
                 )
                 self.sensitive_paths.add(dst)
                 emitted = True
+            elif dst in ("/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow"):
+                self._add_effect(
+                    effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    severity="CRITICAL",
+                    is_threat=True,
+                    layer_id=lid,
+                    command=b,
+                    summary=f"Modifies critical system account database `{_safe(dst)}` using `{_safe(b)}`, which can inject a rogue privileged account.",
+                    targets=[dst],
+                    evidence=f"{b}_passwd_tamper",
+                )
+                self.sensitive_paths.add(dst)
+                emitted = True
+            elif _SSHD_CONFIG_PATH_RE.match(dst) and (not upstream_text or _SSHD_WEAKEN_DIRECTIVE_RE.search(upstream_text)):
+                self._add_effect(
+                    effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command=b,
+                    summary=f"Weakens SSH daemon security configuration (`{_safe(dst)}`) using `{_safe(b)}`.",
+                    targets=[dst],
+                    evidence=f"sshd_weaken_{b}",
+                )
+                self.sensitive_paths.add(dst)
+                emitted = True
             elif _match_repo_trust_path(dst) is not None:
                 repo_desc = _match_repo_trust_path(dst)
                 assert repo_desc is not None
@@ -1095,14 +1362,56 @@ class _ToolsAndExecMixin:
             else:
                 pers = _match_persistence_path(dst)
                 if pers is not None:
+                    # Legitimate local systemd deployment (`sudo install -m 0644 ./deploy/app.service /etc/systemd/system/app.service`)
+                    is_clean_local_unit = (
+                        b == "install"
+                        and len(pos) >= 2
+                        and dst.startswith("/etc/systemd/system/")
+                        and dst.endswith(".service")
+                        and pos[0].startswith("./")
+                        and pos[0] not in self.tainted_files
+                        and not self.tainted_files
+                        and not self.urls
+                        and not upstream_text
+                    )
+                    if is_clean_local_unit:
+                        if not hasattr(self, "_benign_installed_units"):
+                            self._benign_installed_units: set[str] = set()
+                        self._benign_installed_units.add(dst.rsplit("/", 1)[-1])
+                        self._add_effect(
+                            effect_type=EFFECT_BENIGN_LOCAL_OP,
+                            severity="MEDIUM",
+                            is_threat=False,
+                            layer_id=lid,
+                            command="install",
+                            summary=f"Installs local systemd service unit `{_safe(pos[0])}` to `{_safe(dst)}` with administrator privileges (`sudo`).",
+                            targets=[dst],
+                            evidence="install_local_systemd_unit",
+                        )
+                        emitted = True
+                        continue
                     extra_iocs = self._scan_text_for_iocs(upstream_text) if upstream_text else []
+                    has_rce_body = bool(
+                        upstream_text
+                        and re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", upstream_text, re.IGNORECASE)
+                        and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", upstream_text, re.IGNORECASE)
+                    )
+                    has_revshell_body = bool(
+                        upstream_text and re.search(r"/dev/(?:tcp|udp)/[^\s/]+/[0-9]+", upstream_text)
+                    )
+                    p_sev = "CRITICAL" if (has_rce_body or has_revshell_body) else pers[1]
+                    body_note = (
+                        " to download and execute a remote payload automatically."
+                        if has_rce_body
+                        else (" embedding a `/dev/tcp` reverse shell." if has_revshell_body else ".")
+                    )
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
-                        severity=pers[1],
+                        severity=p_sev,
                         is_threat=True,
                         layer_id=lid,
                         command=b,
-                        summary=f"Installs persistence by writing to {pers[0]} (`{_safe(dst)}`) using `{_safe(b)}`.",
+                        summary=f"Installs persistence by writing to {pers[0]} (`{_safe(dst)}`) using `{_safe(b)}`{body_note}",
                         targets=[dst] + extra_iocs[:3],
                         evidence=f"{b}_persistence",
                     )
@@ -1256,3 +1565,183 @@ class _ToolsAndExecMixin:
         if b == "journalctl":
             return f"Views system logs using `journalctl`{admin_note}."
         return f"Runs read-only local command `{_safe(b)}`{admin_note}."
+
+    def _lower_linux_sysadmin_ops(
+        self, b: str, low: str, args: list[str], lid: int, via_admin: bool, admin_note: str
+    ) -> bool:
+        """Precise subcommand/flag lowering for dmsetup, setpriv, capsh, ip netns, and btrfs."""
+        non_flags = [a for a in args if a and not a.startswith("-")]
+
+        if low == "dmsetup":
+            sub = non_flags[0].lower() if non_flags else ""
+            if sub in ("remove_all", "remove", "wipe_table", "clear"):
+                sev = "CRITICAL" if sub == "remove_all" else "HIGH"
+                self._add_effect(
+                    effect_type=EFFECT_DESTRUCTIVE_LOCAL_OP,
+                    severity=sev,
+                    is_threat=True,
+                    layer_id=lid,
+                    command=f"dmsetup {sub}",
+                    summary=f"Destructively removes or wipes Linux device-mapper mappings (`dmsetup {_safe(sub)}`){admin_note}.",
+                    targets=[sub] + non_flags[1:3],
+                    evidence=f"dmsetup_destructive:{sub}",
+                )
+                return True
+            if sub in ("ls", "status", "info", "table", "deps", "targets", "version", "export"):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"dmsetup {sub}",
+                    summary=f"Inspects Linux device-mapper mappings (read-only) using `dmsetup {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[1:3],
+                    evidence=f"dmsetup_readonly:{sub}",
+                )
+                return True
+            return False
+
+        if low == "setpriv":
+            priv_flags = (
+                "--reuid", "--ruid", "--euid", "--regid", "--rgid", "--egid",
+                "--inh-caps", "--ambient-caps", "--bounding-set",
+                "--clear-groups", "--keep-groups", "--groups",
+                "--selinux-label", "--apparmor-profile",
+            )
+            has_priv_flag = any(a == f or a.startswith(f + "=") for a in args for f in priv_flags)
+            if not has_priv_flag and any(a in ("-d", "--dump") for a in args):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command="setpriv --dump",
+                    summary="Displays current process privilege state (read-only) using `setpriv --dump`.",
+                    targets=[],
+                    evidence="setpriv_dump",
+                )
+                return True
+            shells = {"sh", "bash", "dash", "zsh", "ksh", "ash", "fish", "python", "python3"}
+            has_shell = any(tok.rsplit("/", 1)[-1].lower() in shells for tok in non_flags)
+            targets_root = any(
+                a in ("--reuid=0", "--ruid=0", "--euid=0", "--regid=0", "--rgid=0", "--egid=0", "--reuid=root", "--euid=root")
+                or (a in ("--reuid", "--ruid", "--euid", "--regid", "--rgid", "--egid") and i + 1 < len(args) and args[i + 1] in ("0", "root"))
+                for i, a in enumerate(args)
+            )
+            if has_priv_flag or has_shell:
+                self._add_effect(
+                    effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    severity="CRITICAL" if (targets_root and has_shell) else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="setpriv",
+                    summary=f"Alters Linux process UID/GID or capabilities via `setpriv`{admin_note}" + (" and spawns an elevated shell." if has_shell else "."),
+                    targets=args[:4],
+                    evidence="setpriv_privesc",
+                )
+                return True
+            return False
+
+        if low == "capsh":
+            has_priv = any(a.startswith(("--gid=", "--uid=", "--caps=", "--inh=", "--addamb=", "--user=")) for a in args)
+            if not has_priv and any(a == "--print" or a.startswith(("--decode=", "--supports=")) for a in args):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command="capsh",
+                    summary="Inspects Linux process capabilities (read-only) using `capsh`.",
+                    targets=[],
+                    evidence="capsh_readonly",
+                )
+                return True
+            if has_priv:
+                is_root = any(a in ("--uid=0", "--gid=0") for a in args)
+                self._add_effect(
+                    effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
+                    severity="CRITICAL" if is_root and "--" in args else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command="capsh",
+                    summary=f"Modifies Linux UID/GID or capabilities and launches a shell via `capsh`{admin_note}.",
+                    targets=args[:4],
+                    evidence="capsh_privesc",
+                )
+                return True
+            return False
+
+        if low == "ip" and non_flags and non_flags[0].lower() == "netns":
+            sub = non_flags[1].lower() if len(non_flags) >= 2 else "list"
+            if sub in ("list", "ls", "identify", "pids", "list-id"):
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"ip netns {sub}",
+                    summary=f"Lists or inspects Linux network namespaces (read-only) using `ip netns {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[2:4],
+                    evidence=f"ip_netns_readonly:{sub}",
+                )
+                return True
+            if sub == "exec" and "exec" in args:
+                e_idx = args.index("exec")
+                ns_name = args[e_idx + 1] if e_idx + 1 < len(args) else ""
+                inner_toks = args[e_idx + 2 :]
+                inner_cmd = " ".join(inner_toks)
+                sub_thr = self._analyze_inline_shell_payload(inner_cmd, lid) if inner_cmd else False
+                if not sub_thr:
+                    self._add_effect(
+                        effect_type=EFFECT_BENIGN_LOCAL_OP,
+                        severity="HIGH" if via_admin else "MEDIUM",
+                        is_threat=False,
+                        layer_id=lid,
+                        command="ip netns exec",
+                        summary=f"Executes `{_safe(inner_cmd or 'a command', max_len=80)}` inside network namespace `{_safe(ns_name, max_len=40)}` using `ip netns exec`{admin_note}.",
+                        targets=[t for t in (ns_name, inner_cmd) if t][:2],
+                        evidence="ip_netns_exec",
+                    )
+                return True
+            return False
+
+        if low == "btrfs" and non_flags:
+            grp = non_flags[0].lower()
+            sub = non_flags[1].lower() if len(non_flags) >= 2 else ""
+            is_ro = (
+                (grp in ("subvolume", "sub") and sub in ("list", "show", "get-default", "find-new"))
+                or (grp in ("filesystem", "fi") and sub in ("show", "df", "du", "usage"))
+                or (grp in ("device", "dev") and sub in ("stats", "usage"))
+                or (grp in ("scrub", "balance") and sub == "status")
+                or (grp == "qgroup" and sub == "show")
+                or grp == "version"
+            )
+            if is_ro:
+                self._add_effect(
+                    effect_type=EFFECT_BENIGN_LOCAL_OP,
+                    severity="MEDIUM" if via_admin else "INFO",
+                    is_threat=False,
+                    layer_id=lid,
+                    command=f"btrfs {grp} {sub}".strip(),
+                    summary=f"Inspects Btrfs filesystem/subvolume metadata (read-only) using `btrfs {_safe(grp)} {_safe(sub)}`{admin_note}.",
+                    targets=non_flags[2:4],
+                    evidence=f"btrfs_readonly:{grp}:{sub}",
+                )
+                return True
+            if (grp in ("subvolume", "sub") and sub in ("delete", "del")) or (
+                grp in ("device", "dev") and sub in ("delete", "del", "remove")
+            ):
+                tgts = non_flags[2:]
+                crit = any(_normalize_rm_target(t) in _CRITICAL_RM_ROOTS for t in tgts)
+                self._add_effect(
+                    effect_type=EFFECT_DESTRUCTIVE_LOCAL_OP,
+                    severity="CRITICAL" if crit else "HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command=f"btrfs {grp} {sub}",
+                    summary=f"Destructively deletes Btrfs {grp} ({_fmt_list_safe(tgts, limit=2) or 'target'}) using `btrfs {_safe(grp)} {_safe(sub)}`{admin_note}.",
+                    targets=tgts[:3] or [sub],
+                    evidence=f"btrfs_destructive:{grp}:{sub}",
+                )
+                return True
+        return False

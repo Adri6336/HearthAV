@@ -1,0 +1,4 @@
+[Unit]
+Description=Local Demo
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8000 --bind 127.0.0.1

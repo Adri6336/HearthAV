@@ -22,304 +22,22 @@ if __name__ == "__main__":
             if _sub.is_dir():
                 sys.path.insert(0, str(_sub))
 
+from hearthshell_gate import (
+    AMBIGUOUS,
+    COMMANDS,
+    GateDecision,
+    SHELL_START,
+    classify_clipboard_text,
+    extract_cli_segments,
+    looks_like_bash,
+    normalize_broken_paste,
+    reviewable,
+)
 from hearthshell_sandbox import (
     DEFAULT_RUST_WORKER_BIN, HearthShellSandboxBroker, MAX_PASTE_BYTES, PRIVATE_TARGETS,
 )
 
-# A clipboard is mostly *not* code. Look only for short command prefixes or
-# shell syntax here. All parsing and translation live in the confined worker.
-COMMANDS = frozenset("""
-: [ alias apt apt-cache apt-get apt-key apt-mark arch awk axel base64 bash basename bat bg
-bun busybox bwrap cargo cat cd chgrp chmod chown chroot chrt chsh clear cmake command coproc
-cp crontab curl cut dash date dd deno df diff dig dirname disown dmesg dnf docker dpkg dpkg-deb
-du echo env eval exec exit expect export false fd file find firewall-cmd flatpak free gawk gcc
-g++ gdb git apk aria2c brew builtin composer declare doas fetch flock ftp gem gnome-terminal
-hash ionice let local ltrace lua luajit lwp-download mawk mkfifo nawk nodejs numactl nsenter
-pnpm printenv pwsh readonly renice script setsid shopt ssh-add stdbuf strace strings systemd-run
-taskset tclsh test trap true typeset unalias unshare xxd go gpg grep groupadd gunzip gzip head
-history host hostname hostnamectl id ifconfig install ip iptables journalctl jq kill killall
-ksh kubectl less ln locate ls lsblk lscpu lsmod lsof lspci make man md5sum mkdir mktemp mount
-mv nano nc netcat nft nice node nohup npm npx openssl pacman passwd perl pg_dump pgrep php ping
-pip pip3 pkexec pkill podman popd printf ps pushd pwd python python2 python3 read readlink
-realpath reboot rg rm rmdir rpm rsync ruby sed setfacl sh sha256sum shellcheck shred shutdown
-sleep snap socat sort source split ssh ssh-keygen scp sftp ss stat su sudo systemctl tail tar
-tee time timeout tmux top touch tr tree truncate ufw umount uname uniq unset unzip useradd
-usermod vi vim watch wc wget which whoami xargs xdg-open yarn yes yum zip zsh zypper
-""".split())
-# Common English words need extra evidence. Avoid triggering on prose like
-# "make sure to ..." or "install the update".
-AMBIGUOUS = frozenset("""
-alias arch bat bg cat clear cut date diff exit expect false file find free go head history host
-id install less let make man nice read script sleep sort source split tail test time top touch
-tree true watch yes zip
-""".split())
-_VERSIONED_INTERP = re.compile(
-    r"^(?:python[23](?:\.\d+)?|lua(?:\d+(?:\.\d+)?|jit)?|ruby\d+(?:\.\d+)?|php\d+(?:\.\d+)?|perl\d+(?:\.\d+)*)$"
-)
-_BRACE_EXP_CMD = re.compile(r"^(?:[^\s{};|&()]*\{[^}\s,\"']+,[^}\s]+\}[^\s;|]*)")
-_EMPTY_ENV_ASSIGN = re.compile(r"^[A-Za-z_]\w*=[ \t]+")
-_ZSH_PROCSUB = re.compile(r"(?:^|[\s;|&(])=\([^\s)]")
-_IFS_SEP = re.compile(r"\$\{IFS(?:[^}\s]*)\}|\$IFS(?![A-Za-z0-9_])")
-_LEADING_KW = re.compile(r"^(?:if|elif|while|until)[ \t]+")
-_LEADING_TIME = re.compile(r"^time(?:[ \t]+-p)?[ \t]+")
-_MULTILINE_COMPOUND = re.compile(
-    r"(?m)(?:^[ \t]*(?:if|elif)[ \t]+\S[^\n]*\n[ \t]*then(?:\s|$|;)"
-    r"|^[ \t]*(?:while|until)[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*select[ \t]+[A-Za-z_]\w*[ \t]+in[ \t]+\S[^\n]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*for[ \t]+(?:[A-Za-z_]\w*(?:[ \t]+in[ \t]+\S[^\n]*)?|\(\([^\n]*\)\))[ \t]*\n[ \t]*do(?:\s|$|;)"
-    r"|^[ \t]*function[ \t]+[A-Za-z_][\w.-]*(?:[ \t]*\(\s*\))?[ \t]*\n[ \t]*\{)"
-)
-SHELL_START = re.compile(
-    r"^(?:#![^\n]*\b(?:ba|da|k|z)?sh\b|(?:if|while|until)\s+(?:\[|.+;\s*(?:then|do)\b)"
-    r"|for\s+(?:\w+\s+in\b|[A-Za-z_]\w*\s*;\s*do\b|\(\()"
-    r"|select\s+[A-Za-z_]\w*\s+in\b.+;\s*do\b"
-    r"|case\s+\S+\s+in\b|function\s+[A-Za-z_][\w.-]*(?:\s*\(\s*\))?\s*\{|\w+\s*\(\s*\)\s*\{|\[\[\s|\$\(|\(\(|`"
-    r"|\.{1,2}/\S+|/(?:usr/(?:local/)?)?s?bin/\S+|/(?:[^/\s*?\[\]]*[*?\[][^/\s]*)(?:/[^/\s]*)*(?=\s|$|[<>;|&])"
-    r"|[\w/.~-]+\.sh(?:\s|$)"
-    r"|[A-Za-z_]\w*=\S+|set\s+-[a-zA-Z]|\.\s+\S+)"
-)
-SHELL_CHAIN = re.compile(r"(?:&&|\|\||[;|])\s*(?:[./\w-]+/)?([\w.+:-]+|\[)(?=\s|$|[;|])")
-COMMAND = re.compile(r"([\w.+:-]+|\[)(?=\s|[<>;|&()]|$)")
-LEADING_REDIR = re.compile(
-    r"^(?:[0-9]{0,2}(?:<<<\s*\S+|(?:<<-?|>>|[<>]&?)\s*(?:(?:/|\.\.?/|~|&[0-9-]|['\"])[^\s<>;|&]*|\S*[/~]\S*))\s+)+"
-)
-_SPOOF_CHARS = frozenset(
-    "\x1b\u0085\u2028\u2029\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
-)
-_ANSI_C_ESC = re.compile(r"\\(?:x([0-9a-fA-F]{2})|([0-7]{1,3})|(.))")
 MAX_STEPS, MAX_STEP_CHARS = 64, 1024
-
-
-def _decode_ansi_c_chunk(s):
-    def _rep(m):
-        if m.group(1) is not None:
-            return chr(int(m.group(1), 16))
-        if m.group(2) is not None:
-            return chr(int(m.group(2), 8) & 0xFF)
-        ch = m.group(3)
-        return {"n": "\n", "r": "\r", "t": "\t", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b"}.get(ch, ch)
-    return _ANSI_C_ESC.sub(_rep, s)
-
-
-def _extract_first_shell_word(line):
-    """Extract and dequote/unbackslash the leading shell token in O(n) time."""
-    out = []
-    i = 0
-    n = len(line)
-    quoted = False
-    while i < n:
-        ch = line[i]
-        if ch in " \t<>;|&()":
-            break
-        if ch == "\\" and i + 1 < n:
-            quoted = True
-            out.append(line[i + 1])
-            i += 2
-            continue
-        if ch == "$" and i + 1 < n and line[i + 1] == "'":
-            end = i + 2
-            while end < n:
-                if line[end] == "\\" and end + 1 < n:
-                    end += 2
-                    continue
-                if line[end] == "'":
-                    break
-                end += 1
-            if end < n and line[end] == "'":
-                quoted = True
-                out.append(_decode_ansi_c_chunk(line[i + 2:end]))
-                i = end + 1
-                continue
-        if ch == "$" and i + 1 < n and line[i + 1] == '"':
-            end = i + 2
-            while end < n:
-                if line[end] == "\\" and end + 1 < n:
-                    end += 2
-                    continue
-                if line[end] == '"':
-                    break
-                end += 1
-            if end < n and line[end] == '"':
-                quoted = True
-                seg = re.sub(r'\\(["\\$`])', r"\1", line[i + 2:end])
-                out.append(seg)
-                i = end + 1
-                continue
-        if ch == "$" and i + 1 < n and line[i + 1] == "{":
-            end = line.find("}", i + 2)
-            if end != -1:
-                body = line[i + 2 : end]
-                if body == "IFS" or body.startswith(("IFS:", "IFS%", "IFS#", "IFS/")):
-                    i = end + 1
-                    break
-                quoted = True
-                i = end + 1
-                continue
-        if ch == "$" and line.startswith("$IFS", i):
-            after = i + 4
-            if after >= n or not (line[after].isalnum() or line[after] == "_"):
-                i = after
-                break
-        if ch == "$" and i + 1 < n and line[i + 1] in "@*":
-            quoted = True
-            i += 2
-            continue
-        if ch in ("'", '"'):
-            end = i + 1
-            while end < n:
-                if ch == '"' and line[end] == "\\" and end + 1 < n:
-                    end += 2
-                    continue
-                if line[end] == ch:
-                    break
-                end += 1
-            if end < n and line[end] == ch:
-                quoted = True
-                seg = line[i + 1:end]
-                if ch == '"':
-                    seg = re.sub(r'\\(["\\$`])', r"\1", seg)
-                out.append(seg)
-                i = end + 1
-                continue
-        out.append(ch)
-        i += 1
-    word = "".join(out)
-    return word, line[i:].strip(), quoted
-
-
-def _is_known_command(word):
-    return word in COMMANDS or bool(_VERSIONED_INTERP.match(word))
-
-
-def _line_has_inline_shell_subst(line):
-    return ("$(" in line or "<(" in line or ">(" in line or "`" in line
-            or ("=(" in line and bool(_ZSH_PROCSUB.search(line))))
-
-
-def _line_looks_like_bash(raw_line):
-    line = raw_line.lstrip()
-    if not line.isascii():
-        line = "".join(c for c in line if unicodedata.category(c) != "Cf").lstrip()
-    if not line or (line.startswith("#") and not line.startswith("#!")):
-        return False
-    if "$IFS" in line or "${IFS" in line:
-        line = _IFS_SEP.sub(" ", line).lstrip()
-        if not line:
-            return False
-    if _line_has_inline_shell_subst(line):
-        return True
-    if SHELL_START.match(line) or _BRACE_EXP_CMD.match(line):
-        return True
-    line = line.removeprefix("$ ").lstrip()
-    # Unwrap arbitrary nesting of leading subshell `(`, brace group `{`, pipeline
-    # negation `!`, compound keywords (`if`/`elif`/`while`/`until`/`time`),
-    # leading redirections, and empty prefix env assignments (O(n) linear).
-    unwrapped_kw = False
-    while line:
-        prev = line
-        if line.startswith(("(", "{")):
-            if _BRACE_EXP_CMD.match(line):
-                return True
-            line = line[1:].lstrip()
-        elif line.startswith("!") and len(line) > 1 and line[1] in " \t":
-            line = line[1:].lstrip()
-        else:
-            m_kw = _LEADING_KW.match(line) or _LEADING_TIME.match(line)
-            if m_kw:
-                unwrapped_kw = True
-                line = line[m_kw.end():].lstrip()
-                continue
-            m_env = _EMPTY_ENV_ASSIGN.match(line)
-            if m_env:
-                line = line[m_env.end():].lstrip()
-            else:
-                m_redir = LEADING_REDIR.match(line)
-                if m_redir:
-                    line = line[m_redir.end():].lstrip()
-        if line == prev:
-            break
-    if not line:
-        return False
-    if SHELL_START.match(line) or _BRACE_EXP_CMD.match(line):
-        return True
-    match = COMMAND.match(line)
-    if match:
-        word = match[1]
-        args = line[match.end():].strip()
-    else:
-        word, args, _quoted = _extract_first_shell_word(line)
-    # Also handle backslashed/quoted/param-prefixed verbs even when COMMAND matched a partial prefix
-    if ("\\" in line[:32] or "'" in line[:32] or '"' in line[:32] or "$" in line[:32]):
-        dq_word, dq_args, was_quoted = _extract_first_shell_word(line)
-        if was_quoted and dq_word:
-            if SHELL_START.match(dq_word + (" " + dq_args if dq_args else "")):
-                return True
-            word, args = dq_word, dq_args
-    if word:
-        if _is_known_command(word):
-            if word not in AMBIGUOUS:
-                return True
-            shell_args = (
-                args.startswith(("-", ".", "/", "~", "$", "'", '"', "|", ";", "&", "<", ">"))
-                or (word == "go" and bool(args) and args.split()[0] in ("build", "run", "install", "test"))
-                or any(x in args for x in (" |", " &&", " ||", " >", " <", "|", ";", "}", "="))
-            )
-            if shell_args:
-                return True
-            if unwrapped_kw:
-                if not args and word in ("true", "false", ":"):
-                    return True
-            elif not args or " " not in args:
-                return True
-        if args.startswith("--") or (args.startswith("-") and " " in args and "/" in args):
-            return True
-    if any(_is_known_command(m[1]) for m in SHELL_CHAIN.finditer(line)):
-        return True
-    return False
-
-
-def reviewable(text):
-    if not isinstance(text, str) or not text or len(text) > MAX_PASTE_BYTES or "\0" in text:
-        return False
-    try:
-        return len(text.encode("utf-8")) <= MAX_PASTE_BYTES
-    except UnicodeError:
-        return False
-
-
-def looks_like_bash(text):
-    if not reviewable(text):
-        return False
-    # Terminal escape / C0-C1 control / BiDi / Unicode Tag / nonstandard newline / lone CR /
-    # horizontal-pad pastejacking primitives must always reach the confined worker.
-    normalized = text.replace("\r\n", "\n")
-    if "\r" in normalized:
-        return True
-    if " " * 64 in normalized or "\t" * 16 in normalized:
-        return True
-    for c in normalized:
-        o = ord(c)
-        if ((o < 0x20 and c not in "\t\n") or o == 0x7F or (0x80 <= o <= 0x9F)
-                or c in _SPOOF_CHARS or (0xE0000 <= o <= 0xE007F)):
-            return True
-    # Collapse POSIX backslash-newline line continuations before line-by-line inspection.
-    joined = normalized.replace("\\\n", "")
-    if "\n" in joined:
-        norm_ml = _IFS_SEP.sub(" ", joined) if ("$IFS" in joined or "${IFS" in joined) else joined
-        if _MULTILINE_COMPOUND.search(norm_ml):
-            return True
-    for raw_line in joined.split("\n"):
-        if len(raw_line) > 2048:
-            stripped_head = raw_line[:64].lstrip()
-            if (not stripped_head.startswith("#") or stripped_head.startswith("#!")) and _line_has_inline_shell_subst(raw_line):
-                return True
-            if _line_looks_like_bash(raw_line[:2048]) or _line_looks_like_bash(raw_line[-2048:]):
-                return True
-            if any(_is_known_command(m[1]) for m in SHELL_CHAIN.finditer(raw_line)):
-                return True
-        elif _line_looks_like_bash(raw_line):
-            return True
-    return False
 
 
 def plain_step(step):
@@ -459,30 +177,223 @@ def inspect(text, *, highlights=False):
     return tier, steps
 
 
+_DRAWER_URL_RE = re.compile(r"\b(?:https?|ftp)://[^\s'\"<>`|;&()]{4,240}", re.IGNORECASE)
+
+
+def _extract_remote_urls_for_drawer(text):
+    """Extract unique remote URLs from command text for opt-in Drawer expansion."""
+    out = []
+    seen = set()
+    for m in _DRAWER_URL_RE.finditer(str(text or "")):
+        u = m.group(0).rstrip(".,);'\"")
+        if u and u not in seen:
+            seen.add(u)
+            out.append(u)
+            if len(out) >= 8:
+                break
+    return out
+
+
+def _format_chain_for_drawer(chain_result):
+    """Convert an `expand_command_chain()` dict into Drawer display arguments."""
+    if not isinstance(chain_result, dict):
+        return (
+            "unknown",
+            ["HearthAV couldn’t complete remote certificate and chain inspection."],
+            {},
+            None,
+            None,
+            None,
+        )
+    tier = str(chain_result.get("tier", "unknown"))
+    if tier not in ("T0", "T1", "T2", "T3", "T4", "unknown"):
+        tier = "unknown"
+    raw_steps = list(chain_result.get("disclosure_steps") or [])
+    raw_badges = chain_result.get("disclosure_badges") or {}
+    steps = []
+    badges = {}
+    for raw_st in raw_steps[:MAX_STEPS]:
+        if not isinstance(raw_st, str):
+            continue
+        cleaned = plain_step(raw_st)
+        if not cleaned:
+            continue
+        steps.append(cleaned)
+        if raw_st in raw_badges and isinstance(raw_badges[raw_st], (list, tuple)) and len(raw_badges[raw_st]) == 2:
+            badges[cleaned] = (str(raw_badges[raw_st][0]), str(raw_badges[raw_st][1]))
+    if not steps:
+        steps = ["Remote certificate and chain inspection completed with no additional remote stages."]
+    certs = [c for c in (chain_result.get("certificates") or []) if isinstance(c, dict)]
+    tldr = None
+    if chain_result.get("downgrade_detected"):
+        tldr = "HTTPS redirected to plaintext HTTP — possible TLS downgrade attack."
+    elif chain_result.get("cloaking_detected"):
+        tldr = "Server returned different content to curl vs browser (cloaking detected)."
+    elif chain_result.get("cross_org_redirect"):
+        tldr = "Redirected across distinct TLS certificate organizations."
+    elif certs and not certs[0].get("verified"):
+        tldr = plain_step(str(certs[0].get("plain_english_summary") or "TLS certificate verification failed."))
+    elif chain_result.get("expanded_hops", 0) > 0:
+        tldr = f"Expanded {chain_result['expanded_hops']} remote stage(s) and verified TLS certificate(s)."
+    return tier, steps, badges, tldr, chain_result.get("rating"), certs
+
+
+def _fuse_inspect_full_rating(
+    raw,
+    local_rep,
+    provenance_reports,
+    detonation_reports,
+    chain_expansion,
+    *,
+    fetch_remote=False,
+    detonate=False,
+):
+    """Fuse Pillar C/D, local context, provenance, detonation, and chain expansion into a holistic rating."""
+    import hearthshell_rating as hs_rating
+
+    base_tier_num = int(raw.get("tier_num", 0))
+    effect_types = list(raw.get("effect_types") or [])
+    has_remote_exec = "REMOTE_CODE_EXEC_PIPE" in effect_types
+
+    prov_order = {
+        "P0": 0, "LOCAL_HIJACKED": 0, "P1": 1, "LOCAL_UNOWNED": 2,
+        "P2": 3, "P3": 4, "P4": 5, "P5": 6, "LOCAL_VERIFIED": 6, "N/A": 9,
+    }
+    candidates = [str(pr.get("tier", "P1")) for pr in provenance_reports]
+    if local_rep and local_rep.get("worst_provenance") not in (None, "N/A"):
+        candidates.append(str(local_rep["worst_provenance"]))
+    if isinstance(chain_expansion, dict) and chain_expansion.get("expanded"):
+        c_prov = ((chain_expansion.get("rating") or {}).get("axes") or {}).get("provenance", {}).get("tier")
+        if c_prov and c_prov != "N/A":
+            candidates.append(str(c_prov))
+    chosen_prov = min(candidates, key=lambda t: prov_order.get(t, 1)) if candidates else "N/A"
+
+    payload_level = int(((raw.get("rating") or {}).get("axes") or {}).get("payload", {}).get("level", -1))
+    for pr in provenance_reports:
+        payload_level = max(payload_level, int(pr.get("payload_level", -1)))
+    if local_rep:
+        payload_level = max(payload_level, int(local_rep.get("max_binary_payload_level", -1)))
+        ls = int(local_rep.get("max_script_tier_num", 0))
+        if ls >= 3:
+            base_tier_num = max(base_tier_num, ls)
+    for dr in detonation_reports:
+        if isinstance(dr.get("payload_level"), int):
+            payload_level = max(payload_level, dr["payload_level"])
+
+    cert_status = ""
+    cert_grade = ""
+    cross_org = False
+    downgrade = False
+    any_chain_cloaked = False
+    if isinstance(chain_expansion, dict) and chain_expansion.get("expanded"):
+        c_rating = chain_expansion.get("rating") or {}
+        c_pl = int(((c_rating.get("axes") or {}).get("payload") or {}).get("level", -1))
+        payload_level = max(payload_level, c_pl)
+        base_tier_num = max(base_tier_num, int(chain_expansion.get("tier_num", 0)))
+        c_cert_axis = ((c_rating.get("axes") or {}).get("certificate") or {})
+        cert_status = str(c_cert_axis.get("status") or "")
+        cert_grade = str(c_cert_axis.get("grade") or "")
+        cross_org = bool(chain_expansion.get("cross_org_redirect"))
+        downgrade = bool(chain_expansion.get("downgrade_detected"))
+        any_chain_cloaked = bool(chain_expansion.get("cloaking_detected"))
+
+    integrity_level = int(((raw.get("rating") or {}).get("axes") or {}).get("integrity", {}).get("level", 0))
+    any_cloaked = any(pr.get("cloaking_detected") for pr in provenance_reports) or any_chain_cloaked
+    all_remote_pinned = (
+        (bool(provenance_reports) and all(bool(pr.get("pinned_command")) for pr in provenance_reports))
+        or bool(isinstance(chain_expansion, dict) and chain_expansion.get("pinned_commands"))
+    )
+    if any_cloaked:
+        integrity_level = 4
+    elif all_remote_pinned and integrity_level == 2:
+        integrity_level = 0
+
+    coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
+    any_sub_limited = (
+        bool(local_rep and local_rep.get("limited"))
+        or any(pr.get("limited") for pr in provenance_reports)
+        or (isinstance(chain_expansion, dict) and any(st.get("limited") for st in chain_expansion.get("chain_stages") or []))
+    )
+    any_cloak_incomplete = any(pr.get("cloaking_probe_incomplete") for pr in provenance_reports)
+    if raw.get("limited") or raw.get("truncated_over_256kib") or any_sub_limited:
+        coverage = "LIMITED"
+    elif fetch_remote and (any(pr.get("fetch_error") for pr in provenance_reports) or any_cloak_incomplete):
+        coverage = "PARTIAL"
+    elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
+        if coverage == "HIGH":
+            coverage = "PARTIAL"
+
+    intent_level = max(base_tier_num, 2 if (raw.get("system_changes") or {}).get("uses_admin_privileges") else 0)
+    if (
+        has_remote_exec
+        and all_remote_pinned
+        and not any_cloak_incomplete
+        and not any_sub_limited
+        and chosen_prov in ("P2", "P3", "P4", "P5")
+        and payload_level in (0, 1)
+        and integrity_level <= 1
+        and not downgrade
+        and not cross_org
+        and all(
+            (pr.get("script_analysis") or {}).get("tier_num", 0) <= 2
+            for pr in provenance_reports
+            if pr.get("script_analysis")
+        )
+    ):
+        intent_level = 2
+
+    tls_ass = raw.get("tls_assessment") or {}
+    tls_weakened = bool(
+        tls_ass.get("tls_disabled")
+        or tls_ass.get("rogue_ca")
+        or tls_ass.get("weak_tls_protocol")
+        or tls_ass.get("ssh_host_key_disabled")
+    )
+    return hs_rating.compute_holistic_rating(
+        hs_rating.RatingInputs(
+            base_tier_num=base_tier_num,
+            intent_level=intent_level,
+            provenance_tier=chosen_prov,
+            payload_level=payload_level,
+            integrity_level=integrity_level,
+            coverage=coverage,
+            has_remote_exec=has_remote_exec,
+            is_hash_pinned=all_remote_pinned,
+            cert_status=cert_status,
+            cert_grade=cert_grade,
+            tls_weakened=tls_weakened,
+            cross_org_redirect=cross_org,
+            downgrade_detected=downgrade,
+        )
+    )
+
+
 def inspect_full(
     text,
     *,
     cwd=None,
     local_context=True,
     fetch_remote=False,
+    expand_chain=False,
     detonate=False,
     pin_stage=False,
     stage_dir=None,
     broker=None,
 ):
     """Comprehensive deterministic inspection fusing HearthRoom v2, Ring-1 local context,
-    certified provider provenance, deep static binary explanation, optional KVM microVM
-    detonation, and 5-axis non-compensatory holistic rating.
+    certified provider provenance, opt-in TLS cert & recursive remote chain expansion,
+    deep static binary explanation, optional KVM microVM detonation, and holistic rating.
 
     Never executes untrusted commands on the host and never logs command text to disk.
-    Outbound network fetches and KVM detonation remain strictly opt-in (`False` by default).
+    Outbound network fetches, chain expansion, and KVM detonation remain strictly opt-in.
     """
     import contextlib
     import hashlib
+    import hearthshell_cert as hs_cert
+    import hearthshell_chain_expand as hs_chain
     import hearthshell_detonate as hs_det
     import hearthshell_local_context as hs_local
     import hearthshell_provenance as hs_prov
-    import hearthshell_rating as hs_rating
     from hearthshell_sandbox import SandboxError
 
     if not reviewable(text):
@@ -590,6 +501,21 @@ def inspect_full(
             if prep.get("pinned_command"):
                 pinned_commands.append(prep["pinned_command"])
 
+        # 3b. Opt-in live TLS certificate judgment & recursive multi-hop chain expansion
+        chain_expansion = None
+        if expand_chain:
+            chain_expansion = hs_chain.expand_command_chain(
+                text,
+                allow_network=True,
+                pin_stage=bool(pin_stage),
+                stage_dir=stage_dir,
+                script_analyzer=_confined_script,
+                binary_analyzer=_confined_binary,
+            )
+            for pcmd in chain_expansion.get("pinned_commands") or ():
+                if pcmd not in pinned_commands:
+                    pinned_commands.append(pcmd)
+
     # 4. Opt-in hardware-virtualized KVM microVM detonation (never runs on host kernel!)
     if detonate:
         # Check staged/local ELF binaries if available, otherwise report host microVM readiness cleanly
@@ -609,100 +535,21 @@ def inspect_full(
         else:
             detonation_reports.append(hs_det.probe_microvm_environment())
 
-    # 5. Holistic non-compensatory 5-axis rating fusion
-    base_tier_num = int(raw.get("tier_num", 0))
-    effect_types = list(raw.get("effect_types") or [])
-    has_remote_exec = "REMOTE_CODE_EXEC_PIPE" in effect_types
-
-    # Worst provenance across remote URLs and local context
-    prov_order = {
-        "P0": 0, "LOCAL_HIJACKED": 0, "P1": 1, "LOCAL_UNOWNED": 2,
-        "P2": 3, "P3": 4, "P4": 5, "P5": 6, "LOCAL_VERIFIED": 6, "N/A": 9,
-    }
-    chosen_prov = "N/A"
-    candidates = []
-    for pr in provenance_reports:
-        candidates.append(str(pr.get("tier", "P1")))
-    if local_rep and local_rep.get("worst_provenance") not in (None, "N/A"):
-        candidates.append(str(local_rep["worst_provenance"]))
-    if candidates:
-        chosen_prov = min(candidates, key=lambda t: prov_order.get(t, 1))
-
-    # Worst payload level across embedded Pillar D artifacts, remote downloads, local binaries, & microVM
-    payload_level = int(((raw.get("rating") or {}).get("axes") or {}).get("payload", {}).get("level", -1))
-    for pr in provenance_reports:
-        pl = int(pr.get("payload_level", -1))
-        if pl > payload_level:
-            payload_level = pl
-    if local_rep:
-        lb = int(local_rep.get("max_binary_payload_level", -1))
-        if lb > payload_level:
-            payload_level = lb
-        ls = int(local_rep.get("max_script_tier_num", 0))
-        if ls >= 3:
-            base_tier_num = max(base_tier_num, ls)
-    for dr in detonation_reports:
-        if isinstance(dr.get("payload_level"), int) and dr["payload_level"] > payload_level:
-            payload_level = dr["payload_level"]
-
-    # Integrity level (spoofing / cloaking / obfuscation / pinning)
-    integrity_level = int(((raw.get("rating") or {}).get("axes") or {}).get("integrity", {}).get("level", 0))
-    any_cloaked = any(pr.get("cloaking_detected") for pr in provenance_reports)
-    all_remote_pinned = bool(provenance_reports) and all(bool(pr.get("pinned_command")) for pr in provenance_reports)
-    if any_cloaked:
-        integrity_level = 4
-    elif all_remote_pinned and integrity_level == 2:
-        integrity_level = 0
-
-    # Coverage
-    coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
-    any_sub_limited = (
-        bool(local_rep and local_rep.get("limited"))
-        or any(pr.get("limited") for pr in provenance_reports)
-    )
-    any_cloak_incomplete = any(pr.get("cloaking_probe_incomplete") for pr in provenance_reports)
-    if raw.get("limited") or raw.get("truncated_over_256kib") or any_sub_limited:
-        coverage = "LIMITED"
-    elif fetch_remote and (any(pr.get("fetch_error") for pr in provenance_reports) or any_cloak_incomplete):
-        coverage = "PARTIAL"
-    elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
-        if coverage == "HIGH":
-            coverage = "PARTIAL"
-
-    # Intent: if a certified remote installer was downloaded, deeply inspected cleanly, and hash-pinned,
-    # its command intent is calibrated to system/installer change (I2) rather than unverified RCE (I4).
-    intent_level = max(base_tier_num, 2 if (raw.get("system_changes") or {}).get("uses_admin_privileges") else 0)
-    if (
-        has_remote_exec
-        and all_remote_pinned
-        and not any_cloak_incomplete
-        and not any_sub_limited
-        and chosen_prov in ("P2", "P3", "P4", "P5")
-        and payload_level in (0, 1)
-        and integrity_level <= 1
-        and all(
-            (pr.get("script_analysis") or {}).get("tier_num", 0) <= 2
-            for pr in provenance_reports
-            if pr.get("script_analysis")
-        )
-    ):
-        intent_level = 2
-
-    fused_rating = hs_rating.compute_holistic_rating(
-        hs_rating.RatingInputs(
-            base_tier_num=base_tier_num,
-            intent_level=intent_level,
-            provenance_tier=chosen_prov,
-            payload_level=payload_level,
-            integrity_level=integrity_level,
-            coverage=coverage,
-            has_remote_exec=has_remote_exec,
-            is_hash_pinned=all_remote_pinned,
-        )
+    # 5. Holistic non-compensatory rating fusion
+    fused_rating = _fuse_inspect_full_rating(
+        raw,
+        local_rep,
+        provenance_reports,
+        detonation_reports,
+        chain_expansion,
+        fetch_remote=bool(fetch_remote),
+        detonate=bool(detonate),
     )
 
     # Build clean merged output (drop bulky raw pillar_b AST)
     report = {k: v for k, v in raw.items() if k != "pillar_b"}
+    report["tls_assessment"] = raw.get("tls_assessment") or hs_cert.analyze_command_tls_posture(text, urls=urls)
+    report["chain_expansion"] = chain_expansion
     report["rating"] = fused_rating
     report["tier"] = fused_rating["tier"]
     report["tier_num"] = fused_rating["tier_num"]
@@ -726,12 +573,42 @@ def inspect_full(
     report["detonation"] = detonation_reports
     report["pinned_commands"] = pinned_commands
     report["ring1_parsers_confined"] = True
+    if (
+        not isinstance(report.get("blast_radius"), dict)
+        or not isinstance(report.get("safe_alternatives"), list)
+        or not isinstance(report.get("mitre_techniques"), list)
+        or fused_rating["tier_num"] > int(raw.get("tier_num", 0))
+    ):
+        import hearthshell_actionable as hs_act
+
+        act = hs_act.build_actionable_defense(
+            tier_num=int(fused_rating["tier_num"]),
+            effects=list(report.get("effects") or ()),
+            effect_types=list(report.get("effect_types") or ()),
+            system_changes=dict(report.get("system_changes") or {}),
+            extracted_iocs=dict(report.get("extracted_iocs") or {}),
+            tls_assessment=report.get("tls_assessment"),
+            command_text=text,
+        )
+        report["blast_radius"] = act["blast_radius"]
+        report["safe_alternatives"] = act["safe_alternatives"]
+        merged_mitre = sorted(
+            {*(report.get("mitre_techniques") or ()), *act["mitre_techniques"]}
+            if int(fused_rating["tier_num"]) > 0 or act["mitre_techniques"]
+            else ()
+        )
+        report["mitre_techniques"] = merged_mitre
     return report
 
 
 def step_badges(result, steps):
     """Match explanations to worker findings, never to keywords in user arguments."""
     badges = {}
+    step_by_core = {}
+    for st in steps:
+        step_by_core[st] = st
+        core = re.sub(r"^\[Step \d+\]\s*", "", st)
+        step_by_core.setdefault(core, st)
     for effect in result.get("effects") or ():
         if not isinstance(effect, dict):
             continue
@@ -748,16 +625,17 @@ def step_badges(result, steps):
             if not isinstance(sentence, str):
                 continue
             body = plain_step(sentence)
-            if body not in steps:
+            matched = step_by_core.get(body)
+            if matched is None:
                 continue
             if kind == "REMOTE_CODE_EXEC_PIPE" and body.startswith("Downloads code from") and effect.get("steps"):
-                badges[body] = ("DOWNLOAD", "caution")
+                badges[matched] = ("DOWNLOAD", "caution")
             elif kind == "REMOTE_CODE_EXEC_PIPE" and body.endswith("with administrator privileges."):
-                badges[body] = ("ADMIN EXEC", "danger")
+                badges[matched] = ("ADMIN EXEC", "danger")
             elif effect.get("is_threat") or severity in ("HIGH", "CRITICAL"):
-                badges[body] = (caption, "danger")
+                badges[matched] = (caption, "danger")
             else:
-                badges.setdefault(body, ("CAUTION", "caution"))
+                badges.setdefault(matched, ("CAUTION", "caution"))
     for step in steps:
         if step.startswith(("Live Rust deep scanner ", "Deep inspection (“HearthProbe”)",
                             "Deep binary analysis (“HearthProbe”)", "Detected a decompression bomb ")):
@@ -767,6 +645,8 @@ def step_badges(result, steps):
 
 def display_report(result):
     """Keep stronger findings visible even when the explanation is partial."""
+    import hearthshell_actionable as hs_act
+
     tier = result["tier"]
     if tier not in ("T0", "T1", "T2", "T3", "T4"):
         raise ValueError("Incomplete inspection")
@@ -784,6 +664,7 @@ def display_report(result):
             shortened = True
         if step:
             visible.append(step)
+    visible = hs_act.hoist_threat_steps_for_display(result, visible)
     effects = result.get("effects")
     no_effects = isinstance(effects, list) and not effects
     effects_malformed = not isinstance(effects, list)
@@ -821,7 +702,7 @@ class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
     def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=partial(inspect, highlights=True),
-                 window=None, loop=None, pool=None):
+                 window=None, loop=None, pool=None, expand_remote_fn=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
@@ -830,6 +711,7 @@ class Inspector:
         self.window = window
         self.loop = loop
         self.pool = pool
+        self.expand_remote_fn = expand_remote_fn
         self.reads = set()
         self.manual_request = self.cancel_selection = None
         self.focus_handler = None
@@ -838,6 +720,7 @@ class Inspector:
         self.serial = 0
         self.pending = None
         self.working = False
+        self.expanding = False
         self.queued = None
         self.restoring = False
         self.writing = False
@@ -845,6 +728,7 @@ class Inspector:
         self.x11_oversize = False
         self.monitor = None
         self.drawer.on_close = self.finish
+        self.drawer.on_expand_remote = self.expand_remote
 
     def enable(self, lost=None):
         if self.handler is None:
@@ -1160,10 +1044,60 @@ class Inspector:
     def completed(self, seq, result):
         self.working = False
         if self.serial == seq:
-            self.drawer.result(*result)
+            remote_urls = _extract_remote_urls_for_drawer(self.pending or "")
+            if remote_urls:
+                self.drawer.result(*result, remote_urls=remote_urls)
+            else:
+                self.drawer.result(*result)
         if self.queued == self.serial:
             self.queued = None
             self.start()
+        return False
+
+    def _run_expand_remote(self, text):
+        if callable(self.expand_remote_fn):
+            return self.expand_remote_fn(text)
+        import hearthshell_chain_expand as hs_chain
+        optional = DEFAULT_RUST_WORKER_BIN
+        with HearthShellSandboxBroker(
+            python_bin="/usr/bin/python3",
+            enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
+        ) as broker:
+            return hs_chain.expand_command_chain(text, allow_network=True, broker=broker)
+
+    def expand_remote(self):
+        if not self.pending or self.expanding:
+            return
+        self.expanding = True
+        seq, text = self.serial, self.pending
+
+        def work():
+            try:
+                chain_result = self._run_expand_remote(text)
+            except Exception:
+                # Never expose raw clipboard command text via exception payloads.
+                chain_result = None
+            self.dispatch(self.expanded_completed, seq, chain_result)
+
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.expanded_completed(seq, None)
+
+    def expanded_completed(self, seq, chain_result):
+        self.expanding = False
+        if self.serial != seq:
+            return False
+        tier, steps, badges, tldr, rating, cert_summary = _format_chain_for_drawer(chain_result)
+        self.drawer.result(
+            tier,
+            steps,
+            badges,
+            tldr=tldr,
+            rating=rating,
+            remote_urls=[],
+            cert_summary=cert_summary,
+        )
         return False
 
     def finish(self, copy):
@@ -1284,6 +1218,13 @@ def format_cli_report(report, *, verbose=False):
         for st in local_steps:
             lines.append(f"  - {st}")
 
+    tls_ass = report.get("tls_assessment") or {}
+    tls_steps = [plain_step(s) for s in (tls_ass.get("plain_english_steps") or []) if isinstance(s, str)]
+    if tls_steps:
+        lines.append(f"\nTLS & transport assessment (offline grade {tls_ass.get('cert_grade_offline', '?')}):")
+        for st in tls_steps:
+            lines.append(f"  - {st}")
+
     provs = report.get("provenance") or []
     if provs:
         lines.append("\nOnline provider provenance:")
@@ -1292,6 +1233,32 @@ def format_cli_report(report, *, verbose=False):
             lines.append(f"  - [{pr.get('tier', '?')}] {plain_step(str(off.get('url', '')))}")
             for st in pr.get("summary_steps") or []:
                 lines.append(f"      {plain_step(str(st))}")
+
+    chain_exp = report.get("chain_expansion") or {}
+    certs = [c for c in (chain_exp.get("certificates") or []) if isinstance(c, dict)]
+    if certs:
+        lines.append("\nTLS Certificate Judgments:")
+        for c in certs:
+            lines.append(f"  - [{c.get('cert_grade', '?')} / {str(c.get('status', '?')).upper()}] {plain_step(str(c.get('url', '')))}")
+            lines.append(f"      {plain_step(str(c.get('plain_english_summary', '')))}")
+            for f in (c.get("findings") or [])[:3]:
+                lines.append(f"      ! {plain_step(str(f))}")
+
+    stages = [st for st in (chain_exp.get("chain_stages") or []) if isinstance(st, dict) and st.get("stage_depth", 0) > 0]
+    if stages:
+        lines.append(f"\nExpanded Remote Command Chain ({chain_exp.get('expanded_hops', len(stages))} hop(s)):")
+        for st in stages:
+            sha_short = (str(st.get("sha256") or "")[:12] or "unfetched")
+            lines.append(
+                f"  - Stage {st.get('stage_depth')} [{st.get('tier', '?')}] "
+                f"{plain_step(str(st.get('final_url') or st.get('url') or ''))} (sha256={sha_short})"
+            )
+            if st.get("tldr"):
+                lines.append(f"      {plain_step(str(st['tldr']))}")
+            if st.get("error"):
+                lines.append(f"      ! {plain_step(str(st['error']))}")
+        for dstep in (chain_exp.get("disclosure_steps") or [])[:10]:
+            lines.append(f"  * {plain_step(str(dstep))}")
 
     det = report.get("detonation") or []
     if det:
@@ -1305,6 +1272,31 @@ def format_cli_report(report, *, verbose=False):
         lines.append("\nHash-pinned safe command (TOCTOU-proof):")
         for cmd in pinned:
             lines.append(f"  {cmd}")
+
+    br = report.get("blast_radius")
+    if isinstance(br, dict) and br.get("reversibility"):
+        doms = ", ".join(str(d) for d in (br.get("affected_domains") or ())) or "none"
+        lines.append(
+            f"\nBlast radius: {plain_step(str(br.get('reversibility', '')))} | "
+            f"privilege: {plain_step(str(br.get('privilege_scope', 'user')))} | "
+            f"persistence: {plain_step(str(br.get('persistence_scope', 'none')))} | "
+            f"data: {plain_step(str(br.get('data_exposure', 'none')))} | "
+            f"network egress: {'yes' if br.get('network_egress') else 'no'} | "
+            f"domains: {plain_step(doms)}"
+        )
+
+    mitre = [str(m) for m in (report.get("mitre_techniques") or ()) if isinstance(m, str) and m]
+    if mitre:
+        lines.append("MITRE ATT&CK: " + ", ".join(mitre))
+
+    alts = [a for a in (report.get("safe_alternatives") or ()) if isinstance(a, dict) and a.get("command")]
+    if alts:
+        lines.append("\nSafe alternatives:")
+        for alt in alts[:3]:
+            lines.append(f"  - {plain_step(str(alt.get('title', 'Safer option')))}")
+            lines.append(f"      $ {plain_step(str(alt.get('command', '')))}")
+            if alt.get("rationale"):
+                lines.append(f"      {plain_step(str(alt.get('rationale', '')))}")
 
     reasons = rating.get("reasons") or []
     if reasons:
@@ -1361,7 +1353,8 @@ def cli(argv):
     parser.add_argument("--file", dest="script_file", help="read a local shell script file (O_NOFOLLOW, max 256 KiB)")
     parser.add_argument("--no-local-context", action="store_true", help="skip Ring-1 $PATH, dpkg, manpage, and local script checks")
     parser.add_argument("--fetch-remote", action="store_true", help="opt-in isolated HTTPS download & deep inspection of referenced URLs")
-    parser.add_argument("--pin", action="store_true", help="stage verified downloads read-only and emit a TOCTOU-proof sha256sum-pinned command (requires --fetch-remote)")
+    parser.add_argument("--expand-chain", action="store_true", help="opt-in TLS certificate inspection and recursive remote command-chain expansion (never runs fetched code)")
+    parser.add_argument("--pin", action="store_true", help="stage verified downloads read-only and emit a TOCTOU-proof sha256sum-pinned command (requires --fetch-remote or --expand-chain)")
     parser.add_argument("--detonate", action="store_true", help="opt-in hardware KVM microVM behavioral inspection for ELF binaries (never runs on host)")
     parser.add_argument("--verbose", "-v", action="store_true", help="show Zoom-2 proof tree with per-flag, DSL, and nested-command breakdowns")
     parser.add_argument("--json", dest="as_json", action="store_true", help="output structured machine-readable JSON")
@@ -1394,8 +1387,9 @@ def cli(argv):
         text,
         local_context=not args.no_local_context,
         fetch_remote=bool(args.fetch_remote),
+        expand_chain=bool(args.expand_chain),
         detonate=bool(args.detonate),
-        pin_stage=bool(args.pin and args.fetch_remote),
+        pin_stage=bool(args.pin and (args.fetch_remote or args.expand_chain)),
     )
     if args.as_json:
         print(json.dumps(report, indent=2, sort_keys=True))

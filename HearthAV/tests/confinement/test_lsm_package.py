@@ -320,7 +320,8 @@ class Maintenance(Temporary):
 
     def test_standard_installer_detects_old_or_current_gate(self):
         for version in ("3.0.0", "4.0.0", "4.1.0~rc2~dev6.1", "4.1.0~rc2~dev6.2",
-                        "4.1.0~rc2~dev6.3", "4.1.0~rc2~dev6.4", "4.1.0~rc2~dev6.4.1", guard.RELEASE):
+                        "4.1.0~rc2~dev6.3", "4.1.0~rc2~dev6.4", "4.1.0~rc2~dev6.4.1",
+                        "4.1.0~rc2~dev6.4.2", "4.1.0~rc2~dev6.4.3", guard.RELEASE):
             with self.subTest(version=version):
                 self.enrolled = "active"
                 with self.assertRaisesRegex(ValueError, GATE):

@@ -1,0 +1,144 @@
+{
+  "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
+  "branch": "research/bash-inspector-v4",
+  "started_at": "2026-12-25 18:39:35 UTC",
+  "updated_at": "2026-12-25 20:29:18 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Independent Red-Team ACCEPT (122/122) \u00b7 All 7 Moved-Goalpost Indicators 100.0% (p99 15.1 ms)",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
+    "kernel": "Linux 6.8.0-163-generic (x86_64)",
+    "runs_completed": 7,
+    "last_run_at": "2026-12-25 20:16:01 UTC"
+  },
+  "kpis": {
+    "baseline": {
+      "efi_disclosure_pct": 27.5,
+      "mir_invariance_pct": 65.0,
+      "plrd_polyglot_cloud_pct": 36.92,
+      "kcc_killchain_pct": 42.0,
+      "benign_twin_spec_pct": 95.45,
+      "adss_actionable_pct": 0.0,
+      "sclh_live_hostility_pct": 83.33,
+      "tldc_resilience_pct": 97.7,
+      "tldc_p99_ms": 154.77,
+      "overall_v4_score_pct": 51.26
+    },
+    "current": {
+      "efi_disclosure_pct": 100.0,
+      "mir_invariance_pct": 100.0,
+      "plrd_polyglot_cloud_pct": 100.0,
+      "kcc_killchain_pct": 100.0,
+      "benign_twin_spec_pct": 100.0,
+      "adss_actionable_pct": 100.0,
+      "sclh_live_hostility_pct": 100.0,
+      "tldc_resilience_pct": 100.0,
+      "tldc_p99_ms": 15.06,
+      "overall_v4_score_pct": 100.0
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/bash-inspector-v4",
+      "status": "DONE",
+      "focus": "Session 2 complete \u2014 100.00% across all 7 moved-goalpost defense indicators + 603/603 host tests"
+    },
+    {
+      "name": "Defense Metrics & Adversarial Suite Scientist",
+      "branch": "research/bi-v4/corpus-v4-metrics",
+      "status": "MERGED",
+      "focus": "Merged 7-indicator suite, 18-scenario PKI lab & S2_C0_BASELINE (51.26%)"
+    },
+    {
+      "name": "Explanation Fidelity & Actionable Defense Engineer",
+      "branch": "research/bi-v4/explain-actionable",
+      "status": "MERGED",
+      "focus": "Merged H13 (EFI) & H14 (ADSS, hearthshell_actionable.py 1672 LOC, p99=0.5ms)"
+    },
+    {
+      "name": "Polyglot, Cloud & Supply-Chain Engineer",
+      "branch": "research/bi-v4/polyglot-supplychain",
+      "status": "MERGED",
+      "focus": "Merged H15 (PLRD 65/65) & H16 (KCC 50/50, BTS 22/22) -> Unified 100.00%"
+    },
+    {
+      "name": "Metamorphic, Local-Context & Resilience Engineer",
+      "branch": "research/bi-v4/metamorphic-resilience",
+      "status": "MERGED",
+      "focus": "Merged H17 (MIR 100%), H18 (SCLH 24/24), H19 (TLDC 100%, p99=14.66ms)"
+    },
+    {
+      "name": "Independent Red-Team Wargame Reviewer",
+      "branch": "research/bi-v4/redteam-v4",
+      "status": "MERGED",
+      "focus": "Final ACCEPT sign-off merged (69da550): 122/122 (110/110 Wargame + 12/12 Generalization)"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/bi-v4/blue-hardening-v4",
+      "status": "MERGED",
+      "focus": "Merged H21 (f55ad42): 110/110 Wargame, 104x gate ReDoS fix, p99=16.51ms"
+    }
+  ],
+  "git": {
+    "current_branch": "research/bash-inspector-v4",
+    "base_branch": "research/bash-inspector-v3",
+    "research_branches": [
+      {
+        "name": "research/bash-inspector-v4",
+        "sha": "6ddaeb9",
+        "when": "28 seconds ago",
+        "subject": "chore(release): bump HearthAV Desktop version to 4.1.0~rc2~dev6.4.4"
+      },
+      {
+        "name": "research/bash-inspector-v3",
+        "sha": "0fbdc32",
+        "when": "2 hours ago",
+        "subject": "chore(research): sync consolidated single-branch tracker state"
+      }
+    ],
+    "commits_ahead_of_v3": 38,
+    "recent_commits": [
+      "6ddaeb9 (HEAD -> research/bash-inspector-v4) chore(release): bump HearthAV Desktop version to 4.1.0~rc2~dev6.4.4",
+      "43ec5b7 docs(research): reorganize all research under research/ (old/, papers/, hearthshell_v3/v4/), add v4 research paper & methodology guide",
+      "d5df785 docs(research-v4): publish Session 2 Final Report and mark S2_C5_FINAL_VERIFIED COMPLETE",
+      "69da550 merge(bi-v4/redteam-v4): integrate H21/H21b final Red-Team ACCEPT sign-off (122/122 = 100%)",
+      "c9f34be test(redteam-v4): H21b final KVM VM sign-off \u2014 ACCEPT (110/110 wargame + 12/12 generalization = 122/122)",
+      "8eecc1b merge(research/bash-inspector-v4): integrate H21b (c3d8528 / 00215b5) for final KVM VM verification",
+      "00215b5 chore(research-v4): record H21 REVISE & H21b Pillar D fix in live tracker",
+      "c3d8528 fix(hearthshell): H21b fix Pillar D _safe(max_len=64) keyword-only crash on embedded gzip/ELF base64 blobs",
+      "bf187c1 merge(bi-v4/redteam-v4): integrate H21 generalization audit (110/110 Wargame, 11/12 Gen -> caught Pillar D _safe crash)",
+      "e61c8ea test(redteam-v4): H21 verification (110/110 wargame) & 12-probe generalization audit (11/12 \u2014 exposes probe_bridge:738 crash)",
+      "27cdbfc merge(research/bash-inspector-v4): bring H21 blue-team hardening into redteam-v4 for final verification",
+      "c2d86e9 chore(research-v4): record H21 merge and request final Independent Red-Team audit",
+      "f55ad42 merge(bi-v4/blue-hardening-v4): integrate H21 root-cause hardening (110/110 Wargame, 104x gate ReDoS fix, p99=16.51ms)",
+      "e531c8f perf(hearthshell): eliminate O(N^2) gate ReDoS, add non-bypassable flood dedup & H21 unit tests",
+      "7bd574e fix(hearthshell): harden awk/gawk, Ruby reflection, PHP inflate, and uv supply-chain (H21)",
+      "de43bff fix(hearthshell): harden PowerShell staged download-exec & Python AST reflection/comprehensions (H21)",
+      "38338f0 chore(research-v4): record H20 Wargame REVISE (102/110) and open H21 Blue-Team Hardening",
+      "f3c31d0 merge(bi-v4/redteam-v4): integrate H20 110-check unseen Red-Team Wargame (102/110 -> REVISE)",
+      "8949b6b test(redteam-v4): H20 110-check unseen KVM wargame & REVISE audit report (102/110 = 92.73%)",
+      "aef1b10 chore(research-v4): record S2_C1_C3_UNIFIED (100%) and open Cycle 4 Red-Team Wargame (H20)",
+      "cd328ce merge(bi-v4/polyglot-supplychain): integrate H15 PLRD (100%) & H16 KCC/BTS (100%) with C1+C3",
+      "91ac1a2 H16: Add cross-step compound kill-chain correlator and benign-twin calibration",
+      "eae8277 chore(research-v4): record H13-H14 merge and verdicts in live tracker",
+      "75283f2 merge(bi-v4/explain-actionable): integrate H13 EFI anti-flooding disclosure & H14 ADSS blast-radius/safe-alternatives/MITRE",
+      "0862102 H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine",
+      "d1560d3 chore(research-v4): record S2_C3_MIR_SCLH_TLDC KVM results and H17-H19 verdicts",
+      "8ea2a9c merge(bi-v4/mir-sclh-tldc): integrate H17 MIR (100%), H18 SCLH (24/24), and H19 TLDC (p99 14.66ms, 200/200 fuzz)",
+      "701edf1 perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)",
+      "3037526 H13(EFI): Risk-prioritized anti-flooding disclosure & multi-threat TL;DR engine",
+      "bcbbbb3 H15: Add static polyglot runtime decoder and cloud/supply-chain analyzer",
+      "c767b9f feat(hearthshell): H18 live PKI streaming caps, loopback 307 cross-host & local-context hardening (SCLH 83.33% -> 100%)",
+      "63e3ea2 feat(hearthshell): H17 cross-dialect metamorphic invariance (MIR 65% -> 100%)",
+      "6947b29 chore(research-v4): record S2_C0_BASELINE KVM VM telemetry in live tracker",
+      "de6d6a0 merge(corpus-v4): integrate 7-indicator moved-goalpost suite, 18-scenario PKI lab, and S2_C0_BASELINE",
+      "11111d8 feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics",
+      "8eb67be feat(research-v4): add 290-case 5-indicator v4 defense corpus builder and SHA-256 JSON",
+      "9393da3 test(vm-lab): extend loopback TLS/PKI harness to 18 hostile scenarios and pack research_bash_inspector_v4",
+      "df33fbb chore(research-v4): initialize Session 2 moved-goalpost defense program, metrics spec, and live GTK3 viewer"
+    ]
+  }
+}

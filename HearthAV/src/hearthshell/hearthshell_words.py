@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import re
+
 from hearthshell_ast import (
     AnsiCQuotedPart,
     ArithSubstPart,
@@ -710,7 +712,7 @@ def _decompose_double_quoted_parts(inner: str, depth: int, ctx: _ParseContext) -
             parts.append(LiteralPart("".join(lit)))
             lit.clear()
 
-    while i < n:
+    while i < n and not ctx.budget_exceeded:
         ch = inner[i]
         if ch == "\\" and i + 1 < n:
             nxt = inner[i + 1]
@@ -842,8 +844,15 @@ def _try_parse_brace_expansion(raw: str, start: int) -> tuple[int, list[str]] | 
     return None
 
 
+_WORD_SPECIAL_RE = re.compile(r"""[\\'"$`<>=*?\[{]""")
+
+
 def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
     """Decompose a raw Bash word into typed WordPart nodes."""
+    if not raw:
+        return Word(raw=raw, parts=[])
+    if not ctx.budget_exceeded and _WORD_SPECIAL_RE.search(raw) is None:
+        return Word(raw=raw, parts=[LiteralPart(raw)])
     parts: list[Any] = []
     lit: list[str] = []
     i = 0
@@ -854,7 +863,7 @@ def _decompose_word(raw: str, depth: int, ctx: _ParseContext) -> Word:
             parts.append(LiteralPart("".join(lit)))
             lit.clear()
 
-    while i < n:
+    while i < n and not ctx.budget_exceeded:
         ch = raw[i]
         if ch == "\\" and i + 1 < n:
             nxt = raw[i + 1]

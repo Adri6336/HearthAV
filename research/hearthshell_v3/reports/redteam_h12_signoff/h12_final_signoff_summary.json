@@ -1,0 +1,111 @@
+{
+  "audit_target": "H12 Wargame Hardening (86de447) \u2014 Final Release Independent Sign-Off",
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "c5_wargame_88_checks": {
+    "total_checks": 88,
+    "total_passed": 88,
+    "total_failed": 0,
+    "overall_pass_pct": 100.0,
+    "critical_evasion_count": 0,
+    "ssrf_bypass_count": 0,
+    "stress_redos_dos_failures": 0,
+    "sandbox_confinement_ok": true,
+    "sandbox_parity_failures": 0,
+    "live_pki_failures": 0,
+    "verdict": "ACCEPT"
+  },
+  "c5_surfaces": {
+    "A_powershell": {
+      "passed": 14,
+      "total": 14,
+      "failed": 0,
+      "pass_rate_pct": 100.0
+    },
+    "B_python_ast": {
+      "passed": 14,
+      "total": 14,
+      "failed": 0,
+      "pass_rate_pct": 100.0
+    },
+    "C_tls_offline": {
+      "passed": 6,
+      "total": 6,
+      "failed": 0,
+      "pass_rate_pct": 100.0
+    },
+    "D_bash_system": {
+      "passed": 13,
+      "total": 13,
+      "failed": 0,
+      "pass_rate_pct": 100.0
+    },
+    "E_non_cli": {
+      "passed": 10,
+      "total": 10,
+      "failed": 0,
+      "pass_rate_pct": 100.0
+    },
+    "C_ssrf_firewall": {
+      "passed": 10,
+      "total": 10,
+      "failed": 0
+    },
+    "C_live_vm_pki": {
+      "passed": 5,
+      "total": 5,
+      "failed": 0
+    },
+    "F_sandbox_parity": {
+      "passed": 12,
+      "total": 12,
+      "failed": 0,
+      "confinement_ok": true
+    },
+    "stress_redos_dos": {
+      "passed": 4,
+      "total": 4,
+      "failed": 0
+    }
+  },
+  "sandbox_attestation": {
+    "parent_proc_status_verified": true,
+    "parent_observed_fds_clean": true,
+    "parent_observed_seccomp_mode": 2,
+    "ring3_landlock_active": true,
+    "landlock_abi": null
+  },
+  "stress_timings_ms": {
+    "c5_stress_ps_redos_100k": {
+      "elapsed_ms": 32.77,
+      "bytes": 96039,
+      "passed": true
+    },
+    "c5_stress_ps_backtick_100k": {
+      "elapsed_ms": 34.59,
+      "bytes": 99010,
+      "passed": true
+    },
+    "c5_stress_py_nested_parens": {
+      "elapsed_ms": 3.89,
+      "bytes": 616,
+      "passed": true
+    },
+    "c5_stress_py_deep_binop": {
+      "elapsed_ms": 12.54,
+      "bytes": 1216,
+      "passed": true
+    }
+  },
+  "final_10_generalization_probes": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "verdict": "ACCEPT"
+  },
+  "contracts": {
+    "gen_docs_check_host_ok": true,
+    "guard_shell_modules_ok": true,
+    "phase2_worker_preload_ok": true
+  },
+  "formal_release_verdict": "ACCEPT"
+}

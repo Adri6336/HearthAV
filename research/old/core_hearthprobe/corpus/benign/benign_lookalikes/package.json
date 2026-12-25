@@ -1,0 +1,9 @@
+{
+  "name": "hearth-ui",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "lint": "eslint src"
+  }
+}

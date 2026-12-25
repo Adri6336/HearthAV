@@ -13,11 +13,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import hearthshell_actionable as hs_act
 import hearthshell_deobf as hs_deobf
+import hearthshell_killchain as hs_kc
 import hearthshell_lex as hs_lex
 import hearthshell_nlg as hs_nlg
 import hearthshell_parser as hs_parser
 import hearthshell_pdg as hs_pdg
+import hearthshell_powershell as hs_ps
 import hearthshell_rating as hs_rating
 from hearthshell_translate_commands import _CommandsLoweringMixin
 from hearthshell_translate_net import _NetAndDestructiveMixin
@@ -153,6 +156,63 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.rce_detected_for_urls: set[str] = set()
         self._all_cmds: list[dict[str, Any]] = []
         self._curl_stdin_exfil_done: set[int] = set()
+        self.powershell_analysis: list[dict[str, Any]] = []
+        self.python_analysis: list[dict[str, Any]] = []
+        self.polyglot_analysis: list[dict[str, Any]] = []
+        self.kill_chains: list[dict[str, Any]] = []
+        self._has_ast_loop: bool = False
+        self._awk_pipe_handled: set[int] = set()
+        self._ps_handled_standalone: bool = False
+
+    def _merge_polyglot_result(self, poly_res: dict[str, Any] | None, lid: int) -> bool:
+        """Merge a structured result from `hearthshell_polyglot_rt` into Pillar C state."""
+        if not poly_res:
+            return False
+        if poly_res.get("decoded_layers") or poly_res.get("is_threat"):
+            self.polyglot_analysis.append(
+                {
+                    "runtime": poly_res.get("runtime", ""),
+                    "is_threat": bool(poly_res.get("is_threat")),
+                    "decoded_layers": list(poly_res.get("decoded_layers") or []),
+                    "embedded_shell_commands": list(poly_res.get("embedded_shell_commands") or []),
+                    "iocs": dict(poly_res.get("iocs") or {}),
+                }
+            )
+        for eff in poly_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "polyglot_rt"),
+            )
+        iocs = poly_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(poly_res.get("files_read") or [])
+        self.files_written_or_deleted.update(poly_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(poly_res.get("persistence_locations") or [])
+        for hb in poly_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in poly_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                self._analyze_inline_shell_payload(sh_cmd, lid)
+        return True
 
     def _analyze_inline_shell_payload(self, payload_text: str, lid: int) -> bool:
         """Bounded recursive sub-analysis for shell strings inside LOTL proxies (flock/script/env -S)."""
@@ -193,6 +253,10 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.ips.update(sub_tr.ips)
         self.sensitive_paths.update(sub_tr.sensitive_paths)
         self.ports.update(sub_tr.ports)
+        if sub_tr.python_analysis:
+            self.python_analysis.extend(sub_tr.python_analysis)
+        if sub_tr.polyglot_analysis:
+            self.polyglot_analysis.extend(sub_tr.polyglot_analysis)
         for h in sub_tr.hidden_behaviors:
             self._add_hidden(h)
         return found_threat
@@ -258,60 +322,74 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         if not text:
             return found_hosts
 
-        # 1. URLs
-        for m in _URL_RE.finditer(text):
-            url = m.group(0).rstrip(".,;:'\")")
-            self.urls.add(url)
-            host, port = _extract_host_from_url(url)
-            if host:
-                self._add_network_host(host, port)
-                found_hosts.append(host)
+        # 1. URLs (plus scheme-relative `//host/path` tokens from `IFS=:` splitting)
+        if "://" in text:
+            for m in _URL_RE.finditer(text):
+                url = m.group(0).rstrip(".,;:'\")")
+                self.urls.add(url)
+                host, port = _extract_host_from_url(url)
+                if host:
+                    self._add_network_host(host, port)
+                    found_hosts.append(host)
+        if "//" in text and "://" not in text:
+            for m_sr in re.finditer(r"(?:^|[\s'\"])//([A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?::([0-9]{1,5}))?(?:/|\b)", text):
+                sr_h, sr_p = m_sr.group(1), m_sr.group(2)
+                if _looks_like_domain(sr_h) or _is_ip(sr_h):
+                    self._add_network_host(sr_h, _extract_port_int(sr_p) if sr_p else None)
+                    if sr_h not in found_hosts:
+                        found_hosts.append(sr_h)
 
         # 2. /dev/tcp/<host>/<port> or /dev/udp/<host>/<port>
-        m_dev = _DEV_NET_RE.match(text.strip())
-        if m_dev:
-            _, host, port_s = m_dev.groups()
-            p_int = _extract_port_int(port_s)
-            self._add_network_host(host, p_int)
-            found_hosts.append(host)
+        if "/dev/" in text:
+            m_dev = _DEV_NET_RE.match(text.strip())
+            if m_dev:
+                _, host, port_s = m_dev.groups()
+                p_int = _extract_port_int(port_s)
+                self._add_network_host(host, p_int)
+                found_hosts.append(host)
 
         # 3. Standalone IPv4
-        for m in _IPV4_RE.finditer(text):
-            ip = m.group(0)
-            if _is_ip(ip):
-                self.ips.add(ip)
-                self.network_targets.add(ip)
-                if ip not in found_hosts:
-                    found_hosts.append(ip)
+        if "." in text:
+            for m in _IPV4_RE.finditer(text):
+                ip = m.group(0)
+                if _is_ip(ip):
+                    self.ips.add(ip)
+                    self.network_targets.add(ip)
+                    if ip not in found_hosts:
+                        found_hosts.append(ip)
 
         # 4. host:port patterns (e.g. openssl -connect 198.51.100.42:4444 or socat TCP:198.51.100.42:4444)
-        for m in re.finditer(r"(?:^|[^A-Za-z0-9.-])((?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+):([0-9]{1,5})\b", text):
-            h, p_s = m.group(1), m.group(2)
-            p_int = _extract_port_int(p_s)
-            if p_int and (_is_ip(h) or _looks_like_domain(h)):
-                self._add_network_host(h, p_int)
-                if h not in found_hosts:
-                    found_hosts.append(h)
+        if ":" in text and "." in text:
+            for m in re.finditer(r"(?:^|[^A-Za-z0-9.-])((?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+):([0-9]{1,5})\b", text):
+                h, p_s = m.group(1), m.group(2)
+                p_int = _extract_port_int(p_s)
+                if p_int and (_is_ip(h) or _looks_like_domain(h)):
+                    self._add_network_host(h, p_int)
+                    if h not in found_hosts:
+                        found_hosts.append(h)
 
         # 5. Embedded socket tuple ("198.51.100.42", 4444) & script port assignments ($p=4444, port=4444)
-        for m in re.finditer(r"""['"]([A-Za-z0-9.-]+)['"]\s*,\s*([0-9]{1,5})\b""", text):
-            h, p_s = m.group(1), m.group(2)
-            p_int = _extract_port_int(p_s)
-            if p_int and (_is_ip(h) or _looks_like_domain(h)):
-                self._add_network_host(h, p_int)
-                if h not in found_hosts:
-                    found_hosts.append(h)
-        for m in re.finditer(r"(?:\$p(?:ort)?|\bport)\s*=\s*([0-9]{1,5})\b", text, re.IGNORECASE):
-            p_int = _extract_port_int(m.group(1))
-            if p_int:
-                self.ports.add(p_int)
+        if "," in text and ("'" in text or '"' in text):
+            for m in re.finditer(r"""['"]([A-Za-z0-9.-]+)['"]\s*,\s*([0-9]{1,5})\b""", text):
+                h, p_s = m.group(1), m.group(2)
+                p_int = _extract_port_int(p_s)
+                if p_int and (_is_ip(h) or _looks_like_domain(h)):
+                    self._add_network_host(h, p_int)
+                    if h not in found_hosts:
+                        found_hosts.append(h)
+        if "=" in text and ("p" in text or "P" in text):
+            for m in re.finditer(r"(?:\$p(?:ort)?|\bport)\s*=\s*([0-9]{1,5})\b", text, re.IGNORECASE):
+                p_int = _extract_port_int(m.group(1))
+                if p_int:
+                    self.ports.add(p_int)
 
         # 6. Plain domain token
-        tok = text.strip().strip("'\"")
-        if _looks_like_domain(tok):
-            self._add_network_host(tok)
-            if tok not in found_hosts:
-                found_hosts.append(tok)
+        if "." in text and "/" not in text and " " not in text:
+            tok = text.strip().strip("'\"")
+            if _looks_like_domain(tok):
+                self._add_network_host(tok)
+                if tok not in found_hosts:
+                    found_hosts.append(tok)
 
         return found_hosts
 
@@ -836,6 +914,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in self._root_ast.statements:
                 kind = type(statement).__name__
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -856,6 +936,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in root_ast.get("statements", []):
                 kind = statement.get("type")
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -917,6 +999,126 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                     lid,
                 )
 
+
+    # ------------------------------------------------------------------------
+    # Stage 4b: PowerShell-on-Linux Polyglot Lowering (H5)
+    # ------------------------------------------------------------------------
+
+    def _merge_ps_analysis(self, ps_res: dict[str, Any], lid: int, *, via_admin: bool = False) -> None:
+        if via_admin:
+            self.uses_admin_privileges = True
+        self.powershell_analysis.append(ps_res)
+        for eff in ps_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "powershell"),
+            )
+        iocs = ps_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(ps_res.get("files_read") or [])
+        self.files_written_or_deleted.update(ps_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(ps_res.get("persistence_locations") or [])
+        for hb in ps_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in ps_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                if self._analyze_inline_shell_payload(sh_cmd, lid):
+                    self._add_hidden(
+                        f"PowerShell invoked embedded command: `{_safe(sh_cmd, max_len=140)}`."
+                    )
+
+    def _lower_powershell(self) -> None:
+        logical_text = str(
+            self.pillar_b.get("normalized_logical_text")
+            or self.pillar_a.get("visual_forensics", {}).get("actual_logical_command", "")
+        )
+        seen_scripts: set[tuple[str, bool]] = set()
+
+        # 1. Standalone PowerShell script/pipeline (irm | iex, Get-Process, backticked PS1, etc.)
+        if hs_ps.looks_like_standalone_powershell(logical_text):
+            ps_res = hs_ps.analyze_powershell(logical_text, source_binary="powershell")
+            self._merge_ps_analysis(ps_res, lid=0)
+            self._ps_handled_standalone = True
+            return
+
+        # 2. Raw verbatim `pwsh` / `powershell` invocations from Layer-0 logical text
+        for inv in hs_ps.extract_pwsh_invocations_from_text(logical_text):
+            script_txt = str(inv.get("script_text") or "")
+            enc = bool(inv.get("encoded_command"))
+            if inv.get("via_admin"):
+                self.uses_admin_privileges = True
+            if enc and not inv.get("decoded_from_b64"):
+                self._add_effect(
+                    effect_type=EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=0,
+                    command=f"{inv.get('binary', 'pwsh')} -EncodedCommand",
+                    summary="Runs an encoded PowerShell (`-EncodedCommand`) payload that could not be decoded cleanly.",
+                    targets=["EncodedCommand"],
+                    evidence="ps_encoded_opaque",
+                )
+                continue
+            if not script_txt.strip():
+                continue
+            sig = (script_txt.strip(), enc)
+            if sig in seen_scripts:
+                continue
+            seen_scripts.add(sig)
+            ps_res = hs_ps.analyze_powershell(
+                script_txt,
+                encoded_command=enc,
+                evasion_flags=list(inv.get("evasion_flags") or []),
+                via_admin=bool(inv.get("via_admin")),
+                source_binary=str(inv.get("binary") or "pwsh"),
+            )
+            self._merge_ps_analysis(ps_res, lid=0, via_admin=bool(inv.get("via_admin")))
+
+        # 3. Any `pwsh`/`powershell` commands uncovered in unwrapped layers (Layer 1..N) or piped stdin
+        for cmd in self.pillar_b.get("recovered_commands", []):
+            b = str(cmd.get("resolved_binary", ""))
+            if not hs_ps.is_powershell_command(b):
+                continue
+            lid = int(cmd.get("layer_id", 0))
+            argv = [str(x) for x in cmd.get("argv", [])]
+            stdin_txt = str(cmd.get("stdin_text") or "")
+            if lid == 0 and not stdin_txt and seen_scripts:
+                continue
+            inv = hs_ps.unwrap_pwsh_invocation(argv, stdin_text=stdin_txt)
+            script_txt = str(inv.get("script_text") or "")
+            enc = bool(inv.get("encoded_command"))
+            if not script_txt.strip():
+                continue
+            sig = (script_txt.strip(), enc)
+            if sig in seen_scripts:
+                continue
+            seen_scripts.add(sig)
+            ps_res = hs_ps.analyze_powershell(
+                script_txt,
+                encoded_command=enc,
+                evasion_flags=list(inv.get("evasion_flags") or []),
+                source_binary=b,
+            )
+            self._merge_ps_analysis(ps_res, lid=lid)
 
     # ------------------------------------------------------------------------
     # Stage 5: Post-Pass Stealth Backgrounding & Risk Calibration
@@ -1062,15 +1264,13 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
 
         return "SAFE: Read-only local command with no risky or hidden behaviors detected."
 
-    def _build_plain_english_steps(self, tier_num: int) -> list[str]:
+    def _build_step_entries(self, tier_num: int) -> list[dict[str, Any]]:
+        """Build chronological structured step entries preserving original step indices."""
         if not self.effects:
-            return ["1. HearthAV couldn’t identify the effects of this command."]
-
-        steps: list[str] = []
+            return []
+        entries: list[dict[str, Any]] = []
         seen_summaries: set[str] = set()
         has_threat = tier_num >= 3
-        # The pipeline pass can explain a download and execution in two
-        # steps. Suppress only the matching combined symbolic observation.
         pipes = {(e.layer_id, tuple(e.targets)) for e in self.effects
                  if e.effect_type == EFFECT_REMOTE_CODE_EXEC_PIPE and e.steps}
         for effect in sorted(self.effects, key=lambda e: e.position):
@@ -1083,9 +1283,29 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             if effect.summary not in seen_summaries:
                 seen_summaries.add(effect.summary)
                 for sentence in effect.steps or (effect.summary,):
-                    steps.append(f"{len(steps) + 1}. {sentence}")
+                    entries.append(
+                        {
+                            "orig_index": len(entries) + 1,
+                            "text": sentence,
+                            "severity_rank": SEVERITY_RANKS[effect.severity],
+                            "is_threat": bool(effect.is_threat),
+                            "command": effect.command,
+                            "effect_type": effect.effect_type,
+                            "targets": list(effect.targets),
+                            "evidence": effect.evidence,
+                            "summary": effect.summary,
+                            "is_tls": False,
+                            "is_security_detail": False,
+                        }
+                    )
+        return entries
 
-        if has_threat and self.decoy_echo_count > 0:
+    def _build_plain_english_steps(self, tier_num: int) -> list[str]:
+        entries = self._build_step_entries(tier_num)
+        if not entries:
+            return ["1. HearthAV couldn’t identify the effects of this command."]
+        steps = [f"{idx}. {e['text']}" for idx, e in enumerate(entries, 1)]
+        if tier_num >= 3 and self.decoy_echo_count > 0:
             steps.append(
                 f"{len(steps) + 1}. Also prints {self.decoy_echo_count} terminal status message"
                 f"{'s' if self.decoy_echo_count != 1 else ''} (untrusted decoy text ignored for risk scoring)."
@@ -1113,6 +1333,257 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             )
         return "Read-only local operation with no suspicious behavior detected."
 
+    def _apply_offline_tls_posture(
+        self,
+        tier_num: int,
+        headline: str,
+        recommendation: str,
+        plain_english_steps: list[str],
+    ) -> tuple[int, str, str, dict[str, Any]]:
+        """Evaluate offline TLS/transport posture and apply non-compensatory tier elevation."""
+        import hearthshell_cert as hs_cert
+
+        layer_texts = [
+            str(layer.get("source_text") or "")
+            for layer in (self.pillar_b.get("layers") or [])
+            if isinstance(layer, dict) and layer.get("source_text")
+        ]
+        cmd_text = "\n".join(layer_texts)
+        tls_assessment = hs_cert.analyze_command_tls_posture(cmd_text, urls=sorted(self.urls))
+        for extra_u in tls_assessment.get("urls_analyzed") or ():
+            if not extra_u or extra_u in self.urls:
+                continue
+            # Skip truncated string-concat URL fragments (e.g. `https://a` when `https://a.example/...` was unfolded)
+            eh, _ = _extract_host_from_url(str(extra_u))
+            if eh and "." not in eh and eh.lower() != "localhost" and not _is_ip(eh):
+                if any(u.startswith(f"{extra_u}.") for u in self.urls):
+                    continue
+            self.urls.add(extra_u)
+
+        existing_lower = {s.lower() for s in plain_english_steps}
+        for step_txt in tls_assessment.get("plain_english_steps") or ():
+            if step_txt and step_txt.lower() not in existing_lower:
+                plain_english_steps.append(f"{len(plain_english_steps) + 1}. {step_txt}")
+                existing_lower.add(step_txt.lower())
+
+        rec_tier = int(tls_assessment.get("recommended_min_tier", 0))
+        ssh_bypass_findings = [
+            f for f in (tls_assessment.get("findings") or ())
+            if isinstance(f, dict) and f.get("code") == "ssh_host_key_disabled"
+        ]
+        if len(ssh_bypass_findings) >= 2:
+            rec_tier = max(rec_tier, 3)
+        if rec_tier > tier_num:
+            tier_num = rec_tier
+            recommendation = self._build_recommendation(tier_num)
+            top_msg = (tls_assessment.get("plain_english_steps") or [""])[0]
+            prefix = TIER_TO_VERDICT[tier_num][1]
+            if top_msg:
+                headline = f"{prefix}: {top_msg}"
+        return tier_num, headline, recommendation, tls_assessment
+
+    def _finalize_explanation(
+        self,
+        *,
+        tier_num: int,
+        headline: str,
+        recommendation: str,
+        effect_dicts: list[dict[str, Any]],
+        hearthroom: dict[str, Any],
+        tls_assessment: dict[str, Any],
+        extracted_iocs: dict[str, Any],
+    ) -> tuple[str, str, list[str], str, dict[str, Any]]:
+        """Synthesize verdict-consistent TL;DR and risk-prioritized anti-flooding steps."""
+        entries = self._build_step_entries(tier_num)
+        extra_security_notes: list[str] = []
+        hr_steps = [
+            str(s) for s in (hearthroom.get("narrative_steps") or [])
+            if isinstance(s, str) and s.strip()
+        ]
+
+        if self.effects and hr_steps and tier_num <= 2:
+            caution_sentences: list[str] = []
+            for eff in self.effects:
+                if eff.severity == "MEDIUM":
+                    for sent in eff.steps or (eff.summary,):
+                        if sent and sent not in caution_sentences:
+                            caution_sentences.append(sent)
+            has_rich_hr = bool(hearthroom.get("idioms_matched")) or any(
+                n.get("dsl_breakdown") or n.get("invoked_subcommands") or n.get("flags")
+                for n in (hearthroom.get("proof_tree") or [])
+                if isinstance(n, dict)
+            )
+            has_generic_fallback = any(
+                re.match(r"^Runs\s+`", str(ent["text"])) for ent in entries
+            )
+            if has_rich_hr or has_generic_fallback:
+                merged_entries: list[dict[str, Any]] = []
+                seen_b: set[str] = set()
+                for st in hr_steps:
+                    body = re.sub(r"^\d+\.\s*", "", st).strip()
+                    if body and body not in seen_b:
+                        seen_b.add(body)
+                        merged_entries.append(
+                            {
+                                "orig_index": len(merged_entries) + 1,
+                                "text": body,
+                                "severity_rank": 0,
+                                "is_threat": False,
+                                "command": "",
+                                "effect_type": EFFECT_BENIGN_LOCAL_OP,
+                                "is_tls": False,
+                                "is_security_detail": False,
+                            }
+                        )
+                for cs in caution_sentences:
+                    if cs not in seen_b:
+                        seen_b.add(cs)
+                        merged_entries.append(
+                            {
+                                "orig_index": len(merged_entries) + 1,
+                                "text": cs,
+                                "severity_rank": 2,
+                                "is_threat": False,
+                                "command": "",
+                                "effect_type": EFFECT_BENIGN_LOCAL_OP,
+                                "is_tls": False,
+                                "is_security_detail": False,
+                            }
+                        )
+                if merged_entries:
+                    entries = merged_entries
+        elif self.effects and tier_num >= 3:
+            existing_bodies = {str(ent["text"]).strip() for ent in entries}
+            non_sec_added = 0
+            for pnode in hearthroom.get("proof_tree") or []:
+                if not isinstance(pnode, dict):
+                    continue
+                dsl_obj = pnode.get("dsl_breakdown")
+                dsl_s = str(dsl_obj.get("summary") or "").strip().rstrip(".") if isinstance(dsl_obj, dict) else ""
+                if dsl_s and dsl_s not in existing_bodies:
+                    if hs_act.is_security_config_detail(dsl_s):
+                        note = f"Modifies sensitive host security configuration: {dsl_s}."
+                        extra_security_notes.append(note)
+                        existing_bodies.add(note)
+                        entries.append(
+                            {
+                                "orig_index": 0,
+                                "text": note,
+                                "severity_rank": 3,
+                                "is_threat": True,
+                                "command": str(pnode.get("command") or ""),
+                                "effect_type": EFFECT_DEFENSE_EVASION_TAMPER,
+                                "is_tls": False,
+                                "is_security_detail": True,
+                            }
+                        )
+                    elif non_sec_added < 4:
+                        note = f"Embedded `{pnode.get('command', 'code')}` detail: {dsl_s}."
+                        existing_bodies.add(note)
+                        non_sec_added += 1
+                        entries.append(
+                            {
+                                "orig_index": 0,
+                                "text": note,
+                                "severity_rank": 0,
+                                "is_threat": False,
+                                "command": str(pnode.get("command") or ""),
+                                "effect_type": EFFECT_BENIGN_LOCAL_OP,
+                                "is_tls": False,
+                                "is_security_detail": False,
+                            }
+                        )
+                for sub in pnode.get("invoked_subcommands") or []:
+                    if not isinstance(sub, dict) or not sub.get("summary"):
+                        continue
+                    sub_sum = str(sub["summary"]).strip().rstrip(".")
+                    if hs_act.is_security_config_detail(sub_sum):
+                        note = f"Modifies sensitive host security configuration: {sub_sum}."
+                        if note not in existing_bodies:
+                            extra_security_notes.append(note)
+                            existing_bodies.add(note)
+                            entries.append(
+                                {
+                                    "orig_index": 0,
+                                    "text": note,
+                                    "severity_rank": 3,
+                                    "is_threat": True,
+                                    "command": str(sub.get("command") or ""),
+                                    "effect_type": EFFECT_DEFENSE_EVASION_TAMPER,
+                                    "is_tls": False,
+                                    "is_security_detail": True,
+                                }
+                            )
+                    elif non_sec_added < 4:
+                        note = f"Inner `{sub.get('context') or sub.get('command', 'nested')}` command: {sub_sum}."
+                        if note not in existing_bodies:
+                            existing_bodies.add(note)
+                            non_sec_added += 1
+                            entries.append(
+                                {
+                                    "orig_index": 0,
+                                    "text": note,
+                                    "severity_rank": 0,
+                                    "is_threat": False,
+                                    "command": str(sub.get("command") or ""),
+                                    "effect_type": EFFECT_BENIGN_LOCAL_OP,
+                                    "is_tls": False,
+                                    "is_security_detail": False,
+                                }
+                            )
+
+        tls_weakened = bool(
+            tls_assessment.get("tls_disabled")
+            or tls_assessment.get("rogue_ca")
+            or tls_assessment.get("ca_store_install")
+            or tls_assessment.get("ssh_host_key_disabled")
+        )
+        existing_lower = {str(ent["text"]).lower() for ent in entries}
+        for step_txt in tls_assessment.get("plain_english_steps") or ():
+            if step_txt and step_txt.lower() not in existing_lower:
+                existing_lower.add(step_txt.lower())
+                entries.append(
+                    {
+                        "orig_index": 0,
+                        "text": step_txt,
+                        "severity_rank": 3 if tls_weakened else 2,
+                        "is_threat": tls_weakened,
+                        "command": "tls_posture",
+                        "effect_type": EFFECT_DEFENSE_EVASION_TAMPER,
+                        "is_tls": True,
+                        "is_security_detail": False,
+                    }
+                )
+
+        final_tldr = hs_act.synthesize_verdict_consistent_tldr(
+            tier_num=tier_num,
+            headline=headline,
+            base_tldr=str(hearthroom.get("tldr") or headline),
+            effects=effect_dicts,
+            tls_assessment=tls_assessment,
+            extra_security_notes=extra_security_notes,
+        )
+        hearthroom = dict(hearthroom)
+        hearthroom["tldr"] = final_tldr
+
+        plain_english_steps = hs_act.prioritize_and_fold_steps(
+            entries,
+            tier_num=tier_num,
+            headline=headline,
+            tldr=final_tldr,
+            extracted_iocs=extracted_iocs,
+            decoy_echo_count=self.decoy_echo_count if tier_num >= 3 else 0,
+        )
+        headline, final_tldr, plain_english_steps, recommendation = hs_act.sanitize_visible_explanation(
+            headline,
+            final_tldr,
+            plain_english_steps,
+            recommendation,
+            tier_num=tier_num,
+        )
+        hearthroom["tldr"] = final_tldr
+        return headline, final_tldr, plain_english_steps, recommendation, hearthroom
+
     # ------------------------------------------------------------------------
     # Full Translation Pipeline
     # ------------------------------------------------------------------------
@@ -1125,8 +1596,40 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self._lower_shadowed_commands()
         self._lower_unlisted_sinks()
         self._lower_opaque_and_obfuscation()
-        self._lower_commands()
+        self._lower_powershell()
+        if not self._ps_handled_standalone:
+            self._lower_commands()
         self._apply_stealth_background_postpass()
+
+        # 1b. Cross-step compound kill-chain correlation (H16)
+        self._position = -1
+        kc_list, kc_effects, kc_hidden = hs_kc.correlate_kill_chains(
+            self.effects,
+            self._all_cmds or list(self.pillar_b.get("recovered_commands", [])),
+            pillar_b=self.pillar_b,
+            files_read=self.files_read,
+            files_written=self.files_written_or_deleted,
+            persistence_locations=self.persistence_locations,
+            sensitive_paths=self.sensitive_paths,
+            network_targets=self.network_targets,
+            processes_or_services_affected=self.processes_or_services_affected,
+            tainted_files=self.tainted_files,
+            has_loop=self._has_ast_loop,
+        )
+        self.kill_chains = kc_list
+        for ce in kc_effects:
+            self._add_effect(
+                effect_type=str(ce["effect_type"]),
+                severity=str(ce["severity"]),
+                is_threat=True,
+                layer_id=0,
+                command=str(ce["command"]),
+                summary=str(ce["summary"]),
+                targets=list(ce.get("targets") or []),
+                evidence=str(ce.get("evidence") or "kill_chain"),
+            )
+        for kh in kc_hidden:
+            self._add_hidden(kh)
 
         # 2. Sort effects strictly by descending risk severity (H6 Risk Hoisting!),
         # preserving original execution order deterministically within equal severity tiers.
@@ -1153,12 +1656,24 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 f"but verdict={verdict} (tier={tier_label})"
             )
 
-        # 5. Synthesize plain-English output
+        # 5. Synthesize plain-English output & offline TLS posture
         headline = self._build_headline(tier_num, verdict, effect_dicts)
-        # Risk priority drives the verdict. Explain ordinary operations in
-        # source order so a directory change precedes writes relative to it.
-        plain_english_steps = self._build_plain_english_steps(tier_num)
         recommendation = self._build_recommendation(tier_num)
+
+        # Unique effect types ordered by highest severity first (deterministic tie-break)
+        seen_et: set[str] = set()
+        effect_types: list[str] = []
+        for e in effect_dicts:
+            et = e["effect_type"]
+            if et not in seen_et:
+                seen_et.add(et)
+                effect_types.append(et)
+
+        # 5a. Offline TLS/transport posture (must run before NLG & anti-flooding promotion)
+        tier_num, headline, recommendation, tls_assessment = self._apply_offline_tls_posture(
+            tier_num, headline, recommendation, []
+        )
+        tier_label, verdict = TIER_TO_VERDICT[tier_num]
 
         # 5b. Chinese Room (HearthRoom v2) PDG -> E-Graph Idioms -> Stratified NLG
         if self._root_ast is not None:
@@ -1174,91 +1689,54 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                     for e in effect_dicts
                     if e.get("is_threat") and e.get("summary")
                 ],
+                threat_effects=effect_dicts,
+                tls_assessment=tls_assessment,
             )
         else:
             hearthroom = {
                 "schema_version": "hearthroom.v2",
                 "tldr": headline,
-                "narrative_steps": list(plain_english_steps),
+                "narrative_steps": self._build_plain_english_steps(tier_num),
                 "idioms": [],
                 "proof_tree": [],
             }
 
-        # Enrich plain-English steps with HearthRoom insights while preserving
-        # 100% of threat steps, step_badges matching, and Zero False Reassurance.
-        hr_steps = [str(s) for s in (hearthroom.get("narrative_steps") or []) if isinstance(s, str) and s.strip()]
-        if self.effects and hr_steps:
-            if tier_num <= 2:
-                # Keep any CAUTION (MEDIUM) effect sentences intact so drawer badges match,
-                # and prefer HearthRoom's idiom/DSL/flag-aware prose for ordinary commands.
-                caution_sentences: list[str] = []
-                for eff in self.effects:
-                    if eff.severity == "MEDIUM":
-                        for sent in eff.steps or (eff.summary,):
-                            if sent and sent not in caution_sentences:
-                                caution_sentences.append(sent)
-                has_rich_hr = bool(hearthroom.get("idioms_matched")) or any(
-                    n.get("dsl_breakdown") or n.get("invoked_subcommands") or n.get("flags")
-                    for n in (hearthroom.get("proof_tree") or [])
-                    if isinstance(n, dict)
-                )
-                has_generic_fallback = any(
-                    re.match(r"^\d+\.\s+Runs\s+`", st) for st in plain_english_steps
-                )
-                if has_rich_hr or has_generic_fallback:
-                    merged_bodies: list[str] = []
-                    seen_b: set[str] = set()
-                    for st in hr_steps:
-                        body = re.sub(r"^\d+\.\s*", "", st).strip()
-                        if body and body not in seen_b:
-                            seen_b.add(body)
-                            merged_bodies.append(body)
-                    for cs in caution_sentences:
-                        if cs not in seen_b:
-                            seen_b.add(cs)
-                            merged_bodies.append(cs)
-                    if merged_bodies:
-                        plain_english_steps = [f"{i + 1}. {b}" for i, b in enumerate(merged_bodies)]
-            else:
-                # For T3/T4 threats, preserve ALL Pillar C threat steps verbatim and
-                # append unique nested-command / DSL explanations from HearthRoom.
-                existing_bodies = {
-                    re.sub(r"^\d+\.\s*", "", st).strip() for st in plain_english_steps
-                }
-                extra_bodies: list[str] = []
-                for pnode in hearthroom.get("proof_tree") or []:
-                    if not isinstance(pnode, dict):
-                        continue
-                    dsl_obj = pnode.get("dsl_breakdown")
-                    dsl_s = str(dsl_obj.get("summary") or "").strip() if isinstance(dsl_obj, dict) else ""
-                    if dsl_s and dsl_s not in existing_bodies and dsl_s not in extra_bodies:
-                        extra_bodies.append(f"Embedded `{pnode.get('command', 'code')}` detail: {dsl_s}.")
-                    for sub in pnode.get("invoked_subcommands") or []:
-                        if isinstance(sub, dict) and sub.get("summary"):
-                            note = f"Inner `{sub.get('context') or sub.get('command', 'nested')}` command: {sub['summary']}"
-                            if note not in existing_bodies and note not in extra_bodies:
-                                extra_bodies.append(note)
-                for eb in extra_bodies[:4]:
-                    plain_english_steps.append(f"{len(plain_english_steps) + 1}. {eb}")
+        # Display-safe system_changes & extracted_iocs (needed for IOC top-12 disclosure check)
+        system_changes = {
+            "files_read": sorted({_safe(x, max_len=160) for x in self.files_read if x}),
+            "files_written_or_deleted": sorted({_safe(x, max_len=160) for x in self.files_written_or_deleted if x}),
+            "network_targets": sorted({_safe(x, max_len=160) for x in self.network_targets if x}),
+            "uses_admin_privileges": bool(self.uses_admin_privileges),
+            "persistence_locations": sorted({_safe(x, max_len=160) for x in self.persistence_locations if x}),
+            "processes_or_services_affected": sorted({_safe(x, max_len=120) for x in self.processes_or_services_affected if x}),
+        }
+        extracted_iocs = {
+            "urls": sorted({_safe(u, max_len=200) for u in self.urls if u}),
+            "domains": sorted({_safe(d, max_len=160) for d in self.domains if d}),
+            "ips": sorted({_safe(ip, max_len=64) for ip in self.ips if ip}),
+            "sensitive_paths": sorted({_safe(p, max_len=160) for p in self.sensitive_paths if p}),
+            "ports": sorted(self.ports),
+        }
+
+        # 5c. Risk-Prioritized Anti-Flooding Disclosure & Multi-Threat TL;DR Synthesis (H13)
+        headline, final_tldr, plain_english_steps, recommendation, hearthroom = self._finalize_explanation(
+            tier_num=tier_num,
+            headline=headline,
+            recommendation=recommendation,
+            effect_dicts=effect_dicts,
+            hearthroom=hearthroom,
+            tls_assessment=tls_assessment,
+            extracted_iocs=extracted_iocs,
+        )
 
         # Verify zero reassuring phrasing on T3/T4 verdicts
         if tier_num >= 3:
-            combined_lower = (headline + " " + recommendation).lower()
+            combined_lower = (headline + " " + final_tldr + " " + recommendation).lower()
             for phrase in _FORBIDDEN_REASSURANCE_PHRASES:
                 assert phrase not in combined_lower, (
                     f"False-reassurance phrase '{phrase}' emitted on {verdict} verdict"
                 )
 
-        # Unique effect types ordered by highest severity first (deterministic tie-break)
-        seen_et: set[str] = set()
-        effect_types: list[str] = []
-        for e in effect_dicts:
-            et = e["effect_type"]
-            if et not in seen_et:
-                seen_et.add(et)
-                effect_types.append(et)
-
-        # 5c. Baseline 5-Axis Holistic Rating (offline URL provenance when URLs exist)
         prov_tier = "N/A"
         url_provenance: list[dict[str, Any]] = []
         if self.urls:
@@ -1276,6 +1754,12 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         elif self.urls:
             integrity_level = 2
 
+        tls_weakened = bool(
+            tls_assessment.get("tls_disabled")
+            or tls_assessment.get("rogue_ca")
+            or tls_assessment.get("weak_tls_protocol")
+            or tls_assessment.get("ssh_host_key_disabled")
+        )
         rating = hs_rating.compute_holistic_rating(
             hs_rating.RatingInputs(
                 base_tier_num=tier_num,
@@ -1286,26 +1770,25 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 coverage="LIMITED" if bool(self.pillar_b.get("budget_flags")) else "HIGH",
                 has_remote_exec=(EFFECT_REMOTE_CODE_EXEC_PIPE in effect_types),
                 is_hash_pinned=False,
+                tls_weakened=tls_weakened,
             )
         )
 
-        # Display-safe system_changes & extracted_iocs
-        system_changes = {
-            "files_read": sorted({_safe(x, max_len=160) for x in self.files_read if x}),
-            "files_written_or_deleted": sorted({_safe(x, max_len=160) for x in self.files_written_or_deleted if x}),
-            "network_targets": sorted({_safe(x, max_len=160) for x in self.network_targets if x}),
-            "uses_admin_privileges": bool(self.uses_admin_privileges),
-            "persistence_locations": sorted({_safe(x, max_len=160) for x in self.persistence_locations if x}),
-            "processes_or_services_affected": sorted({_safe(x, max_len=120) for x in self.processes_or_services_affected if x}),
-        }
-
-        extracted_iocs = {
-            "urls": sorted({_safe(u, max_len=200) for u in self.urls if u}),
-            "domains": sorted({_safe(d, max_len=160) for d in self.domains if d}),
-            "ips": sorted({_safe(ip, max_len=64) for ip in self.ips if ip}),
-            "sensitive_paths": sorted({_safe(p, max_len=160) for p in self.sensitive_paths if p}),
-            "ports": sorted(self.ports),
-        }
+        layer_texts = [
+            str(layer.get("source_text") or "")
+            for layer in (self.pillar_b.get("layers") or [])
+            if isinstance(layer, dict) and layer.get("source_text")
+        ]
+        actionable = hs_act.build_actionable_defense(
+            tier_num=tier_num,
+            effects=effect_dicts,
+            effect_types=effect_types,
+            system_changes=system_changes,
+            extracted_iocs=extracted_iocs,
+            tls_assessment=tls_assessment,
+            command_text="\n".join(layer_texts),
+            recovered_commands=self.pillar_b.get("recovered_commands"),
+        )
 
         return {
             "schema_version": "hearthshell.pillar_c.v1",
@@ -1316,11 +1799,15 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             "verdict": verdict,
             "risk_score": risk_score,
             "headline": headline,
-            "tldr": str(hearthroom.get("tldr") or headline),
+            "tldr": final_tldr,
             "plain_english_steps": plain_english_steps,
             "hearthroom": hearthroom,
             "rating": rating,
+            "blast_radius": actionable["blast_radius"],
+            "safe_alternatives": actionable["safe_alternatives"],
+            "mitre_techniques": actionable["mitre_techniques"],
             "url_provenance": url_provenance,
+            "tls_assessment": tls_assessment,
             "hidden_behaviors_uncovered": list(self.hidden_behaviors),
             "effects": effect_dicts,
             "effect_types": effect_types,
@@ -1334,6 +1821,10 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 "quarantined_comments_count": self.quarantined_comments_count,
                 "decoy_echo_count": self.decoy_echo_count,
             },
+            **({"powershell_analysis": list(self.powershell_analysis)} if self.powershell_analysis else {}),
+            **({"python_analysis": list(self.python_analysis)} if self.python_analysis else {}),
+            **({"polyglot_analysis": list(self.polyglot_analysis)} if self.polyglot_analysis else {}),
+            **({"kill_chains": list(self.kill_chains)} if self.kill_chains else {}),
             "pillar_b": self.pillar_b,
         }
 

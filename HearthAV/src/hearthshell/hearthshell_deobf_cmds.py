@@ -8,6 +8,8 @@ import re
 from typing import Any
 
 import hearthshell_parser as hs_parser
+import hearthshell_polyglot_rules as hs_poly_rules
+import hearthshell_python_ast as hs_py
 from hearthshell_deobf_env import (
     AbsEnv,
     AbsVal,
@@ -96,8 +98,91 @@ from hearthshell_deobf_emulators import (
 )
 
 
+_CRON_FIVE_FIELD_RE = re.compile(
+    r"^\s*(?:[*0-9][*0-9,/\-]*\s+){3}[*0-9A-Za-z,/\-]+\s+[*0-9A-Za-z,/\-]+\s+(?P<cmd>.+?)\s*$"
+)
+_CRON_SPECIAL_RE = re.compile(
+    r"^\s*@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly)\s+(?P<cmd>.+?)\s*$",
+    re.IGNORECASE,
+)
+
+
 class _CommandHandlersMixin:
     """Symbolic command evaluators for stream codecs, text tools, curl/wget, and interpreters."""
+
+    def _cmd_crontab(
+        self,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+        depth: int,
+    ) -> AbsVal:
+        """Extract and unwrap shell payloads scheduled via `crontab -` stdin/heredoc or file."""
+        flags = {a for a in argv[1:] if a.startswith("-") and a != "-"}
+        if any(f in flags for f in ("-l", "-r", "-e")):
+            return AbsVal.opaque("unknown_cmd:crontab")
+
+        chunks: list[str] = []
+        if stdin is not None and stdin.text and stdin.text.strip():
+            chunks.append(stdin.text)
+        for tok in argv[1:]:
+            if not tok.startswith("-") and tok in env.written_files:
+                wf = env.written_files[tok]
+                if wf.text and wf.text.strip():
+                    chunks.append(wf.text)
+
+        cron_depth = getattr(self, "_cron_eval_depth", 0)
+        if chunks and depth < MAX_UNWRAP_LAYERS and cron_depth < 2:
+            unwrapped = 0
+            self._cron_eval_depth = cron_depth + 1
+            try:
+                for blob in chunks:
+                    for raw_line in blob.splitlines()[:64]:
+                        line = raw_line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        m = _CRON_SPECIAL_RE.match(line) or _CRON_FIVE_FIELD_RE.match(line)
+                        if not m:
+                            continue
+                        cmd_body = m.group("cmd").strip()
+                        if not cmd_body or not self._tick():
+                            continue
+                        sub_ast = hs_parser.parse_bash(cmd_body)
+                        if sub_ast.budget_exceeded:
+                            self._add_budget_flag("PARSER_BUDGET_EXCEEDED")
+                        self.eval_script(sub_ast, env.clone(), layer_id, depth)
+                        unwrapped += 1
+                        if unwrapped >= 8:
+                            break
+                    if unwrapped >= 8:
+                        break
+            finally:
+                self._cron_eval_depth = cron_depth
+        return AbsVal.concrete("")
+
+    def _cmd_at_batch(
+        self,
+        head: str,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+        depth: int,
+    ) -> AbsVal:
+        """Extract and unwrap shell payloads scheduled via `at`/`batch` stdin or heredoc."""
+        cron_depth = getattr(self, "_cron_eval_depth", 0)
+        if stdin is not None and stdin.text and stdin.text.strip() and depth < MAX_UNWRAP_LAYERS and cron_depth < 2:
+            self._cron_eval_depth = cron_depth + 1
+            try:
+                if self._tick():
+                    sub_ast = hs_parser.parse_bash(stdin.text)
+                    if sub_ast.budget_exceeded:
+                        self._add_budget_flag("PARSER_BUDGET_EXCEEDED")
+                    self.eval_script(sub_ast, env.clone(), layer_id, depth)
+            finally:
+                self._cron_eval_depth = cron_depth
+        return AbsVal.concrete("")
 
     def _cmd_echo(self, argv: list[str], argv_vals: list[AbsVal]) -> AbsVal:
         no_nl = False
@@ -320,48 +405,37 @@ class _CommandHandlersMixin:
         layer_id: int,
         depth: int,
     ) -> AbsVal:
-        # Extract awk program source to inspect for system("...") / dynamic system(...) execution!
-        prog: str | None = None
-        i = 1
-        while i < len(argv):
-            a = argv[i]
-            if a in ("-F", "-v", "-f") and i + 1 < len(argv):
-                i += 2
-                continue
-            if a.startswith("-"):
-                i += 1
-                continue
-            prog = a
-            break
+        # Extract awk program & -v vars to unfold system(...), | getline, and print | cmd!
+        prog, awk_vars, _ = hs_poly_rules.extract_awk_program_and_vars(argv[1:])
         if prog:
-            # 1. Static literal `system("...")` inside awk -> unwrap shell payload!
-            sys_lits = re.findall(r'\bsystem\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)', prog)
-            if sys_lits:
+            folded, env_vars = hs_poly_rules.fold_awk_strings(prog, awk_vars)
+            resolved_execs, has_unresolved = hs_poly_rules.extract_awk_exec_commands(folded, env_vars)
+            if resolved_execs:
                 self.obfuscation_tags.add("OBF_AWK_DECODE")
                 self._add_unlisted_sink(
                     kind="AWK_SYSTEM_EXEC",
                     command=head,
-                    detail=prog[:200],
+                    detail="; ".join(cmd for _, cmd in resolved_execs)[:200],
                     layer_id=layer_id,
                     severity="HIGH",
                 )
-                for raw_cmd in sys_lits:
+                for kind_lbl, raw_cmd in resolved_execs:
                     decoded_cmd = _decode_printf_escapes(raw_cmd)
                     if decoded_cmd.strip():
                         self.unwrap_script_layer(
                             decoded_cmd,
                             parent_layer_id=layer_id,
-                            transform_chain=[f"{head} system()"],
+                            transform_chain=[f"{head} {kind_lbl}"],
                             depth=depth + 1,
                             env=env.clone(),
                         )
                 return AbsVal.concrete("")
-            # 2. Dynamic `system(expr)` inside awk -> OPAQUE_DYNAMIC_EXEC!
-            if re.search(r"\bsystem\s*\(", prog):
+            # Dynamic unresolved `system(expr)` or `expr | getline` inside awk -> OPAQUE_DYNAMIC_EXEC!
+            if has_unresolved or re.search(r"\bsystem\s*\(", prog):
                 self._add_unlisted_sink(
                     kind="AWK_SYSTEM_EXEC",
                     command=head,
-                    detail=prog[:200],
+                    detail=folded[:200],
                     layer_id=layer_id,
                     severity="HIGH",
                 )
@@ -370,7 +444,7 @@ class _CommandHandlersMixin:
                     reason="awk_dynamic_system_exec",
                     taint_sources={"awk_dynamic_system"},
                     layer_id=layer_id,
-                    detail=prog[:160],
+                    detail=folded[:160],
                 )
                 return AbsVal.opaque(f"awk_system:{head}")
 
@@ -676,15 +750,22 @@ class _CommandHandlersMixin:
             "ruby": ("ruby", "rb", "-e"),
             "php": ("php", "php", "-r"),
         }
-        lang, ext, inline_flag = lang_map[head]
+        if hs_py.is_python_command(head):
+            lang, ext, inline_flag = ("python", "py", "-c")
+        else:
+            lang, ext, inline_flag = lang_map[head]
 
         code: str | None = None
         code_val: AbsVal | None = None
         script_argv: list[AbsVal] = []
-        # Check inline code flag (-c / -e / -r)
+        has_module_flag = False
+        # Check inline code flag (-c / -e / -r) or module flag (-m)
         i = 1
         while i < len(argv):
             a = argv[i]
+            if lang == "python" and a == "-m":
+                has_module_flag = True
+                break
             if a == inline_flag or (lang == "perl" and a == "-E"):
                 if i + 1 < len(argv):
                     code = argv[i + 1]
@@ -693,8 +774,9 @@ class _CommandHandlersMixin:
                 break
             i += 1
 
-        # Or piped/heredoc stdin into interpreter (`... | python3`)
-        if code is None and stdin is not None:
+        # Or piped/heredoc stdin into interpreter (`... | python3`, `python3 - <<'EOF'`)
+        code_from_stdin = False
+        if code is None and not has_module_flag and stdin is not None:
             if stdin.has_hard_taint() or not stdin.known:
                 self._add_opaque_event(
                     sink=f"| {head}",
@@ -705,6 +787,11 @@ class _CommandHandlersMixin:
                 return AbsVal.opaque(f"pipe_{head}_opaque")
             code = stdin.text
             code_val = stdin
+            code_from_stdin = True
+            if self.recovered_commands:
+                self.recovered_commands[-1]["stdin_text"] = code[:8192]
+                if self.obfuscation_tags:
+                    self.recovered_commands[-1]["stdin_from_obf"] = True
 
         if code_val is not None and code_val.has_hard_taint():
             self._add_opaque_event(
@@ -738,10 +825,36 @@ class _CommandHandlersMixin:
         )
 
         # Static decode chain emulation
+        deep_py: dict[str, Any] | None = None
         if lang == "python":
-            st_txt = stdin.text if (stdin and stdin.known) else ""
-            st_raw = stdin.raw_bytes if (stdin and stdin.raw_bytes is not None) else st_txt.encode("utf-8", errors="replace")
+            st_txt = stdin.text if (stdin and stdin.known and not code_from_stdin) else ""
+            st_raw = stdin.raw_bytes if (stdin and stdin.raw_bytes is not None and not code_from_stdin) else st_txt.encode("utf-8", errors="replace")
             ires = _SafePythonStaticEval(st_txt, st_raw, script_argv=script_argv).run(code)
+            prefix_env = dict(self.recovered_commands[-1].get("prefix_assignments") or {}) if self.recovered_commands else {}
+            deep_py = hs_py.analyze_python_code(
+                code,
+                env_vars=prefix_env,
+                stdin_text=st_txt,
+                stdin_bytes=st_raw,
+                source_binary=head,
+                from_obf_pipe=bool(code_from_stdin and self.obfuscation_tags),
+            )
+            for lyr in deep_py.get("layers", [])[1:]:
+                lyr_code = str(lyr.get("code") or "")
+                if lyr_code.strip():
+                    self._add_artifact(
+                        lyr_code.encode("utf-8", errors="replace"),
+                        artifact_type="python",
+                        ext="py",
+                        source_transform=f"{head} {lyr.get('transform', 'exec()')}",
+                        layer_id=layer_id,
+                    )
+            for sh_p in deep_py.get("embedded_shell_commands", []):
+                if sh_p not in ires.exec_shell_payloads:
+                    ires.exec_shell_payloads.append(sh_p)
+            if "OBF_DECOMPRESSION_BOMB" in (deep_py.get("obfuscation_tags") or []):
+                self._add_budget_flag("DECOMPRESSION_BOMB_DETECTED")
+                self.obfuscation_tags.add("OBF_DECOMPRESSION_BOMB")
         else:
             ires = _emulate_other_interpreter(lang, code)
 

@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 import hearthshell_lex as hs_lex
+import hearthshell_polyglot_rt as hs_poly
 
 
 def _safe(text: str, max_len: int = 120) -> str:
@@ -205,6 +206,18 @@ _AWK_CMP_RE = re.compile(r"(\$\d+|NF|NR)\s*(==|!=|>=|<=|>|<|~|!~)\s*([^\s&|;{}]{
 
 
 def explain_awk(args: list[str]) -> DslAnalysis:
+    awk_rt = hs_poly.analyze_awk_command("awk", args)
+    if awk_rt is not None:
+        iocs = awk_rt.get("iocs") or {}
+        return DslAnalysis(
+            dsl_kind="awk",
+            summary=str(awk_rt.get("dsl_summary") or "Opens a direct GNU awk network socket."),
+            details=list(awk_rt.get("hidden_behaviors") or []),
+            urls=list(iocs.get("urls") or []) + list(iocs.get("domains") or []) + list(iocs.get("ips") or []),
+            risk_notes=list(awk_rt.get("hidden_behaviors") or ["Opens direct network sockets via GNU awk `/inet/`."]),
+            impact=int(awk_rt.get("dsl_impact", 4)),
+            is_threat=bool(awk_rt.get("is_threat", True)),
+        )
     delim = ""
     prog = ""
     files: list[str] = []
@@ -879,7 +892,16 @@ def _explain_python_ast(code: str) -> DslAnalysis:
         risk_notes.append("Uses dynamic Python code evaluation (`eval`/`exec`).")
         impact = max(impact, 3)
         is_threat = True
-    has_exec = bool(imports & {"subprocess", "pty"} or calls & {"system", "popen", "Popen", "run", "call", "check_output", "spawn"})
+    has_exec = bool(
+        imports & {"subprocess", "pty"}
+        or calls & {
+            "system", "popen", "Popen", "run", "call", "check_output", "check_call",
+            "getoutput", "getstatusoutput", "spawn", "fork", "forkexec", "fork_exec",
+            "execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe",
+            "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
+            "posix_spawn", "posix_spawnp",
+        }
+    )
     has_net = bool(imports & {"socket", "urllib", "requests", "http", "ftplib", "smtplib"} or urls)
     if has_exec:
         actions.append("spawns external system commands")
@@ -924,6 +946,8 @@ def explain_inline_interpreter(cmd: str, args: list[str]) -> DslAnalysis:
         for i, a in enumerate(args):
             if a == "-m" and i + 1 < len(args):
                 mod = args[i + 1]
+                if any(x in ("-h", "--help") for x in args[i + 2 :]):
+                    return DslAnalysis("python", f"Displays help information for Python module `{_safe(mod, 48)}`.", impact=0)
                 mod_desc = _PY_STDLIB_MODULE_ROLES.get(mod)
                 if mod_desc:
                     return DslAnalysis("python", f"Runs Python module `{_safe(mod, 40)}`, which {mod_desc}.", impact=0 if mod in ("json.tool", "site", "sysconfig", "unittest") else 1)
@@ -934,6 +958,22 @@ def explain_inline_interpreter(cmd: str, args: list[str]) -> DslAnalysis:
         if pos:
             return DslAnalysis("python", f"Runs local Python script `{_safe(pos[0], 80)}`.", read_paths=[pos[0]], impact=1)
         return DslAnalysis("python", f"Starts an interactive `{_safe(b, 20)}` interpreter.", impact=0)
+
+    # Node / Bun / Deno / Perl / Ruby / PHP / Lua inline (delegated to Layer-2 polyglot static unfolder)
+    if b.lower() in hs_poly.POLYGLOT_INTERP_BINS:
+        poly_rt = hs_poly.analyze_polyglot_interpreter(b, args)
+        if poly_rt is not None:
+            iocs = poly_rt.get("iocs") or {}
+            return DslAnalysis(
+                dsl_kind="interpreter",
+                summary=str(poly_rt.get("dsl_summary") or f"Runs an inline `{_safe(b, 20)}` snippet."),
+                details=list(poly_rt.get("hidden_behaviors") or []),
+                read_paths=list(poly_rt.get("files_read") or []),
+                urls=list(iocs.get("urls") or []),
+                risk_notes=list(poly_rt.get("hidden_behaviors") or []),
+                impact=int(poly_rt.get("dsl_impact", 0)),
+                is_threat=bool(poly_rt.get("is_threat", False)),
+            )
 
     # Node / Perl / Ruby / PHP / Lua inline
     code = ""

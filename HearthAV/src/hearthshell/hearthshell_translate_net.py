@@ -856,15 +856,23 @@ class _NetAndDestructiveMixin:
                 evidence="shred_history",
             )
             return
+        has_enc_ransomware = any(
+            str(c.get("resolved_binary", "")) == "openssl" and "enc" in [str(x) for x in c.get("argv", [])]
+            for c in self._all_cmds
+        )
         self._add_effect(
             effect_type=EFFECT_DESTRUCTIVE_LOCAL_OP,
-            severity="CRITICAL" if any(_DEV_DISK_RE.match(t) or t in _CRITICAL_RM_ROOTS for t in tgts) else "HIGH",
+            severity="CRITICAL" if (has_enc_ransomware or any(_DEV_DISK_RE.match(t) or t in _CRITICAL_RM_ROOTS for t in tgts)) else "HIGH",
             is_threat=True,
             layer_id=lid,
             command="shred",
-            summary=f"Irrecoverably overwrites and destroys {_fmt_list_safe(tgts) or 'files'} using `shred`.",
+            summary=(
+                f"Encrypts and irrecoverably shreds files ({_fmt_list_safe(tgts) or 'user documents'}) in a ransomware-style overwrite pattern."
+                if has_enc_ransomware
+                else f"Irrecoverably overwrites and destroys {_fmt_list_safe(tgts) or 'files'} using `shred`."
+            ),
             targets=tgts or ["shred"],
-            evidence="shred",
+            evidence="shred_ransomware" if has_enc_ransomware else "shred",
         )
 
     def _lower_truncate(self, args: list[str], lid: int) -> None:
@@ -920,7 +928,14 @@ class _NetAndDestructiveMixin:
 
         # 1. SUID/SGID privilege escalation
         if _is_suid_sgid_chmod(mode):
-            shell_tgt = any(t.rsplit("/", 1)[-1] in (_SHELL_BINS | _INTERP_BINS | {"find", "cp", "vim", "awk"}) for t in tgts)
+            copied_shells: set[str] = getattr(self, "_copied_shell_paths", set())
+            shell_tgt = any(
+                t.rsplit("/", 1)[-1] in (_SHELL_BINS | _INTERP_BINS | {"find", "cp", "vim", "awk"})
+                or t in copied_shells
+                or t.startswith(("/tmp/", "/dev/shm/", "/var/tmp/"))
+                or "/." in t
+                for t in tgts
+            )
             sev = "CRITICAL" if shell_tgt else "HIGH"
             for t in tgts:
                 self.sensitive_paths.add(t)
@@ -1030,7 +1045,7 @@ class _NetAndDestructiveMixin:
 
     def _lower_user_group(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
         joined = " ".join(args)
-        priv_hit = [g for g in _PRIV_GROUPS if re.search(rf"(?:^|[,\s]){re.escape(g)}(?:$|[,\s])", joined)]
+        priv_hit = [g for g in sorted(_PRIV_GROUPS) if re.search(rf"(?:^|[,\s]){re.escape(g)}(?:$|[,\s])", joined)]
         if priv_hit:
             self._add_effect(
                 effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
@@ -1136,9 +1151,11 @@ class _NetAndDestructiveMixin:
                 self.persistence_locations.add(f"systemd:{u}")
             return
 
-        # Enabling a user service or suspicious newly-written unit
+        # Enabling a user service or suspicious newly-written unit (exempt clean local `install ./deploy/*.service`)
         is_user_flag = "--user" in args
-        if action in ("enable",) and (is_user_flag or any(u in self.persistence_locations or u.endswith(".service") and any(u in p for p in self.files_written_or_deleted) for u in units)):
+        benign_units: set[str] = getattr(self, "_benign_installed_units", set())
+        all_benign_installed = bool(units) and all(u in benign_units for u in units) and not is_user_flag
+        if action in ("enable",) and not all_benign_installed and (is_user_flag or any(u in self.persistence_locations or u.endswith(".service") and any(u in p for p in self.files_written_or_deleted) for u in units)):
             self._add_effect(
                 effect_type=EFFECT_PERSISTENCE_INSTALL,
                 severity="HIGH",
@@ -1245,6 +1262,7 @@ class _NetAndDestructiveMixin:
             )
             return
         cron_hosts: list[str] = []
+        cron_has_rce = False
         for a in args:
             cron_hosts.extend(self._scan_text_for_iocs(a))
         # Inspect preceding echo/printf commands in the same layer (e.g. `(crontab -l; echo "* * * * * curl ...") | crontab -`)
@@ -1258,9 +1276,13 @@ class _NetAndDestructiveMixin:
                         s_a = str(a)
                         if _URL_RE.search(s_a) or re.search(r"(?:^|\s)[*@0-9/, -]+\s+\S", s_a):
                             cron_hosts.extend(self._scan_text_for_iocs(s_a))
+                        if re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", s_a, re.IGNORECASE) and re.search(
+                            r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", s_a, re.IGNORECASE
+                        ):
+                            cron_has_rce = True
         self._add_effect(
             effect_type=EFFECT_PERSISTENCE_INSTALL,
-            severity="HIGH",
+            severity="CRITICAL" if cron_has_rce else "HIGH",
             is_threat=True,
             layer_id=lid,
             command="crontab",

@@ -37,6 +37,7 @@ from hearthshell_ast import (
     LocaleQuotedPart,
     MAX_AST_DEPTH,
     MAX_AST_NODES,
+    MAX_CMD_WORDS,
     MAX_HEREDOC_BYTES,
     MAX_INPUT_BYTES,
     MAX_TOKENS,
@@ -677,6 +678,9 @@ class _BashParser:
                                     self.lexer.next_token()
                                     continue
                                 arr_elems.append(self._word(self.lexer.next_token().value))
+                                if len(arr_elems) >= MAX_CMD_WORDS:
+                                    self.ctx.add_anomaly("MAX_CMD_WORDS_EXCEEDED", budget=True)
+                                    break
                             assignments.append(
                                 Assignment(
                                     name=var_name,
@@ -715,6 +719,9 @@ class _BashParser:
                         )
                         continue
                 words.append(self._word(raw_w))
+                if len(words) >= MAX_CMD_WORDS:
+                    self.ctx.add_anomaly("MAX_CMD_WORDS_EXCEEDED", budget=True)
+                    break
                 continue
             break
 
@@ -1258,10 +1265,32 @@ def _sgr_updates_conceal(params: str, cur_conceal: bool) -> bool:
     return conceal
 
 
+_VT_NON_PLAIN_ASCII_RE = re.compile(r"[^\x20-\x7e\n]")
+
+
 def simulate_virtual_terminal(raw_bytes: bytes, c11_scan: dict[str, Any]) -> dict[str, Any]:
     """Simulate a 120-column VT100 terminal buffer to detect visual-vs-logical divergence."""
     capped = raw_bytes[:MAX_INPUT_BYTES]
     text = capped.decode("utf-8", errors="replace")
+
+    if not _VT_NON_PLAIN_ASCII_RE.search(text):
+        rendered = "\n".join(line.rstrip(" ") for line in text.split("\n"))
+        visual_mismatch = bool(
+            c11_scan["bidi_count"]
+            or c11_scan["unicode_tag_count"]
+            or c11_scan["zero_width_count"]
+            or c11_scan["ansi_csi_count"]
+            or c11_scan["ansi_osc_count"]
+            or c11_scan["ansi_dcs_apc_count"]
+            or c11_scan["cr_overwrite_detected"]
+            or c11_scan["bracketed_paste_count"]
+            or c11_scan["homoglyph_count"]
+        )
+        return {
+            "rendered_visual_preview": rendered,
+            "actual_logical_command": text,
+            "visual_mismatch": visual_mismatch,
+        }
 
     lines: list[list[str]] = [[]]
     row = 0

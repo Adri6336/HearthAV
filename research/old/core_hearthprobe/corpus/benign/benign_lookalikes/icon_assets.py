@@ -1,0 +1,2 @@
+import base64
+ICON_SVG = base64.b64decode('PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnPjxjaXJjbGUgcj0nNScvPjwvc3ZnPg==')

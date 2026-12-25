@@ -7,6 +7,10 @@ import re
 from typing import Any
 
 import hearthshell_parser as hs_parser
+from hearthshell_words import decode_ansi_c
+
+_EMBEDDED_ANSIC_RE = re.compile(r"\$'((?:[^'\\]|\\.){2,2048})'")
+_ANSIC_NUMERIC_ESC_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3})")
 from hearthshell_deobf_env import (
     AbsEnv,
     AbsVal,
@@ -59,6 +63,7 @@ from hearthshell_deobf_env import (
     bash_pattern_subst,
     bash_strip_affix,
     resolve_static_command_glob,
+    resolve_static_sensitive_path_glob,
     split_posix_ifs,
 )
 
@@ -599,10 +604,11 @@ class _ExpansionMixin:
                         self.obfuscation_tags.add("OBF_EMPTY_VAR_SPLICE")
                     elif isinstance(p, hs_parser.VarExpansionPart) and p.name in ("@", "*"):
                         self.obfuscation_tags.add("OBF_EMPTY_VAR_SPLICE")
-        # Backslash splitting inside command word e.g. c\url or \c\u\r\l
+        # Backslash splitting inside command word e.g. c\url or \c\u\r\l or c\\\nu\\\nr\\\nl
         if is_cmd_pos and "\\" in raw and not raw.startswith(("'", '"')):
-            # Ignore single leading \cmd (common alias bypass like \ls or \rm) unless multiple backslashes or mid-word backslash
-            if raw.count("\\") >= 2 or (raw.find("\\") > 0):
+            # Ignore single leading \cmd (common alias bypass like \ls) or single benign `\\\n` line wrap
+            is_single_line_wrap = raw.count("\\") == 1 and "\\\n" in raw
+            if not is_single_line_wrap and (raw.count("\\") >= 2 or raw.find("\\") > 0):
                 self.obfuscation_tags.add("OBF_QUOTE_BACKSLASH_SPLIT")
         # ANSI-C quoting decoding printable non-whitespace ASCII letters/symbols
         for p in word.parts:
@@ -731,6 +737,10 @@ class _ExpansionMixin:
         self, word: hs_parser.Word, env: AbsEnv, layer_id: int, depth: int, is_cmd_pos: bool = False
     ) -> list[AbsVal]:
         """Evaluate a Word with brace expansion, parameter expansion, and exact POSIX IFS splitting."""
+        if len(word.parts) == 1 and type(word.parts[0]) is hs_parser.LiteralPart:
+            txt = word.parts[0].text
+            if txt == word.raw and "\\" not in txt and not txt.startswith("~"):
+                return [AbsVal.concrete(txt)]
         expanded_words, _ = self._expand_word_braces(word)
         results: list[AbsVal] = []
         ifs = env.get_ifs()
@@ -808,6 +818,10 @@ class _ExpansionMixin:
                     continue
                 pieces = split_posix_ifs(av.text, ifs)
                 if not pieces:
+                    if cur_word_parts and ifs and any(c in ifs for c in av.text):
+                        produced_words.append(AbsVal.concat(cur_word_parts))
+                        cur_word_parts = []
+                        self.obfuscation_tags.add("OBF_CUSTOM_IFS")
                     continue
                 if len(pieces) > 1 and custom_ifs:
                     self.obfuscation_tags.add("OBF_CUSTOM_IFS")
@@ -839,14 +853,21 @@ class _ExpansionMixin:
 
             if produced_words:
                 self._detect_word_obfuscation(w, produced_words[0].text, is_cmd_pos=cmd_pos_here)
-                # Static command-path glob resolution ONLY in command position (zero host FS!)
+                # Static command-path glob resolution in command position (zero host FS!)
                 if cmd_pos_here and any(isinstance(p, hs_parser.GlobPart) for p in w.parts):
                     pat = produced_words[0].text
                     resolved = resolve_static_command_glob(pat)
                     if resolved:
-                        self.obfuscation_tags.add("OBF_COMMAND_PATH_GLOB")
+                        self.obfuscation_tags.add("OBF_CMD_PATH_GLOB")
                         produced_words[0].text = resolved[0]
                         produced_words[0].alternatives = tuple(resolved)
+                elif not cmd_pos_here and any(isinstance(p, hs_parser.GlobPart) for p in w.parts):
+                    pat = produced_words[0].text
+                    sens_resolved = resolve_static_sensitive_path_glob(pat)
+                    if sens_resolved:
+                        self.obfuscation_tags.add("OBF_CMD_PATH_GLOB")
+                        produced_words[0].text = sens_resolved[0]
+                        produced_words[0].alternatives = tuple(sens_resolved)
                 results.extend(produced_words)
 
         return results
@@ -870,7 +891,24 @@ class _ExpansionMixin:
 
         if isinstance(part, (hs_parser.DoubleQuotedPart, hs_parser.LocaleQuotedPart)):
             sub_vals = [self._eval_part(sp, env, layer_id, depth, quoted=True) for sp in part.parts]
-            return AbsVal.concat(sub_vals) if sub_vals else AbsVal.concrete("")
+            res = AbsVal.concat(sub_vals) if sub_vals else AbsVal.concrete("")
+            if "$'" in res.text and "\\" in res.text:
+                decoded_any = False
+
+                def _repl_ansic(m: re.Match[str]) -> str:
+                    nonlocal decoded_any
+                    inner = m.group(1)
+                    if not _ANSIC_NUMERIC_ESC_RE.search(inner):
+                        return m.group(0)
+                    decoded_any = True
+                    return decode_ansi_c(inner)
+
+                new_txt = _EMBEDDED_ANSIC_RE.sub(_repl_ansic, res.text)
+                if decoded_any:
+                    res = res.copy()
+                    res.text = new_txt
+                    self.obfuscation_tags.add("OBF_ANSI_C_QUOTING")
+            return res
 
         if isinstance(part, hs_parser.GlobPart):
             return AbsVal.concrete(part.pattern)
