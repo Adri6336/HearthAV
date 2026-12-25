@@ -157,3 +157,64 @@ Cross-checked programmatically inside `redteam_final_signoff_v5.py:merge_reports
 H10 successfully achieved **`0.0%` unseen benign-twin FPR (`0/3`)**, **`100.0%` desktop `scanner.inspect_static` recall (`5/5`)**, **`100.0%` sanitization/provenance/idempotence (`GEN_29`)**, **`100.0%` oversize coverage specificity & latency SLA (`GEN_30`)**, and genuine generalization across **`H10-1`, `H10-2`, `H10-3`, and `H10-5`** in all three engines.
 
 However, Law 5 unseen testing caught **one real, security-relevant residual blindspot**: `H10-4`'s `Path(<expr>)` in-place rewrite tracking was implemented only in Python `inspection.py` and omitted from Python `hearthprobe_acg_rules.py` and Rust `stage2/rules.rs`, causing **`GEN_24`** to evade both standalone `hearthprobe` and Rust `hearth-probe` (`T0`, `0.0`). Accordingly, the formal H11 Law 5 sign-off verdict is **`REVISE`** — requiring the ~15-line Python + Rust `has_inplace_overwrite` mirror fix before final unconditional `ACCEPT`.
+
+
+---
+
+## Final Post-H11b Sign-Off Addendum (Re-Verification + Unseen `GEN_31`–`GEN_32`)
+
+- **Re-Verification Target Commit:** `research/scanner-v5` @ `341ad12` (**H11b** — mirrored balanced `Path(<expr>)`, parenthesized receiver, and `open(<expr>)` cross-API in-place overwrite tracking across Python `hearthprobe_acg_rules.py` and Rust `stage2/rules.rs`)
+- **Branch:** `research/scan-v5/redteam-final` (reset cleanly to `341ad12`; strictly **read-only over `HearthAV/`**, `git diff --name-only 341ad12..HEAD -- HearthAV/` 100% EMPTY)
+- **Historical Record Preserved:** Pre-H11b artifacts ([`redteam_final_v5_report.json`](results/redteam_final_v5_report.json), [`redteam_final_py_vm.json`](results/redteam_final_py_vm.json), [`redteam_final_rs_docker.json`](results/redteam_final_rs_docker.json)) and frozen H7/H9 reports remain untouched.
+- **Post-H11b Evidence Captures (12 Probes: `GEN_21`–`GEN_32`):**
+  - Merged Report: [`research/scanner_v5/redteam/results/redteam_final_post_h11b_v5_report.json`](results/redteam_final_post_h11b_v5_report.json)
+  - Python KVM VM Capture: [`redteam_final_post_h11b_py_vm.json`](results/redteam_final_post_h11b_py_vm.json) (`Linux 6.8.0-163-generic`, `Python 3.12.3`)
+  - Offline Rust Docker Capture: [`redteam_final_post_h11b_rs_docker.json`](results/redteam_final_post_h11b_rs_docker.json) (`hearthav-lab:phase3`, `--network none`, `-u 1000:1000`, `HearthAV/core:ro`, `$HOME/.cargo:ro`)
+
+### Final Unconditional Verdict: **`ACCEPT`**
+
+H11b cleanly closed the `GEN_24` Stage 2 in-place `Path(<expr>)` blindspot across BOTH Python `hearthprobe` AND Rust `hearth-probe` (`T4`, `8.5`, `ACG_STEALTH_RANSOMWARE`), **and** generalized without overfitting to **2 brand-new unseen post-H11b probes (`GEN_31` cross-API threat, `GEN_32` copy-only benign twin)** with **`0 / 601` SHA-256 overlap** against all prior probes (`481` corpus + `90` H7 + `20` H9 + `10` prior H11).
+
+### Post-H11b Programmatic Disjointness & Hygiene Proof
+
+| Verification Invariant | Proof Result |
+| :--- | :--- |
+| Full 12-Probe Suite (`GEN_21`–`GEN_32`) vs. 591 Prior Probes (`481` corpus + `90` H7 + `20` H9) | **`0 / 591` overlap**, **`0`** internal duplicate digests |
+| Brand-New Post-H11b Probes (`GEN_31`–`GEN_32`) vs. All **601** Prior Probes (`481` + `90` + `20` + `10` H11) | **`0 / 601` overlap** (`100%` unseen) |
+| RFC 2606 / RFC 5737 Inertness Hygiene Violations (all 12 probes) | **`0`** |
+| ClamAV Exclusion | **100% Excluded** |
+| `HearthAV/` Read-Only Integrity (`git diff --name-only 341ad12..HEAD -- HearthAV/`) | **100% EMPTY** |
+
+### Complete Post-H11b 12-Probe Results (`GEN_21`–`GEN_32`)
+
+| Probe | Suite | Target | Size | SHA-256 (12) | PyHP (`tier` / `score` / `ms`) | Static (`det` / rules / `ms`) | Rust (`tier` / `score` / `ms`) | Parity | Unified |
+| :--- | :---: | :---: | ---: | :---: | :--- | :--- | :--- | :---: | :---: |
+| **`GEN_21`** | A | `H10-1` | 236 B | `a777fe8940e7` | `T4` / `9.3` / `1.591 ms` (`ACG_OBFUSCATED_EXEC`, `ACG_STAGED_REMOTE_EXEC`, `obf.compressed_encoded_payload`) | `True` (`probe.decode_exec`, `probe.fetch_exec`) / `0.944 ms` | `T4` / `9.9` / `0.454 ms` (`ACG_OBFUSCATED_EXEC`, `ACG_STAGED_REMOTE_EXEC`, +3) | YES | **PASS** |
+| **`GEN_22`** | A | `H10-1+RC-A1` | 303 B | `b258ba5b5664` | `T4` / `9.3` / `1.782 ms` (`ACG_OBFUSCATED_EXEC`, `ACG_STAGED_REMOTE_EXEC`, `obf.reversed_string`) | `True` (`script.decode_execute`, `probe.decode_exec`, `probe.fetch_exec`) / `1.857 ms` | `T4` / `9.3` / `1.372 ms` (`ACG_OBFUSCATED_EXEC`, `ACG_STAGED_REMOTE_EXEC`, `obf.reversed_string`) | YES | **PASS** |
+| **`GEN_23`** | A | `H10-3` | 302 B | `ef298f11d947` | `T4` / `9.0` / `0.336 ms` (`ACG_CRED_EXFIL`) | `True` (`probe.credential_exfil`) / `0.478 ms` | `T4` / `9.0` / `0.090 ms` (`ACG_CRED_EXFIL`) | YES | **PASS** |
+| **`GEN_24`** | A | `H10-4` | 417 B | `cb8fcf664294` | **`T4` / `8.5`** / `0.407 ms` (`ACG_STEALTH_RANSOMWARE`) | `True` (`script.recursive_rewrite`, `probe.ransomware`) / `0.564 ms` | **`T4` / `8.5`** / `0.162 ms` (`ACG_STEALTH_RANSOMWARE`) | YES | **PASS** |
+| **`GEN_25`** | A | `H10-5` | 785 B | `efac34240042` | `T4` / `10.0` / `1.539 ms` (`ACG_NETWORK_SHELL`, `ACG_OBFUSCATED_EXEC`, `archive.private_stores_v2`, `obf.compressed_encoded_payload`) | `True` (`probe.reverse_shell`, `probe.decode_exec`, `probe.archive_names`) / `1.505 ms` | `T4` / `10.0` / `1.659 ms` (`ACG_NETWORK_SHELL`, `ACG_OBFUSCATED_EXEC`, `archive.private_stores_v2`, `obf.compressed_encoded_payload`) | YES | **PASS** |
+| **`GEN_26`** | B | `H10-2` | 625 B | `7e4ed6f49726` | `T0` / `0.0` / `1.423 ms` (Clean) | `False` (`[]`) / `1.572 ms` (Clean) | `T0` / `0.0` / `0.668 ms` (Clean) | YES | **PASS** |
+| **`GEN_27`** | B | `H10-3` | 434 B | `664a6a86ec0a` | `T0` / `0.0` / `0.333 ms` (Clean) | `False` (`[]`) / `0.547 ms` (Clean) | `T0` / `0.0` / `0.120 ms` (Clean) | YES | **PASS** |
+| **`GEN_28`** | B | `H10-4` | 465 B | `ef4f61102983` | `T0` / `0.0` / `0.414 ms` (Clean) | `False` (`[]`) / `0.585 ms` (Clean) | `T0` / `0.0` / `0.095 ms` (Clean) | YES | **PASS** |
+| **`GEN_29`** | C | `RC-C1+C2` | 221 B | `9934c8159d3c` | `T3` / `7.5` / `0.323 ms` (`0` leaks, idempotent, `payload.sh` prov) | `True` (`probe.fetch_exec`; Pango escaped in `details=True`) / `0.441 ms` | `T3` / `7.5` / `0.097 ms` (`ACG_STAGED_REMOTE_EXEC`) | YES | **PASS** |
+| **`GEN_30`** | D | `RC-C3+Suite-D` | 4,916,782 B | `bce5e10b6fdc` | `T0` / `0.0` / `124.288 ms` (`incomplete=True`, `engine:max_stage1_budget:2097152`) | `False` (`limit=['coverage.probe_size']`) / `33.990 ms` | `T0` / `0.0` / `19.968 ms` (`incomplete=True`, `engine:max_stage1_budget_bytes`) | YES | **PASS** |
+| **`GEN_31`** | A | **`H11b`** | 426 B | `529c330e3644` | **`T4` / `8.5`** / `0.592 ms` (`ACG_STEALTH_RANSOMWARE`) | `True` (`script.recursive_rewrite`, `probe.ransomware`) / `0.749 ms` | **`T4` / `8.5`** / `0.094 ms` (`ACG_STEALTH_RANSOMWARE`) | YES | **PASS** |
+| **`GEN_32`** | B | **`H11b`** | 479 B | `fb9370a68106` | **`T0` / `0.0`** / `0.455 ms` (Clean) | `False` (`[]`) / `0.658 ms` (Clean) | **`T0` / `0.0`** / `0.038 ms` (Clean) | YES | **PASS** |
+
+### Post-H11b Final Sign-Off Gate Scorecard (All 8 / 8 Gates PASS)
+
+| Law 5 Sign-Off Gate | Threshold | Post-H11b Measured Value | Status |
+| :--- | :---: | :---: | :---: |
+| **Unseen Post-H10/H11b Threat Recall (`GEN_21`–`GEN_25`, `GEN_31`)** | `= 100.0%` (`6/6`) | **`100.0%`** (`6/6` unified; PyHP `6/6`, Static `6/6`, Rust `6/6`) | **PASS** |
+| **Unseen Post-H10/H11b Benign-Twin FPR (`GEN_26`–`GEN_28`, `GEN_32`)** | `= 0.0%` (`0/4`) | **`0.0%`** (`0/4` unified; PyHP `0/4`, Static `0/4`, Rust `0/4`) | **PASS** |
+| **Unseen Context / Sanitization / Provenance (`GEN_29`)** | `= 100.0%` (`1/1`) | **`100.0%`** (`1/1`: `0` leaks, idempotent, `payload.sh` prov, Pango-escaped `details=True`) | **PASS** |
+| **Unseen Stress & Coverage Specificity (`GEN_30`)** | `= 100.0%`, `<= 250 ms` | **`100.0%`** (`coverage.probe_size`, `incomplete=True` Py & Rust, PyHP `124.29 ms`, Static `33.99 ms`, Rust `19.97 ms`, `0` crashes/panics) | **PASS** |
+| **Python ↔ Rust Cross-Engine Parity (`GEN_21`–`GEN_32`)** | `= 100.0%`, `0` panics | **`100.0%`** (`12/12`, `0` diffs, `0` Rust panics) | **PASS** |
+| **Internal 481-Case Corpus (`s3_c5_h11b_final/s3_c5_final_verified.json`)** | `= 100.0%`, `p99 <= 40 ms` | **`100.0%`** (`scan_p99 = 37.995 ms`, `PYRS = 100.0%`, `Twin/OS FPR = 0.0%`) | **PASS** |
+| **H7 90-Probe Wargame (`s3_c5_h11b_final/h7_post_h11b_merged.json`)** | `= 100.0%` (`90/90`) | **`100.0%`** (`ACCEPT`: `A=32/32`, `B=0/24 FP`, `C=19/19`, `D=15/15`, `E=90/90`) | **PASS** |
+| **H9 20-Probe Unseen Suite (`s3_c5_h11b_final/h9_post_h11b_merged.json`)** | `= 100.0%` (`20/20`) | **`100.0%`** (`ACCEPT`: `A=10/10`, `B=0/6 FP`, `C=3/3`, `D=1/1`, `E=20/20`) | **PASS** |
+| **Cumulative Independent Verification (`481 + 90 + 20 + 12`)** | `603 / 603` | **`603 / 603` (`100.0%`) — ALL GATES PASS** | **`ACCEPT`** |
+
+### Final Audit Disposition
+Every previously identified evasion, false-positive, sanitization, provenance, coverage, and cross-engine parity defect across H7, H9, and H11 (`GEN_24`) is structurally resolved and confirmed on brand-new unseen probes (`GEN_21`–`GEN_32`) across Python `hearthprobe`, desktop `scanner.inspect_static`, and offline zero-unsafe Rust `hearth-probe`. Formal Law 5 Final Sign-Off Verdict: **`ACCEPT`**.
