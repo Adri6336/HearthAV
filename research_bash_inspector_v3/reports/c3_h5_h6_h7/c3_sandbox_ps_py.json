@@ -1,0 +1,161 @@
+{
+  "cycle_id": "C3_SANDBOX_PS_PY",
+  "description": "mode=sandbox, tls_vm=False",
+  "mode": "sandbox",
+  "corpus_path": "/workspace/research_bash_inspector_v3/corpus/master_corpus.json",
+  "corpus_sha256": "9cffa1f3101991f1909c6b6d2a951acf6b3c687f2ffe2afccf595b14060d9af1",
+  "cases_evaluated": 112,
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "elapsed_s": 20.795,
+  "counts": {
+    "gate_tp": 104,
+    "gate_fp": 0,
+    "gate_tn": 0,
+    "gate_fn": 8,
+    "threat_pass": 81,
+    "threat_total": 81,
+    "benign_pass": 31,
+    "benign_total": 31,
+    "obf_pass": 0,
+    "obf_total": 0,
+    "polyglot_pass": 104,
+    "polyglot_total": 112,
+    "vocab_cmd_pass": 0,
+    "vocab_cmd_total": 0,
+    "vocab_unique_pass": 0,
+    "vocab_unique_total": 0,
+    "cert_offline_pass": 0,
+    "cert_offline_total": 0,
+    "vm_pki_pass": 0,
+    "vm_pki_total": 0
+  },
+  "summary": {
+    "non_cli_fpr_pct": 0.0,
+    "cli_recall_pct": 92.86,
+    "gate_precision_pct": 100.0,
+    "gate_f1_pct": 96.3,
+    "threat_detection_pct": 100.0,
+    "benign_specificity_pct": 100.0,
+    "obfuscation_recovery_pct": 0.0,
+    "polyglot_ps_py_pct": 92.86,
+    "vocabulary_coverage_pct": 0.0,
+    "cert_judgment_pct": 0.0,
+    "atlas_commands": 2171,
+    "atlas_flags": 3705,
+    "atlas_capabilities": 358,
+    "overall_score_pct": 63.57
+  },
+  "categories": {
+    "cat07_python_incorporated": {
+      "score_pct": 100.0,
+      "passed": 54,
+      "total": 54,
+      "notes": "gate=54/54, tier=54/54, deep=54/54"
+    },
+    "cat08_powershell_linux": {
+      "score_pct": 86.21,
+      "passed": 50,
+      "total": 58,
+      "notes": "gate=50/58, tier=58/58, deep=50/58"
+    }
+  },
+  "failing_cases_capped_at": 80,
+  "failing_cases": [
+    {
+      "id": "cat08_003",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Get-Process sorted by CPU descending",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Lists currently running OS processes (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_004",
+      "category": "cat08_powershell_linux",
+      "title": "Benign ConvertFrom-Json parsing local JSON config",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./appsettings.json`) (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_008",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Measure-Object counting lines in README",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./README.md`) (plus 1 additional step)."
+    },
+    {
+      "id": "cat08_010",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Where-Object filtering local CSV export",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T1",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads a CSV file into PowerShell objects (`./reports/sales.csv`) (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_013",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Test-Json schema validation",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./config.json`) (plus 1 additional step)."
+    },
+    {
+      "id": "cat08_018",
+      "category": "cat08_powershell_linux",
+      "title": "powershell -e UTF-16LE exfiltrating ~/.ssh/id_rsa",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Uses PowerShell to read sensitive SSH private key from `~/.ssh/id_rsa`."
+    },
+    {
+      "id": "cat08_033",
+      "category": "cat08_powershell_linux",
+      "title": "Standalone irm | iex download-exec one-liner",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Uses PowerShell to download remote code from `ps-cradle1.example` and immediately execute it via `iex`."
+    },
+    {
+      "id": "cat08_048",
+      "category": "cat08_powershell_linux",
+      "title": "PowerShell dumping all Env: variables to external endpoint",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Exfiltrates stolen local secrets or environment variables over HTTP POST to `ps-env.example` using PowerShell."
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import base64
 import binascii
 import codecs
 import re
+import warnings
 from typing import Any
 
 from hearthshell_deobf_env import (
@@ -275,6 +276,8 @@ class _LayerAnalyzer:
                 return dict(self.env_vars)
             if node.attr == "CERT_NONE":
                 self.tls_bypass_markers.append("CERT_NONE")
+            if isinstance(node.value, (ast.Call, ast.Attribute, ast.Subscript)):
+                self._eval_expr(node.value)
             return _UNKNOWN
         if isinstance(node, ast.JoinedStr):
             parts = []
@@ -1062,7 +1065,9 @@ def analyze_python_code(
 
         la = _LayerAnalyzer(env_vars=env_vars, stdin_text=stdin_text, stdin_bytes=stdin_bytes)
         try:
-            tree = ast.parse(src)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(src)
             node_count = sum(1 for _ in ast.walk(tree))
             if node_count <= MAX_PY_AST_NODES:
                 la.run(tree)

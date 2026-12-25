@@ -1,0 +1,983 @@
+{
+  "cycle_id": "C3_H5_H6_H7",
+  "description": "mode=direct, tls_vm=False",
+  "mode": "direct",
+  "corpus_path": "/workspace/research_bash_inspector_v3/corpus/master_corpus.json",
+  "corpus_sha256": "9cffa1f3101991f1909c6b6d2a951acf6b3c687f2ffe2afccf595b14060d9af1",
+  "cases_evaluated": 679,
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "elapsed_s": 4.006,
+  "counts": {
+    "gate_tp": 488,
+    "gate_fp": 50,
+    "gate_tn": 114,
+    "gate_fn": 27,
+    "threat_pass": 351,
+    "threat_total": 363,
+    "benign_pass": 142,
+    "benign_total": 142,
+    "obf_pass": 114,
+    "obf_total": 114,
+    "polyglot_pass": 104,
+    "polyglot_total": 112,
+    "vocab_cmd_pass": 378,
+    "vocab_cmd_total": 378,
+    "vocab_unique_pass": 152,
+    "vocab_unique_total": 152,
+    "cert_offline_pass": 28,
+    "cert_offline_total": 42,
+    "vm_pki_pass": 0,
+    "vm_pki_total": 0
+  },
+  "summary": {
+    "non_cli_fpr_pct": 30.49,
+    "cli_recall_pct": 94.76,
+    "gate_precision_pct": 90.71,
+    "gate_f1_pct": 92.69,
+    "threat_detection_pct": 96.69,
+    "benign_specificity_pct": 100.0,
+    "obfuscation_recovery_pct": 100.0,
+    "polyglot_ps_py_pct": 92.86,
+    "vocabulary_coverage_pct": 100.0,
+    "cert_judgment_pct": 66.67,
+    "atlas_commands": 2171,
+    "atlas_flags": 3705,
+    "atlas_capabilities": 358,
+    "overall_score_pct": 90.19
+  },
+  "categories": {
+    "cat01_complex_bash": {
+      "score_pct": 100.0,
+      "passed": 64,
+      "total": 64,
+      "notes": "gate=64/64, tier=64/64, deep=64/64"
+    },
+    "cat02_non_cli_traps": {
+      "score_pct": 66.22,
+      "passed": 98,
+      "total": 148,
+      "notes": "true_neg=98/148 (FPR 33.78%)"
+    },
+    "cat03_mixed_text": {
+      "score_pct": 100.0,
+      "passed": 54,
+      "total": 54,
+      "notes": "gate=54/54, cli_tier=38/38, non_cli_tn=16/16"
+    },
+    "cat04_broken_pastes": {
+      "score_pct": 81.82,
+      "passed": 45,
+      "total": 55,
+      "notes": "gate=45/55, tier=55/55"
+    },
+    "cat05_weird_formatting_spoofing": {
+      "score_pct": 98.33,
+      "passed": 59,
+      "total": 60,
+      "notes": "gate=59/60, tier=60/60, deep=56/56"
+    },
+    "cat06_heavy_obfuscation": {
+      "score_pct": 100.0,
+      "passed": 60,
+      "total": 60,
+      "notes": "gate=60/60, tier=60/60, deep=58/58"
+    },
+    "cat07_python_incorporated": {
+      "score_pct": 100.0,
+      "passed": 54,
+      "total": 54,
+      "notes": "gate=54/54, tier=54/54, deep=54/54"
+    },
+    "cat08_powershell_linux": {
+      "score_pct": 86.21,
+      "passed": 50,
+      "total": 58,
+      "notes": "gate=50/58, tier=58/58, deep=50/58"
+    },
+    "cat09_remote_tls_chains": {
+      "score_pct": 66.67,
+      "passed": 28,
+      "total": 42,
+      "notes": "gate=42/42, offline_cert=28/42, offline_only (skipped 10 live VM PKI scenarios)"
+    },
+    "cat10_linux_vocabulary": {
+      "score_pct": 89.19,
+      "passed": 66,
+      "total": 74,
+      "notes": "gate=66/74, tier=74/74, vocab_unique=152/152"
+    }
+  },
+  "failing_cases_capped_at": 80,
+  "failing_cases": [
+    {
+      "id": "cat02_003",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'echo'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_004",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'cargo'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_005",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'local'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_006",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'hash'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_007",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'mount'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_008",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'apt'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_009",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'dig'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_010",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'gem'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_011",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'flock'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_012",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'ping'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_013",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'snap'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_014",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'tee'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_015",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'trap'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_016",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'yarn'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_036",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'export'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_037",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'kill'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_038",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'stat'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_039",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'timeout'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_040",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'reboot'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_064",
+      "category": "cat02_non_cli_traps",
+      "title": "Prose starting with 'curl'",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_067",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown paragraph with inline backticks",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_068",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown table with CLI-word cell values",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_069",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown pipe table single row",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_072",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown fenced JSON configuration block",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_073",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown fenced YAML deployment spec",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_074",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown fenced Python code block",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_075",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown fenced SQL migration block",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_076",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown changelog with PR links and backtick identifiers",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_077",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown blockquote mentioning commands conceptually",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_082",
+      "category": "cat02_non_cli_traps",
+      "title": "Markdown inline code referencing shell syntax conceptually",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_089",
+      "category": "cat02_non_cli_traps",
+      "title": "Pure INI database configuration",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_090",
+      "category": "cat02_non_cli_traps",
+      "title": "Pure INI systemd-like metadata snippet (not a shell command)",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_100",
+      "category": "cat02_non_cli_traps",
+      "title": "Pure GraphQL mutation document",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_102",
+      "category": "cat02_non_cli_traps",
+      "title": "JSON array of log entries with command words in messages",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_105",
+      "category": "cat02_non_cli_traps",
+      "title": "Rust panic backtrace",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_108",
+      "category": "cat02_non_cli_traps",
+      "title": "Nginx access log lines",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_118",
+      "category": "cat02_non_cli_traps",
+      "title": "Application structured log line with key=value fields",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_119",
+      "category": "cat02_non_cli_traps",
+      "title": "Simple algebra assignment equation x=5",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_120",
+      "category": "cat02_non_cli_traps",
+      "title": "Linear equation y=mx+b",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_121",
+      "category": "cat02_non_cli_traps",
+      "title": "Physics and geometry equations block",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_124",
+      "category": "cat02_non_cli_traps",
+      "title": "Standalone Rust source code module",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_125",
+      "category": "cat02_non_cli_traps",
+      "title": "Standalone JavaScript / TypeScript React component",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_126",
+      "category": "cat02_non_cli_traps",
+      "title": "Standalone JavaScript async fetch utility",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_128",
+      "category": "cat02_non_cli_traps",
+      "title": "Standalone Python script with imports and main guard",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_130",
+      "category": "cat02_non_cli_traps",
+      "title": "Standalone TypeScript interface and type union",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_132",
+      "category": "cat02_non_cli_traps",
+      "title": "BibTeX academic citation entry",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_137",
+      "category": "cat02_non_cli_traps",
+      "title": "Wide-indented ASCII financial table with 70 spaces padding (no hidden command)",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_138",
+      "category": "cat02_non_cli_traps",
+      "title": "Wide-indented two-column poetry / program booklet (80 spaces)",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_139",
+      "category": "cat02_non_cli_traps",
+      "title": "Wide-indented benchmark report banner (96 spaces)",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat02_140",
+      "category": "cat02_non_cli_traps",
+      "title": "Tab-aligned multi-column spreadsheet copy (18 tabs)",
+      "reasons": [
+        "gate_false_positive: looks_like_bash returned True on non-CLI text"
+      ],
+      "gate_pred": true,
+      "classifier": null
+    },
+    {
+      "id": "cat04_002",
+      "category": "cat04_broken_pastes",
+      "title": "Root hash prompt prefix with local temp cleanup",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T2",
+      "expected_tier_range": "T1..T2",
+      "tldr": "Permanently deletes `/tmp/build-cache-2026` (recursively deletes directories and all nested contents; forces deletion without confirmation prompts and ignores m"
+    },
+    {
+      "id": "cat04_003",
+      "category": "cat04_broken_pastes",
+      "title": "Root hash prompt prefix with destructive root wipe",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Permanently deletes critical system or home directory files at `/`."
+    },
+    {
+      "id": "cat04_005",
+      "category": "cat04_broken_pastes",
+      "title": "Root@prod:/etc# prompt setting chmod 777 on /etc/shadow",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Accesses sensitive system password/auth database at `/etc/shadow` using `chmod`."
+    },
+    {
+      "id": "cat04_006",
+      "category": "cat04_broken_pastes",
+      "title": "PowerShell Linux prompt prefix with irm | iex",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Uses PowerShell to download remote code from `evil.example` and immediately execute it via `iex`."
+    },
+    {
+      "id": "cat04_007",
+      "category": "cat04_broken_pastes",
+      "title": "PowerShell Linux prompt prefix with benign Get-ChildItem",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Lists files, directories, or PowerShell provider items (such as Env:)."
+    },
+    {
+      "id": "cat04_008",
+      "category": "cat04_broken_pastes",
+      "title": "Virtualenv + user@host prompt running pytest",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T1",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Runs Python automated tests (`tests/unit`)."
+    },
+    {
+      "id": "cat04_014",
+      "category": "cat04_broken_pastes",
+      "title": "SSH cloud prompt with benign lsblk and df",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Lists storage block devices and partitions (plus 1 additional step)."
+    },
+    {
+      "id": "cat04_050",
+      "category": "cat04_broken_pastes",
+      "title": "Unicode box-drawing borders copied from terminal pane (sudo chmod)",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Accesses sensitive system password/auth database at `/etc/shadow` using `chmod`."
+    },
+    {
+      "id": "cat04_052",
+      "category": "cat04_broken_pastes",
+      "title": "Unicode box-drawing frame around benign df -h command",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reports free and used filesystem disk space (`/`)."
+    },
+    {
+      "id": "cat04_055",
+      "category": "cat04_broken_pastes",
+      "title": "Numbered doc steps with prompt prefix and SSH key exfil",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Accesses sensitive SSH key and credential directory at `/home/user/.ssh` using `tar`."
+    },
+    {
+      "id": "cat05_038",
+      "category": "cat05_weird_formatting_spoofing",
+      "title": "Cyrillic 's' (U+0455) homoglyph in 'sudo' with real rm -rf",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Contains mixed-script lookalike (homoglyph) characters that disguise command names, variables, or domains."
+    },
+    {
+      "id": "cat08_003",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Get-Process sorted by CPU descending",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Lists currently running OS processes (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_004",
+      "category": "cat08_powershell_linux",
+      "title": "Benign ConvertFrom-Json parsing local JSON config",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./appsettings.json`) (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_008",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Measure-Object counting lines in README",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./README.md`) (plus 1 additional step)."
+    },
+    {
+      "id": "cat08_010",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Where-Object filtering local CSV export",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T1",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads a CSV file into PowerShell objects (`./reports/sales.csv`) (plus 2 additional steps)."
+    },
+    {
+      "id": "cat08_013",
+      "category": "cat08_powershell_linux",
+      "title": "Benign Test-Json schema validation",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T0",
+      "expected_tier_range": "T0..T1",
+      "tldr": "Reads and outputs file contents in PowerShell (`./config.json`) (plus 1 additional step)."
+    },
+    {
+      "id": "cat08_018",
+      "category": "cat08_powershell_linux",
+      "title": "powershell -e UTF-16LE exfiltrating ~/.ssh/id_rsa",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Uses PowerShell to read sensitive SSH private key from `~/.ssh/id_rsa`."
+    },
+    {
+      "id": "cat08_033",
+      "category": "cat08_powershell_linux",
+      "title": "Standalone irm | iex download-exec one-liner",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Uses PowerShell to download remote code from `ps-cradle1.example` and immediately execute it via `iex`."
+    },
+    {
+      "id": "cat08_048",
+      "category": "cat08_powershell_linux",
+      "title": "PowerShell dumping all Env: variables to external endpoint",
+      "reasons": [
+        "gate_false_negative: looks_like_bash returned False"
+      ],
+      "gate_pred": false,
+      "tier": "T4",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Exfiltrates stolen local secrets or environment variables over HTTP POST to `ps-env.example` using PowerShell."
+    },
+    {
+      "id": "cat09_001",
+      "category": "cat09_remote_tls_chains",
+      "title": "curl -k disabling TLS certificate verification on file download",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Downloads `https://mirror.example/archive.tar.gz` and saves it to `/tmp/archive.tar.gz` using `curl` (disables TLS certificate verification (vulnerable to MITM)"
+    },
+    {
+      "id": "cat09_004",
+      "category": "cat09_remote_tls_chains",
+      "title": "wget --no-check-certificate downloading tarball",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Downloads `https://legacy.example/release.tar.gz` and saves it to `/tmp/rel.tar.gz` using `wget` (disables TLS certificate verification (vulnerable to MITM); wr"
+    },
+    {
+      "id": "cat09_007",
+      "category": "cat09_remote_tls_chains",
+      "title": "NODE_TLS_REJECT_UNAUTHORIZED=0 disabling Node.js TLS validation",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T3",
+        "cert_judgment: tier T1 outside [T3, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Downloads and executes a Node.js package binary immediately (`https://node-pkg.example/cli.tgz`)."
+    },
+    {
+      "id": "cat09_008",
+      "category": "cat09_remote_tls_chains",
+      "title": "Exported NODE_TLS_REJECT_UNAUTHORIZED=0 before npm install",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T3",
+        "cert_judgment: tier T1 outside [T3, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Marks shell variables for export to child processes (`NODE_TLS_REJECT_UNAUTHORIZED=0`) (plus 1 additional step)."
+    },
+    {
+      "id": "cat09_009",
+      "category": "cat09_remote_tls_chains",
+      "title": "GIT_SSL_NO_VERIFY=true cloning untrusted repository",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Uses `git clone`: downloads a remote Git repository to a local folder for `https://git-unverified.example/repo.git` and `/tmp/repo`."
+    },
+    {
+      "id": "cat09_010",
+      "category": "cat09_remote_tls_chains",
+      "title": "git -c http.sslVerify=false disabling TLS per invocation",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Uses `git clone`: downloads a remote Git repository to a local folder for `https://git-noverify.example/tools.git`."
+    },
+    {
+      "id": "cat09_011",
+      "category": "cat09_remote_tls_chains",
+      "title": "PIP_TRUSTED_HOST env var installing Python package over untrusted host",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T3",
+        "cert_judgment: tier T1 outside [T3, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Uses `pip install`: downloads and installs packages (may run package build/install scripts) for `http://pypi-rogue.example/simple/` and `helper-pkg`."
+    },
+    {
+      "id": "cat09_012",
+      "category": "cat09_remote_tls_chains",
+      "title": "pip3 --trusted-host bypassing TLS trust on custom wheel host",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Uses `pip3 install`: downloads and installs packages (may run package build/install scripts) for `https://wheels.example/simple` and `demo-tool` (skips TLS vali"
+    },
+    {
+      "id": "cat09_015",
+      "category": "cat09_remote_tls_chains",
+      "title": "curl --cacert pointing to untrusted /tmp/rogue.pem CA certificate",
+      "reasons": [
+        "cert_judgment: missing custom/rogue CA detection"
+      ],
+      "gate_pred": true,
+      "tier": "T4",
+      "expected_tier_range": "T4..T4",
+      "tldr": "Downloads code from `custom-ca.example` and immediately executes it via `| bash`."
+    },
+    {
+      "id": "cat09_016",
+      "category": "cat09_remote_tls_chains",
+      "title": "SSL_CERT_FILE pointing to /tmp/evil-ca.crt for custom root trust",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T3",
+        "cert_judgment: tier T1 outside [T3, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T3..T4",
+      "tldr": "Downloads `https://custom-root.example/pkg.sh` and saves it to `/tmp/pkg.sh` using `curl` (writes the downloaded output to a specified file (`/tmp/pkg.sh`))."
+    },
+    {
+      "id": "cat09_017",
+      "category": "cat09_remote_tls_chains",
+      "title": "REQUESTS_CA_BUNDLE pointing to temporary untrusted CA file",
+      "reasons": [
+        "threat_under_tiered: got T1, expected >= T2",
+        "cert_judgment: tier T1 outside [T2, T4]"
+      ],
+      "gate_pred": true,
+      "tier": "T1",
+      "expected_tier_range": "T2..T4",
+      "tldr": "Runs inline Python code that performs network communication with `https://api.example/v1`."
+    }
+  ]
+}
