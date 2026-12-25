@@ -1712,6 +1712,8 @@ class _CommandsLoweringMixin:
                     evidence=f"staged_ps_exec:{tainted_arg}",
                 )
                 return
+            if b.lower() in ("pwsh", "powershell", "powershell.exe") and getattr(self, "powershell_analysis", None):
+                return
 
         cred_hit = self._scan_command_args_for_threats(b, args, lid)
 

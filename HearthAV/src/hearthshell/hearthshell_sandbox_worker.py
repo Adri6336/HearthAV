@@ -235,6 +235,53 @@ def _scrub_bytearray(lib_conf: ctypes.CDLL, buf: bytearray) -> None:
     lib_conf.hs_explicit_bzero(ctypes.addressof(c_view), n)
 
 
+def _preimport_hearthshell_modules() -> tuple[Any, Any, Any, Any, Any, Any]:
+    """Pre-import all HearthShell modules and stdlib codecs BEFORE Phase-2 Landlock+seccomp."""
+    import ast as _ast  # noqa: F401
+    import base64 as _base64  # noqa: F401
+    import binascii as _binascii  # noqa: F401
+    import bz2 as _bz2  # noqa: F401
+    import codecs as _codecs
+    import gzip as _gzip  # noqa: F401
+    import lzma as _lzma  # noqa: F401
+    import zlib as _zlib  # noqa: F401
+
+    for enc_name in ("utf-8", "utf-16-le", "utf-32-le", "ascii", "latin-1", "rot_13"):
+        try:
+            _codecs.lookup(enc_name)
+        except LookupError:
+            pass
+
+    import hearthshell_ast as hs_ast  # noqa: F401
+    import hearthshell_atlas as hs_atlas
+    import hearthshell_binary_explain as hs_bin
+    import hearthshell_deobf as hs_deobf  # noqa: F401
+    import hearthshell_deobf_builtins as hs_deobf_builtins  # noqa: F401
+    import hearthshell_deobf_cmds as hs_deobf_cmds  # noqa: F401
+    import hearthshell_deobf_emulators as hs_deobf_emulators  # noqa: F401
+    import hearthshell_deobf_env as hs_deobf_env  # noqa: F401
+    import hearthshell_deobf_expand as hs_deobf_expand  # noqa: F401
+    import hearthshell_dsl as hs_dsl
+    import hearthshell_lex as hs_lex
+    import hearthshell_nlg as hs_nlg  # noqa: F401
+    import hearthshell_parser as hs_parser  # noqa: F401
+    import hearthshell_pdg as hs_pdg  # noqa: F401
+    import hearthshell_powershell as hs_powershell  # noqa: F401
+    import hearthshell_probe_bridge as hs_probe
+    import hearthshell_probe_extract as hs_probe_extract  # noqa: F401
+    import hearthshell_provenance as hs_prov  # noqa: F401
+    import hearthshell_rating as hs_rating  # noqa: F401
+    import hearthshell_translate as hs_translate
+    import hearthshell_translate_commands as hs_translate_commands  # noqa: F401
+    import hearthshell_translate_net as hs_translate_net  # noqa: F401
+    import hearthshell_translate_rules as hs_translate_rules  # noqa: F401
+    import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
+    import hearthshell_url_policy as hs_url_policy  # noqa: F401
+    import hearthshell_words as hs_words  # noqa: F401
+
+    return hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate
+
+
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HearthShell Confined Sandbox Worker")
     parser.add_argument("--blue-dir", required=True)
@@ -256,31 +303,7 @@ def _main(argv: list[str] | None = None) -> int:
                 sys.path.insert(0, str(_sub))
 
     # 1. Pre-import Pillars A + B + C + HearthRoom v2 + confined Python HearthProbe BEFORE Phase-2 lockdown
-    import hearthshell_ast as hs_ast  # noqa: F401
-    import hearthshell_atlas as hs_atlas
-    import hearthshell_binary_explain as hs_bin  # noqa: F401
-    import hearthshell_deobf as hs_deobf  # noqa: F401
-    import hearthshell_deobf_builtins as hs_deobf_builtins  # noqa: F401
-    import hearthshell_deobf_cmds as hs_deobf_cmds  # noqa: F401
-    import hearthshell_deobf_emulators as hs_deobf_emulators  # noqa: F401
-    import hearthshell_deobf_env as hs_deobf_env  # noqa: F401
-    import hearthshell_deobf_expand as hs_deobf_expand  # noqa: F401
-    import hearthshell_dsl as hs_dsl  # noqa: F401
-    import hearthshell_lex as hs_lex
-    import hearthshell_nlg as hs_nlg  # noqa: F401
-    import hearthshell_parser as hs_parser  # noqa: F401
-    import hearthshell_pdg as hs_pdg  # noqa: F401
-    import hearthshell_probe_bridge as hs_probe
-    import hearthshell_probe_extract as hs_probe_extract  # noqa: F401
-    import hearthshell_provenance as hs_prov  # noqa: F401
-    import hearthshell_rating as hs_rating  # noqa: F401
-    import hearthshell_translate as hs_translate
-    import hearthshell_translate_commands as hs_translate_commands  # noqa: F401
-    import hearthshell_translate_net as hs_translate_net  # noqa: F401
-    import hearthshell_translate_rules as hs_translate_rules  # noqa: F401
-    import hearthshell_translate_tools as hs_translate_tools  # noqa: F401
-    import hearthshell_url_policy as hs_url_policy  # noqa: F401
-    import hearthshell_words as hs_words  # noqa: F401
+    hs_atlas, hs_bin, hs_dsl, hs_lex, hs_probe, hs_translate = _preimport_hearthshell_modules()
 
     # Force-load libhs_lex_core.so and mmap hs_atlas.bin (zero open FDs left behind!)
     # before Phase-2 revokes filesystem access.

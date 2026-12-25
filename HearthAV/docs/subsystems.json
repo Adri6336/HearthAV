@@ -105,7 +105,7 @@
       "hearth_immune_verify.py:verify": 443,
       "hearthshell_binary_explain.py:_inspect_elf_deep": 323,
       "hearthshell_pdg.py:rewrite_idioms": 328,
-      "hearthshell_sandbox_worker.py:_main": 538
+      "hearthshell_sandbox_worker.py:_main": 514
     },
     "legacy_rust_file_caps": {}
   },
@@ -272,6 +272,7 @@
         "hearthshell_nlg",
         "hearthshell_parser",
         "hearthshell_pdg",
+        "hearthshell_powershell",
         "hearthshell_probe_bridge",
         "hearthshell_probe_extract",
         "hearthshell_provenance",

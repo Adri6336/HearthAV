@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import hearthshell_parser as hs_parser
+import hearthshell_powershell as hs_ps
 from hearthshell_deobf_builtins import _BuiltinsAndWrappersMixin
 from hearthshell_deobf_cmds import _CommandHandlersMixin
 from hearthshell_deobf_emulators import (
@@ -457,9 +458,16 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
             prefix_map[vname] = vval.text
             prefix_raw_words[vname] = (vval, raw_w)
 
-        # 4. Expand command words
+        # 4. Expand command words (preserve verbatim PowerShell -c script payloads without Bash $var/backtick mangling)
+        pwsh_raw_after = self._pwsh_verbatim_arg_start(cmd.words)
         argv_vals: list[AbsVal] = []
         for idx, w in enumerate(cmd.words):
+            if pwsh_raw_after is not None and idx >= pwsh_raw_after:
+                raw_s = w.raw
+                if len(raw_s) >= 2 and raw_s[0] == raw_s[-1] and raw_s[0] in ("'", '"'):
+                    raw_s = raw_s[1:-1]
+                argv_vals.append(AbsVal.concrete(raw_s))
+                continue
             expanded = self._eval_word_multi(w, cmd_env, layer_id, depth, is_cmd_pos=(idx == 0 and not argv_vals))
             argv_vals.extend(expanded)
 
@@ -692,6 +700,29 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
     def _format_raw_cmd(self, cmd: hs_parser.SimpleCommand) -> str:
         parts = [w.raw for w in cmd.words]
         return " ".join(parts)
+
+    @staticmethod
+    def _pwsh_verbatim_arg_start(words: list[hs_parser.Word]) -> int | None:
+        """Return arg index after `pwsh`/`powershell` `-c`/`-Command` to preserve PS `$var`/backticks."""
+        if not words:
+            return None
+        pwsh_idx: int | None = None
+        for idx, w in enumerate(words[:6]):
+            tok = w.raw.strip("'\"").rsplit("/", 1)[-1].lower()
+            if hs_ps.is_powershell_command(tok):
+                pwsh_idx = idx
+                break
+            if idx == 0 and tok not in ("sudo", "nohup", "env", "doas", "pkexec", "setsid", "timeout"):
+                return None
+        if pwsh_idx is None:
+            return None
+        for j in range(pwsh_idx + 1, len(words)):
+            flag = words[j].raw.strip("'\"").lower()
+            if flag in ("-c", "-command") or (flag.startswith("-co") and "-command".startswith(flag)):
+                if j + 1 < len(words) and words[j + 1].raw.strip("'\"") != "-":
+                    return j + 1
+                return None
+        return None
 
     # ------------------------------------------------------------------------
     # Strict Per-AST-Node Benign eval Allowlist (RS-05)
@@ -1029,6 +1060,10 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
                 return self._cmd_slice_stream(head, argv, stdin)
             return AbsVal.opaque(f"host_file:{head}")
 
+        # ---- PowerShell-on-Linux (`pwsh`, `powershell`, `powershell.exe`) ----
+        if hs_ps.is_powershell_command(head):
+            return self._cmd_powershell(head, argv, env, stdin, layer_id)
+
         # ---- Embedded Interpreters (python3 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
         if head in _EMBEDDED_INTERPRETERS:
             return self._cmd_embedded_interpreter(head, argv, argv_vals, env, stdin, layer_id, depth)
@@ -1065,6 +1100,47 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
 
         # Default unknown external command -> opaque stdout
         return AbsVal.opaque(f"unknown_cmd:{head}")
+
+    def _cmd_powershell(
+        self,
+        head: str,
+        argv: list[str],
+        env: AbsEnv,
+        stdin: AbsVal | None,
+        layer_id: int,
+    ) -> AbsVal:
+        """Handle `pwsh`/`powershell` stdin taint, tainted script files, and artifact extraction."""
+        st_txt = stdin.text if (stdin is not None and stdin.known) else ""
+        if stdin is not None and (stdin.has_hard_taint() or not stdin.known):
+            inv_chk = hs_ps.unwrap_pwsh_invocation(argv)
+            if not inv_chk["script_text"] or inv_chk["reads_stdin"]:
+                self._add_opaque_event(
+                    sink=f"| {head}",
+                    reason="tainted_or_opaque_stream_into_interpreter",
+                    taint_sources=stdin.taint_sources or {"opaque_stdin"},
+                    layer_id=layer_id,
+                )
+                return AbsVal.opaque(f"pipe_{head}_opaque")
+        inv = hs_ps.unwrap_pwsh_invocation(argv, stdin_text=st_txt)
+        if inv["file_target"] and inv["file_target"] in env.tainted_files:
+            self._add_opaque_event(
+                sink=head,
+                reason="interpreter_exec_of_tainted_file",
+                taint_sources=env.tainted_files[inv["file_target"]],
+                layer_id=layer_id,
+                detail=inv["file_target"],
+            )
+        if inv["script_text"].strip():
+            self._add_artifact(
+                inv["script_text"].encode("utf-8", errors="replace"),
+                artifact_type="powershell",
+                ext="ps1",
+                source_transform=f"{head} -EncodedCommand" if inv["encoded_command"] else f"{head} -c",
+                layer_id=layer_id,
+            )
+            if inv["reads_stdin"] and self.recovered_commands:
+                self.recovered_commands[-1]["stdin_text"] = inv["script_text"][:8192]
+        return AbsVal.opaque(f"interp_stdout:{head}")
 
 
 

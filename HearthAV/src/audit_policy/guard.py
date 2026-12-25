@@ -119,7 +119,7 @@ SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
                  "hearthshell_detonate", "hearthshell_local_context", "hearthshell_provenance",
                  "hearthshell_translate_rules", "hearthshell_translate_commands",
                  "hearthshell_translate_net", "hearthshell_translate_tools", "hearthshell_translate",
-                 "hearthshell_url_policy", "hearthshell_probe_extract", "hearthshell_probe_bridge", "hearthshell_sandbox",
+                 "hearthshell_powershell", "hearthshell_url_policy", "hearthshell_probe_extract", "hearthshell_probe_bridge", "hearthshell_sandbox",
                  "hearthshell_sandbox_worker")
 SHELL_NATIVE = ("libhs_lex_core.so", "libhs_confinement.so", "libhs_atlas.so", "hs_sandbox_launcher")
 for module in SHELL_MODULES:
