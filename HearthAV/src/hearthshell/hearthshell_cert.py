@@ -501,10 +501,11 @@ def validate_tls_target(
 
     # Explicitly isolated loopback-only test exception (for air-gapped KVM PKI lab).
     # NEVER permits RFC1918, IMDS (169.254.169.254), CGNAT, or non-loopback raw IPs.
-    if _allow_loopback_test and host in ("127.0.0.1", "::1"):
+    if _allow_loopback_test and host in _LOOPBACK_HOSTS:
         if not (1 <= port <= 65535):
             return False, f"Invalid loopback test port `{port}`.", []
-        return True, "ok", [host]
+        connect_ip = "127.0.0.1" if host == "localhost" else host
+        return True, "ok", [connect_ip]
 
     if host in ("localhost", "metadata.google.internal", "metadata") or any(
         host.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES

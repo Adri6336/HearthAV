@@ -63,6 +63,13 @@ MAX_PY_STEPS = 2048
 
 _PY_BIN_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|pypy3?)$", re.IGNORECASE)
 _UNKNOWN = object()
+_PY_METACLASS_DUNDERS: frozenset[str] = frozenset(
+    {
+        "__init_subclass__", "__new__", "__init__", "__del__",
+        "__getattr__", "__getattribute__", "__set_name__",
+        "__reduce__", "__reduce_ex__", "__class_getitem__", "__enter__",
+    }
+)
 
 _PY_SHELL_EXEC_FUNCS: frozenset[str] = frozenset(
     {
@@ -254,10 +261,13 @@ class _LayerAnalyzer:
             return
         if isinstance(stmt, ast.Assign):
             val = self._eval_expr(stmt.value)
+            rname = self._resolve_name(stmt.value) if val is _UNKNOWN else ""
             for tgt in stmt.targets:
                 if isinstance(tgt, ast.Name):
                     if val is not _UNKNOWN:
                         self.vars[tgt.id] = val
+                    elif rname:
+                        self.alias_map[tgt.id] = rname
                 elif isinstance(tgt, ast.Attribute) and tgt.attr == "check_hostname" and val is False:
                     self.tls_bypass_markers.append("check_hostname=False")
                 elif isinstance(tgt, ast.Attribute) and tgt.attr == "verify_mode" and val == 0:
@@ -303,8 +313,42 @@ class _LayerAnalyzer:
         if isinstance(stmt, (ast.Try, ast.While)):
             for sub in stmt.body:
                 self._visit_stmt(sub)
+            for handler in getattr(stmt, "handlers", []):
+                for sub in handler.body:
+                    self._visit_stmt(sub)
             for sub in getattr(stmt, "orelse", []):
                 self._visit_stmt(sub)
+            for sub in getattr(stmt, "finalbody", []):
+                self._visit_stmt(sub)
+            return
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in stmt.decorator_list:
+                self._eval_expr(dec)
+            for sub in stmt.body:
+                self._visit_stmt(sub)
+            return
+        if isinstance(stmt, ast.ClassDef):
+            for dec in stmt.decorator_list:
+                self._eval_expr(dec)
+            for base in stmt.bases:
+                self._eval_expr(base)
+            for sub in stmt.body:
+                self._visit_stmt(sub)
+            return
+        if isinstance(stmt, ast.Return) and stmt.value is not None:
+            self._eval_expr(stmt.value)
+            return
+        if isinstance(stmt, ast.Raise) and stmt.exc is not None:
+            self._eval_expr(stmt.exc)
+            return
+        if isinstance(stmt, ast.Assert):
+            self._eval_expr(stmt.test)
+            if stmt.msg is not None:
+                self._eval_expr(stmt.msg)
+            return
+        if isinstance(stmt, ast.Delete):
+            for tgt in stmt.targets:
+                self._eval_expr(tgt)
 
     def _resolve_name(self, node: ast.expr) -> str:
         if isinstance(node, ast.Name):
@@ -415,11 +459,45 @@ class _LayerAnalyzer:
             rhs = self._eval_expr(node.right)
             if lhs is _UNKNOWN or rhs is _UNKNOWN:
                 return _UNKNOWN
-            return self._apply_binop(node.op, lhs, rhs)
+            res = self._apply_binop(node.op, lhs, rhs)
+            if isinstance(res, str) and res and len(self.string_literals) < 256:
+                self.string_literals.append(res[:4096])
+            return res
         if isinstance(node, ast.Subscript):
             return self._eval_subscript(node)
         if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
             return self._eval_comprehension(node)
+        if isinstance(node, ast.Lambda):
+            self._eval_expr(node.body)
+            return _UNKNOWN
+        if isinstance(node, ast.NamedExpr):
+            val = self._eval_expr(node.value)
+            if isinstance(node.target, ast.Name):
+                if val is not _UNKNOWN:
+                    self.vars[node.target.id] = val
+                else:
+                    rname = self._resolve_name(node.value)
+                    if rname:
+                        self.alias_map[node.target.id] = rname
+            return val
+        if isinstance(node, ast.BoolOp):
+            for v in node.values:
+                self._eval_expr(v)
+            return _UNKNOWN
+        if isinstance(node, ast.Compare):
+            self._eval_expr(node.left)
+            for cmp_e in node.comparators:
+                self._eval_expr(cmp_e)
+            return _UNKNOWN
+        if isinstance(node, ast.Set):
+            for e in node.elts:
+                self._eval_expr(e)
+            return _UNKNOWN
+        if isinstance(node, (ast.Starred, ast.Await, ast.Yield, ast.YieldFrom)):
+            inner = getattr(node, "value", None)
+            if inner is not None:
+                self._eval_expr(inner)
+            return _UNKNOWN
         if isinstance(node, ast.Call):
             return self._eval_call(node)
         return _UNKNOWN
@@ -514,6 +592,48 @@ class _LayerAnalyzer:
             return _UNKNOWN
         return _UNKNOWN
 
+    def _eval_inline_lambda_call(
+        self,
+        lam: ast.Lambda,
+        arg_nodes: list[ast.expr],
+        args: list[Any],
+        kwargs: dict[str, Any],
+    ) -> Any:
+        """Bind formal parameters of an immediately-invoked `(lambda ...)(...)` and evaluate its body."""
+        param_names = [p.arg for p in lam.args.args]
+        arg_resolved = [self._resolve_name(a) for a in arg_nodes]
+        saved_vars: dict[str, Any] = {}
+        saved_aliases: dict[str, Any] = {}
+        bound_params: list[str] = []
+
+        def _bind(pname: str, val: Any, rname: str) -> None:
+            if pname not in bound_params:
+                saved_vars[pname] = self.vars.get(pname, _UNKNOWN)
+                saved_aliases[pname] = self.alias_map.get(pname, _UNKNOWN)
+                bound_params.append(pname)
+            if val is not _UNKNOWN:
+                self.vars[pname] = val
+            if rname:
+                self.alias_map[pname] = rname
+
+        for idx, pname in enumerate(param_names):
+            if idx < len(args):
+                _bind(pname, args[idx], arg_resolved[idx])
+            elif pname in kwargs:
+                _bind(pname, kwargs[pname], "")
+        try:
+            return self._eval_expr(lam.body)
+        finally:
+            for pname in bound_params:
+                if saved_vars[pname] is _UNKNOWN:
+                    self.vars.pop(pname, None)
+                else:
+                    self.vars[pname] = saved_vars[pname]
+                if saved_aliases[pname] is _UNKNOWN:
+                    self.alias_map.pop(pname, None)
+                else:
+                    self.alias_map[pname] = saved_aliases[pname]
+
     def _eval_call(self, node: ast.Call) -> Any:
         cname = self._resolve_name(node.func)
         if cname:
@@ -536,6 +656,21 @@ class _LayerAnalyzer:
                     self.tls_bypass_markers.append("verify=False")
                 if kw.arg == "data" and kv is not _UNKNOWN:
                     self.has_network_send = True
+
+        # Immediately-invoked lambda: `(lambda fn, cmd: fn(cmd))(__import__('os').system, '...')`
+        if isinstance(node.func, ast.Lambda):
+            return self._eval_inline_lambda_call(node.func, node.args, args, kwargs)
+
+        # Reflective dynamic class/metaclass hook: `type('X', (), {'__init_subclass__': ...})`
+        if (
+            cname in ("type", "builtins.type", "__builtins__.type")
+            and len(node.args) == 3
+            and isinstance(node.args[2], ast.Dict)
+        ):
+            for dk in node.args[2].keys:
+                if isinstance(dk, ast.Constant) and isinstance(dk.value, str) and dk.value in _PY_METACLASS_DUNDERS:
+                    self.obf_tags.add("OBF_PYTHON_METACLASS_HOOK")
+                    break
 
         # Pathlib & file helpers
         if cname in ("pathlib.Path.home", "Path.home"):
@@ -624,10 +759,15 @@ class _LayerAnalyzer:
             self.chmod_calls.append((args[0], args[1]))
             return
 
-        if cname in ("urllib.request.urlopen", "urlopen", "urllib.request.Request", "Request", "requests.get", "requests.post", "requests.put"):
+        if cname in ("urllib.request.urlopen", "urlopen", "urllib.request.Request", "Request", "requests.get", "requests.post", "requests.put") or meth == "urlopen":
             if args and isinstance(args[0], str) and _URL_RE.match(args[0]):
                 self.download_urls.append(args[0])
-            if cname in ("requests.post", "requests.put") or "data" in kwargs or "json" in kwargs:
+            is_urllib_post = (
+                (cname in ("urllib.request.urlopen", "urlopen", "urllib.request.Request", "Request") or meth == "urlopen")
+                and len(args) >= 2
+                and args[1] is not None
+            )
+            if cname in ("requests.post", "requests.put") or is_urllib_post or "data" in kwargs or "json" in kwargs:
                 self.has_network_send = True
             return
         if cname in ("http.client.HTTPConnection", "http.client.HTTPSConnection", "HTTPConnection", "HTTPSConnection"):

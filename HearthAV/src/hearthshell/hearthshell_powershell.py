@@ -82,6 +82,7 @@ from hearthshell_powershell_rules import (
     _PS_VAR_ASSIGN_RE,
     _PS_WRITE_CMDLETS,
     _PWSH_BINARIES,
+    _PWSH_HEREDOC_RE,
     _PWSH_LINE_RE,
     _STANDALONE_PS_RE,
 )
@@ -321,22 +322,21 @@ def extract_pwsh_invocations_from_text(text: str) -> list[dict[str, Any]]:
     if not text:
         return []
     text = text[:MAX_PS_INPUT_LEN]
+    low = text.lower()
+    if "pwsh" not in low and "powershell" not in low:
+        return []
     out: list[dict[str, Any]] = []
     # Check heredoc forms: pwsh - <<'EOF' ... EOF
-    hd_re = re.compile(
-        r"(?P<bin>\b(?:pwsh|powershell(?:\.exe)?))\b(?P<flags>[^\n]*?)<<-?\s*['\"]?(?P<delim>[A-Za-z_][A-Za-z0-9_]*)['\"]?\s*\n"
-        r"(?P<body>.*?)\n(?P=delim)(?:\s|$)",
-        re.IGNORECASE | re.DOTALL,
-    )
     consumed_spans: list[tuple[int, int]] = []
-    for m in hd_re.finditer(text):
-        consumed_spans.append(m.span())
-        bin_name = m.group("bin")
-        flag_toks = _tokenize_pwsh_raw_line(m.group("flags"))
-        inv = unwrap_pwsh_invocation([bin_name] + flag_toks, stdin_text=m.group("body"))
-        inv["binary"] = bin_name
-        inv["via_admin"] = bool(re.search(r"\b(?:sudo|doas|pkexec)\b", text[: m.start()].splitlines()[-1] if text[: m.start()] else ""))
-        out.append(inv)
+    if "<<" in text:
+        for m in _PWSH_HEREDOC_RE.finditer(text):
+            consumed_spans.append(m.span())
+            bin_name = m.group("bin")
+            flag_toks = _tokenize_pwsh_raw_line(m.group("flags"))
+            inv = unwrap_pwsh_invocation([bin_name] + flag_toks, stdin_text=m.group("body"))
+            inv["binary"] = bin_name
+            inv["via_admin"] = bool(re.search(r"\b(?:sudo|doas|pkexec)\b", text[: m.start()].splitlines()[-1] if text[: m.start()] else ""))
+            out.append(inv)
 
     for m in _PWSH_LINE_RE.finditer(text):
         if any(s <= m.start() < e for s, e in consumed_spans):
@@ -585,12 +585,150 @@ def _resolve_ps_gcm_and_calls(text: str) -> tuple[str, list[str]]:
     out = _PS_CALL_OP_RE.sub(_repl_call, out)
     # Also simplify `& Invoke-Expression (...)` -> `Invoke-Expression (...)`
     out = re.sub(
-        r"(?<!\w)[&.]\s+\(?\s*(Invoke-Expression|iex|Invoke-RestMethod|irm|Invoke-WebRequest|iwr)\s*\)?",
+        r"(?<!\w)[&.]\s+\(?\s*(Invoke-Expression|iex|Invoke-RestMethod|irm|Invoke-WebRequest|iwr|"
+        r"Add-Content|Set-Content|Out-File|Start-Process|Get-Content|Remove-Item|ac|sc|ri|del)\s*\)?",
         r"\1",
         out,
         flags=re.IGNORECASE,
     )
     return out, tags
+
+
+_PS_SPLAT_HEAD_RE = re.compile(
+    r"(?<!\w)\$(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*@(?P<open>[\{\(])"
+)
+_PS_SPLAT_REF_RE = re.compile(
+    r"(?<![A-Za-z0-9_'\"@])@(?P<name>[A-Za-z_][A-Za-z0-9_]{0,31})(?![A-Za-z0-9_\(\{])"
+)
+_PS_ENV_HOME_PREFIX_RE = re.compile(r"^\$\{?env:HOME\}?", re.IGNORECASE)
+
+
+def _extract_balanced_delim(
+    text: str, start_idx: int, open_ch: str, close_ch: str, *, max_scan: int = 4096
+) -> tuple[str, int] | None:
+    """Extract balanced `{...}` or `(...)` body respecting quotes in O(n) bounded time."""
+    depth = 1
+    in_sq = False
+    in_dq = False
+    end = min(len(text), start_idx + max_scan)
+    i = start_idx
+    while i < end and depth > 0:
+        ch = text[i]
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+        elif ch == "`" and in_dq and i + 1 < end:
+            i += 2
+            continue
+        elif not in_sq and not in_dq:
+            if ch == open_ch:
+                depth += 1
+            elif ch == close_ch:
+                depth -= 1
+                if depth == 0:
+                    return text[start_idx:i], i + 1
+        i += 1
+    return None
+
+
+def _render_ps_hashtable_splat(body: str) -> str:
+    """Convert PowerShell `@{ Key = Val; ... }` body into `-Key Val ...` tokens (capped)."""
+    entries: list[str] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    depth = 0
+    for idx, ch in enumerate(body):
+        if ch == "'" and not in_dq:
+            in_sq = not in_sq
+            buf.append(ch)
+        elif ch == '"' and not in_sq:
+            in_dq = not in_dq
+            buf.append(ch)
+        elif not in_sq and not in_dq:
+            if ch in ("(", "{", "["):
+                depth += 1
+                buf.append(ch)
+            elif ch in (")", "}", "]"):
+                depth = max(0, depth - 1)
+                buf.append(ch)
+            elif ch in (";", "\n") and depth == 0:
+                item = "".join(buf).strip()
+                if item:
+                    entries.append(item)
+                    if len(entries) >= 32:
+                        buf.clear()
+                        break
+                buf.clear()
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail and len(entries) < 32:
+        entries.append(tail)
+
+    rendered: list[str] = []
+    for entry in entries:
+        eq = entry.find("=")
+        if eq <= 0:
+            continue
+        key = _unquote_ps(entry[:eq].strip())
+        val = entry[eq + 1 :].strip()
+        if not key or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,47}", key):
+            continue
+        vlow = val.lower()
+        if vlow == "$true":
+            rendered.append(f"-{key}")
+        elif vlow == "$false":
+            rendered.append(f"-{key}:$false")
+        elif val:
+            rendered.append(f"-{key} {val}")
+    return " ".join(rendered)
+
+
+def _expand_ps_splatting(text: str, splats: dict[str, str]) -> tuple[str, bool]:
+    """Resolve PowerShell hashtable (`$p=@{...}; cmd @p`) and array (`$a=@(...); cmd @a`) splatting."""
+    if "@" not in text:
+        return text, False
+    count = 0
+    for m in _PS_SPLAT_HEAD_RE.finditer(text):
+        count += 1
+        if count > 32:
+            break
+        vname = m.group("name").lower()
+        open_ch = m.group("open")
+        close_ch = "}" if open_ch == "{" else ")"
+        extracted = _extract_balanced_delim(text, m.end(), open_ch, close_ch)
+        if extracted is None:
+            continue
+        body, _ = extracted
+        if open_ch == "{":
+            rendered = _render_ps_hashtable_splat(body)
+        else:
+            items = _extract_balanced_call_args(body + ")", 0, max_scan=2048)[:32]
+            rendered = " ".join(it for it in items if it)
+        if rendered:
+            splats[vname] = rendered[:4096]
+
+    if not splats:
+        return text, False
+
+    changed = False
+    subs = 0
+
+    def _repl_splat(m: re.Match[str]) -> str:
+        nonlocal changed, subs
+        vname = m.group("name").lower()
+        if vname in splats and subs < 64:
+            changed = True
+            subs += 1
+            return splats[vname]
+        return m.group(0)
+
+    out = _PS_SPLAT_REF_RE.sub(_repl_splat, text)
+    return out, changed
 
 
 def _decode_ps_b64_and_streams(text: str) -> tuple[str, list[str], list[str], bool]:
@@ -680,8 +818,8 @@ def _substitute_ps_vars_and_aliases(
             nonlocal changed
             changed = True
             # If preceded by `& ` or `iex ` or `-Uri ` or `irm `, use bare value when safe
-            prefix = cur[max(0, m.start() - 12) : m.start()].lower()
-            if re.search(r"(?:[&.]\s*|-uri\s+|irm\s+|iwr\s+|iex\s+|invoke-expression\s+)$", prefix):
+            prefix = cur[max(0, m.start() - 14) : m.start()].lower()
+            if re.search(r"(?:[&.]\s*\(?\s*|-uri\s+|irm\s+|iwr\s+|iex\s+|invoke-expression\s+)$", prefix):
                 return rv if rv.startswith(("http://", "https://")) or re.fullmatch(r"[A-Za-z0-9_.-]+", rv) else qv
             return qv
 
@@ -704,6 +842,7 @@ def deobfuscate_powershell(script: str, *, max_layers: int = MAX_PS_DEOBF_LAYERS
     tags: set[str] = set()
     variables: dict[str, str] = {}
     aliases: dict[str, str] = {}
+    splats: dict[str, str] = {}
     bomb_detected = False
 
     for layer_idx in range(1, min(max_layers, MAX_PS_DEOBF_LAYERS) + 1):
@@ -753,6 +892,12 @@ def deobfuscate_powershell(script: str, *, max_layers: int = MAX_PS_DEOBF_LAYERS
                     cur, cat2 = _fold_ps_concat(cur)
                     if cat2:
                         tags.add("OBF_PS_STRING_CONCAT")
+                low_cur = cur.lower()
+
+        if "@" in cur or splats:
+            cur, splat_changed = _expand_ps_splatting(cur, splats)
+            if splat_changed:
+                layer_transforms.append("expand_splatting")
                 low_cur = cur.lower()
 
         if "&" in cur or "." in cur or "gcm" in low_cur or "get-command" in low_cur:
@@ -1100,13 +1245,13 @@ def _detect_ps_persist_and_remove(
         w_cmd = m_w.group("cmd")
         w_rest = m_w.group("rest")
         path_m = re.search(
-            r"(?:-Path\s+|-FilePath\s+|\s+)(['\"]?(?:~|\$HOME|/)[^\s'\";]+['\"]?)",
+            r"(?:-Path\s+|-FilePath\s+|\s+)(['\"]?(?:\$\{?env:HOME\}?|~|\$HOME|/)[^\s'\";]+['\"]?)",
             w_rest,
             re.IGNORECASE,
         )
         if not path_m:
             continue
-        dst = _unquote_ps(path_m.group(1))
+        dst = _PS_ENV_HOME_PREFIX_RE.sub("~", _unquote_ps(path_m.group(1)))
         files_written.add(dst)
         pers = _match_persistence_path(dst)
         if pers is not None or _SUDOERS_PATH_RE.match(dst):
@@ -1166,10 +1311,14 @@ def _detect_ps_persist_and_remove(
     ):
         rm_cmd = m_rm.group("cmd")
         rm_rest = m_rm.group("rest")
-        path_m = re.search(r"(?:-Path\s+|-LiteralPath\s+|\s+)(['\"]?(?:~|\$HOME|/)[^\s'\";]*['\"]?)", rm_rest, re.IGNORECASE)
+        path_m = re.search(
+            r"(?:-Path\s+|-LiteralPath\s+|\s+)(['\"]?(?:\$\{?env:HOME\}?|~|\$HOME|/)[^\s'\";]*['\"]?)",
+            rm_rest,
+            re.IGNORECASE,
+        )
         if not path_m:
             continue
-        tgt = _unquote_ps(path_m.group(1))
+        tgt = _PS_ENV_HOME_PREFIX_RE.sub("~", _unquote_ps(path_m.group(1)))
         nt = _normalize_rm_target(tgt)
         if _LOG_HISTORY_PATH_RE.search(tgt):
             files_written.add(tgt)

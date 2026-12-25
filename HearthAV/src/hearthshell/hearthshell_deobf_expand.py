@@ -7,6 +7,10 @@ import re
 from typing import Any
 
 import hearthshell_parser as hs_parser
+from hearthshell_words import decode_ansi_c
+
+_EMBEDDED_ANSIC_RE = re.compile(r"\$'((?:[^'\\]|\\.){2,2048})'")
+_ANSIC_NUMERIC_ESC_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3})")
 from hearthshell_deobf_env import (
     AbsEnv,
     AbsVal,
@@ -883,7 +887,24 @@ class _ExpansionMixin:
 
         if isinstance(part, (hs_parser.DoubleQuotedPart, hs_parser.LocaleQuotedPart)):
             sub_vals = [self._eval_part(sp, env, layer_id, depth, quoted=True) for sp in part.parts]
-            return AbsVal.concat(sub_vals) if sub_vals else AbsVal.concrete("")
+            res = AbsVal.concat(sub_vals) if sub_vals else AbsVal.concrete("")
+            if "$'" in res.text and "\\" in res.text:
+                decoded_any = False
+
+                def _repl_ansic(m: re.Match[str]) -> str:
+                    nonlocal decoded_any
+                    inner = m.group(1)
+                    if not _ANSIC_NUMERIC_ESC_RE.search(inner):
+                        return m.group(0)
+                    decoded_any = True
+                    return decode_ansi_c(inner)
+
+                new_txt = _EMBEDDED_ANSIC_RE.sub(_repl_ansic, res.text)
+                if decoded_any:
+                    res = res.copy()
+                    res.text = new_txt
+                    self.obfuscation_tags.add("OBF_ANSI_C_QUOTING")
+            return res
 
         if isinstance(part, hs_parser.GlobPart):
             return AbsVal.concrete(part.pattern)

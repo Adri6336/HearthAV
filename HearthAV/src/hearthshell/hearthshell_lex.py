@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import ctypes
 from pathlib import Path
+import threading
 from typing import Any
+
+_ESC_TLS = threading.local()
+_ESC_SMALL_CAP = 4096
 
 # Hard constants matching hs_lex_core.h
 HS_MAX_INPUT_BYTES = 262144
@@ -320,6 +324,31 @@ def scan_buffer(raw: bytes | bytearray | str) -> dict[str, Any]:
     return out
 
 
+def _escape_display_once(
+    lib: ctypes.CDLL,
+    data: bytes,
+    buf: Any,
+    cap: int,
+    escape_pango_xml: bool,
+) -> tuple[str, bool]:
+    trunc = ctypes.c_int(0)
+    written = int(
+        lib.hs_escape_display(
+            data,
+            len(data),
+            buf,
+            cap,
+            1 if escape_pango_xml else 0,
+            ctypes.byref(trunc),
+        )
+    )
+    rendered = buf.raw[:written].decode("utf-8", errors="strict")
+    wipe_len = min(cap, written + 1)
+    if wipe_len > 0:
+        lib.hs_secure_zero(buf, wipe_len)
+    return rendered, bool(trunc.value)
+
+
 def escape_display(
     raw: bytes | bytearray | str,
     escape_pango_xml: bool = True,
@@ -329,19 +358,21 @@ def escape_display(
     data = _to_bytes(raw)
     lib = load_lib()
     cap = max(64, min(int(out_cap), 1048576))
-    out_buf = ctypes.create_string_buffer(cap)
-    trunc = ctypes.c_int(0)
-    written = lib.hs_escape_display(
-        data,
-        len(data),
-        out_buf,
-        cap,
-        1 if escape_pango_xml else 0,
-        ctypes.byref(trunc),
-    )
-    rendered = out_buf.raw[: int(written)].decode("utf-8", errors="strict")
-    lib.hs_secure_zero(out_buf, cap)
-    return rendered, bool(trunc.value)
+    # Tight O(len(data)) sizing avoids allocating & volatile-zeroing 512 KiB for tiny tokens.
+    needed = min(cap, max(256, len(data) * 16 + 64))
+    if needed <= _ESC_SMALL_CAP:
+        buf = getattr(_ESC_TLS, "buf", None)
+        if buf is None:
+            buf = ctypes.create_string_buffer(_ESC_SMALL_CAP)
+            _ESC_TLS.buf = buf
+        rendered, truncated = _escape_display_once(lib, data, buf, needed, escape_pango_xml)
+    else:
+        buf = ctypes.create_string_buffer(needed)
+        rendered, truncated = _escape_display_once(lib, data, buf, needed, escape_pango_xml)
+    if truncated and needed < cap:
+        full_buf = ctypes.create_string_buffer(cap)
+        rendered, truncated = _escape_display_once(lib, data, full_buf, cap, escape_pango_xml)
+    return rendered, truncated
 
 
 def bench_batch(

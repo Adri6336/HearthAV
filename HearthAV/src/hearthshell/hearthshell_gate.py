@@ -189,7 +189,7 @@ def _is_known_command(word: str) -> bool:
 def _looks_like_natural_language_sentence(line: str) -> bool:
     """Return True iff `line` is a plain natural-language sentence with zero CLI syntax."""
     s = line.strip()
-    if not s:
+    if not s or s[-1] not in ".?!":
         return False
     # Allow trailing URL with sentence period (`... published at https://docs.openssl.org/.`)
     if not PROSE_END_RE.search(s) and not re.search(r"\b(?:at|from|see|via|on|in)\s+https?://\S+[.?!]$", s, re.IGNORECASE):
@@ -1294,12 +1294,17 @@ def _filter_markdown_fences(text: str) -> tuple[list[tuple[str, bool]], bool]:
     return out, saw_non_shell
 
 
-def _scan_filtered_lines(filtered: list[tuple[str, bool]]) -> tuple[set[str], list[str], list[str]]:
+def _scan_filtered_lines(
+    filtered: list[tuple[str, bool]],
+    *,
+    stop_on_first: bool = False,
+) -> tuple[set[str], list[str], list[str]]:
     """Scan filtered lines with multi-line Bash variable/array invocation tracking."""
     dialects: set[str] = set()
     reasons: list[str] = []
     extracted_lines: list[str] = []
     assigned_vars: dict[str, str] = {}
+    line_cache: dict[str, tuple[bool, str, str]] = {}
 
     for ln, in_shell_fence in filtered:
         s = ln.strip()
@@ -1316,13 +1321,22 @@ def _scan_filtered_lines(filtered: list[tuple[str, bool]]) -> tuple[set[str], li
                     if "shell_array_command_def" not in reasons:
                         reasons.append("shell_array_command_def")
                     extracted_lines.append(s)
+                    if stop_on_first:
+                        return dialects, reasons, extracted_lines
                     continue
-        ok, d, r = _inspect_line_bounded(ln)
+        cached = line_cache.get(ln)
+        if cached is None:
+            cached = _inspect_line_bounded(ln)
+            if len(line_cache) < 1024:
+                line_cache[ln] = cached
+        ok, d, r = cached
         if ok:
             dialects.add(d)
             if r and r not in reasons:
                 reasons.append(r)
             extracted_lines.append(s)
+            if stop_on_first:
+                return dialects, reasons, extracted_lines
             continue
         # Multi-line indirect variable execution (`c=bash\nf=-i\n$c $f`)
         if assigned_vars and VAR_EXEC_RE.match(s):
@@ -1332,6 +1346,8 @@ def _scan_filtered_lines(filtered: list[tuple[str, bool]]) -> tuple[set[str], li
                 if "shell_indirect_var_exec" not in reasons:
                     reasons.append("shell_indirect_var_exec")
                 extracted_lines.append(s)
+                if stop_on_first:
+                    return dialects, reasons, extracted_lines
     return dialects, reasons, extracted_lines
 
 
@@ -1395,4 +1411,21 @@ def classify_clipboard_text(text: object) -> GateDecision:
 
 def looks_like_bash(text: object) -> bool:
     """Drop-in boolean predicate returning True iff clipboard text is CLI or spoofed."""
-    return classify_clipboard_text(text).is_cli
+    if not reviewable(text):
+        return False
+    assert isinstance(text, str)
+    if _check_stage0_spoof(text) is not None:
+        return True
+    if _check_stage1_veto(text) is not None:
+        return False
+    norm_text, _ = normalize_broken_paste(text)
+    filtered, _ = _filter_markdown_fences(norm_text)
+    dialects, _, _ = _scan_filtered_lines(filtered, stop_on_first=True)
+    if dialects:
+        return True
+    cand_joined = "\n".join(ln for ln, _ in filtered)
+    if "\n" in cand_joined:
+        norm_ml = IFS_SEP_RE.sub(" ", cand_joined) if ("$IFS" in cand_joined or "${IFS" in cand_joined) else cand_joined
+        if MULTILINE_COMPOUND_RE.search(norm_ml):
+            return True
+    return False

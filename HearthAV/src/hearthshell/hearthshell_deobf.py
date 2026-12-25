@@ -168,6 +168,7 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         self.max_layer_depth = 0
         self._func_call_depth = 0
         self._alias_depth = 0
+        self._alias_def_unwraps = 0
         self._cmdsubst_depth = 0
 
         self.root_env = AbsEnv()
@@ -1070,6 +1071,13 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         # ---- Embedded Interpreters (python3/3.12 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
         if head in _EMBEDDED_INTERPRETERS or hs_py.is_python_command(head):
             return self._cmd_embedded_interpreter(head, argv, argv_vals, env, stdin, layer_id, depth)
+
+        # ---- Scheduled Job Installers (`crontab`, `at`, `batch`) ----
+        if head == "crontab":
+            return self._cmd_crontab(argv, env, stdin, layer_id, depth)
+
+        if head in ("at", "batch"):
+            return self._cmd_at_batch(head, argv, env, stdin, layer_id, depth)
 
         # ---- Network Downloaders (Track tainted_files for RS-06 + Remote Fetch Taint for H4!) ----
         if head in _REMOTE_FETCH_CMDS:

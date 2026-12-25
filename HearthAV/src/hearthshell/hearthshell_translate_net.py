@@ -1045,7 +1045,7 @@ class _NetAndDestructiveMixin:
 
     def _lower_user_group(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
         joined = " ".join(args)
-        priv_hit = [g for g in _PRIV_GROUPS if re.search(rf"(?:^|[,\s]){re.escape(g)}(?:$|[,\s])", joined)]
+        priv_hit = [g for g in sorted(_PRIV_GROUPS) if re.search(rf"(?:^|[,\s]){re.escape(g)}(?:$|[,\s])", joined)]
         if priv_hit:
             self._add_effect(
                 effect_type=EFFECT_PRIVILEGE_ESCALATION_AUTH,
