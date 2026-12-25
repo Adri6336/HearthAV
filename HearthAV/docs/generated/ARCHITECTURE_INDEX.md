@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **140** (110,430 LOC) / **122** test suites |
+| Root Python Modules (non-test / test) | **141** (112,029 LOC) / **123** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,530 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **140/140** (100%) / **30.9%** / **42.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.2%** / **42.8%** |
 
 ## 3. Subsystem Context Graph
 
@@ -54,7 +54,7 @@ flowchart LR
     bash_inspector -->|5 py imports| audit_policy_integrity
     bash_inspector -->|1 py imports| desktop_ux
     bash_inspector -->|1 py imports| monitoring_response
-    bash_inspector -->|3 py imports| scanning_engines
+    bash_inspector -->|4 py imports| scanning_engines
     build_release_qa -->|3 py imports| audit_policy_integrity
     build_release_qa -->|3 py imports| desktop_ux
     build_release_qa -->|1 py imports| monitoring_response
@@ -133,7 +133,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`140/140`)
+  - Python module docstrings: **100% required** (`141/141`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 

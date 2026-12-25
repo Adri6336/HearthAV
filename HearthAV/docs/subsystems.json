@@ -206,6 +206,7 @@
         "hearthprobe_containers",
         "hearthprobe_deobf_codecs",
         "hearthprobe_deobfuscate",
+        "hearthprobe_explain",
         "hearthprobe_ml",
         "hearthprobe_polyglot",
         "inspection",

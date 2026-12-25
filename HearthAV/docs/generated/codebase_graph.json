@@ -1659,7 +1659,7 @@
         "code": [
           {
             "file": "src/audit_policy/audit_records.py",
-            "line": 663,
+            "line": 905,
             "symbol": "audit_records.snapshot"
           },
           {
@@ -2241,15 +2241,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 140,
-      "mod_total": 140,
+      "mod_doc": 141,
+      "mod_total": 141,
       "pub_cls_doc": 65,
       "pub_cls_total": 172,
-      "pub_fn_doc": 529,
-      "pub_fn_total": 1710
+      "pub_fn_doc": 535,
+      "pub_fn_total": 1716
     },
-    "python_modules": 140,
-    "python_tests": 122,
+    "python_modules": 141,
+    "python_tests": 123,
     "rust_docstrings": {
       "pub_doc": 684,
       "pub_total": 1599,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 449,
+    "root_import_pairs": 451,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2280,6 +2280,7 @@
       "hearthprobe_containers",
       "hearthprobe_deobf_codecs",
       "hearthprobe_deobfuscate",
+      "hearthprobe_explain",
       "hearthprobe_ml",
       "hearthprobe_polyglot",
       "inspection",
@@ -2352,6 +2353,7 @@
         "tests/monitoring/test_deception_calibration.py",
         "tests/monitoring/test_decoy_safety.py",
         "tests/scanning/test_hearthprobe.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_scan_audit.py",
         "tests/scanning/test_scanner_contract.py"
       ],
@@ -2495,7 +2497,7 @@
         "scanner",
         "trap_alerts"
       ],
-      "loc": 731,
+      "loc": 973,
       "long_functions": [],
       "name": "audit_records",
       "path": "HearthAV/src/audit_policy/audit_records.py",
@@ -2507,7 +2509,8 @@
       "summary": "Redacted audit row validation, classification, guidance and snapshot projection.",
       "tests": [
         "tests/audit_policy/test_investigation.py",
-        "tests/audit_policy/test_investigation_compat.py"
+        "tests/audit_policy/test_investigation_compat.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -3310,7 +3313,7 @@
         "preferences",
         "scanner"
       ],
-      "loc": 450,
+      "loc": 462,
       "long_functions": [],
       "name": "desktop_widgets",
       "path": "HearthAV/src/desktop_ui/desktop_widgets.py",
@@ -3320,7 +3323,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "GTK widget constructors, formatting helpers, and display metadata for HearthAV desktop.",
-      "tests": [],
+      "tests": [
+        "tests/scanning/test_hearthprobe_explain_v5.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -3618,6 +3623,7 @@
         "tests/offline_rescue/test_crossview_snap.py",
         "tests/offline_rescue/test_platform.py",
         "tests/scanning/test_hearthprobe.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_scan_decisions.py",
         "tests/scanning/test_scan_files.py",
         "tests/scanning/test_scan_preflight.py",
@@ -3824,11 +3830,11 @@
         "hearthprobe_binary",
         "hearthprobe_containers",
         "hearthprobe_deobfuscate",
+        "hearthprobe_explain",
         "hearthprobe_ml",
-        "inspection",
         "scan_files"
       ],
-      "loc": 631,
+      "loc": 602,
       "long_functions": [],
       "name": "hearthprobe",
       "path": "HearthAV/src/scanning/hearthprobe.py",
@@ -3844,6 +3850,7 @@
         "tests/immune/test_v2_runtime_immune.py",
         "tests/offline_rescue/test_offline_parallel.py",
         "tests/scanning/test_hearthprobe.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_inspection.py",
         "tests/scanning/test_scan_audit.py",
         "tests/scanning/test_scan_files.py",
@@ -4167,6 +4174,32 @@
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_scan_audit.py",
         "tests/setup/test_v2_reverify_py.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthprobe_explain": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthprobe",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "inspection"
+      ],
+      "loc": 1341,
+      "long_functions": [],
+      "name": "hearthprobe_explain",
+      "path": "HearthAV/src/scanning/hearthprobe_explain.py",
+      "public_classes": 0,
+      "public_functions": 6,
+      "rel": "src/scanning/hearthprobe_explain.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthProbe-Py v5 \u2014 Structured Explanations, Provenance, Sanitization & Rule Mapping.",
+      "tests": [
+        "tests/scanning/test_hearthprobe_explain_v5.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -5172,6 +5205,7 @@
       "has_typed_ffi": true,
       "imported_by": [],
       "imports": [
+        "hearthprobe_explain",
         "hearthshell_actionable",
         "hearthshell_ast",
         "hearthshell_atlas",
@@ -5209,11 +5243,11 @@
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
-      "loc": 804,
+      "loc": 805,
       "long_functions": [
         {
-          "end_line": 800,
-          "line": 287,
+          "end_line": 801,
+          "line": 288,
           "loc": 514,
           "name": "_main"
         }
@@ -5494,13 +5528,13 @@
         "alert_rules",
         "behavior",
         "decisions",
-        "hearthprobe",
+        "hearthprobe_explain",
         "monitor",
         "scan_files",
         "scanner"
       ],
       "imports": [],
-      "loc": 705,
+      "loc": 737,
       "long_functions": [],
       "name": "inspection",
       "path": "HearthAV/src/scanning/inspection.py",
@@ -5525,6 +5559,7 @@
         "tests/offline_rescue/test_offline_parallel.py",
         "tests/scanning/test_archive_stores.py",
         "tests/scanning/test_hearthprobe.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_inspection.py",
         "tests/scanning/test_scan_audit.py",
         "tests/scanning/test_scan_decisions.py",
@@ -6260,6 +6295,7 @@
         "tests/offline_rescue/test_offline_safety.py",
         "tests/offline_rescue/test_recovery.py",
         "tests/offline_rescue/test_recovery_partial.py",
+        "tests/scanning/test_hearthprobe_explain_v5.py",
         "tests/scanning/test_scan_files.py",
         "tests/scanning/test_scan_preflight.py",
         "tests/setup/test_audit_distro_safety.py",
@@ -7652,6 +7688,13 @@
       "rescue": "/usr/lib/hearthav-rescue/hearthprobe_deobfuscate.py",
       "setup": "hearthprobe_deobfuscate.py"
     },
+    "src/scanning/hearthprobe_explain.py": {
+      "desktop": "/usr/lib/hearthav/hearthprobe_explain.py",
+      "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_explain.py",
+      "portable": "hearthprobe_explain.py",
+      "rescue": "/usr/lib/hearthav-rescue/hearthprobe_explain.py",
+      "setup": "hearthprobe_explain.py"
+    },
     "src/scanning/hearthprobe_ml.py": {
       "desktop": "/usr/lib/hearthav/hearthprobe_ml.py",
       "offline": "/usr/lib/hearthav-offline/runtime/hearthprobe_ml.py",
@@ -8655,7 +8698,7 @@
         },
         {
           "kind": "deferred",
-          "line": 418,
+          "line": 658,
           "target": "src/monitoring/trap_alerts.py"
         }
       ],
@@ -10022,181 +10065,186 @@
         {
           "kind": "deferred",
           "line": 248,
-          "target": "src/hearthshell/hearthshell_actionable.py"
+          "target": "src/scanning/hearthprobe_explain.py"
         },
         {
           "kind": "deferred",
           "line": 249,
-          "target": "src/hearthshell/hearthshell_ast.py"
+          "target": "src/hearthshell/hearthshell_actionable.py"
         },
         {
           "kind": "deferred",
           "line": 250,
-          "target": "src/hearthshell/hearthshell_atlas.py"
+          "target": "src/hearthshell/hearthshell_ast.py"
         },
         {
           "kind": "deferred",
           "line": 251,
-          "target": "src/hearthshell/hearthshell_binary_explain.py"
+          "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "deferred",
           "line": 252,
-          "target": "src/hearthshell/hearthshell_cert.py"
+          "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "deferred",
           "line": 253,
-          "target": "src/hearthshell/hearthshell_chain_expand.py"
+          "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "deferred",
           "line": 254,
-          "target": "src/hearthshell/hearthshell_deobf.py"
+          "target": "src/hearthshell/hearthshell_chain_expand.py"
         },
         {
           "kind": "deferred",
           "line": 255,
-          "target": "src/hearthshell/hearthshell_deobf_builtins.py"
+          "target": "src/hearthshell/hearthshell_deobf.py"
         },
         {
           "kind": "deferred",
           "line": 256,
-          "target": "src/hearthshell/hearthshell_deobf_cmds.py"
+          "target": "src/hearthshell/hearthshell_deobf_builtins.py"
         },
         {
           "kind": "deferred",
           "line": 257,
-          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
+          "target": "src/hearthshell/hearthshell_deobf_cmds.py"
         },
         {
           "kind": "deferred",
           "line": 258,
-          "target": "src/hearthshell/hearthshell_deobf_env.py"
+          "target": "src/hearthshell/hearthshell_deobf_emulators.py"
         },
         {
           "kind": "deferred",
           "line": 259,
-          "target": "src/hearthshell/hearthshell_deobf_expand.py"
+          "target": "src/hearthshell/hearthshell_deobf_env.py"
         },
         {
           "kind": "deferred",
           "line": 260,
-          "target": "src/hearthshell/hearthshell_dsl.py"
+          "target": "src/hearthshell/hearthshell_deobf_expand.py"
         },
         {
           "kind": "deferred",
           "line": 261,
-          "target": "src/hearthshell/hearthshell_gate.py"
+          "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
           "line": 262,
-          "target": "src/hearthshell/hearthshell_gate_rules.py"
+          "target": "src/hearthshell/hearthshell_gate.py"
         },
         {
           "kind": "deferred",
           "line": 263,
-          "target": "src/hearthshell/hearthshell_killchain.py"
+          "target": "src/hearthshell/hearthshell_gate_rules.py"
         },
         {
           "kind": "deferred",
           "line": 264,
-          "target": "src/hearthshell/hearthshell_lex.py"
+          "target": "src/hearthshell/hearthshell_killchain.py"
         },
         {
           "kind": "deferred",
           "line": 265,
-          "target": "src/hearthshell/hearthshell_nlg.py"
+          "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "deferred",
           "line": 266,
-          "target": "src/hearthshell/hearthshell_parser.py"
+          "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
           "line": 267,
-          "target": "src/hearthshell/hearthshell_pdg.py"
+          "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "deferred",
           "line": 268,
-          "target": "src/hearthshell/hearthshell_polyglot_rules.py"
+          "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
           "line": 269,
-          "target": "src/hearthshell/hearthshell_polyglot_rt.py"
+          "target": "src/hearthshell/hearthshell_polyglot_rules.py"
         },
         {
           "kind": "deferred",
           "line": 270,
-          "target": "src/hearthshell/hearthshell_powershell.py"
+          "target": "src/hearthshell/hearthshell_polyglot_rt.py"
         },
         {
           "kind": "deferred",
           "line": 271,
-          "target": "src/hearthshell/hearthshell_powershell_rules.py"
+          "target": "src/hearthshell/hearthshell_powershell.py"
         },
         {
           "kind": "deferred",
           "line": 272,
-          "target": "src/hearthshell/hearthshell_probe_bridge.py"
+          "target": "src/hearthshell/hearthshell_powershell_rules.py"
         },
         {
           "kind": "deferred",
           "line": 273,
-          "target": "src/hearthshell/hearthshell_probe_extract.py"
+          "target": "src/hearthshell/hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
           "line": 274,
-          "target": "src/hearthshell/hearthshell_provenance.py"
+          "target": "src/hearthshell/hearthshell_probe_extract.py"
         },
         {
           "kind": "deferred",
           "line": 275,
-          "target": "src/hearthshell/hearthshell_python_ast.py"
+          "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
           "line": 276,
-          "target": "src/hearthshell/hearthshell_rating.py"
+          "target": "src/hearthshell/hearthshell_python_ast.py"
         },
         {
           "kind": "deferred",
           "line": 277,
-          "target": "src/hearthshell/hearthshell_translate.py"
+          "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
           "line": 278,
-          "target": "src/hearthshell/hearthshell_translate_commands.py"
+          "target": "src/hearthshell/hearthshell_translate.py"
         },
         {
           "kind": "deferred",
           "line": 279,
-          "target": "src/hearthshell/hearthshell_translate_net.py"
+          "target": "src/hearthshell/hearthshell_translate_commands.py"
         },
         {
           "kind": "deferred",
           "line": 280,
-          "target": "src/hearthshell/hearthshell_translate_rules.py"
+          "target": "src/hearthshell/hearthshell_translate_net.py"
         },
         {
           "kind": "deferred",
           "line": 281,
-          "target": "src/hearthshell/hearthshell_translate_tools.py"
+          "target": "src/hearthshell/hearthshell_translate_rules.py"
         },
         {
           "kind": "deferred",
           "line": 282,
-          "target": "src/hearthshell/hearthshell_url_policy.py"
+          "target": "src/hearthshell/hearthshell_translate_tools.py"
         },
         {
           "kind": "deferred",
           "line": 283,
+          "target": "src/hearthshell/hearthshell_url_policy.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 284,
           "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
@@ -11129,14 +11177,14 @@
           "target": "src/scanning/hearthprobe_ml.py"
         },
         {
-          "kind": "deferred",
-          "line": 124,
-          "target": "src/scanning/scan_files.py"
+          "kind": "module",
+          "line": 39,
+          "target": "src/scanning/hearthprobe_explain.py"
         },
         {
           "kind": "deferred",
-          "line": 532,
-          "target": "src/scanning/inspection.py"
+          "line": 119,
+          "target": "src/scanning/scan_files.py"
         }
       ],
       "role": "runtime"
@@ -11291,6 +11339,17 @@
           "kind": "module",
           "line": 21,
           "target": "src/scanning/hearthprobe_deobf_codecs.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/scanning/hearthprobe_explain.py": {
+      "owner": "scanning_engines",
+      "references": [
+        {
+          "kind": "module",
+          "line": 29,
+          "target": "src/scanning/inspection.py"
         }
       ],
       "role": "runtime"
@@ -14854,6 +14913,52 @@
       ],
       "role": "test"
     },
+    "tests/scanning/test_hearthprobe_explain_v5.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/audit_policy/alert_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/audit_policy/audit_records.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/audit_policy/guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "src/scanning/hearthprobe.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "src/scanning/hearthprobe_explain.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/scanning/inspection.py"
+        },
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "src/offline_rescue/recovery.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 283,
+          "target": "src/desktop_ui/desktop_widgets.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/scanning/test_inspection.py": {
       "owner": null,
       "references": [
@@ -17724,6 +17829,7 @@
         "hearthprobe_containers",
         "hearthprobe_deobf_codecs",
         "hearthprobe_deobfuscate",
+        "hearthprobe_explain",
         "hearthprobe_ml",
         "hearthprobe_polyglot",
         "inspection",
