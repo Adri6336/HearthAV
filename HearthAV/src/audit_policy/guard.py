@@ -111,6 +111,7 @@ LINKS = {"usr/bin/hearthav": "../lib/hearthav/hearthav",
              "../hearthav-notify.service"}
 EXEC = {LIB+"/hearthav", LIB+"/hearth-engine", LIB+"/hearth-shield"}
 SHELL_MODULES = ("bash_inspector", "bash_drawer", "bash_wayland", "bash_gnome",
+                 "hearthshell_gate_rules", "hearthshell_gate",
                  "hearthshell_lex", "hearthshell_ast", "hearthshell_words", "hearthshell_parser",
                  "hearthshell_deobf_env", "hearthshell_deobf_emulators", "hearthshell_deobf_expand",
                  "hearthshell_deobf_builtins", "hearthshell_deobf_cmds", "hearthshell_deobf",

@@ -826,7 +826,7 @@ class _PdgBuilder:
 
         if isinstance(ast_node, hs_parser.CompoundWhileUntil):
             ctext = _summarize_condition_node(ast_node.condition)
-            prefix = "until " if ast_node.is_until else "while "
+            prefix = "until " if getattr(ast_node, "kind", "while") == "until" else "while "
             return self._walk(ast_node.body, control_rel="LOOP", context_frame=context_frame, context_target=context_target, condition_text=prefix + ctext, depth=depth)
 
         if isinstance(ast_node, hs_parser.CompoundCase):

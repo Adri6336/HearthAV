@@ -993,6 +993,18 @@ class TestLiveSandboxWarmPoolAndCli(unittest.TestCase):
             self.assertTrue(big["limited"])
             self.assertEqual(big["kind"], "oversized_binary")
 
+    def test_compound_while_and_until_loops_do_not_crash_pdg(self):
+        """Regression test for CompoundWhileUntil.is_until AttributeError in PDG walker."""
+        import hearthshell_translate as hs_translate
+
+        while_cmd = 'find "$HOME/Documents" -type f -print0 | while IFS= read -r -d \'\' f; do echo "$f"; done'
+        until_cmd = "until ping -c 1 127.0.0.1 >/dev/null 2>&1; do sleep 1; done"
+        for cmd in (while_cmd, until_cmd):
+            with self.subTest(cmd=cmd):
+                rep = hs_translate.analyze_pillar_c(cmd)
+                self.assertIn(rep["tier"], ("T0", "T1", "T2", "T3", "T4"))
+                self.assertTrue(rep.get("plain_english_steps"))
+
 
 if __name__ == "__main__":
     unittest.main()

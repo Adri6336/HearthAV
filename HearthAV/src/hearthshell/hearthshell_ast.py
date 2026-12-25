@@ -454,6 +454,10 @@ class CompoundWhileUntil:
     redirections: list[Redirection] = field(default_factory=list)
     heredocs: list[Heredoc] = field(default_factory=list)
 
+    @property
+    def is_until(self) -> bool:
+        return self.kind == "until"
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "type": "CompoundWhileUntil",

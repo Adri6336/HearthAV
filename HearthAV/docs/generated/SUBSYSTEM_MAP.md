@@ -191,9 +191,9 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`bash_drawer.py`](../../src/hearthshell/bash_drawer.py) | 538 | 1 | 1 | — | 4 | Command review in a screen-edge window or a Wayland overlay. |
 | [`bash_gnome.py`](../../src/hearthshell/bash_gnome.py) | 355 | 3 | 2 | `subproc` | 4 | Per-user GNOME Shell bridge for sessions without data control. |
-| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1619 | 4 | 12 | `FFI` | 11 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
+| [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | 1337 | 4 | 13 | `FFI` | 12 | Opt-in clipboard checks for the graphical session. Never invoke a shell. |
 | [`bash_wayland.py`](../../src/hearthshell/bash_wayland.py) | 363 | 2 | 1 | — | 1 | Background clipboard access on a dedicated Wayland connection. |
-| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 622 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
+| [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 626 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 948 | 7 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 4 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1166 | 4 | 6 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
@@ -204,6 +204,8 @@ flowchart LR
 | [`hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | 1371 | 2 | 2 | — | 0 | HearthShell Pillar B AST statement, word, parameter, array, and heredoc expansion mixin. |
 | [`hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | 322 | 1 | 1 | — | 1 | Hardware-isolated MicroVM binary detonation harness & behavioral diff analyzer. |
 | [`hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | 993 | 4 | 1 | — | 1 | Deterministic static mini-language analyzers for embedded shell DSLs. |
+| [`hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | 1396 | 2 | 1 | — | 1 | Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b). |
+| [`hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | 408 | 2 | 0 | — | 0 | Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate. |
 | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | 380 | 12 | 0 | `FFI` | 1 | C11 visual-spoofing checks and display escaping for the confined worker. |
 | [`hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | 892 | 1 | 5 | — | 1 | Ring-1 read-only local context resolver for HearthShell v2. |
 | [`hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | 618 | 2 | 4 | — | 0 | HearthRoom Stage 4: 100% Deterministic Symbolic Natural-Language Realizer. |
@@ -214,7 +216,7 @@ flowchart LR
 | [`hearthshell_provenance.py`](../../src/hearthshell/hearthshell_provenance.py) | 819 | 2 | 5 | `subproc` | 1 | HearthShell v2 Certified Provider & Supply-Chain Provenance Engine (P0-P5). |
 | [`hearthshell_rating.py`](../../src/hearthshell/hearthshell_rating.py) | 195 | 4 | 0 | — | 1 | HearthShell v2 5-Axis Non-Compensatory Holistic Rating & Trust Fusion Engine. |
 | [`hearthshell_sandbox.py`](../../src/hearthshell/hearthshell_sandbox.py) | 1517 | 3 | 0 | `subproc` | 3 | Launch and verify a confined HearthShell worker before sending any clipboard data. |
-| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 779 | 0 | 25 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
+| [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | 788 | 0 | 27 | `FFI` | 1 | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | 1370 | 5 | 11 | — | 5 | Describe effects of recovered commands and assign a risk tier, without running them. |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | 1760 | 2 | 2 | — | 0 | HearthShell Pillar C pipeline, redirection, and per-command dispatch lowering. |
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1314 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
@@ -259,7 +261,7 @@ flowchart LR
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
 | [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
-| [`guard.py`](../../src/audit_policy/guard.py) | 1969 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
+| [`guard.py`](../../src/audit_policy/guard.py) | 1970 | 29 | 0 | `subproc` | 46 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
@@ -419,6 +421,8 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/hearthshell_deobf_expand.py`](../../src/hearthshell/hearthshell_deobf_expand.py) | /usr/lib/hearthav/hearthshell_deobf_expand.py | hearthshell_deobf_expand.py | hearthshell_deobf_expand.py | — | — | — |
 | [`src/hearthshell/hearthshell_detonate.py`](../../src/hearthshell/hearthshell_detonate.py) | /usr/lib/hearthav/hearthshell_detonate.py | hearthshell_detonate.py | hearthshell_detonate.py | — | — | — |
 | [`src/hearthshell/hearthshell_dsl.py`](../../src/hearthshell/hearthshell_dsl.py) | /usr/lib/hearthav/hearthshell_dsl.py | hearthshell_dsl.py | hearthshell_dsl.py | — | — | — |
+| [`src/hearthshell/hearthshell_gate.py`](../../src/hearthshell/hearthshell_gate.py) | /usr/lib/hearthav/hearthshell_gate.py | hearthshell_gate.py | hearthshell_gate.py | — | — | — |
+| [`src/hearthshell/hearthshell_gate_rules.py`](../../src/hearthshell/hearthshell_gate_rules.py) | /usr/lib/hearthav/hearthshell_gate_rules.py | hearthshell_gate_rules.py | hearthshell_gate_rules.py | — | — | — |
 | [`src/hearthshell/hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | /usr/lib/hearthav/hearthshell_lex.py | hearthshell_lex.py | hearthshell_lex.py | — | — | — |
 | [`src/hearthshell/hearthshell_local_context.py`](../../src/hearthshell/hearthshell_local_context.py) | /usr/lib/hearthav/hearthshell_local_context.py | hearthshell_local_context.py | hearthshell_local_context.py | — | — | — |
 | [`src/hearthshell/hearthshell_nlg.py`](../../src/hearthshell/hearthshell_nlg.py) | /usr/lib/hearthav/hearthshell_nlg.py | hearthshell_nlg.py | hearthshell_nlg.py | — | — | — |

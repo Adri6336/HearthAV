@@ -1938,7 +1938,7 @@
           },
           {
             "file": "src/hearthshell/bash_inspector.py",
-            "line": 1451,
+            "line": 1169,
             "symbol": "bash_inspector.watch_consent"
           },
           {
@@ -2241,15 +2241,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 129,
-      "mod_total": 129,
-      "pub_cls_doc": 64,
-      "pub_cls_total": 171,
-      "pub_fn_doc": 480,
-      "pub_fn_total": 1655
+      "mod_doc": 131,
+      "mod_total": 131,
+      "pub_cls_doc": 65,
+      "pub_cls_total": 172,
+      "pub_fn_doc": 485,
+      "pub_fn_total": 1660
     },
-    "python_modules": 129,
-    "python_tests": 115,
+    "python_modules": 131,
+    "python_tests": 116,
     "rust_docstrings": {
       "pub_doc": 684,
       "pub_total": 1599,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 398,
+    "root_import_pairs": 402,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2587,6 +2587,7 @@
         "events",
         "guard",
         "hearthshell_detonate",
+        "hearthshell_gate",
         "hearthshell_local_context",
         "hearthshell_provenance",
         "hearthshell_rating",
@@ -2594,12 +2595,12 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1619,
+      "loc": 1337,
       "long_functions": [],
       "name": "bash_inspector",
       "path": "HearthAV/src/hearthshell/bash_inspector.py",
       "public_classes": 2,
-      "public_functions": 52,
+      "public_functions": 50,
       "rel": "src/hearthshell/bash_inspector.py",
       "runtime_paths": [],
       "so_targets": [
@@ -2610,6 +2611,7 @@
         "tests/hearthshell/test_audit_static_shell.py",
         "tests/hearthshell/test_bash_inspector.py",
         "tests/hearthshell/test_bash_wayland.py",
+        "tests/hearthshell/test_hearthshell_gate.py",
         "tests/hearthshell/test_hearthshell_v2.py",
         "tests/hearthshell/test_v2_static_shell_self.py",
         "tests/immune/test_hearth_immune.py",
@@ -3531,7 +3533,7 @@
         "web_reputation"
       ],
       "imports": [],
-      "loc": 1969,
+      "loc": 1970,
       "long_functions": [],
       "name": "guard",
       "path": "HearthAV/src/audit_policy/guard.py",
@@ -4215,12 +4217,12 @@
         "hearthshell_words"
       ],
       "imports": [],
-      "loc": 622,
+      "loc": 626,
       "long_functions": [],
       "name": "hearthshell_ast",
       "path": "HearthAV/src/hearthshell/hearthshell_ast.py",
       "public_classes": 30,
-      "public_functions": 36,
+      "public_functions": 37,
       "rel": "src/hearthshell/hearthshell_ast.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -4524,6 +4526,54 @@
       "tests": [
         "tests/hearthshell/test_hearthshell_v2.py"
       ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_gate": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "bash_inspector",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [
+        "hearthshell_gate_rules"
+      ],
+      "loc": 1396,
+      "long_functions": [],
+      "name": "hearthshell_gate",
+      "path": "HearthAV/src/hearthshell/hearthshell_gate.py",
+      "public_classes": 1,
+      "public_functions": 6,
+      "rel": "src/hearthshell/hearthshell_gate.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Deterministic, linear-time 4-stage CLI clipboard gate for HearthShell (H2b).",
+      "tests": [
+        "tests/hearthshell/test_hearthshell_gate.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearthshell_gate_rules": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearthshell_gate",
+        "hearthshell_sandbox_worker"
+      ],
+      "imports": [],
+      "loc": 408,
+      "long_functions": [],
+      "name": "hearthshell_gate_rules",
+      "path": "HearthAV/src/hearthshell/hearthshell_gate_rules.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/hearthshell/hearthshell_gate_rules.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Static lexicon tables, spoofing character maps, and O(n) regexes for HearthShell's CLI gate.",
+      "tests": [],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4843,6 +4893,8 @@
         "hearthshell_deobf_env",
         "hearthshell_deobf_expand",
         "hearthshell_dsl",
+        "hearthshell_gate",
+        "hearthshell_gate_rules",
         "hearthshell_lex",
         "hearthshell_nlg",
         "hearthshell_parser",
@@ -4859,12 +4911,12 @@
         "hearthshell_url_policy",
         "hearthshell_words"
       ],
-      "loc": 779,
+      "loc": 788,
       "long_functions": [
         {
-          "end_line": 775,
-          "line": 238,
-          "loc": 538,
+          "end_line": 784,
+          "line": 271,
+          "loc": 514,
           "name": "_main"
         }
       ],
@@ -6906,6 +6958,16 @@
       "portable": "hearthshell_dsl.py",
       "setup": "hearthshell_dsl.py"
     },
+    "src/hearthshell/hearthshell_gate.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_gate.py",
+      "portable": "hearthshell_gate.py",
+      "setup": "hearthshell_gate.py"
+    },
+    "src/hearthshell/hearthshell_gate_rules.py": {
+      "desktop": "/usr/lib/hearthav/hearthshell_gate_rules.py",
+      "portable": "hearthshell_gate_rules.py",
+      "setup": "hearthshell_gate_rules.py"
+    },
     "src/hearthshell/hearthshell_lex.py": {
       "desktop": "/usr/lib/hearthav/hearthshell_lex.py",
       "portable": "hearthshell_lex.py",
@@ -8878,91 +8940,96 @@
         {
           "kind": "module",
           "line": 25,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "module",
+          "line": 36,
           "target": "src/hearthshell/hearthshell_sandbox.py"
         },
         {
           "kind": "deferred",
-          "line": 337,
+          "line": 55,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 482,
+          "line": 200,
           "target": "src/hearthshell/hearthshell_detonate.py"
         },
         {
           "kind": "deferred",
-          "line": 483,
+          "line": 201,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 484,
+          "line": 202,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 485,
+          "line": 203,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
-          "line": 486,
+          "line": 204,
           "target": "src/hearthshell/hearthshell_sandbox.py"
         },
         {
           "kind": "deferred",
-          "line": 1209,
+          "line": 927,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 1238,
+          "line": 956,
           "target": "src/hearthshell/bash_drawer.py"
         },
         {
           "kind": "deferred",
-          "line": 1371,
+          "line": 1089,
           "target": "src/hearthshell/hearthshell_local_context.py"
         },
         {
           "kind": "deferred",
-          "line": 1413,
+          "line": 1131,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1442,
+          "line": 1160,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1453,
+          "line": 1171,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1564,
+          "line": 1282,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1565,
+          "line": 1283,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1575,
+          "line": 1293,
           "target": "src/hearthshell/bash_wayland.py"
         },
         {
           "kind": "deferred",
-          "line": 1583,
+          "line": 1301,
           "target": "src/audit_policy/events.py"
         },
         {
           "kind": "deferred",
-          "line": 1608,
+          "line": 1326,
           "target": "src/hearthshell/bash_gnome.py"
         }
       ],
@@ -9156,6 +9223,22 @@
           "target": "src/hearthshell/hearthshell_lex.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_gate.py": {
+      "owner": "bash_inspector",
+      "references": [
+        {
+          "kind": "module",
+          "line": 31,
+          "target": "src/hearthshell/hearthshell_gate_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/hearthshell/hearthshell_gate_rules.py": {
+      "owner": "bash_inspector",
+      "references": [],
       "role": "runtime"
     },
     "src/hearthshell/hearthshell_lex.py": {
@@ -9360,127 +9443,137 @@
       "references": [
         {
           "kind": "deferred",
-          "line": 259,
+          "line": 240,
           "target": "src/hearthshell/hearthshell_ast.py"
         },
         {
           "kind": "deferred",
-          "line": 260,
+          "line": 241,
           "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "deferred",
-          "line": 261,
+          "line": 242,
           "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "deferred",
-          "line": 262,
+          "line": 243,
           "target": "src/hearthshell/hearthshell_deobf.py"
         },
         {
           "kind": "deferred",
-          "line": 263,
+          "line": 244,
           "target": "src/hearthshell/hearthshell_deobf_builtins.py"
         },
         {
           "kind": "deferred",
-          "line": 264,
+          "line": 245,
           "target": "src/hearthshell/hearthshell_deobf_cmds.py"
         },
         {
           "kind": "deferred",
-          "line": 265,
+          "line": 246,
           "target": "src/hearthshell/hearthshell_deobf_emulators.py"
         },
         {
           "kind": "deferred",
-          "line": 266,
+          "line": 247,
           "target": "src/hearthshell/hearthshell_deobf_env.py"
         },
         {
           "kind": "deferred",
-          "line": 267,
+          "line": 248,
           "target": "src/hearthshell/hearthshell_deobf_expand.py"
         },
         {
           "kind": "deferred",
-          "line": 268,
+          "line": 249,
           "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "deferred",
-          "line": 269,
+          "line": 250,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 251,
+          "target": "src/hearthshell/hearthshell_gate_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 252,
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "deferred",
-          "line": 270,
+          "line": 253,
           "target": "src/hearthshell/hearthshell_nlg.py"
         },
         {
           "kind": "deferred",
-          "line": 271,
+          "line": 254,
           "target": "src/hearthshell/hearthshell_parser.py"
         },
         {
           "kind": "deferred",
-          "line": 272,
+          "line": 255,
           "target": "src/hearthshell/hearthshell_pdg.py"
         },
         {
           "kind": "deferred",
-          "line": 273,
+          "line": 256,
           "target": "src/hearthshell/hearthshell_probe_bridge.py"
         },
         {
           "kind": "deferred",
-          "line": 274,
+          "line": 257,
           "target": "src/hearthshell/hearthshell_probe_extract.py"
         },
         {
           "kind": "deferred",
-          "line": 275,
+          "line": 258,
           "target": "src/hearthshell/hearthshell_provenance.py"
         },
         {
           "kind": "deferred",
-          "line": 276,
+          "line": 259,
           "target": "src/hearthshell/hearthshell_rating.py"
         },
         {
           "kind": "deferred",
-          "line": 277,
+          "line": 260,
           "target": "src/hearthshell/hearthshell_translate.py"
         },
         {
           "kind": "deferred",
-          "line": 278,
+          "line": 261,
           "target": "src/hearthshell/hearthshell_translate_commands.py"
         },
         {
           "kind": "deferred",
-          "line": 279,
+          "line": 262,
           "target": "src/hearthshell/hearthshell_translate_net.py"
         },
         {
           "kind": "deferred",
-          "line": 280,
+          "line": 263,
           "target": "src/hearthshell/hearthshell_translate_rules.py"
         },
         {
           "kind": "deferred",
-          "line": 281,
+          "line": 264,
           "target": "src/hearthshell/hearthshell_translate_tools.py"
         },
         {
           "kind": "deferred",
-          "line": 282,
+          "line": 265,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         },
         {
           "kind": "deferred",
-          "line": 283,
+          "line": 266,
           "target": "src/hearthshell/hearthshell_words.py"
         }
       ],
@@ -12272,6 +12365,22 @@
       ],
       "role": "test"
     },
+    "tests/hearthshell/test_hearthshell_gate.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 13,
+          "target": "src/hearthshell/bash_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 14,
+          "target": "src/hearthshell/hearthshell_gate.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/hearthshell/test_hearthshell_v2.py": {
       "owner": null,
       "references": [
@@ -12339,6 +12448,11 @@
           "kind": "subprocess",
           "line": 904,
           "target": "hearthav"
+        },
+        {
+          "kind": "deferred",
+          "line": 998,
+          "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
       "role": "test"
@@ -16651,7 +16765,7 @@
       "hearth_immune_verify.py:verify": 443,
       "hearthshell_binary_explain.py:_inspect_elf_deep": 323,
       "hearthshell_pdg.py:rewrite_idioms": 328,
-      "hearthshell_sandbox_worker.py:_main": 538
+      "hearthshell_sandbox_worker.py:_main": 514
     },
     "legacy_py_module_caps": {},
     "legacy_rust_file_caps": {},
@@ -16810,6 +16924,8 @@
         "hearthshell_deobf_expand",
         "hearthshell_detonate",
         "hearthshell_dsl",
+        "hearthshell_gate",
+        "hearthshell_gate_rules",
         "hearthshell_lex",
         "hearthshell_local_context",
         "hearthshell_nlg",
