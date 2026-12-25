@@ -11,7 +11,7 @@ verdict. No separate Downloads mount, BPF LSM or session wrapper is required.
 **Every direct execution open on the marked mount waits for a local decision.**
 When `/home` shares the root mount this can include shells, system utilities
 and services. Review the availability impact in a disposable system before
-considering deployment. Prefer a [restricted mount](../docs/archive/legacy-core/MOUNT-POLICY.md)
+considering deployment. Prefer a [restricted mount](../../docs/archive/legacy-core/MOUNT-POLICY.md)
 where practical. That alternative can enforce its direct-execution policy
 independently of the health of a user-space listener.
 
@@ -34,7 +34,7 @@ passed **as input** to a shell, Python or another interpreter remains data.
 Executable mappings by an existing process, previously opened files, code
 in memory, other locations and alternate hard links are outside its scope.
 The [optional system CPython build](../python-policy/SYSTEM.md) checks
-Python code separately. See the [guest coverage and timing](../docs/archive/vm-tests/VM-SYSTEM.md).
+Python code separately. See the [guest coverage and timing](../../docs/archive/vm-tests/VM-SYSTEM.md).
 
 An AppArmor profile attached only to downloaded programs cannot reliably
 deny their initial execution. For an unconfined caller the kernel
@@ -104,8 +104,8 @@ the desktop scanner as root.
 
 For a verified, managed installation in a disposable guest, inspect the
 effective unit, confirm no overrides, verify current guard health, and use
-the [guest harness](../vm/check-managed.py) with
-[harmless native controls](../vm/system_gate.py). Check both blocked and
+the [guest harness](../../vm/check-managed.py) with
+[harmless native controls](../../vm/system_gate.py). Check both blocked and
 allowed cases and that stopping the service restores ordinary execution.
 Keep independent console access available. An administrator can opt in
 after review with the following commands.

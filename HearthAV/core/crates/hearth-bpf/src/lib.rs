@@ -181,8 +181,8 @@ mod tests {
 
     #[test]
     fn dev3_vocabulary() {
-        let source = include_str!("../../../../sensor/sensor.c");
-        let labels = include_str!("../../../../sensor/policy.h")
+        let source = include_str!("../../../../confinement/sensor/sensor.c");
+        let labels = include_str!("../../../../confinement/sensor/policy.h")
             .split("enum label {")
             .nth(1)
             .unwrap()

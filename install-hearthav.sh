@@ -1167,7 +1167,7 @@ for script_name in ("build-offline.py", "build-setup.py", "build-core.py", "gate
     p = root / script_name
     if p.is_file() and not p.is_symlink():
         h.update(script_name.encode() + b"\0" + p.read_bytes() + b"\0")
-for sub in ("core", "lsm", "sandbox", "sensor", "offline_boot"):
+for sub in ("core", "confinement/lsm", "confinement/sandbox", "confinement/sensor", "boot_rescue/offline_boot"):
     base = root / sub
     if not base.is_dir():
         continue
@@ -1203,7 +1203,7 @@ for name in sorted(names):
     p = root / name
     if p.is_file() and not p.is_symlink():
         h.update(name.encode() + b"\0" + p.read_bytes() + b"\0")
-for sub in ("rescue", "offline_boot"):
+for sub in ("boot_rescue/rescue", "boot_rescue/offline_boot"):
     base = root / sub
     if not base.is_dir():
         continue

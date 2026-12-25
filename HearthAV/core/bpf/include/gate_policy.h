@@ -6,7 +6,7 @@
 #define PTRACE GATE_PTRACE
 #define component gate_component
 #define classify gate_classify
-#include "../../../lsm/policy.h"
+#include "../../../confinement/lsm/policy.h"
 #undef classify
 #undef component
 #undef PTRACE

@@ -31,7 +31,7 @@ def check_companions():
     """Render the wizard and live session without an installer or controller."""
     from setup_desktop import Options, Protection
     from desktop import Gtk
-    from rescue import app
+    from boot_rescue.rescue import app
     import notify
     import setup_ui
 

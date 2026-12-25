@@ -130,17 +130,17 @@ if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
         EXEC.add(LIB+"/"+helper)
 BYTECODE = {}
 if SYSTEM:
-    SOURCES[EXEC_UNIT] = "exec-gate/"+EXEC_GATE
+    SOURCES[EXEC_UNIT] = "confinement/exec-gate/"+EXEC_GATE
     SOURCES[LIB+"/hearth-exec-gate"] = "hearth-exec-gate"
     EXEC.add(LIB+"/hearth-exec-gate")
 if SYSTEM_PYTHON:
     SOURCES[LIB+"/"+SITE_SO] = SITE_SO
-    SOURCES[SITE_FILE] = "python-policy/hearthav-policy.pth"
+    SOURCES[SITE_FILE] = "confinement/python-policy/hearthav-policy.pth"
 _PY_TAG = sys.implementation.cache_tag or f"cpython-{sys.version_info.major}{sys.version_info.minor}"
 _PY_VERSION = f"{sys.version_info.major}.{sys.version_info.minor}"
 if SESSION:
     SOURCES.update({LIB+"/"+SESSION_PROFILE: SESSION_PROFILE,
-                    SESSION_COMMAND: "apparmor/hearthav-session", SESSION_PYTHON: "hearth-python3"})
+                    SESSION_COMMAND: "confinement/apparmor/hearthav-session", SESSION_PYTHON: "hearth-python3"})
     EXEC.update({SESSION_COMMAND, SESSION_PYTHON})
     LINKS[f"{SESSION_DIR}/bin/python{_PY_VERSION}"] = "python3"
 if LSM or SESSION or SYSTEM_PYTHON:

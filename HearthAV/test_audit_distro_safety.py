@@ -381,7 +381,7 @@ class TestAud029OfflineConstraintsAndDocs(unittest.TestCase):
 class TestAud030And040SystemdAndFfi(unittest.TestCase):
     def test_offline_service_hardening(self):
         cfg = configparser.ConfigParser(interpolation=None)
-        cfg.read(ROOT / "offline_boot/hearthav-offline.service")
+        cfg.read(ROOT / "boot_rescue/offline_boot/hearthav-offline.service")
         svc = cfg["Service"]
         self.assertEqual(set(svc["CapabilityBoundingSet"].split()),
                          {"CAP_CHOWN", "CAP_DAC_OVERRIDE", "CAP_FOWNER"})

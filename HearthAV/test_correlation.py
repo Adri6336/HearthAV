@@ -39,12 +39,12 @@ NETWORK = event("connect", 102, "tcp")
 
 class Correlation(unittest.TestCase):
     @unittest.skipUnless(platform.machine() == "x86_64" and shutil.which("cc")
-                         and (ROOT / "sensor").is_dir(), "requires native sensor sources and compiler")
+                         and (ROOT / "confinement/sensor").is_dir(), "requires native sensor sources and compiler")
     def test_native_wire_contract(self):
         with tempfile.TemporaryDirectory() as folder:
             binary = Path(folder) / "test-sensor"
             subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            ROOT / "sensor/test_sensor.c", "-o", binary], check=True)
+                            ROOT / "confinement/sensor/test_sensor.c", "-o", binary], check=True)
             lines = subprocess.check_output([binary]).splitlines()
             frames = subprocess.check_output([binary, "--binary"])
         records = [json.loads(line) for line in lines]

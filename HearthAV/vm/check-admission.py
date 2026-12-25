@@ -209,7 +209,7 @@ def stage(base, root, args):
     if args.reader:
         shutil.copy(args.reader, binary/"hearth-desk")
     else:
-        subprocess.run([ROOT/"lsm/build-desk.sh", "--unified", binary/"hearth-desk"], check=True)
+        subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", binary/"hearth-desk"], check=True)
     units = root/"usr/lib/systemd/system"
     for pattern in ("hearth-managed*", "hearthav-verify@.*"):
         for src in (ROOT/"system").glob(pattern):

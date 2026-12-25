@@ -146,7 +146,7 @@ The builder verifies the staging inventory and includes the daemon, client, reco
 
 The [managed evaluation](docs/archive/legacy-core/MANAGED.md) ties enrollment to a verified release and checks every enrolled account before ordinary startup. It has a separate administrator workflow. The legacy single-account installer cannot activate or replace it. Read the guides to [file intake](docs/archive/legacy-core/INTAKE.md) and [local site checks](docs/guides/WEB.md) before testing those options.
 
-The [unified core](docs/guides/UNIFIED.md) adds a **Network** page with administrator-approved changes, plus optional [HearthWall and HearthGate](docs/guides/HEARTH-DEFENSES.md) protections. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The [offline launcher](sandbox/README.md) runs only jobs you select.
+The [unified core](docs/guides/UNIFIED.md) adds a **Network** page with administrator-approved changes, plus optional [HearthWall and HearthGate](docs/guides/HEARTH-DEFENSES.md) protections. File scans still work without the core. Open **Activity** to review a warning. The desktop keeps full background signature scanning by default. The [offline launcher](confinement/sandbox/README.md) runs only jobs you select.
 
 The system-package installer described here leaves a separately installed core and its services alone. The guided Unified option manages its own core.
 

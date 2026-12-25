@@ -37,7 +37,12 @@ def _names(node: ast.AST, runtime=()) -> list[str]:
 
 def _payload(builder, destinations, runtime):
     """Read literal copyfile calls and the builders' 'for name in ...' copies."""
-    roots = {"ROOT": "", "BOOT": "offline_boot/", "LIVE": "rescue/"}
+    roots = {
+        "ROOT": "",
+        "BOOT": "boot_rescue/offline_boot/",
+        "boot": "boot_rescue/offline_boot/",
+        "LIVE": "boot_rescue/rescue/",
+    }
     loops = {call: loop.iter for loop in ast.walk(builder) if isinstance(loop, ast.For)
              for call in ast.walk(loop) if isinstance(call, ast.Call)}
     for call in ast.walk(builder):
@@ -85,7 +90,8 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
     )
     for name in _names(setup_extra) + _names(setup["OFFLINE_BUILD_FILES"]):
         if name.endswith(".py"):
-            result.setdefault(name, {})["setup"] = name
+            src_key = ("boot_rescue/" + name if name.startswith("offline_boot/") else name)
+            result.setdefault(src_key, {})["setup"] = name
 
     runtime = _names(_definitions(root / "recovery.py")["RUNTIME"])
     offline = _definitions(root / "build-offline.py")["build"]
@@ -98,7 +104,7 @@ def python_shipments(root: Path) -> dict[str, dict[str, str]]:
             elif key == "scanner":
                 dirs[key] = dirs["lib"] / _string(node.value.right)
     rescue = _definitions(root / "build-rescue.py")["stage"]
-    script = (root / "rescue/assemble.sh").read_text(encoding="utf-8")
+    script = (root / "boot_rescue/rescue/assemble.sh").read_text(encoding="utf-8")
     app, = re.findall(r"^app=payload(/\S+)$", script, re.M)
     for edition, builder, targets in (("offline", offline, dirs), ("rescue", rescue, {"app": Path(app)})):
         for name, path in _payload(builder, targets, runtime):

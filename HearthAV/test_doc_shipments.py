@@ -47,7 +47,7 @@ class PythonShipments(unittest.TestCase):
         with patch.object(sys, "path", sys.path.copy()):
             desktop_sources = runpy.run_path(str(ROOT / "build-setup.py"))["desktop_sources"]
             bundled = {name for name in desktop_sources() if name.endswith(".py") or name == "hearthav"}
-        self.assertEqual(set(self.shipped("setup")), bundled)
+        self.assertEqual(set(self.shipped("setup").values()), bundled)
         self.assertIn("gate_eligibility.py", self.shipped("setup"))
         self.assertNotIn("gate_eligibility.py", self.shipped("portable"))
 

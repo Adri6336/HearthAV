@@ -162,7 +162,7 @@ subprocess.run(["/bin/echo", "other.py"])
             ("test_source_bundle.py", "build-setup.py", "subprocess"),
             ("test_v2_installer_lifecycle.py", "build-setup.py", "runpy"),
             ("test_storage_reliability.py", "hearthav", "declared"),
-            ("rescue/controller.py", "offline_boot/premount.py", "module"),
+            ("boot_rescue/rescue/controller.py", "boot_rescue/offline_boot/premount.py", "module"),
         ):
             self.assertTrue(any(r["target"] == target and r["kind"] == kind
                                 for r in sources[name]["references"]), name)

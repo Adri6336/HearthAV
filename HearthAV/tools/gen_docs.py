@@ -428,7 +428,9 @@ def extract_trust_boundaries() -> dict:
 
     # AppArmor profiles
     apparmor_profiles: list[dict] = []
-    aa_dir = HEARTH_ROOT / "apparmor"
+    aa_dir = HEARTH_ROOT / "confinement" / "apparmor"
+    if not aa_dir.is_dir():
+        aa_dir = HEARTH_ROOT / "apparmor"
     if aa_dir.is_dir():
         for p in sorted(aa_dir.iterdir()):
             if p.is_file() and p.suffix not in {".md", ".py"}:

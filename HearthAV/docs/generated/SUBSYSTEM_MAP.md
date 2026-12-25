@@ -275,9 +275,9 @@ flowchart LR
 
 - **Privilege Tier:** `privileged-kernel`
 - **Purpose:** Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.
-- **Subdirectories:** [`HearthAV/apparmor`](../../apparmor), [`HearthAV/exec-gate`](../../exec-gate), [`HearthAV/lsm`](../../lsm), [`HearthAV/python-policy`](../../python-policy), [`HearthAV/sandbox`](../../sandbox), [`HearthAV/sensor`](../../sensor)
+- **Subdirectories:** [`HearthAV/confinement/apparmor`](../../confinement/apparmor), [`HearthAV/confinement/exec-gate`](../../confinement/exec-gate), [`HearthAV/confinement/lsm`](../../confinement/lsm), [`HearthAV/confinement/python-policy`](../../confinement/python-policy), [`HearthAV/confinement/sandbox`](../../confinement/sandbox), [`HearthAV/confinement/sensor`](../../confinement/sensor)
 - **Root C/H Files:** [`HearthAV/native/shield/shield.c`](../../native/shield/shield.c)
-- **Systemd Units:** [`exec-gate/hearthav-exec-gate.service`](../../exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
+- **Systemd Units:** [`confinement/exec-gate/hearthav-exec-gate.service`](../../confinement/exec-gate/hearthav-exec-gate.service), [`system/hearthav-input@.service`](../../system/hearthav-input@.service), [`system/hearthav-job@.service`](../../system/hearthav-job@.service), [`system/hearthav-lsm@.service`](../../system/hearthav-lsm@.service), [`system/hearthav-protect@.service`](../../system/hearthav-protect@.service), [`system/hearthav-sensor@.service`](../../system/hearthav-sensor@.service), [`system/hearthav-shield@.service`](../../system/hearthav-shield@.service)
 
 ### Python Modules
 
@@ -288,17 +288,17 @@ flowchart LR
 ## 10. Offline Startup, Cross-View Forensics & Rescue Live (`offline_boot_rescue`)
 
 - **Privilege Tier:** `privileged-kernel`
-- **Purpose:** Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).
-- **Subdirectories:** [`HearthAV/offline_boot`](../../offline_boot), [`HearthAV/rescue`](../../rescue)
+- **Purpose:** Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).
+- **Subdirectories:** [`HearthAV/boot_rescue/offline_boot`](../../boot_rescue/offline_boot), [`HearthAV/boot_rescue/rescue`](../../boot_rescue/rescue)
 - **Root C/H Files:** [`HearthAV/native/offline/offline-reader.c`](../../native/offline/offline-reader.c)
-- **Systemd Units:** [`offline_boot/hearthav-offline.service`](../../offline_boot/hearthav-offline.service), [`rescue/hearth-rescue.service`](../../rescue/hearth-rescue.service)
+- **Systemd Units:** [`boot_rescue/offline_boot/hearthav-offline.service`](../../boot_rescue/offline_boot/hearthav-offline.service), [`boot_rescue/rescue/hearth-rescue.service`](../../boot_rescue/rescue/hearth-rescue.service)
 
 ### Python Modules
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-offline.py`](../../build-offline.py) | 155 | 0 | 4 | `subproc` | 2 | Build the root-owned Debian Live Rescue host companion. Never edit the active boot loader. |
-| [`build-rescue.py`](../../build-rescue.py) | 147 | 0 | 0 | `subproc` | 3 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
+| [`build-rescue.py`](../../build-rescue.py) | 148 | 0 | 0 | `subproc` | 3 | Build Debian Live Rescue in an unprivileged container, without handling a disk. |
 | [`crossview_snap.py`](../../crossview_snap.py) | 1313 | 0 | 0 | — | 1 | HearthAV Live-to-Offline Cross-View Snapshot Bridge (`hearthboot-live-snap-v1`). |
 | [`offline.py`](../../offline.py) | 480 | 0 | 0 | `subproc` | 3 | Standalone offline comparison. Run from trusted recovery media, outside the inspected OS. |
 | [`offline_report.py`](../../offline_report.py) | 140 | 2 | 0 | — | 5 | Data-only boundary between the early scanner, the host and the desktop. |
@@ -327,11 +327,11 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`build-core.py`](../../build-core.py) | 149 | 0 | 0 | `subproc` | 0 | Stage the independent, opt-in core without installing or enabling any service. |
-| [`build-setup.py`](../../build-setup.py) | 408 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
-| [`check-source.py`](../../check-source.py) | 114 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
+| [`build-setup.py`](../../build-setup.py) | 409 | 0 | 4 | — | 6 | Build the single-file installer from the desktop and a verified unified core stage. |
+| [`check-source.py`](../../check-source.py) | 113 | 0 | 0 | `subproc` | 0 | Build and test the working sources without replacing signed release artifacts. |
 | [`installer.py`](../../installer.py) | 615 | 0 | 6 | `subproc` | 7 | Single-account installation. Only OS utilities are ever invoked through sudo. |
-| [`package.py`](../../package.py) | 357 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
-| [`portable.py`](../../portable.py) | 321 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
+| [`package.py`](../../package.py) | 360 | 1 | 1 | `subproc` | 6 | Build an unprivileged, script-free Debian package for one audited inventory. |
+| [`portable.py`](../../portable.py) | 322 | 4 | 2 | `FFI` `subproc` | 9 | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`release-sign.py`](../../release-sign.py) | 99 | 0 | 0 | `subproc` | 1 | Sign or verify this release's SHA256SUMS using OpenSSL 3 and an independent public-key pin. |
 
 ## Python payloads and service entrypoints
@@ -351,6 +351,11 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`bash_inspector.py`](../../bash_inspector.py) | /usr/lib/hearthav/bash_inspector.py | bash_inspector.py | bash_inspector.py | — | — | [`hearthav-bash-inspector.service`](../../system/hearthav-bash-inspector.service) |
 | [`bash_wayland.py`](../../bash_wayland.py) | /usr/lib/hearthav/bash_wayland.py | bash_wayland.py | bash_wayland.py | — | — | — |
 | [`behavior.py`](../../behavior.py) | /usr/lib/hearthav/behavior.py | behavior.py | behavior.py | — | — | — |
+| [`boot_rescue/offline_boot/host.py`](../../boot_rescue/offline_boot/host.py) | — | — | offline_boot/host.py | /usr/lib/hearthav-offline/host.py | — | [`hearthav-offline.service`](../../boot_rescue/offline_boot/hearthav-offline.service) |
+| [`boot_rescue/offline_boot/premount.py`](../../boot_rescue/offline_boot/premount.py) | — | — | offline_boot/premount.py | /usr/lib/hearthav-offline/runtime/premount.py | /usr/lib/hearthav-rescue/premount.py | — |
+| [`boot_rescue/rescue/app.py`](../../boot_rescue/rescue/app.py) | — | — | — | — | /usr/lib/hearthav-rescue/app.py | — |
+| [`boot_rescue/rescue/controller.py`](../../boot_rescue/rescue/controller.py) | — | — | — | — | /usr/lib/hearthav-rescue/controller.py | — |
+| [`boot_rescue/rescue/unlock_ui.py`](../../boot_rescue/rescue/unlock_ui.py) | — | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
 | [`browser.py`](../../browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
 | [`build-offline.py`](../../build-offline.py) | — | — | build-offline.py | — | — | — |
 | [`core_alerts.py`](../../core_alerts.py) | /usr/lib/hearthav/core_alerts.py | core_alerts.py | core_alerts.py | — | — | — |
@@ -403,8 +408,6 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`monitor.py`](../../monitor.py) | /usr/lib/hearthav/monitor.py | monitor.py | monitor.py | — | — | — |
 | [`mountpolicy.py`](../../mountpolicy.py) | /usr/lib/hearthav/mountpolicy.py | mountpolicy.py | mountpolicy.py | /usr/lib/hearthav-offline/runtime/mountpolicy.py | /usr/lib/hearthav-rescue/mountpolicy.py | — |
 | [`notify.py`](../../notify.py) | /usr/lib/hearthav/notify.py | notify.py | notify.py | — | — | [`hearthav-notify.service`](../../system/hearthav-notify.service) |
-| [`offline_boot/host.py`](../../offline_boot/host.py) | — | — | offline_boot/host.py | /usr/lib/hearthav-offline/host.py | — | [`hearthav-offline.service`](../../offline_boot/hearthav-offline.service) |
-| [`offline_boot/premount.py`](../../offline_boot/premount.py) | — | — | offline_boot/premount.py | /usr/lib/hearthav-offline/runtime/premount.py | /usr/lib/hearthav-rescue/premount.py | — |
 | [`offline_report.py`](../../offline_report.py) | /usr/lib/hearthav/offline_report.py | offline_report.py | offline_report.py | /usr/lib/hearthav-offline/offline_report.py | /usr/lib/hearthav-rescue/offline_report.py | — |
 | [`offline_ui.py`](../../offline_ui.py) | /usr/lib/hearthav/offline_ui.py | offline_ui.py | offline_ui.py | — | — | — |
 | [`portable.py`](../../portable.py) | — | portable.py | portable.py | — | — | — |
@@ -412,9 +415,6 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`preferences_store.py`](../../preferences_store.py) | /usr/lib/hearthav/preferences_store.py | preferences_store.py | preferences_store.py | — | — | — |
 | [`preservation.py`](../../preservation.py) | /usr/lib/hearthav/preservation.py | preservation.py | preservation.py | /usr/lib/hearthav-offline/runtime/preservation.py | /usr/lib/hearthav-rescue/preservation.py | — |
 | [`recovery.py`](../../recovery.py) | — | — | recovery.py | /usr/lib/hearthav-offline/runtime/recovery.py | /usr/lib/hearthav-rescue/recovery.py | — |
-| [`rescue/app.py`](../../rescue/app.py) | — | — | — | — | /usr/lib/hearthav-rescue/app.py | — |
-| [`rescue/controller.py`](../../rescue/controller.py) | — | — | — | — | /usr/lib/hearthav-rescue/controller.py | — |
-| [`rescue/unlock_ui.py`](../../rescue/unlock_ui.py) | — | — | — | — | /usr/lib/hearthav-rescue/unlock_ui.py | — |
 | [`rescue_iso.py`](../../rescue_iso.py) | — | — | rescue_iso.py | — | — | — |
 | [`response.py`](../../response.py) | /usr/lib/hearthav/response.py | response.py | response.py | — | — | [`hearthav-verify@.service`](../../system/hearthav-verify@.service) |
 | [`resume.py`](../../resume.py) | /usr/lib/hearthav/resume.py | resume.py | resume.py | — | — | — |

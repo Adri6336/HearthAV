@@ -25,7 +25,7 @@ def unified_stage(dest, lib, units, commands):
     workspace = ROOT/"core"
     # Pin the scanner to fixed entry points, separate from the general
     # interpreter that the managed policy denies access to intake folders.
-    subprocess.run([ROOT/"lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
+    subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", lib/"hearth-desk"], check=True)
     env = dict(os.environ, SOURCE_DATE_EPOCH="1700000000")
     with tempfile.TemporaryDirectory(prefix="hearth-cargo-") as target:
         # A separate build directory prevents any existing debug or user target from being staged.
@@ -62,8 +62,8 @@ def stage(dest, tools=None, libbpf=None, unified=False):
             options.append(str(tools.resolve(strict=True)) if tools else "")
         if libbpf:
             options.append(str(libbpf.resolve(strict=True)))
-        subprocess.run([ROOT/"sensor/build.sh", lib/"hearth-sensor", *options], check=True)
-        subprocess.run([ROOT/"lsm/build.sh", "--core", lib/"hearth-gate", *options], check=True)
+        subprocess.run([ROOT/"confinement/sensor/build.sh", lib/"hearth-sensor", *options], check=True)
+        subprocess.run([ROOT/"confinement/lsm/build.sh", "--core", lib/"hearth-gate", *options], check=True)
         for name in ("core.py", "correlation.py"):
             data = (ROOT/name).read_bytes()
             compile(data, name, "exec")
@@ -71,7 +71,7 @@ def stage(dest, tools=None, libbpf=None, unified=False):
         for role in ("sensor", "protect", "job"):
             name = f"hearthav-{role}@.service"
             shutil.copyfile(ROOT/"system"/name, units/name)
-    subprocess.run([ROOT/"sandbox/build.sh", commands/"hearth-sandbox"], check=True)
+    subprocess.run([ROOT/"confinement/sandbox/build.sh", commands/"hearth-sandbox"], check=True)
     doc = dest/"usr/share/doc/hearthav-core"
     doc.mkdir(parents=True)
     shutil.copyfile(ROOT/"LICENSE", doc/"copyright")

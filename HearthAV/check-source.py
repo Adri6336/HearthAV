@@ -58,9 +58,8 @@ def main():
         reader = Path("research_offline_boot/blue/hearthboot_crossview.py")
         (work.parent/reader.parent).mkdir(parents=True)
         shutil.copy(ROOT.parent/reader, work.parent/reader)
-        shutil.copytree(ROOT/"apparmor", work/"apparmor", ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("offline_boot", "rescue", "python-policy", "exec-gate", "sensor", "lsm", "sandbox"):
-            shutil.copytree(ROOT/name, work/name, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "confinement", work / "confinement", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "boot_rescue", work / "boot_rescue", ignore=shutil.ignore_patterns("__pycache__"))
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 
         def run(*args):
@@ -89,24 +88,24 @@ def main():
         run(sys.executable, "-B", "-m", "unittest", "discover", "-p", "test*.py")
         if args.core:
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "lsm/test_gate.c", "-o", "test-lsm")
+                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", "confinement/lsm/test_gate.c", "-o", "test-lsm")
             run("./test-lsm")
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", ROOT/"lsm/test_managed.c", "-o", "test-managed")
+                "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2", ROOT/"confinement/lsm/test_managed.c", "-o", "test-managed")
             run("./test-managed")
-            run(sys.executable, "-IB", "lsm/test_desk.py")
-            run(sys.executable, "-IBS", "sandbox/test_sandbox.py")
+            run(sys.executable, "-IB", "confinement/lsm/test_desk.py")
+            run(sys.executable, "-IBS", "confinement/sandbox/test_sandbox.py")
         if args.session:
-            run(sys.executable, "-IBS", "apparmor/test_session.py")
-            run(sys.executable, "-IB", "python-policy/test_launcher.py")
+            run(sys.executable, "-IBS", "confinement/apparmor/test_session.py")
+            run(sys.executable, "-IB", "confinement/python-policy/test_launcher.py")
         if args.system_gate:
             run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                 "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2",
-                "exec-gate/test_gate.c", "-o", "test-gate")
+                "confinement/exec-gate/test_gate.c", "-o", "test-gate")
             run("./test-gate")
-            run("./exec-gate/build.sh", work/"hearth-exec-gate")
+            run("./confinement/exec-gate/build.sh", work/"hearth-exec-gate")
             run(sys.executable, "-IB", "package.py")
-            run("./python-policy/build-site.sh", work/"_hearthav_policy.so")
+            run("./confinement/python-policy/build-site.sh", work/"_hearthav_policy.so")
             run(sys.executable, "-IB", "package.py")
 
 

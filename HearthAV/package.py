@@ -174,7 +174,10 @@ EPOCH = "1700000000"
 def session_account(profile):
     """Only the reviewed, unattached template may accompany this interpreter."""
     match = re.search(rb"^profile hearthav-session-([a-z_][a-z0-9_-]{0,30}) ", profile, re.M)
-    template = (ROOT/"apparmor/hearthav-session-alex").read_bytes()
+    template_path = ROOT / "confinement/apparmor/hearthav-session-alex"
+    if not template_path.is_file():
+        template_path = ROOT / "apparmor/hearthav-session-alex"
+    template = template_path.read_bytes()
     if not match or match[1] in (b"root", b"nobody") or template.replace(b"alex", match[1]) != profile:
         raise ValueError("Invalid HearthAV session profile")
     return match[1].decode("ascii")

@@ -3,6 +3,209 @@
     "bpf_hooks": [
       {
         "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_open",
+        "line": 825,
+        "section": "lsm/file_open"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_exec",
+        "line": 832,
+        "section": "lsm/bprm_check_security"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_mmap",
+        "line": 839,
+        "section": "lsm/mmap_file"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_mprotect",
+        "line": 847,
+        "section": "lsm/file_mprotect"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_ptrace",
+        "line": 855,
+        "section": "lsm/ptrace_access_check"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_truncate",
+        "line": 915,
+        "section": "lsm/path_truncate"
+      },
+      {
+        "family": "?lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_file_truncate",
+        "line": 937,
+        "section": "?lsm/file_truncate"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_unlink",
+        "line": 944,
+        "section": "lsm/path_unlink"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_rmdir",
+        "line": 951,
+        "section": "lsm/path_rmdir"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_rename",
+        "line": 958,
+        "section": "lsm/path_rename"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_link",
+        "line": 968,
+        "section": "lsm/path_link"
+      },
+      {
+        "family": "lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_sb_mount",
+        "line": 981,
+        "section": "lsm/sb_mount"
+      },
+      {
+        "family": "?lsm",
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "function": "hearth_move_mount",
+        "line": 1008,
+        "section": "?lsm/move_mount"
+      },
+      {
+        "family": "tp_btf",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_fork",
+        "line": 458,
+        "section": "tp_btf/sched_process_fork"
+      },
+      {
+        "family": "tp_btf",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_exec",
+        "line": 475,
+        "section": "tp_btf/sched_process_exec"
+      },
+      {
+        "family": "tp_btf",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_exit_group",
+        "line": 497,
+        "section": "tp_btf/sched_process_exit"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_open",
+        "line": 510,
+        "section": "fentry/security_file_open"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_path_unlink",
+        "line": 557,
+        "section": "fentry/security_path_unlink"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_path_rename",
+        "line": 564,
+        "section": "fentry/security_path_rename"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_path_truncate",
+        "line": 572,
+        "section": "fentry/security_path_truncate"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_file_truncate",
+        "line": 579,
+        "section": "fentry/security_file_truncate"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_inode_unlink",
+        "line": 588,
+        "section": "fentry/security_inode_unlink"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_inode_rename",
+        "line": 595,
+        "section": "fentry/security_inode_rename"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_setattr",
+        "line": 609,
+        "section": "fentry/security_inode_setattr"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_old_setattr",
+        "line": 615,
+        "section": "fentry/security_inode_setattr"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_connect",
+        "line": 658,
+        "section": "fentry/security_socket_connect"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_sendmsg",
+        "line": 664,
+        "section": "fentry/security_socket_sendmsg"
+      },
+      {
+        "family": "fentry",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_clone",
+        "line": 672,
+        "section": "fentry/kernel_clone"
+      },
+      {
+        "family": "tp_btf",
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "function": "on_syscall",
+        "line": 684,
+        "section": "tp_btf/sys_enter"
+      },
+      {
+        "family": "lsm",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "function": "hearth_open",
         "line": 863,
@@ -546,212 +749,74 @@
         "function": "wall_xdp",
         "line": 269,
         "section": "xdp"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_open",
-        "line": 825,
-        "section": "lsm/file_open"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_exec",
-        "line": 832,
-        "section": "lsm/bprm_check_security"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_mmap",
-        "line": 839,
-        "section": "lsm/mmap_file"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_mprotect",
-        "line": 847,
-        "section": "lsm/file_mprotect"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_ptrace",
-        "line": 855,
-        "section": "lsm/ptrace_access_check"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_truncate",
-        "line": 915,
-        "section": "lsm/path_truncate"
-      },
-      {
-        "family": "?lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_file_truncate",
-        "line": 937,
-        "section": "?lsm/file_truncate"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_unlink",
-        "line": 944,
-        "section": "lsm/path_unlink"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_rmdir",
-        "line": 951,
-        "section": "lsm/path_rmdir"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_rename",
-        "line": 958,
-        "section": "lsm/path_rename"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_link",
-        "line": 968,
-        "section": "lsm/path_link"
-      },
-      {
-        "family": "lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_sb_mount",
-        "line": 981,
-        "section": "lsm/sb_mount"
-      },
-      {
-        "family": "?lsm",
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "function": "hearth_move_mount",
-        "line": 1008,
-        "section": "?lsm/move_mount"
-      },
-      {
-        "family": "tp_btf",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_fork",
-        "line": 458,
-        "section": "tp_btf/sched_process_fork"
-      },
-      {
-        "family": "tp_btf",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_exec",
-        "line": 475,
-        "section": "tp_btf/sched_process_exec"
-      },
-      {
-        "family": "tp_btf",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_exit_group",
-        "line": 497,
-        "section": "tp_btf/sched_process_exit"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_open",
-        "line": 510,
-        "section": "fentry/security_file_open"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_path_unlink",
-        "line": 557,
-        "section": "fentry/security_path_unlink"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_path_rename",
-        "line": 564,
-        "section": "fentry/security_path_rename"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_path_truncate",
-        "line": 572,
-        "section": "fentry/security_path_truncate"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_file_truncate",
-        "line": 579,
-        "section": "fentry/security_file_truncate"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_inode_unlink",
-        "line": 588,
-        "section": "fentry/security_inode_unlink"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_inode_rename",
-        "line": 595,
-        "section": "fentry/security_inode_rename"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_setattr",
-        "line": 609,
-        "section": "fentry/security_inode_setattr"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_old_setattr",
-        "line": 615,
-        "section": "fentry/security_inode_setattr"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_connect",
-        "line": 658,
-        "section": "fentry/security_socket_connect"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_sendmsg",
-        "line": 664,
-        "section": "fentry/security_socket_sendmsg"
-      },
-      {
-        "family": "fentry",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_clone",
-        "line": 672,
-        "section": "fentry/kernel_clone"
-      },
-      {
-        "family": "tp_btf",
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "function": "on_syscall",
-        "line": 684,
-        "section": "tp_btf/sys_enter"
       }
     ],
     "bpf_maps": [
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 94,
+        "name": "btrfs_layout"
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 224,
+        "name": "rules"
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 234,
+        "name": "observed"
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 245,
+        "name": "scratch"
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 284,
+        "name": "denials"
+      },
+      {
+        "file": "HearthAV/confinement/lsm/gate.bpf.c",
+        "line": 292,
+        "name": "names"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 63,
+        "name": "target"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 71,
+        "name": "btrfs_layout"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 130,
+        "name": "categories"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 138,
+        "name": "drops"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 143,
+        "name": "events"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 158,
+        "name": "origins"
+      },
+      {
+        "file": "HearthAV/confinement/sensor/sensor.bpf.c",
+        "line": 165,
+        "name": "inputs"
+      },
       {
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "line": 53,
@@ -1036,71 +1101,6 @@
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "line": 24,
         "name": "hw_neighbors"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 94,
-        "name": "btrfs_layout"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 224,
-        "name": "rules"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 234,
-        "name": "observed"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 245,
-        "name": "scratch"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 284,
-        "name": "denials"
-      },
-      {
-        "file": "HearthAV/lsm/gate.bpf.c",
-        "line": 292,
-        "name": "names"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 63,
-        "name": "target"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 71,
-        "name": "btrfs_layout"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 130,
-        "name": "categories"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 138,
-        "name": "drops"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 143,
-        "name": "events"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 158,
-        "name": "origins"
-      },
-      {
-        "file": "HearthAV/sensor/sensor.bpf.c",
-        "line": 165,
-        "name": "inputs"
       }
     ],
     "ipc": {
@@ -1246,6 +1246,42 @@
     },
     "static_asserts": [
       {
+        "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
+        "file": "HearthAV/confinement/lsm/config.c",
+        "label": "reader count",
+        "line": 51
+      },
+      {
+        "assertion": "sizeof(struct btrfs_layout) == 16",
+        "file": "HearthAV/confinement/lsm/gate.h",
+        "label": "btrfs layout ABI",
+        "line": 43
+      },
+      {
+        "assertion": "sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640",
+        "file": "HearthAV/confinement/lsm/gate.h",
+        "label": "legacy policy ABI",
+        "line": 63
+      },
+      {
+        "assertion": "sizeof(struct event) == 88",
+        "file": "HearthAV/confinement/sensor/event.h",
+        "label": "binary stream ABI",
+        "line": 28
+      },
+      {
+        "assertion": "sizeof(struct btrfs_layout) == 16",
+        "file": "HearthAV/confinement/sensor/policy.h",
+        "label": "btrfs layout ABI",
+        "line": 19
+      },
+      {
+        "assertion": "sizeof(labels)/sizeof(*labels) <= 128",
+        "file": "HearthAV/confinement/sensor/sensor.c",
+        "label": "component map capacity",
+        "line": 152
+      },
+      {
         "assertion": "sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056",
         "file": "HearthAV/core/bpf/gate.bpf.c",
         "label": "file policy ABI",
@@ -1336,24 +1372,6 @@
         "line": 10
       },
       {
-        "assertion": "sizeof(paths)/sizeof(*paths) == INTERPRETERS",
-        "file": "HearthAV/lsm/config.c",
-        "label": "reader count",
-        "line": 51
-      },
-      {
-        "assertion": "sizeof(struct btrfs_layout) == 16",
-        "file": "HearthAV/lsm/gate.h",
-        "label": "btrfs layout ABI",
-        "line": 43
-      },
-      {
-        "assertion": "sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640",
-        "file": "HearthAV/lsm/gate.h",
-        "label": "legacy policy ABI",
-        "line": 63
-      },
-      {
         "assertion": "sizeof(struct hs_atlas_header) == 64U",
         "file": "HearthAV/native/hearthshell/hs_atlas.h",
         "label": "hs_atlas_header wire ABI must be 64 bytes",
@@ -1430,24 +1448,6 @@
         "file": "HearthAV/native/immune/hi_core.h",
         "label": "hi_kill_result_t ABI",
         "line": 75
-      },
-      {
-        "assertion": "sizeof(struct event) == 88",
-        "file": "HearthAV/sensor/event.h",
-        "label": "binary stream ABI",
-        "line": 28
-      },
-      {
-        "assertion": "sizeof(struct btrfs_layout) == 16",
-        "file": "HearthAV/sensor/policy.h",
-        "label": "btrfs layout ABI",
-        "line": 19
-      },
-      {
-        "assertion": "sizeof(labels)/sizeof(*labels) <= 128",
-        "file": "HearthAV/sensor/sensor.c",
-        "label": "component map capacity",
-        "line": 152
       }
     ]
   },
@@ -2739,7 +2739,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 147,
+      "loc": 148,
       "long_functions": [],
       "name": "build-rescue",
       "path": "HearthAV/build-rescue.py",
@@ -2768,7 +2768,7 @@
         "setup_core",
         "setup_desktop"
       ],
-      "loc": 408,
+      "loc": 409,
       "long_functions": [],
       "name": "build-setup",
       "path": "HearthAV/build-setup.py",
@@ -2793,7 +2793,7 @@
       "has_typed_ffi": false,
       "imported_by": [],
       "imports": [],
-      "loc": 114,
+      "loc": 113,
       "long_functions": [],
       "name": "check-source",
       "path": "HearthAV/check-source.py",
@@ -3331,8 +3331,8 @@
       ],
       "summary": "Independent integrity checker. No imports from the monitored application.",
       "tests": [
+        "confinement/lsm/test_desk.py",
         "core/tests/release.py",
-        "lsm/test_desk.py",
         "test_arrival_review.py",
         "test_audit_distro_safety.py",
         "test_audit_runtime_immune.py",
@@ -4649,8 +4649,8 @@
       "so_targets": [],
       "summary": "Unprivileged session monitor. Live file events take priority over scheduled scans.",
       "tests": [
+        "confinement/lsm/test_desk.py",
         "core/tests/test_probe_reporting.py",
-        "lsm/test_desk.py",
         "test_adaptive_immunity.py",
         "test_adaptive_restart.py",
         "test_archive_stores.py",
@@ -4738,9 +4738,9 @@
       "so_targets": [],
       "summary": "Desktop relay. Independent of scanner modules and its decision API.",
       "tests": [
+        "confinement/lsm/test_desk.py",
         "core/tests/desktop.py",
         "core/tests/notifications.py",
-        "lsm/test_desk.py",
         "test_alloy.py",
         "test_audit_distro_safety.py",
         "test_cold_response.py",
@@ -4891,7 +4891,7 @@
       "imports": [
         "guard"
       ],
-      "loc": 357,
+      "loc": 360,
       "long_functions": [],
       "name": "package",
       "path": "HearthAV/package.py",
@@ -4926,7 +4926,7 @@
         "guard",
         "scanner"
       ],
-      "loc": 321,
+      "loc": 322,
       "long_functions": [],
       "name": "portable",
       "path": "HearthAV/portable.py",
@@ -5325,8 +5325,8 @@
       "so_targets": [],
       "summary": "File access, native scanner lifecycle, and local review rules.",
       "tests": [
+        "confinement/lsm/test_desk.py",
         "core/tests/worker_controls.py",
-        "lsm/test_desk.py",
         "test_adaptive.py",
         "test_adaptive_immunity.py",
         "test_archive_stores.py",
@@ -5828,6 +5828,24 @@
       "portable": "behavior.py",
       "setup": "behavior.py"
     },
+    "boot_rescue/offline_boot/host.py": {
+      "offline": "/usr/lib/hearthav-offline/host.py",
+      "setup": "offline_boot/host.py"
+    },
+    "boot_rescue/offline_boot/premount.py": {
+      "offline": "/usr/lib/hearthav-offline/runtime/premount.py",
+      "rescue": "/usr/lib/hearthav-rescue/premount.py",
+      "setup": "offline_boot/premount.py"
+    },
+    "boot_rescue/rescue/app.py": {
+      "rescue": "/usr/lib/hearthav-rescue/app.py"
+    },
+    "boot_rescue/rescue/controller.py": {
+      "rescue": "/usr/lib/hearthav-rescue/controller.py"
+    },
+    "boot_rescue/rescue/unlock_ui.py": {
+      "rescue": "/usr/lib/hearthav-rescue/unlock_ui.py"
+    },
     "browser.py": {
       "desktop": "/usr/lib/hearthav/browser.py",
       "portable": "browser.py",
@@ -6098,15 +6116,6 @@
       "portable": "notify.py",
       "setup": "notify.py"
     },
-    "offline_boot/host.py": {
-      "offline": "/usr/lib/hearthav-offline/host.py",
-      "setup": "offline_boot/host.py"
-    },
-    "offline_boot/premount.py": {
-      "offline": "/usr/lib/hearthav-offline/runtime/premount.py",
-      "rescue": "/usr/lib/hearthav-rescue/premount.py",
-      "setup": "offline_boot/premount.py"
-    },
     "offline_report.py": {
       "desktop": "/usr/lib/hearthav/offline_report.py",
       "offline": "/usr/lib/hearthav-offline/offline_report.py",
@@ -6144,15 +6153,6 @@
       "offline": "/usr/lib/hearthav-offline/runtime/recovery.py",
       "rescue": "/usr/lib/hearthav-rescue/recovery.py",
       "setup": "recovery.py"
-    },
-    "rescue/app.py": {
-      "rescue": "/usr/lib/hearthav-rescue/app.py"
-    },
-    "rescue/controller.py": {
-      "rescue": "/usr/lib/hearthav-rescue/controller.py"
-    },
-    "rescue/unlock_ui.py": {
-      "rescue": "/usr/lib/hearthav-rescue/unlock_ui.py"
     },
     "rescue_iso.py": {
       "setup": "rescue_iso.py"
@@ -6296,48 +6296,6 @@
         }
       ],
       "role": "runtime"
-    },
-    "apparmor/hearthav-session": {
-      "owner": "legacy_kernel_confinement",
-      "references": [
-        {
-          "kind": "deferred",
-          "line": 73,
-          "target": "guard.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 75,
-          "target": "scanner.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 76,
-          "target": "preservation.py"
-        }
-      ],
-      "role": "entrypoint"
-    },
-    "apparmor/profile.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [],
-      "role": "other"
-    },
-    "apparmor/test_session.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [
-        {
-          "kind": "runpy",
-          "line": 16,
-          "target": "apparmor/profile.py"
-        },
-        {
-          "kind": "runpy",
-          "line": 17,
-          "target": "apparmor/hearthav-session"
-        }
-      ],
-      "role": "test"
     },
     "audit.py": {
       "owner": "audit_policy_integrity",
@@ -6637,6 +6595,107 @@
       ],
       "role": "runtime"
     },
+    "boot_rescue/offline_boot/build_reference.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "other"
+    },
+    "boot_rescue/offline_boot/host.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "offline_report.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "boot_rescue/offline_boot/premount.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 28,
+          "target": "recovery.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "boot_rescue/rescue/app.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "alloy.py"
+        },
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "voices.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "boot_rescue/rescue/controller.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 25,
+          "target": "offline_report.py"
+        },
+        {
+          "kind": "module",
+          "line": 26,
+          "target": "recovery.py"
+        },
+        {
+          "kind": "module",
+          "line": 27,
+          "target": "boot_rescue/offline_boot/premount.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "boot_rescue/rescue/parts.py": {
+      "owner": "offline_boot_rescue",
+      "references": [],
+      "role": "other"
+    },
+    "boot_rescue/rescue/unlock_ui.py": {
+      "owner": "offline_boot_rescue",
+      "references": [
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "alloy.py"
+        }
+      ],
+      "role": "runtime"
+    },
     "browser.py": {
       "owner": "monitoring_response",
       "references": [
@@ -6714,7 +6773,7 @@
         },
         {
           "kind": "deferred",
-          "line": 221,
+          "line": 222,
           "target": "recovery.py"
         }
       ],
@@ -6724,6 +6783,99 @@
       "owner": "build_release_qa",
       "references": [],
       "role": "build"
+    },
+    "confinement/apparmor/hearthav-session": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "deferred",
+          "line": 73,
+          "target": "guard.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 75,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 76,
+          "target": "preservation.py"
+        }
+      ],
+      "role": "entrypoint"
+    },
+    "confinement/apparmor/profile.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "other"
+    },
+    "confinement/apparmor/test_session.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "runpy",
+          "line": 16,
+          "target": "confinement/apparmor/profile.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 17,
+          "target": "confinement/apparmor/hearthav-session"
+        }
+      ],
+      "role": "test"
+    },
+    "confinement/lsm/guest.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "confinement/lsm/test_desk.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "guard.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "monitor.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
+          "target": "notify.py"
+        },
+        {
+          "kind": "module",
+          "line": 23,
+          "target": "scanner.py"
+        },
+        {
+          "kind": "runpy",
+          "line": 163,
+          "target": "hearthav"
+        }
+      ],
+      "role": "test"
+    },
+    "confinement/python-policy/test_launcher.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
+    },
+    "confinement/sandbox/pip_offline.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "other"
+    },
+    "confinement/sandbox/test_sandbox.py": {
+      "owner": "legacy_kernel_confinement",
+      "references": [],
+      "role": "test"
     },
     "core.py": {
       "owner": "unified_core_bpf",
@@ -6921,7 +7073,7 @@
         {
           "kind": "deferred",
           "line": 34,
-          "target": "rescue/app.py"
+          "target": "boot_rescue/rescue/app.py"
         },
         {
           "kind": "deferred",
@@ -8267,42 +8419,6 @@
       ],
       "role": "runtime"
     },
-    "lsm/guest.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [],
-      "role": "test"
-    },
-    "lsm/test_desk.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [
-        {
-          "kind": "module",
-          "line": 20,
-          "target": "guard.py"
-        },
-        {
-          "kind": "module",
-          "line": 21,
-          "target": "monitor.py"
-        },
-        {
-          "kind": "module",
-          "line": 22,
-          "target": "notify.py"
-        },
-        {
-          "kind": "module",
-          "line": 23,
-          "target": "scanner.py"
-        },
-        {
-          "kind": "runpy",
-          "line": 163,
-          "target": "hearthav"
-        }
-      ],
-      "role": "test"
-    },
     "managed.py": {
       "owner": "unified_core_bpf",
       "references": [
@@ -8461,49 +8577,6 @@
       "owner": "offline_boot_rescue",
       "references": [],
       "role": "other"
-    },
-    "offline_boot/build_reference.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 18,
-          "target": "scanner.py"
-        },
-        {
-          "kind": "module",
-          "line": 19,
-          "target": "offline_report.py"
-        }
-      ],
-      "role": "other"
-    },
-    "offline_boot/host.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 26,
-          "target": "offline_report.py"
-        }
-      ],
-      "role": "runtime"
-    },
-    "offline_boot/premount.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 27,
-          "target": "offline_report.py"
-        },
-        {
-          "kind": "module",
-          "line": 28,
-          "target": "recovery.py"
-        }
-      ],
-      "role": "runtime"
     },
     "offline_report.py": {
       "owner": "offline_boot_rescue",
@@ -8666,11 +8739,6 @@
       ],
       "role": "runtime"
     },
-    "python-policy/test_launcher.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [],
-      "role": "test"
-    },
     "recovery.py": {
       "owner": "offline_boot_rescue",
       "references": [
@@ -8686,64 +8754,6 @@
       "owner": "build_release_qa",
       "references": [],
       "role": "build"
-    },
-    "rescue/app.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 15,
-          "target": "alloy.py"
-        },
-        {
-          "kind": "module",
-          "line": 16,
-          "target": "offline_report.py"
-        },
-        {
-          "kind": "module",
-          "line": 17,
-          "target": "voices.py"
-        }
-      ],
-      "role": "runtime"
-    },
-    "rescue/controller.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 25,
-          "target": "offline_report.py"
-        },
-        {
-          "kind": "module",
-          "line": 26,
-          "target": "recovery.py"
-        },
-        {
-          "kind": "module",
-          "line": 27,
-          "target": "offline_boot/premount.py"
-        }
-      ],
-      "role": "runtime"
-    },
-    "rescue/parts.py": {
-      "owner": "offline_boot_rescue",
-      "references": [],
-      "role": "other"
-    },
-    "rescue/unlock_ui.py": {
-      "owner": "offline_boot_rescue",
-      "references": [
-        {
-          "kind": "module",
-          "line": 21,
-          "target": "alloy.py"
-        }
-      ],
-      "role": "runtime"
     },
     "rescue_iso.py": {
       "owner": "offline_boot_rescue",
@@ -8810,16 +8820,6 @@
       "owner": "monitoring_response",
       "references": [],
       "role": "runtime"
-    },
-    "sandbox/pip_offline.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [],
-      "role": "other"
-    },
-    "sandbox/test_sandbox.py": {
-      "owner": "legacy_kernel_confinement",
-      "references": [],
-      "role": "test"
     },
     "scan_files.py": {
       "owner": "scanning_engines",
@@ -9220,12 +9220,12 @@
         {
           "kind": "module",
           "line": 16,
-          "target": "offline_boot/host.py"
+          "target": "boot_rescue/offline_boot/host.py"
         },
         {
           "kind": "module",
           "line": 16,
-          "target": "offline_boot/premount.py"
+          "target": "boot_rescue/offline_boot/premount.py"
         },
         {
           "kind": "module",
@@ -11290,12 +11290,12 @@
         {
           "kind": "module",
           "line": 18,
-          "target": "offline_boot/host.py"
+          "target": "boot_rescue/offline_boot/host.py"
         },
         {
           "kind": "module",
           "line": 18,
-          "target": "offline_boot/premount.py"
+          "target": "boot_rescue/offline_boot/premount.py"
         },
         {
           "kind": "module",
@@ -11342,12 +11342,12 @@
         {
           "kind": "module",
           "line": 15,
-          "target": "offline_boot/host.py"
+          "target": "boot_rescue/offline_boot/host.py"
         },
         {
           "kind": "module",
           "line": 15,
-          "target": "offline_boot/premount.py"
+          "target": "boot_rescue/offline_boot/premount.py"
         },
         {
           "kind": "module",
@@ -11367,7 +11367,7 @@
         {
           "kind": "module",
           "line": 21,
-          "target": "rescue/controller.py"
+          "target": "boot_rescue/rescue/controller.py"
         },
         {
           "kind": "loader",
@@ -11490,12 +11490,12 @@
         {
           "kind": "module",
           "line": 26,
-          "target": "offline_boot/host.py"
+          "target": "boot_rescue/offline_boot/host.py"
         },
         {
           "kind": "module",
           "line": 26,
-          "target": "offline_boot/premount.py"
+          "target": "boot_rescue/offline_boot/premount.py"
         },
         {
           "kind": "subprocess",
@@ -11520,7 +11520,7 @@
         {
           "kind": "deferred",
           "line": 310,
-          "target": "rescue/unlock_ui.py"
+          "target": "boot_rescue/rescue/unlock_ui.py"
         },
         {
           "kind": "deferred",
@@ -11603,7 +11603,7 @@
         {
           "kind": "deferred",
           "line": 230,
-          "target": "rescue/unlock_ui.py"
+          "target": "boot_rescue/rescue/unlock_ui.py"
         }
       ],
       "role": "test"
@@ -11677,17 +11677,17 @@
         {
           "kind": "module",
           "line": 18,
-          "target": "offline_boot/host.py"
+          "target": "boot_rescue/offline_boot/host.py"
         },
         {
           "kind": "module",
           "line": 18,
-          "target": "offline_boot/premount.py"
+          "target": "boot_rescue/offline_boot/premount.py"
         },
         {
           "kind": "module",
           "line": 21,
-          "target": "rescue/controller.py"
+          "target": "boot_rescue/rescue/controller.py"
         },
         {
           "kind": "loader",
@@ -11714,7 +11714,7 @@
         {
           "kind": "module",
           "line": 13,
-          "target": "rescue/parts.py"
+          "target": "boot_rescue/rescue/parts.py"
         }
       ],
       "role": "test"
@@ -12584,12 +12584,12 @@
         {
           "kind": "runpy",
           "line": 978,
-          "target": "apparmor/hearthav-session"
+          "target": "confinement/apparmor/hearthav-session"
         },
         {
           "kind": "deferred",
           "line": 1079,
-          "target": "rescue/unlock_ui.py"
+          "target": "boot_rescue/rescue/unlock_ui.py"
         },
         {
           "kind": "deferred",
@@ -14254,7 +14254,7 @@
       "privilege": "privileged-kernel",
       "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
       "py_entrypoints": [
-        "apparmor/hearthav-session"
+        "confinement/apparmor/hearthav-session"
       ],
       "py_modules": [
         "script_guest"
@@ -14262,15 +14262,15 @@
       "rust_bins": [],
       "rust_crates": [],
       "subdirs": [
-        "apparmor",
-        "exec-gate",
-        "lsm",
-        "python-policy",
-        "sandbox",
-        "sensor"
+        "confinement/apparmor",
+        "confinement/exec-gate",
+        "confinement/lsm",
+        "confinement/python-policy",
+        "confinement/sandbox",
+        "confinement/sensor"
       ],
       "systemd_units": [
-        "exec-gate/hearthav-exec-gate.service",
+        "confinement/exec-gate/hearthav-exec-gate.service",
         "system/hearthav-input@.service",
         "system/hearthav-job@.service",
         "system/hearthav-lsm@.service",
@@ -14286,7 +14286,7 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).",
+      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
@@ -14307,12 +14307,12 @@
         "hearth-tpm-attest"
       ],
       "subdirs": [
-        "offline_boot",
-        "rescue"
+        "boot_rescue/offline_boot",
+        "boot_rescue/rescue"
       ],
       "systemd_units": [
-        "offline_boot/hearthav-offline.service",
-        "rescue/hearth-rescue.service"
+        "boot_rescue/offline_boot/hearthav-offline.service",
+        "boot_rescue/rescue/hearth-rescue.service"
       ]
     },
     {
@@ -14344,7 +14344,7 @@
     "apparmor": [
       {
         "deny_rules": [],
-        "file": "HearthAV/apparmor/hearthav-session",
+        "file": "HearthAV/confinement/apparmor/hearthav-session",
         "header": "Opt in an unconfined user's supervised command to an already loaded AppArmor profile.",
         "profile": "hearthav-session (Python launcher)"
       },
@@ -14352,7 +14352,7 @@
         "deny_rules": [
           "/home/alex/Downloads/** mx,"
         ],
-        "file": "HearthAV/apparmor/hearthav-session-alex",
+        "file": "HearthAV/confinement/apparmor/hearthav-session-alex",
         "header": "flags=(mediate_deleted)",
         "profile": "hearthav-session-alex"
       }
@@ -14370,6 +14370,63 @@
       }
     ],
     "units": [
+      {
+        "ambient_caps": "\u2014",
+        "bounding_caps": "CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER",
+        "description": "Save the HearthAV offline report and remove temporary startup files",
+        "exec": "/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect",
+        "exec_pre": [],
+        "flags": [
+          "PRIVILEGED_CAPS",
+          "DEFAULT_UID_CHECK",
+          "AF_UNIX_ONLY",
+          "PROTECT_SYSTEM_STRICT",
+          "NO_NEW_PRIVS"
+        ],
+        "identity": "(root/default)",
+        "kind": "service",
+        "no_new_privs": "yes",
+        "protect_system": "strict",
+        "restrict_af": "AF_UNIX",
+        "slice": "",
+        "unit": "boot_rescue/offline_boot/hearthav-offline.service"
+      },
+      {
+        "ambient_caps": "\u2014",
+        "bounding_caps": "(unset)",
+        "description": "HearthAV Rescue",
+        "exec": "/usr/lib/hearthav-rescue/session",
+        "exec_pre": [],
+        "flags": [
+          "DEFAULT_UID_CHECK"
+        ],
+        "identity": "(root/default)",
+        "kind": "service",
+        "no_new_privs": "unset",
+        "protect_system": "unset",
+        "restrict_af": "unset",
+        "slice": "",
+        "unit": "boot_rescue/rescue/hearth-rescue.service"
+      },
+      {
+        "ambient_caps": "CAP_SYS_ADMIN",
+        "bounding_caps": "CAP_SYS_ADMIN",
+        "description": "HearthAV optional direct execution checks on the mount containing /home",
+        "exec": "/usr/lib/hearthav/hearth-exec-gate",
+        "exec_pre": [],
+        "flags": [
+          "PRIVILEGED_CAPS",
+          "AF_UNIX_ONLY",
+          "NO_NEW_PRIVS"
+        ],
+        "identity": "hearthav-shield:hearthav-shield",
+        "kind": "service",
+        "no_new_privs": "yes",
+        "protect_system": "unset",
+        "restrict_af": "AF_UNIX",
+        "slice": "",
+        "unit": "confinement/exec-gate/hearthav-exec-gate.service"
+      },
       {
         "ambient_caps": "\u2014",
         "bounding_caps": "(unset)",
@@ -14532,63 +14589,6 @@
         "restrict_af": "AF_UNIX AF_NETLINK AF_INET AF_INET6",
         "slice": "",
         "unit": "core/system/hearthd.service"
-      },
-      {
-        "ambient_caps": "CAP_SYS_ADMIN",
-        "bounding_caps": "CAP_SYS_ADMIN",
-        "description": "HearthAV optional direct execution checks on the mount containing /home",
-        "exec": "/usr/lib/hearthav/hearth-exec-gate",
-        "exec_pre": [],
-        "flags": [
-          "PRIVILEGED_CAPS",
-          "AF_UNIX_ONLY",
-          "NO_NEW_PRIVS"
-        ],
-        "identity": "hearthav-shield:hearthav-shield",
-        "kind": "service",
-        "no_new_privs": "yes",
-        "protect_system": "unset",
-        "restrict_af": "AF_UNIX",
-        "slice": "",
-        "unit": "exec-gate/hearthav-exec-gate.service"
-      },
-      {
-        "ambient_caps": "\u2014",
-        "bounding_caps": "CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER",
-        "description": "Save the HearthAV offline report and remove temporary startup files",
-        "exec": "/usr/bin/python3 -IBS /usr/lib/hearthav-offline/host.py collect",
-        "exec_pre": [],
-        "flags": [
-          "PRIVILEGED_CAPS",
-          "DEFAULT_UID_CHECK",
-          "AF_UNIX_ONLY",
-          "PROTECT_SYSTEM_STRICT",
-          "NO_NEW_PRIVS"
-        ],
-        "identity": "(root/default)",
-        "kind": "service",
-        "no_new_privs": "yes",
-        "protect_system": "strict",
-        "restrict_af": "AF_UNIX",
-        "slice": "",
-        "unit": "offline_boot/hearthav-offline.service"
-      },
-      {
-        "ambient_caps": "\u2014",
-        "bounding_caps": "(unset)",
-        "description": "HearthAV Rescue",
-        "exec": "/usr/lib/hearthav-rescue/session",
-        "exec_pre": [],
-        "flags": [
-          "DEFAULT_UID_CHECK"
-        ],
-        "identity": "(root/default)",
-        "kind": "service",
-        "no_new_privs": "unset",
-        "protect_system": "unset",
-        "restrict_af": "unset",
-        "slice": "",
-        "unit": "rescue/hearth-rescue.service"
       },
       {
         "ambient_caps": "CAP_NET_ADMIN",

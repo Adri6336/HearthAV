@@ -23,7 +23,7 @@ import offline_ui
 import recovery
 import scanner
 import setup_desktop as setup
-from offline_boot import host, premount
+from boot_rescue.offline_boot import host, premount
 
 
 class StartWatchingTests(unittest.TestCase):
@@ -168,7 +168,7 @@ def _synthetic_deb_bytes(pkg, data_entries):
 
 
 def _valid_offline_deb_bytes():
-    boot = ROOT / "offline_boot"
+    boot = ROOT / "boot_rescue/offline_boot"
     return _synthetic_deb_bytes("hearthav-offline", [
         {"name": "./usr/lib/hearthav-offline/host.py", "data": (boot / "host.py").read_bytes()},
         {"name": "./usr/lib/hearthav-offline/rescue-options", "data": (boot / "rescue-options").read_bytes()},
@@ -307,7 +307,7 @@ class OfflineAndUnlockTests(unittest.TestCase):
                 self.assertFalse(offline_ui.secure_boot_enabled())
 
     def test_rescue_unlock_ui_validation_and_readonly_cryptsetup(self):
-        from rescue import unlock_ui
+        from boot_rescue.rescue import unlock_ui
         valid_dev = "/dev/mapper/hearthav-" + "a" * 24
         valid_map = "hearthav-" + "b" * 24
         self.assertTrue(unlock_ui.DEVICE_RE.fullmatch(valid_dev))
@@ -326,7 +326,7 @@ class OfflineAndUnlockTests(unittest.TestCase):
         self.assertEqual(run_mock.call_args.kwargs["input"], b"secret-pass")
 
     def test_host_progress_banner_and_unlock_banner_script_syntax(self):
-        banner = ROOT / "offline_boot" / "unlock-banner"
+        banner = ROOT / "boot_rescue" / "offline_boot" / "unlock-banner"
         self.assertTrue(banner.is_file())
         res = subprocess.run(["/bin/sh", "-n", str(banner)], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)

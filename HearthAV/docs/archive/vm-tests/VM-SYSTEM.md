@@ -2,7 +2,7 @@
 
 **16 December 2026 · Linux x86-64 · Unreleased sources**
 
-Six fresh guests ran the [system gate](../../../exec-gate/README.md) on the ordinary executable mount containing `/home`. All six checked that BPF was absent from the active LSM list. No supervisor for the user session, separate Downloads filesystem or bind mount was involved. Five also included the [CPython site integration](../../../python-policy/SYSTEM.md). The native-only guest tested the service without an interpreter change.
+Six fresh guests ran the [system gate](../../../confinement/exec-gate/README.md) on the ordinary executable mount containing `/home`. All six checked that BPF was absent from the active LSM list. No supervisor for the user session, separate Downloads filesystem or bind mount was involved. Five also included the [CPython site integration](../../../confinement/python-policy/SYSTEM.md). The native-only guest tested the service without an interpreter change.
 
 **Twenty full independent verifications and automatic moves finished within 234 ms of file close** once both full engines were ready. The median upper bound was 115 ms. Starting an independent full engine on demand for a separate file took **8.755 seconds** through completion. The one-second goal remains unmet for that path.
 

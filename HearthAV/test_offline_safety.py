@@ -12,13 +12,13 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 import offline_report as reports
-from offline_boot import host, premount
+from boot_rescue.offline_boot import host, premount
 import recovery
 import scanner
 import test_alloy
 
 with patch.dict(sys.modules, premount=premount):
-    from rescue import controller as rescue
+    from boot_rescue.rescue import controller as rescue
 
 
 NOW = 2_000_000_000

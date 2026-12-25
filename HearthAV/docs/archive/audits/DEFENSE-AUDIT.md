@@ -54,7 +54,7 @@ The daemon accepts up to 64 user IDs between 1000 and 59999. The [desktop instal
 
 ### Which operations the kernel covers
 
-**P0 open | Scope depends on location and caller.** The [kernel gate](../../../core/bpf/gate.bpf.c) checks the calling account. Its [path classifier](../../../lsm/policy.h#L9) recognizes literal Downloads execution, Documents writes and selected credential, browser and startup paths. The [loader](../../../core/crates/hearth-bpf/src/live.rs#L970) requires a supported local home and accepts at most 16 grant entries per user. It pins native executable identities. Replacing a package may require new grants.
+**P0 open | Scope depends on location and caller.** The [kernel gate](../../../core/bpf/gate.bpf.c) checks the calling account. Its [path classifier](../../../confinement/lsm/policy.h#L9) recognizes literal Downloads execution, Documents writes and selected credential, browser and startup paths. The [loader](../../../core/crates/hearth-bpf/src/live.rs#L970) requires a supported local home and accepts at most 16 grant entries per user. It pins native executable identities. Replacing a package may require new grants.
 
 Localized folders, alternate mounts, account changes, open handles, existing writable mappings and interpreted content need explicit coverage tests. Readiness probes cover selected operations. The kernel supports both observation and denial through [BPF LSM hooks](https://docs.kernel.org/bpf/prog_lsm.html). Check the [active security modules](https://docs.kernel.org/admin-guide/LSM/index.html) and exercise the intended decision on each supported build.
 
@@ -102,7 +102,7 @@ The [signed feed](../../../core/crates/hearth-feed/src/lib.rs) needs an administ
 
 **P1 open | Failed logins and behavior signals need context.** An inbound refusal can prevent access. A login alert records activity and can arrive after access. Have the managed installer inventory exposed services, detect unexpected remote access settings and report missing system updates. Leave OS patching with the distribution. Make remote access an explicit administrative enrollment with a tested recovery route.
 
-For online tools, require a trusted supervisor and a dedicated process group under [service isolation](../../../core/crates/hearth-contain/README.md). Keep unfamiliar automation [offline by default](../../../sandbox/README.md). Avoid granting ambient browser credentials, home access or general networking to a job that needs a single document.
+For online tools, require a trusted supervisor and a dedicated process group under [service isolation](../../../core/crates/hearth-contain/README.md). Keep unfamiliar automation [offline by default](../../../confinement/sandbox/README.md). Avoid granting ambient browser credentials, home access or general networking to a job that needs a single document.
 
 The separate [guarded zone test](../../../core/bpf/tests/zones.py) passed in this review. After restart, occupied groups stayed restricted while an unaffected group kept working. Premature admission was refused. This test used local fixtures. It did not assess the reliability of any public resolver or site reputation provider.
 

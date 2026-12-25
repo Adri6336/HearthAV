@@ -259,6 +259,7 @@ def source_path(name):
         "native/immune",
         "native/hearthshell",
         "prebuilt",
+        "boot_rescue",
     ):
         candidate = ROOT / subdir / name
         if candidate.is_file():

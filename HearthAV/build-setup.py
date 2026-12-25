@@ -204,7 +204,8 @@ def _verify_offline_deb_contents(offline_bytes):
     stream = io.BytesIO(offline_bytes)
     setup_desktop._inspect_deb_archive(stream, len(offline_bytes), "hearthav-offline")
 
-    boot = portable.ROOT / "offline_boot"
+    boot = (portable.ROOT / "boot_rescue/offline_boot"
+            if (portable.ROOT / "boot_rescue/offline_boot").is_dir() else portable.ROOT / "offline_boot")
     expected_files = {
         "/usr/lib/hearthav-offline/host.py": boot / "host.py",
         "/usr/lib/systemd/system/hearthav-offline.service": boot / "hearthav-offline.service",

@@ -331,17 +331,17 @@ def prepare(base, guest, args):
                 shutil.copy(source, work / source.name)
     shutil.copytree(ROOT/"system", work/"system")
     if args.system_gate:
-        shutil.copytree(ROOT/"exec-gate", work/"exec-gate")
-        subprocess.run([work/"exec-gate/build.sh", work/"hearth-exec-gate"], check=True)
+        shutil.copytree(ROOT/"confinement/exec-gate", work/"confinement/exec-gate")
+        subprocess.run([work/"confinement/exec-gate/build.sh", work/"hearth-exec-gate"], check=True)
         if args.python_site:
-            shutil.copytree(ROOT/"python-policy", work/"python-policy")
-            subprocess.run([work/"python-policy/build-site.sh", work/"_hearthav_policy.so"], check=True)
+            shutil.copytree(ROOT/"confinement/python-policy", work/"confinement/python-policy")
+            subprocess.run([work/"confinement/python-policy/build-site.sh", work/"_hearthav_policy.so"], check=True)
     if args.session:
-        shutil.copytree(ROOT/"apparmor", work/"apparmor")
-        subprocess.run([ROOT/"python-policy/build.sh", work/"hearth-python3"], check=True)
+        shutil.copytree(ROOT/"confinement/apparmor", work/"confinement/apparmor")
+        subprocess.run([ROOT/"confinement/python-policy/build.sh", work/"hearth-python3"], check=True)
         copy_deps(work/"hearth-python3", guest)
         with (work/"hearthav-session.profile").open("xb") as output:
-            subprocess.run(["/usr/bin/python3", "-IBS", work/"apparmor/profile.py", "alex"],
+            subprocess.run(["/usr/bin/python3", "-IBS", work/"confinement/apparmor/profile.py", "alex"],
                            stdout=output, check=True)
     if args.plain:
         for name in ("hearth-gate", "hearth-desk", "hearth-lsm.enabled"):

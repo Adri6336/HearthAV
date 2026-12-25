@@ -15,10 +15,10 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 import offline_report as reports
-from offline_boot import host, premount
+from boot_rescue.offline_boot import host, premount
 
 with patch.dict(sys.modules, premount=premount):
-    from rescue import controller as live
+    from boot_rescue.rescue import controller as live
 
 REQUEST = "1"*32
 PART = "b181271c-57ed-4f81-93c1-fca40d655868"
@@ -405,7 +405,7 @@ class RescueRuntimeAndBuild(unittest.TestCase):
 
     def load_rescue_app(self, name="app.py"):
         import importlib.util
-        app_path = Path(__file__).resolve().parent / "rescue" / name
+        app_path = Path(__file__).resolve().parent / "boot_rescue" / "rescue" / name
         spec = importlib.util.spec_from_file_location("rescue_app_fixture", app_path)
         mod = importlib.util.module_from_spec(spec)
         repo = Mock()
@@ -503,7 +503,7 @@ class RescueRuntimeAndBuild(unittest.TestCase):
         self.assertIn("HearthAV-Rescue-amd64.deb \"${test_modules[@]}\"", release_src)
 
     def test_rescue_base_masks_generators_and_storage_daemons_in_proper_directories(self):
-        base_sh = (Path(__file__).resolve().parent / "rescue" / "base.sh").read_text(encoding="utf-8")
+        base_sh = (Path(__file__).resolve().parent / "boot_rescue" / "rescue" / "base.sh").read_text(encoding="utf-8")
         # Generators must be masked in /etc/systemd/system-generators/, never /etc/systemd/system/.
         self.assertIn("mkdir -p /etc/systemd/system-generators", base_sh)
         self.assertIn('ln -sf /dev/null "/etc/systemd/system-generators/$gen"', base_sh)
@@ -517,7 +517,7 @@ class RescueRuntimeAndBuild(unittest.TestCase):
         unit_loop = base_sh.split("for unit in ", 1)[1].split("done", 1)[0]
         self.assertNotIn("systemd-gpt-auto-generator", unit_loop)
         # Verify shell syntax with /bin/sh -n.
-        res = subprocess.run(["/bin/sh", "-n", str(Path(__file__).resolve().parent / "rescue" / "base.sh")],
+        res = subprocess.run(["/bin/sh", "-n", str(Path(__file__).resolve().parent / "boot_rescue" / "rescue" / "base.sh")],
                              capture_output=True)
         self.assertEqual(res.returncode, 0, res.stderr.decode(errors="replace"))
 

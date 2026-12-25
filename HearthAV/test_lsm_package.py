@@ -75,8 +75,8 @@ class Packages(Temporary):
 
     @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Optional site targets Python 3.10")
     def test_system_gate_inventory_and_python_option(self):
-        shutil.copytree(ROOT/"exec-gate", self.source/"exec-gate")
-        shutil.copytree(ROOT/"python-policy", self.source/"python-policy")
+        shutil.copytree(ROOT/"confinement/exec-gate", self.source/"confinement/exec-gate")
+        shutil.copytree(ROOT/"confinement/python-policy", self.source/"confinement/python-policy")
         # Stand-in ELF objects check file inventory only. The VM builds and
         # exercises the actual helper and interpreter extension.
         shutil.copyfile(ROOT/"prebuilt/hearth-engine", self.source/guard.SITE_SO)
@@ -119,8 +119,8 @@ class Packages(Temporary):
 
     @unittest.skipUnless(sys.implementation.cache_tag == "cpython-310", "Session targets Python 3.10")
     def test_session_inventory_and_template(self):
-        shutil.copytree(ROOT/"apparmor", self.source/"apparmor")
-        generator = load(self.source/"apparmor/profile.py")
+        shutil.copytree(ROOT/"confinement/apparmor", self.source/"confinement/apparmor")
+        generator = load(self.source/"confinement/apparmor/profile.py")
         marker = self.source/guard.SESSION_PROFILE
         raw = generator.render("alice")
         marker.write_bytes(raw)

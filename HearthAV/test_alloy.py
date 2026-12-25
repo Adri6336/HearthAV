@@ -13,7 +13,7 @@ from unittest.mock import patch, Mock
 import wave
 
 import offline_report as reports
-from offline_boot import host, premount
+from boot_rescue.offline_boot import host, premount
 import notify
 import voices
 

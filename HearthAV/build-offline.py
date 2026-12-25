@@ -12,7 +12,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent
-BOOT = ROOT / "offline_boot"
+BOOT = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
 sys.path.insert(0, str(ROOT))
 from recovery import RUNTIME
 UNIT = "hearthav-offline.service"

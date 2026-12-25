@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build-desk.sh"
 ENV = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent.parent))
 import guard
 import monitor
 import notify
@@ -160,7 +160,7 @@ class Desk(unittest.TestCase):
 class ManagedDispatch(unittest.TestCase):
     def setUp(self):
         with patch.object(sys, "path", sys.path.copy()):
-            self.entry = runpy.run_path(str(HERE.parent / "hearthav"))["managed_entry"]
+            self.entry = runpy.run_path(str(HERE.parent.parent / "hearthav"))["managed_entry"]
         for module, name, value in ((guard, "LSM", True), (scanner, "HERE", Path("/usr/lib/hearthav")),
                                    (notify, "MANAGED", True)):
             swap = patch.object(module, name, value)

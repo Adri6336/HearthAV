@@ -361,7 +361,7 @@
     },
     {
       "id": "legacy_kernel_confinement",
-      "py_entrypoints": ["apparmor/hearthav-session"],
+      "py_entrypoints": ["confinement/apparmor/hearthav-session"],
       "name": "Legacy Shield, LSM Gate, AppArmor & Sandbox",
       "privilege": "privileged-kernel",
       "purpose": "Legacy C/eBPF execution and Downloads LSM gates, sensor v1, AppArmor session confinement, seccomp job sandbox, and voluntary CPython input restriction.",
@@ -371,18 +371,18 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "apparmor",
-        "exec-gate",
-        "lsm",
-        "python-policy",
-        "sandbox",
-        "sensor"
+        "confinement/apparmor",
+        "confinement/exec-gate",
+        "confinement/lsm",
+        "confinement/python-policy",
+        "confinement/sandbox",
+        "confinement/sensor"
       ],
       "c_files": [
         "native/shield/shield.c"
       ],
       "systemd_units": [
-        "exec-gate/hearthav-exec-gate.service",
+        "confinement/exec-gate/hearthav-exec-gate.service",
         "system/hearthav-input@.service",
         "system/hearthav-job@.service",
         "system/hearthav-lsm@.service",
@@ -395,7 +395,7 @@
       "id": "offline_boot_rescue",
       "name": "Offline Startup, Cross-View Forensics & Rescue Live",
       "privilege": "privileged-kernel",
-      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (rescue/parts.py).",
+      "purpose": "Pre-mount ext4 offline scanning, live-to-offline cross-view forensics, TPM/UKI attestation, rawfs reader, compact Debian Live Rescue image builder/UI and verified multipart distribution (boot_rescue/rescue/parts.py).",
       "py_modules": [
         "build-offline",
         "build-rescue",
@@ -416,15 +416,15 @@
         "hearthboot-guardian"
       ],
       "subdirs": [
-        "offline_boot",
-        "rescue"
+        "boot_rescue/offline_boot",
+        "boot_rescue/rescue"
       ],
       "c_files": [
         "native/offline/offline-reader.c"
       ],
       "systemd_units": [
-        "offline_boot/hearthav-offline.service",
-        "rescue/hearth-rescue.service"
+        "boot_rescue/offline_boot/hearthav-offline.service",
+        "boot_rescue/rescue/hearth-rescue.service"
       ]
     },
     {

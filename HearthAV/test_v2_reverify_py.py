@@ -93,7 +93,7 @@ def _make_deb_bytes(pkg: str, data_entries, *, data_mode="w:gz") -> bytes:
 
 
 def _valid_offline_entries():
-    boot = ROOT / "offline_boot"
+    boot = ROOT / "boot_rescue/offline_boot"
     return [
         {"name": "./usr/lib/hearthav-offline/host.py", "data": (boot / "host.py").read_bytes()},
         {"name": "./usr/lib/hearthav-offline/rescue-options", "data": (boot / "rescue-options").read_bytes()},

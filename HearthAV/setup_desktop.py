@@ -1564,7 +1564,7 @@ def offline_sources(kind):
             if found and _rescue_digest(found):
                 rescue_deb = found
                 break
-    can_build = (ROOT / "build-offline.py").is_file() and (ROOT / "offline_boot").is_dir()
+    can_build = (ROOT / "build-offline.py").is_file() and ((ROOT / "offline_boot").is_dir() or (ROOT / "boot_rescue/offline_boot").is_dir())
     if not (offline_deb or rescue_deb or rescue_embedded or can_build):
         return None
     return {

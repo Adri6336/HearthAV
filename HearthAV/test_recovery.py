@@ -227,7 +227,7 @@ class OfflineVolume(unittest.TestCase):
             mapping.assert_called_once_with(stack, 5, offset=2048, length=32768)
 
     def test_rescue_unlock_status_file_and_xorg_failure_vt2_fallback(self):
-        from rescue import unlock_ui
+        from boot_rescue.rescue import unlock_ui
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             os.chmod(work, 0o700)

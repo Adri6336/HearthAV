@@ -9,7 +9,7 @@ if [ "$(id -u)" = 0 ] || [ "$#" -gt 1 ]; then
     exit 2
 fi
 cd "$(dirname -- "$0")"
-out=${1:-"$PWD/../hearth-exec-gate"}
+out=${1:-"$PWD/../../hearth-exec-gate"}
 case "$out" in /*) ;; *) exit 2 ;; esac
 work=$(mktemp -- "$out.XXXXXXXX")
 trap 'rm -f -- "$work"' EXIT

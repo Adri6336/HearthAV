@@ -61,7 +61,7 @@ explain offline compilation, add and replace modes.
 
 Use a fresh, private copy of the development sources on the supported
 CPython 3.10 system. Install the build dependencies listed in the
-[guest instructions](../docs/archive/vm-tests/VM-SESSION.md#reproduce) in the build environment.
+[guest instructions](../../docs/archive/vm-tests/VM-SESSION.md#reproduce) in the build environment.
 The VM harness performs the following staging steps for the test account
 automatically. For a separate build, run these commands from the private
 HearthAV source directory. Use the actual account name in place of `alex`.
@@ -106,8 +106,8 @@ profile. Before upgrading or removing the package, end all supervised
 sessions and unload only the policy the administrator previously added,
 using the old verified source. Package maintenance does not unload it.
 The launcher refuses a system interpreter other than CPython 3.10.
-See [guest orchestration](../vm/check-managed.py) and
-[guest controls](../vm/session.py).
+See [guest orchestration](../../vm/check-managed.py) and
+[guest controls](../../vm/session.py).
 
 As the ordinary account, launch a trusted command by name or absolute path.
 For example, this prints the interpreter the session selected.

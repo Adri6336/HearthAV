@@ -13,10 +13,10 @@ fn main() {
     assert_eq!(env::var("CARGO_CFG_TARGET_OS").unwrap(), "linux");
     for source in [
         "../../bpf",
-        "../../../sensor/event.h",
-        "../../../sensor/policy.h",
-        "../../../lsm/gate.h",
-        "../../../lsm/policy.h",
+        "../../../confinement/sensor/event.h",
+        "../../../confinement/sensor/policy.h",
+        "../../../confinement/lsm/gate.h",
+        "../../../confinement/lsm/policy.h",
     ] {
         println!("cargo:rerun-if-changed={source}");
     }

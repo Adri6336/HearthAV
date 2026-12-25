@@ -732,12 +732,12 @@ class TestV2002AndV2006BootloaderAndPostReboot(unittest.TestCase):
 
 class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
     def test_offline_service_readwritepaths_and_mounts(self):
-        svc = (ROOT / "offline_boot" / "hearthav-offline.service").read_text(encoding="utf-8")
+        svc = (ROOT / "boot_rescue" / "offline_boot" / "hearthav-offline.service").read_text(encoding="utf-8")
         self.assertIn("RequiresMountsFor=/var/lib", svc)
         self.assertIn("ReadWritePaths=/var/lib/hearthav-offline -/boot/efi -/efi -/boot", svc)
 
     def test_rescue_build_supports_deb_only_and_checks_disk_space(self):
-        assemble = (ROOT / "rescue" / "assemble.sh").read_text(encoding="utf-8")
+        assemble = (ROOT / "boot_rescue" / "rescue" / "assemble.sh").read_text(encoding="utf-8")
         build_rescue = (ROOT / "build-rescue.py").read_text(encoding="utf-8")
         self.assertIn("--deb-only", assemble)
         self.assertIn("--deb-only", build_rescue)
@@ -855,9 +855,9 @@ class TestV2003ToV2005AndV2012ToV2013LifecycleAndTui(unittest.TestCase):
 class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
     def test_all_c11_build_scripts_and_check_source_undef_fortify_source(self):
         targets = (
-            "build.sh", "build-hearthshell.sh", "build-immune.sh", "lsm/build-desk.sh",
-            "sandbox/build.sh", "build-shield.sh", "build-bpf.sh", "exec-gate/build.sh",
-            "python-policy/build.sh", "python-policy/build-site.sh",
+            "build.sh", "build-hearthshell.sh", "build-immune.sh", "confinement/lsm/build-desk.sh",
+            "confinement/sandbox/build.sh", "build-shield.sh", "build-bpf.sh", "confinement/exec-gate/build.sh",
+            "confinement/python-policy/build.sh", "confinement/python-policy/build-site.sh",
             "build-offline-reader.sh", "check-source.py",
         )
         for rel in targets:
@@ -881,7 +881,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
                 self.assertIsNotNone(problem)
                 self.assertIn("Landlock", problem)
 
-        sandbox_c = (ROOT / "sandbox" / "sandbox.c").read_text(encoding="utf-8")
+        sandbox_c = (ROOT / "confinement" / "sandbox" / "sandbox.c").read_text(encoding="utf-8")
         shield_c = (ROOT / "native/shield/shield.c").read_text(encoding="utf-8")
         self.assertIn("abi < 1", sandbox_c)
         self.assertIn("abi >= 2", sandbox_c)
@@ -891,8 +891,8 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
         self.assertIn("abi>=3", shield_c)
 
     def test_lsm_desk_and_build_core_and_install_script_multi_distro(self):
-        desk_c = (ROOT / "lsm" / "desk.c").read_text(encoding="utf-8")
-        build_desk = (ROOT / "lsm" / "build-desk.sh").read_text(encoding="utf-8")
+        desk_c = (ROOT / "confinement" / "lsm" / "desk.c").read_text(encoding="utf-8")
+        build_desk = (ROOT / "confinement" / "lsm" / "build-desk.sh").read_text(encoding="utf-8")
         self.assertIn("HEARTH_PY_STDLIB", desk_c)
         self.assertIn("HEARTH_PY_DYNLOAD", desk_c)
         self.assertIn("HEARTH_PY_SITE", desk_c)
@@ -975,7 +975,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
 
     def test_v2016_session_package_hook_and_rescue_service(self):
         # 1. apparmor/hearthav-session accepts CPython 3.10..3.14 and rejects 3.9 / mismatched minor
-        sess = runpy.run_path(str(ROOT / "apparmor" / "hearthav-session"))
+        sess = runpy.run_path(str(ROOT / "confinement" / "apparmor" / "hearthav-session"))
         sess_globals = sess["command_path"].__globals__
         for minor in (10, 12, 13, 14):
             fake_sys = SimpleNamespace(implementation=SimpleNamespace(cache_tag=f"cpython-3{minor}"))
@@ -1020,7 +1020,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
             os.utime(db / "bytecode.cvd", (4000, 4000))
             os.utime(db / "bytecode.cld", (4000, 4000))
 
-            hook_src = (ROOT / "offline_boot" / "hook").read_text(encoding="utf-8")
+            hook_src = (ROOT / "boot_rescue" / "offline_boot" / "hook").read_text(encoding="utf-8")
             self.assertIn("max(matches)[2]", hook_src)
             marker = '/usr/bin/python3 -IBS - "$DESTDIR/var/lib/clamav" <<\'PY\'\n'
             self.assertIn(marker, hook_src)
@@ -1031,7 +1031,7 @@ class TestV2007ToV2009AndV2011AndV2015AndV2016MultiDistro(unittest.TestCase):
             self.assertEqual(copied, ["bytecode.cld", "daily.cld", "main.cvd"])
 
         # 4. rescue/hearth-rescue.service sets PrivateNetwork=yes
-        rescue_svc = (ROOT / "rescue" / "hearth-rescue.service").read_text(encoding="utf-8")
+        rescue_svc = (ROOT / "boot_rescue" / "rescue" / "hearth-rescue.service").read_text(encoding="utf-8")
         self.assertIn("PrivateNetwork=yes", rescue_svc)
 
 
@@ -1076,7 +1076,7 @@ class TestV2010AndV2014AndV2017FreshclamUnlockTimeshift(unittest.TestCase):
             setup.update_plan()
 
     def test_v2014_unlock_ui_monitor_geometry_and_map_focus(self):
-        from rescue import unlock_ui
+        from boot_rescue.rescue import unlock_ui
         geo = SimpleNamespace(x=10, y=20, width=1920, height=1080)
         mon = Mock(get_geometry=Mock(return_value=geo))
         display = Mock(get_primary_monitor=Mock(return_value=mon))
@@ -1094,7 +1094,7 @@ class TestV2010AndV2014AndV2017FreshclamUnlockTimeshift(unittest.TestCase):
         self.assertEqual(unlock_ui._monitor_geometry(None, None), (0, 0, 1280, 720))
 
         # Verify UnlockDialog connects map-event and performs explicit resize/move + seat grab
-        src = (ROOT / "rescue" / "unlock_ui.py").read_text(encoding="utf-8")
+        src = (ROOT / "boot_rescue" / "rescue" / "unlock_ui.py").read_text(encoding="utf-8")
         self.assertIn('connect("map-event", self._on_map)', src)
         self.assertIn("self.win.resize(width, height)", src)
         self.assertIn("self.win.move(x, y)", src)
@@ -1330,9 +1330,9 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
             copy_dir = Path(tmp) / "HearthAV"
             copy_dir.mkdir()
             # Copy minimal files needed for both hash functions.
-            for sub in ("sensor", "core", "rescue", "offline_boot"):
-                (copy_dir / sub).mkdir()
-            (copy_dir / "sensor" / "probe.h").write_text("int a = 1;\n", encoding="utf-8")
+            for sub in ("confinement/sensor", "core", "boot_rescue/rescue", "boot_rescue/offline_boot"):
+                (copy_dir / sub).mkdir(parents=True)
+            (copy_dir / "confinement/sensor" / "probe.h").write_text("int a = 1;\n", encoding="utf-8")
             (copy_dir / "portable.py").write_text(
                 "def sources(): return {'scanner.py', 'hearthprobe.py'}\n", encoding="utf-8"
             )
@@ -1355,7 +1355,7 @@ class TestInstallScriptAuditFixes(unittest.TestCase):
                 ).stdout.strip()
 
             c1 = run_fn(core_fn, "core_tree_hash")
-            (copy_dir / "sensor" / "probe.h").write_text("int a = 2;\n", encoding="utf-8")
+            (copy_dir / "confinement/sensor" / "probe.h").write_text("int a = 2;\n", encoding="utf-8")
             c2 = run_fn(core_fn, "core_tree_hash")
             self.assertNotEqual(c1, c2, "core_tree_hash must change when sensor/ changes")
 

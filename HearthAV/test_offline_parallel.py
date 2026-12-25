@@ -15,7 +15,7 @@ import zipfile
 import hearthprobe
 import inspection
 import offline_report
-from offline_boot import host, premount
+from boot_rescue.offline_boot import host, premount
 import recovery
 import scanner
 import test_alloy

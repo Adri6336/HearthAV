@@ -153,7 +153,7 @@ def stage(base, guest):
     lib = guest/"usr/lib/hearthav"
     reader = guest/"usr/lib/hearthav-core/hearth-desk"
     reader.parent.mkdir()
-    subprocess.run([ROOT/"lsm/build-desk.sh", "--unified", reader], check=True)
+    subprocess.run([ROOT/"confinement/lsm/build-desk.sh", "--unified", reader], check=True)
     deps(reader, guest)
     for file in ROOT.glob("*.py"):
         if not file.name.startswith("test"):

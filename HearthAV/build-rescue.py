@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-LIVE = ROOT / "rescue"
+LIVE = ROOT / "boot_rescue/rescue" if (ROOT / "boot_rescue/rescue").is_dir() else ROOT / "rescue"
 BASE = "hearthav-debian-live:compact"
 CLAMAV_CERT = Path("/etc/clamav/certs/clamav.crt")
 
@@ -38,8 +38,9 @@ def stage(target, definitions, core=None):
         folder.mkdir()
     for name in (*companion.RUNTIME, "offline_report.py", "alloy.py", "voices.py"):
         shutil.copyfile(ROOT / name, app / name)
+    boot = ROOT / "boot_rescue/offline_boot" if (ROOT / "boot_rescue/offline_boot").is_dir() else ROOT / "offline_boot"
     for name in ("premount.py", "reference.json"):
-        shutil.copyfile(ROOT / "offline_boot" / name, app / name)
+        shutil.copyfile(boot / name, app / name)
     for name in ("app.py", "controller.py", "unlock_ui.py"):
         shutil.copyfile(LIVE / name, app / name)
     (app / "sources.json").write_text(json.dumps(companion.source_index(core), sort_keys=True))
@@ -52,7 +53,7 @@ def stage(target, definitions, core=None):
         shutil.copyfile(src, target / name)
     for name in ("session", "hearth-rescue.service", "assemble.sh"):
         shutil.copyfile(LIVE / name, target / name)
-    shutil.copyfile(ROOT / "offline_boot/rescue-options", target / "cmdline")
+    shutil.copyfile(boot / "rescue-options", target / "cmdline")
     for stem in ("main", "daily", "bytecode"):
         files = [definitions / (stem + ext) for ext in (".cld", ".cvd")]
         matches = [p for p in files if p.is_file() and not p.is_symlink() and p.stat().st_size > 0]
@@ -119,7 +120,7 @@ def build(dest, definitions, refresh=False, core=None, github_parts=False, deb_o
 Download this entire folder. Only the reassembled ISO is bootable.
 From this folder on Linux, use a new output path and a trusted copy of HearthAV.
 
-    python3 -IB /path/to/HearthAV/rescue/parts.py join . {iso.name}
+    python3 -IB /path/to/HearthAV/boot_rescue/rescue/parts.py join . {iso.name}
 
 If you have only this folder, run these commands in Bash instead.
 

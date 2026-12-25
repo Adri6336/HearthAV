@@ -1,6 +1,6 @@
 # Experimental per-user kernel policy
 
-**Disabled by default. Test in a disposable guest first.** The [service](../system/hearthav-protect@.service) applies all the restrictions below to the real UID specified by its instance. Without grants, even the user's ordinary browser, SSH client, editors and backup tools can be denied access. Keep a separate administrator session available to stop the unit. No scanner verdict, desktop approval or network connection is required.
+**Disabled by default. Test in a disposable guest first.** The [service](../../system/hearthav-protect@.service) applies all the restrictions below to the real UID specified by its instance. Without grants, even the user's ordinary browser, SSH client, editors and backup tools can be denied access. Keep a separate administrator session available to stop the unit. No scanner verdict, desktop approval or network connection is required.
 
 ## Coverage
 

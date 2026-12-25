@@ -12,6 +12,35 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 
 | Section (`SEC(...)`) | Function | Source Location |
 | :--- | :--- | :--- |
+| `lsm/file_open` | `hearth_open` | [`HearthAV/confinement/lsm/gate.bpf.c:825`](../../confinement/lsm/gate.bpf.c#L825) |
+| `lsm/bprm_check_security` | `hearth_exec` | [`HearthAV/confinement/lsm/gate.bpf.c:832`](../../confinement/lsm/gate.bpf.c#L832) |
+| `lsm/mmap_file` | `hearth_mmap` | [`HearthAV/confinement/lsm/gate.bpf.c:839`](../../confinement/lsm/gate.bpf.c#L839) |
+| `lsm/file_mprotect` | `hearth_mprotect` | [`HearthAV/confinement/lsm/gate.bpf.c:847`](../../confinement/lsm/gate.bpf.c#L847) |
+| `lsm/ptrace_access_check` | `hearth_ptrace` | [`HearthAV/confinement/lsm/gate.bpf.c:855`](../../confinement/lsm/gate.bpf.c#L855) |
+| `lsm/path_truncate` | `hearth_truncate` | [`HearthAV/confinement/lsm/gate.bpf.c:915`](../../confinement/lsm/gate.bpf.c#L915) |
+| `?lsm/file_truncate` | `hearth_file_truncate` | [`HearthAV/confinement/lsm/gate.bpf.c:937`](../../confinement/lsm/gate.bpf.c#L937) |
+| `lsm/path_unlink` | `hearth_unlink` | [`HearthAV/confinement/lsm/gate.bpf.c:944`](../../confinement/lsm/gate.bpf.c#L944) |
+| `lsm/path_rmdir` | `hearth_rmdir` | [`HearthAV/confinement/lsm/gate.bpf.c:951`](../../confinement/lsm/gate.bpf.c#L951) |
+| `lsm/path_rename` | `hearth_rename` | [`HearthAV/confinement/lsm/gate.bpf.c:958`](../../confinement/lsm/gate.bpf.c#L958) |
+| `lsm/path_link` | `hearth_link` | [`HearthAV/confinement/lsm/gate.bpf.c:968`](../../confinement/lsm/gate.bpf.c#L968) |
+| `lsm/sb_mount` | `hearth_sb_mount` | [`HearthAV/confinement/lsm/gate.bpf.c:981`](../../confinement/lsm/gate.bpf.c#L981) |
+| `?lsm/move_mount` | `hearth_move_mount` | [`HearthAV/confinement/lsm/gate.bpf.c:1008`](../../confinement/lsm/gate.bpf.c#L1008) |
+| `tp_btf/sched_process_fork` | `on_fork` | [`HearthAV/confinement/sensor/sensor.bpf.c:458`](../../confinement/sensor/sensor.bpf.c#L458) |
+| `tp_btf/sched_process_exec` | `on_exec` | [`HearthAV/confinement/sensor/sensor.bpf.c:475`](../../confinement/sensor/sensor.bpf.c#L475) |
+| `tp_btf/sched_process_exit` | `on_exit_group` | [`HearthAV/confinement/sensor/sensor.bpf.c:497`](../../confinement/sensor/sensor.bpf.c#L497) |
+| `fentry/security_file_open` | `on_open` | [`HearthAV/confinement/sensor/sensor.bpf.c:510`](../../confinement/sensor/sensor.bpf.c#L510) |
+| `fentry/security_path_unlink` | `on_path_unlink` | [`HearthAV/confinement/sensor/sensor.bpf.c:557`](../../confinement/sensor/sensor.bpf.c#L557) |
+| `fentry/security_path_rename` | `on_path_rename` | [`HearthAV/confinement/sensor/sensor.bpf.c:564`](../../confinement/sensor/sensor.bpf.c#L564) |
+| `fentry/security_path_truncate` | `on_path_truncate` | [`HearthAV/confinement/sensor/sensor.bpf.c:572`](../../confinement/sensor/sensor.bpf.c#L572) |
+| `fentry/security_file_truncate` | `on_file_truncate` | [`HearthAV/confinement/sensor/sensor.bpf.c:579`](../../confinement/sensor/sensor.bpf.c#L579) |
+| `fentry/security_inode_unlink` | `on_inode_unlink` | [`HearthAV/confinement/sensor/sensor.bpf.c:588`](../../confinement/sensor/sensor.bpf.c#L588) |
+| `fentry/security_inode_rename` | `on_inode_rename` | [`HearthAV/confinement/sensor/sensor.bpf.c:595`](../../confinement/sensor/sensor.bpf.c#L595) |
+| `fentry/security_inode_setattr` | `on_setattr` | [`HearthAV/confinement/sensor/sensor.bpf.c:609`](../../confinement/sensor/sensor.bpf.c#L609) |
+| `fentry/security_inode_setattr` | `on_old_setattr` | [`HearthAV/confinement/sensor/sensor.bpf.c:615`](../../confinement/sensor/sensor.bpf.c#L615) |
+| `fentry/security_socket_connect` | `on_connect` | [`HearthAV/confinement/sensor/sensor.bpf.c:658`](../../confinement/sensor/sensor.bpf.c#L658) |
+| `fentry/security_socket_sendmsg` | `on_sendmsg` | [`HearthAV/confinement/sensor/sensor.bpf.c:664`](../../confinement/sensor/sensor.bpf.c#L664) |
+| `fentry/kernel_clone` | `on_clone` | [`HearthAV/confinement/sensor/sensor.bpf.c:672`](../../confinement/sensor/sensor.bpf.c#L672) |
+| `tp_btf/sys_enter` | `on_syscall` | [`HearthAV/confinement/sensor/sensor.bpf.c:684`](../../confinement/sensor/sensor.bpf.c#L684) |
 | `lsm/file_open` | `hearth_open` | [`HearthAV/core/bpf/gate.bpf.c:863`](../../core/bpf/gate.bpf.c#L863) |
 | `lsm/bprm_check_security` | `hearth_exec` | [`HearthAV/core/bpf/gate.bpf.c:872`](../../core/bpf/gate.bpf.c#L872) |
 | `lsm/mmap_file` | `hearth_mmap` | [`HearthAV/core/bpf/gate.bpf.c:880`](../../core/bpf/gate.bpf.c#L880) |
@@ -90,40 +119,24 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `cgroup_skb/ingress` | `wall_ingress` | [`HearthAV/core/bpf/wall_packets.bpf.c:331`](../../core/bpf/wall_packets.bpf.c#L331) |
 | `sockops` | `wall_sockops` | [`HearthAV/core/bpf/wall_packets.bpf.c:334`](../../core/bpf/wall_packets.bpf.c#L334) |
 | `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:269`](../../core/bpf/wall_xdp.bpf.c#L269) |
-| `lsm/file_open` | `hearth_open` | [`HearthAV/lsm/gate.bpf.c:825`](../../lsm/gate.bpf.c#L825) |
-| `lsm/bprm_check_security` | `hearth_exec` | [`HearthAV/lsm/gate.bpf.c:832`](../../lsm/gate.bpf.c#L832) |
-| `lsm/mmap_file` | `hearth_mmap` | [`HearthAV/lsm/gate.bpf.c:839`](../../lsm/gate.bpf.c#L839) |
-| `lsm/file_mprotect` | `hearth_mprotect` | [`HearthAV/lsm/gate.bpf.c:847`](../../lsm/gate.bpf.c#L847) |
-| `lsm/ptrace_access_check` | `hearth_ptrace` | [`HearthAV/lsm/gate.bpf.c:855`](../../lsm/gate.bpf.c#L855) |
-| `lsm/path_truncate` | `hearth_truncate` | [`HearthAV/lsm/gate.bpf.c:915`](../../lsm/gate.bpf.c#L915) |
-| `?lsm/file_truncate` | `hearth_file_truncate` | [`HearthAV/lsm/gate.bpf.c:937`](../../lsm/gate.bpf.c#L937) |
-| `lsm/path_unlink` | `hearth_unlink` | [`HearthAV/lsm/gate.bpf.c:944`](../../lsm/gate.bpf.c#L944) |
-| `lsm/path_rmdir` | `hearth_rmdir` | [`HearthAV/lsm/gate.bpf.c:951`](../../lsm/gate.bpf.c#L951) |
-| `lsm/path_rename` | `hearth_rename` | [`HearthAV/lsm/gate.bpf.c:958`](../../lsm/gate.bpf.c#L958) |
-| `lsm/path_link` | `hearth_link` | [`HearthAV/lsm/gate.bpf.c:968`](../../lsm/gate.bpf.c#L968) |
-| `lsm/sb_mount` | `hearth_sb_mount` | [`HearthAV/lsm/gate.bpf.c:981`](../../lsm/gate.bpf.c#L981) |
-| `?lsm/move_mount` | `hearth_move_mount` | [`HearthAV/lsm/gate.bpf.c:1008`](../../lsm/gate.bpf.c#L1008) |
-| `tp_btf/sched_process_fork` | `on_fork` | [`HearthAV/sensor/sensor.bpf.c:458`](../../sensor/sensor.bpf.c#L458) |
-| `tp_btf/sched_process_exec` | `on_exec` | [`HearthAV/sensor/sensor.bpf.c:475`](../../sensor/sensor.bpf.c#L475) |
-| `tp_btf/sched_process_exit` | `on_exit_group` | [`HearthAV/sensor/sensor.bpf.c:497`](../../sensor/sensor.bpf.c#L497) |
-| `fentry/security_file_open` | `on_open` | [`HearthAV/sensor/sensor.bpf.c:510`](../../sensor/sensor.bpf.c#L510) |
-| `fentry/security_path_unlink` | `on_path_unlink` | [`HearthAV/sensor/sensor.bpf.c:557`](../../sensor/sensor.bpf.c#L557) |
-| `fentry/security_path_rename` | `on_path_rename` | [`HearthAV/sensor/sensor.bpf.c:564`](../../sensor/sensor.bpf.c#L564) |
-| `fentry/security_path_truncate` | `on_path_truncate` | [`HearthAV/sensor/sensor.bpf.c:572`](../../sensor/sensor.bpf.c#L572) |
-| `fentry/security_file_truncate` | `on_file_truncate` | [`HearthAV/sensor/sensor.bpf.c:579`](../../sensor/sensor.bpf.c#L579) |
-| `fentry/security_inode_unlink` | `on_inode_unlink` | [`HearthAV/sensor/sensor.bpf.c:588`](../../sensor/sensor.bpf.c#L588) |
-| `fentry/security_inode_rename` | `on_inode_rename` | [`HearthAV/sensor/sensor.bpf.c:595`](../../sensor/sensor.bpf.c#L595) |
-| `fentry/security_inode_setattr` | `on_setattr` | [`HearthAV/sensor/sensor.bpf.c:609`](../../sensor/sensor.bpf.c#L609) |
-| `fentry/security_inode_setattr` | `on_old_setattr` | [`HearthAV/sensor/sensor.bpf.c:615`](../../sensor/sensor.bpf.c#L615) |
-| `fentry/security_socket_connect` | `on_connect` | [`HearthAV/sensor/sensor.bpf.c:658`](../../sensor/sensor.bpf.c#L658) |
-| `fentry/security_socket_sendmsg` | `on_sendmsg` | [`HearthAV/sensor/sensor.bpf.c:664`](../../sensor/sensor.bpf.c#L664) |
-| `fentry/kernel_clone` | `on_clone` | [`HearthAV/sensor/sensor.bpf.c:672`](../../sensor/sensor.bpf.c#L672) |
-| `tp_btf/sys_enter` | `on_syscall` | [`HearthAV/sensor/sensor.bpf.c:684`](../../sensor/sensor.bpf.c#L684) |
 
 ## 2. eBPF Maps
 
 | Map Declaration | Source Location |
 | :--- | :--- |
+| `btrfs_layout` | [`HearthAV/confinement/lsm/gate.bpf.c:94`](../../confinement/lsm/gate.bpf.c#L94) |
+| `rules` | [`HearthAV/confinement/lsm/gate.bpf.c:224`](../../confinement/lsm/gate.bpf.c#L224) |
+| `observed` | [`HearthAV/confinement/lsm/gate.bpf.c:234`](../../confinement/lsm/gate.bpf.c#L234) |
+| `scratch` | [`HearthAV/confinement/lsm/gate.bpf.c:245`](../../confinement/lsm/gate.bpf.c#L245) |
+| `denials` | [`HearthAV/confinement/lsm/gate.bpf.c:284`](../../confinement/lsm/gate.bpf.c#L284) |
+| `names` | [`HearthAV/confinement/lsm/gate.bpf.c:292`](../../confinement/lsm/gate.bpf.c#L292) |
+| `target` | [`HearthAV/confinement/sensor/sensor.bpf.c:63`](../../confinement/sensor/sensor.bpf.c#L63) |
+| `btrfs_layout` | [`HearthAV/confinement/sensor/sensor.bpf.c:71`](../../confinement/sensor/sensor.bpf.c#L71) |
+| `categories` | [`HearthAV/confinement/sensor/sensor.bpf.c:130`](../../confinement/sensor/sensor.bpf.c#L130) |
+| `drops` | [`HearthAV/confinement/sensor/sensor.bpf.c:138`](../../confinement/sensor/sensor.bpf.c#L138) |
+| `events` | [`HearthAV/confinement/sensor/sensor.bpf.c:143`](../../confinement/sensor/sensor.bpf.c#L143) |
+| `origins` | [`HearthAV/confinement/sensor/sensor.bpf.c:158`](../../confinement/sensor/sensor.bpf.c#L158) |
+| `inputs` | [`HearthAV/confinement/sensor/sensor.bpf.c:165`](../../confinement/sensor/sensor.bpf.c#L165) |
 | `rules (CONFIG: __u32, struct policy, 64)` | [`HearthAV/core/bpf/gate.bpf.c:53`](../../core/bpf/gate.bpf.c#L53) |
 | `scratch` | [`HearthAV/core/bpf/gate.bpf.c:68`](../../core/bpf/gate.bpf.c#L68) |
 | `denials` | [`HearthAV/core/bpf/gate.bpf.c:115`](../../core/bpf/gate.bpf.c#L115) |
@@ -181,19 +194,6 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `sweep_target (STATE: __u64)` | [`HearthAV/core/bpf/sock_kill.bpf.c:57`](../../core/bpf/sock_kill.bpf.c#L57) |
 | `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:18`](../../core/bpf/wall_xdp.bpf.c#L18) |
 | `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:24`](../../core/bpf/wall_xdp.bpf.c#L24) |
-| `btrfs_layout` | [`HearthAV/lsm/gate.bpf.c:94`](../../lsm/gate.bpf.c#L94) |
-| `rules` | [`HearthAV/lsm/gate.bpf.c:224`](../../lsm/gate.bpf.c#L224) |
-| `observed` | [`HearthAV/lsm/gate.bpf.c:234`](../../lsm/gate.bpf.c#L234) |
-| `scratch` | [`HearthAV/lsm/gate.bpf.c:245`](../../lsm/gate.bpf.c#L245) |
-| `denials` | [`HearthAV/lsm/gate.bpf.c:284`](../../lsm/gate.bpf.c#L284) |
-| `names` | [`HearthAV/lsm/gate.bpf.c:292`](../../lsm/gate.bpf.c#L292) |
-| `target` | [`HearthAV/sensor/sensor.bpf.c:63`](../../sensor/sensor.bpf.c#L63) |
-| `btrfs_layout` | [`HearthAV/sensor/sensor.bpf.c:71`](../../sensor/sensor.bpf.c#L71) |
-| `categories` | [`HearthAV/sensor/sensor.bpf.c:130`](../../sensor/sensor.bpf.c#L130) |
-| `drops` | [`HearthAV/sensor/sensor.bpf.c:138`](../../sensor/sensor.bpf.c#L138) |
-| `events` | [`HearthAV/sensor/sensor.bpf.c:143`](../../sensor/sensor.bpf.c#L143) |
-| `origins` | [`HearthAV/sensor/sensor.bpf.c:158`](../../sensor/sensor.bpf.c#L158) |
-| `inputs` | [`HearthAV/sensor/sensor.bpf.c:165`](../../sensor/sensor.bpf.c#L165) |
 
 ## 3. Compile-Time C ABI Contracts (`_Static_assert`)
 
@@ -201,6 +201,12 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 
 | Contract Label | Assertion | Source Location |
 | :--- | :--- | :--- |
+| `reader count` | `sizeof(paths)/sizeof(*paths) == INTERPRETERS` | [`HearthAV/confinement/lsm/config.c:51`](../../confinement/lsm/config.c#L51) |
+| `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/confinement/lsm/gate.h:43`](../../confinement/lsm/gate.h#L43) |
+| `legacy policy ABI` | `sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640` | [`HearthAV/confinement/lsm/gate.h:63`](../../confinement/lsm/gate.h#L63) |
+| `binary stream ABI` | `sizeof(struct event) == 88` | [`HearthAV/confinement/sensor/event.h:28`](../../confinement/sensor/event.h#L28) |
+| `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/confinement/sensor/policy.h:19`](../../confinement/sensor/policy.h#L19) |
+| `component map capacity` | `sizeof(labels)/sizeof(*labels) <= 128` | [`HearthAV/confinement/sensor/sensor.c:152`](../../confinement/sensor/sensor.c#L152) |
 | `file policy ABI` | `sizeof(struct policy)==1072 && __builtin_offsetof(struct policy,grants)==784 && __builtin_offsetof(struct policy,restorer)==1040 && __builtin_offsetof(struct policy,home_ino)==1056` | [`HearthAV/core/bpf/gate.bpf.c:54`](../../core/bpf/gate.bpf.c#L54) |
 | `reader ABI` | `sizeof(struct identity)==80 && __builtin_offsetof(struct policy,readers)==144` | [`HearthAV/core/bpf/gate.bpf.c:57`](../../core/bpf/gate.bpf.c#L57) |
 | `app endpoint ABI` | `sizeof(struct app_endpoint)==32` | [`HearthAV/core/bpf/include/app_permissions.h:10`](../../core/bpf/include/app_permissions.h#L10) |
@@ -216,9 +222,6 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:95`](../../core/bpf/include/wall.h#L95) |
 | `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:27`](../../core/bpf/sock_kill.bpf.c#L27) |
 | `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:10`](../../core/bpf/wall_xdp.bpf.c#L10) |
-| `reader count` | `sizeof(paths)/sizeof(*paths) == INTERPRETERS` | [`HearthAV/lsm/config.c:51`](../../lsm/config.c#L51) |
-| `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/lsm/gate.h:43`](../../lsm/gate.h#L43) |
-| `legacy policy ABI` | `sizeof(struct policy) == 656 && __builtin_offsetof(struct policy, grants) == 384 && __builtin_offsetof(struct policy, home_ino) == 640` | [`HearthAV/lsm/gate.h:63`](../../lsm/gate.h#L63) |
 | `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/native/hearthshell/hs_atlas.h:139`](../../native/hearthshell/hs_atlas.h#L139) |
 | `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/native/hearthshell/hs_atlas.h:140`](../../native/hearthshell/hs_atlas.h#L140) |
 | `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/native/hearthshell/hs_atlas.h:141`](../../native/hearthshell/hs_atlas.h#L141) |
@@ -232,9 +235,6 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `hi_file_id_t ABI` | `sizeof(hi_file_id_t) == 72` | [`HearthAV/native/immune/hi_core.h:73`](../../native/immune/hi_core.h#L73) |
 | `hi_copy_result_t ABI` | `sizeof(hi_copy_result_t) == 160` | [`HearthAV/native/immune/hi_core.h:74`](../../native/immune/hi_core.h#L74) |
 | `hi_kill_result_t ABI` | `sizeof(hi_kill_result_t) == 24` | [`HearthAV/native/immune/hi_core.h:75`](../../native/immune/hi_core.h#L75) |
-| `binary stream ABI` | `sizeof(struct event) == 88` | [`HearthAV/sensor/event.h:28`](../../sensor/event.h#L28) |
-| `btrfs layout ABI` | `sizeof(struct btrfs_layout) == 16` | [`HearthAV/sensor/policy.h:19`](../../sensor/policy.h#L19) |
-| `component map capacity` | `sizeof(labels)/sizeof(*labels) <= 128` | [`HearthAV/sensor/sensor.c:152`](../../sensor/sensor.c#L152) |
 
 ## 4. Rust `hearth-ipc` Unix-Socket Boundary
 

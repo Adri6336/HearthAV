@@ -15,7 +15,7 @@
 #pragma clang diagnostic ignored "-Wunknown-attributes"
 #endif
 #define bpf_probe_read_kernel(buf,n,p) (memcpy((buf),(p),(n)),0)
-#include "../core/bpf/include/core_types.h"
+#include "../../core/bpf/include/core_types.h"
 
 #define HEARTH_MANAGED_GATE_TEST
 #define __noinline __attribute__((noinline))
@@ -40,7 +40,7 @@ static __u32 current_uid = 1000;
 static long bpf_d_path(const struct path *, char *, unsigned);
 static long bpf_probe_read_kernel_str(void *, unsigned, const void *);
 static void *bpf_map_lookup_elem(void *, const void *);
-#include "../core/bpf/gate.bpf.c"
+#include "../../core/bpf/gate.bpf.c"
 #pragma GCC diagnostic pop
 
 static const struct policy enrolled = {

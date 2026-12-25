@@ -200,7 +200,7 @@ def prepare(stage, guest):
     (override/"test.conf").write_text("[Service]\nExecStart=\nExecStart=/usr/lib/hearthav-core/"
                                      "hearth-gate --core 1000 --ssh /usr/bin/cat --ssh /usr/bin/lsm-probe "
                                      "--browser /usr/bin/browser-probe\n")
-    subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", ROOT/"lsm/guest-probe.c",
+    subprocess.run(["cc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", ROOT/"confinement/lsm/guest-probe.c",
                     "-o", guest/"usr/bin/lsm-probe"], check=True)
     shutil.copy(guest/"usr/bin/lsm-probe", guest/"usr/bin/browser-probe")
     for folder in (".ssh", ".aws", ".config/chromium", "Documents", ".gnupg", ".config/gh",
@@ -240,7 +240,7 @@ def prepare(stage, guest):
     shutil.copytree("/"+stdlib, guest/stdlib, symlinks=True,
                     ignore=shutil.ignore_patterns("__pycache__", "site-packages", "dist-packages"))
     copy_deps(next((guest/stdlib/"lib-dynload").glob("_ctypes.*.so")), guest)
-    shutil.copy(ROOT/"lsm/guest.py", guest/"lsm_guest.py")
+    shutil.copy(ROOT/"confinement/lsm/guest.py", guest/"lsm_guest.py")
     shutil.copy(HERE/"sensor_guest.py", guest/"sensor_guest.py")
     desktop = guest/"usr/lib/hearthav"
     desktop.mkdir(exist_ok=True)
