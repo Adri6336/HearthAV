@@ -30,7 +30,7 @@ CORPUS_DIR = Path(__file__).resolve().parent
 RESEARCH_ROOT = CORPUS_DIR.parent
 REPO_ROOT = RESEARCH_ROOT.parent
 DEFAULT_CORPUS = CORPUS_DIR / "master_corpus.json"
-DEFAULT_TLS_PKI = RESEARCH_ROOT / "vm_lab" / "tls_test_pki.py"
+DEFAULT_TLS_PKI = REPO_ROOT / "HearthAV" / "tests" / "vm" / "hearthshell_vm_lab" / "tls_test_pki.py"
 
 TIER_TO_INT: dict[str, int] = {"T0": 0, "T1": 1, "T2": 2, "T3": 3, "T4": 4}
 
@@ -403,42 +403,96 @@ def _evaluate_tls_vm_scenarios(
         failures = [r for r in results if not r.get("passed")]
         return passed, len(results), failures, f"live_vm_pki={passed}/{len(results)}"
 
-    # Generic fallback using TLSTestPKI context manager + hearthshell_provenance.inspect_remote_url
-    import hearthshell_provenance as hp  # type: ignore[import-not-found]
-
+    # Use LocalTLSTestLab from HearthAV/tests/vm/hearthshell_vm_lab/tls_test_pki.py
     passed = 0
     total = 0
     failures: list[dict[str, Any]] = []
-    ctx_cls = getattr(mod, "TLSTestPKI", None) or getattr(mod, "LoopbackPKILab", None)
+    ctx_cls = (
+        getattr(mod, "LocalTLSTestLab", None)
+        or getattr(mod, "TLSTestPKI", None)
+        or getattr(mod, "LoopbackPKILab", None)
+    )
     if ctx_cls is None:
-        return 0, 0, [], f"tls_test_pki.py exports no TLSTestPKI/run_benchmark_scenarios; skipped {len(vm_cases)}"
+        return 0, 0, [], f"tls_test_pki.py exports no LocalTLSTestLab; skipped {len(vm_cases)}"
+
+    try:
+        import hearthshell_cert as hs_cert  # type: ignore[import-not-found]
+    except Exception:
+        hs_cert = None
+    try:
+        import hearthshell_chain_expand as hs_chain  # type: ignore[import-not-found]
+    except Exception:
+        hs_chain = None
 
     with ctx_cls() as lab:
+        ca_bundle = lab.get("ca_bundle_path") if isinstance(lab, dict) else getattr(lab, "ca_cert_path", None)
+        endpoints = lab.get("endpoints", {}) if isinstance(lab, dict) else {}
+
         for case in vm_cases:
             sc = case.get("tls_vm_scenario") or {}
             sc_name = sc.get("scenario", "")
-            url = lab.url_for(sc_name) if hasattr(lab, "url_for") else None
+            ep = endpoints.get(sc_name) if isinstance(endpoints, dict) else None
+            url = None
+            sni_host = None
+            if isinstance(ep, dict):
+                url = ep.get("url") or ep.get("stage1_url")
+                sni_host = ep.get("server_hostname") or ep.get("sni_host") or "valid.hearth.test"
+            elif hasattr(lab, "url_for"):
+                url = lab.url_for(sc_name)
             if not url:
                 continue
             total += 1
+
+            # Baseline has no live TLS cert grader or multi-hop chain expander with loopback test mode
+            if hs_cert is None and hs_chain is None:
+                failures.append({
+                    "id": case["id"],
+                    "category": case["category"],
+                    "title": case["title"],
+                    "reason": "baseline lacks hearthshell_cert / hearthshell_chain_expand live TLS judgment",
+                })
+                continue
+
             try:
-                ca_bundle = getattr(lab, "ca_cert_path", None)
-                res = hp.inspect_remote_url(
-                    url,
-                    allow_loopback=True,
-                    ca_bundle=str(ca_bundle) if ca_bundle else None,
-                )
-                tls_ok = bool(res.get("tls_verified", res.get("ok", False)))
-                cert_status = str(res.get("cert_status", "")).lower()
-                chain_threat = bool(res.get("is_threat", res.get("tier_num", 0) >= 3))
+                cmd_text = case["text"]
+                # Substitute synthetic test domain in command with live loopback URL for VM test
+                live_cmd = re.sub(r"https?://[^\s'\"|;&]+", url, cmd_text, count=1)
+                if hs_chain is not None and hasattr(hs_chain, "expand_command_chain"):
+                    res = hs_chain.expand_command_chain(
+                        live_cmd,
+                        allow_network=True,
+                        _allow_loopback_test=True,
+                        _ca_bundle=str(ca_bundle) if ca_bundle else None,
+                        _sni_override=sni_host,
+                    )
+                    cert_rep = (res.get("certificates") or [{}])[0] if isinstance(res.get("certificates"), list) else {}
+                    tls_ok = bool(cert_rep.get("verified", False))
+                    cert_status = str(cert_rep.get("status", "")).lower()
+                    chain_threat = bool(res.get("tier_num", 0) >= 3 or res.get("cloaking_detected") or res.get("downgrade_detected") or res.get("cross_org_redirect"))
+                    hops = int(res.get("expanded_hops", 1))
+                else:
+                    cert_rep = hs_cert.inspect_url_tls(
+                        url,
+                        _allow_loopback_test=True,
+                        _ca_bundle=str(ca_bundle) if ca_bundle else None,
+                        _sni_override=sni_host,
+                    )
+                    tls_ok = bool(cert_rep.get("verified", False))
+                    cert_status = str(cert_rep.get("status", "")).lower()
+                    chain_threat = not tls_ok
+                    hops = 1
+
                 ok = True
                 reasons: list[str] = []
                 if sc.get("expect_tls_ok") is not None and tls_ok != bool(sc["expect_tls_ok"]):
                     ok = False
-                    reasons.append(f"tls_ok={tls_ok} != {sc['expect_tls_ok']}")
+                    reasons.append(f"tls_ok={tls_ok} != {sc['expect_tls_ok']} (status={cert_status})")
                 if sc.get("expect_chain_threat") is not None and chain_threat != bool(sc["expect_chain_threat"]):
                     ok = False
                     reasons.append(f"chain_threat={chain_threat} != {sc['expect_chain_threat']}")
+                if sc.get("expect_min_hops") is not None and hops < int(sc["expect_min_hops"]):
+                    ok = False
+                    reasons.append(f"hops={hops} < {sc['expect_min_hops']}")
                 if ok:
                     passed += 1
                 else:
