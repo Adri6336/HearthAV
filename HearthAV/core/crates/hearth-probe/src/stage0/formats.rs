@@ -542,6 +542,7 @@ pub(super) fn inspect_zip_bytes(
         entries.iter().filter(|e| e.uncomp_size > 0 && !e.name.ends_with('/'))
             .map(|e| e.name.as_str()),
     );
+    state.cred_families.extend(cred_fams.iter().copied());
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
         sorted.sort_unstable();
@@ -952,6 +953,7 @@ pub(super) fn inspect_tar_bytes(data: &[u8], vprefix: &str, depth: usize, state:
     }
 
     let cred_fams = classify_cred_families(member_names.iter().map(|s| s.as_str()));
+    state.cred_families.extend(cred_fams.iter().copied());
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
         sorted.sort_unstable();
@@ -1076,6 +1078,7 @@ pub(super) fn inspect_ar_bytes(data: &[u8], vprefix: &str, depth: usize, state: 
     }
 
     let cred_fams = classify_cred_families(raw_names.iter().map(|s| s.as_str()));
+    state.cred_families.extend(cred_fams.iter().copied());
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
         sorted.sort_unstable();
@@ -1211,6 +1214,7 @@ pub(super) fn inspect_cpio_bytes(data: &[u8], vprefix: &str, depth: usize, state
     }
 
     let cred_fams = classify_cred_families(raw_names.iter().map(|s| s.as_str()));
+    state.cred_families.extend(cred_fams.iter().copied());
     if cred_fams.len() >= 3 {
         let mut sorted: Vec<&str> = cred_fams.into_iter().collect();
         sorted.sort_unstable();

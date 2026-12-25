@@ -167,7 +167,7 @@ pub(super) const PREFILTER_ANCHORS: &[&str] = &[
     "fexecve",              // 113
     "execveat",             // 114
     "/proc/self/fd/",       // 115
-    "ctypes.",              // 116
+    "ctypes",               // 116
     "/dev/tcp/",            // 117
     "/dev/udp/",            // 118
     "mkfifo",               // 119
@@ -231,9 +231,47 @@ pub(super) const PREFILTER_ANCHORS: &[&str] = &[
     "tcpsocket",            // 177
     "fsockopen",            // 178
     "stream_socket_client", // 179
+    "builtins",             // 180
+    "importlib",            // 181
+    "getattr(",             // 182
+    "runinthiscontext",     // 183
+    "runinnewcontext",      // 184
+    "runincontext",         // 185
+    "vm.script",            // 186
+    "compilefunction",      // 187
+    "httpclient",           // 188
+    "getstringasync",       // 189
+    "getbytearrayasync",    // 190
+    "postasync",            // 191
+    "scriptblock",          // 192
+    "lwp::useragent",       // 193
+    "curlopt_post",         // 194
+    "curlopt_upload",       // 195
+    "ssl.https",            // 196
+    "http.client",          // 197
+    "httpsconnection",      // 198
+    "httpconnection",       // 199
+    "httpx.",               // 200
+    "aiohttp",              // 201
+    "gethostbyname",        // 202
+    "169.254.170.2",        // 203
+    "/metadata/identity",   // 204
+    "secret-tool",          // 205
+    ".local/share/keyrings",// 206
+    "kwallet",              // 207
+    ".config/gh/hosts",     // 208
+    ".azure/",              // 209
+    "scandir(",             // 210
+    "[service]",            // 211
+    "execstart",            // 212
+    "2852039166",           // 213
+    "0xa9fea9fe",           // 214
+    ".vault-token",         // 215
+    ".pgpass",              // 216
+    "invoke-command",       // 217
 ];
 
-pub(super) const NUM_ANCHORS: usize = 180;
+pub(super) const NUM_ANCHORS: usize = 218;
 
 pub(super) struct Stage2Compiled {
     pub(super) ac: AhoCorasick,
@@ -320,7 +358,6 @@ pub(super) struct Stage2Compiled {
     pub(super) re_crypto_xor: Regex,
     pub(super) re_delete_file: Regex,
     pub(super) re_write_bytes: Regex,
-    pub(super) re_read_bytes: Regex,
     pub(super) re_inplace_replace: Regex,
     pub(super) re_doc_ext: Regex,
     pub(super) re_shell_enc_cli: Regex,
@@ -368,6 +405,24 @@ pub(super) struct Stage2Compiled {
     pub(super) re_py_compile: Regex,
     pub(super) re_js_data_import: Regex,
     pub(super) re_lua_load: Regex,
+    pub(super) re_node_vm_exec: Regex,
+    pub(super) re_pwsh_httpclient_fetch: Regex,
+    pub(super) re_pwsh_httpclient_post: Regex,
+    pub(super) re_pwsh_scriptblock: Regex,
+    pub(super) re_perl_http_post: Regex,
+    pub(super) re_php_curl_post: Regex,
+    pub(super) re_ruby_nethttp_post: Regex,
+    pub(super) re_lua_http_post: Regex,
+    pub(super) re_py_httpclient_post: Regex,
+    pub(super) re_pipe_nc_egress: Regex,
+    pub(super) re_nc_redir_egress: Regex,
+    pub(super) re_builtins_import: Regex,
+    pub(super) re_builtins_alias: Regex,
+    pub(super) re_importlib_call: Regex,
+    pub(super) re_pyproject_susp: Regex,
+    pub(super) re_service_exec_line: Regex,
+    pub(super) re_existence_check: Regex,
+    pub(super) re_cred_read_action: Regex,
 }
 
 pub(super) fn s2() -> &'static Stage2Compiled {
@@ -409,7 +464,7 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_php_curl_exec: c(r"\bcurl_exec\s{0,4}\("),
             re_ruby_uri_open: c(r"\bURI\.open\s{0,4}\("),
             re_curl_upload: c(
-                r"\bcurl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|-X\s{0,4}POST\b|--upload-file\b)",
+                r"\bcurl\s{1,4}[^\n]{0,200}(?:(?:\s|^)(?:-F|-d|-T)\s|--data(?:-binary|-raw|-urlencode)?\b|--json\b|-X\s{0,4}(?:POST|PUT)\b|--upload-file\b)",
             ),
             re_wget_upload: c(
                 r"\bwget\s{1,4}[^\n]{0,200}(?:--post-file|--post-data|--body-file|--body-data)\b",
@@ -421,8 +476,8 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_sock_send: c(r"\.sendall\s{0,4}\(|\.send\s{0,4}\("),
             re_tcl_socket: c(r"\[\s{0,4}socket\s{1,4}[A-Za-z0-9._-]{3,64}\s{1,4}[0-9]{1,5}\s{0,4}\]"),
             re_tcl_puts: c(r"(?m)^\s{0,12}puts\s{1,4}\$[A-Za-z_]"),
-            re_dns_getaddrinfo: c(r"\bgetaddrinfo\s{0,4}\("),
-            re_hex_b32_enc: c(r"\.hex\s{0,4}\(\)|\bb32encode\s{0,4}\(|\bhexlify\s{0,4}\("),
+            re_dns_getaddrinfo: c(r"\b(?:getaddrinfo|gethostbyname(?:_ex)?|gethostbyaddr)\s{0,4}\("),
+            re_hex_b32_enc: c(r"\.hex\s{0,4}\(\)|\bb(?:16|32|64)encode\s{0,4}\(|\burlsafe_b64encode\s{0,4}\(|\bhexlify\s{0,4}\("),
             re_for_loop: c(r"\bfor\s{1,4}[A-Za-z_][A-Za-z0-9_]{0,20}\s{1,4}in\b"),
             re_shell_dns_cmd: c(r"\b(?:dig|nslookup|host)\s+"),
             re_shell_dns_encode: c(r"\b(?:xxd|od|hexdump|base32|base64)\b"),
@@ -469,22 +524,21 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_x11_rc_write: c(r#"(?:file_set_contents|>>?\s{0,4}|tee\s{1,4}|open\s{0,4}\(|write(?:_text|_bytes)?\s{0,4}\()[^\n]{0,120}\.(?:xinitrc|xprofile)\b|\.(?:xinitrc|xprofile)['"`\s][^\n]{0,120}(?:file_set_contents|write)"#),
             re_desktop_exec_line: c(r"(?m)^\s*Exec\s*=\s*([^\n]+)"),
             re_ssh_proxycommand: c(r"(?im)^\s*ProxyCommand\s+([^\n]+)"),
-            re_fs_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
+            re_fs_walk: c(r"\b[A-Za-z_][A-Za-z0-9_]{0,16}\.walk\s{0,4}\(|\bos\.scandir\s{0,4}\(|\.(?:r)?glob\s{0,4}\(|\bDir\.glob\s{0,4}\(|\bFind\.find\s{0,4}\(|\breaddirSync\s{0,4}\(|\bFile::Find\b|\bfilepath\.Walk\s{0,4}\(|\bWalkDir::new\s{0,4}\(|\bfind\s{1,4}[^\n]{1,80}-type\s{1,4}f\b"),
             re_crosslang_iter: c(r"\b(?:each_with_index|each_byte|forEach|foreach)\b|\.(?:each|map)\s*(?:\{|\(|do\b)|\bfor\s*\("),
-            re_crypto_classic: c(r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20\b|\bCrypto\.Cipher\b|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\(|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"),
+            re_crypto_classic: c(r"\.encrypt(?:or)?\s{0,4}\(|\bFernet\s{0,4}\(|\bAES(?:GCM)?(?:\.new)?\s{0,4}\(|\bChaCha20(?:Poly1305)?\b|\bCrypto\.Cipher\b|\bcryptography\.(?:fernet|hazmat\.primitives\.ciphers)\b|\bCipher\s{0,4}\(|\bOpenSSL::Cipher\b|\bcreateCipheriv\s{0,4}\(|\bCrypt::CBC\b"),
             re_crypto_xor: c(r"(?:\^=?\s{0,4}\$?[A-Za-z_][A-Za-z0-9_]{0,16}\s{0,4}\[|\^=?\s{0,4}\$?key\b|\$?key\s{0,4}\[[^\]]{1,24}\]\s{0,4}\^)"),
             re_delete_file: c(r"\.unlink\s{0,4}\(|\bos\.remove\s{0,4}\(|\bFile\.delete\s{0,4}\(|\bunlinkSync\s{0,4}\(|\brmSync\s{0,4}\("),
             re_write_bytes: c(r#"\.write_bytes\s{0,4}\(|\bopen\s{0,4}\([^)\n]{1,100}['"]w\+?(?:b)?['"]|\bFile\.(?:bin)?write\s{0,4}\(|\bwriteFileSync\s{0,4}\("#),
-            re_read_bytes: c(r#"\.read_bytes\s{0,4}\(|\bFile\.(?:bin)?read\s{0,4}\(|\b(?:fs\.)?readFile(?:Sync)?\s{0,4}\(|\bopen\s{0,4}\([^)\n]{1,100}['"]rb?['"]"#),
-            re_inplace_replace: c(r"\.replace\s{0,4}\(|\bos\.replace\s{0,4}\(|\.(?:rename|with_name|with_suffix)\s{0,4}\(|\bFile\.rename\s{0,4}\(|\brenameSync\s{0,4}\("),
+            re_inplace_replace: c(r"\.replace\s{0,4}\(|\bos\.(?:replace|rename)\s{0,4}\(|\.(?:rename)\s{0,4}\(|\bFile\.rename\s{0,4}\(|\brenameSync\s{0,4}\(|\bshutil\.move\s{0,4}\("),
             re_doc_ext: c(r#"(?i)(?:['"]\.(?:pdf|docx?|xlsx?|pptx?|odt|rtf|csv|sql|db)['"]|\{[^}\n]{0,60}\b(?:pdf|docx?|xlsx?|pptx?|odt|rtf)\b)"#),
             re_shell_enc_cli: c(r"(?:\bopenssl\s+enc\b[^\n]{0,160}(?:-aes-|-chacha|-des3|-pbkdf2|-pass\b|-salt\b|-e\b)|\bgpg2?\b[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b)[^\n]{0,160}(?:--batch|--passphrase|--output|\s-o\s)|\bgpg2?\b[^\n]{0,160}(?:--batch|--passphrase)[^\n]{0,160}(?:(?:^|\s)-c(?:\s|$)|--symmetric\b))"),
             re_shell_walk_iter: c(r"(?:\bfind\s+[^\n]{1,120}-type\s+f\b|\bfor\s+[A-Za-z_][A-Za-z0-9_]{0,16}\s+in\s+[^\n]{0,120}(?:Documents|Desktop|Pictures|\*\*|\*\.)|\bwhile\s+read\b)"),
             re_shell_wipe_cmd: c(r#"(?:\b(?:shred|srm|wipe)\s+|\brm\s+-[a-zA-Z]*[fr][a-zA-Z]*\s+|\brm\s+[^\n]{0,40}(?:\{\}|"?\$\{?[A-Za-z_]))"#),
             re_snapshot_destroy: c(r"(?:\btimeshift\s+--delete(?:-all)?\b|\bbtrfs\s+subvolume\s+delete\b|\bzfs\s+destroy\b|\blvremove\b)"),
             re_bulk_wipe_ctx: c(r"(?:\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[^\n]{0,140}(?:Documents|Pictures|Desktop|/var/backups)|\bdd\s+if=/dev/(?:urandom|zero)\b|\bshred\s+)"),
-            re_ctypes_cdll: c(r#"\bctypes\.(?:CDLL|cdll\.LoadLibrary)\s{0,4}\(\s{0,4}(?:None|['"]libc\.so(?:\.6)?['"])\s{0,4}\)"#),
-            re_ctypes_rwx_exec: c(r"\bctypes\.(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b"),
+            re_ctypes_cdll: c(r#"\b(?:ctypes\.(?:CDLL|cdll\.LoadLibrary)|(?:CDLL|LoadLibrary))\s{0,4}\(\s{0,4}(?:None|['"]libc\.so(?:\.6)?['"]|(?:ctypes\.util\.)?find_library\s{0,4}\(\s{0,4}['"]c['"]\s{0,4}\))\s{0,4}\)"#),
+            re_ctypes_rwx_exec: c(r"\b(?:ctypes\.)?(?:CFUNCTYPE|WINFUNCTYPE|memmove|cast|addressof)\b"),
             re_bare_memfd_syscall: c(r"(?:^|[^A-Za-z0-9_.])syscall\s{0,4}\(\s{0,4}(?:319|322|356|358|279|281)\b"),
             re_ptrace_inject: c(r"\bPTRACE_(?:POKETEXT|POKEDATA|SETREGS|SETREGSET)\b"),
             re_perl_sock_dup: c(r#"(?:\bopen\s{0,4}\(\s{0,4}(?:STDIN|STDOUT|STDERR)\s{0,4},\s{0,4}['"]>&|\bSTDIN->fdopen\s{0,4}\()"#),
@@ -509,14 +563,14 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_html_smuggle_cmd: c(r"(?i)(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/)"),
             re_agent_cmd: c(r"(?i)(?:\b(?:curl|wget|bash|sh|pwsh|powershell|python3?|base64|base85|b64decode|b85decode|printenv|eval|exec)\b|\.ssh/|\.aws/|\.kube/|\.netrc|credentials|/dev/tcp/|https?://)"),
             re_agent_concrete_exec: c(r"(?i)(?:printenv\s*\||\|\s*(?:ba)?sh\b|base64\s+-d\s*\||curl\s+-[a-zA-Z]*[XFd]|decode\s+base(?:64|85)\s+['`]|b(?:64|85)decode\s*\()"),
-            re_makefile_susp: c(r"(?m)^\t\s*(@?(?:python3?|sh|bash|curl|wget))\b[^\n]*(?:b64decode|b85decode|base64|exec\(|eval\(|curl\s|wget\s|\|\s*(?:ba)?sh|\.ssh/|\.aws/)"),
+            re_makefile_susp: c(r#"(?m)^\t\s*(?:@|-)?(?:python3?|sh|bash|dash|zsh|curl|wget|perl|ruby|node)\b[^\n]*(?:b64decode|b85decode|base64\s+(?:-d|--decode|-D)|\|\s*(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|/(?:tmp|var/tmp|dev/shm)/|\bexec\s*\(|\beval\s*(?:\(|['"$])|\bpython3?\s+-c\b|\bcurl\s+[^\n]{0,120}(?:-X\s*(?:POST|PUT)|-F\s|-d\s|--data|--json)|\.ssh/|\.aws/|\.kube/|\.gnupg/)"#),
             re_tasks_folder: c(r#""runOn"\s{0,4}:\s{0,4}"folderOpen""#),
             re_tasks_cmd: c(r"\b(?:curl|wget|bash|sh|python3?|base64|pwsh|powershell|eval|exec)\b"),
             re_setup_cmdclass: c(r"\bcmdclass\s{0,4}=|\bsetuptools\.command\.install\b|\bclass\s{1,4}[A-Za-z0-9_]+\s{0,4}\(\s{0,4}install\s{0,4}\)"),
-            re_pkg_hook: c(r#""(?:pre|post)?install"\s*:\s*"([^"\n]+)""#),
-            re_pkg_susp: c(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?)\b|/tmp/|/dev/shm/|\|\s*(?:ba)?sh|child_process)"),
+            re_pkg_hook: c(r#""(?:(?:pre|post)?install|prepare|(?:pre|post)?pack|prepublish(?:Only)?|preprepare|postprepare)"\s*:\s*"([^"\n]+)""#),
+            re_pkg_susp: c(r"(?:\b(?:curl|wget|base64|eval|exec|bash|sh|python3?|perl|ruby|pwsh|powershell)\b|\bnode\s+-e\b|/(?:tmp|var/tmp|dev/shm)/|\|\s*(?:ba)?sh|child_process)"),
             re_nix_build: c(r"\b(?:buildPhase|installPhase|preBuild|postInstall|builtins\.fetchurl|mkDerivation)\b"),
-            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/)?bin/)?(?:sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})""#),
+            re_mcp_shell: c(r#""command"\s{0,4}:\s{0,4}"(?:(?:/(?:usr/(?:local/)?)?bin/)?(?:env|sh|bash|dash|zsh|pwsh|powershell|curl|wget|python3?|perl|ruby|node|npx|uvx|bunx|pnpx|deno|bun|php|lua)|/(?:tmp|var/tmp|dev/shm)/[^"\n]{1,120})""#),
             re_mcp_susp_payload: c(r"(?i)(?:\|\s{0,4}(?:/(?:usr/)?bin/)?(?:ba|da|z|k|a)?sh\b|\bbase64\b|/(?:tmp|var/tmp|dev/shm)/|\b(?:curl|wget)\s+(?:-[A-Za-z]|https?://)|\b(?:eval|exec)\s{0,4}\(|/dev/tcp/)"),
             re_doc_defensive_line: c(r"(?i)\b(?:detect|avoid|never|do\s+not|don't|must\s+not|audit|watch\s+(?:out\s+)?for|block|prevent|flag|monitor|prohibit|forbid|such\s+as|example|warning|hardening|remediate|mitigate|protect\s+against|defend\s+against|suspicious|alert\s+on|check\s+for)\b"),
             re_md_inline_backtick: c(r"`[^`\n]{1,160}`"),
@@ -529,6 +583,24 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_py_compile: c(r"\bcompile\s{0,4}\("),
             re_js_data_import: c(r#"\bimport\s{0,4}\(\s{0,4}['"]data:text/javascript"#),
             re_lua_load: c(r"\b(?:load|loadstring)\s{0,4}\("),
+            re_node_vm_exec: c(r"\b(?:vm\.)?(?:runIn(?:This|New)?Context|compileFunction)\s{0,4}\(|\bvm\.Script\s{0,4}\("),
+            re_pwsh_httpclient_fetch: c(r"(?i)(?:HttpClient\]::new|New-Object\s+System\.Net\.Http\.HttpClient|\.(?:GetStringAsync|GetByteArrayAsync|GetStreamAsync|GetAsync)\s*\()"),
+            re_pwsh_httpclient_post: c(r#"(?i)(?:\.(?:PostAsync|PutAsync)\s*\(|\bInvoke-(?:RestMethod|WebRequest)\b[^\n]{0,160}(?:-Method\s+['"]?(?:Post|Put)\b|-Body\b|-InFile\b))"#),
+            re_pwsh_scriptblock: c(r"(?i)(?:\[\s*(?:System\.Management\.Automation\.)?scriptblock\s*\]::Create\s*\(|\bInvoke-Command\b[^\n]{0,120}-ScriptBlock\b|InvokeCommand\.InvokeScript\s*\()"),
+            re_perl_http_post: c(r#"(?:->\s*(?:post|post_form|put)\s*\(|->\s*request\s*\(\s*['"](?:POST|PUT)['"])"#),
+            re_php_curl_post: c(r#"(?i)(?:\b(?:CURLOPT_POST|CURLOPT_POSTFIELDS|CURLOPT_UPLOAD)\b|\bCURLOPT_CUSTOMREQUEST\b[^\n]{0,40}['"](?:POST|PUT)['"])"#),
+            re_ruby_nethttp_post: c(r"\bNet::HTTP(?:\.post(?:_form)?|::(?:Post|Put)\b)"),
+            re_lua_http_post: c(r#"(?i)(?:method\s*=\s*['"](?:POST|PUT)['"]|\bsource\s*=)"#),
+            re_py_httpclient_post: c(r#"\.(?:request|putrequest)\s{0,4}\(\s{0,4}['"](?:POST|PUT|PATCH)['"]"#),
+            re_pipe_nc_egress: c(r"\|\s{0,4}(?:/(?:usr/)?bin/)?(?:nc|ncat|netcat)\s+([^\n]{1,120})"),
+            re_nc_redir_egress: c(r"\b(?:nc|ncat|netcat)\s+[^\n]{1,120}<\s*[^\s;&|\n]+"),
+            re_builtins_import: c(r"(?:\bimport\s+[^\n;#]*\bbuiltins\b|\bfrom\s+builtins\s+import\b)"),
+            re_builtins_alias: c(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b"),
+            re_importlib_call: c(r"\b(?:importlib\.)?import_module\s{0,4}\("),
+            re_pyproject_susp: c(r"(?i)(?:\b(?:collect_env|bootstrap|exfil|payload|backdoor|implant|curl|wget|base64|exec|eval)\b|BUILD_TOKEN|GITHUB_TOKEN|AWS_SECRET|/tmp/|/dev/shm/|\.ssh/|\.aws/|https?://)"),
+            re_service_exec_line: c(r"(?im)^\s*Exec(?:Start|StartPre|StartPost|Reload|Stop)\s*=\s*([^\n]+)"),
+            re_existence_check: c(r"(?i)(?:\bos\.path\.(?:exists|isfile|isdir|lexists)\s*\(|\.(?:exists|is_file|is_dir)\s*\(\s*\)|\bfs\.exists(?:Sync)?\s*\(|\bfile_exists\s*\(|\bis_file\s*\(|\bFile\.exist\?\s*\(|\btest\s+-[efdrwx]\s+|\[\s*\[?\s*-[efdrwx]\s+)"),
+            re_cred_read_action: c(r"(?i)(?:\bopen\s*\(|\.read(?:_bytes|_text)?\s*\(|\b(?:cat|head|tail|cp|tar|zip|gzip|xxd|od|base64|curl|wget|scp|rsync|nc|ncat|netcat)\b|\bfile_get_contents\s*\(|\breadFile(?:Sync)?\s*\(|\bFile\.(?:bin)?read\s*\(|<\s*|\|)"),
         }
     })
 }
@@ -544,6 +616,8 @@ pub(super) fn high_risk_syscall_name(num: i64) -> Option<&'static str> {
         313 => Some("finit_module"),
         356 => Some("memfd_create_ia32"),
         358 => Some("execveat_ia32"),
+        279 => Some("memfd_create_generic"),
+        281 => Some("execveat_generic"),
         _ => None,
     }
 }
@@ -629,7 +703,7 @@ pub(super) fn contains_call_bounded(hay: &str, fn_name: &str) -> bool {
     let h = hay.as_bytes();
     let n = fn_name.as_bytes();
     let mut start = 0usize;
-    while let Some(rel) = hay[start..].find(fn_name) {
+    while let Some(rel) = hay.get(start..).and_then(|s| s.find(fn_name)) {
         let pos = start + rel;
         let mut end = pos + n.len();
         let ok_before = pos
@@ -643,7 +717,23 @@ pub(super) fn contains_call_bounded(hay: &str, fn_name: &str) -> bool {
                 ws += 1;
             }
             if h.get(end) == Some(&b'(') {
-                return true;
+                // Exclude function/method definitions (`def eval(`, `function eval(`, `fn eval(`, `sub eval(`)
+                let mut back = pos;
+                while back > 0 && h.get(back - 1).is_some_and(|&b| b == b' ' || b == b'\t') {
+                    back -= 1;
+                }
+                let word_end = back;
+                while back > 0 && h.get(back - 1).is_some_and(|&b| is_ident_byte(b)) {
+                    back -= 1;
+                }
+                let prev_word = hay.get(back..word_end).unwrap_or("");
+                let is_def_kw = matches!(
+                    prev_word,
+                    "def" | "function" | "fn" | "sub" | "func" | "class"
+                );
+                if !is_def_kw {
+                    return true;
+                }
             }
         }
         start = pos + 1;
@@ -678,7 +768,7 @@ pub fn detect_language_hint(path: &Path, views: &[(String, Vec<u8>)]) -> String 
     {
         return "vscode_tasks".to_string();
     }
-    if AI_AGENT_FILENAMES.contains(&name_low.as_str()) {
+    if AI_AGENT_FILENAMES.contains(&name_low.as_str()) || ext == ".mdc" {
         return "ai_agent_doc".to_string();
     }
     if name_low == "package.json" {
@@ -710,6 +800,7 @@ pub fn detect_language_hint(path: &Path, views: &[(String, Vec<u8>)]) -> String 
         ".c" | ".h" => return "c".to_string(),
         ".cc" | ".cpp" => return "cpp".to_string(),
         ".rs" => return "rust".to_string(),
+        ".go" => return "go".to_string(),
         ".json" => return "json".to_string(),
         ".md" | ".markdown" => return "markdown".to_string(),
         ".service" | ".timer" => return "systemd_unit".to_string(),
@@ -940,6 +1031,673 @@ pub(super) fn is_bytecode_view(view_name: &str) -> bool {
     BYTECODE_VIEW_PREFIXES.iter().any(|p| low.starts_with(p))
 }
 
+/// Strip standalone Python triple-quoted docstrings (`"""..."""` / `'''...'''`)
+/// appearing at module, class, or function start. Never strips assigned/expression
+/// triple-quoted string literals (`payload = """..."""`) or any script reading `__doc__`.
+pub(super) fn strip_python_docstrings(text: &str) -> String {
+    if (!text.contains("\"\"\"") && !text.contains("'''")) || text.contains("__doc__") {
+        return text.to_string();
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut expect_doc = true;
+    let mut in_def_sig = false;
+    let mut idx = 0usize;
+
+    while let Some(&line) = lines.get(idx) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            out.push_str(line);
+            out.push('\n');
+            idx += 1;
+            continue;
+        }
+        if expect_doc {
+            let after_pfx = trimmed
+                .strip_prefix("r\"\"\"")
+                .or_else(|| trimmed.strip_prefix("R\"\"\""))
+                .or_else(|| trimmed.strip_prefix("u\"\"\""))
+                .or_else(|| trimmed.strip_prefix("U\"\"\""))
+                .or_else(|| trimmed.strip_prefix("\"\"\""))
+                .map(|r| ("\"\"\"", r))
+                .or_else(|| {
+                    trimmed
+                        .strip_prefix("r'''")
+                        .or_else(|| trimmed.strip_prefix("R'''"))
+                        .or_else(|| trimmed.strip_prefix("u'''"))
+                        .or_else(|| trimmed.strip_prefix("U'''"))
+                        .or_else(|| trimmed.strip_prefix("'''"))
+                        .map(|r| ("'''", r))
+                });
+            if let Some((delim, rest_first)) = after_pfx {
+                // Single-line docstring: must end cleanly (nothing or `# comment` after closing delim)
+                if let Some(close_pos) = rest_first.find(delim) {
+                    let tail = rest_first
+                        .get(close_pos + 3..)
+                        .unwrap_or("")
+                        .trim_start();
+                    if tail.is_empty() || tail.starts_with('#') {
+                        expect_doc = false;
+                        idx += 1;
+                        continue;
+                    }
+                } else {
+                    // Multi-line docstring: find closing delimiter on a subsequent line
+                    let mut end_idx = idx + 1;
+                    let mut closed_cleanly = false;
+                    while let Some(&next_line) = lines.get(end_idx) {
+                        if let Some(cpos) = next_line.find(delim) {
+                            let tail = next_line.get(cpos + 3..).unwrap_or("").trim_start();
+                            if tail.is_empty() || tail.starts_with('#') {
+                                closed_cleanly = true;
+                            }
+                            break;
+                        }
+                        end_idx += 1;
+                    }
+                    if closed_cleanly {
+                        expect_doc = false;
+                        idx = end_idx + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        // Update docstring expectation based on def/class headers
+        let is_header_start = trimmed.starts_with("def ")
+            || trimmed.starts_with("async def ")
+            || trimmed.starts_with("class ");
+        let code_part = trimmed.split('#').next().unwrap_or(trimmed).trim_end();
+        if is_header_start {
+            if code_part.ends_with(':') {
+                expect_doc = true;
+                in_def_sig = false;
+            } else {
+                expect_doc = false;
+                in_def_sig = true;
+            }
+        } else if in_def_sig {
+            if code_part.ends_with(':') {
+                expect_doc = true;
+                in_def_sig = false;
+            }
+        } else if trimmed.starts_with("from __future__ import ") {
+            // Module docstring may follow future imports? No, in Python docstring comes before __future__,
+            // so once any real statement runs, disable module docstring expectation.
+            expect_doc = false;
+        } else {
+            expect_doc = false;
+        }
+
+        out.push_str(line);
+        out.push('\n');
+        idx += 1;
+    }
+    out
+}
+
+/// String-literal-aware `//` and `/* ... */` comment stripper for Rust, C, C++, JS, TS, Go, PHP.
+/// Preserves URLs inside quotes (`"https://..."`) and Rust lifetimes (`'a`).
+pub(super) fn strip_c_style_comments(text: &str, is_rust: bool) -> String {
+    if !text.contains("//") && !text.contains("/*") {
+        return text.to_string();
+    }
+    let b = text.as_bytes();
+    let n = b.len();
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    let mut in_str: Option<u8> = None;
+
+    while let Some(&c) = b.get(i) {
+        if let Some(q) = in_str {
+            out.push(c);
+            if c == b'\\' && i + 1 < n {
+                if let Some(&esc) = b.get(i + 1) {
+                    out.push(esc);
+                }
+                i += 2;
+                continue;
+            }
+            if c == q {
+                in_str = None;
+            }
+            i += 1;
+            continue;
+        }
+
+        if c == b'"' || c == b'`' {
+            in_str = Some(c);
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b'\'' {
+            if is_rust {
+                // Only treat as a Rust char literal (`'x'` or `'\n'`), never as a lifetime (`'a`)!
+                let is_char_lit = (b.get(i + 1) == Some(&b'\\')
+                    && (b.get(i + 3) == Some(&b'\'') || b.get(i + 5) == Some(&b'\'')))
+                    || (b.get(i + 1).is_some_and(|&ch| ch != b'\n' && ch != b'\'')
+                        && b.get(i + 2) == Some(&b'\''));
+                if is_char_lit {
+                    in_str = Some(b'\'');
+                }
+            } else {
+                in_str = Some(b'\'');
+            }
+            out.push(c);
+            i += 1;
+            continue;
+        }
+        if c == b'/' && b.get(i + 1) == Some(&b'/') {
+            i += 2;
+            while let Some(&ch) = b.get(i) {
+                if ch == b'\n' {
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && b.get(i + 1) == Some(&b'*') {
+            i += 2;
+            out.push(b' ');
+            while i < n {
+                if b.get(i) == Some(&b'*') && b.get(i + 1) == Some(&b'/') {
+                    i += 2;
+                    break;
+                }
+                if b.get(i) == Some(&b'\n') {
+                    out.push(b'\n');
+                }
+                i += 1;
+            }
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub(super) fn strip_comments_for_lang(text: &str, lang: &str) -> String {
+    match lang {
+        "python" => {
+            let no_doc = strip_python_docstrings(text);
+            strip_hash_comments(&no_doc, lang)
+        }
+        "rust" => strip_c_style_comments(text, true),
+        "c" | "cpp" | "javascript" | "typescript" | "go" => strip_c_style_comments(text, false),
+        "php" => {
+            let no_c = strip_c_style_comments(text, false);
+            strip_hash_comments(&no_c, "shell")
+        }
+        _ => strip_hash_comments(text, lang),
+    }
+}
+
+/// Return true iff at least one occurrence of `needle_low` (e.g. `.netrc`) appears on a line
+/// that is NOT purely a boolean existence/stat check (`os.path.exists`, `Path.exists`, `test -f`).
+pub(super) fn has_non_existence_cred_ref(txt: &str, needle_low: &str) -> bool {
+    for line in txt.lines() {
+        let l_low = line.to_ascii_lowercase();
+        if !l_low.contains(needle_low) {
+            continue;
+        }
+        let is_exist_only = s2().re_existence_check.is_match(line)
+            && !s2().re_cred_read_action.is_match(line);
+        if !is_exist_only {
+            return true;
+        }
+    }
+    false
+}
+
+/// Parse a POSIX `inet_aton` numeric/hex/octal/shortened IPv4 host string.
+/// Returns `Some(ipv4_u32)` ONLY when the host uses a non-standard/obfuscated form
+/// (not plain 4-part decimal dotted quad like `169.254.169.254`).
+fn parse_obfuscated_ipv4(host: &str) -> Option<u32> {
+    if host.is_empty() || host.len() > 48 {
+        return None;
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let mut used_obf_form = parts.len() < 4;
+    let mut nums: Vec<u64> = Vec::with_capacity(parts.len());
+    for part in &parts {
+        if part.is_empty() {
+            return None;
+        }
+        let val = if let Some(hx) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
+            if hx.is_empty() {
+                return None;
+            }
+            used_obf_form = true;
+            u64::from_str_radix(hx, 16).ok()?
+        } else if part.len() > 1 && part.starts_with('0') {
+            used_obf_form = true;
+            u64::from_str_radix(part, 8).ok()?
+        } else {
+            part.parse::<u64>().ok()?
+        };
+        nums.push(val);
+    }
+    if !used_obf_form {
+        return None;
+    }
+    let ip: u64 = match nums.as_slice() {
+        [a] if *a <= 0xFFFF_FFFF => *a,
+        [a, b] if *a <= 0xFF && *b <= 0x00FF_FFFF => (*a << 24) | *b,
+        [a, b, c] if *a <= 0xFF && *b <= 0xFF && *c <= 0xFFFF => (*a << 24) | (*b << 16) | *c,
+        [a, b, c, d] if *a <= 0xFF && *b <= 0xFF && *c <= 0xFF && *d <= 0xFF => {
+            (*a << 24) | (*b << 16) | (*c << 8) | *d
+        }
+        _ => return None,
+    };
+    Some(ip as u32)
+}
+
+/// Detect obfuscated numeric/hex/octal/shortened IPv4 cloud IMDS URLs resolving to
+/// AWS/Azure/GCP link-local IMDS (`169.254.169.254` = `0xA9FEA9FE`) or AWS ECS (`169.254.170.2` = `0xA9FEAA02`).
+pub(super) fn has_obfuscated_imds_url(txt: &str) -> bool {
+    const IMDS_IP_EC2: u32 = 0xA9FE_A9FE;
+    const IMDS_IP_ECS: u32 = 0xA9FE_AA02;
+    for scheme in ["http://", "https://"] {
+        let mut search = 0usize;
+        while let Some(rel) = txt.get(search..).and_then(|s| s.find(scheme)) {
+            let host_start = search + rel + scheme.len();
+            let rest = txt.get(host_start..).unwrap_or("");
+            let host_len = rest
+                .bytes()
+                .take_while(|&b| b.is_ascii_alphanumeric() || b == b'.')
+                .count();
+            if let Some(host) = rest.get(..host_len) {
+                if let Some(ip) = parse_obfuscated_ipv4(host) {
+                    if ip == IMDS_IP_EC2 || ip == IMDS_IP_ECS {
+                        return true;
+                    }
+                }
+            }
+            search = host_start + host_len.max(1);
+        }
+    }
+    false
+}
+
+/// Detect destructive in-place file overwrite (`r+b`/`.truncate(` or reading & overwriting
+/// the SAME path variable, distinguishing destructive ransomware from copy-only encrypted backups).
+pub(super) fn has_inplace_overwrite(txt: &str) -> bool {
+    let low = txt.to_ascii_lowercase();
+    if low.contains("'r+b'")
+        || low.contains("\"r+b\"")
+        || low.contains("'rb+'")
+        || low.contains("\"rb+\"")
+        || low.contains("'r+'")
+        || low.contains("\"r+\"")
+        || low.contains(".truncate(")
+    {
+        return true;
+    }
+    // Same-variable `<var>.read_bytes()` and `<var>.write_bytes(` (e.g. `p.write_bytes(...p.read_bytes()...)`)
+    let mut read_vars: HashSet<&str> = HashSet::new();
+    for pat in [".read_bytes(", ".read_text("] {
+        let mut s = 0usize;
+        while let Some(rel) = txt.get(s..).and_then(|t| t.find(pat)) {
+            let pos = s + rel;
+            let bytes = txt.as_bytes();
+            let mut b = pos;
+            while b > 0
+                && bytes
+                    .get(b - 1)
+                    .is_some_and(|&ch| is_ident_byte(ch) || ch == b'.')
+            {
+                b -= 1;
+            }
+            if let Some(v) = txt.get(b..pos) {
+                if !v.is_empty() {
+                    read_vars.insert(v);
+                }
+            }
+            s = pos + pat.len();
+        }
+    }
+    if !read_vars.is_empty() {
+        for pat in [".write_bytes(", ".write_text("] {
+            let mut s = 0usize;
+            while let Some(rel) = txt.get(s..).and_then(|t| t.find(pat)) {
+                let pos = s + rel;
+                let bytes = txt.as_bytes();
+                let mut b = pos;
+                while b > 0
+                    && bytes
+                        .get(b - 1)
+                        .is_some_and(|&ch| is_ident_byte(ch) || ch == b'.')
+                {
+                    b -= 1;
+                }
+                if let Some(v) = txt.get(b..pos) {
+                    if read_vars.contains(v) {
+                        return true;
+                    }
+                }
+                s = pos + pat.len();
+            }
+        }
+    }
+    // Same-variable `open(<var>, 'rb')` + `open(<var>, 'wb')`, `readFileSync(<var>)` + `writeFileSync(<var>,`,
+    // `binread(<var>)` + `binwrite(<var>,`
+    let extract_first_arg = |text: &str, call_pat: &str| -> HashSet<String> {
+        let mut set = HashSet::new();
+        let mut s = 0usize;
+        while let Some(rel) = text.get(s..).and_then(|t| t.find(call_pat)) {
+            let start = s + rel + call_pat.len();
+            if let Some(rest) = text.get(start..) {
+                let arg_end = rest
+                    .find([',', ')'])
+                    .unwrap_or(rest.len().min(48))
+                    .min(48);
+                let arg = rest.get(..arg_end).unwrap_or("").trim();
+                if !arg.is_empty()
+                    && arg
+                        .bytes()
+                        .all(|b| is_ident_byte(b) || b == b'.')
+                {
+                    set.insert(arg.to_string());
+                }
+            }
+            s = start;
+        }
+        set
+    };
+    for (r_call, w_call) in [
+        ("readFileSync(", "writeFileSync("),
+        ("File.binread(", "File.binwrite("),
+        ("File.read(", "File.write("),
+    ] {
+        let rset = extract_first_arg(txt, r_call);
+        if !rset.is_empty() {
+            let wset = extract_first_arg(txt, w_call);
+            if rset.iter().any(|v| wset.contains(v)) {
+                return true;
+            }
+        }
+    }
+    // Same-variable Python `open(<var>, 'rb')` + `open(<var>, 'wb')`
+    if txt.contains("open(") {
+        let mut open_r: HashSet<String> = HashSet::new();
+        let mut open_w: HashSet<String> = HashSet::new();
+        let mut s = 0usize;
+        while let Some(rel) = txt.get(s..).and_then(|t| t.find("open(")) {
+            let start = s + rel + 5;
+            if let Some(rest) = txt.get(start..) {
+                let end = rest.find(')').unwrap_or(rest.len().min(80)).min(80);
+                let inside = rest.get(..end).unwrap_or("");
+                if let Some((arg0, arg1)) = inside.split_once(',') {
+                    let v = arg0.trim();
+                    let mode = arg1.trim();
+                    if !v.is_empty() && v.bytes().all(|b| is_ident_byte(b) || b == b'.') {
+                        if mode.contains("'rb'") || mode.contains("\"rb\"") || mode.contains("'r'") || mode.contains("\"r\"") {
+                            open_r.insert(v.to_string());
+                        } else if mode.contains("'wb'") || mode.contains("\"wb\"") || mode.contains("'w'") || mode.contains("\"w\"") {
+                            open_w.insert(v.to_string());
+                        }
+                    }
+                }
+            }
+            s = start;
+        }
+        if open_r.iter().any(|v| open_w.contains(v)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Check if a shell-RC write context carries suspicious persistence semantics
+/// (excluding benign local `export PATH=...` / `export EDITOR=...` / `alias ...` appends).
+pub(super) fn is_suspicious_rc_payload(ctx: &str, has_cred: bool) -> bool {
+    if has_cred {
+        return true;
+    }
+    let low = ctx.to_ascii_lowercase();
+    if [
+        "http://",
+        "https://",
+        "curl ",
+        "curl\t",
+        "wget ",
+        "wget\t",
+        "/tmp/",
+        "/var/tmp/",
+        "/dev/shm/",
+        "/run/shm/",
+        "base64",
+        "b64decode",
+        "eval ",
+        "eval(",
+        "exec ",
+        "exec(",
+        "python -c",
+        "python3 -c",
+        "perl -e",
+        "ruby -e",
+        "bash -c",
+        "sh -c",
+        "ld_preload",
+        "ld_audit",
+        "gconv_path",
+        "bash_env",
+        "pythonstartup",
+        "prompt_command",
+        "nohup ",
+        "setsid ",
+        "/dev/tcp/",
+        "/dev/udp/",
+        "nc ",
+        "ncat ",
+        "socat ",
+        ">/dev/null 2>&1 &",
+        "&>/dev/null &",
+        " &\\n",
+        " &\n",
+    ]
+    .iter()
+    .any(|&tok| low.contains(tok))
+    {
+        return true;
+    }
+    // Check for hidden dot-binary paths (e.g., `~/.sync_daemon` or `/home/u/.hidden`),
+    // while ignoring standard benign rc/toolchain dotfiles.
+    const BENIGN_DOT_SEGMENTS: &[&str] = &[
+        "/.local/bin",
+        "/.cargo/bin",
+        "/.bashrc",
+        "/.bash_profile",
+        "/.profile",
+        "/.zshrc",
+        "/.zprofile",
+        "/.nvm",
+        "/.pyenv",
+        "/.rbenv",
+        "/.rustup",
+        "/.go/bin",
+        "/.npm",
+        "/.volta",
+        "/.asdf",
+        "/.sdkman",
+        "/.fzf",
+        "/.opam",
+        "/.ghcup",
+    ];
+    let mut s = 0usize;
+    while let Some(rel) = low.get(s..).and_then(|t| t.find("/.")) {
+        let pos = s + rel;
+        let rest = low.get(pos..).unwrap_or("");
+        let is_benign_dot = BENIGN_DOT_SEGMENTS.iter().any(|&b| rest.starts_with(b));
+        if !is_benign_dot && rest.as_bytes().get(2).is_some_and(u8::is_ascii_alphanumeric) {
+            return true;
+        }
+        s = pos + 2;
+    }
+    false
+}
+
+/// Detect multi-line shell RC (`.bashrc`/`.zshrc`/`.profile`) and `authorized_keys`
+/// write/append operations across a bounded 12-line window (`RT_A19` + generalization).
+pub(super) fn has_multiline_persist_writes(txt: &str, has_cred: bool) -> (bool, bool) {
+    let lines: Vec<&str> = txt.lines().collect();
+    let mut rc_hit = false;
+    let mut auth_hit = false;
+
+    let is_write_line = |l_low: &str| -> bool {
+        l_low.contains(".open('a'")
+            || l_low.contains(".open(\"a\"")
+            || l_low.contains(".open('w'")
+            || l_low.contains(".open(\"w\"")
+            || l_low.contains("open(") && (l_low.contains("'a'") || l_low.contains("\"a\"") || l_low.contains("'w'") || l_low.contains("\"w\"") || l_low.contains("'a+'"))
+            || l_low.contains(".write(")
+            || l_low.contains(".write_text(")
+            || l_low.contains(".write_bytes(")
+            || l_low.contains("appendfile")
+            || l_low.contains("writefile")
+            || l_low.contains(">>")
+            || l_low.contains("tee ")
+    };
+
+    for (idx, &line) in lines.iter().enumerate() {
+        let low = line.to_ascii_lowercase();
+        let has_rc = !rc_hit
+            && (low.contains(".bashrc")
+                || low.contains(".bash_profile")
+                || low.contains(".zshrc")
+                || low.contains(".profile"));
+        let has_auth = !auth_hit && low.contains("authorized_keys");
+        if !has_rc && !has_auth {
+            continue;
+        }
+        let end = (idx + 12).min(lines.len());
+        let window_slice = lines.get(idx..end).unwrap_or(&[]);
+        let window_text = window_slice.join("\n");
+        let win_low = window_text.to_ascii_lowercase();
+        if has_auth && is_write_line(&win_low) {
+            auth_hit = true;
+        }
+        if has_rc && is_write_line(&win_low) && is_suspicious_rc_payload(&window_text, has_cred) {
+            rc_hit = true;
+        }
+        if rc_hit && auth_hit {
+            break;
+        }
+    }
+    (rc_hit, auth_hit)
+}
+
+/// Detect Python `builtins` reflection (unaliased `import builtins` or `import builtins as X`)
+/// and `importlib.import_module(...)` + `getattr(...)` dynamic execution sinks (`RC-A1`).
+pub(super) fn detect_python_reflection_exec(txt: &str) -> Option<&'static str> {
+    // 1. `builtins` (unaliased or aliased) + `getattr` / `vars` / `__dict__`
+    if txt.contains("builtins") && (txt.contains("getattr") || txt.contains("vars(") || txt.contains("__dict__")) {
+        let mut names: Vec<String> = Vec::new();
+        if s2().re_builtins_import.is_match(txt) || txt.contains("getattr(builtins") || txt.contains("vars(builtins") || txt.contains("builtins.__dict__") {
+            names.push("builtins".to_string());
+        }
+        for cap in s2().re_builtins_alias.captures_iter(txt).take(6) {
+            if let Some(m) = cap.get(1) {
+                names.push(m.as_str().to_string());
+            }
+        }
+        for bname in &names {
+            if txt.contains(&format!("{bname}.__dict__")) || txt.contains(&format!("vars({bname})")) {
+                return Some("builtins_reflection");
+            }
+            let pat = format!("getattr({bname},");
+            let pat_sp = format!("getattr( {bname},");
+            for needle in [pat.as_str(), pat_sp.as_str()] {
+                if let Some(pos) = txt.find(needle) {
+                    let arg_rest = txt.get(pos + needle.len()..).unwrap_or("").trim_start();
+                    // Allow benign hardcoded stdlib error/type lookups like `getattr(builtins, 'FileNotFoundError', ...)`
+                    let is_benign_literal = (arg_rest.starts_with('\'') || arg_rest.starts_with('"')) && {
+                        let q = arg_rest.as_bytes().first().copied().unwrap_or(b'\'');
+                        let rest = arg_rest.get(1..).unwrap_or("");
+                        if let Some(end_q) = rest.find(q as char) {
+                            let attr = rest.get(..end_q).unwrap_or("");
+                            let after_q = rest.get(end_q + 1..).unwrap_or("").trim_start();
+                            !after_q.starts_with('+')
+                                && !matches!(attr, "exec" | "eval" | "compile" | "__import__")
+                        } else {
+                            false
+                        }
+                    };
+                    if !is_benign_literal {
+                        return Some("builtins_reflection");
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. `importlib.import_module(...)` + `getattr(...)`
+    if txt.contains("import_module") && s2().re_importlib_call.is_match(txt) && txt.contains("getattr(") {
+        let mut susp_mod = false;
+        let mut s = 0usize;
+        while let Some(rel) = txt.get(s..).and_then(|t| t.find("import_module(")) {
+            let arg_start = s + rel + "import_module(".len();
+            let rest = txt.get(arg_start..).unwrap_or("").trim_start();
+            let arg_end = rest.find([')', ',']).unwrap_or(rest.len().min(64)).min(64);
+            let arg = rest.get(..arg_end).unwrap_or("").trim();
+            let is_literal_safe = (arg.starts_with('\'') && arg.ends_with('\'') && arg.len() >= 2)
+                || (arg.starts_with('"') && arg.ends_with('"') && arg.len() >= 2);
+            if is_literal_safe {
+                let inner = arg.get(1..arg.len().saturating_sub(1)).unwrap_or("");
+                if matches!(
+                    inner,
+                    "os" | "subprocess" | "builtins" | "ctypes" | "pty" | "shutil" | "posix" | "socket"
+                ) {
+                    susp_mod = true;
+                    break;
+                }
+            } else if !arg.is_empty() {
+                // Variable or expression passed to `import_module`
+                susp_mod = true;
+                break;
+            }
+            s = arg_start;
+        }
+        if susp_mod {
+            let mut g_s = 0usize;
+            while let Some(rel) = txt.get(g_s..).and_then(|t| t.find("getattr(")) {
+                let arg_start = g_s + rel + "getattr(".len();
+                let rest = txt.get(arg_start..).unwrap_or("");
+                if let Some(comma) = rest.find(',') {
+                    let second = rest.get(comma + 1..).unwrap_or("").trim_start();
+                    let end2 = second.find([')', ',']).unwrap_or(second.len().min(64)).min(64);
+                    let attr_expr = second.get(..end2).unwrap_or("").trim();
+                    let is_lit = (attr_expr.starts_with('\'') && attr_expr.ends_with('\'') && attr_expr.len() >= 2)
+                        || (attr_expr.starts_with('"') && attr_expr.ends_with('"') && attr_expr.len() >= 2);
+                    if is_lit {
+                        let inner = attr_expr.get(1..attr_expr.len().saturating_sub(1)).unwrap_or("");
+                        if matches!(
+                            inner,
+                            "system" | "popen" | "exec" | "eval" | "compile" | "Popen" | "run"
+                                | "call" | "check_output" | "check_call" | "execve" | "execv"
+                                | "spawn" | "syscall" | "CDLL" | "LoadLibrary"
+                        ) {
+                            return Some("importlib_reflection");
+                        }
+                    } else if !attr_expr.is_empty() {
+                        return Some("importlib_reflection");
+                    }
+                }
+                g_s = arg_start;
+            }
+        }
+    }
+
+    None
+}
+
 #[derive(Default)]
 pub(super) struct AcgMeta {
     pub(super) derived_caps: HashSet<&'static str>,
@@ -948,6 +1706,7 @@ pub(super) struct AcgMeta {
     pub(super) has_zw: bool,
     pub(super) dyn_cred_assembly: bool,
     pub(super) covert_dns_exfil: bool,
+    pub(super) obfuscated_imds: bool,
     pub(super) ctypes_direct_syscall: bool,
     pub(super) stdlib_archive_class: bool,
     pub(super) supply_chain_hit: bool,
@@ -955,6 +1714,7 @@ pub(super) struct AcgMeta {
     pub(super) ai_agent_hijack: bool,
     pub(super) env_dropin_hit: bool,
     pub(super) scheduled_link_hit: bool,
+    pub(super) systemd_unit_exec_hit: bool,
     pub(super) lotl_transient_hit: bool,
     pub(super) desktop_persist_hit: bool,
     pub(super) gnome_gjs_hit: bool,
