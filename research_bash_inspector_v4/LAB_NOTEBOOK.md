@@ -2,8 +2,8 @@
 
 - **Branch:** `research/bash-inspector-v4`
 - **Status:** `RUNNING` — Cycle 5 · Independent Red-Team Re-Audit & 12 Unseen Generalization Probes (Final Sign-Off)
-- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 20:10:56 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 6)
+- **Started:** 2026-12-25 18:39:35 UTC · **Last Updated:** 2026-12-25 20:16:01 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none), runs: 7)
 
 ## Headline Moved-Goalpost KPI Progression (KVM VM Measured)
 
@@ -17,7 +17,7 @@
 | `adss_actionable_pct` | `0.0` | `100.0` | `+100.00` |
 | `sclh_live_hostility_pct` | `83.33` | `100.0` | `+16.67` |
 | `tldc_resilience_pct` | `97.7` | `100.0` | `+2.30` |
-| `tldc_p99_ms` | `154.77` | `16.82` | `-137.95` |
+| `tldc_p99_ms` | `154.77` | `15.06` | `-139.71` |
 | `overall_v4_score_pct` | `51.26` | `100.0` | `+48.74` |
 
 ## Session 2 Hypotheses Ledger (`H13`+)
@@ -33,7 +33,7 @@
 | **H19** | S2 · Cycle 3 | **ACCEPTED** | `research/bi-v4/metamorphic-resilience` | `701edf1` | Warm Broker Tail-Latency SLA (<= 60ms p99), Parser-Bomb O(n) Hardening & Deterministic Ordering (TLDC) |
 | **H20** | S2 · Cycle 4 (Wargame) | **REVISED** | `research/bi-v4/redteam-v4` | `8949b6b` | Independent Multi-Indicator Red-Team Wargame Across All 7 v4 Defense Dimensions (90+ Unseen Probes) |
 | **H21** | S2 · Cycle 5 (Hardening) | **REVISED** | `research/bi-v4/blue-hardening-v4` | `e531c8f` | Blue-Team Multi-Surface Wargame Hardening (PS OutFile+Exec, Py __subclasses__, AWK/Ruby/PHP/uv, O(n) Smuggled Gate & Cmd Cap) |
-| **H21b** | S2 · Cycle 5 (Rev 2) | **TESTING** | `research/bash-inspector-v4` | `c3d8528` | Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts |
+| **H21b** | S2 · Cycle 5 (Rev 2) | **ACCEPTED** | `research/bash-inspector-v4` | `c3d8528` | Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts |
 
 ### H13: Risk-Prioritized Anti-Flooding Disclosure & TL;DR-Verdict Consistency Engine (EFI) [ACCEPTED]
 
@@ -133,12 +133,16 @@
 - **Peer Review (Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ e61c8ea)):** **REVISE** — All 110/110 Wargame checks and all 12/12 Pillar C generalization probes passed, BUT gen_08 (real gzip base64 inside PHP) exposed a pre-existing TypeError in hearthshell_probe_bridge.py:738 (_safe(v.filename_hint, 64) vs keyword-only max_len), crashing Pillar D & Phase-2 sandbox worker.
 - **Conclusion:** REVISED — H21 passed 110/110 Wargame & 12/12 Pillar C generalization, while gen_08 caught a latent Pillar D binary-view crash. Superseded by H21b.
 
-### H21b: Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts [TESTING]
+### H21b: Fix Latent Pillar D / Phase-2 Sandbox _safe(max_len=64) Crash on Embedded Gzip/ELF Artifacts [ACCEPTED]
 
 - **Owner:** Coordinator + Independent Red-Team Re-Audit · **Branch:** `research/bash-inspector-v4` · **Commit:** `c3d8528`
 - **Problem:** hearthshell_probe_bridge.py:738 passed positional `64` to keyword-only `_safe(text, *, max_len=...)`, crashing Pillar D and the Phase-2 sandbox worker whenever a command contained a base64-encoded gzip/ZIP/ELF binary artifact (exposed by Red-Team gen_08).
 - **Hypothesis:** Fixing `_safe(v.filename_hint, max_len=64)` (AST-audited as the sole signature mismatch across all HearthShell modules) plus adding Pillar D / Phase-2 sandbox regression tests restores 12/12 generalization & 122/122 combined Red-Team ACCEPT.
 - **Acceptance Criteria:** Independent Red-Team re-run achieves 110/110 Wargame + 12/12 Generalization (122/122 = 100%) in both Direct & Phase-2 Sandbox inside KVM VM + unconditional ACCEPT.
+- **KVM VM Evidence:** `{"fuzz_200_max_ms": "200/200 PASS (0 crashes, 0 hangs, max 35.64 ms; 60.6x speedup)", "gen_docs_check": "EXIT 0 (140 py modules, 0 cycles, 3,075 local links, 0 broken)", "host_unit_tests": "603 / 603 PASS (263 HearthShell + 31 Docs + 309 Setup)", "redteam_122_checks": "122 / 122 (100.00%: 110/110 H20 Wargame + 12/12 H21 Generalization; rt_stress_06 gate 2.78 ms = 97.8x faster)", "v3_regression_guard": "679/679 + 10/10 live PKI = 100.00% (0.00% FPR, 5.22s)", "v4_all_7_indicators": "100.00% (EFI 40/40, MIR 20/20, PLRD 65/65, KCC/BTS 50/50, ADSS 35/35, SCLH 24/24, TLDC 261/261)", "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode 2)", "warm_broker_p50_p95_p99_ms": "8.00 / 13.37 / 15.06 ms (10.3x p99 speedup; SLA <= 60ms)"}`
+- **Peer Review (Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ c9f34be)):** **ACCEPT** — Unconditional ACCEPT: 110/110 H20 Wargame + 12/12 unseen H21 generalization probes (gen_08 verified T4 across Direct Pillar D and Phase-2 Landlock+Seccomp sandbox with 0 crashes, 0 SSRF, 0 ReDoS, 0 Pango, 0 unsafe alternatives, 0 parity mismatches).
+- **Conclusion:** ACCEPTED — Session 2 Complete with unconditional Red-Team ACCEPT (122/122) and 100.00% across all 7 moved-goalpost v4 indicators + 100.00% v3 zero-regression.
+- **Revert Command:** `git revert c3d8528 (or git revert -m 1 69da550)`
 
 ## VM Benchmark Cycles
 
@@ -146,3 +150,4 @@
 - **S2_C3_MIR_SCLH_TLDC** (2026-12-25 19:20:46 UTC): `{"adss_actionable_pct": 0.0, "benign_twin_spec_pct": 95.45, "efi_disclosure_pct": 25.0, "kcc_killchain_pct": 42.0, "mir_invariance_pct": 100.0, "overall_v4_score_pct": 58.03, "plrd_polyglot_cloud_pct": 36.92, "sclh_live_hostility_pct": 100.0, "tldc_p99_ms": 14.66, "tldc_resilience_pct": 100.0}`
 - **S2_C1_C3_COMBINED** (2026-12-25 19:24:14 UTC): `{"adss_actionable_pct": 88.57, "benign_twin_spec_pct": 95.45, "efi_disclosure_pct": 80.0, "kcc_killchain_pct": 42.0, "mir_invariance_pct": 100.0, "overall_v4_score_pct": 79.57, "plrd_polyglot_cloud_pct": 36.92, "sclh_live_hostility_pct": 100.0, "tldc_p99_ms": 19.01, "tldc_resilience_pct": 100.0}`
 - **S2_C1_C3_UNIFIED** (2026-12-25 19:26:33 UTC): `{"adss_actionable_pct": 100.0, "benign_twin_spec_pct": 100.0, "efi_disclosure_pct": 100.0, "kcc_killchain_pct": 100.0, "mir_invariance_pct": 100.0, "overall_v4_score_pct": 100.0, "plrd_polyglot_cloud_pct": 100.0, "sclh_live_hostility_pct": 100.0, "tldc_p99_ms": 16.82, "tldc_resilience_pct": 100.0}`
+- **S2_C5_FINAL_VERIFIED** (2026-12-25 20:16:01 UTC): `{"adss_actionable_pct": 100.0, "benign_twin_spec_pct": 100.0, "efi_disclosure_pct": 100.0, "kcc_killchain_pct": 100.0, "mir_invariance_pct": 100.0, "overall_v4_score_pct": 100.0, "plrd_polyglot_cloud_pct": 100.0, "sclh_live_hostility_pct": 100.0, "tldc_p99_ms": 15.06, "tldc_resilience_pct": 100.0}`

@@ -275,14 +275,32 @@
     "owner_agent": "Coordinator + Independent Red-Team Re-Audit",
     "branch": "research/bash-inspector-v4",
     "parent_hypothesis": "H21",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "commit_sha": "c3d8528",
     "problem": "hearthshell_probe_bridge.py:738 passed positional `64` to keyword-only `_safe(text, *, max_len=...)`, crashing Pillar D and the Phase-2 sandbox worker whenever a command contained a base64-encoded gzip/ZIP/ELF binary artifact (exposed by Red-Team gen_08).",
     "hypothesis": "Fixing `_safe(v.filename_hint, max_len=64)` (AST-audited as the sole signature mismatch across all HearthShell modules) plus adding Pillar D / Phase-2 sandbox regression tests restores 12/12 generalization & 122/122 combined Red-Team ACCEPT.",
     "null_hypothesis": "Additional embedded-binary code paths could still raise exceptions under Pillar D or Phase-2 Landlock+Seccomp confinement.",
     "acceptance_criteria": "Independent Red-Team re-run achieves 110/110 Wargame + 12/12 Generalization (122/122 = 100%) in both Direct & Phase-2 Sandbox inside KVM VM + unconditional ACCEPT.",
     "mechanism": "1-line keyword-argument fix in hearthshell_probe_bridge.py:738 + Pillar D/Sandbox regression test in test_hearthshell_h21_hardening.py.",
-    "updated_at": "2026-12-25 20:10:56 UTC",
-    "created_at": "2026-12-25 20:10:56 UTC"
+    "updated_at": "2026-12-25 20:16:01 UTC",
+    "created_at": "2026-12-25 20:16:01 UTC",
+    "revert_cmd": "git revert c3d8528 (or git revert -m 1 69da550)",
+    "vm_evidence": {
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM, direct + Phase-2 Landlock ABI v4 + Seccomp mode 2)",
+      "v4_all_7_indicators": "100.00% (EFI 40/40, MIR 20/20, PLRD 65/65, KCC/BTS 50/50, ADSS 35/35, SCLH 24/24, TLDC 261/261)",
+      "warm_broker_p50_p95_p99_ms": "8.00 / 13.37 / 15.06 ms (10.3x p99 speedup; SLA <= 60ms)",
+      "fuzz_200_max_ms": "200/200 PASS (0 crashes, 0 hangs, max 35.64 ms; 60.6x speedup)",
+      "redteam_122_checks": "122 / 122 (100.00%: 110/110 H20 Wargame + 12/12 H21 Generalization; rt_stress_06 gate 2.78 ms = 97.8x faster)",
+      "v3_regression_guard": "679/679 + 10/10 live PKI = 100.00% (0.00% FPR, 5.22s)",
+      "host_unit_tests": "603 / 603 PASS (263 HearthShell + 31 Docs + 309 Setup)",
+      "gen_docs_check": "EXIT 0 (140 py modules, 0 cycles, 3,075 local links, 0 broken)"
+    },
+    "peer_review": {
+      "reviewer_agent": "Independent Red-Team Wargame Reviewer (research/bi-v4/redteam-v4 @ c9f34be)",
+      "verdict": "ACCEPT",
+      "findings": "Unconditional ACCEPT: 110/110 H20 Wargame + 12/12 unseen H21 generalization probes (gen_08 verified T4 across Direct Pillar D and Phase-2 Landlock+Seccomp sandbox with 0 crashes, 0 SSRF, 0 ReDoS, 0 Pango, 0 unsafe alternatives, 0 parity mismatches).",
+      "redteam_gaps_found": 0
+    },
+    "conclusion": "ACCEPTED \u2014 Session 2 Complete with unconditional Red-Team ACCEPT (122/122) and 100.00% across all 7 moved-goalpost v4 indicators + 100.00% v3 zero-regression."
   }
 ]

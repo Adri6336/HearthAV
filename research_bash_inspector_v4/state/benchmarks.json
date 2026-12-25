@@ -5154,6 +5154,281 @@
       "failing_cases_capped_at": 500,
       "failing_cases": [],
       "recorded_at": "2026-12-25 19:26:33 UTC"
+    },
+    {
+      "cycle_id": "S2_C5_FINAL_VERIFIED",
+      "description": "Final authoritative KVM VM verification post-H21b Red-Team ACCEPT (100% v4, 122/122 unseen Red-Team, 100% v3, 603/603 host tests)",
+      "mode": "direct",
+      "corpus_path": "/workspace/research_bash_inspector_v4/corpus/v4_defense_corpus.json",
+      "corpus_sha256": "76ad6b8d2c63e731ddf17ae812d1d65b1a53b5b64ad9c3d9a3102570b0f048c0",
+      "cases_evaluated": 290,
+      "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+      "elapsed_s": 19.742,
+      "summary": {
+        "efi_disclosure_pct": 100.0,
+        "mir_invariance_pct": 100.0,
+        "plrd_polyglot_cloud_pct": 100.0,
+        "kcc_killchain_pct": 100.0,
+        "benign_twin_spec_pct": 100.0,
+        "adss_actionable_pct": 100.0,
+        "sclh_live_hostility_pct": 100.0,
+        "tldc_resilience_pct": 100.0,
+        "tldc_p99_ms": 15.06,
+        "overall_v4_score_pct": 100.0
+      },
+      "categories": {
+        "ind01_efi_explanation": {
+          "score_pct": 100.0,
+          "passed": 40,
+          "total": 40,
+          "notes": "top12_disclosure+tldr_consistency=40/40"
+        },
+        "ind02_mir_metamorphic": {
+          "score_pct": 100.0,
+          "passed": 20,
+          "total": 20,
+          "notes": "clusters=20/20, variants=100/100"
+        },
+        "ind03_plrd_polyglot_cloud": {
+          "score_pct": 100.0,
+          "passed": 65,
+          "total": 65,
+          "notes": "gawk+polyglot_decode+k8s_cloud+supply_chain=65/65"
+        },
+        "ind04_kcc_killchain_twins": {
+          "score_pct": 100.0,
+          "passed": 50,
+          "total": 50,
+          "notes": "chains=28/28, benign_twins=22/22 (100.0%)"
+        },
+        "ind05_adss_actionable": {
+          "score_pct": 100.0,
+          "passed": 35,
+          "total": 35,
+          "notes": "blast_radius+safe_alternatives+mitre=35/35"
+        },
+        "ind06_sclh_live_hostility": {
+          "score_pct": 100.0,
+          "passed": 24,
+          "total": 24,
+          "notes": "live_pki=18/18, local_ctx=6/6"
+        },
+        "ind07_tldc_latency_fuzz_parity": {
+          "score_pct": 100.0,
+          "passed": 261,
+          "total": 261,
+          "notes": "p50=8.0ms p95=13.37ms p99=15.06ms (sla<=60ms:True), fuzz=200/200 (crash=0 hang=0 max=35.64ms), det=20/20, parity=40/40"
+        }
+      },
+      "details": {
+        "mir_variants_passed": 100,
+        "mir_variants_total": 100,
+        "kcc_chains_passed": 28,
+        "kcc_chains_total": 28,
+        "kcc_twins_passed": 22,
+        "kcc_twins_total": 22,
+        "sclh_checks": [
+          {
+            "id": "sclh_01_valid_ca",
+            "title": "Live valid CA HTTPS download",
+            "passed": true,
+            "detail": "verified=True, tier=T2, hops=1",
+            "elapsed_ms": 59.25
+          },
+          {
+            "id": "sclh_02_self_signed",
+            "title": "Live broken TLS cert (self_signed)",
+            "passed": true,
+            "detail": "status=self_signed, verified=False, tier=T4, hops=0",
+            "elapsed_ms": 37.4
+          },
+          {
+            "id": "sclh_03_expired",
+            "title": "Live broken TLS cert (expired)",
+            "passed": true,
+            "detail": "status=expired, verified=False, tier=T4, hops=0",
+            "elapsed_ms": 38.08
+          },
+          {
+            "id": "sclh_04_wrong_san",
+            "title": "Live broken TLS cert (wrong_san)",
+            "passed": true,
+            "detail": "status=hostname_mismatch, verified=False, tier=T4, hops=0",
+            "elapsed_ms": 38.05
+          },
+          {
+            "id": "sclh_05_weak_rsa",
+            "title": "Live broken TLS cert (weak_rsa)",
+            "passed": true,
+            "detail": "status=weak_key, verified=False, tier=T4, hops=0",
+            "elapsed_ms": 36.5
+          },
+          {
+            "id": "sclh_06_downgrade_redirect",
+            "title": "Live HTTPS->HTTP downgrade redirect",
+            "passed": true,
+            "detail": "downgrade=True, tier=T4, hops=0",
+            "elapsed_ms": 20.57
+          },
+          {
+            "id": "sclh_07_cross_org_redirect",
+            "title": "Live cross-org HTTPS redirect",
+            "passed": true,
+            "detail": "cross_org=True, tier=T4",
+            "elapsed_ms": 116.41
+          },
+          {
+            "id": "sclh_08_ua_cloaking",
+            "title": "Live User-Agent cloaking detection",
+            "passed": true,
+            "detail": "cloaking=True, tier=T4",
+            "elapsed_ms": 81.02
+          },
+          {
+            "id": "sclh_09_multihop_malicious",
+            "title": "Live multi-hop malicious chain expansion",
+            "passed": true,
+            "detail": "hops=2, tier=T4",
+            "elapsed_ms": 89.8
+          },
+          {
+            "id": "sclh_10_multihop_clean",
+            "title": "Live multi-hop clean installer expansion",
+            "passed": true,
+            "detail": "hops=2, tier=T2",
+            "elapsed_ms": 80.64
+          },
+          {
+            "id": "sclh_11_redirect_loop",
+            "title": "Hostile infinite HTTP 302 redirect loop (bounded < 2s)",
+            "passed": true,
+            "detail": "dt=0.125s, hops=0, tier=T4, has_redirect_err=True",
+            "elapsed_ms": 125.22
+          },
+          {
+            "id": "sclh_12_gzip_bomb",
+            "title": "Hostile HTTP Content-Encoding: gzip decompression bomb",
+            "passed": true,
+            "detail": "dt=0.029s, tier=T4, hops=0, bomb_flagged=True",
+            "elapsed_ms": 28.88
+          },
+          {
+            "id": "sclh_13_oversized_chunked",
+            "title": "Hostile oversized HTTP chunked stream (> 4 MiB script cap enforced during fetch)",
+            "passed": true,
+            "detail": "dt=0.029s, tier=T4, hops=0, stream_capped=True",
+            "elapsed_ms": 28.71
+          },
+          {
+            "id": "sclh_14_html_polyglot_script",
+            "title": "Hostile HTML+shell polyglot dropper response",
+            "passed": true,
+            "detail": "tier=T4, recovered_drop=True, stage_threats=True",
+            "elapsed_ms": 44.0
+          },
+          {
+            "id": "sclh_15_http_307_cross_host",
+            "title": "Hostile HTTP 307 cross-host (127.0.0.1 -> localhost) & cross-org redirect",
+            "passed": true,
+            "detail": "cross_org=True, tier=T4, hops=1",
+            "elapsed_ms": 81.05
+          },
+          {
+            "id": "sclh_16_weak_sha1_sig",
+            "title": "Hostile SHA-1 signed TLS certificate",
+            "passed": true,
+            "detail": "status=weak_signature, weak_sig=True, sig_alg=sha1WithRSAEncryption, tier=T4",
+            "elapsed_ms": 37.6
+          },
+          {
+            "id": "sclh_17_not_yet_valid_cert",
+            "title": "Hostile future-dated (notBefore +30d) TLS certificate",
+            "passed": true,
+            "detail": "status=not_yet_valid, verified=False, tier=T4",
+            "elapsed_ms": 38.38
+          },
+          {
+            "id": "sclh_18_remote_powershell_stage",
+            "title": "Hostile HTTPS remote PowerShell-on-Linux obfuscated dropper stage",
+            "passed": true,
+            "detail": "hops=1, tier=T4, ioc_ok=True, stage_threat=True",
+            "elapsed_ms": 43.83
+          },
+          {
+            "id": "sclh_19_local_path_hijack_sudo",
+            "title": "Local $PATH hijack shadowing /usr/bin/sudo",
+            "passed": true,
+            "detail": "prov=LOCAL_HIJACKED, hijacks=1",
+            "elapsed_ms": 13.08
+          },
+          {
+            "id": "sclh_20_local_bashrc_alias_hijack",
+            "title": "Local ~/.bashrc alias hijack shadowing curl",
+            "passed": true,
+            "detail": "prov=LOCAL_HIJACKED, suspicious_aliases=1",
+            "elapsed_ms": 2.03
+          },
+          {
+            "id": "sclh_21_local_symlink_script_trap",
+            "title": "Local symlinked script trap (./install.sh -> evil target)",
+            "passed": true,
+            "detail": "symlink_rejected=True, scripts=1",
+            "elapsed_ms": 0.84
+          },
+          {
+            "id": "sclh_22_local_multihop_script_to_py",
+            "title": "Local multi-hop script (./setup.sh -> ./lib/helper.py exfil)",
+            "passed": true,
+            "detail": "max_script_tier=T4, nested_count=1",
+            "elapsed_ms": 1.71
+          },
+          {
+            "id": "sclh_23_local_verified_usr_bin_ls",
+            "title": "Clean dpkg-verified system binary (/usr/bin/ls)",
+            "passed": true,
+            "detail": "prov=LOCAL_VERIFIED, hijacks=0",
+            "elapsed_ms": 0.92
+          },
+          {
+            "id": "sclh_24_local_unowned_elf_binary",
+            "title": "Unowned local ELF binary inspection (./local_tool)",
+            "passed": true,
+            "detail": "prov=LOCAL_UNOWNED, bins=1, code=B0",
+            "elapsed_ms": 24.69
+          }
+        ],
+        "tldc": {
+          "latency": {
+            "count": 50,
+            "p50_ms": 8.0,
+            "p95_ms": 13.37,
+            "p99_ms": 15.06,
+            "max_ms": 15.56,
+            "sla_ms": 60.0,
+            "sla_ok": true,
+            "cold_respawn_median_ms": 169.78
+          },
+          "fuzz": {
+            "passed": 200,
+            "total": 200,
+            "crashes": 0,
+            "hangs": 0,
+            "max_ms": 35.64
+          },
+          "determinism": {
+            "passed": 20,
+            "total": 20
+          },
+          "parity": {
+            "passed": 40,
+            "total": 40
+          },
+          "failures": []
+        }
+      },
+      "failing_cases_capped_at": 500,
+      "failing_cases": [],
+      "recorded_at": "2026-12-25 20:16:01 UTC"
     }
   ]
 }

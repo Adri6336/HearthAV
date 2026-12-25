@@ -2,15 +2,15 @@
   "program": "HearthShell v4 (Session 2) \u2014 Moved-Goalpost Defense Indicators Program",
   "branch": "research/bash-inspector-v4",
   "started_at": "2026-12-25 18:39:35 UTC",
-  "updated_at": "2026-12-25 20:10:56 UTC",
-  "status": "RUNNING",
-  "current_phase": "Cycle 5 \u00b7 Independent Red-Team Re-Audit & 12 Unseen Generalization Probes (Final Sign-Off)",
+  "updated_at": "2026-12-25 20:16:01 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Independent Red-Team ACCEPT (122/122) \u00b7 All 7 Moved-Goalpost Indicators 100.0% (p99 15.1 ms)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, Seccomp mode 2, -nic none)",
     "kernel": "Linux 6.8.0-163-generic (x86_64)",
-    "runs_completed": 6,
-    "last_run_at": "2026-12-25 19:26:33 UTC"
+    "runs_completed": 7,
+    "last_run_at": "2026-12-25 20:16:01 UTC"
   },
   "kpis": {
     "baseline": {
@@ -34,7 +34,7 @@
       "adss_actionable_pct": 100.0,
       "sclh_live_hostility_pct": 100.0,
       "tldc_resilience_pct": 100.0,
-      "tldc_p99_ms": 16.82,
+      "tldc_p99_ms": 15.06,
       "overall_v4_score_pct": 100.0
     }
   },
@@ -42,8 +42,8 @@
     {
       "name": "Coordinator (Principal Investigator)",
       "branch": "research/bash-inspector-v4",
-      "status": "ACTIVE",
-      "focus": "Session 2 orchestration, hypothesis design, KVM verification, merges"
+      "status": "DONE",
+      "focus": "Session 2 complete \u2014 100.00% across all 7 moved-goalpost defense indicators + 603/603 host tests"
     },
     {
       "name": "Defense Metrics & Adversarial Suite Scientist",
@@ -72,8 +72,8 @@
     {
       "name": "Independent Red-Team Wargame Reviewer",
       "branch": "research/bi-v4/redteam-v4",
-      "status": "ACTIVE",
-      "focus": "Re-verifying 110/110 H20 Wargame + running 12 brand-new unseen H21 generalization probes for final ACCEPT sign-off"
+      "status": "MERGED",
+      "focus": "Final ACCEPT sign-off merged (69da550): 122/122 (110/110 Wargame + 12/12 Generalization)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -88,44 +88,44 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v4",
-        "sha": "c3d8528",
-        "when": "0 seconds ago",
-        "subject": "fix(hearthshell): H21b fix Pillar D _safe(max_len=64) keyword-only crash on embedded gzip/ELF base64 blobs"
+        "sha": "69da550",
+        "when": "3 minutes ago",
+        "subject": "merge(bi-v4/redteam-v4): integrate H21/H21b final Red-Team ACCEPT sign-off (122/122 = 100%)"
       },
       {
         "name": "research/bi-v4/redteam-v4",
-        "sha": "e61c8ea",
-        "when": "2 minutes ago",
-        "subject": "test(redteam-v4): H21 verification (110/110 wargame) & 12-probe generalization audit (11/12 \u2014 exposes probe_bridge:738 crash)"
+        "sha": "c9f34be",
+        "when": "4 minutes ago",
+        "subject": "test(redteam-v4): H21b final KVM VM sign-off \u2014 ACCEPT (110/110 wargame + 12/12 generalization = 122/122)"
       },
       {
         "name": "research/bi-v4/blue-hardening-v4",
         "sha": "e531c8f",
-        "when": "9 minutes ago",
+        "when": "14 minutes ago",
         "subject": "perf(hearthshell): eliminate O(N^2) gate ReDoS, add non-bypassable flood dedup & H21 unit tests"
       },
       {
         "name": "research/bi-v4/polyglot-supplychain",
         "sha": "91ac1a2",
-        "when": "47 minutes ago",
+        "when": "52 minutes ago",
         "subject": "H16: Add cross-step compound kill-chain correlator and benign-twin calibration"
       },
       {
         "name": "research/bi-v4/explain-actionable",
         "sha": "0862102",
-        "when": "48 minutes ago",
+        "when": "53 minutes ago",
         "subject": "H14(ADSS): Structured blast-radius, reversibility, MITRE ATT&CK & safe-alternative engine"
       },
       {
         "name": "research/bi-v4/metamorphic-resilience",
         "sha": "701edf1",
-        "when": "52 minutes ago",
+        "when": "58 minutes ago",
         "subject": "perf(hearthshell): H19 tail-latency SLA (p99 154ms -> 18ms), O(n) parser-bomb fuzz & deterministic parity (TLDC 100%)"
       },
       {
         "name": "research/bi-v4/corpus-v4-metrics",
         "sha": "11111d8",
-        "when": "70 minutes ago",
+        "when": "75 minutes ago",
         "subject": "feat(research-v4): add 7-indicator v4 benchmark runner and KVM VM S2_C0_BASELINE metrics"
       },
       {
@@ -135,11 +135,15 @@
         "subject": "chore(research): sync consolidated single-branch tracker state"
       }
     ],
-    "commits_ahead_of_v3": 31,
+    "commits_ahead_of_v3": 35,
     "recent_commits": [
-      "c3d8528 (HEAD -> research/bash-inspector-v4) fix(hearthshell): H21b fix Pillar D _safe(max_len=64) keyword-only crash on embedded gzip/ELF base64 blobs",
+      "69da550 (HEAD -> research/bash-inspector-v4) merge(bi-v4/redteam-v4): integrate H21/H21b final Red-Team ACCEPT sign-off (122/122 = 100%)",
+      "c9f34be (research/bi-v4/redteam-v4) test(redteam-v4): H21b final KVM VM sign-off \u2014 ACCEPT (110/110 wargame + 12/12 generalization = 122/122)",
+      "8eecc1b merge(research/bash-inspector-v4): integrate H21b (c3d8528 / 00215b5) for final KVM VM verification",
+      "00215b5 chore(research-v4): record H21 REVISE & H21b Pillar D fix in live tracker",
+      "c3d8528 fix(hearthshell): H21b fix Pillar D _safe(max_len=64) keyword-only crash on embedded gzip/ELF base64 blobs",
       "bf187c1 merge(bi-v4/redteam-v4): integrate H21 generalization audit (110/110 Wargame, 11/12 Gen -> caught Pillar D _safe crash)",
-      "e61c8ea (research/bi-v4/redteam-v4) test(redteam-v4): H21 verification (110/110 wargame) & 12-probe generalization audit (11/12 \u2014 exposes probe_bridge:738 crash)",
+      "e61c8ea test(redteam-v4): H21 verification (110/110 wargame) & 12-probe generalization audit (11/12 \u2014 exposes probe_bridge:738 crash)",
       "27cdbfc merge(research/bash-inspector-v4): bring H21 blue-team hardening into redteam-v4 for final verification",
       "c2d86e9 chore(research-v4): record H21 merge and request final Independent Red-Team audit",
       "f55ad42 merge(bi-v4/blue-hardening-v4): integrate H21 root-cause hardening (110/110 Wargame, 104x gate ReDoS fix, p99=16.51ms)",
