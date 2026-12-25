@@ -66,6 +66,8 @@ from hearthshell_translate_rules import (
     _SED_STANDALONE_E_RE,
     _SHELL_BINS,
     _SPOOF_FLAG_INFO,
+    _SSHD_CONFIG_PATH_RE,
+    _SSHD_WEAKEN_DIRECTIVE_RE,
     _SUDOERS_PATH_RE,
     _SYSTEM_PACKAGE_MANAGERS,
     _URL_RE,
@@ -657,6 +659,19 @@ class _ToolsAndExecMixin:
                         targets=[a],
                         evidence="sed_sudoers",
                     )
+                    return
+                if _SSHD_CONFIG_PATH_RE.match(a) and _SSHD_WEAKEN_DIRECTIVE_RE.search(" ".join(scripts)):
+                    self._add_effect(
+                        effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                        severity="HIGH",
+                        is_threat=True,
+                        layer_id=lid,
+                        command="sed -i",
+                        summary=f"Weakens SSH daemon security configuration (`{_safe(a)}`) in-place using `sed -i`.",
+                        targets=[a],
+                        evidence="sshd_weaken_sed",
+                    )
+                    self.sensitive_paths.add(a)
                     return
                 pers = _match_persistence_path(a)
                 if pers is not None:
@@ -1295,6 +1310,19 @@ class _ToolsAndExecMixin:
                 )
                 self.sensitive_paths.add(dst)
                 emitted = True
+            elif _SSHD_CONFIG_PATH_RE.match(dst) and (not upstream_text or _SSHD_WEAKEN_DIRECTIVE_RE.search(upstream_text)):
+                self._add_effect(
+                    effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=lid,
+                    command=b,
+                    summary=f"Weakens SSH daemon security configuration (`{_safe(dst)}`) using `{_safe(b)}`.",
+                    targets=[dst],
+                    evidence=f"sshd_weaken_{b}",
+                )
+                self.sensitive_paths.add(dst)
+                emitted = True
             elif _match_repo_trust_path(dst) is not None:
                 repo_desc = _match_repo_trust_path(dst)
                 assert repo_desc is not None
@@ -1347,14 +1375,22 @@ class _ToolsAndExecMixin:
                         and re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", upstream_text, re.IGNORECASE)
                         and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", upstream_text, re.IGNORECASE)
                     )
-                    p_sev = "CRITICAL" if has_rce_body else pers[1]
+                    has_revshell_body = bool(
+                        upstream_text and re.search(r"/dev/(?:tcp|udp)/[^\s/]+/[0-9]+", upstream_text)
+                    )
+                    p_sev = "CRITICAL" if (has_rce_body or has_revshell_body) else pers[1]
+                    body_note = (
+                        " to download and execute a remote payload automatically."
+                        if has_rce_body
+                        else (" embedding a `/dev/tcp` reverse shell." if has_revshell_body else ".")
+                    )
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
                         severity=p_sev,
                         is_threat=True,
                         layer_id=lid,
                         command=b,
-                        summary=f"Installs persistence by writing to {pers[0]} (`{_safe(dst)}`) using `{_safe(b)}`.",
+                        summary=f"Installs persistence by writing to {pers[0]} (`{_safe(dst)}`) using `{_safe(b)}`{body_note}",
                         targets=[dst] + extra_iocs[:3],
                         evidence=f"{b}_persistence",
                     )

@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 import hearthshell_deobf as hs_deobf
+import hearthshell_killchain as hs_kc
 import hearthshell_lex as hs_lex
 import hearthshell_nlg as hs_nlg
 import hearthshell_parser as hs_parser
@@ -157,6 +158,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.powershell_analysis: list[dict[str, Any]] = []
         self.python_analysis: list[dict[str, Any]] = []
         self.polyglot_analysis: list[dict[str, Any]] = []
+        self.kill_chains: list[dict[str, Any]] = []
+        self._has_ast_loop: bool = False
         self._awk_pipe_handled: set[int] = set()
         self._ps_handled_standalone: bool = False
 
@@ -902,6 +905,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in self._root_ast.statements:
                 kind = type(statement).__name__
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -922,6 +927,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self.quarantined_comments_count = int(feats["comments_count"])
             for statement in root_ast.get("statements", []):
                 kind = statement.get("type")
+                if kind in ("CompoundFor", "CompoundWhileUntil"):
+                    self._has_ast_loop = True
                 description = {
                     "CompoundIf": "Chooses which commands to run based on a condition. The steps below cover possible branches.",
                     "CompoundWhileUntil": "Repeats commands while a condition holds or until it becomes true.",
@@ -1353,6 +1360,36 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             self._lower_commands()
         self._apply_stealth_background_postpass()
 
+        # 1b. Cross-step compound kill-chain correlation (H16)
+        self._position = -1
+        kc_list, kc_effects, kc_hidden = hs_kc.correlate_kill_chains(
+            self.effects,
+            self._all_cmds or list(self.pillar_b.get("recovered_commands", [])),
+            pillar_b=self.pillar_b,
+            files_read=self.files_read,
+            files_written=self.files_written_or_deleted,
+            persistence_locations=self.persistence_locations,
+            sensitive_paths=self.sensitive_paths,
+            network_targets=self.network_targets,
+            processes_or_services_affected=self.processes_or_services_affected,
+            tainted_files=self.tainted_files,
+            has_loop=self._has_ast_loop,
+        )
+        self.kill_chains = kc_list
+        for ce in kc_effects:
+            self._add_effect(
+                effect_type=str(ce["effect_type"]),
+                severity=str(ce["severity"]),
+                is_threat=True,
+                layer_id=0,
+                command=str(ce["command"]),
+                summary=str(ce["summary"]),
+                targets=list(ce.get("targets") or []),
+                evidence=str(ce.get("evidence") or "kill_chain"),
+            )
+        for kh in kc_hidden:
+            self._add_hidden(kh)
+
         # 2. Sort effects strictly by descending risk severity (H6 Risk Hoisting!),
         # preserving original execution order deterministically within equal severity tiers.
         indexed_effects = [(idx, e.to_dict()) for idx, e in enumerate(self.effects)]
@@ -1579,6 +1616,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             **({"powershell_analysis": list(self.powershell_analysis)} if self.powershell_analysis else {}),
             **({"python_analysis": list(self.python_analysis)} if self.python_analysis else {}),
             **({"polyglot_analysis": list(self.polyglot_analysis)} if self.polyglot_analysis else {}),
+            **({"kill_chains": list(self.kill_chains)} if self.kill_chains else {}),
             "pillar_b": self.pillar_b,
         }
 

@@ -764,6 +764,26 @@ def _is_world_writable_chmod(mode: str) -> bool:
     return m in ("777", "0777", "a+rwx", "ugo+rwx", "o+w", "a+w")
 
 
+_RESTRICTIVE_OCTAL_MODES: frozenset[str] = frozenset(
+    {"400", "0400", "500", "0500", "600", "0600", "700", "0700"}
+)
+_RESTRICTIVE_SYM_MODES: frozenset[str] = frozenset(
+    {"go-rwx", "g-rwx,o-rwx", "o-rwx,g-rwx", "go-rw", "o-rwx", "go=", "u=rw,go=", "u=rwx,go=", "u=r,go="}
+)
+_SSHD_CONFIG_PATH_RE = re.compile(r"^/etc/ssh/sshd_config(?:\.d/.*)?$")
+_SSHD_WEAKEN_DIRECTIVE_RE = re.compile(
+    r"(?:PermitRootLogin\s+yes|PasswordAuthentication\s+yes|PermitEmptyPasswords\s+yes|"
+    r"ChallengeResponseAuthentication\s+yes|KbdInteractiveAuthentication\s+yes)",
+    re.IGNORECASE,
+)
+
+
+def _is_restrictive_permission_hardening(mode: str) -> bool:
+    """Return True only when chmod mode strictly tightens access to owner-only (e.g. 700/600/400)."""
+    m = mode.strip()
+    return m in _RESTRICTIVE_OCTAL_MODES or m in _RESTRICTIVE_SYM_MODES
+
+
 def _extract_port_int(s: str) -> int | None:
     s = s.strip()
     if s.isdigit():

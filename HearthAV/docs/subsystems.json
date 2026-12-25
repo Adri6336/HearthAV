@@ -271,6 +271,7 @@
         "hearthshell_dsl",
         "hearthshell_gate",
         "hearthshell_gate_rules",
+        "hearthshell_killchain",
         "hearthshell_lex",
         "hearthshell_local_context",
         "hearthshell_nlg",

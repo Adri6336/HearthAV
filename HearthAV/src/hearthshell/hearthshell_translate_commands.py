@@ -68,6 +68,8 @@ from hearthshell_translate_rules import (
     _SED_STANDALONE_E_RE,
     _SHELL_BINS,
     _SPOOF_FLAG_INFO,
+    _SSHD_CONFIG_PATH_RE,
+    _SSHD_WEAKEN_DIRECTIVE_RE,
     _SUDOERS_PATH_RE,
     _SYSTEM_PACKAGE_MANAGERS,
     _TUNNEL_BINS,
@@ -90,6 +92,7 @@ from hearthshell_translate_rules import (
     _is_benign_ro_bwrap,
     _is_benign_xdg_mime_default,
     _is_ip,
+    _is_restrictive_permission_hardening,
     _is_risky_modprobe,
     _is_sensitive_mount_target,
     _is_suid_sgid_chmod,
@@ -347,9 +350,13 @@ class _CommandsLoweringMixin:
                         layer_id=lid,
                         command="crontab",
                         summary=(
-                            f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` so commands run automatically on a timer."
-                            if cron_hosts
-                            else "Installs a scheduled cron job so commands run automatically on a timer."
+                            f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` to download and execute a remote payload automatically."
+                            if (cron_hosts and cron_has_rce)
+                            else (
+                                f"Installs a scheduled cron job contacting `{_safe(cron_hosts[0], max_len=96)}` so commands run automatically on a timer."
+                                if cron_hosts
+                                else "Installs a scheduled cron job so commands run automatically on a timer."
+                            )
                         ),
                         targets=["crontab"] + cron_hosts,
                         evidence="pipe:crontab_install",
@@ -666,20 +673,33 @@ class _CommandsLoweringMixin:
                         re.search(r"\b(?:curl|wget|fetch|irm|iwr)\b", payload_blob, re.IGNORECASE)
                         and re.search(r"\|\s*(?:sudo\s+)?(?:ba|da|z|k)?sh\b|\|\s*(?:iex|python3?|perl)\b", payload_blob, re.IGNORECASE)
                     )
+                    has_revshell_payload = bool(
+                        re.search(r"/dev/(?:tcp|udp)/[^\s/]+/[0-9]+", payload_blob)
+                        or re.search(r"\b(?:nc|ncat)\b[^\n]*\s-e\b|\bsocat\b[^\n]*EXEC:", payload_blob, re.IGNORECASE)
+                    )
                     refs_tainted = any(
                         tf.rsplit("/", 1)[-1] in payload_blob
                         for tf in self.tainted_files
                         if tf.rsplit("/", 1)[-1]
                     )
-                    if has_rce_payload or refs_tainted:
+                    if has_rce_payload or has_revshell_payload or refs_tainted:
                         p_sev = "CRITICAL"
+                    detail_clause = (
+                        " to download and execute a remote payload automatically."
+                        if has_rce_payload
+                        else (
+                            " embedding a `/dev/tcp` reverse shell payload."
+                            if has_revshell_payload
+                            else " so hidden commands run automatically later."
+                        )
+                    )
                     self._add_effect(
                         effect_type=EFFECT_PERSISTENCE_INSTALL,
                         severity=p_sev,
                         is_threat=True,
                         layer_id=lid,
                         command=f"{b} {op} {tgt}",
-                        summary=f"Persists attacker configuration by writing to {p_desc} (`{_safe(tgt)}`) so hidden commands run automatically later.",
+                        summary=f"Persists attacker configuration by writing to {p_desc} (`{_safe(tgt)}`){detail_clause}",
                         targets=[tgt] + extra_iocs[:4],
                         evidence=f"redir_persistence:{tgt}",
                     )
@@ -687,6 +707,26 @@ class _CommandsLoweringMixin:
                     self.sensitive_paths.add(tgt)
                     emitted_threat = True
                     continue
+
+                # SSH daemon config weakening via output redirection
+                if _SSHD_CONFIG_PATH_RE.match(tgt):
+                    sshd_chunks = [str(rr.get("target", "")) for rr in redirs if str(rr.get("op", "")) in ("<<", "<<<")]
+                    if b in ("echo", "printf"):
+                        sshd_chunks.extend(a.replace("\\n", "\n") for a in cmd_args)
+                    if _SSHD_WEAKEN_DIRECTIVE_RE.search("\n".join(sshd_chunks)):
+                        self._add_effect(
+                            effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                            severity="HIGH",
+                            is_threat=True,
+                            layer_id=lid,
+                            command=f"{b} {op} {tgt}",
+                            summary=f"Weakens SSH daemon security configuration (`{_safe(tgt)}`) to permit weaker or root authentication.",
+                            targets=[tgt],
+                            evidence="sshd_weaken_redir",
+                        )
+                        self.sensitive_paths.add(tgt)
+                        emitted_threat = True
+                        continue
 
                 # Terraform HCL local-exec provisioner written via heredoc/echo
                 if tgt.lower().endswith((".tf", ".tf.json", ".hcl")):
@@ -858,7 +898,12 @@ class _CommandsLoweringMixin:
             if cand_path.startswith("@"):
                 cand_path = cand_path[1:]
             cred_desc = _match_credential_path(cand_path)
-            if cred_desc is not None and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
+            is_chmod_hardening = False
+            if b == "chmod" and cred_desc is not None:
+                chmod_pos = [x for x in args if not x.startswith("-")]
+                if chmod_pos and _is_restrictive_permission_hardening(chmod_pos[0]):
+                    is_chmod_hardening = True
+            if cred_desc is not None and not is_chmod_hardening and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
                 self.files_read.add(cand_path)
                 self.sensitive_paths.add(cand_path)
                 self._add_effect(
@@ -1027,6 +1072,18 @@ class _CommandsLoweringMixin:
             return True
         if b == "history":
             self._lower_history(args, lid)
+            return True
+        if b == "journalctl" and any(a.startswith(("--vacuum-time", "--vacuum-size", "--vacuum-files")) for a in args):
+            self._add_effect(
+                effect_type=EFFECT_DEFENSE_EVASION_TAMPER,
+                severity="HIGH",
+                is_threat=True,
+                layer_id=lid,
+                command="journalctl --vacuum",
+                summary="Purges systemd journal logs (`journalctl --vacuum-*`) to erase forensic activity traces.",
+                targets=["/var/log/journal"],
+                evidence="journal_vacuum",
+            )
             return True
         if b == "unset":
             if any(a in ("HISTFILE", "HISTSIZE", "HISTFILESIZE") for a in args):
