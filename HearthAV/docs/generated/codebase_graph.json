@@ -6547,62 +6547,62 @@
         },
         {
           "kind": "deferred",
-          "line": 567,
+          "line": 622,
           "target": "trap_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 704,
+          "line": 728,
           "target": "intake.py"
         },
         {
           "kind": "deferred",
-          "line": 707,
+          "line": 731,
           "target": "preservation.py"
         },
         {
           "kind": "deferred",
-          "line": 710,
+          "line": 734,
           "target": "audit.py"
         },
         {
           "kind": "deferred",
-          "line": 713,
+          "line": 737,
           "target": "deception.py"
         },
         {
           "kind": "deferred",
-          "line": 716,
+          "line": 740,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 719,
+          "line": 743,
           "target": "bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 766,
+          "line": 790,
           "target": "audit_mcp.py"
         },
         {
           "kind": "deferred",
-          "line": 771,
+          "line": 795,
           "target": "preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 805,
+          "line": 829,
           "target": "monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 809,
+          "line": 833,
           "target": "desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 835,
+          "line": 859,
           "target": "vault.py"
         }
       ],
@@ -10741,6 +10741,11 @@
         {
           "kind": "runpy",
           "line": 117,
+          "target": "hearthav"
+        },
+        {
+          "kind": "runpy",
+          "line": 441,
           "target": "hearthav"
         }
       ],

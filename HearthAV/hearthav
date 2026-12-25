@@ -497,6 +497,68 @@ def _is_budget_sample(level, reason):
     )
 
 
+def _is_partial_file(findings):
+    """Determine per-file partial coverage before history suppression."""
+    pairs = findings.findings if isinstance(findings, s.FileInspection) else findings
+    return any(
+        level == "error"
+        or " / incomplete: " in reason
+        or (level == "limit" and not _is_budget_sample(level, reason))
+        for level, reason in pairs
+    )
+
+
+def _count_visible_finding(counts, level, reason):
+    """Record one unsuppressed finding into manual CLI scan counters."""
+    counts[level] += 1
+    if level == "limit":
+        if _is_locked_archive(level, reason):
+            counts["locked"] += 1
+        elif _is_budget_sample(level, reason):
+            counts["sampled"] += 1
+        else:
+            counts["hard_limit"] += 1
+
+
+def _manual_exit_code(counts):
+    """Choose the manual CLI exit code, preserving gap precedence over warnings."""
+    hard_gap = bool(
+        not counts["checked"]
+        or counts["error"]
+        or counts["locked"]
+        or counts["hard_limit"]
+        or counts["partial"]
+        or counts["unchecked"]
+    )
+    if hard_gap:
+        return 2
+    return int(bool(counts["match"] or counts["review"]))
+
+
+def _format_scan_summary(counts):
+    """Format manual scan summary lines consumed by terminal output and desktop.scan_facts."""
+    unit = "file" if counts["checked"] == 1 else "files"
+    parts = [
+        f"Checked {counts['checked']:,} {unit}",
+        f"{counts['match']} signature hits",
+        f"{counts['review']} heuristic flags",
+        f"{counts['limit']} limits",
+        f"{counts['error']} errors",
+    ]
+    if counts["sampled"]:
+        parts.append(f"Sampled (size/archive budget): {counts['sampled']}")
+    if counts["locked"]:
+        parts.append(f"Locked archives: {counts['locked']}")
+    if counts["partial"]:
+        parts.append(f"{counts['partial']} partially checked")
+    if counts["unchecked"]:
+        parts.append(f"{counts['unchecked']} not checked")
+    lines = [" · ".join(parts)]
+    if not counts["checked"] and not counts["error"] and not counts["limit"]:
+        lines.append("No regular files inspected.")
+    return tuple(lines)
+
+
 def _is_per_file_timeout(exc):
     if isinstance(exc, TimeoutError):
         return True
@@ -542,14 +604,7 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
                 # displaying this file's results, then stop before the next one.
                 if failure is None:
                     failure = exc
-            counts[level] += 1
-            if level == "limit":
-                if _is_locked_archive(level, reason):
-                    counts["locked"] += 1
-                elif _is_budget_sample(level, reason):
-                    counts["sampled"] += 1
-                else:
-                    counts["hard_limit"] += 1
+            _count_visible_finding(counts, level, reason)
             clear_progress()
             print(f"[{level.upper()}] {s.safe(path)}\n  {s.safe(reason)}", flush=True)
             if sha:
@@ -632,16 +687,12 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
                         processed += 1
                         notice(path, str(exc))
                     else:
+                        view = s.FileInspection.from_raw(results, sha)
                         counts["checked"] += 1
                         processed += 1
-                        if any(
-                            level == "error"
-                            or " / incomplete: " in reason
-                            or (level == "limit" and not _is_budget_sample(level, reason))
-                            for level, reason in results
-                        ):
+                        if _is_partial_file(view):
                             counts["partial"] += 1
-                        report(path, results, sha)
+                        report(path, view.findings, view.sha)
                         now = time.monotonic()
                         if processed == 1 or processed % 25 == 0 or now - last_report >= 0.25:
                             last_report = now
@@ -656,39 +707,12 @@ def scan_paths(paths, log, counts, *, summary=True, quick=False):
             clear_progress()
     if summary:
         _scan_summary(counts)
-    hard_gap = bool(
-        not counts["checked"]
-        or counts["error"]
-        or counts["locked"]
-        or counts["hard_limit"]
-        or counts["partial"]
-        or counts["unchecked"]
-    )
-    if hard_gap:
-        return 2
-    return int(bool(counts["match"] or counts["review"]))
+    return _manual_exit_code(counts)
 
 
 def _scan_summary(counts):
-    unit = "file" if counts["checked"] == 1 else "files"
-    parts = [
-        f"Checked {counts['checked']:,} {unit}",
-        f"{counts['match']} signature hits",
-        f"{counts['review']} heuristic flags",
-        f"{counts['limit']} limits",
-        f"{counts['error']} errors",
-    ]
-    if counts["sampled"]:
-        parts.append(f"Sampled (size/archive budget): {counts['sampled']}")
-    if counts["locked"]:
-        parts.append(f"Locked archives: {counts['locked']}")
-    if counts["partial"]:
-        parts.append(f"{counts['partial']} partially checked")
-    if counts["unchecked"]:
-        parts.append(f"{counts['unchecked']} not checked")
-    print(" · ".join(parts))
-    if not counts["checked"] and not counts["error"] and not counts["limit"]:
-        print("No regular files inspected.")
+    for line in _format_scan_summary(counts):
+        print(line)
 
 
 def main():

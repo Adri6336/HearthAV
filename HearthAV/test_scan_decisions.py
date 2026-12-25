@@ -435,5 +435,54 @@ class FileInspectionViewTests(unittest.TestCase):
             self.assertTrue(changed.has_match(MATCH[1]))
 
 
+class ManualAccountingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cli = runpy.run_path(str(ROOT / "hearthav"))
+        cls.scan_facts = staticmethod(_desktop_scan_facts())
+
+    def test_partial_predicate_distinguishes_cli_budget_from_scanner_sampling(self):
+        is_partial = self.cli["_is_partial_file"]
+        self.assertFalse(is_partial(scanner.FileInspection.from_raw([])))
+        self.assertFalse(is_partial(scanner.FileInspection.from_raw([OVERSIZE])))
+        self.assertFalse(is_partial(scanner.FileInspection.from_raw([CLAM_BUDGET, MATCH])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([PROBE_PARTIAL])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([SCRIPT_GAP])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([LOCKED])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([CLAM_LOCKED])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([INLINE_INCOMPLETE])))
+        self.assertTrue(is_partial(scanner.FileInspection.from_raw([PARSER_ERROR])))
+
+    def test_counter_exit_precedence_and_summary_compatibility(self):
+        count_visible = self.cli["_count_visible_finding"]
+        exit_code = self.cli["_manual_exit_code"]
+        format_summary = self.cli["_format_scan_summary"]
+
+        # Clean scan with only CLI-budget sample -> exit 0, summary parses cleanly.
+        counts = Counter(checked=1)
+        count_visible(counts, *OVERSIZE)
+        self.assertEqual(counts["sampled"], 1)
+        self.assertEqual(counts["hard_limit"], 0)
+        self.assertEqual(exit_code(counts), 0)
+        lines = format_summary(counts)
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(self.scan_facts(lines[0]), ("Checked 1 file", ["1 sampled"]))
+
+        # Budget sample + match -> exit 1.
+        count_visible(counts, *MATCH)
+        self.assertEqual(exit_code(counts), 1)
+        self.assertEqual(self.scan_facts(format_summary(counts)[0]), ("Checked 1 file", ["1 match", "1 sampled"]))
+
+        # Hard gap (locked, hard_limit, partial, error, unchecked, or 0 checked) beats warnings -> exit 2.
+        for field in ("error", "locked", "hard_limit", "partial", "unchecked"):
+            gap_counts = Counter(checked=1, match=1, **{field: 1})
+            self.assertEqual(exit_code(gap_counts), 2)
+        self.assertEqual(exit_code(Counter(checked=0)), 2)
+        empty_lines = format_summary(Counter(checked=0))
+        self.assertEqual(len(empty_lines), 2)
+        self.assertEqual(empty_lines[1], "No regular files inspected.")
+        self.assertEqual(self.scan_facts(empty_lines[0]), ("No files checked", []))
+
+
 if __name__ == "__main__":
     unittest.main()
