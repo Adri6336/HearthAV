@@ -9,6 +9,7 @@ import shlex
 from typing import Any
 
 import hearthshell_deobf as hs_deobf
+import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
     ALWAYS_THREAT_EFFECT_TYPES,
@@ -772,13 +773,88 @@ class _ToolsAndExecMixin:
             evidence=f"compile:{b}",
         )
 
-    def _lower_interpreter(self, b: str, args: list[str], lid: int, via_admin: bool) -> None:
+    def _lower_python_ast_code(
+        self,
+        b: str,
+        code: str,
+        lid: int,
+        via_admin: bool,
+        cmd: dict[str, Any] | None,
+    ) -> None:
+        """Analyze inline/heredoc/piped Python code with deep multi-layer AST unfolding (H6)."""
+        prefix_env = dict((cmd or {}).get("prefix_assignments") or {})
+        from_obf = bool((cmd or {}).get("stdin_from_obf"))
+        if lid == 0:
+            logical_txt = str(
+                self.pillar_b.get("normalized_logical_text")
+                or self.pillar_a.get("visual_forensics", {}).get("actual_logical_command", "")
+            )
+            raw_c = hs_py.extract_raw_python_c_payload(logical_txt)
+            if raw_c and len(raw_c) > len(code) and raw_c.startswith(code[: min(24, len(code))]):
+                code = raw_c
+        py_res = hs_py.analyze_python_code(
+            code,
+            env_vars=prefix_env,
+            source_binary=b,
+            via_admin=via_admin,
+            from_obf_pipe=from_obf,
+        )
+        if hasattr(self, "python_analysis"):
+            self.python_analysis.append(py_res)
+        for eff in py_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "python_ast"),
+            )
+        iocs = py_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(py_res.get("files_read") or [])
+        self.files_written_or_deleted.update(py_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(py_res.get("persistence_locations") or [])
+        for hb in py_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in py_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                self._analyze_inline_shell_payload(sh_cmd, lid)
+
+    def _lower_interpreter(
+        self,
+        b: str,
+        args: list[str],
+        lid: int,
+        via_admin: bool,
+        *,
+        cmd: dict[str, Any] | None = None,
+        redirs: list[dict[str, Any]] | None = None,
+    ) -> None:
         # Check for `python -m http.server` / `SimpleHTTPServer` exposing sensitive directories
-        if b.startswith("python"):
+        is_py = hs_py.is_python_command(b)
+        has_py_mod = False
+        if is_py:
             mod_name = ""
             for i, a in enumerate(args):
                 if a == "-m" and i + 1 < len(args):
                     mod_name = args[i + 1]
+                    has_py_mod = True
                     break
             if mod_name in ("http.server", "SimpleHTTPServer"):
                 serve_port: int | None = None
@@ -843,12 +919,24 @@ class _ToolsAndExecMixin:
                 )
                 return
 
-        # Check for inline script (`-c`, `-e`, `-E`, `-r`)
+        # Check for inline script (`-c`, `-e`, `-E`, `-r`), heredoc `<<`, or piped stdin for Python
         code = ""
         for i, a in enumerate(args):
             if a in ("-c", "-e", "-E", "-r") and i + 1 < len(args):
                 code = args[i + 1]
                 break
+
+        if is_py and not code and not has_py_mod:
+            for r in redirs or []:
+                if str(r.get("op", "")) in ("<<", "<<<") and str(r.get("target", "")).strip():
+                    code = str(r.get("target", ""))
+                    break
+            if not code and cmd and str(cmd.get("stdin_text") or "").strip():
+                code = str(cmd.get("stdin_text") or "")
+
+        if is_py and code.strip():
+            self._lower_python_ast_code(b, code, lid, via_admin, cmd)
+            return
 
         if not code:
             # Running a normal script or module (`python3 -m venv .venv`, `python3 app.py`)

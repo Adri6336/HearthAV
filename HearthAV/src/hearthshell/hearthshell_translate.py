@@ -155,6 +155,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self._all_cmds: list[dict[str, Any]] = []
         self._curl_stdin_exfil_done: set[int] = set()
         self.powershell_analysis: list[dict[str, Any]] = []
+        self.python_analysis: list[dict[str, Any]] = []
         self._ps_handled_standalone: bool = False
 
     def _analyze_inline_shell_payload(self, payload_text: str, lid: int) -> bool:
@@ -1455,6 +1456,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 "decoy_echo_count": self.decoy_echo_count,
             },
             **({"powershell_analysis": list(self.powershell_analysis)} if self.powershell_analysis else {}),
+            **({"python_analysis": list(self.python_analysis)} if self.python_analysis else {}),
             "pillar_b": self.pillar_b,
         }
 

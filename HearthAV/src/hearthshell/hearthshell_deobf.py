@@ -19,6 +19,7 @@ from typing import Any
 
 import hearthshell_parser as hs_parser
 import hearthshell_powershell as hs_ps
+import hearthshell_python_ast as hs_py
 from hearthshell_deobf_builtins import _BuiltinsAndWrappersMixin
 from hearthshell_deobf_cmds import _CommandHandlersMixin
 from hearthshell_deobf_emulators import (
@@ -1064,8 +1065,8 @@ class _SymbolicEvaluator(_ExpansionMixin, _BuiltinsAndWrappersMixin, _CommandHan
         if hs_ps.is_powershell_command(head):
             return self._cmd_powershell(head, argv, env, stdin, layer_id)
 
-        # ---- Embedded Interpreters (python3 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
-        if head in _EMBEDDED_INTERPRETERS:
+        # ---- Embedded Interpreters (python3/3.12 -c, perl -e, node -e, ruby -e, php -r, or piped stdin) ----
+        if head in _EMBEDDED_INTERPRETERS or hs_py.is_python_command(head):
             return self._cmd_embedded_interpreter(head, argv, argv_vals, env, stdin, layer_id, depth)
 
         # ---- Network Downloaders (Track tainted_files for RS-06 + Remote Fetch Taint for H4!) ----

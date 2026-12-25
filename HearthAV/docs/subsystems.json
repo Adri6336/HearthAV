@@ -276,6 +276,7 @@
         "hearthshell_probe_bridge",
         "hearthshell_probe_extract",
         "hearthshell_provenance",
+        "hearthshell_python_ast",
         "hearthshell_rating",
         "hearthshell_sandbox",
         "hearthshell_sandbox_worker",

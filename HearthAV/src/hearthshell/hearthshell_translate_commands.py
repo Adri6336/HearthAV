@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 import hearthshell_atlas as hs_atlas
+import hearthshell_python_ast as hs_py
 from hearthshell_translate_rules import (
     ALL_EFFECT_TYPES,
     ALWAYS_THREAT_EFFECT_TYPES,
@@ -148,7 +149,7 @@ class _CommandsLoweringMixin:
                     args = pipe[i].get("argv", [])[1:]
                     inner = next((arg for arg in args if not arg.startswith("-")), "")
                     inner_base = inner.rsplit("/", 1)[-1]
-                    if inner_base in _EXEC_SINK_BINS or inner_base.lower() in _PS_EXEC_SINK_BINS:
+                    if inner_base in _EXEC_SINK_BINS or inner_base.lower() in _PS_EXEC_SINK_BINS or hs_py.is_python_command(inner_base):
                         bins[i] = inner_base
                         privileged.add(i)
 
@@ -166,7 +167,7 @@ class _CommandsLoweringMixin:
             for i, b in enumerate(bins):
                 if fetch_idx is not None and i <= fetch_idx:
                     continue
-                if b in _EXEC_SINK_BINS or b.lower() in _PS_EXEC_SINK_BINS:
+                if b in _EXEC_SINK_BINS or b.lower() in _PS_EXEC_SINK_BINS or hs_py.is_python_command(b):
                     exec_idx = i
                     exec_bin_override = b
                     break
@@ -911,6 +912,7 @@ class _CommandsLoweringMixin:
         via_admin: bool,
         cmd_idx: int,
         redirs: list[dict[str, Any]],
+        cmd: dict[str, Any] | None = None,
     ) -> bool:
         """Dispatch defense evasion, persistence, GTFOBins, interpreters, and file-write tools."""
         if b in ("ufw", "iptables", "ip6tables", "nft", "firewall-cmd", "setenforce", "aa-teardown", "aa-disable", "auditctl"):
@@ -1124,8 +1126,8 @@ class _CommandsLoweringMixin:
         if b in ("gcc", "cc", "clang", "g++"):
             self._lower_compiler(b, args, lid)
             return True
-        if b in _INTERP_BINS:
-            self._lower_interpreter(b, args, lid, via_admin)
+        if b in _INTERP_BINS or hs_py.is_python_command(b):
+            self._lower_interpreter(b, args, lid, via_admin, cmd=cmd, redirs=redirs)
             return True
         if b in ("tee", "cp", "mv", "install"):
             self._lower_file_write_tool(b, args, lid, via_admin, cmd_idx=cmd_idx)
@@ -1757,6 +1759,6 @@ class _CommandsLoweringMixin:
             b, args, raw_cmd, lid, tainted, taint_srcs, via_admin, cred_hit, cmd, redirs, executed_tainted_files
         ):
             return
-        if self._dispatch_evasion_persist_and_tools(b, args, lid, via_admin, cmd_idx, redirs):
+        if self._dispatch_evasion_persist_and_tools(b, args, lid, via_admin, cmd_idx, redirs, cmd=cmd):
             return
         self._lower_benign_or_fallback_command(b, args, lid, via_admin, cred_hit, redir_threat, cmd, redirs)
