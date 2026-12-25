@@ -394,33 +394,177 @@ const PEM_CERT_LABELS: &[&str] = &[
     "CERTIFICATE REQUEST",
 ];
 
-fn is_valid_der_sequence(raw: &[u8]) -> bool {
-    let n = raw.len();
-    if n < 16 || raw.first() != Some(&0x30) {
+/// Parse a single canonical ASN.1 DER Tag-Length-Value element at `pos`.
+/// Returns `(tag, value_start, element_end)` with strict bounds checking.
+pub(super) fn parse_der_tlv(raw: &[u8], pos: usize) -> Option<(u8, usize, usize)> {
+    let &tag = raw.get(pos)?;
+    let &lb = raw.get(pos.checked_add(1)?)?;
+    let (val_start, val_len) = if lb < 0x80 {
+        (pos.checked_add(2)?, usize::from(lb))
+    } else if lb == 0x81 {
+        let &b2 = raw.get(pos.checked_add(2)?)?;
+        if b2 < 0x80 {
+            return None; // non-canonical DER length
+        }
+        (pos.checked_add(3)?, usize::from(b2))
+    } else if lb == 0x82 {
+        let (&b2, &b3) = (raw.get(pos.checked_add(2)?)?, raw.get(pos.checked_add(3)?)?);
+        let len = (usize::from(b2) << 8) | usize::from(b3);
+        if len < 0x100 {
+            return None;
+        }
+        (pos.checked_add(4)?, len)
+    } else if lb == 0x83 {
+        let (&b2, &b3, &b4) = (
+            raw.get(pos.checked_add(2)?)?,
+            raw.get(pos.checked_add(3)?)?,
+            raw.get(pos.checked_add(4)?)?,
+        );
+        let len = (usize::from(b2) << 16) | (usize::from(b3) << 8) | usize::from(b4);
+        if len < 0x10000 {
+            return None;
+        }
+        (pos.checked_add(5)?, len)
+    } else {
+        return None;
+    };
+    let end = val_start.checked_add(val_len)?;
+    if end > raw.len() {
+        return None;
+    }
+    Some((tag, val_start, end))
+}
+
+/// Strictly validate real ASN.1 DER X.509 Certificate / CRL / CSR / PublicKey structure
+/// so an attacker cannot evade Stage 1 merely by prepending `0x30 <len>` to an XOR payload.
+pub(super) fn is_verified_x509_der(label: &str, raw: &[u8]) -> bool {
+    if raw.len() < 32 {
         return false;
     }
-    let Some(&lb) = raw.get(1) else {
+    let Some((outer_tag, outer_val, outer_end)) = parse_der_tlv(raw, 0) else {
         return false;
     };
-    let expected = if lb < 0x80 {
-        2usize + usize::from(lb)
-    } else if lb == 0x81 {
-        let Some(&b2) = raw.get(2) else { return false };
-        3usize + usize::from(b2)
-    } else if lb == 0x82 {
-        let (Some(&b2), Some(&b3)) = (raw.get(2), raw.get(3)) else {
-            return false;
-        };
-        4usize + ((usize::from(b2) << 8) | usize::from(b3))
-    } else if lb == 0x83 {
-        let (Some(&b2), Some(&b3), Some(&b4)) = (raw.get(2), raw.get(3), raw.get(4)) else {
-            return false;
-        };
-        5usize + ((usize::from(b2) << 16) | (usize::from(b3) << 8) | usize::from(b4))
+    if outer_tag != 0x30 {
+        return false;
+    }
+    // TRUSTED CERTIFICATE may append an auxiliary CertAux SEQUENCE after the X.509 cert.
+    let trailing_ok = if outer_end == raw.len() {
+        true
+    } else if label == "TRUSTED CERTIFICATE" {
+        parse_der_tlv(raw, outer_end)
+            .is_some_and(|(t, _, e)| t == 0x30 && raw.len().saturating_sub(e) <= 4)
     } else {
+        false
+    };
+    if !trailing_ok {
+        return false;
+    }
+    let Some(inner) = raw.get(outer_val..outer_end) else {
         return false;
     };
-    expected.abs_diff(n) <= 4
+    match label {
+        "CERTIFICATE" | "TRUSTED CERTIFICATE" | "X509 CRL" | "CERTIFICATE REQUEST" => {
+            // Must contain exact 3-child SEQUENCE:
+            //   1. TBSCertificate / TBSCertList / CertificationRequestInfo (SEQUENCE >= 16 B)
+            //   2. signatureAlgorithm AlgorithmIdentifier (SEQUENCE starting with OID 0x06 >= 3 B)
+            //   3. signatureValue (BIT STRING 0x03 >= 8 B) ending at outer_end
+            let Some((t1, v1, e1)) = parse_der_tlv(inner, 0) else {
+                return false;
+            };
+            if t1 != 0x30 || e1.saturating_sub(v1) < 16 {
+                return false;
+            }
+            let Some((t2, v2, e2)) = parse_der_tlv(inner, e1) else {
+                return false;
+            };
+            if t2 != 0x30 || e2.saturating_sub(v2) < 5 {
+                return false;
+            }
+            let Some(alg_inner) = inner.get(v2..e2) else {
+                return false;
+            };
+            let Some((oid_t, oid_v, oid_e)) = parse_der_tlv(alg_inner, 0) else {
+                return false;
+            };
+            if oid_t != 0x06 || oid_e.saturating_sub(oid_v) < 3 {
+                return false;
+            }
+            let Some((t3, v3, e3)) = parse_der_tlv(inner, e2) else {
+                return false;
+            };
+            t3 == 0x03 && e3.saturating_sub(v3) >= 8 && e3 == inner.len()
+        }
+        "PUBLIC KEY" | "EC PUBLIC KEY" => {
+            // SubjectPublicKeyInfo: SEQUENCE { AlgorithmIdentifier (OID), BIT STRING }
+            let Some((t1, v1, e1)) = parse_der_tlv(inner, 0) else {
+                return false;
+            };
+            if t1 != 0x30 || e1.saturating_sub(v1) < 5 {
+                return false;
+            }
+            let Some(alg_inner) = inner.get(v1..e1) else {
+                return false;
+            };
+            let Some((oid_t, oid_v, oid_e)) = parse_der_tlv(alg_inner, 0) else {
+                return false;
+            };
+            if oid_t != 0x06 || oid_e.saturating_sub(oid_v) < 3 {
+                return false;
+            }
+            let Some((t2, v2, e2)) = parse_der_tlv(inner, e1) else {
+                return false;
+            };
+            t2 == 0x03 && e2.saturating_sub(v2) >= 8 && e2 == inner.len()
+        }
+        "RSA PUBLIC KEY" => {
+            // RSAPublicKey: SEQUENCE { INTEGER modulus (>= 16 B), INTEGER publicExponent }
+            let Some((t1, v1, e1)) = parse_der_tlv(inner, 0) else {
+                return false;
+            };
+            if t1 != 0x02 || e1.saturating_sub(v1) < 16 {
+                return false;
+            }
+            let Some((t2, v2, e2)) = parse_der_tlv(inner, e1) else {
+                return false;
+            };
+            t2 == 0x02 && e2.saturating_sub(v2) >= 1 && e2 == inner.len()
+        }
+        _ => false,
+    }
+}
+
+fn should_skip_pem_strip_context(path: &Path, text: &str) -> bool {
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "py" | "pyw" | "sh" | "bash" | "zsh" | "ksh" | "dash" | "js" | "mjs" | "cjs" | "ts"
+                | "tsx" | "ps1" | "psm1" | "pl" | "pm" | "rb" | "php" | "phtml" | "lua" | "awk"
+                | "tcl"
+        ) {
+            return true;
+        }
+    }
+    if text.trim_start().starts_with("#!") {
+        return true;
+    }
+    let low = text.to_ascii_lowercase();
+    [
+        "b64decode",
+        "base64_decode",
+        "decode64",
+        "atob(",
+        "buffer.from",
+        "frombase64string",
+        "base64 -d",
+        "base64 --decode",
+        "eval(",
+        "exec(",
+        "getattr(",
+        "xor",
+    ]
+    .iter()
+    .any(|&tok| low.contains(tok))
+        || text.contains('^')
 }
 
 fn decode_pem_b64_strict(body: &str) -> Option<Vec<u8>> {
@@ -481,9 +625,10 @@ fn decode_pem_b64_strict(body: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Strip verified ASN.1 DER PEM certificate/CRL/public-key armor blocks before codec/XOR scan.
-pub(super) fn strip_verified_pem_cert_blocks(text: &str) -> Cow<'_, str> {
-    if !text.contains("-----BEGIN ") {
+/// Strip verified ASN.1 DER X.509 PEM certificate/CRL/public-key armor blocks before codec/XOR scan.
+/// Never strips PEM blocks embedded inside executable scripts or alongside decode/XOR code.
+pub(super) fn strip_verified_pem_cert_blocks<'a>(path: &Path, text: &'a str) -> Cow<'a, str> {
+    if !text.contains("-----BEGIN ") || should_skip_pem_strip_context(path, text) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
@@ -516,7 +661,7 @@ pub(super) fn strip_verified_pem_cert_blocks(text: &str) -> Cow<'_, str> {
                 if let Some(rel_end) = search_window.find(&end_marker) {
                     let body = search_window.get(..rel_end).unwrap_or("");
                     if let Some(raw) = decode_pem_b64_strict(body) {
-                        if is_valid_der_sequence(&raw) {
+                        if is_verified_x509_der(label, &raw) {
                             out.push('\n');
                             pos = body_start + rel_end + end_marker.len();
                             stripped_any = true;
@@ -536,6 +681,64 @@ pub(super) fn strip_verified_pem_cert_blocks(text: &str) -> Cow<'_, str> {
     } else {
         Cow::Borrowed(text)
     }
+}
+
+/// Extract decoded payloads from unstripped PEM armor blocks (e.g., fake ASN.1 DER
+/// smuggling inside scripts). When the decoded bytes start with a fake outer `0x30`
+/// DER TLV wrapper, also emit the unwrapped inner slice so multi-byte XOR key phases align.
+pub(super) fn extract_unstripped_pem_payloads(text: &str) -> Vec<Vec<u8>> {
+    if !text.contains("-----BEGIN ") {
+        return Vec::new();
+    }
+    let mut payloads = Vec::new();
+    let mut pos = 0usize;
+    let mut blocks = 0usize;
+    while blocks < 8 {
+        let Some(rest) = text.get(pos..) else {
+            break;
+        };
+        let Some(rel_begin) = rest.find("-----BEGIN ") else {
+            break;
+        };
+        let after_prefix = pos + rel_begin + "-----BEGIN ".len();
+        let Some(tail) = text.get(after_prefix..) else {
+            break;
+        };
+        let Some(rel_dashes) = tail.find("-----") else {
+            break;
+        };
+        let label = tail.get(..rel_dashes).unwrap_or("");
+        let body_start = after_prefix + rel_dashes + 5;
+        if label.is_empty() || label.len() > 48 || label.contains('\n') {
+            pos = body_start;
+            continue;
+        }
+        let end_marker = format!("-----END {label}-----");
+        if let Some(win) = text.get(body_start..body_start.saturating_add(65536).min(text.len())) {
+            if let Some(rel_end) = win.find(&end_marker) {
+                blocks += 1;
+                let body = win.get(..rel_end).unwrap_or("");
+                if let Some(raw) = decode_pem_b64_strict(body) {
+                    if raw.len() >= 16 && raw.len() <= MAX_ITEM_DECODED_BYTES {
+                        if let Some((0x30, val_start, val_end)) = parse_der_tlv(&raw, 0) {
+                            if (2..=5).contains(&val_start) && val_end == raw.len() {
+                                if let Some(inner) = raw.get(val_start..val_end) {
+                                    if inner.len() >= 16 {
+                                        payloads.push(inner.to_vec());
+                                    }
+                                }
+                            }
+                        }
+                        payloads.push(raw);
+                    }
+                }
+                pos = body_start + rel_end + end_marker.len();
+                continue;
+            }
+        }
+        pos = body_start;
+    }
+    payloads
 }
 
 pub(super) fn alpha_ratio(buf: &[u8]) -> f64 {

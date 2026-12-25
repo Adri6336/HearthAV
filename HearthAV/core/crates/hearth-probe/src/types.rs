@@ -38,6 +38,7 @@ pub struct Stage0Result {
     pub signals: Vec<(String, f64, String)>,
     pub extracted_views: Vec<(String, Vec<u8>)>,
     pub limits: Vec<String>,
+    pub cred_families: Vec<String>,
 }
 
 /// Output of Stage 1: gapless anchor windowing, deobfuscation, and XOR cryptanalysis.

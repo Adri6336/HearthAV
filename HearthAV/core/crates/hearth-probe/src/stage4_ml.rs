@@ -34,7 +34,7 @@ fn ml_rx() -> &'static Stage4Regexes {
         let c = |pat: &str| -> Regex { Regex::new(pat).unwrap_or_else(|_| unreachable!()) };
         Stage4Regexes {
             re_builtins_alias: c(r"(?:\bimport\s+|,\s*)builtins\s+as\s+([A-Za-z_][A-Za-z0-9_]{0,24})\b"),
-            re_obf_attr_build: c(r#"(?:\bchr\s*\(|\bfromCharCode\b|['"][a-zA-Z]{1,4}['"]\s*\+\s*['"][a-zA-Z]{1,4}['"])"#),
+            re_obf_attr_build: c(r#"(?:\bchr\s*\(|\bfromCharCode\b|['"][a-zA-Z]{1,4}['"]\s*\+\s*['"][a-zA-Z]{1,4}['"]|(?:''|"")\.join\s*\()"#),
             re_encoded_decode: c(r"\b(?:b64decode|b85decode|a85decode|b32decode|fromhex|atob)\s*\("),
             re_decompress: c(r"\b(?:decompress|gzinflate|gunzip|inflateSync)\s*\("),
             re_high_ent_blob: c(r#"['"]([A-Za-z0-9+/=_!#$%&()*+\-;<=>?@^`{|}~]{64,8192})['"]"#),
@@ -144,13 +144,22 @@ fn is_random_high_entropy_ident(tok: &[u8]) -> (bool, f64) {
 }
 
 fn has_aliased_builtins_reflection(text: &str) -> bool {
-    if !text.contains("builtins") {
-        return false;
+    let mut names: Vec<&str> = Vec::new();
+    if text.contains("builtins") {
+        // Support unaliased `import builtins` (including `import base64, builtins, lzma`)
+        if text.contains("import builtins")
+            || text.contains(", builtins")
+            || text.contains(",builtins")
+        {
+            names.push("builtins");
+        }
+        for cap in ml_rx().re_builtins_alias.captures_iter(text).take(8) {
+            if let Some(alias) = cap.get(1).map(|m| m.as_str()) {
+                names.push(alias);
+            }
+        }
     }
-    for cap in ml_rx().re_builtins_alias.captures_iter(text).take(8) {
-        let Some(alias) = cap.get(1).map(|m| m.as_str()) else {
-            continue;
-        };
+    for alias in names {
         let dict_pat = format!("{alias}.__dict__");
         if text.contains(&dict_pat) {
             return true;
@@ -197,6 +206,9 @@ fn has_aliased_builtins_reflection(text: &str) -> bool {
             }
         }
     }
+    if text.contains("importlib") && text.contains("import_module") && text.contains("getattr(") {
+        return true;
+    }
     false
 }
 
@@ -233,8 +245,9 @@ fn passes_fast_gate(path: &Path, text: &str) -> bool {
         }
     }
     let has_bitop = text.contains(">>") || text.contains("<<") || text.contains('^');
-    let has_builtins_reflect_hint = text.contains("builtins")
-        && (text.contains("getattr") || text.contains("vars") || text.contains("__dict__"));
+    let has_builtins_reflect_hint = (text.contains("builtins")
+        && (text.contains("getattr") || text.contains("vars") || text.contains("__dict__")))
+        || (text.contains("importlib") && text.contains("import_module") && text.contains("getattr"));
     if !has_bitop && !has_builtins_reflect_hint {
         return false;
     }
@@ -591,10 +604,13 @@ pub fn score_unknown_script_obfuscation(path: &Path, data: &[u8]) -> Option<Sign
     let has_bitop_bytes = memchr::memchr(b'^', data).is_some()
         || memchr::memmem::find(data, b">>").is_some()
         || memchr::memmem::find(data, b"<<").is_some();
-    let has_builtins_bytes = memchr::memmem::find(data, b"builtins").is_some()
+    let has_builtins_bytes = (memchr::memmem::find(data, b"builtins").is_some()
         && (memchr::memmem::find(data, b"getattr").is_some()
             || memchr::memmem::find(data, b"vars").is_some()
-            || memchr::memmem::find(data, b"__dict__").is_some());
+            || memchr::memmem::find(data, b"__dict__").is_some()))
+        || (memchr::memmem::find(data, b"importlib").is_some()
+            && memchr::memmem::find(data, b"import_module").is_some()
+            && memchr::memmem::find(data, b"getattr").is_some());
     if !has_bitop_bytes && !has_builtins_bytes {
         return None;
     }

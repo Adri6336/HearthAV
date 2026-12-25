@@ -231,6 +231,362 @@ pub(super) fn strip_adjacent_empty_quotes(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Fold bounded Python `''.join(['e', 'x', 'e', 'c'])` and
+/// `''.join(chr(c) for c in (101, 120, 101, 99))` / `''.join(map(chr, [...]))` expressions
+/// into literal strings so reflection sinks (`getattr(builtins, fn_name)`) resolve cleanly.
+pub(super) fn fold_py_join_chars(text: &str) -> String {
+    if !text.contains(".join(") {
+        return text.to_string();
+    }
+    let mut cur = text.to_string();
+    if cur.contains("''.join(") || cur.contains("\"\".join(") {
+        let mut changed = false;
+        let replaced_chr = rx()
+            .re_py_join_chr
+            .replace_all(&cur, |caps: &regex::Captures<'_>| {
+                if let Some(raw_list) = caps.get(1) {
+                    let mut chars = String::new();
+                    let mut ok = true;
+                    for tok in raw_list.as_str().split(',') {
+                        let t = tok.trim();
+                        if t.is_empty() {
+                            continue;
+                        }
+                        let val = if let Some(hx) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+                            u32::from_str_radix(hx, 16).ok()
+                        } else {
+                            t.parse::<u32>().ok()
+                        };
+                        match val {
+                            Some(v) if (9..=126).contains(&v) && chars.len() < 256 => {
+                                chars.push(v as u8 as char);
+                            }
+                            _ => {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if ok && chars.len() >= 2 {
+                        changed = true;
+                        let escaped = chars.replace('\'', "\\'");
+                        return format!("'{escaped}'");
+                    }
+                }
+                caps.get(0)
+                    .map_or_else(String::new, |m| m.as_str().to_string())
+            })
+            .into_owned();
+        if changed {
+            cur = replaced_chr;
+        }
+
+        let mut changed_list = false;
+        let replaced_list = rx()
+            .re_py_join_list
+            .replace_all(&cur, |caps: &regex::Captures<'_>| {
+                if let Some(raw_list) = caps.get(1) {
+                    let mut chars = String::new();
+                    let mut items = 0usize;
+                    let mut ok = true;
+                    for tok in raw_list.as_str().split(',') {
+                        let t = tok.trim();
+                        if t.is_empty() {
+                            continue;
+                        }
+                        let inner = if t.len() >= 2
+                            && ((t.starts_with('\'') && t.ends_with('\''))
+                                || (t.starts_with('"') && t.ends_with('"')))
+                        {
+                            t.get(1..t.len().saturating_sub(1)).unwrap_or("")
+                        } else {
+                            ok = false;
+                            break;
+                        };
+                        if inner.len() > 8 || inner.contains('\\') || chars.len() + inner.len() > 256 {
+                            ok = false;
+                            break;
+                        }
+                        chars.push_str(inner);
+                        items += 1;
+                    }
+                    if ok && items >= 2 && chars.len() >= 2 {
+                        changed_list = true;
+                        let escaped = chars.replace('\'', "\\'");
+                        return format!("'{escaped}'");
+                    }
+                }
+                caps.get(0)
+                    .map_or_else(String::new, |m| m.as_str().to_string())
+            })
+            .into_owned();
+        if changed_list {
+            cur = replaced_list;
+        }
+    }
+    cur
+}
+
+fn is_posix_word_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-' | b':' | b'+' | b'@' | b'%' | b'=')
+}
+
+fn is_c_escape_letter(b: u8) -> bool {
+    matches!(b, b'n' | b'r' | b't' | b'0' | b'x' | b'u' | b'U' | b'a' | b'b' | b'f' | b'v')
+}
+
+/// Bounded POSIX shell word unquoter: folds inline quote-splitting (`c'u'r'l`, `b"a"s"h`)
+/// and single-character backslash escapes (`b\a\s\h`, `c\u\r\l`) inside command words
+/// while leaving normal quoted arguments, C-style escapes, and `#` comments intact.
+pub(super) fn unquote_posix_shell_words(text: &str) -> Option<(String, usize)> {
+    if !text.contains('\'') && !text.contains('"') && !text.contains('\\') {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut changed_words = 0usize;
+
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if line.len() > 4096 || (trimmed.starts_with('#') && !trimmed.starts_with("#!")) {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let bytes = line.as_bytes();
+        let n = bytes.len();
+        let mut i = 0usize;
+        while i < n {
+            let Some(&b) = bytes.get(i) else {
+                break;
+            };
+            if b.is_ascii_whitespace() || matches!(b, b'|' | b';' | b'&' | b'(' | b')' | b'<' | b'>') {
+                out.push(b as char);
+                i += 1;
+                continue;
+            }
+            // Scan one contiguous non-whitespace/non-operator token.
+            // Word-initial or assignment-value quotes (`'hello world'`, `V="a b"`) may span spaces;
+            // mid-word quotes only pair within the same whitespace/operator-delimited word so
+            // interleaved quote-splitting (`c'u'r'l ... | b\a\s\h`) never swallows later tokens.
+            let w_start = i;
+            let mut in_q: Option<u8> = None;
+            while i < n {
+                let Some(&c) = bytes.get(i) else {
+                    break;
+                };
+                if let Some(q) = in_q {
+                    if q == b'"' && c == b'\\' && i + 1 < n {
+                        i += 2;
+                        continue;
+                    }
+                    if c == q {
+                        in_q = None;
+                    }
+                    i += 1;
+                } else {
+                    if c.is_ascii_whitespace() || matches!(c, b'|' | b';' | b'&' | b'(' | b')' | b'<' | b'>') {
+                        break;
+                    }
+                    if c == b'\\' && i + 1 < n {
+                        i += 2;
+                        continue;
+                    }
+                    if c == b'\'' || c == b'"' {
+                        let prev_is_assign = i > w_start && bytes.get(i - 1) == Some(&b'=');
+                        let allow_spaces = i == w_start || prev_is_assign;
+                        let mut k = i + 1;
+                        let mut has_close = false;
+                        while let Some(&nc) = bytes.get(k) {
+                            if c == b'"' && nc == b'\\' && k + 1 < n {
+                                k += 2;
+                                continue;
+                            }
+                            if nc == c {
+                                has_close = true;
+                                break;
+                            }
+                            if !allow_spaces
+                                && (nc.is_ascii_whitespace()
+                                    || matches!(nc, b'|' | b';' | b'&' | b'(' | b')' | b'<' | b'>'))
+                            {
+                                break;
+                            }
+                            k += 1;
+                        }
+                        if has_close {
+                            in_q = Some(c);
+                        }
+                    }
+                    i += 1;
+                }
+            }
+            let Some(word) = bytes.get(w_start..i) else {
+                break;
+            };
+            if let Some(unquoted) = try_unquote_single_shell_word(word) {
+                out.push_str(&unquoted);
+                changed_words += 1;
+            } else {
+                out.push_str(&String::from_utf8_lossy(word));
+            }
+        }
+        out.push('\n');
+    }
+
+    if changed_words > 0 {
+        Some((out, changed_words))
+    } else {
+        None
+    }
+}
+
+fn try_unquote_interleaved_word(word: &[u8]) -> Option<String> {
+    // Handle interleaved single-token quote-splitting such as `c'u'r'l` or `b"a"s"h`
+    // (where >= 3 quotes split a whitespace-free identifier into 1..=3 char fragments).
+    let sq = word.iter().filter(|&&b| b == b'\'').count();
+    let dq = word.iter().filter(|&&b| b == b'"').count();
+    if sq < 3 && dq < 3 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(word.len());
+    let mut seg_len = 0usize;
+    let mut max_seg = 0usize;
+    let mut short_segs = 0usize;
+    let mut i = 0usize;
+    while let Some(&c) = word.get(i) {
+        if c == b'\'' || c == b'"' {
+            if seg_len > 0 {
+                max_seg = max_seg.max(seg_len);
+                if seg_len <= 2 {
+                    short_segs += 1;
+                }
+                seg_len = 0;
+            }
+            i += 1;
+        } else if c == b'\\' {
+            let &next = word.get(i + 1)?;
+            if !(next.is_ascii_alphanumeric() || matches!(next, b'_' | b'.' | b'/' | b'-')) {
+                return None;
+            }
+            out.push(next);
+            seg_len += 1;
+            i += 2;
+        } else if is_posix_word_char(c) {
+            out.push(c);
+            seg_len += 1;
+            i += 1;
+        } else {
+            return None;
+        }
+    }
+    if seg_len > 0 {
+        max_seg = max_seg.max(seg_len);
+        if seg_len <= 2 {
+            short_segs += 1;
+        }
+    }
+    if max_seg <= 3 && short_segs >= 2 && out.len() >= 2 && out != word {
+        Some(String::from_utf8_lossy(&out).into_owned())
+    } else {
+        None
+    }
+}
+
+fn try_unquote_single_shell_word(word: &[u8]) -> Option<String> {
+    if word.len() < 3 || word.len() > 256 || word.iter().any(|b| b.is_ascii_whitespace()) {
+        return None;
+    }
+    if !word.contains(&b'\'') && !word.contains(&b'"') && !word.contains(&b'\\') {
+        return None;
+    }
+    // Never unquote a plain whole-word single/double-quoted argument like `'foo'` or `"bar"`
+    // or a normal shell assignment `VAR='foo'` unless it contains internal splitting/backslash obfuscation.
+    let mut out = Vec::with_capacity(word.len());
+    let mut i = 0usize;
+    let n = word.len();
+    let mut quote_pairs = 0usize;
+    let mut bslash_escapes = 0usize;
+    let mut non_c_bslash = 0usize;
+    let mut saw_unquoted_before_quote = 0usize;
+    let mut saw_unquoted_after_quote = false;
+    let mut prev_before_first_quote: Option<u8> = None;
+    let mut had_quote = false;
+
+    while i < n {
+        let &c = word.get(i)?;
+        if c == b'\'' || c == b'"' {
+            // Find matching closing quote inside this word
+            let mut j = i + 1;
+            let mut seg = Vec::new();
+            let mut closed = false;
+            while j < n {
+                let &ch = word.get(j)?;
+                if ch == c {
+                    closed = true;
+                    j += 1;
+                    break;
+                }
+                if !is_posix_word_char(ch) {
+                    return try_unquote_interleaved_word(word);
+                }
+                seg.push(ch);
+                j += 1;
+            }
+            if !closed {
+                return try_unquote_interleaved_word(word);
+            }
+            if !had_quote {
+                saw_unquoted_before_quote = out.len();
+                prev_before_first_quote = out.last().copied();
+            }
+            had_quote = true;
+            quote_pairs += 1;
+            out.extend_from_slice(&seg);
+            i = j;
+        } else if c == b'\\' {
+            let &next = word.get(i + 1)?;
+            if !(next.is_ascii_alphanumeric() || matches!(next, b'_' | b'.' | b'/' | b'-')) {
+                return None;
+            }
+            bslash_escapes += 1;
+            if !is_c_escape_letter(next) {
+                non_c_bslash += 1;
+            }
+            out.push(next);
+            i += 2;
+        } else {
+            if !is_posix_word_char(c) {
+                return None;
+            }
+            if had_quote {
+                saw_unquoted_after_quote = true;
+            }
+            out.push(c);
+            i += 1;
+        }
+    }
+
+    let is_assign_value = quote_pairs == 1
+        && !saw_unquoted_after_quote
+        && prev_before_first_quote == Some(b'=');
+    let is_py_str_prefix = saw_unquoted_before_quote == 1
+        && word
+            .first()
+            .is_some_and(|&b| matches!(b, b'b' | b'r' | b'u' | b'f' | b'B' | b'R' | b'U' | b'F'));
+    let is_split_quoted = quote_pairs >= 2
+        || (quote_pairs == 1
+            && !is_assign_value
+            && (saw_unquoted_after_quote
+                || saw_unquoted_before_quote >= 2
+                || (saw_unquoted_before_quote == 1 && !is_py_str_prefix)));
+    let is_bslash_obf = bslash_escapes >= 2 || non_c_bslash >= 1;
+    if (is_split_quoted || is_bslash_obf) && out != word && out.len() >= 2 {
+        Some(String::from_utf8_lossy(&out).into_owned())
+    } else {
+        None
+    }
+}
+
 pub(super) fn strip_zw_and_check(text: &str) -> (String, usize, bool) {
     if text.is_ascii() {
         return (text.to_string(), 0, false);
@@ -688,6 +1044,9 @@ pub(super) fn normalize_and_fold(
     }
     let (folded_chr, _) = fold_chr_runs(&text);
     text = folded_chr;
+    if text.contains(".join(") {
+        text = fold_py_join_chars(&text);
+    }
 
     // 4. Universal Integer / Charcode Array Decoders (Python, JS, Lua, Perl, Ruby)
     let mut int_decoded_items: Vec<Vec<u8>> = Vec::new();
@@ -777,7 +1136,8 @@ pub(super) fn normalize_and_fold(
     ) && !text.contains("printf -v")
         && !text.contains("${IFS}");
     if !skip_shell_vars {
-        if let Some((expanded, susp_concat)) = eval_shell_printf_and_vars(&text) {
+        let shell_var_expanded = eval_shell_printf_and_vars(&text);
+        if let Some((ref expanded, susp_concat)) = shell_var_expanded {
             if susp_concat {
                 signals.push((
                     "obf.shell_var_concat".to_string(),
@@ -785,7 +1145,36 @@ pub(super) fn normalize_and_fold(
                     "Unwound static shell variable / printf -v / ${IFS} obfuscation".to_string(),
                 ));
             }
-            extra_views.push(("fold_shell_vars".to_string(), expanded.into_bytes()));
+            extra_views.push(("fold_shell_vars".to_string(), expanded.as_bytes().to_vec()));
+        }
+        // Bounded POSIX inline quote-splitting (`c'u'r'l'`) & single-char backslash (`b\a\s\h`) unquoting
+        let first_line_low = text
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let has_shell_shebang = first_line_low.starts_with("#!")
+            && ["bash", "/sh", "zsh", "dash", "ksh", " sh"]
+                .iter()
+                .any(|k| first_line_low.contains(k));
+        let is_shell_or_untyped = matches!(
+            ext_low.as_str(),
+            "sh" | "bash" | "zsh" | "ksh" | "dash" | ""
+        ) || has_shell_shebang;
+        if is_shell_or_untyped {
+            let unquote_src = shell_var_expanded
+                .as_ref()
+                .map_or(text.as_str(), |(exp, _)| exp.as_str());
+            if let Some((unquoted, n_words)) = unquote_posix_shell_words(unquote_src) {
+                if n_words >= 1 {
+                    signals.push((
+                        "obf.escaped_payload".to_string(),
+                        2.5,
+                        format!("Unquoted {n_words} POSIX inline quote/backslash-obfuscated shell word(s)"),
+                    ));
+                }
+                extra_views.push(("fold_shell_unquote".to_string(), unquoted.into_bytes()));
+            }
         }
     }
 

@@ -1541,6 +1541,21 @@ pub(super) fn analyze_elf(path: &Path, data: &[u8]) -> Stage3Result {
 
     // 11. Calibrated In-Memory Execution & Linker Interposition Checks
     if syscalls.contains(&319)
+        && syscalls.contains(&59)
+        && !syscalls.contains(&322)
+        && !is_legit_dynamic_runtime
+        && !is_go
+    {
+        signals.push((
+            "elf.raw_syscall_fileless".to_string(),
+            9.0,
+            "T1620".to_string(),
+            format!(
+                "Inline raw syscalls memfd_create + execve recovered without symbols (cross_abi_ia32={ia32_cross_abi})"
+            ),
+        ));
+    }
+    if syscalls.contains(&319)
         && syscalls.contains(&41)
         && syscalls.contains(&42)
         && !syscalls.contains(&322)

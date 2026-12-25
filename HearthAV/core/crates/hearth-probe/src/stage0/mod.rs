@@ -122,6 +122,7 @@ struct ScanState {
     seen_hashes: HashMap<u64, (usize, usize)>,
     // Shallowest depth used for >MAX_MEMBER_BYTES nested container wrappers.
     seen_container_hashes: HashMap<u64, usize>,
+    cred_families: HashSet<&'static str>,
 }
 
 impl ScanState {
@@ -139,6 +140,7 @@ impl ScanState {
             seen_limits: HashSet::new(),
             seen_hashes: HashMap::new(),
             seen_container_hashes: HashMap::new(),
+            cred_families: HashSet::new(),
         }
     }
 
@@ -1081,10 +1083,18 @@ pub fn inspect_containers_and_carve(path: &Path, data: &[u8]) -> Stage0Result {
         .map(|(c, (s, d))| (c, s, d))
         .collect();
 
+    let mut cred_families: Vec<String> = state
+        .cred_families
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    cred_families.sort_unstable();
+
     Stage0Result {
         signals,
         extracted_views: state.extracted_views,
         limits: state.limits,
+        cred_families,
     }
 }
 
