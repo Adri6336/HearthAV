@@ -484,5 +484,67 @@ class ManualAccountingTests(unittest.TestCase):
         self.assertEqual(self.scan_facts(empty_lines[0]), ("No files checked", []))
 
 
+class MonitorRequestPredicateTests(unittest.TestCase):
+    def test_request_predicate_requires_every_explicit_fact(self):
+        stamp = (1, 2, 3, 4, 5, 0o100600)
+        clean_match = scanner.FileInspection.from_raw([MATCH], SHA_INERT, stamp)
+        opt_in = preferences.DEFAULTS | {"auto_quarantine": True}
+        pause_only = preferences.DEFAULTS | {"pause_process": True}
+        opt_out = dict(preferences.DEFAULTS)
+
+        self.assertTrue(monitor.should_request_response(
+            clean_match, "match", settings=opt_in, has_responder=True, definitions_current=True
+        ))
+        self.assertTrue(monitor.should_request_response(
+            clean_match, "match", settings=pause_only, has_responder=True, definitions_current=True
+        ))
+        # Missing any single precondition refuses a request.
+        self.assertFalse(monitor.should_request_response(
+            clean_match, "review", settings=opt_in, has_responder=True, definitions_current=True
+        ))
+        self.assertFalse(monitor.should_request_response(
+            clean_match, "match", settings=opt_out, has_responder=True, definitions_current=True
+        ))
+        self.assertFalse(monitor.should_request_response(
+            clean_match, "match", settings=opt_in, has_responder=False, definitions_current=True
+        ))
+        self.assertFalse(monitor.should_request_response(
+            clean_match, "match", settings=opt_in, has_responder=True, definitions_current=False
+        ))
+        self.assertFalse(monitor.should_request_response(
+            scanner.FileInspection.from_raw([MATCH], "", stamp),
+            "match", settings=opt_in, has_responder=True, definitions_current=True,
+        ))
+        self.assertFalse(monitor.should_request_response(
+            scanner.FileInspection.from_raw([MATCH], SHA_INERT, None),
+            "match", settings=opt_in, has_responder=True, definitions_current=True,
+        ))
+        for partial in ([OVERSIZE, MATCH], [PROBE_PARTIAL, MATCH], [PARSER_ERROR, MATCH], [INLINE_INCOMPLETE, MATCH]):
+            view = scanner.FileInspection.from_raw(partial, SHA_INERT, stamp)
+            self.assertFalse(monitor.should_request_response(
+                view, "match", settings=opt_in, has_responder=True, definitions_current=True
+            ))
+
+    def test_cache_and_sweep_predicates_match_monitor_invariants(self):
+        stamp = (1, 2, 3, 4, 5, 0o100600)
+        clean = scanner.FileInspection.from_raw([], "", stamp)
+        sampled = scanner.FileInspection.from_raw([OVERSIZE], "", stamp)
+        errored = scanner.FileInspection.from_raw([PARSER_ERROR], "", stamp)
+        matched = scanner.FileInspection.from_raw([MATCH], SHA_INERT, stamp)
+
+        self.assertTrue(monitor.should_cache_inspection(clean, revision_matches=True))
+        self.assertFalse(monitor.should_cache_inspection(clean, revision_matches=False))
+        self.assertTrue(monitor.should_cache_inspection(sampled, revision_matches=True))
+        self.assertFalse(monitor.should_cache_inspection(errored, revision_matches=True))
+        self.assertFalse(monitor.should_cache_inspection(
+            scanner.FileInspection.from_raw([], "", None), revision_matches=True
+        ))
+
+        self.assertTrue(monitor.should_complete_sweep(clean, has_responder=True))
+        self.assertFalse(monitor.should_complete_sweep(sampled, has_responder=False))
+        self.assertTrue(monitor.should_complete_sweep(matched, has_responder=False))
+        self.assertFalse(monitor.should_complete_sweep(matched, has_responder=True))
+
+
 if __name__ == "__main__":
     unittest.main()

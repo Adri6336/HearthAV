@@ -1462,7 +1462,7 @@
           },
           {
             "file": "monitor.py",
-            "line": 741,
+            "line": 775,
             "symbol": "monitor.Scans.check"
           },
           {
@@ -1854,8 +1854,8 @@
       "mod_total": 92,
       "pub_cls_doc": 57,
       "pub_cls_total": 164,
-      "pub_fn_doc": 458,
-      "pub_fn_total": 1590
+      "pub_fn_doc": 461,
+      "pub_fn_total": 1593
     },
     "python_modules": 92,
     "python_tests": 113,
@@ -3918,11 +3918,11 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1849,
+      "loc": 1892,
       "name": "monitor",
       "path": "HearthAV/monitor.py",
       "public_classes": 10,
-      "public_functions": 75,
+      "public_functions": 78,
       "runtime_paths": [
         "/run/hearthav-shield-"
       ],
@@ -7304,17 +7304,17 @@
         },
         {
           "kind": "deferred",
-          "line": 1151,
+          "line": 1194,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1213,
+          "line": 1256,
           "target": "hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1214,
+          "line": 1257,
           "target": "hi_bindings.py"
         }
       ],

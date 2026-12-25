@@ -32,9 +32,9 @@ import preferences
 import response
 import events
 import self_identity
-from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, rules, regular, digest, database_stamp, desktop_dirs,
-                     RequeueLarge, ScanInterrupted, inspect_file, incomplete, current_definitions, pinned, response_root, safe, stamp,
-                     walk, xdg_dirs)
+from scanner import (DESKTOP_INSTALL, HOME, STATE, SAMPLE, LIMIT, Engine, FileInspection, rules, regular, digest,
+                     database_stamp, desktop_dirs, RequeueLarge, ScanInterrupted, inspect_file, incomplete,
+                     current_definitions, pinned, response_root, safe, stamp, walk, xdg_dirs)
 
 # Sample fixed database metadata between files, using the queue's existing
 # wakeups. Do not open a second signature worker while the first is running.
@@ -677,6 +677,40 @@ class StartupCancelled(Exception):
     """An orderly stop was requested before the signature engine was ready."""
 
 
+def should_cache_inspection(view: FileInspection, *, revision_matches: bool) -> bool:
+    """Decide whether a file's stamp may enter the monitor skip cache."""
+    return bool(view.stamp) and revision_matches and not view.has_error
+
+
+def should_complete_sweep(view: FileInspection, *, has_responder: bool) -> bool:
+    """Decide whether a cached scan also satisfies sweep-completion criteria."""
+    return not view.incomplete and not (has_responder and view.findings)
+
+
+def should_request_response(
+    view: FileInspection,
+    level: str,
+    *,
+    settings: dict,
+    has_responder: bool,
+    definitions_current: bool,
+) -> bool:
+    """Decide whether one unsuppressed live observation merits requesting independent verification.
+
+    Never grants authority to pause or move a file; response.request and the
+    separate verifier recheck consent, file identity and verified history.
+    """
+    return bool(
+        level == "match"
+        and not view.incomplete
+        and view.stamp
+        and view.sha
+        and has_responder
+        and (settings.get("auto_quarantine") or settings.get("pause_process"))
+        and definitions_current
+    )
+
+
 class Scans(threading.Thread):
     def __init__(self, tasks, emit, wake=None, probe_cache=None):
         super().__init__(daemon=True)
@@ -770,28 +804,37 @@ class Scans(threading.Thread):
         else:
             # As in the manual scan, a returned inspection can still be partial.
             category = "checked"
-        unknown = incomplete(outcomes)
+        view = FileInspection.from_raw(outcomes, sha, tag)
         with self.lock:
             self.counts[category] += 1
-            if unknown:
+            if view.incomplete:
                 self.counts["unknown"] += 1
-            if tag and revision == self.cache_revision and not any(level == "error" for level, _ in outcomes):
-                self.cache[path] = tag
+            if should_cache_inspection(view, revision_matches=revision == self.cache_revision):
+                self.cache[path] = view.stamp
                 if len(self.cache) > 150000:
                     self.cache.popitem(last=False)
-                if self.tasks is not None and not unknown and not (self.responder and outcomes):
-                    self.tasks.complete_sweep(path, tag)
+                if self.tasks is not None and should_complete_sweep(view, has_responder=bool(self.responder)):
+                    self.tasks.complete_sweep(path, view.stamp)
             else:
                 self.cache.pop(path, None)
-        for level, message in outcomes:
-            if self.emit(level, path, message, sha) is not False:
+        for level, message in view.findings:
+            if self.emit(level, path, message, view.sha) is not False:
                 self.count(level)
                 p = self.settings
-                if (level == "match" and not unknown and tag and sha and self.responder and
-                        (p["auto_quarantine"] or p["pause_process"]) and
-                        current_definitions(engine.info.get("db_time"))):
+                wants_response = bool(
+                    level == "match"
+                    and self.responder
+                    and (p["auto_quarantine"] or p["pause_process"])
+                )
+                if should_request_response(
+                    view,
+                    level,
+                    settings=p,
+                    has_responder=bool(self.responder),
+                    definitions_current=current_definitions(engine.info.get("db_time")) if wants_response else False,
+                ):
                     try:
-                        request = response.request(self.responder, path, sha, message, p, scan_tag=tag,
+                        request = response.request(self.responder, path, view.sha, message, p, scan_tag=view.stamp,
                                                    scan_db=getattr(engine, "db", None))
                         if request:
                             with self.lock:
