@@ -18,6 +18,7 @@ import hearthshell_lex as hs_lex
 import hearthshell_nlg as hs_nlg
 import hearthshell_parser as hs_parser
 import hearthshell_pdg as hs_pdg
+import hearthshell_powershell as hs_ps
 import hearthshell_rating as hs_rating
 from hearthshell_translate_commands import _CommandsLoweringMixin
 from hearthshell_translate_net import _NetAndDestructiveMixin
@@ -153,6 +154,9 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self.rce_detected_for_urls: set[str] = set()
         self._all_cmds: list[dict[str, Any]] = []
         self._curl_stdin_exfil_done: set[int] = set()
+        self.powershell_analysis: list[dict[str, Any]] = []
+        self.python_analysis: list[dict[str, Any]] = []
+        self._ps_handled_standalone: bool = False
 
     def _analyze_inline_shell_payload(self, payload_text: str, lid: int) -> bool:
         """Bounded recursive sub-analysis for shell strings inside LOTL proxies (flock/script/env -S)."""
@@ -258,7 +262,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         if not text:
             return found_hosts
 
-        # 1. URLs
+        # 1. URLs (plus scheme-relative `//host/path` tokens from `IFS=:` splitting)
         for m in _URL_RE.finditer(text):
             url = m.group(0).rstrip(".,;:'\")")
             self.urls.add(url)
@@ -266,6 +270,12 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             if host:
                 self._add_network_host(host, port)
                 found_hosts.append(host)
+        for m_sr in re.finditer(r"(?:^|[\s'\"])//([A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?::([0-9]{1,5}))?(?:/|\b)", text):
+            sr_h, sr_p = m_sr.group(1), m_sr.group(2)
+            if _looks_like_domain(sr_h) or _is_ip(sr_h):
+                self._add_network_host(sr_h, _extract_port_int(sr_p) if sr_p else None)
+                if sr_h not in found_hosts:
+                    found_hosts.append(sr_h)
 
         # 2. /dev/tcp/<host>/<port> or /dev/udp/<host>/<port>
         m_dev = _DEV_NET_RE.match(text.strip())
@@ -919,6 +929,121 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
 
 
     # ------------------------------------------------------------------------
+    # Stage 4b: PowerShell-on-Linux Polyglot Lowering (H5)
+    # ------------------------------------------------------------------------
+
+    def _merge_ps_analysis(self, ps_res: dict[str, Any], lid: int, *, via_admin: bool = False) -> None:
+        if via_admin:
+            self.uses_admin_privileges = True
+        self.powershell_analysis.append(ps_res)
+        for eff in ps_res.get("effects") or []:
+            self._add_effect(
+                effect_type=str(eff["effect_type"]),
+                severity=str(eff["severity"]),
+                is_threat=bool(eff["is_threat"]),
+                layer_id=lid,
+                command=str(eff["command"]),
+                summary=str(eff["summary"]),
+                targets=list(eff.get("targets") or []),
+                evidence=str(eff.get("evidence") or "powershell"),
+            )
+        iocs = ps_res.get("iocs") or {}
+        for u in iocs.get("urls") or []:
+            self.urls.add(str(u))
+            h, p = _extract_host_from_url(str(u))
+            if h:
+                self._add_network_host(h, p)
+        for d in iocs.get("domains") or []:
+            self._add_network_host(str(d))
+        for ip in iocs.get("ips") or []:
+            self._add_network_host(str(ip))
+        for p in iocs.get("ports") or []:
+            if isinstance(p, int) and 1 <= p <= 65535:
+                self.ports.add(p)
+        for sp in iocs.get("sensitive_paths") or []:
+            self.sensitive_paths.add(str(sp))
+        self.files_read.update(ps_res.get("files_read") or [])
+        self.files_written_or_deleted.update(ps_res.get("files_written_or_deleted") or [])
+        self.persistence_locations.update(ps_res.get("persistence_locations") or [])
+        for hb in ps_res.get("hidden_behaviors") or []:
+            self._add_hidden(str(hb))
+        for sh_cmd in ps_res.get("embedded_shell_commands") or []:
+            if isinstance(sh_cmd, str) and sh_cmd.strip():
+                self._analyze_inline_shell_payload(sh_cmd, lid)
+
+    def _lower_powershell(self) -> None:
+        logical_text = str(
+            self.pillar_b.get("normalized_logical_text")
+            or self.pillar_a.get("visual_forensics", {}).get("actual_logical_command", "")
+        )
+        seen_scripts: set[tuple[str, bool]] = set()
+
+        # 1. Standalone PowerShell script/pipeline (irm | iex, Get-Process, backticked PS1, etc.)
+        if hs_ps.looks_like_standalone_powershell(logical_text):
+            ps_res = hs_ps.analyze_powershell(logical_text, source_binary="powershell")
+            self._merge_ps_analysis(ps_res, lid=0)
+            self._ps_handled_standalone = True
+            return
+
+        # 2. Raw verbatim `pwsh` / `powershell` invocations from Layer-0 logical text
+        for inv in hs_ps.extract_pwsh_invocations_from_text(logical_text):
+            script_txt = str(inv.get("script_text") or "")
+            enc = bool(inv.get("encoded_command"))
+            if inv.get("via_admin"):
+                self.uses_admin_privileges = True
+            if enc and not inv.get("decoded_from_b64"):
+                self._add_effect(
+                    effect_type=EFFECT_OBFUSCATION_OR_OPAQUE_EXEC,
+                    severity="HIGH",
+                    is_threat=True,
+                    layer_id=0,
+                    command=f"{inv.get('binary', 'pwsh')} -EncodedCommand",
+                    summary="Runs an encoded PowerShell (`-EncodedCommand`) payload that could not be decoded cleanly.",
+                    targets=["EncodedCommand"],
+                    evidence="ps_encoded_opaque",
+                )
+                continue
+            if not script_txt.strip():
+                continue
+            sig = (script_txt.strip(), enc)
+            if sig in seen_scripts:
+                continue
+            seen_scripts.add(sig)
+            ps_res = hs_ps.analyze_powershell(
+                script_txt,
+                encoded_command=enc,
+                evasion_flags=list(inv.get("evasion_flags") or []),
+                via_admin=bool(inv.get("via_admin")),
+                source_binary=str(inv.get("binary") or "pwsh"),
+            )
+            self._merge_ps_analysis(ps_res, lid=0, via_admin=bool(inv.get("via_admin")))
+
+        # 3. Any `pwsh`/`powershell` commands uncovered in unwrapped layers (Layer 1..N) or piped stdin
+        for cmd in self.pillar_b.get("recovered_commands", []):
+            b = str(cmd.get("resolved_binary", ""))
+            if not hs_ps.is_powershell_command(b):
+                continue
+            lid = int(cmd.get("layer_id", 0))
+            argv = [str(x) for x in cmd.get("argv", [])]
+            stdin_txt = str(cmd.get("stdin_text") or "")
+            inv = hs_ps.unwrap_pwsh_invocation(argv, stdin_text=stdin_txt)
+            script_txt = str(inv.get("script_text") or "")
+            enc = bool(inv.get("encoded_command"))
+            if not script_txt.strip():
+                continue
+            sig = (script_txt.strip(), enc)
+            if sig in seen_scripts:
+                continue
+            seen_scripts.add(sig)
+            ps_res = hs_ps.analyze_powershell(
+                script_txt,
+                encoded_command=enc,
+                evasion_flags=list(inv.get("evasion_flags") or []),
+                source_binary=b,
+            )
+            self._merge_ps_analysis(ps_res, lid=lid)
+
+    # ------------------------------------------------------------------------
     # Stage 5: Post-Pass Stealth Backgrounding & Risk Calibration
     # ------------------------------------------------------------------------
 
@@ -1113,6 +1238,43 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             )
         return "Read-only local operation with no suspicious behavior detected."
 
+    def _apply_offline_tls_posture(
+        self,
+        tier_num: int,
+        headline: str,
+        recommendation: str,
+        plain_english_steps: list[str],
+    ) -> tuple[int, str, str, dict[str, Any]]:
+        """Evaluate offline TLS/transport posture and apply non-compensatory tier elevation."""
+        import hearthshell_cert as hs_cert
+
+        layer_texts = [
+            str(layer.get("source_text") or "")
+            for layer in (self.pillar_b.get("layers") or [])
+            if isinstance(layer, dict) and layer.get("source_text")
+        ]
+        cmd_text = "\n".join(layer_texts)
+        tls_assessment = hs_cert.analyze_command_tls_posture(cmd_text, urls=sorted(self.urls))
+        for extra_u in tls_assessment.get("urls_analyzed") or ():
+            if extra_u and extra_u not in self.urls:
+                self.urls.add(extra_u)
+
+        existing_lower = {s.lower() for s in plain_english_steps}
+        for step_txt in tls_assessment.get("plain_english_steps") or ():
+            if step_txt and step_txt.lower() not in existing_lower:
+                plain_english_steps.append(f"{len(plain_english_steps) + 1}. {step_txt}")
+                existing_lower.add(step_txt.lower())
+
+        rec_tier = int(tls_assessment.get("recommended_min_tier", 0))
+        if rec_tier > tier_num:
+            tier_num = rec_tier
+            recommendation = self._build_recommendation(tier_num)
+            top_msg = (tls_assessment.get("plain_english_steps") or [""])[0]
+            prefix = TIER_TO_VERDICT[tier_num][1]
+            if top_msg:
+                headline = f"{prefix}: {top_msg}"
+        return tier_num, headline, recommendation, tls_assessment
+
     # ------------------------------------------------------------------------
     # Full Translation Pipeline
     # ------------------------------------------------------------------------
@@ -1125,7 +1287,9 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         self._lower_shadowed_commands()
         self._lower_unlisted_sinks()
         self._lower_opaque_and_obfuscation()
-        self._lower_commands()
+        self._lower_powershell()
+        if not self._ps_handled_standalone:
+            self._lower_commands()
         self._apply_stealth_background_postpass()
 
         # 2. Sort effects strictly by descending risk severity (H6 Risk Hoisting!),
@@ -1258,7 +1422,16 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 seen_et.add(et)
                 effect_types.append(et)
 
-        # 5c. Baseline 5-Axis Holistic Rating (offline URL provenance when URLs exist)
+        # 5c. Offline TLS/transport posture & Baseline 5-Axis Holistic Rating
+        old_tier_num = tier_num
+        tier_num, headline, recommendation, tls_assessment = self._apply_offline_tls_posture(
+            tier_num, headline, recommendation, plain_english_steps
+        )
+        tier_label, verdict = TIER_TO_VERDICT[tier_num]
+        if tier_num > old_tier_num and tier_num >= 3:
+            hearthroom = dict(hearthroom)
+            hearthroom["tldr"] = headline
+
         prov_tier = "N/A"
         url_provenance: list[dict[str, Any]] = []
         if self.urls:
@@ -1276,6 +1449,12 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         elif self.urls:
             integrity_level = 2
 
+        tls_weakened = bool(
+            tls_assessment.get("tls_disabled")
+            or tls_assessment.get("rogue_ca")
+            or tls_assessment.get("weak_tls_protocol")
+            or tls_assessment.get("ssh_host_key_disabled")
+        )
         rating = hs_rating.compute_holistic_rating(
             hs_rating.RatingInputs(
                 base_tier_num=tier_num,
@@ -1286,6 +1465,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 coverage="LIMITED" if bool(self.pillar_b.get("budget_flags")) else "HIGH",
                 has_remote_exec=(EFFECT_REMOTE_CODE_EXEC_PIPE in effect_types),
                 is_hash_pinned=False,
+                tls_weakened=tls_weakened,
             )
         )
 
@@ -1321,6 +1501,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             "hearthroom": hearthroom,
             "rating": rating,
             "url_provenance": url_provenance,
+            "tls_assessment": tls_assessment,
             "hidden_behaviors_uncovered": list(self.hidden_behaviors),
             "effects": effect_dicts,
             "effect_types": effect_types,
@@ -1334,6 +1515,8 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
                 "quarantined_comments_count": self.quarantined_comments_count,
                 "decoy_echo_count": self.decoy_echo_count,
             },
+            **({"powershell_analysis": list(self.powershell_analysis)} if self.powershell_analysis else {}),
+            **({"python_analysis": list(self.python_analysis)} if self.python_analysis else {}),
             "pillar_b": self.pillar_b,
         }
 

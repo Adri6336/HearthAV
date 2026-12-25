@@ -758,6 +758,71 @@ def _scan_views_and_binaries(
     }
 
 
+_BENIGN_PS_ENCODED_WRAPPER_SIGS: frozenset[str] = frozenset(
+    {
+        "ACG_OBFUSCATED_EXEC",
+        "obf.utf16_encoded_command",
+        "obf.encoded_command",
+    }
+)
+
+
+def _is_verified_benign_encoded_ps(
+    pc: dict[str, Any],
+    sorted_probe_signals: list[dict[str, Any]],
+    *,
+    pre_tier_num: int,
+    hit_in_hidden_view: bool,
+    rust_hit_any: bool,
+    has_structural_or_binary_sig: bool,
+    decompression_bomb: bool,
+) -> bool:
+    """Return True only when Pillar D signals reflect benign decoded `pwsh -EncodedCommand` wrapper syntax."""
+    if (
+        pre_tier_num > 2
+        or hit_in_hidden_view
+        or rust_hit_any
+        or has_structural_or_binary_sig
+        or decompression_bomb
+        or not sorted_probe_signals
+    ):
+        return False
+    if any(bool(e.get("is_threat")) for e in (pc.get("effects") or [])):
+        return False
+    if any(str(s.get("code", "")) not in _BENIGN_PS_ENCODED_WRAPPER_SIGS for s in sorted_probe_signals):
+        return False
+    ps_list = pc.get("powershell_analysis") or []
+    if not ps_list:
+        return False
+    for entry in ps_list:
+        if not isinstance(entry, dict):
+            return False
+        if not (
+            entry.get("encoded_command")
+            and str(entry.get("decoded_script") or "").strip()
+            and entry.get("benign_cmdlets")
+        ):
+            return False
+        for empty_key in (
+            "evasion_flags",
+            "tls_bypass_markers",
+            "embedded_shell_commands",
+            "obfuscation_tags",
+            "persistence_locations",
+            "files_written_or_deleted",
+            "hidden_behaviors",
+            "layers",
+        ):
+            if entry.get(empty_key):
+                return False
+        iocs = entry.get("iocs") or {}
+        if any(iocs.get(k) for k in ("urls", "domains", "ips", "sensitive_paths")):
+            return False
+        if any(bool(e.get("is_threat")) for e in (entry.get("effects") or [])):
+            return False
+    return True
+
+
 def _fuse_pillar_d_evidence(
     pc: dict[str, Any],
     pb: dict[str, Any],
@@ -809,8 +874,21 @@ def _fuse_pillar_d_evidence(
             )
         )
 
+    benign_encoded_ps = _is_verified_benign_encoded_ps(
+        pc,
+        sorted_probe_signals,
+        pre_tier_num=pre_tier_num,
+        hit_in_hidden_view=hit_in_hidden_view,
+        rust_hit_any=rust_hit_any,
+        has_structural_or_binary_sig=has_structural_or_binary_sig,
+        decompression_bomb=decompression_bomb,
+    )
+
     if py_any_detected:
-        if py_max_tier_num >= 4 or py_max_score >= 8.5:
+        if benign_encoded_ps:
+            fused_tier_num = max(fused_tier_num, 2)
+            fused_score = max(fused_score, 0.45)
+        elif py_max_tier_num >= 4 or py_max_score >= 8.5:
             fused_tier_num = 4
             fused_score = max(fused_score, 0.93)
         elif py_max_tier_num == 3 or py_max_score >= 6.5:

@@ -177,30 +177,223 @@ def inspect(text, *, highlights=False):
     return tier, steps
 
 
+_DRAWER_URL_RE = re.compile(r"\b(?:https?|ftp)://[^\s'\"<>`|;&()]{4,240}", re.IGNORECASE)
+
+
+def _extract_remote_urls_for_drawer(text):
+    """Extract unique remote URLs from command text for opt-in Drawer expansion."""
+    out = []
+    seen = set()
+    for m in _DRAWER_URL_RE.finditer(str(text or "")):
+        u = m.group(0).rstrip(".,);'\"")
+        if u and u not in seen:
+            seen.add(u)
+            out.append(u)
+            if len(out) >= 8:
+                break
+    return out
+
+
+def _format_chain_for_drawer(chain_result):
+    """Convert an `expand_command_chain()` dict into Drawer display arguments."""
+    if not isinstance(chain_result, dict):
+        return (
+            "unknown",
+            ["HearthAV couldn’t complete remote certificate and chain inspection."],
+            {},
+            None,
+            None,
+            None,
+        )
+    tier = str(chain_result.get("tier", "unknown"))
+    if tier not in ("T0", "T1", "T2", "T3", "T4", "unknown"):
+        tier = "unknown"
+    raw_steps = list(chain_result.get("disclosure_steps") or [])
+    raw_badges = chain_result.get("disclosure_badges") or {}
+    steps = []
+    badges = {}
+    for raw_st in raw_steps[:MAX_STEPS]:
+        if not isinstance(raw_st, str):
+            continue
+        cleaned = plain_step(raw_st)
+        if not cleaned:
+            continue
+        steps.append(cleaned)
+        if raw_st in raw_badges and isinstance(raw_badges[raw_st], (list, tuple)) and len(raw_badges[raw_st]) == 2:
+            badges[cleaned] = (str(raw_badges[raw_st][0]), str(raw_badges[raw_st][1]))
+    if not steps:
+        steps = ["Remote certificate and chain inspection completed with no additional remote stages."]
+    certs = [c for c in (chain_result.get("certificates") or []) if isinstance(c, dict)]
+    tldr = None
+    if chain_result.get("downgrade_detected"):
+        tldr = "HTTPS redirected to plaintext HTTP — possible TLS downgrade attack."
+    elif chain_result.get("cloaking_detected"):
+        tldr = "Server returned different content to curl vs browser (cloaking detected)."
+    elif chain_result.get("cross_org_redirect"):
+        tldr = "Redirected across distinct TLS certificate organizations."
+    elif certs and not certs[0].get("verified"):
+        tldr = plain_step(str(certs[0].get("plain_english_summary") or "TLS certificate verification failed."))
+    elif chain_result.get("expanded_hops", 0) > 0:
+        tldr = f"Expanded {chain_result['expanded_hops']} remote stage(s) and verified TLS certificate(s)."
+    return tier, steps, badges, tldr, chain_result.get("rating"), certs
+
+
+def _fuse_inspect_full_rating(
+    raw,
+    local_rep,
+    provenance_reports,
+    detonation_reports,
+    chain_expansion,
+    *,
+    fetch_remote=False,
+    detonate=False,
+):
+    """Fuse Pillar C/D, local context, provenance, detonation, and chain expansion into a holistic rating."""
+    import hearthshell_rating as hs_rating
+
+    base_tier_num = int(raw.get("tier_num", 0))
+    effect_types = list(raw.get("effect_types") or [])
+    has_remote_exec = "REMOTE_CODE_EXEC_PIPE" in effect_types
+
+    prov_order = {
+        "P0": 0, "LOCAL_HIJACKED": 0, "P1": 1, "LOCAL_UNOWNED": 2,
+        "P2": 3, "P3": 4, "P4": 5, "P5": 6, "LOCAL_VERIFIED": 6, "N/A": 9,
+    }
+    candidates = [str(pr.get("tier", "P1")) for pr in provenance_reports]
+    if local_rep and local_rep.get("worst_provenance") not in (None, "N/A"):
+        candidates.append(str(local_rep["worst_provenance"]))
+    if isinstance(chain_expansion, dict) and chain_expansion.get("expanded"):
+        c_prov = ((chain_expansion.get("rating") or {}).get("axes") or {}).get("provenance", {}).get("tier")
+        if c_prov and c_prov != "N/A":
+            candidates.append(str(c_prov))
+    chosen_prov = min(candidates, key=lambda t: prov_order.get(t, 1)) if candidates else "N/A"
+
+    payload_level = int(((raw.get("rating") or {}).get("axes") or {}).get("payload", {}).get("level", -1))
+    for pr in provenance_reports:
+        payload_level = max(payload_level, int(pr.get("payload_level", -1)))
+    if local_rep:
+        payload_level = max(payload_level, int(local_rep.get("max_binary_payload_level", -1)))
+        ls = int(local_rep.get("max_script_tier_num", 0))
+        if ls >= 3:
+            base_tier_num = max(base_tier_num, ls)
+    for dr in detonation_reports:
+        if isinstance(dr.get("payload_level"), int):
+            payload_level = max(payload_level, dr["payload_level"])
+
+    cert_status = ""
+    cert_grade = ""
+    cross_org = False
+    downgrade = False
+    any_chain_cloaked = False
+    if isinstance(chain_expansion, dict) and chain_expansion.get("expanded"):
+        c_rating = chain_expansion.get("rating") or {}
+        c_pl = int(((c_rating.get("axes") or {}).get("payload") or {}).get("level", -1))
+        payload_level = max(payload_level, c_pl)
+        base_tier_num = max(base_tier_num, int(chain_expansion.get("tier_num", 0)))
+        c_cert_axis = ((c_rating.get("axes") or {}).get("certificate") or {})
+        cert_status = str(c_cert_axis.get("status") or "")
+        cert_grade = str(c_cert_axis.get("grade") or "")
+        cross_org = bool(chain_expansion.get("cross_org_redirect"))
+        downgrade = bool(chain_expansion.get("downgrade_detected"))
+        any_chain_cloaked = bool(chain_expansion.get("cloaking_detected"))
+
+    integrity_level = int(((raw.get("rating") or {}).get("axes") or {}).get("integrity", {}).get("level", 0))
+    any_cloaked = any(pr.get("cloaking_detected") for pr in provenance_reports) or any_chain_cloaked
+    all_remote_pinned = (
+        (bool(provenance_reports) and all(bool(pr.get("pinned_command")) for pr in provenance_reports))
+        or bool(isinstance(chain_expansion, dict) and chain_expansion.get("pinned_commands"))
+    )
+    if any_cloaked:
+        integrity_level = 4
+    elif all_remote_pinned and integrity_level == 2:
+        integrity_level = 0
+
+    coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
+    any_sub_limited = (
+        bool(local_rep and local_rep.get("limited"))
+        or any(pr.get("limited") for pr in provenance_reports)
+        or (isinstance(chain_expansion, dict) and any(st.get("limited") for st in chain_expansion.get("chain_stages") or []))
+    )
+    any_cloak_incomplete = any(pr.get("cloaking_probe_incomplete") for pr in provenance_reports)
+    if raw.get("limited") or raw.get("truncated_over_256kib") or any_sub_limited:
+        coverage = "LIMITED"
+    elif fetch_remote and (any(pr.get("fetch_error") for pr in provenance_reports) or any_cloak_incomplete):
+        coverage = "PARTIAL"
+    elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
+        if coverage == "HIGH":
+            coverage = "PARTIAL"
+
+    intent_level = max(base_tier_num, 2 if (raw.get("system_changes") or {}).get("uses_admin_privileges") else 0)
+    if (
+        has_remote_exec
+        and all_remote_pinned
+        and not any_cloak_incomplete
+        and not any_sub_limited
+        and chosen_prov in ("P2", "P3", "P4", "P5")
+        and payload_level in (0, 1)
+        and integrity_level <= 1
+        and not downgrade
+        and not cross_org
+        and all(
+            (pr.get("script_analysis") or {}).get("tier_num", 0) <= 2
+            for pr in provenance_reports
+            if pr.get("script_analysis")
+        )
+    ):
+        intent_level = 2
+
+    tls_ass = raw.get("tls_assessment") or {}
+    tls_weakened = bool(
+        tls_ass.get("tls_disabled")
+        or tls_ass.get("rogue_ca")
+        or tls_ass.get("weak_tls_protocol")
+        or tls_ass.get("ssh_host_key_disabled")
+    )
+    return hs_rating.compute_holistic_rating(
+        hs_rating.RatingInputs(
+            base_tier_num=base_tier_num,
+            intent_level=intent_level,
+            provenance_tier=chosen_prov,
+            payload_level=payload_level,
+            integrity_level=integrity_level,
+            coverage=coverage,
+            has_remote_exec=has_remote_exec,
+            is_hash_pinned=all_remote_pinned,
+            cert_status=cert_status,
+            cert_grade=cert_grade,
+            tls_weakened=tls_weakened,
+            cross_org_redirect=cross_org,
+            downgrade_detected=downgrade,
+        )
+    )
+
+
 def inspect_full(
     text,
     *,
     cwd=None,
     local_context=True,
     fetch_remote=False,
+    expand_chain=False,
     detonate=False,
     pin_stage=False,
     stage_dir=None,
     broker=None,
 ):
     """Comprehensive deterministic inspection fusing HearthRoom v2, Ring-1 local context,
-    certified provider provenance, deep static binary explanation, optional KVM microVM
-    detonation, and 5-axis non-compensatory holistic rating.
+    certified provider provenance, opt-in TLS cert & recursive remote chain expansion,
+    deep static binary explanation, optional KVM microVM detonation, and holistic rating.
 
     Never executes untrusted commands on the host and never logs command text to disk.
-    Outbound network fetches and KVM detonation remain strictly opt-in (`False` by default).
+    Outbound network fetches, chain expansion, and KVM detonation remain strictly opt-in.
     """
     import contextlib
     import hashlib
+    import hearthshell_cert as hs_cert
+    import hearthshell_chain_expand as hs_chain
     import hearthshell_detonate as hs_det
     import hearthshell_local_context as hs_local
     import hearthshell_provenance as hs_prov
-    import hearthshell_rating as hs_rating
     from hearthshell_sandbox import SandboxError
 
     if not reviewable(text):
@@ -308,6 +501,21 @@ def inspect_full(
             if prep.get("pinned_command"):
                 pinned_commands.append(prep["pinned_command"])
 
+        # 3b. Opt-in live TLS certificate judgment & recursive multi-hop chain expansion
+        chain_expansion = None
+        if expand_chain:
+            chain_expansion = hs_chain.expand_command_chain(
+                text,
+                allow_network=True,
+                pin_stage=bool(pin_stage),
+                stage_dir=stage_dir,
+                script_analyzer=_confined_script,
+                binary_analyzer=_confined_binary,
+            )
+            for pcmd in chain_expansion.get("pinned_commands") or ():
+                if pcmd not in pinned_commands:
+                    pinned_commands.append(pcmd)
+
     # 4. Opt-in hardware-virtualized KVM microVM detonation (never runs on host kernel!)
     if detonate:
         # Check staged/local ELF binaries if available, otherwise report host microVM readiness cleanly
@@ -327,100 +535,21 @@ def inspect_full(
         else:
             detonation_reports.append(hs_det.probe_microvm_environment())
 
-    # 5. Holistic non-compensatory 5-axis rating fusion
-    base_tier_num = int(raw.get("tier_num", 0))
-    effect_types = list(raw.get("effect_types") or [])
-    has_remote_exec = "REMOTE_CODE_EXEC_PIPE" in effect_types
-
-    # Worst provenance across remote URLs and local context
-    prov_order = {
-        "P0": 0, "LOCAL_HIJACKED": 0, "P1": 1, "LOCAL_UNOWNED": 2,
-        "P2": 3, "P3": 4, "P4": 5, "P5": 6, "LOCAL_VERIFIED": 6, "N/A": 9,
-    }
-    chosen_prov = "N/A"
-    candidates = []
-    for pr in provenance_reports:
-        candidates.append(str(pr.get("tier", "P1")))
-    if local_rep and local_rep.get("worst_provenance") not in (None, "N/A"):
-        candidates.append(str(local_rep["worst_provenance"]))
-    if candidates:
-        chosen_prov = min(candidates, key=lambda t: prov_order.get(t, 1))
-
-    # Worst payload level across embedded Pillar D artifacts, remote downloads, local binaries, & microVM
-    payload_level = int(((raw.get("rating") or {}).get("axes") or {}).get("payload", {}).get("level", -1))
-    for pr in provenance_reports:
-        pl = int(pr.get("payload_level", -1))
-        if pl > payload_level:
-            payload_level = pl
-    if local_rep:
-        lb = int(local_rep.get("max_binary_payload_level", -1))
-        if lb > payload_level:
-            payload_level = lb
-        ls = int(local_rep.get("max_script_tier_num", 0))
-        if ls >= 3:
-            base_tier_num = max(base_tier_num, ls)
-    for dr in detonation_reports:
-        if isinstance(dr.get("payload_level"), int) and dr["payload_level"] > payload_level:
-            payload_level = dr["payload_level"]
-
-    # Integrity level (spoofing / cloaking / obfuscation / pinning)
-    integrity_level = int(((raw.get("rating") or {}).get("axes") or {}).get("integrity", {}).get("level", 0))
-    any_cloaked = any(pr.get("cloaking_detected") for pr in provenance_reports)
-    all_remote_pinned = bool(provenance_reports) and all(bool(pr.get("pinned_command")) for pr in provenance_reports)
-    if any_cloaked:
-        integrity_level = 4
-    elif all_remote_pinned and integrity_level == 2:
-        integrity_level = 0
-
-    # Coverage
-    coverage = str(((raw.get("rating") or {}).get("axes") or {}).get("coverage", {}).get("code", "HIGH"))
-    any_sub_limited = (
-        bool(local_rep and local_rep.get("limited"))
-        or any(pr.get("limited") for pr in provenance_reports)
-    )
-    any_cloak_incomplete = any(pr.get("cloaking_probe_incomplete") for pr in provenance_reports)
-    if raw.get("limited") or raw.get("truncated_over_256kib") or any_sub_limited:
-        coverage = "LIMITED"
-    elif fetch_remote and (any(pr.get("fetch_error") for pr in provenance_reports) or any_cloak_incomplete):
-        coverage = "PARTIAL"
-    elif detonate and any(dr.get("fallback") == "static_only" or not dr.get("available", True) for dr in detonation_reports):
-        if coverage == "HIGH":
-            coverage = "PARTIAL"
-
-    # Intent: if a certified remote installer was downloaded, deeply inspected cleanly, and hash-pinned,
-    # its command intent is calibrated to system/installer change (I2) rather than unverified RCE (I4).
-    intent_level = max(base_tier_num, 2 if (raw.get("system_changes") or {}).get("uses_admin_privileges") else 0)
-    if (
-        has_remote_exec
-        and all_remote_pinned
-        and not any_cloak_incomplete
-        and not any_sub_limited
-        and chosen_prov in ("P2", "P3", "P4", "P5")
-        and payload_level in (0, 1)
-        and integrity_level <= 1
-        and all(
-            (pr.get("script_analysis") or {}).get("tier_num", 0) <= 2
-            for pr in provenance_reports
-            if pr.get("script_analysis")
-        )
-    ):
-        intent_level = 2
-
-    fused_rating = hs_rating.compute_holistic_rating(
-        hs_rating.RatingInputs(
-            base_tier_num=base_tier_num,
-            intent_level=intent_level,
-            provenance_tier=chosen_prov,
-            payload_level=payload_level,
-            integrity_level=integrity_level,
-            coverage=coverage,
-            has_remote_exec=has_remote_exec,
-            is_hash_pinned=all_remote_pinned,
-        )
+    # 5. Holistic non-compensatory rating fusion
+    fused_rating = _fuse_inspect_full_rating(
+        raw,
+        local_rep,
+        provenance_reports,
+        detonation_reports,
+        chain_expansion,
+        fetch_remote=bool(fetch_remote),
+        detonate=bool(detonate),
     )
 
     # Build clean merged output (drop bulky raw pillar_b AST)
     report = {k: v for k, v in raw.items() if k != "pillar_b"}
+    report["tls_assessment"] = raw.get("tls_assessment") or hs_cert.analyze_command_tls_posture(text, urls=urls)
+    report["chain_expansion"] = chain_expansion
     report["rating"] = fused_rating
     report["tier"] = fused_rating["tier"]
     report["tier_num"] = fused_rating["tier_num"]
@@ -539,7 +668,7 @@ class Inspector:
     """GTK callbacks are serialized. A new copy revokes every older decision."""
 
     def __init__(self, clipboard, drawer, dispatch, owner=None, analyze=partial(inspect, highlights=True),
-                 window=None, loop=None, pool=None):
+                 window=None, loop=None, pool=None, expand_remote_fn=None):
         self.clipboard = clipboard
         self.drawer = drawer
         self.dispatch = dispatch
@@ -548,6 +677,7 @@ class Inspector:
         self.window = window
         self.loop = loop
         self.pool = pool
+        self.expand_remote_fn = expand_remote_fn
         self.reads = set()
         self.manual_request = self.cancel_selection = None
         self.focus_handler = None
@@ -556,6 +686,7 @@ class Inspector:
         self.serial = 0
         self.pending = None
         self.working = False
+        self.expanding = False
         self.queued = None
         self.restoring = False
         self.writing = False
@@ -563,6 +694,7 @@ class Inspector:
         self.x11_oversize = False
         self.monitor = None
         self.drawer.on_close = self.finish
+        self.drawer.on_expand_remote = self.expand_remote
 
     def enable(self, lost=None):
         if self.handler is None:
@@ -878,10 +1010,60 @@ class Inspector:
     def completed(self, seq, result):
         self.working = False
         if self.serial == seq:
-            self.drawer.result(*result)
+            remote_urls = _extract_remote_urls_for_drawer(self.pending or "")
+            if remote_urls:
+                self.drawer.result(*result, remote_urls=remote_urls)
+            else:
+                self.drawer.result(*result)
         if self.queued == self.serial:
             self.queued = None
             self.start()
+        return False
+
+    def _run_expand_remote(self, text):
+        if callable(self.expand_remote_fn):
+            return self.expand_remote_fn(text)
+        import hearthshell_chain_expand as hs_chain
+        optional = DEFAULT_RUST_WORKER_BIN
+        with HearthShellSandboxBroker(
+            python_bin="/usr/bin/python3",
+            enable_rust_worker=optional.is_file() and os.access(optional, os.X_OK),
+        ) as broker:
+            return hs_chain.expand_command_chain(text, allow_network=True, broker=broker)
+
+    def expand_remote(self):
+        if not self.pending or self.expanding:
+            return
+        self.expanding = True
+        seq, text = self.serial, self.pending
+
+        def work():
+            try:
+                chain_result = self._run_expand_remote(text)
+            except Exception:
+                # Never expose raw clipboard command text via exception payloads.
+                chain_result = None
+            self.dispatch(self.expanded_completed, seq, chain_result)
+
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except (OSError, RuntimeError):
+            self.expanded_completed(seq, None)
+
+    def expanded_completed(self, seq, chain_result):
+        self.expanding = False
+        if self.serial != seq:
+            return False
+        tier, steps, badges, tldr, rating, cert_summary = _format_chain_for_drawer(chain_result)
+        self.drawer.result(
+            tier,
+            steps,
+            badges,
+            tldr=tldr,
+            rating=rating,
+            remote_urls=[],
+            cert_summary=cert_summary,
+        )
         return False
 
     def finish(self, copy):
@@ -1002,6 +1184,13 @@ def format_cli_report(report, *, verbose=False):
         for st in local_steps:
             lines.append(f"  - {st}")
 
+    tls_ass = report.get("tls_assessment") or {}
+    tls_steps = [plain_step(s) for s in (tls_ass.get("plain_english_steps") or []) if isinstance(s, str)]
+    if tls_steps:
+        lines.append(f"\nTLS & transport assessment (offline grade {tls_ass.get('cert_grade_offline', '?')}):")
+        for st in tls_steps:
+            lines.append(f"  - {st}")
+
     provs = report.get("provenance") or []
     if provs:
         lines.append("\nOnline provider provenance:")
@@ -1010,6 +1199,32 @@ def format_cli_report(report, *, verbose=False):
             lines.append(f"  - [{pr.get('tier', '?')}] {plain_step(str(off.get('url', '')))}")
             for st in pr.get("summary_steps") or []:
                 lines.append(f"      {plain_step(str(st))}")
+
+    chain_exp = report.get("chain_expansion") or {}
+    certs = [c for c in (chain_exp.get("certificates") or []) if isinstance(c, dict)]
+    if certs:
+        lines.append("\nTLS Certificate Judgments:")
+        for c in certs:
+            lines.append(f"  - [{c.get('cert_grade', '?')} / {str(c.get('status', '?')).upper()}] {plain_step(str(c.get('url', '')))}")
+            lines.append(f"      {plain_step(str(c.get('plain_english_summary', '')))}")
+            for f in (c.get("findings") or [])[:3]:
+                lines.append(f"      ! {plain_step(str(f))}")
+
+    stages = [st for st in (chain_exp.get("chain_stages") or []) if isinstance(st, dict) and st.get("stage_depth", 0) > 0]
+    if stages:
+        lines.append(f"\nExpanded Remote Command Chain ({chain_exp.get('expanded_hops', len(stages))} hop(s)):")
+        for st in stages:
+            sha_short = (str(st.get("sha256") or "")[:12] or "unfetched")
+            lines.append(
+                f"  - Stage {st.get('stage_depth')} [{st.get('tier', '?')}] "
+                f"{plain_step(str(st.get('final_url') or st.get('url') or ''))} (sha256={sha_short})"
+            )
+            if st.get("tldr"):
+                lines.append(f"      {plain_step(str(st['tldr']))}")
+            if st.get("error"):
+                lines.append(f"      ! {plain_step(str(st['error']))}")
+        for dstep in (chain_exp.get("disclosure_steps") or [])[:10]:
+            lines.append(f"  * {plain_step(str(dstep))}")
 
     det = report.get("detonation") or []
     if det:
@@ -1079,7 +1294,8 @@ def cli(argv):
     parser.add_argument("--file", dest="script_file", help="read a local shell script file (O_NOFOLLOW, max 256 KiB)")
     parser.add_argument("--no-local-context", action="store_true", help="skip Ring-1 $PATH, dpkg, manpage, and local script checks")
     parser.add_argument("--fetch-remote", action="store_true", help="opt-in isolated HTTPS download & deep inspection of referenced URLs")
-    parser.add_argument("--pin", action="store_true", help="stage verified downloads read-only and emit a TOCTOU-proof sha256sum-pinned command (requires --fetch-remote)")
+    parser.add_argument("--expand-chain", action="store_true", help="opt-in TLS certificate inspection and recursive remote command-chain expansion (never runs fetched code)")
+    parser.add_argument("--pin", action="store_true", help="stage verified downloads read-only and emit a TOCTOU-proof sha256sum-pinned command (requires --fetch-remote or --expand-chain)")
     parser.add_argument("--detonate", action="store_true", help="opt-in hardware KVM microVM behavioral inspection for ELF binaries (never runs on host)")
     parser.add_argument("--verbose", "-v", action="store_true", help="show Zoom-2 proof tree with per-flag, DSL, and nested-command breakdowns")
     parser.add_argument("--json", dest="as_json", action="store_true", help="output structured machine-readable JSON")
@@ -1112,8 +1328,9 @@ def cli(argv):
         text,
         local_context=not args.no_local_context,
         fetch_remote=bool(args.fetch_remote),
+        expand_chain=bool(args.expand_chain),
         detonate=bool(args.detonate),
-        pin_stage=bool(args.pin and args.fetch_remote),
+        pin_stage=bool(args.pin and (args.fetch_remote or args.expand_chain)),
     )
     if args.as_json:
         print(json.dumps(report, indent=2, sort_keys=True))

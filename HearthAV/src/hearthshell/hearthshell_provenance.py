@@ -99,51 +99,15 @@ def validate_fetch_url(
     url: str,
     *,
     resolve_dns: bool = True,
+    _allow_loopback_test: bool = False,
 ) -> tuple[bool, str, list[str]]:
     """Enforce hard SSRF & transport pre-flight checks before any network socket opens."""
-    parsed = urllib.parse.urlsplit(str(url).strip())
-    if parsed.scheme.lower() != "https":
-        return False, "Refusing non-HTTPS fetch (plaintext HTTP is rejected).", []
-    if parsed.username is not None or parsed.password is not None:
-        return False, "Refusing URL with embedded credentials.", []
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if not host or not host.isascii():
-        return False, "Refusing empty or non-ASCII hostname.", []
-    if host in ("localhost", "metadata.google.internal", "metadata") or any(
-        host.endswith(sfx) for sfx in _BLOCKED_HOST_SUFFIXES
-    ):
-        return False, f"SSRF firewall blocked internal hostname `{host}`.", []
-
-    # Reject raw IP literals unconditionally (both SSRF & domain-identity)
-    try:
-        ip = ipaddress.ip_address(host.strip("[]"))
-        if _ip_is_forbidden_ssrf(str(ip)):
-            return False, f"SSRF firewall blocked private/internal IP `{host}`.", []
-        return False, f"Refusing direct IP literal fetch `{host}` (requires verified domain name).", []
-    except ValueError:
-        pass
-
-    port = parsed.port or 443
-    if port not in (443, 8443):
-        return False, f"Refusing non-standard HTTPS port `{port}`.", []
-
-    resolved_ips: list[str] = []
-    if resolve_dns:
-        import socket
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except OSError as exc:
-            return False, f"DNS resolution failed for `{host}`: {exc}", []
-        for _fam, _type, _proto, _canon, sockaddr in infos:
-            ip_str = str(sockaddr[0])
-            if _ip_is_forbidden_ssrf(ip_str):
-                return False, f"SSRF firewall blocked resolved private/link-local address `{ip_str}` for `{host}`.", []
-            if ip_str not in resolved_ips:
-                resolved_ips.append(ip_str)
-        if not resolved_ips:
-            return False, f"No public IP addresses resolved for `{host}`.", []
-
-    return True, "ok", resolved_ips
+    import hearthshell_cert as hs_cert
+    return hs_cert.validate_tls_target(
+        url,
+        resolve_dns=resolve_dns,
+        _allow_loopback_test=_allow_loopback_test,
+    )
 
 
 # ============================================================================
