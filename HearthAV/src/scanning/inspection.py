@@ -22,6 +22,11 @@ ARCHIVE_STORES = "ZIP lists several types of private credential files. Check tha
 ARCHIVE_NAMES = "Archive names suggest several credential stores or account settings. Check whether you expected this collection."
 FAST_ONLY = "Only the quick rules ran. File verdict unknown until a full signature scan."
 PROBE_PARTIAL = "HearthProbe could not inspect all content within its format or resource limits."
+PROBE_BOMB = "Archive expansion ratio exceeded safe decompression limits (possible compression bomb)."
+PROBE_CORRUPT = "Archive or container structure is truncated, malformed, or corrupted and could not be fully inspected."
+PROBE_DEPTH = "Archive exceeded safe nesting depth or member inspection budget."
+PROBE_CODEC = "Archive uses an unsupported compression method or codec and could not be inspected."
+PROBE_OVERSIZE = "File or archive member exceeded HearthProbe's safe size limit and was only partially inspected."
 TIMESHIFT_SKIPPED = "Skipped Timeshift snapshot directory. Scan the snapshot directory directly to inspect it."
 PROBE_FAILED = "HearthProbe could not finish static analysis. Rescan required."
 RULES_FAILED = "Static file rules could not finish. Rescan required."
@@ -61,6 +66,17 @@ PROBE_FETCH_EXEC = "Contains both download and dynamic execution indicators. Che
 PROBE_CAPABILITY = "HearthProbe flagged this file for review. Check its source and expected purpose."
 PROBE_BINARY = "Unusual binary or bytecode patterns. Check the program against a trusted copy."
 PROBE_UNKNOWN = "The file has an unusual statistical pattern. Check its format and source."
+PROBE_CRED_EXFIL = "Script or file combines private credential access with outbound network transfer."
+PROBE_DNS_EXFIL = "Script or file encodes credential or secret data for covert DNS exfiltration."
+PROBE_RANSOMWARE = "Script or file combines recursive file traversal with encryption or destructive rewriting."
+PROBE_REVERSE_SHELL = "Script or file contains an interactive reverse-shell or remote command session pattern."
+PROBE_FILELESS = "File uses in-memory execution, direct syscalls, or fileless loader techniques."
+PROBE_ROOTKIT = "File contains userland linker hijacking or rootkit hooking indicators."
+PROBE_PERSISTENCE = "File writes or installs startup, scheduled-task, linker, or login persistence mechanisms."
+PROBE_SUPPLY_CHAIN = "Build script, package manifest, or container config contains suspicious command execution hooks."
+PROBE_AGENT_HIJACK = "AI agent instructions or configuration contain hidden prompt-injection or command smuggling."
+PROBE_EBPF_IMPLANT = "eBPF object combines kernel hooks with tampering or process-hiding helpers."
+PROBE_ARCHIVE_TRAVERSAL = "Archive contains path-traversal member names that attempt to write outside the extraction folder."
 
 # Existing local decisions bind the original text as well as the content
 # and path. These five review groups have the same meanings and rule IDs.
@@ -84,6 +100,11 @@ SIGNALS = {
     ARCHIVE_NAMES: "probe.archive_names",
     FAST_ONLY: "coverage.quick_only",
     PROBE_PARTIAL: "coverage.probe",
+    PROBE_BOMB: "coverage.archive_bomb",
+    PROBE_CORRUPT: "coverage.archive_corrupt",
+    PROBE_DEPTH: "coverage.archive_depth",
+    PROBE_CODEC: "coverage.unsupported_codec",
+    PROBE_OVERSIZE: "coverage.probe_size",
     PROBE_FAILED: "coverage.probe_error",
     RULES_FAILED: "coverage.static_rules",
     OBSERVER_FAILED: "coverage.file_profile",
@@ -123,6 +144,17 @@ SIGNALS = {
     PROBE_CAPABILITY: "probe.capability",
     PROBE_BINARY: "probe.binary",
     PROBE_UNKNOWN: "probe.unknown",
+    PROBE_CRED_EXFIL: "probe.credential_exfil",
+    PROBE_DNS_EXFIL: "probe.dns_exfil",
+    PROBE_RANSOMWARE: "probe.ransomware",
+    PROBE_REVERSE_SHELL: "probe.reverse_shell",
+    PROBE_FILELESS: "probe.fileless_exec",
+    PROBE_ROOTKIT: "probe.rootkit",
+    PROBE_PERSISTENCE: "probe.persistence",
+    PROBE_SUPPLY_CHAIN: "probe.supply_chain",
+    PROBE_AGENT_HIJACK: "probe.agent_hijack",
+    PROBE_EBPF_IMPLANT: "probe.ebpf_implant",
+    PROBE_ARCHIVE_TRAVERSAL: "probe.archive_traversal",
 }
 
 # These are textual projections, not a parser or a claim about program semantics.

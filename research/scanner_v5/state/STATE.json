@@ -2,19 +2,41 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 20:49:20 UTC",
+  "updated_at": "2026-12-25 21:12:02 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 0 \u00b7 Booted Scientific Toolkit & 8 Custom-Scanner Defense Metrics (Excl. ClamAV)",
+  "current_phase": "Phase 3 \u00b7 Executing Parallel Engineering Streams A (H1-H2), B (H3-H4) & C (H5) on Isolated Worktrees",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
-    "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 1,
-    "last_run_at": "2026-12-25 20:49:20 UTC"
+    "kernel": "Linux 6.8.0-163-generic (x86_64)",
+    "runs_completed": 2,
+    "last_run_at": "2026-12-25 21:09:40 UTC"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "detection_recall_pct": 74.0,
+      "benign_twin_fpr_pct": 5.0,
+      "real_os_fpr_pct": 0.5,
+      "dcfi_context_pct": 25.71,
+      "prcf_reliability_pct": 46.67,
+      "moir_invariance_pct": 66.67,
+      "frla_resilience_pct": 99.5,
+      "scan_p99_ms": 175.405,
+      "pyrs_parity_pct": 98.39,
+      "overall_v5_score_pct": 75.68
+    },
+    "current": {
+      "detection_recall_pct": 74.0,
+      "benign_twin_fpr_pct": 5.0,
+      "real_os_fpr_pct": 0.5,
+      "dcfi_context_pct": 25.71,
+      "prcf_reliability_pct": 46.67,
+      "moir_invariance_pct": 66.67,
+      "frla_resilience_pct": 99.5,
+      "scan_p99_ms": 175.405,
+      "pyrs_parity_pct": 98.39,
+      "overall_v5_score_pct": 75.68
+    }
   },
   "agents": [
     {
@@ -26,7 +48,7 @@
     {
       "name": "Scanner Metrics & Corpus Scientist",
       "branch": "research/scan-v5/corpus-metrics",
-      "status": "PENDING",
+      "status": "MERGED",
       "focus": "10-family threat corpus, minimal-pair benign twins, DCFI/PRCF/MOIR/FRLA/PYRS runner & C0 baseline"
     },
     {
@@ -72,12 +94,22 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "ee6bde2",
-        "when": "10 minutes ago",
-        "subject": "docs(readme): update Bash Inspector screenshot, description, and live Drawer Blast-Radius polish"
+        "sha": "0daa892",
+        "when": "2 minutes ago",
+        "subject": "merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)"
+      },
+      {
+        "name": "research/scan-v5/corpus-metrics",
+        "sha": "250aa39",
+        "when": "3 minutes ago",
+        "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 3,
+    "recent_commits": [
+      "0daa892 (HEAD -> research/scanner-v5) merge(scan-v5/corpus-metrics): integrate 481-case custom-scanner corpus & S3_C0_BASELINE (75.68%)",
+      "250aa39 (research/scan-v5/corpus-metrics) feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE",
+      "23b5741 (subagent-Scanner-Metrics-and-Corpus-Scientist-self-483ab7c1) chore(scanner-v5): boot scientific methodology, 8-metric spec, live GTK viewer & VM lab registration"
+    ]
   }
 }
