@@ -90,6 +90,105 @@ class AutoDocumentationDrift(unittest.TestCase):
         for opt_in in ("bash_inspector", "pause_process", "auto_quarantine", "immune_heal"):
             self.assertIs(extracted["DEFAULTS"][opt_in], False)
 
+    @unittest.skipUnless(MANIFEST.is_file(), "Requires full repository checkout")
+    def test_size_budget_ratchet_enforces_module_function_rust_and_docstring_gates(self):
+        from tools import gen_docs
+
+        base_manifest = {
+            "size_budgets": {
+                "max_py_module_loc": 2000,
+                "max_py_function_loc": 300,
+                "max_rust_file_loc": 2500,
+                "require_py_module_docstrings": True,
+                "legacy_py_module_caps": {},
+                "legacy_py_function_caps": {"legacy_mod.py:big_fn": 350},
+                "legacy_rust_file_caps": {},
+            }
+        }
+        clean_py = {
+            "legacy_mod": {
+                "loc": 900,
+                "rel": "src/core/legacy_mod.py",
+                "summary": "Legacy module with one capped function.",
+                "long_functions": [{"name": "big_fn", "line": 10, "end_line": 359, "loc": 350}],
+            }
+        }
+        clean_rs = {
+            "hearth-demo": {
+                "files": [
+                    {"path": "HearthAV/core/crates/hearth-demo/src/lib.rs", "loc": 1200},
+                    {"path": "HearthAV/core/target/debug/build/generated.rs", "loc": 9999},
+                ]
+            }
+        }
+
+        summary, errors = gen_docs.audit_size_budgets(base_manifest, clean_py, clean_rs)
+        self.assertEqual(errors, [])
+        self.assertEqual(summary["largest_py_module_loc"], 900)
+        self.assertEqual(summary["largest_rust_file_loc"], 1200)
+
+        # Oversized Python module + missing docstring
+        bad_py = {
+            **clean_py,
+            "bloated": {
+                "loc": 2001,
+                "rel": "src/core/bloated.py",
+                "summary": "(no docstring)",
+                "long_functions": [],
+            },
+        }
+        _, errs = gen_docs.audit_size_budgets(base_manifest, bad_py, clean_rs)
+        self.assertTrue(any("bloated.py exceeds modularity budget" in e for e in errs), errs)
+        self.assertTrue(any("Missing module docstring" in e and "bloated.py" in e for e in errs), errs)
+
+        # New oversized Python function + regressed legacy cap (+1 line)
+        bad_fn_py = {
+            "legacy_mod": {
+                "loc": 905,
+                "rel": "src/core/legacy_mod.py",
+                "summary": "Legacy module.",
+                "long_functions": [
+                    {"name": "big_fn", "line": 10, "end_line": 360, "loc": 351},
+                    {"name": "new_giant", "line": 400, "end_line": 700, "loc": 301},
+                ],
+            }
+        }
+        _, errs = gen_docs.audit_size_budgets(base_manifest, bad_fn_py, clean_rs)
+        self.assertTrue(any("legacy_mod.py:big_fn" in e and "grew past legacy cap" in e for e in errs), errs)
+        self.assertTrue(any("legacy_mod.py:new_giant" in e and "exceeds modularity budget" in e for e in errs), errs)
+
+        # Ratchet requires lowering cap when legacy function shrinks, and removing cap once < 300 LOC
+        shrunk_fn_py = {
+            "legacy_mod": {
+                "loc": 880,
+                "rel": "src/core/legacy_mod.py",
+                "summary": "Legacy module.",
+                "long_functions": [{"name": "big_fn", "line": 10, "end_line": 339, "loc": 330}],
+            }
+        }
+        _, errs = gen_docs.audit_size_budgets(base_manifest, shrunk_fn_py, clean_rs)
+        self.assertTrue(any("Ratchet legacy_py_function_caps" in e and "lower the cap" in e for e in errs), errs)
+
+        resolved_fn_py = {
+            "legacy_mod": {
+                "loc": 800,
+                "rel": "src/core/legacy_mod.py",
+                "summary": "Legacy module.",
+                "long_functions": [],
+            }
+        }
+        _, errs = gen_docs.audit_size_budgets(base_manifest, resolved_fn_py, clean_rs)
+        self.assertTrue(any("Stale legacy_py_function_caps" in e and "remove cap" in e for e in errs), errs)
+
+        # Oversized Rust source file
+        bad_rs = {
+            "hearth-demo": {
+                "files": [{"path": "HearthAV/core/crates/hearth-demo/src/huge.rs", "loc": 2501}]
+            }
+        }
+        _, errs = gen_docs.audit_size_budgets(base_manifest, clean_py, bad_rs)
+        self.assertTrue(any("huge.rs exceeds modularity budget" in e for e in errs), errs)
+
     def test_generated_docs_and_links_are_fresh(self):
         if not GEN_DOCS.is_file() or not MANIFEST.is_file():
             self.skipTest("Running outside full repository checkout (no docs/tools tree).")

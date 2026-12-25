@@ -299,13 +299,16 @@ def extract_rust_workspace() -> tuple[dict[str, dict], dict]:
                             break
 
             loc = 0
+            member_files: list[dict] = []
             for rs in sorted(member.rglob("*.rs")):
                 if "target" in rs.parts:
                     continue
                 doc_stats["rs_files"] += 1
                 lines = rs.read_text(encoding="utf-8", errors="replace").splitlines()
-                loc += len(lines)
-                doc_stats["rs_loc"] += len(lines)
+                file_loc = len(lines)
+                loc += file_loc
+                doc_stats["rs_loc"] += file_loc
+                member_files.append({"path": rel_repo(rs), "loc": file_loc})
                 if any(l.strip().startswith("//!") for l in lines[:30]):
                     doc_stats["rs_mod_doc"] += 1
                 for i, l in enumerate(lines):
@@ -320,6 +323,7 @@ def extract_rust_workspace() -> tuple[dict[str, dict], dict]:
                 "kind": kind,
                 "path": rel_repo(member),
                 "loc": loc,
+                "files": member_files,
                 "summary": summary,
                 "deps": deps,
                 "depended_by": [],
@@ -871,6 +875,143 @@ def audit_research_boundary(manifest: dict) -> tuple[list[dict], list[str]]:
     return found, violations
 
 
+def audit_size_budgets(manifest: dict, py_mods: dict, rust_items: dict) -> tuple[dict, list[str]]:
+    """Enforce Python/Rust file-size, function-length, and docstring ratchet budgets."""
+    budgets = manifest.get("size_budgets")
+    if not isinstance(budgets, dict):
+        return {}, ["Missing 'size_budgets' block in HearthAV/docs/subsystems.json"]
+
+    max_py_mod = int(budgets.get("max_py_module_loc", 2000))
+    max_py_fn = int(budgets.get("max_py_function_loc", 300))
+    max_rs_file = int(budgets.get("max_rust_file_loc", 2500))
+    require_py_doc = bool(budgets.get("require_py_module_docstrings", True))
+    legacy_py_mod_caps = dict(budgets.get("legacy_py_module_caps", {}))
+    legacy_py_fn_caps = dict(budgets.get("legacy_py_function_caps", {}))
+    legacy_rs_caps = dict(budgets.get("legacy_rust_file_caps", {}))
+
+    errors: list[str] = []
+
+    # 1. Python runtime module LOC budget + non-growing ratchet
+    for mod_name, info in sorted(py_mods.items()):
+        key = f"{mod_name}.py"
+        loc = int(info["loc"])
+        if loc > max_py_mod:
+            if key in legacy_py_mod_caps:
+                cap = int(legacy_py_mod_caps[key])
+                if loc > cap:
+                    errors.append(
+                        f"Python module {key} grew past legacy size cap ({loc} > {cap} LOC; budget {max_py_mod} LOC)"
+                    )
+            else:
+                errors.append(
+                    f"Python module {key} exceeds modularity budget ({loc} > {max_py_mod} LOC) — split into cohesive submodules"
+                )
+        if require_py_doc and (not info.get("summary") or info.get("summary") == "(no docstring)"):
+            rel = info.get("rel", key)
+            errors.append(
+                f"Missing module docstring in HearthAV/{rel} — every Python module must declare a top-level docstring"
+            )
+
+    for key, raw_cap in sorted(legacy_py_mod_caps.items()):
+        cap = int(raw_cap)
+        mod_name = key[:-3] if key.endswith(".py") else key
+        if mod_name not in py_mods:
+            errors.append(f"Stale legacy_py_module_caps entry in subsystems.json: {key} does not exist")
+        else:
+            actual = int(py_mods[mod_name]["loc"])
+            if actual <= max_py_mod:
+                errors.append(
+                    f"Stale legacy_py_module_caps entry in subsystems.json: {key} ({actual} LOC) now fits within {max_py_mod} LOC — remove cap"
+                )
+            elif actual < cap:
+                errors.append(
+                    f"Ratchet legacy_py_module_caps in subsystems.json: {key} shrank to {actual} LOC (cap is {cap}) — lower the cap"
+                )
+
+    # 2. Python function/method length budget + non-growing ratchet
+    observed_long_fns: dict[str, int] = {}
+    for mod_name, info in sorted(py_mods.items()):
+        for fn in info.get("long_functions", []):
+            fn_loc = int(fn["loc"])
+            if fn_loc < max_py_fn:
+                continue
+            key = f"{mod_name}.py:{fn['name']}"
+            observed_long_fns[key] = max(observed_long_fns.get(key, 0), fn_loc)
+            span_ref = f"L{fn['line']}-L{fn['end_line']}" if "line" in fn and "end_line" in fn else "?"
+            if key in legacy_py_fn_caps:
+                cap = int(legacy_py_fn_caps[key])
+                if fn_loc > cap:
+                    errors.append(
+                        f"Python function {key} ({span_ref}) grew past legacy cap ({fn_loc} > {cap} LOC; budget < {max_py_fn} LOC)"
+                    )
+            else:
+                errors.append(
+                    f"Python function {key} ({span_ref}) exceeds modularity budget ({fn_loc} >= {max_py_fn} LOC) — decompose into smaller helpers"
+                )
+
+    for key, raw_cap in sorted(legacy_py_fn_caps.items()):
+        cap = int(raw_cap)
+        if key not in observed_long_fns:
+            errors.append(
+                f"Stale legacy_py_function_caps entry in subsystems.json: {key} is now < {max_py_fn} LOC or removed — remove cap"
+            )
+        elif observed_long_fns[key] < cap:
+            errors.append(
+                f"Ratchet legacy_py_function_caps in subsystems.json: {key} shrank to {observed_long_fns[key]} LOC (cap is {cap}) — lower the cap"
+            )
+
+    # 3. Rust workspace source file LOC budget + non-growing ratchet
+    rs_by_path: dict[str, int] = {}
+    for item in rust_items.values():
+        for f in item.get("files", []):
+            fpath = f["path"]
+            if "/target/" in fpath or fpath.startswith("target/"):
+                continue
+            rs_by_path[fpath] = int(f["loc"])
+
+    for fpath, loc in sorted(rs_by_path.items()):
+        if loc > max_rs_file:
+            if fpath in legacy_rs_caps:
+                cap = int(legacy_rs_caps[fpath])
+                if loc > cap:
+                    errors.append(
+                        f"Rust source file {fpath} grew past legacy size cap ({loc} > {cap} LOC; budget {max_rs_file} LOC)"
+                    )
+            else:
+                errors.append(
+                    f"Rust source file {fpath} exceeds modularity budget ({loc} > {max_rs_file} LOC) — split into a directory module with cohesive submodules"
+                )
+
+    for fpath, raw_cap in sorted(legacy_rs_caps.items()):
+        cap = int(raw_cap)
+        if fpath not in rs_by_path:
+            errors.append(f"Stale legacy_rust_file_caps entry in subsystems.json: {fpath} does not exist")
+        elif rs_by_path[fpath] <= max_rs_file:
+            errors.append(
+                f"Stale legacy_rust_file_caps entry in subsystems.json: {fpath} ({rs_by_path[fpath]} LOC) now fits within {max_rs_file} LOC — remove cap"
+            )
+        elif rs_by_path[fpath] < cap:
+            errors.append(
+                f"Ratchet legacy_rust_file_caps in subsystems.json: {fpath} shrank to {rs_by_path[fpath]} LOC (cap is {cap}) — lower the cap"
+            )
+
+    summary = {
+        "max_py_module_loc": max_py_mod,
+        "max_py_function_loc": max_py_fn,
+        "max_rust_file_loc": max_rs_file,
+        "require_py_module_docstrings": require_py_doc,
+        "largest_py_module_loc": max((int(m["loc"]) for m in py_mods.values()), default=0),
+        "largest_rust_file_loc": max(rs_by_path.values(), default=0),
+        "py_modules_over_budget": sum(1 for m in py_mods.values() if int(m["loc"]) > max_py_mod),
+        "py_functions_over_budget": len(observed_long_fns),
+        "rust_files_over_budget": sum(1 for loc in rs_by_path.values() if loc > max_rs_file),
+        "legacy_py_module_caps": dict(sorted(legacy_py_mod_caps.items())),
+        "legacy_py_function_caps": dict(sorted(legacy_py_fn_caps.items())),
+        "legacy_rust_file_caps": dict(sorted(legacy_rs_caps.items())),
+    }
+    return summary, errors
+
+
 def audit_markdown_links() -> tuple[int, list[tuple[str, str]]]:
     link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
     md_files = [p for p in (REPO_ROOT / "README.md", REPO_ROOT / "AGENTS.md", REPO_ROOT / "DEVELOPMENT.md") if p.is_file()]
@@ -909,6 +1050,7 @@ def render_architecture_index(
     abi: dict,
     mapping: dict,
     research_refs: list[dict],
+    size_summary: dict,
 ) -> str:
     mod_to_sub = mapping["mod_to_sub"]
     sub_by_id = {s["id"]: s for s in manifest["subsystems"]}
@@ -1023,7 +1165,7 @@ def render_architecture_index(
 
     lines += [
         "",
-        "## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)",
+        "## 6. Enforced Isolation Boundaries & Modularity Budgets",
         "",
         "Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen_docs.py`](../../tools/gen_docs.py) enforce:",
         "- **Zero runtime & static cycles:** 0 runtime import cycles, 0 module-level cycles, 0 static root cycles.",
@@ -1035,8 +1177,13 @@ def render_architecture_index(
         "`hearthshell_url_policy.py` (no provenance/translate/binary-explain).",
         "- **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.",
         "- **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.",
+        "- **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**",
+        f"  - Python runtime modules: `<= {size_summary['max_py_module_loc']:,}` LOC (**{size_summary['py_modules_over_budget']}** over budget; largest: `{size_summary['largest_py_module_loc']:,}` LOC)",
+        f"  - Python functions/methods: `< {size_summary['max_py_function_loc']:,}` LOC (**{len(size_summary['legacy_py_function_caps'])}** grandfathered legacy caps; strictly non-growing ratchet)",
+        f"  - Rust workspace `.rs` files: `<= {size_summary['max_rust_file_loc']:,}` LOC (**{size_summary['rust_files_over_budget']}** over budget; largest: `{size_summary['largest_rust_file_loc']:,}` LOC)",
+        f"  - Python module docstrings: **100% required** (`{py_doc_stats['mod_doc']}/{py_doc_stats['mod_total']}`)",
         "",
-        "### Largest Python Modules & Functions (>= 300 LOC)",
+        "### Largest Python Modules & Grandfathered Functions (>= 300 LOC)",
         "",
         "| Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |",
         "| :--- | :---: | :--- | :--- |",
@@ -1052,6 +1199,23 @@ def render_architecture_index(
         else:
             fn_links = "—"
         lines.append(f"| [`{m['name']}.py`](../../{m['rel']}) | **{m['loc']:,}** | `{sid}` | {fn_links} |")
+
+    lines += [
+        "",
+        "### Largest Rust Source Files (`HearthAV/core`)",
+        "",
+        "| Source File | LOC | Crate / Binary | Subsystem |",
+        "| :--- | :---: | :--- | :--- |",
+    ]
+    all_rs_files = [
+        (f["loc"], f["path"], item["name"], mapping["rust_to_sub"][item["name"]])
+        for item in rust_items.values()
+        for f in item.get("files", [])
+    ]
+    for loc, fpath, member_name, sid in sorted(all_rs_files, key=lambda x: (-x[0], x[1]))[:10]:
+        rel_link = os.path.relpath(REPO_ROOT / fpath, OUT_DIR).replace(os.sep, "/")
+        short_label = fpath.removeprefix("HearthAV/core/")
+        lines.append(f"| [`{short_label}`]({rel_link}) | **{loc:,}** | `{member_name}` | `{sid}` |")
 
     lines += [
         "",
@@ -1425,9 +1589,10 @@ def main() -> int:
 
     mapping, class_errors = audit_classification(manifest, py_mods, rust_items, trust)
     research_refs, boundary_errors = audit_research_boundary(manifest)
+    size_summary, budget_errors = audit_size_budgets(manifest, py_mods, rust_items)
 
-    if class_errors or boundary_errors:
-        for e in class_errors + boundary_errors:
+    if class_errors or boundary_errors or budget_errors:
+        for e in class_errors + boundary_errors + budget_errors:
             print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
@@ -1444,6 +1609,7 @@ def main() -> int:
             "bpf_hooks": len(abi["bpf_hooks"]),
             "abi_static_asserts": len(abi["static_asserts"]),
         },
+        "size_budgets": size_summary,
         "subsystems": manifest["subsystems"],
         "python_modules": py_mods,
         "python_sources": sources,
@@ -1460,7 +1626,7 @@ def main() -> int:
     outputs = {
         "ARCHITECTURE_INDEX.md": render_architecture_index(
             manifest, py_mods, py_tests, py_doc_stats, rust_items, rs_doc_stats,
-            trust, abi, mapping, research_refs,
+            trust, abi, mapping, research_refs, size_summary,
         ),
         "TRUST_BOUNDARIES.md": render_trust_boundaries(trust, mapping),
         "ABI_IPC_BPF_LEDGER.md": render_abi_ipc_bpf(abi, py_mods, mapping),

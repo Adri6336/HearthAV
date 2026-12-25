@@ -119,15 +119,20 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/src/offline_rescue/crossview_snap.py` | `research_offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
 | `HearthAV/core/tests/worker_controls.py` | `research/benchmarks` | `allowlisted` | Integration test harness reads benchmark fixtures from research/benchmarks. |
 
-## 6. Enforced Isolation Boundaries & Structural Hotspots (Phase 4 Queue)
+## 6. Enforced Isolation Boundaries & Modularity Budgets
 
 Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen_docs.py`](../../tools/gen_docs.py) enforce:
 - **Zero runtime & static cycles:** 0 runtime import cycles, 0 module-level cycles, 0 static root cycles.
 - **Leaf / boundary isolation:** `guard.py` (no local imports); `scan_preflight.py` & `gate_eligibility.py` (`guard.py` only); `notify.py` (no scanners/decisions/response/preferences); `scanner.py` (no voices/events/response); `audit_mcp.py` (no `investigation.py`); `audit_records.py` (no `audit.py`/`investigation.py`); `desktop_status.py` (no GTK/desktop/events/response/vault/preferences); `intake_policy.py` (no `intake.py`/`vault.py`); `preferences_store.py` (no `preferences.py`/`bash_inspector.py`/`hearth_immune.py`); `hearthshell_url_policy.py` (no provenance/translate/binary-explain).
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
+- **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
+  - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
+  - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
+  - Python module docstrings: **100% required** (`129/129`)
 
-### Largest Python Modules & Functions (>= 300 LOC)
+### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
@@ -141,6 +146,21 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthshell_deobf_env.py`](../../src/hearthshell/hearthshell_deobf_env.py) | **1,627** | `bash_inspector` | — |
 | [`bash_inspector.py`](../../src/hearthshell/bash_inspector.py) | **1,619** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,618** | `scanning_engines` | — |
+
+### Largest Rust Source Files (`HearthAV/core`)
+
+| Source File | LOC | Crate / Binary | Subsystem |
+| :--- | :---: | :--- | :--- |
+| [`crates/hearth-probe/src/codecs.rs`](../../core/crates/hearth-probe/src/codecs.rs) | **2,431** | `hearth-probe` | `scanning_engines` |
+| [`crates/hearth-kernel-forensics/src/initramfs.rs`](../../core/crates/hearth-kernel-forensics/src/initramfs.rs) | **2,267** | `hearth-kernel-forensics` | `offline_boot_rescue` |
+| [`crates/hearth-bpf/src/live.rs`](../../core/crates/hearth-bpf/src/live.rs) | **2,214** | `hearth-bpf` | `unified_core_bpf` |
+| [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
+| [`crates/hearth-probe/src/stage3/slicers.rs`](../../core/crates/hearth-probe/src/stage3/slicers.rs) | **1,836** | `hearth-probe` | `scanning_engines` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **1,820** | `hearthd` | `unified_core_bpf` |
+| [`crates/hearth-crossview/src/persistence/auditors.rs`](../../core/crates/hearth-crossview/src/persistence/auditors.rs) | **1,748** | `hearth-crossview` | `offline_boot_rescue` |
+| [`crates/hearth-probe/src/stage3/elf.rs`](../../core/crates/hearth-probe/src/stage3/elf.rs) | **1,715** | `hearth-probe` | `scanning_engines` |
+| [`bins/hearthboot-guardian/src/stage2.rs`](../../core/bins/hearthboot-guardian/src/stage2.rs) | **1,687** | `hearthboot-guardian` | `offline_boot_rescue` |
+| [`bins/hearth-scan-worker/src/main.rs`](../../core/bins/hearth-scan-worker/src/main.rs) | **1,606** | `hearth-scan-worker` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands
 

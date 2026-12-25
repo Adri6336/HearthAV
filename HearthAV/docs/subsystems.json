@@ -93,6 +93,22 @@
     ]
   },
   "description": "Authoritative subsystem ownership manifest for HearthAV auto-documentation and drift gates. Every non-test Python module, Rust crate/binary, C/eBPF unit, and systemd unit in HearthAV/ must belong to one subsystem.",
+  "size_budgets": {
+    "max_py_module_loc": 2000,
+    "max_py_function_loc": 300,
+    "max_rust_file_loc": 2500,
+    "require_py_module_docstrings": true,
+    "legacy_py_module_caps": {},
+    "legacy_py_function_caps": {
+      "hearth_immune.py:handle_signal": 375,
+      "hearth_immune_persist.py:heal": 314,
+      "hearth_immune_verify.py:verify": 443,
+      "hearthshell_binary_explain.py:_inspect_elf_deep": 323,
+      "hearthshell_pdg.py:rewrite_idioms": 328,
+      "hearthshell_sandbox_worker.py:_main": 538
+    },
+    "legacy_rust_file_caps": {}
+  },
   "allowlisted_research_refs": [
     {
       "source": "HearthAV/packaging/check-source.py",

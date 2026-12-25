@@ -15386,6 +15386,16 @@
         "hearthd"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 438,
+          "path": "HearthAV/core/crates/hearth-abi/src/lib.rs"
+        },
+        {
+          "loc": 317,
+          "path": "HearthAV/core/crates/hearth-abi/src/wall.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 755,
       "name": "hearth-abi",
@@ -15401,6 +15411,68 @@
         "hearth-policy",
         "hearth-wall"
       ],
+      "files": [
+        {
+          "loc": 58,
+          "path": "HearthAV/core/crates/hearth-bpf/build.rs"
+        },
+        {
+          "loc": 120,
+          "path": "HearthAV/core/crates/hearth-bpf/examples/loss-probe.rs"
+        },
+        {
+          "loc": 447,
+          "path": "HearthAV/core/crates/hearth-bpf/examples/plane-probe.rs"
+        },
+        {
+          "loc": 657,
+          "path": "HearthAV/core/crates/hearth-bpf/examples/wall-probe.rs"
+        },
+        {
+          "loc": 404,
+          "path": "HearthAV/core/crates/hearth-bpf/src/anchors.rs"
+        },
+        {
+          "loc": 87,
+          "path": "HearthAV/core/crates/hearth-bpf/src/apps.rs"
+        },
+        {
+          "loc": 137,
+          "path": "HearthAV/core/crates/hearth-bpf/src/labels.rs"
+        },
+        {
+          "loc": 204,
+          "path": "HearthAV/core/crates/hearth-bpf/src/lib.rs"
+        },
+        {
+          "loc": 510,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/handover.rs"
+        },
+        {
+          "loc": 120,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/udp.rs"
+        },
+        {
+          "loc": 545,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/wall.rs"
+        },
+        {
+          "loc": 180,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_actor.rs"
+        },
+        {
+          "loc": 297,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_interfaces.rs"
+        },
+        {
+          "loc": 2214,
+          "path": "HearthAV/core/crates/hearth-bpf/src/live.rs"
+        },
+        {
+          "loc": 172,
+          "path": "HearthAV/core/crates/hearth-bpf/src/outgoing.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 6152,
       "name": "hearth-bpf",
@@ -15415,6 +15487,16 @@
       "deps": [
         "hearth-ipc"
       ],
+      "files": [
+        {
+          "loc": 388,
+          "path": "HearthAV/core/crates/hearth-contain/src/job.rs"
+        },
+        {
+          "loc": 276,
+          "path": "HearthAV/core/crates/hearth-contain/src/lib.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 664,
       "name": "hearth-contain",
@@ -15428,6 +15510,48 @@
       "deps": [
         "hearth-provenance",
         "hearth-rawfs"
+      ],
+      "files": [
+        {
+          "loc": 665,
+          "path": "HearthAV/core/crates/hearth-crossview/examples/crossview_cli.rs"
+        },
+        {
+          "loc": 936,
+          "path": "HearthAV/core/crates/hearth-crossview/src/lib.rs"
+        },
+        {
+          "loc": 1748,
+          "path": "HearthAV/core/crates/hearth-crossview/src/persistence/auditors.rs"
+        },
+        {
+          "loc": 1229,
+          "path": "HearthAV/core/crates/hearth-crossview/src/persistence/mod.rs"
+        },
+        {
+          "loc": 675,
+          "path": "HearthAV/core/crates/hearth-crossview/src/persistence/offline_fs.rs"
+        },
+        {
+          "loc": 338,
+          "path": "HearthAV/core/crates/hearth-crossview/src/queue.rs"
+        },
+        {
+          "loc": 440,
+          "path": "HearthAV/core/crates/hearth-crossview/src/sanitize.rs"
+        },
+        {
+          "loc": 594,
+          "path": "HearthAV/core/crates/hearth-crossview/src/snapshot.rs"
+        },
+        {
+          "loc": 1384,
+          "path": "HearthAV/core/crates/hearth-crossview/src/triangulate.rs"
+        },
+        {
+          "loc": 373,
+          "path": "HearthAV/core/crates/hearth-crossview/src/types.rs"
+        }
       ],
       "kind": "crate",
       "loc": 8382,
@@ -15445,6 +15569,24 @@
         "hearth-policy",
         "hearth-trust"
       ],
+      "files": [
+        {
+          "loc": 479,
+          "path": "HearthAV/core/bins/hearth-ctl/src/defenses.rs"
+        },
+        {
+          "loc": 79,
+          "path": "HearthAV/core/bins/hearth-ctl/src/delivery.rs"
+        },
+        {
+          "loc": 410,
+          "path": "HearthAV/core/bins/hearth-ctl/src/main.rs"
+        },
+        {
+          "loc": 150,
+          "path": "HearthAV/core/bins/hearth-ctl/src/vpn.rs"
+        }
+      ],
       "kind": "bin",
       "loc": 1118,
       "name": "hearth-ctl",
@@ -15457,6 +15599,20 @@
       ],
       "deps": [
         "hearth-policy"
+      ],
+      "files": [
+        {
+          "loc": 786,
+          "path": "HearthAV/core/crates/hearth-dns/src/lib.rs"
+        },
+        {
+          "loc": 749,
+          "path": "HearthAV/core/crates/hearth-dns/src/tests.rs"
+        },
+        {
+          "loc": 180,
+          "path": "HearthAV/core/crates/hearth-dns/src/wire.rs"
+        }
       ],
       "kind": "crate",
       "loc": 1715,
@@ -15473,6 +15629,16 @@
       "deps": [
         "hearth-policy"
       ],
+      "files": [
+        {
+          "loc": 124,
+          "path": "HearthAV/core/crates/hearth-feed/src/lib.rs"
+        },
+        {
+          "loc": 180,
+          "path": "HearthAV/core/crates/hearth-feed/src/prepare.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 304,
       "name": "hearth-feed",
@@ -15486,6 +15652,16 @@
         "hearth-ipc",
         "hearth-policy"
       ],
+      "files": [
+        {
+          "loc": 109,
+          "path": "HearthAV/core/bins/hearth-feedd/src/guest.rs"
+        },
+        {
+          "loc": 64,
+          "path": "HearthAV/core/bins/hearth-feedd/src/main.rs"
+        }
+      ],
       "kind": "bin",
       "loc": 173,
       "name": "hearth-feedd",
@@ -15498,6 +15674,104 @@
       ],
       "deps": [
         "hearth-abi"
+      ],
+      "files": [
+        {
+          "loc": 87,
+          "path": "HearthAV/core/crates/hearth-fusion/examples/build_replay.rs"
+        },
+        {
+          "loc": 60,
+          "path": "HearthAV/core/crates/hearth-fusion/examples/features.rs"
+        },
+        {
+          "loc": 74,
+          "path": "HearthAV/core/crates/hearth-fusion/examples/inventory.rs"
+        },
+        {
+          "loc": 104,
+          "path": "HearthAV/core/crates/hearth-fusion/examples/learning_key.rs"
+        },
+        {
+          "loc": 133,
+          "path": "HearthAV/core/crates/hearth-fusion/examples/quality.rs"
+        },
+        {
+          "loc": 127,
+          "path": "HearthAV/core/crates/hearth-fusion/experimental/compare.rs"
+        },
+        {
+          "loc": 468,
+          "path": "HearthAV/core/crates/hearth-fusion/src/checkpoint/tests.rs"
+        },
+        {
+          "loc": 596,
+          "path": "HearthAV/core/crates/hearth-fusion/src/checkpoint.rs"
+        },
+        {
+          "loc": 357,
+          "path": "HearthAV/core/crates/hearth-fusion/src/declarative.rs"
+        },
+        {
+          "loc": 636,
+          "path": "HearthAV/core/crates/hearth-fusion/src/graph.rs"
+        },
+        {
+          "loc": 294,
+          "path": "HearthAV/core/crates/hearth-fusion/src/journal/tests.rs"
+        },
+        {
+          "loc": 364,
+          "path": "HearthAV/core/crates/hearth-fusion/src/journal.rs"
+        },
+        {
+          "loc": 645,
+          "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
+        },
+        {
+          "loc": 484,
+          "path": "HearthAV/core/crates/hearth-fusion/src/packages.rs"
+        },
+        {
+          "loc": 467,
+          "path": "HearthAV/core/crates/hearth-fusion/src/rules.rs"
+        },
+        {
+          "loc": 919,
+          "path": "HearthAV/core/crates/hearth-fusion/src/scorer.rs"
+        },
+        {
+          "loc": 677,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/apt_redteam.rs"
+        },
+        {
+          "loc": 54,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/calibration.rs"
+        },
+        {
+          "loc": 269,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/declarative.rs"
+        },
+        {
+          "loc": 98,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/opt_in.rs"
+        },
+        {
+          "loc": 49,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/pressure.rs"
+        },
+        {
+          "loc": 34,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/probes/expired_fixture.rs"
+        },
+        {
+          "loc": 47,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/probes/journal_guest.rs"
+        },
+        {
+          "loc": 597,
+          "path": "HearthAV/core/crates/hearth-fusion/tests/replay.rs"
+        }
       ],
       "kind": "crate",
       "loc": 7640,
@@ -15514,6 +15788,16 @@
         "hearthd"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 151,
+          "path": "HearthAV/core/crates/hearth-ipc/src/gate.rs"
+        },
+        {
+          "loc": 571,
+          "path": "HearthAV/core/crates/hearth-ipc/src/lib.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 722,
       "name": "hearth-ipc",
@@ -15525,6 +15809,52 @@
         "hearthboot-guardian"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 121,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/examples/kernel_forensics_cli.rs"
+        },
+        {
+          "loc": 398,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/bzip2.rs"
+        },
+        {
+          "loc": 832,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/mod.rs"
+        },
+        {
+          "loc": 762,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/xz.rs"
+        },
+        {
+          "loc": 1169,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/codecs/zstd.rs"
+        },
+        {
+          "loc": 982,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/ebpf.rs"
+        },
+        {
+          "loc": 464,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/elf.rs"
+        },
+        {
+          "loc": 2267,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/initramfs.rs"
+        },
+        {
+          "loc": 1228,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/lib.rs"
+        },
+        {
+          "loc": 1568,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/lkm.rs"
+        },
+        {
+          "loc": 526,
+          "path": "HearthAV/core/crates/hearth-kernel-forensics/src/types.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 10317,
       "name": "hearth-kernel-forensics",
@@ -15536,6 +15866,12 @@
         "hearthd"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 360,
+          "path": "HearthAV/core/crates/hearth-ledger/src/lib.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 360,
       "name": "hearth-ledger",
@@ -15551,6 +15887,56 @@
       ],
       "deps": [
         "hearth-policy"
+      ],
+      "files": [
+        {
+          "loc": 142,
+          "path": "HearthAV/core/crates/hearth-netlink/src/apps.rs"
+        },
+        {
+          "loc": 621,
+          "path": "HearthAV/core/crates/hearth-netlink/src/compile.rs"
+        },
+        {
+          "loc": 429,
+          "path": "HearthAV/core/crates/hearth-netlink/src/diag.rs"
+        },
+        {
+          "loc": 756,
+          "path": "HearthAV/core/crates/hearth-netlink/src/lib.rs"
+        },
+        {
+          "loc": 241,
+          "path": "HearthAV/core/crates/hearth-netlink/src/neighbors.rs"
+        },
+        {
+          "loc": 570,
+          "path": "HearthAV/core/crates/hearth-netlink/src/network.rs"
+        },
+        {
+          "loc": 610,
+          "path": "HearthAV/core/crates/hearth-netlink/src/runtime.rs"
+        },
+        {
+          "loc": 304,
+          "path": "HearthAV/core/crates/hearth-netlink/src/socket.rs"
+        },
+        {
+          "loc": 2152,
+          "path": "HearthAV/core/crates/hearth-netlink/src/tests.rs"
+        },
+        {
+          "loc": 301,
+          "path": "HearthAV/core/crates/hearth-netlink/src/tls.rs"
+        },
+        {
+          "loc": 353,
+          "path": "HearthAV/core/crates/hearth-netlink/src/vpn_guest.rs"
+        },
+        {
+          "loc": 191,
+          "path": "HearthAV/core/crates/hearth-netlink/tests/tls.rs"
+        }
       ],
       "kind": "crate",
       "loc": 6670,
@@ -15569,6 +15955,20 @@
         "hearthd"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 358,
+          "path": "HearthAV/core/crates/hearth-policy/src/feed.rs"
+        },
+        {
+          "loc": 532,
+          "path": "HearthAV/core/crates/hearth-policy/src/lib.rs"
+        },
+        {
+          "loc": 627,
+          "path": "HearthAV/core/crates/hearth-policy/tests/guardrails.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 1517,
       "name": "hearth-policy",
@@ -15581,6 +15981,88 @@
         "hearthboot-guardian"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 414,
+          "path": "HearthAV/core/crates/hearth-probe/examples/probe_cli.rs"
+        },
+        {
+          "loc": 2431,
+          "path": "HearthAV/core/crates/hearth-probe/src/codecs.rs"
+        },
+        {
+          "loc": 1499,
+          "path": "HearthAV/core/crates/hearth-probe/src/lib.rs"
+        },
+        {
+          "loc": 1344,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage0/formats.rs"
+        },
+        {
+          "loc": 1059,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage0/mod.rs"
+        },
+        {
+          "loc": 1225,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage0/polyglot.rs"
+        },
+        {
+          "loc": 227,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage0/tests.rs"
+        },
+        {
+          "loc": 1457,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage1/codecs_xor.rs"
+        },
+        {
+          "loc": 1471,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage1/mod.rs"
+        },
+        {
+          "loc": 803,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage1/normalize.rs"
+        },
+        {
+          "loc": 75,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage1/tests.rs"
+        },
+        {
+          "loc": 1273,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs"
+        },
+        {
+          "loc": 682,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs"
+        },
+        {
+          "loc": 884,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage2/rules.rs"
+        },
+        {
+          "loc": 763,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage3/bytecode.rs"
+        },
+        {
+          "loc": 1715,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage3/elf.rs"
+        },
+        {
+          "loc": 597,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage3/mod.rs"
+        },
+        {
+          "loc": 1836,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage3/slicers.rs"
+        },
+        {
+          "loc": 487,
+          "path": "HearthAV/core/crates/hearth-probe/src/stage4_ml.rs"
+        },
+        {
+          "loc": 72,
+          "path": "HearthAV/core/crates/hearth-probe/src/types.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 20314,
       "name": "hearth-probe",
@@ -15593,6 +16075,32 @@
         "hearthboot-guardian"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 1270,
+          "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/mod.rs"
+        },
+        {
+          "loc": 828,
+          "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/oracle.rs"
+        },
+        {
+          "loc": 568,
+          "path": "HearthAV/core/crates/hearth-provenance/src/dpkg/tests.rs"
+        },
+        {
+          "loc": 1273,
+          "path": "HearthAV/core/crates/hearth-provenance/src/elf.rs"
+        },
+        {
+          "loc": 25,
+          "path": "HearthAV/core/crates/hearth-provenance/src/lib.rs"
+        },
+        {
+          "loc": 384,
+          "path": "HearthAV/core/crates/hearth-provenance/src/md5.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 4348,
       "name": "hearth-provenance",
@@ -15605,6 +16113,60 @@
         "hearthboot-guardian"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 97,
+          "path": "HearthAV/core/crates/hearth-rawfs/examples/rawfs_cli.rs"
+        },
+        {
+          "loc": 769,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/bootcfg.rs"
+        },
+        {
+          "loc": 741,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/forensics.rs"
+        },
+        {
+          "loc": 1131,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/mod.rs"
+        },
+        {
+          "loc": 886,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/ext4/scan.rs"
+        },
+        {
+          "loc": 1477,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/fat32.rs"
+        },
+        {
+          "loc": 1509,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/gpt.rs"
+        },
+        {
+          "loc": 471,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/lib.rs"
+        },
+        {
+          "loc": 329,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/macb.rs"
+        },
+        {
+          "loc": 1263,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/pe32.rs"
+        },
+        {
+          "loc": 631,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/reader.rs"
+        },
+        {
+          "loc": 717,
+          "path": "HearthAV/core/crates/hearth-rawfs/src/types.rs"
+        },
+        {
+          "loc": 804,
+          "path": "HearthAV/core/crates/hearth-rawfs/tests/integration_tests.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 10825,
       "name": "hearth-rawfs",
@@ -15615,6 +16177,12 @@
       "depended_by": [],
       "deps": [
         "hearth-netlink"
+      ],
+      "files": [
+        {
+          "loc": 330,
+          "path": "HearthAV/core/bins/hearth-recovery/src/main.rs"
+        }
       ],
       "kind": "bin",
       "loc": 330,
@@ -15628,6 +16196,20 @@
         "hearth-ipc",
         "hearth-probe"
       ],
+      "files": [
+        {
+          "loc": 450,
+          "path": "HearthAV/core/bins/hearth-scan-worker/src/gate.rs"
+        },
+        {
+          "loc": 1606,
+          "path": "HearthAV/core/bins/hearth-scan-worker/src/main.rs"
+        },
+        {
+          "loc": 101,
+          "path": "HearthAV/core/bins/hearth-scan-worker/tests/gate.rs"
+        }
+      ],
       "kind": "bin",
       "loc": 2157,
       "name": "hearth-scan-worker",
@@ -15639,6 +16221,44 @@
         "hearthboot-guardian"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 116,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/examples/tpm_attest_cli.rs"
+        },
+        {
+          "loc": 945,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw.rs"
+        },
+        {
+          "loc": 557,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/lib.rs"
+        },
+        {
+          "loc": 1447,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/mod.rs"
+        },
+        {
+          "loc": 1211,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios.rs"
+        },
+        {
+          "loc": 893,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs"
+        },
+        {
+          "loc": 1352,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/tpm2.rs"
+        },
+        {
+          "loc": 815,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/types.rs"
+        },
+        {
+          "loc": 396,
+          "path": "HearthAV/core/crates/hearth-tpm-attest/src/uki.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 7732,
       "name": "hearth-tpm-attest",
@@ -15651,6 +16271,12 @@
         "hearthd"
       ],
       "deps": [],
+      "files": [
+        {
+          "loc": 201,
+          "path": "HearthAV/core/crates/hearth-trust/src/lib.rs"
+        }
+      ],
       "kind": "crate",
       "loc": 201,
       "name": "hearth-trust",
@@ -15665,6 +16291,72 @@
       "deps": [
         "hearth-abi",
         "hearth-netlink"
+      ],
+      "files": [
+        {
+          "loc": 269,
+          "path": "HearthAV/core/crates/hearth-wall/src/behavior/beacon.rs"
+        },
+        {
+          "loc": 310,
+          "path": "HearthAV/core/crates/hearth-wall/src/behavior/mod.rs"
+        },
+        {
+          "loc": 285,
+          "path": "HearthAV/core/crates/hearth-wall/src/behavior/tests.rs"
+        },
+        {
+          "loc": 262,
+          "path": "HearthAV/core/crates/hearth-wall/src/history.rs"
+        },
+        {
+          "loc": 351,
+          "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
+        },
+        {
+          "loc": 316,
+          "path": "HearthAV/core/crates/hearth-wall/src/lib.rs"
+        },
+        {
+          "loc": 334,
+          "path": "HearthAV/core/crates/hearth-wall/src/policy.rs"
+        },
+        {
+          "loc": 501,
+          "path": "HearthAV/core/crates/hearth-wall/src/protocol/dns.rs"
+        },
+        {
+          "loc": 184,
+          "path": "HearthAV/core/crates/hearth-wall/src/protocol/mod.rs"
+        },
+        {
+          "loc": 106,
+          "path": "HearthAV/core/crates/hearth-wall/src/protocol/profile.rs"
+        },
+        {
+          "loc": 451,
+          "path": "HearthAV/core/crates/hearth-wall/src/protocol/tcp.rs"
+        },
+        {
+          "loc": 675,
+          "path": "HearthAV/core/crates/hearth-wall/src/protocol/tests.rs"
+        },
+        {
+          "loc": 176,
+          "path": "HearthAV/core/crates/hearth-wall/src/queue.rs"
+        },
+        {
+          "loc": 249,
+          "path": "HearthAV/core/crates/hearth-wall/src/scope.rs"
+        },
+        {
+          "loc": 138,
+          "path": "HearthAV/core/crates/hearth-wall/src/slots.rs"
+        },
+        {
+          "loc": 632,
+          "path": "HearthAV/core/crates/hearth-wall/src/tests.rs"
+        }
       ],
       "kind": "crate",
       "loc": 5239,
@@ -15681,6 +16373,40 @@
         "hearth-provenance",
         "hearth-rawfs",
         "hearth-tpm-attest"
+      ],
+      "files": [
+        {
+          "loc": 383,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/lib.rs"
+        },
+        {
+          "loc": 223,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/main.rs"
+        },
+        {
+          "loc": 438,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage0.rs"
+        },
+        {
+          "loc": 745,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage1.rs"
+        },
+        {
+          "loc": 1687,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage2.rs"
+        },
+        {
+          "loc": 261,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage3.rs"
+        },
+        {
+          "loc": 729,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage4.rs"
+        },
+        {
+          "loc": 161,
+          "path": "HearthAV/core/bins/hearthboot-guardian/src/stage5.rs"
+        }
       ],
       "kind": "bin",
       "loc": 4627,
@@ -15704,6 +16430,80 @@
         "hearth-trust",
         "hearth-wall"
       ],
+      "files": [
+        {
+          "loc": 396,
+          "path": "HearthAV/core/bins/hearthd/src/analysis.rs"
+        },
+        {
+          "loc": 439,
+          "path": "HearthAV/core/bins/hearthd/src/applications.rs"
+        },
+        {
+          "loc": 179,
+          "path": "HearthAV/core/bins/hearthd/src/defenses.rs"
+        },
+        {
+          "loc": 172,
+          "path": "HearthAV/core/bins/hearthd/src/delivery.rs"
+        },
+        {
+          "loc": 373,
+          "path": "HearthAV/core/bins/hearthd/src/gate/policy.rs"
+        },
+        {
+          "loc": 977,
+          "path": "HearthAV/core/bins/hearthd/src/gate/scope.rs"
+        },
+        {
+          "loc": 925,
+          "path": "HearthAV/core/bins/hearthd/src/gate/watch.rs"
+        },
+        {
+          "loc": 1020,
+          "path": "HearthAV/core/bins/hearthd/src/gate.rs"
+        },
+        {
+          "loc": 113,
+          "path": "HearthAV/core/bins/hearthd/src/main.rs"
+        },
+        {
+          "loc": 196,
+          "path": "HearthAV/core/bins/hearthd/src/managed.rs"
+        },
+        {
+          "loc": 197,
+          "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
+        },
+        {
+          "loc": 1820,
+          "path": "HearthAV/core/bins/hearthd/src/service.rs"
+        },
+        {
+          "loc": 358,
+          "path": "HearthAV/core/bins/hearthd/src/wall/correlation.rs"
+        },
+        {
+          "loc": 195,
+          "path": "HearthAV/core/bins/hearthd/src/wall/responses.rs"
+        },
+        {
+          "loc": 342,
+          "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
+        },
+        {
+          "loc": 851,
+          "path": "HearthAV/core/bins/hearthd/src/wall.rs"
+        },
+        {
+          "loc": 140,
+          "path": "HearthAV/core/bins/hearthd/src/wall_replay.rs"
+        },
+        {
+          "loc": 575,
+          "path": "HearthAV/core/bins/hearthd/src/zones.rs"
+        }
+      ],
       "kind": "bin",
       "loc": 9268,
       "name": "hearthd",
@@ -15712,6 +16512,27 @@
     }
   },
   "schema_version": 1,
+  "size_budgets": {
+    "largest_py_module_loc": 1997,
+    "largest_rust_file_loc": 2431,
+    "legacy_py_function_caps": {
+      "hearth_immune.py:handle_signal": 375,
+      "hearth_immune_persist.py:heal": 314,
+      "hearth_immune_verify.py:verify": 443,
+      "hearthshell_binary_explain.py:_inspect_elf_deep": 323,
+      "hearthshell_pdg.py:rewrite_idioms": 328,
+      "hearthshell_sandbox_worker.py:_main": 538
+    },
+    "legacy_py_module_caps": {},
+    "legacy_rust_file_caps": {},
+    "max_py_function_loc": 300,
+    "max_py_module_loc": 2000,
+    "max_rust_file_loc": 2500,
+    "py_functions_over_budget": 6,
+    "py_modules_over_budget": 0,
+    "require_py_module_docstrings": true,
+    "rust_files_over_budget": 0
+  },
   "subsystems": [
     {
       "c_files": [],
