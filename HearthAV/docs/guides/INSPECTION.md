@@ -8,7 +8,7 @@ A signature match, a heuristic review and incomplete coverage can coexist. In th
 
 The Python scanner checks filenames and bounded samples. It can skip additional heuristics after a review. For a recognized archive with a review, the scanner checks the available buffer for parsing limits unless it already has a gap to report. If the archive extends beyond the sample, it records a gap. Its standalone gzip, bzip2 and XZ reader can combine up to eight consecutive streams within a shared 512 KiB output cap. The native ClamAV helper has its own parsing and embedded review limits. The [fast Rust worker](../../core/crates/hearth-probe/README.md) returns one result. It can prioritize a review even when a limit was reached. In the optional on-demand monitor, either a review or an incomplete reply requests a full signature scan for an eligible file. A quick-only result remains incomplete. A negative result means the checks performed found no indicator. It cannot certify every byte or every supported file type.
 
-The [Python scanner journal](../../../research/reports/hearth-red.md) and [Rust scanner journal](../../../research/reports/hearth-red-rust.md) record scanner source verification results.
+The [Python scanner journal](../../../research/old/core_hearthprobe/reports/hearth-red.md) and [Rust scanner journal](../../../research/old/core_hearthprobe/reports/hearth-red-rust.md) record scanner source verification results.
 
 ## Why these checks
 
@@ -63,7 +63,7 @@ Inotify does not reliably identify the writer, so the burst detector never signa
 
 Run `python3 -B -m unittest test_inspection test_scanner_contract test_scan_audit` from this directory. The tests use inert byte fixtures, mocked engine verdicts, synthetic descriptor records and temporary files. They cover bounds, visibility beyond 512 KiB, file replacement, language projections, ELF layouts, credential correlations, IPv4 and IPv6 filtering, process identity, burst timing and benign controls. A separate deterministic smoke test exercised 8,192 synthetic byte inputs of lengths 0 to 2,047 with four file classifications without a scanner exception.
 
-The [paired CPU and coverage results](../../../research/reports/hearth-red.md) cover the revised source. A historical Python 3.10 microbenchmark on 16 December 2026 measured median process CPU time over five batches calling `inspect_static` with an already-open, cached fixture. Repeated harmless JavaScript declarations took about 0.21 ms for 4 KiB, 23 ms for 512 KiB and 193 ms for 4 MiB. An 8 MiB synthetic ELF-like input took about 38 ms. Parsing 100 synthetic TCP rows took about 0.37 ms. These figures exclude the ClamAV worker, file traversal, disk latency, hashing and user interface. They cannot predict battery life, real-world false positives or effectiveness against unknown malware.
+The [paired CPU and coverage results](../../../research/old/core_hearthprobe/reports/hearth-red.md) cover the revised source. A historical Python 3.10 microbenchmark on 16 December 2026 measured median process CPU time over five batches calling `inspect_static` with an already-open, cached fixture. Repeated harmless JavaScript declarations took about 0.21 ms for 4 KiB, 23 ms for 512 KiB and 193 ms for 4 MiB. An 8 MiB synthetic ELF-like input took about 38 ms. Parsing 100 synthetic TCP rows took about 0.37 ms. These figures exclude the ClamAV worker, file traversal, disk latency, hashing and user interface. They cannot predict battery life, real-world false positives or effectiveness against unknown malware.
 
 ## Browser files
 

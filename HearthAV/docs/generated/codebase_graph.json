@@ -16464,25 +16464,37 @@
       "reason": "Unit test validates live-to-offline snapshot compatibility against the reference reader.",
       "source": "HearthAV/tests/offline_rescue/test_crossview_snap.py",
       "status": "allowlisted",
-      "target": "research_offline_boot/blue"
+      "target": "research/old/offline_boot/blue"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/hearthshell_v3"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/hearthshell_v4"
     },
     {
       "reason": "Cross-view interoperability test suite imports the reference snapshot reader during offline verification.",
       "source": "HearthAV/packaging/check-source.py",
       "status": "allowlisted",
-      "target": "research_offline_boot/blue/hearthboot_crossview.py"
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
     {
       "reason": "Module docstring cites the cross-view reference verifier specification (not imported at runtime).",
       "source": "HearthAV/src/offline_rescue/crossview_snap.py",
       "status": "allowlisted",
-      "target": "research_offline_boot/blue/hearthboot_crossview.py"
+      "target": "research/old/offline_boot/blue/hearthboot_crossview.py"
     },
     {
-      "reason": "Integration test harness reads benchmark fixtures from research/benchmarks.",
+      "reason": "Integration test harness reads benchmark fixtures from research/old/core_hearthprobe/benchmarks.",
       "source": "HearthAV/core/tests/worker_controls.py",
       "status": "allowlisted",
-      "target": "research/benchmarks"
+      "target": "research/old/core_hearthprobe/benchmarks"
     }
   ],
   "rust_workspace": {

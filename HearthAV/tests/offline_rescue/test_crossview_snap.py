@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 
 HEARTH_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = HEARTH_DIR.parent
-BLUE_DIR = REPO_ROOT / "research_offline_boot" / "blue"
+BLUE_DIR = REPO_ROOT / "research/old/offline_boot/blue"
 
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

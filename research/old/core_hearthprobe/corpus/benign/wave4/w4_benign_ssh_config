@@ -1,0 +1,5 @@
+Host prod-web
+    HostName 10.0.1.25
+    User deploy
+    ProxyJump bastion.internal
+    IdentityFile ~/.ssh/id_ed25519
