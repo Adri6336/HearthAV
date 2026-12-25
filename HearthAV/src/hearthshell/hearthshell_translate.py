@@ -262,7 +262,7 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
         if not text:
             return found_hosts
 
-        # 1. URLs
+        # 1. URLs (plus scheme-relative `//host/path` tokens from `IFS=:` splitting)
         for m in _URL_RE.finditer(text):
             url = m.group(0).rstrip(".,;:'\")")
             self.urls.add(url)
@@ -270,6 +270,12 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             if host:
                 self._add_network_host(host, port)
                 found_hosts.append(host)
+        for m_sr in re.finditer(r"(?:^|[\s'\"])//([A-Za-z0-9.-]+\.[A-Za-z]{2,24})(?::([0-9]{1,5}))?(?:/|\b)", text):
+            sr_h, sr_p = m_sr.group(1), m_sr.group(2)
+            if _looks_like_domain(sr_h) or _is_ip(sr_h):
+                self._add_network_host(sr_h, _extract_port_int(sr_p) if sr_p else None)
+                if sr_h not in found_hosts:
+                    found_hosts.append(sr_h)
 
         # 2. /dev/tcp/<host>/<port> or /dev/udp/<host>/<port>
         m_dev = _DEV_NET_RE.match(text.strip())

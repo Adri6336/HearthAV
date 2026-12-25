@@ -59,6 +59,7 @@ from hearthshell_deobf_env import (
     bash_pattern_subst,
     bash_strip_affix,
     resolve_static_command_glob,
+    resolve_static_sensitive_path_glob,
     split_posix_ifs,
 )
 
@@ -599,10 +600,11 @@ class _ExpansionMixin:
                         self.obfuscation_tags.add("OBF_EMPTY_VAR_SPLICE")
                     elif isinstance(p, hs_parser.VarExpansionPart) and p.name in ("@", "*"):
                         self.obfuscation_tags.add("OBF_EMPTY_VAR_SPLICE")
-        # Backslash splitting inside command word e.g. c\url or \c\u\r\l
+        # Backslash splitting inside command word e.g. c\url or \c\u\r\l or c\\\nu\\\nr\\\nl
         if is_cmd_pos and "\\" in raw and not raw.startswith(("'", '"')):
-            # Ignore single leading \cmd (common alias bypass like \ls or \rm) unless multiple backslashes or mid-word backslash
-            if raw.count("\\") >= 2 or (raw.find("\\") > 0):
+            # Ignore single leading \cmd (common alias bypass like \ls) or single benign `\\\n` line wrap
+            is_single_line_wrap = raw.count("\\") == 1 and "\\\n" in raw
+            if not is_single_line_wrap and (raw.count("\\") >= 2 or raw.find("\\") > 0):
                 self.obfuscation_tags.add("OBF_QUOTE_BACKSLASH_SPLIT")
         # ANSI-C quoting decoding printable non-whitespace ASCII letters/symbols
         for p in word.parts:
@@ -808,6 +810,10 @@ class _ExpansionMixin:
                     continue
                 pieces = split_posix_ifs(av.text, ifs)
                 if not pieces:
+                    if cur_word_parts and ifs and any(c in ifs for c in av.text):
+                        produced_words.append(AbsVal.concat(cur_word_parts))
+                        cur_word_parts = []
+                        self.obfuscation_tags.add("OBF_CUSTOM_IFS")
                     continue
                 if len(pieces) > 1 and custom_ifs:
                     self.obfuscation_tags.add("OBF_CUSTOM_IFS")
@@ -839,14 +845,21 @@ class _ExpansionMixin:
 
             if produced_words:
                 self._detect_word_obfuscation(w, produced_words[0].text, is_cmd_pos=cmd_pos_here)
-                # Static command-path glob resolution ONLY in command position (zero host FS!)
+                # Static command-path glob resolution in command position (zero host FS!)
                 if cmd_pos_here and any(isinstance(p, hs_parser.GlobPart) for p in w.parts):
                     pat = produced_words[0].text
                     resolved = resolve_static_command_glob(pat)
                     if resolved:
-                        self.obfuscation_tags.add("OBF_COMMAND_PATH_GLOB")
+                        self.obfuscation_tags.add("OBF_CMD_PATH_GLOB")
                         produced_words[0].text = resolved[0]
                         produced_words[0].alternatives = tuple(resolved)
+                elif not cmd_pos_here and any(isinstance(p, hs_parser.GlobPart) for p in w.parts):
+                    pat = produced_words[0].text
+                    sens_resolved = resolve_static_sensitive_path_glob(pat)
+                    if sens_resolved:
+                        self.obfuscation_tags.add("OBF_CMD_PATH_GLOB")
+                        produced_words[0].text = sens_resolved[0]
+                        produced_words[0].alternatives = tuple(sens_resolved)
                 results.extend(produced_words)
 
         return results

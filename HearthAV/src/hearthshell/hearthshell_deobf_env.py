@@ -973,6 +973,25 @@ def _match_path_glob(pattern: str, candidate: str) -> bool:
     return True
 
 
+_GLOB_HIGH_PRIO_BINS: tuple[str, ...] = (
+    "bash", "sh", "dash", "zsh", "curl", "wget", "cat", "nc", "ncat", "netcat",
+    "python3", "python", "perl", "ruby", "php", "node", "rm", "chmod", "chown",
+    "sudo", "dd", "base64", "openssl", "socat", "ssh", "scp", "id",
+)
+
+_SENSITIVE_STATIC_PATHS: tuple[str, ...] = (
+    "/etc/shadow",
+    "/etc/passwd",
+    "/etc/sudoers",
+    "/etc/gshadow",
+    "/etc/crontab",
+    "/etc/ld.so.preload",
+    "/etc/hosts",
+    "/root/.ssh/id_rsa",
+    "/root/.ssh/authorized_keys",
+)
+
+
 def resolve_static_command_glob(pattern: str) -> list[str]:
     """Resolve Linux command path globs (e.g. /???/c??l, /bin/b?sh, /usr/bin/py*3,
     /bin/[c]url) strictly against CANONICAL_LINUX_BINARIES — ZERO host FS calls!
@@ -991,7 +1010,9 @@ def resolve_static_command_glob(pattern: str) -> list[str]:
             cur = by_base.get(b)
             if cur is None or prio.get(d, 9) < prio.get(cur.rsplit("/", 1)[0], 9):
                 by_base[b] = m
-        return [by_base[k] for k in sorted(by_base.keys())][:16]
+        rank_map = {name: idx for idx, name in enumerate(_GLOB_HIGH_PRIO_BINS)}
+        ordered = sorted(by_base.keys(), key=lambda k: (rank_map.get(k, 999), k))
+        return [by_base[k] for k in ordered][:16]
 
     # Basename-only fallback for non-standard 2-dir globs like /???/??/b??e64 in command position
     base_pat = pattern.rsplit("/", 1)[-1]
@@ -1000,6 +1021,21 @@ def resolve_static_command_glob(pattern: str) -> list[str]:
         if 1 <= len(base_hits) <= 8:
             return [f"/usr/bin/{b}" for b in base_hits]
     return []
+
+
+def resolve_static_sensitive_path_glob(pattern: str) -> list[str]:
+    """Resolve obfuscated absolute path globs (e.g. `/???/??????`) against static sensitive paths."""
+    if not pattern.startswith("/") or len(pattern) > 256:
+        return []
+    # Require wildcard obfuscation in directory segment (e.g. `/???/...` or `/[e]tc/...`)
+    # so normal benign globs like `/var/log/*.log` are never mistaken for `/etc/shadow`!
+    parts = [p for p in pattern.split("/") if p]
+    if len(parts) < 2:
+        return []
+    dir_has_glob = any(any(ch in seg for ch in ("?", "[")) for seg in parts[:-1])
+    if not dir_has_glob:
+        return []
+    return [p for p in _SENSITIVE_STATIC_PATHS if _match_path_glob(pattern, p)]
 
 
 def bash_pattern_subst(text: str, pattern: str, replacement: str, mode: str) -> str:
