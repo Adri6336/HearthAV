@@ -1,8 +1,8 @@
 # HearthAV Custom Scanner v5 (Session 3) — Scientific Lab Notebook (Excl. ClamAV)
 
 - **Branch:** `research/scanner-v5`
-- **Status:** `RUNNING` — Phase 6c · Final Independent Red-Team Unconditional ACCEPT Sign-Off (GEN_31..GEN_32)
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 23:22:24 UTC
+- **Status:** `COMPLETE` — COMPLETE · Unconditional Red-Team Law 5 ACCEPT (603/603 Verified, 1,585/1,585 Py Tests, 0 Panics, Paper Published)
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 23:28:20 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 8)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)

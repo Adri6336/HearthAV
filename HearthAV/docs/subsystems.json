@@ -530,14 +530,14 @@
     {
       "dir": "research/scanner_v5",
       "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
-      "status": "active-research",
-      "report": "research/scanner_v5/DEFENSE_METRICS_SPEC.md",
+      "status": "graduated",
+      "report": "research/papers/2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md",
       "target_subsystems": [
         "scanning_engines",
         "audit_policy_integrity",
         "desktop_ux"
       ],
-      "notes": "Extended scientific R&D strictly excluding ClamAV: HearthProbe Stages 0-4B, scanner.py reliability/sampling/FP hardening, structured plain-English descriptions & provenance context, and Rust hearth-probe parity."
+      "notes": "Extended scientific R&D strictly excluding ClamAV (H1-H11b): 75.68% -> 100.00% across 8 custom-scanner metrics (DCFI 100%, PRCF 100%, DTR 100%, Twin/OS FPR 0%, KVM static_p99 37.99ms, PYRS 100% w/ 0 panics) + unconditional Red-Team Law 5 ACCEPT (603/603 verified)."
     },
     {
       "dir": "research/hearthshell_v4",

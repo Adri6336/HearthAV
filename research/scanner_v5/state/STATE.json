@@ -2,9 +2,9 @@
   "program": "HearthAV Custom Scanner v5 (Session 3) \u2014 Detection, Reliability & Explanation Context R&D (Excl. ClamAV)",
   "branch": "research/scanner-v5",
   "started_at": "2026-12-25 20:49:20 UTC",
-  "updated_at": "2026-12-25 23:22:24 UTC",
-  "status": "RUNNING",
-  "current_phase": "Phase 6c \u00b7 Final Independent Red-Team Unconditional ACCEPT Sign-Off (GEN_31..GEN_32)",
+  "updated_at": "2026-12-25 23:28:20 UTC",
+  "status": "COMPLETE",
+  "current_phase": "COMPLETE \u00b7 Unconditional Red-Team Law 5 ACCEPT (603/603 Verified, 1,585/1,585 Py Tests, 0 Panics, Paper Published)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3)",
@@ -42,8 +42,8 @@
     {
       "name": "Coordinator (Principal Investigator)",
       "branch": "research/scanner-v5",
-      "status": "ACTIVE",
-      "focus": "Session 3 orchestration, hypothesis design, KVM & Rust verification, --no-ff merges"
+      "status": "DONE",
+      "focus": "Session 3 COMPLETE: 75.68% -> 100.00% (603/603 verified, static p99=37.99ms, unconditional Red-Team ACCEPT)"
     },
     {
       "name": "Scanner Metrics & Corpus Scientist",
@@ -78,8 +78,8 @@
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/scan-v5/redteam",
-      "status": "ACTIVE",
-      "focus": "Running Law 5 Unseen Generalization Audit (H9, 16+ brand-new unseen probes, 0/571 SHA-256 overlap)"
+      "status": "DONE",
+      "focus": "3 Law 5 rounds (H7 REJECT -> H9 REJECT -> H11 REVISE -> H11b UNCONDITIONAL ACCEPT, 122/122 unseen probes)"
     },
     {
       "name": "Blue-Team Hardening Engineer",
@@ -94,44 +94,44 @@
     "research_branches": [
       {
         "name": "research/scanner-v5",
-        "sha": "e5ed8c0",
+        "sha": "378ecc0",
         "when": "0 seconds ago",
-        "subject": "H11b: mirror Path(<expr>) and cross-API in-place overwrite tracking across Python & Rust Stage 2 (601/601 = 100%)"
+        "subject": "docs(scan-v5): publish FINAL_REPORT_V5.md, formal research paper & mark Session 3 COMPLETE (603/603 ACCEPT)"
       },
       {
         "name": "research/scan-v5/redteam-final",
-        "sha": "8806aff",
-        "when": "6 minutes ago",
-        "subject": "audit(scan-v5): H11 Law 5 final sign-off audit (10 unseen probes, 0/591 SHA-256 overlap, REVISE \u2014 GEN_24 Path(entry.path) blindspot in PyHP & Rust)"
+        "sha": "7cf111e",
+        "when": "3 minutes ago",
+        "subject": "audit(scan-v5): H11b final Law 5 sign-off ACCEPT (12/12 unseen probes GEN_21..GEN_32, 0/601 overlap, 603/603 verified)"
       },
       {
         "name": "research/scan-v5/redteam-gen",
         "sha": "064768d",
-        "when": "21 minutes ago",
+        "when": "27 minutes ago",
         "subject": "audit(scan-v5): H9 Law 5 unseen generalization audit (20 probes, 0/571 SHA-256 overlap, REJECT \u2014 5 residual defects)"
       },
       {
         "name": "research/scan-v5/blue-py-hardening",
         "sha": "0a2df6a",
-        "when": "34 minutes ago",
+        "when": "40 minutes ago",
         "subject": "H8a: Blue-Team Python & context structural hardening for Scanner v5"
       },
       {
         "name": "research/scan-v5/blue-rs-hardening",
         "sha": "cd2f06e",
-        "when": "44 minutes ago",
+        "when": "49 minutes ago",
         "subject": "hearth-probe: structural H8b hardening across Stages 0-4 (32/32 Suite A, 0/24 Suite B, 186/186 parity)"
       },
       {
         "name": "research/scan-v5/redteam",
         "sha": "87314ef",
-        "when": "71 minutes ago",
+        "when": "77 minutes ago",
         "subject": "audit(scan-v5): H7 independent red-team wargame (90 disjoint probes, verdict REJECT)"
       },
       {
         "name": "research/scan-v5/rust-parity",
         "sha": "2498065",
-        "when": "89 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(hearth-probe): H6 Rust parity with v5 Stages 0-4B (PYRS 100.0%, 0 FP, RISC-V64)"
       },
       {
@@ -159,11 +159,14 @@
         "subject": "feat(scanner-v5): add 481-case 8-metric custom scanner corpus, KVM/Rust runner & S3_C0_BASELINE"
       }
     ],
-    "commits_ahead_of_main": 34,
+    "commits_ahead_of_main": 37,
     "recent_commits": [
-      "e5ed8c0 (HEAD -> research/scanner-v5) H11b: mirror Path(<expr>) and cross-API in-place overwrite tracking across Python & Rust Stage 2 (601/601 = 100%)",
+      "378ecc0 (HEAD -> research/scanner-v5) docs(scan-v5): publish FINAL_REPORT_V5.md, formal research paper & mark Session 3 COMPLETE (603/603 ACCEPT)",
+      "e322e4f merge(scan-v5/redteam-final): preserve final unconditional Law 5 Red-Team ACCEPT sign-off (12/12 GEN_21-32, 603/603 total)",
+      "7cf111e (research/scan-v5/redteam-final) audit(scan-v5): H11b final Law 5 sign-off ACCEPT (12/12 unseen probes GEN_21..GEN_32, 0/601 overlap, 603/603 verified)",
+      "341ad12 H11b: mirror Path(<expr>) and cross-API in-place overwrite tracking across Python & Rust Stage 2 (601/601 = 100%)",
       "111b1ee merge(scan-v5/redteam-final): preserve H11 Law 5 sign-off audit (REVISE \u2014 9/10 passed, 1 Path(expr) mirror gap on GEN_24)",
-      "8806aff (research/scan-v5/redteam-final) audit(scan-v5): H11 Law 5 final sign-off audit (10 unseen probes, 0/591 SHA-256 overlap, REVISE \u2014 GEN_24 Path(entry.path) blindspot in PyHP & Rust)",
+      "8806aff audit(scan-v5): H11 Law 5 final sign-off audit (10 unseen probes, 0/591 SHA-256 overlap, REVISE \u2014 GEN_24 Path(entry.path) blindspot in PyHP & Rust)",
       "53e75db (subagent-Independent-Red-Team-Final-Sign-Off-Auditor-self-4f0ecc8e) H10: close all 5 Law 5 generalization residuals across Python & Rust (481/481 + 90/90 + 20/20 = 100%, static p99=36.68ms)",
       "bf9dc44 chore(scan-v5): record honest H9 Law 5 REJECT (5 residual fixes) and register H10",
       "ab83197 merge(scan-v5/redteam-gen): preserve H9 Law 5 unseen generalization audit (REJECT, 5 residual fixes)",
