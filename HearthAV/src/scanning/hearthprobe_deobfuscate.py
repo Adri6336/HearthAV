@@ -1180,6 +1180,19 @@ def deobfuscate_views(path: Path, data: bytes) -> dict:
         if not text:
             continue
 
+        if (
+            depth >= 1
+            and not _src_tag.startswith("norm_shell_words:")
+            and _suffix not in _NON_SHELL_BIN_EXTS
+        ):
+            child_shell_words = _fold_posix_shell_words(text, True)
+            if child_shell_words:
+                sw_bytes = child_shell_words.encode("utf-8", errors="ignore")
+                if state.add_view(f"norm_shell_words:L{depth + 1}", sw_bytes, count_budget=True):
+                    state.stats["layers_decoded"] = int(state.stats["layers_decoded"]) + 1
+                    state.stats["max_depth_reached"] = max(int(state.stats["max_depth_reached"]), depth + 1)
+                    worklist.append((depth + 1, f"norm_shell_words:L{depth + 1}", sw_bytes))
+
         for rev_b in _extract_reversed_strings(text):
             if state.add_view(f"reversed:L{depth + 1}", rev_b, count_budget=True):
                 state.stats["reversed_hits"] = int(state.stats["reversed_hits"]) + 1

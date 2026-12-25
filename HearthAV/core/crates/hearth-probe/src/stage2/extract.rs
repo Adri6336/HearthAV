@@ -229,23 +229,23 @@ pub(super) fn extract_view_capabilities(
 
     // Dynamic path-fragment assembly (e.g., home / ('.' + 's' + 'sh') / 'id_ed25519')
     if (hits[16] || hits[17] || hits[18] || hits[19] || hits[3]) && s2().re_path_join.is_match(txt) {
-        if hits[16] && s2().re_frag_ssh.is_match(txt) && s2().re_frag_id_key.is_match(txt) {
+        if hits[16] && has_non_existence_cred_ref(txt, ".ssh") && s2().re_frag_ssh.is_match(txt) && s2().re_frag_id_key.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.ssh+id_key", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[17] && s2().re_frag_aws.is_match(txt) && s2().re_frag_creds.is_match(txt) {
+        if hits[17] && has_non_existence_cred_ref(txt, ".aws") && s2().re_frag_aws.is_match(txt) && s2().re_frag_creds.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.aws+credentials", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[18] && s2().re_frag_kube.is_match(txt) && s2().re_frag_config.is_match(txt) {
+        if hits[18] && has_non_existence_cred_ref(txt, ".kube") && s2().re_frag_kube.is_match(txt) && s2().re_frag_config.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.kube+config", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[19] && s2().re_frag_docker.is_match(txt) && s2().re_frag_config_json.is_match(txt) {
+        if hits[19] && has_non_existence_cred_ref(txt, ".docker") && s2().re_frag_docker.is_match(txt) && s2().re_frag_config_json.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.docker+config.json", is_derived);
             meta.dyn_cred_assembly = true;
         }
-        if hits[3] && s2().re_frag_gnupg.is_match(txt) && s2().re_frag_privkeys.is_match(txt) {
+        if hits[3] && has_non_existence_cred_ref(txt, ".gnupg") && s2().re_frag_gnupg.is_match(txt) && s2().re_frag_privkeys.is_match(txt) {
             add_cap(caps, meta, "CRED_SOURCE", "dyn_path:.gnupg+private-keys", is_derived);
             meta.dyn_cred_assembly = true;
         }
@@ -552,8 +552,14 @@ pub(super) fn extract_view_capabilities(
         meta.strong_exec = true;
     }
     if txt.contains('|') && txt_low.contains("sh") && s2().re_pipe_sh.is_match(txt) {
-        add_cap(caps, meta, "DYNAMIC_EXEC", "pipe_sh", is_derived);
-        meta.strong_exec = true;
+        let is_non_shell_prog = matches!(
+            lang,
+            "python" | "javascript" | "typescript" | "rust" | "c" | "cpp" | "go" | "java"
+        );
+        if is_derived || is_bc || !is_non_shell_prog || has_host_exec_or_write_sink(txt) {
+            add_cap(caps, meta, "DYNAMIC_EXEC", "pipe_sh", is_derived);
+            meta.strong_exec = true;
+        }
     }
     if hits[69] && txt.contains("|&") {
         add_cap(caps, meta, "DYNAMIC_EXEC", "gawk_getline", is_derived);

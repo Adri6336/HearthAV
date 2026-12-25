@@ -526,7 +526,7 @@ def scan_bytes(
     ):
         collected_signals.append({
             "code": "archive.private_stores_v2",
-            "severity": 7.5,
+            "severity": 8.0,
             "mitre": _map_mitre("archive.private_stores_v2"),
             "detail": (
                 f"Archive combines {len(cred_fams)} private credential families "

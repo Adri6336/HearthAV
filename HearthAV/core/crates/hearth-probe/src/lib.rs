@@ -300,7 +300,7 @@ impl ProbeEngine {
         {
             collected_signals.push(Signal::new(
                 "archive.private_stores_v2",
-                7.5,
+                8.0,
                 map_mitre("archive.private_stores_v2", ""),
                 format!(
                     "Archive combines {} private credential families ({}) alongside an active suspicious payload",

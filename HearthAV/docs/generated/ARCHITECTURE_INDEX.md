@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **141** (114,119 LOC) / **126** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,501 LOC across 188 `.rs` files) |
+| Root Python Modules (non-test / test) | **141** (114,164 LOC) / **126** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,543 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.4%** / **43.2%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.4%** / **43.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -162,8 +162,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
 | [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **1,820** | `hearthd` | `unified_core_bpf` |
+| [`crates/hearth-probe/src/stage2/rules.rs`](../../core/crates/hearth-probe/src/stage2/rules.rs) | **1,773** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-crossview/src/persistence/auditors.rs`](../../core/crates/hearth-crossview/src/persistence/auditors.rs) | **1,748** | `hearth-crossview` | `offline_boot_rescue` |
-| [`crates/hearth-probe/src/stage2/extract.rs`](../../core/crates/hearth-probe/src/stage2/extract.rs) | **1,738** | `hearth-probe` | `scanning_engines` |
 
 ## 7. Canonical Verification & Doc Commands
 

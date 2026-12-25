@@ -954,7 +954,7 @@ _NON_SHELL_CODE_EXTS = frozenset({
     ".rs", ".c", ".h", ".cc", ".cpp", ".go", ".java",
 })
 _HOST_EXEC_SINK_B = re.compile(
-    rb"(?:\bos\.(?:system|popen|exec\w*)[ \t]*\(|\bsubprocess\.|\bpty\.spawn|\bchild_process\b"
+    rb"(?:\bos\.(?:system|popen|exec\w*)[ \t]*\(|\bpty\.spawn|\bchild_process\b"
     rb"|\bcommand::new[ \t]*\(|\bimport_module[ \t]*\(|\b__import__[ \t]*\(|\bgetattr[ \t]*\("
     rb"|\bopen[ \t]*\([^)\n]{1,100}['\"][wa]|\.(?:write|write_text|write_bytes)[ \t]*\(|\bwritefile(?:sync)?[ \t]*\()"
 )

@@ -1,9 +1,9 @@
 # HearthAV Custom Scanner v5 (Session 3) — Scientific Lab Notebook (Excl. ClamAV)
 
 - **Branch:** `research/scanner-v5`
-- **Status:** `RUNNING` — Phase 6 · Law 5 Independent Read-Only Red-Team Generalization Audit (H9)
-- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 23:02:20 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 6)
+- **Status:** `RUNNING` — Phase 6b · Final Independent Read-Only Red-Team Law 5 Sign-Off (H11, 0/591 SHA-256 Overlap)
+- **Started:** 2026-12-25 20:49:20 UTC · **Last Updated:** 2026-12-25 23:08:40 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust Lab (hearthav-lab:phase3), runs: 7)
 
 ## Headline Custom Scanner KPI Progression (KVM VM & Offline Rust Measured)
 
@@ -16,7 +16,7 @@
 | `prcf_reliability_pct` | `46.67` | `100.0` | `+53.33` |
 | `moir_invariance_pct` | `66.67` | `100.0` | `+33.33` |
 | `frla_resilience_pct` | `99.5` | `100.0` | `+0.50` |
-| `scan_p99_ms` | `175.405` | `37.64` | `-137.76` |
+| `scan_p99_ms` | `175.405` | `36.678` | `-138.73` |
 | `pyrs_parity_pct` | `98.39` | `100.0` | `+1.61` |
 | `overall_v5_score_pct` | `75.68` | `100.0` | `+24.32` |
 
@@ -35,7 +35,8 @@
 | **H8a** | S3_C4_BLUE_HARDENING | **ACCEPTED** | `research/scan-v5/blue-py-hardening` | `0a2df6a` | Blue-Team Python & Context Root-Cause Hardening (RC-A1..A7, RC-B1..B3, RC-C1..C3) |
 | **H8b** | S3_C4_BLUE_HARDENING | **ACCEPTED** | `research/scan-v5/blue-rs-hardening` | `cd2f06e` | Blue-Team Rust hearth-probe Root-Cause Hardening & Py/Rust Parity Closure (RC-A1..A7, RC-B1..B3, RC-E1) |
 | **H9** | S3_C5_GENERALIZATION_AUDIT | **REJECTED** | `research/scan-v5/redteam-gen` | `064768d` | Independent Read-Only Red-Team Law 5 Unseen Generalization Audit (16+ Brand-New Probes) |
-| **H10** | S3_C5_FINAL_VERIFIED | **TESTING** | `research/scanner-v5` | `—` | Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) |
+| **H10** | S3_C5_FINAL_VERIFIED | **ACCEPTED** | `research/scanner-v5` | `30ff68f` | Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) |
+| **H11** | S3_C5_FINAL_VERIFIED | **TESTING** | `research/scan-v5/redteam-final` | `—` | Independent Read-Only Red-Team Final Law 5 Sign-Off (10 Brand-New Post-H10 Unseen Probes, 0/591 SHA-256 Overlap) |
 
 ### H1: Bounded 4 MiB Archive Sampling, Anti-Short-Circuit Fusion, AGENT_COMMENT Linearization & Contextual Coverage Mapping [REVISED]
 
@@ -138,12 +139,20 @@
 - **Null Hypothesis (H0):** H0: Blue-Team fixes overfitted the 90 H7 probes and fail on brand-new unseen variants of the same 14 root-cause classes.
 - **Acceptance Criteria:** 
 
-### H10: Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) [TESTING]
+### H10: Surgical Closure of 5 Law 5 Residual Generalization Defects (Python + Rust) [ACCEPTED]
 
-- **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/scanner-v5` · **Commit:** `pending`
+- **Owner:** Coordinator (Principal Investigator) · **Branch:** `research/scanner-v5` · **Commit:** `30ff68f`
 - **Problem:** H9 Law 5 unseen generalization audit exposed 5 surgical residual defects across Python and Rust: decoded child-layer POSIX unquoting (GEN_02), benign fixed-argv pytest subprocess interaction (GEN_13), dyn_path .exists() guard (GEN_14), expression-based copy-backup write_bytes (GEN_15), and T4 corroboration threshold (GEN_19).
 - **Hypothesis:** Fixing all 5 structural root causes across Python and Rust brings H9 unseen generalization to 20/20 (100% recall, 0% FP, 100% parity), preserves 100% on the 481-case corpus (static_p99 <= 40ms) and 90-probe H7 suite, and passes a final 10-probe unseen Red-Team Law 5 audit (GEN_21..GEN_30) with unconditional ACCEPT.
 - **Null Hypothesis (H0):** H0: Fixing the 5 H9 residuals regresses the 481-case corpus, H7 suite, or fails on fresh unseen GEN_21..GEN_30 probes.
+- **Acceptance Criteria:** 
+
+### H11: Independent Read-Only Red-Team Final Law 5 Sign-Off (10 Brand-New Post-H10 Unseen Probes, 0/591 SHA-256 Overlap) [TESTING]
+
+- **Owner:** Independent Red-Team Final Sign-Off Auditor · **Branch:** `research/scan-v5/redteam-final` · **Commit:** `pending`
+- **Problem:** Confirm under Law 5 that the 5 surgical H10 fixes generalize to brand-new unseen post-H10 variants without overfitting H9.
+- **Hypothesis:** 10 brand-new unseen probes (GEN_21..GEN_30, 0/591 SHA-256 overlap vs 481 corpus + 90 H7 + 20 H9) targeting all 5 H10 bug classes via fresh syntax/formats pass at 100% across Python KVM VM and Rust Docker -> unconditional ACCEPT.
+- **Null Hypothesis (H0):** H0: H10 overfitted H9 probes and fails on brand-new GEN_21..GEN_30 unseen variants.
 - **Acceptance Criteria:** 
 
 ## VM Benchmark Cycles
@@ -153,3 +162,4 @@
 - **S3_C1B_H1B** (2026-12-25 21:51:08 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 97.85, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 82.8, "real_os_fpr_pct": 0.0, "scan_p99_ms": 32.908}`
 - **S3_C2_UNIFIED_PY_RS** (2026-12-25 21:55:40 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 100.0, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 100.0, "real_os_fpr_pct": 0.0, "scan_p99_ms": 35.718}`
 - **S3_C4_BLUE_HARDENED** (2026-12-25 22:50:21 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 100.0, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 100.0, "real_os_fpr_pct": 0.0, "scan_p99_ms": 37.64}`
+- **S3_C5_FINAL_VERIFIED** (2026-12-25 23:08:40 UTC): `{"benign_twin_fpr_pct": 0.0, "dcfi_context_pct": 100.0, "detection_recall_pct": 100.0, "frla_resilience_pct": 100.0, "moir_invariance_pct": 100.0, "overall_v5_score_pct": 100.0, "prcf_reliability_pct": 100.0, "pyrs_parity_pct": 100.0, "real_os_fpr_pct": 0.0, "scan_p99_ms": 36.678}`

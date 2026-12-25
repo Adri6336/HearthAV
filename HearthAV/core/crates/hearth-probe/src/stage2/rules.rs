@@ -423,6 +423,10 @@ pub(super) struct Stage2Compiled {
     pub(super) re_service_exec_line: Regex,
     pub(super) re_existence_check: Regex,
     pub(super) re_cred_read_action: Regex,
+    pub(super) re_host_exec_or_write: Regex,
+    pub(super) re_subprocess_call_open: Regex,
+    pub(super) re_subprocess_const_list: Regex,
+    pub(super) re_subprocess_risky_arg: Regex,
 }
 
 pub(super) fn s2() -> &'static Stage2Compiled {
@@ -601,6 +605,10 @@ pub(super) fn s2() -> &'static Stage2Compiled {
             re_service_exec_line: c(r"(?im)^\s*Exec(?:Start|StartPre|StartPost|Reload|Stop)\s*=\s*([^\n]+)"),
             re_existence_check: c(r"(?i)(?:\bos\.path\.(?:exists|isfile|isdir|lexists)\s*\(|\.(?:exists|is_file|is_dir)\s*\(\s*\)|\bfs\.exists(?:Sync)?\s*\(|\bfile_exists\s*\(|\bis_file\s*\(|\bFile\.exist\?\s*\(|\btest\s+-[efdrwx]\s+|\[\s*\[?\s*-[efdrwx]\s+)"),
             re_cred_read_action: c(r"(?i)(?:\bopen\s*\(|\.read(?:_bytes|_text)?\s*\(|\b(?:cat|head|tail|cp|tar|zip|gzip|xxd|od|base64|curl|wget|scp|rsync|nc|ncat|netcat)\b|\bfile_get_contents\s*\(|\breadFile(?:Sync)?\s*\(|\bFile\.(?:bin)?read\s*\(|<\s*|\|)"),
+            re_host_exec_or_write: c(r"(?:\bos\.(?:system|popen|exec\w*)\s*\(|\bsubprocess\.(?:getoutput|getstatusoutput)\s*\(|\bpty\.spawn\s*\(|\bchild_process\b|\bCommand::new\s*\(|\bRuntime\.getRuntime\b|\bProcessBuilder\b|\bimportlib\.import_module\s*\(|\bimport_module\s*\(|\b__import__\s*\(|\bgetattr\s*\(|\bopen\s*\([^)\n]{1,100}['\x22][wa]|\.(?:write|write_text|write_bytes)\s*\(|\bwriteFile(?:Sync)?\s*\(|\bnew\s+Function\s*\(|\bvm\.(?:runIn|Script|compileFunction))"),
+            re_subprocess_call_open: c(r"\bsubprocess\.(?:Popen|run|call|check_output|check_call)\s*\("),
+            re_subprocess_const_list: c(r"^\s*(?:args\s*=\s*)?[\[(]\s*(?:['\x22][^'\x22\n]{1,120}['\x22]\s*,\s*)*['\x22][^'\x22\n]{1,120}['\x22]\s*,?\s*[\])]"),
+            re_subprocess_risky_arg: c(r"(?i)(?:\bshell\s*=\s*true\b|['\x22]-(?:c|e|ec|enc|encodedcommand|command)['\x22]|\bstdin\s*=\s*subprocess\.pipe\b|\binput\s*=|/(?:tmp|dev/shm|var/tmp)/|\b(?:curl|wget)\b|(?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\x22])"),
         }
     })
 }
@@ -1248,6 +1256,34 @@ pub(super) fn has_non_existence_cred_ref(txt: &str, needle_low: &str) -> bool {
             && !s2().re_cred_read_action.is_match(line);
         if !is_exist_only {
             return true;
+        }
+    }
+    false
+}
+
+/// Return true if a structured non-shell source file contains a host execution/write sink
+/// (excluding safe constant-argv `subprocess.run(['...'])` calls).
+pub(super) fn has_host_exec_or_write_sink(txt: &str) -> bool {
+    if s2().re_host_exec_or_write.is_match(txt)
+        || contains_call_bounded(txt, "eval")
+        || contains_call_bounded(txt, "exec")
+    {
+        return true;
+    }
+    if txt.contains("subprocess.") {
+        for m in s2().re_subprocess_call_open.find_iter(txt).take(32) {
+            let start = m.end();
+            let mut end = start.saturating_add(240).min(txt.len());
+            while end > start && !txt.is_char_boundary(end) {
+                end -= 1;
+            }
+            if let Some(arg_slice) = txt.get(start..end) {
+                if s2().re_subprocess_risky_arg.is_match(arg_slice)
+                    || !s2().re_subprocess_const_list.is_match(arg_slice)
+                {
+                    return true;
+                }
+            }
         }
     }
     false

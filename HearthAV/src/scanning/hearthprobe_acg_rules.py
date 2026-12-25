@@ -328,12 +328,39 @@ _NON_SHELL_PROG_LANGS: frozenset[str] = frozenset({
     "python", "javascript", "typescript", "rust", "c", "cpp", "go", "java",
 })
 _HOST_EXEC_OR_WRITE_RE = re.compile(
-    r"(?:\bos\.(?:system|popen|exec\w*)\s*\(|\bsubprocess\.(?:Popen|run|call|check_output|check_call|getoutput)\s*\("
+    r"(?:\bos\.(?:system|popen|exec\w*)\s*\(|\bsubprocess\.(?:getoutput|getstatusoutput)\s*\("
     r"|\bpty\.spawn\s*\(|\bchild_process\b|\bCommand::new\s*\(|\bRuntime\.getRuntime\b|\bProcessBuilder\b"
     r"|\bimportlib\.import_module\s*\(|\bimport_module\s*\(|\b__import__\s*\(|\bgetattr\s*\("
     r"|\bopen\s*\([^)\n]{1,100}['\"][wa]|\.(?:write|write_text|write_bytes)\s*\(|\bwriteFile(?:Sync)?\s*\("
     r"|\bexec\s*\(|\beval\s*\(|\bnew\s+Function\s*\(|\bvm\.(?:runIn|Script|compileFunction))"
 )
+_SUBPROCESS_RISKY_CALL_RE = re.compile(
+    r"\bsubprocess\.(?:Popen|run|call|check_output|check_call)\s*\("
+)
+_SUBPROCESS_CONST_LIST_RE = re.compile(
+    r"^\s*(?:args\s*=\s*)?[\[(]\s*(?:['\"][^'\"\n]{1,120}['\"]\s*,\s*)*['\"][^'\"\n]{1,120}['\"]\s*,?\s*[\])]"
+)
+_SUBPROCESS_RISKY_ARG_RE = re.compile(
+    r"(?:\bshell\s*=\s*True\b|['\"]-(?:c|e|ec|enc|encodedcommand|command)['\"]"
+    r"|\bstdin\s*=\s*subprocess\.PIPE\b|\binput\s*=|/(?:tmp|dev/shm|var/tmp)/"
+    r"|\b(?:curl|wget)\b|(?:/(?:usr/)?bin/)?(?:ba|da|z)?sh['\"])",
+    re.IGNORECASE,
+)
+
+
+def _has_risky_subprocess_call(txt: str) -> bool:
+    """Return True if any `subprocess.*` call is dynamic, shell-enabled, or targets risky args."""
+    if "subprocess." not in txt:
+        return False
+    for idx, m in enumerate(_SUBPROCESS_RISKY_CALL_RE.finditer(txt)):
+        if idx >= 32:
+            break
+        arg_slice = txt[m.end() : m.end() + 240]
+        if _SUBPROCESS_RISKY_ARG_RE.search(arg_slice):
+            return True
+        if not _SUBPROCESS_CONST_LIST_RE.match(arg_slice):
+            return True
+    return False
 
 
 def _has_non_decl_exec_call(txt: str, rx: re.Pattern[str]) -> bool:

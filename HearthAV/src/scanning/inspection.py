@@ -628,11 +628,14 @@ _READ_OR_XFER_B = re.compile(
 )
 _READ_VAR_B = re.compile(
     rb"(?:\b([a-z_][a-z0-9_]{0,31})\.read_bytes\s*\("
-    rb"|\bopen\s*\(\s*([a-z_][a-z0-9_.]{0,40})\s*,\s*['\"]r(?:b|t)?['\"])"
+    rb"|\bpath\s*\(\s*([^)\n]{1,64})\s*\)\.read_bytes\s*\("
+    rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]r(?:b|t)?['\"])"
 )
 _WRITE_VAR_B = re.compile(
     rb"(?:\b([a-z_][a-z0-9_]{0,31})\.write_bytes\s*\("
-    rb"|\bopen\s*\(\s*([a-z_][a-z0-9_.]{0,40})\s*,\s*['\"]w(?:b|t)?['\"])"
+    rb"|\bpath\s*\(\s*([^)\n]{1,64})\s*\)\.write_bytes\s*\("
+    rb"|\(\s*([^)\n]{1,80})\s*\)\.write_bytes\s*\("
+    rb"|\bopen\s*\(\s*([^,\n]{1,64})\s*,\s*['\"]w(?:b|t)?['\"])"
 )
 _INPLACE_REPLACE_B = re.compile(
     rb"(?:\.truncate\s*\(|\bopen\s*\([^)\n]{1,100}['\"](?:r\+b?|rb\+|w\+b?)['\"]"
@@ -749,18 +752,18 @@ def has_non_existence_secret(content: bytes, literals: tuple[bytes, ...]) -> boo
 
 
 def has_inplace_crypto_rewrite(content: bytes) -> bool:
-    """Return True if lowercased code truncates, moves/renames, or overwrites the same read variable."""
+    """Return True if lowercased code truncates, moves/renames, or overwrites the same read target."""
     if _INPLACE_REPLACE_B.search(content):
         return True
-    read_vars = {
-        next(g for g in m.groups() if g is not None)
+    read_targets = {
+        next(g for g in m.groups() if g is not None).strip()
         for m in _READ_VAR_B.finditer(content)
     }
-    if not read_vars:
+    if not read_targets:
         return b".write_bytes(" in content and not _WRITE_VAR_B.search(content)
     for m in _WRITE_VAR_B.finditer(content):
-        wvar = next(g for g in m.groups() if g is not None)
-        if wvar in read_vars:
+        wtarget = next(g for g in m.groups() if g is not None).strip()
+        if wtarget in read_targets:
             return True
     return False
 

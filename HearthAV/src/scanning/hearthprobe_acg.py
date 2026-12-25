@@ -212,6 +212,7 @@ from hearthprobe_acg_rules import (
     _has_line_xor_loop,
     _has_non_decl_exec_call,
     _has_non_existence_cred_match,
+    _has_risky_subprocess_call,
     _has_prose_sensitive_caps,
     _is_bytecode_view,
     _is_derived_view,
@@ -447,19 +448,19 @@ def _extract_cred_fetch_decode_exec_egress(
         ".ssh" in txt_low or ".aws" in txt_low or ".kube" in txt_low or ".docker" in txt_low or ".gnupg" in txt_low
     ):
         if _PATH_JOIN_OP_RE.search(txt):
-            if ".ssh" in txt_low and _FRAG_SSH_RE.search(txt) and _FRAG_ID_KEY_RE.search(txt):
+            if ".ssh" in txt_low and _has_non_existence_cred_match(txt, _FRAG_SSH_RE) and _FRAG_ID_KEY_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.ssh+id_key")
                 meta["dyn_cred_assembly"] = True
-            if ".aws" in txt_low and _FRAG_AWS_RE.search(txt) and _FRAG_CREDS_RE.search(txt):
+            if ".aws" in txt_low and _has_non_existence_cred_match(txt, _FRAG_AWS_RE) and _FRAG_CREDS_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.aws+credentials")
                 meta["dyn_cred_assembly"] = True
-            if ".kube" in txt_low and _FRAG_KUBE_RE.search(txt) and _FRAG_CONFIG_RE.search(txt):
+            if ".kube" in txt_low and _has_non_existence_cred_match(txt, _FRAG_KUBE_RE) and _FRAG_CONFIG_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.kube+config")
                 meta["dyn_cred_assembly"] = True
-            if ".docker" in txt_low and _FRAG_DOCKER_RE.search(txt) and _FRAG_CONFIG_JSON_RE.search(txt):
+            if ".docker" in txt_low and _has_non_existence_cred_match(txt, _FRAG_DOCKER_RE) and _FRAG_CONFIG_JSON_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.docker+config.json")
                 meta["dyn_cred_assembly"] = True
-            if ".gnupg" in txt_low and _FRAG_GNUPG_RE.search(txt) and _FRAG_PRIVKEYS_RE.search(txt):
+            if ".gnupg" in txt_low and _has_non_existence_cred_match(txt, _FRAG_GNUPG_RE) and _FRAG_PRIVKEYS_RE.search(txt):
                 rec("CRED_SOURCE", "dyn_path:.gnupg+private-keys")
                 meta["dyn_cred_assembly"] = True
 
@@ -508,6 +509,7 @@ def _extract_cred_fetch_decode_exec_egress(
                     and not is_bytecode
                     and lang in _NON_SHELL_PROG_LANGS
                     and not _HOST_EXEC_OR_WRITE_RE.search(txt)
+                    and not _has_risky_subprocess_call(txt)
                 ):
                     continue
                 rec("DYNAMIC_EXEC", label)

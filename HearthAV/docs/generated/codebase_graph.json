@@ -2251,10 +2251,10 @@
     "python_modules": 141,
     "python_tests": 126,
     "rust_docstrings": {
-      "pub_doc": 700,
-      "pub_total": 1619,
+      "pub_doc": 701,
+      "pub_total": 1620,
       "rs_files": 188,
-      "rs_loc": 115501,
+      "rs_loc": 115543,
       "rs_mod_doc": 169
     },
     "rust_members": 24,
@@ -3874,7 +3874,7 @@
       "imports": [
         "hearthprobe_acg_rules"
       ],
-      "loc": 1515,
+      "loc": 1517,
       "long_functions": [],
       "name": "hearthprobe_acg",
       "path": "HearthAV/src/scanning/hearthprobe_acg.py",
@@ -3899,7 +3899,7 @@
         "hearthprobe_acg"
       ],
       "imports": [],
-      "loc": 1524,
+      "loc": 1551,
       "long_functions": [],
       "name": "hearthprobe_acg_rules",
       "path": "HearthAV/src/scanning/hearthprobe_acg_rules.py",
@@ -4165,7 +4165,7 @@
       "imports": [
         "hearthprobe_deobf_codecs"
       ],
-      "loc": 1295,
+      "loc": 1308,
       "long_functions": [],
       "name": "hearthprobe_deobfuscate",
       "path": "HearthAV/src/scanning/hearthprobe_deobfuscate.py",
@@ -5542,7 +5542,7 @@
         "scanner"
       ],
       "imports": [],
-      "loc": 955,
+      "loc": 958,
       "long_functions": [],
       "name": "inspection",
       "path": "HearthAV/src/scanning/inspection.py",
@@ -17348,7 +17348,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/tests.rs"
         },
         {
-          "loc": 1738,
+          "loc": 1744,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/extract.rs"
         },
         {
@@ -17356,7 +17356,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/mod.rs"
         },
         {
-          "loc": 1737,
+          "loc": 1773,
           "path": "HearthAV/core/crates/hearth-probe/src/stage2/rules.rs"
         },
         {
@@ -17385,7 +17385,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 24285,
+      "loc": 24327,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"
