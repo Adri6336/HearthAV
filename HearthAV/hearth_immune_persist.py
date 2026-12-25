@@ -13,7 +13,7 @@ import stat
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 try:
     from .hi_bindings import (
@@ -22,6 +22,7 @@ try:
         HI_MAX_FILE_BYTES,
         HI_REPLACE_FSYNC_DIR,
         HI_REPLACE_REJECT_HARDLINK,
+        AuditLedgerProtocol,
         HICore,
         HIErr,
         HIError,
@@ -42,6 +43,7 @@ except ImportError:
         HI_MAX_FILE_BYTES,
         HI_REPLACE_FSYNC_DIR,
         HI_REPLACE_REJECT_HARDLINK,
+        AuditLedgerProtocol,
         HICore,
         HIErr,
         HIError,
@@ -55,12 +57,6 @@ except ImportError:
         proof_to_dict,
         verify_proof_binding,
     )
-
-if TYPE_CHECKING:
-    try:
-        from .hearth_immune import AuditLedger
-    except ImportError:
-        from hearth_immune import AuditLedger
 
 _FS_IMMUTABLE_FL = 0x00000010
 _FS_APPEND_FL = 0x00000020
@@ -1332,7 +1328,7 @@ class PersistenceHealer:
         return healed, benign_preserved, malicious_removed
 
     def _commit_proof(
-        self, proof: RestoreProof, ledger: AuditLedger | None
+        self, proof: RestoreProof, ledger: AuditLedgerProtocol | None
     ) -> None:
         proof_path = self.proofs_dir / f"{proof.proof_id}.json"
         self._core.atomic_replace_file(
@@ -1352,7 +1348,7 @@ class PersistenceHealer:
         incident_id: str,
         tainted_paths: Iterable[Path] | None = None,
         tainted_markers: Iterable[str] | None = None,
-        ledger: AuditLedger | None = None,
+        ledger: AuditLedgerProtocol | None = None,
     ) -> PersistHealReport:
         t0 = time.perf_counter()
         removed_rogue: list[str] = []
@@ -1663,7 +1659,7 @@ class PersistenceHealer:
         )
 
     def undo_proof(
-        self, proof: RestoreProof, ledger: AuditLedger | None = None
+        self, proof: RestoreProof, ledger: AuditLedgerProtocol | None = None
     ) -> bool:
         """1-click Undo reverting a persistence heal using its SHA-256 RestoreProof."""
         if not verify_proof_binding(proof):

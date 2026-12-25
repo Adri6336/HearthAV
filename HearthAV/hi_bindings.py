@@ -9,7 +9,7 @@ import stat
 from dataclasses import dataclass
 from enum import Enum, IntEnum
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Protocol, Sequence
 
 # ---------------------------------------------------------------------------
 # ABI Constants
@@ -282,6 +282,14 @@ class RestoreProof:
     undo_vault_path: str | None
     mode: int
     binding_sha256: str
+
+
+class AuditLedgerProtocol(Protocol):
+    """Minimal audit ledger contract consumed by persistence and shadow modules."""
+
+    def add(self, action: str, actor: str, **fields: Any) -> str: ...
+
+    def record_proof(self, proof: RestoreProof, actor: str = "immune") -> None: ...
 
 
 @dataclass(frozen=True)

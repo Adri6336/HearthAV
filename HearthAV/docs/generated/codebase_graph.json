@@ -2242,10 +2242,10 @@
     "python_docstrings": {
       "mod_doc": 98,
       "mod_total": 98,
-      "pub_cls_doc": 60,
-      "pub_cls_total": 167,
+      "pub_cls_doc": 61,
+      "pub_cls_total": 168,
       "pub_fn_doc": 478,
-      "pub_fn_total": 1615
+      "pub_fn_total": 1617
     },
     "python_modules": 98,
     "python_tests": 114,
@@ -2261,15 +2261,8 @@
     "systemd_units": 27
   },
   "python_dependency_summary": {
-    "root_cycles": [
-      [
-        "hearth_immune",
-        "hearth_immune_persist",
-        "hearth_immune_shadow",
-        "hearth_immune_verify"
-      ]
-    ],
-    "root_import_pairs": 291,
+    "root_cycles": [],
+    "root_import_pairs": 289,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3333,8 +3326,6 @@
       "has_typed_ffi": false,
       "imported_by": [
         "desktop",
-        "hearth_immune_persist",
-        "hearth_immune_shadow",
         "monitor",
         "preferences"
       ],
@@ -3374,10 +3365,9 @@
         "hearth_immune_verify"
       ],
       "imports": [
-        "hearth_immune",
         "hi_bindings"
       ],
-      "loc": 1723,
+      "loc": 1719,
       "name": "hearth_immune_persist",
       "path": "HearthAV/hearth_immune_persist.py",
       "public_classes": 1,
@@ -3421,10 +3411,9 @@
         "hearth_immune"
       ],
       "imports": [
-        "hearth_immune",
         "hi_bindings"
       ],
-      "loc": 884,
+      "loc": 880,
       "name": "hearth_immune_shadow",
       "path": "HearthAV/hearth_immune_shadow.py",
       "public_classes": 1,
@@ -4112,11 +4101,11 @@
         "monitor"
       ],
       "imports": [],
-      "loc": 848,
+      "loc": 856,
       "name": "hi_bindings",
       "path": "HearthAV/hi_bindings.py",
-      "public_classes": 32,
-      "public_functions": 29,
+      "public_classes": 33,
+      "public_functions": 31,
       "runtime_paths": [],
       "so_targets": [
         "libhi_core.so"
@@ -7008,18 +6997,8 @@
         },
         {
           "kind": "conditional",
-          "line": 39,
+          "line": 40,
           "target": "hi_bindings.py"
-        },
-        {
-          "kind": "type",
-          "line": 61,
-          "target": "hearth_immune.py"
-        },
-        {
-          "kind": "type",
-          "line": 63,
-          "target": "hearth_immune.py"
         }
       ],
       "role": "runtime"
@@ -7050,18 +7029,8 @@
         },
         {
           "kind": "conditional",
-          "line": 37,
+          "line": 38,
           "target": "hi_bindings.py"
-        },
-        {
-          "kind": "type",
-          "line": 60,
-          "target": "hearth_immune.py"
-        },
-        {
-          "kind": "type",
-          "line": 62,
-          "target": "hearth_immune.py"
         }
       ],
       "role": "runtime"

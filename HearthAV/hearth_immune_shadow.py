@@ -10,7 +10,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 try:
     from .hi_bindings import (
@@ -21,6 +21,7 @@ try:
         HI_MAX_FILE_BYTES,
         HI_REPLACE_FSYNC_DIR,
         HI_REPLACE_REJECT_HARDLINK,
+        AuditLedgerProtocol,
         HICore,
         HIError,
         RestoreProof,
@@ -42,6 +43,7 @@ except ImportError:
         HI_MAX_FILE_BYTES,
         HI_REPLACE_FSYNC_DIR,
         HI_REPLACE_REJECT_HARDLINK,
+        AuditLedgerProtocol,
         HICore,
         HIError,
         RestoreProof,
@@ -54,12 +56,6 @@ except ImportError:
         proof_to_dict,
         verify_proof_binding,
     )
-
-if TYPE_CHECKING:
-    try:
-        from .hearth_immune import AuditLedger
-    except ImportError:
-        from hearth_immune import AuditLedger
 
 
 @dataclass
@@ -569,7 +565,7 @@ class ShadowJournal:
     def _write_proof(
         self,
         proof: RestoreProof,
-        ledger: AuditLedger | None,
+        ledger: AuditLedgerProtocol | None,
     ) -> None:
         proof_path = self.proofs_dir / f"{proof.proof_id}.json"
         payload = canonical_json(proof_to_dict(proof)).encode("ascii")
@@ -586,7 +582,7 @@ class ShadowJournal:
         self,
         incident_id: str,
         tainted_lineages: set[str],
-        ledger: AuditLedger | None = None,
+        ledger: AuditLedgerProtocol | None = None,
     ) -> RollbackReport:
         t0 = time.perf_counter()
         restored: list[str] = []
@@ -807,7 +803,7 @@ class ShadowJournal:
         )
 
     def undo_proof(
-        self, proof: RestoreProof, ledger: AuditLedger | None = None
+        self, proof: RestoreProof, ledger: AuditLedgerProtocol | None = None
     ) -> bool:
         """1-click Undo reverting a shadow rollback using its SHA-256 RestoreProof."""
         if not verify_proof_binding(proof):
