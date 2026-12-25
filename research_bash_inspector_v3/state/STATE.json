@@ -2,7 +2,7 @@
   "program": "HearthShell Bash Inspector v3 \u2014 Scientific Improvement Program",
   "branch": "research/bash-inspector-v3",
   "started_at": "2026-12-25 13:58:01 UTC",
-  "updated_at": "2026-12-25 16:39:03 UTC",
+  "updated_at": "2026-12-25 16:39:42 UTC",
   "status": "COMPLETE",
   "current_phase": "COMPLETE \u00b7 All 5 Scientific Cycles Verified in KVM VM (10 ACCEPTED, 1 REJECTED, 3 REVISED \u00b7 899/899 = 100.0%)",
   "vm_lab": {
@@ -107,26 +107,26 @@
     "research_branches": [
       {
         "name": "research/bash-inspector-v3",
-        "sha": "65fd5ee",
-        "when": "2 minutes ago",
-        "subject": "test(hearthshell): pin enable_rust_worker=False in Python Phase-2 benign-PS calibration test"
+        "sha": "fb482a4",
+        "when": "0 seconds ago",
+        "subject": "research(final): publish FINAL_REPORT.md, finalized scientific ledger, and C5 KVM VM evidence"
       },
       {
         "name": "research/bi-v3/redteam-reviewer",
         "sha": "50a7d94",
-        "when": "4 minutes ago",
+        "when": "5 minutes ago",
         "subject": "research(redteam-h12-signoff): independent KVM VM final release ACCEPT (88/88 wargame + 10/10 generalization)"
       },
       {
         "name": "research/bi-v3/h12-wargame-hardening",
         "sha": "86de447",
-        "when": "6 minutes ago",
+        "when": "7 minutes ago",
         "subject": "test(hearthshell): add H12 regression tests, sync generated docs, and record KVM VM benchmark evidence"
       },
       {
         "name": "research/bi-v3/polyglot-ps-py",
         "sha": "2819711",
-        "when": "43 minutes ago",
+        "when": "44 minutes ago",
         "subject": "test(hearthshell): add polyglot unit tests, docs sync, and KVM VM C3 benchmark evidence"
       },
       {
@@ -144,7 +144,7 @@
       {
         "name": "research/bi-v3/vocabulary-atlas",
         "sha": "d6ea70d",
-        "when": "87 minutes ago",
+        "when": "88 minutes ago",
         "subject": "test(hearthshell): add atlas v3 unit tests and record KVM VM H3/H4 benchmark evidence"
       },
       {
@@ -162,7 +162,8 @@
     ],
     "commits_ahead_of_main": 40,
     "recent_commits": [
-      "65fd5ee (HEAD -> research/bash-inspector-v3) test(hearthshell): pin enable_rust_worker=False in Python Phase-2 benign-PS calibration test",
+      "fb482a4 (HEAD -> research/bash-inspector-v3) research(final): publish FINAL_REPORT.md, finalized scientific ledger, and C5 KVM VM evidence",
+      "65fd5ee test(hearthshell): pin enable_rust_worker=False in Python Phase-2 benign-PS calibration test",
       "d5d9405 merge(redteam-c5-signoff): preserve Cycle 5 Wargame, 10 generalization probes, and final ACCEPT sign-off",
       "1dbf30a merge(h12-wargame-hardening): integrate Red-Team ACCEPTED H12 multi-surface hardening",
       "50a7d94 (research/bi-v3/redteam-reviewer) research(redteam-h12-signoff): independent KVM VM final release ACCEPT (88/88 wargame + 10/10 generalization)",
@@ -200,8 +201,7 @@
       "47f9575 fix(hearthshell-gate): harden H2b against veto smuggling, O(N^2) ReDoS, and out-of-corpus FPs/bypasses",
       "10863cd feat(hearthshell): add deterministic command-family fallback and atlas-backed semantic lowering (H4)",
       "e79f89c research(redteam-h2): add 60+ out-of-corpus adversarial probes and KVM VM audit of H2",
-      "c01431a feat(atlas): modularize and expand hs_atlas.bin to 2000+ Linux & PowerShell commands and 3500+ flags",
-      "1e8492f feat(hearthshell): add modular 4-stage deterministic CLI gate (hearthshell_gate.py)"
+      "c01431a feat(atlas): modularize and expand hs_atlas.bin to 2000+ Linux & PowerShell commands and 3500+ flags"
     ]
   }
 }
