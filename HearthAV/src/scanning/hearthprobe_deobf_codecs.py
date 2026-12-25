@@ -17,7 +17,7 @@ from hearthprobe_container_common import MAX_LZMA_MEMORY
 # ---------------------------------------------------------------------------
 # Hard Resource & Anti-DoS Bounds
 # ---------------------------------------------------------------------------
-LARGE_FILE_THRESHOLD = 64 * 1024           # 64 KiB triggers gapless anchor windowing
+LARGE_FILE_THRESHOLD = 256 * 1024          # > 256 KiB triggers gapless anchor windowing
 MAX_VERBATIM_RAW_BYTES = 256 * 1024        # Keep full raw view alongside windows up to 256 KiB
 MAX_GAPLESS_SCAN_BYTES = 32 * 1024 * 1024  # Scan entire file up to 32 MiB
 GAPLESS_HEAD_TAIL_BYTES = 64 * 1024        # 64 KiB head / mid / tail slices
@@ -337,6 +337,76 @@ def _is_valid_font_header(data: bytes) -> bool:
             and reserved == 0
         )
     return False
+
+
+_RE_PEM_CERT_BLOCK = re.compile(
+    r"-----BEGIN (?:TRUSTED )?(?:CERTIFICATE|X509 CRL|PUBLIC KEY|RSA PUBLIC KEY|EC PUBLIC KEY|CERTIFICATE REQUEST)-----"
+    r"\s*([A-Za-z0-9+/=\s]{32,65536}?)\s*"
+    r"-----END (?:TRUSTED )?(?:CERTIFICATE|X509 CRL|PUBLIC KEY|RSA PUBLIC KEY|EC PUBLIC KEY|CERTIFICATE REQUEST)-----"
+)
+_OPAQUE_BINARY_NEEDLES: tuple[bytes, ...] = (
+    b"http://", b"https://", b"curl", b"wget", b"/bin/sh", b"/bin/bash",
+    b"eval(", b"exec(", b".ssh", b".aws", b"memfd", b"#!/", b"<?php",
+    b"<script", b"/dev/tcp", b"base64", b"import ",
+)
+
+
+def _is_valid_der_sequence(raw: bytes) -> bool:
+    """Verify ASN.1 DER SEQUENCE TLV framing matches decoded PEM block length."""
+    n = len(raw)
+    if n < 16 or raw[0] != 0x30:
+        return False
+    lb = raw[1]
+    if lb < 0x80:
+        expected = 2 + lb
+    elif lb == 0x81 and n >= 3:
+        expected = 3 + raw[2]
+    elif lb == 0x82 and n >= 4:
+        expected = 4 + ((raw[2] << 8) | raw[3])
+    elif lb == 0x83 and n >= 5:
+        expected = 5 + ((raw[2] << 16) | (raw[3] << 8) | raw[4])
+    else:
+        return False
+    return abs(expected - n) <= 4
+
+
+def _strip_verified_pem_cert_blocks(text: str) -> str:
+    """Strip verified ASN.1 DER PEM certificate/CRL/public-key armor blocks before XOR/codec scan."""
+    if "-----BEGIN " not in text:
+        return text
+
+    def _repl(m: re.Match[str]) -> str:
+        compact = "".join(m.group(1).split())
+        try:
+            raw = base64.b64decode(compact, validate=True)
+        except Exception:
+            return m.group(0)
+        return "\n" if _is_valid_der_sequence(raw) else m.group(0)
+
+    return _RE_PEM_CERT_BLOCK.sub(_repl, text)
+
+
+def _is_opaque_binary_blob(data: bytes) -> bool:
+    """Fast O(1)-sampled check for opaque high-entropy / random binary padding blobs."""
+    n = len(data)
+    if n < 256:
+        return False
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return False
+    mid = max(0, (n // 2) - 256)
+    slices = (data[:512], data[mid : mid + 512], data[-512:])
+    for sl in slices:
+        if len(sl.translate(None, _CONTROL_NON_TEXT_BYTES)) == len(sl):
+            return False
+        if (len(sl.translate(None, _NON_PRINTABLE_BYTES)) / len(sl)) >= 0.55:
+            return False
+    if _try_utf16_to_utf8(data[:512]) is not None:
+        return False
+    low_check = data if n <= 262144 else (data[:131072] + data[-131072:])
+    for needle in _OPAQUE_BINARY_NEEDLES:
+        if needle in low_check:
+            return False
+    return True
 
 
 def _alpha_ratio(buf: bytes) -> float:
@@ -679,16 +749,17 @@ def _cryptanalyze_xor_blob(
                     if len(set(dec_sample[:128])) < 12:
                         continue
                     dec_full = _xor_repeat(full_blob, cand_key)
+                    if dec_full[:clen] != crib:
+                        continue
                     tail = dec_full[clen:]
                     if (
                         len(tail) >= 16
                         and _printable_ratio(dec_full) >= 0.88
                         and _printable_ratio(tail) >= 0.92
-                        and _count_cribs(dec_full) >= 1
+                        and _alpha_ratio(tail) >= 0.35
                         and (
-                            klen < 4
-                            or _count_cribs(dec_full) >= 2
-                            or (len(full_blob) >= 32 and _printable_ratio(dec_full) >= 0.94)
+                            (klen < 4 and (clen - klen) >= 3)
+                            or _count_cribs(tail) >= 1
                         )
                     ):
                         return f"xor_crib_len{klen}", cand_key, dec_full
@@ -738,7 +809,7 @@ def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
     """Extract bounded (codec_hint, token) candidates from a text layer in O(n) time."""
     candidates: list[tuple[str, str]] = []
     seen_tok: set[str] = set()
-    scan_text = text[:MAX_NORM_INPUT_BYTES]
+    scan_text = _strip_verified_pem_cert_blocks(text[:MAX_NORM_INPUT_BYTES])
 
     def _push(kind: str, tok: str) -> None:
         if len(candidates) >= MAX_CANDIDATES_PER_LAYER:
@@ -775,7 +846,7 @@ def _extract_codec_candidates(text: str) -> list[tuple[str, str]]:
             _push("a85_adobe", "<~" + re.sub(r"\s+", "", m.group(1)) + "~>")
 
     # 3. Quoted non-space strings (Base85 / ASCII85 / Base32 / Base64 / Hex) incl. JS backticks
-    has_b85_hint = bool(_RE_B85_HINT.search(scan_text))
+    has_b85_hint = ("85" in scan_text) and bool(_RE_B85_HINT.search(scan_text))
     for qchar, qre in (("'", _RE_QUOTED_SINGLE), ('"', _RE_QUOTED_DOUBLE), ("`", _RE_QUOTED_BACKTICK)):
         if qchar not in scan_text:
             continue
@@ -977,6 +1048,8 @@ def _extract_shifted_strings(text: str) -> list[tuple[str, bytes]]:
 def _extract_reversed_strings(text: str) -> list[bytes]:
     """When `rev` / `[::-1]` / `.reverse()` / `strrev` appears, recover reversed strings with cribs."""
     scan = text[:MAX_NORM_INPUT_BYTES]
+    if "rev" not in scan and "::-1" not in scan:
+        return []
     if not _RE_REV_HINT.search(scan):
         return []
     hits: list[bytes] = []

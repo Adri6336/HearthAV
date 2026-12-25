@@ -1010,10 +1010,71 @@ _EXEC_CODE_SYNTAX_RE = re.compile(
 _MD_PLACEHOLDER_BACKTICK_RE = re.compile(
     r"(?<=[ \t])`[^`\n]{1,96}<[A-Za-z_][A-Za-z0-9_.-]*>[^`\n]{0,96}`(?=[ \t.,;:!?)]|$)"
 )
+_MD_INLINE_BACKTICK_SPAN_RE = re.compile(r"`[^`\n]{1,160}`")
+_DOC_DEFENSIVE_LINE_RE = re.compile(
+    r"\b(?:detect|avoid|never|do\s+not|don't|must\s+not|audit|watch\s+(?:out\s+)?for|"
+    r"block|prevent|flag|monitor|prohibit|forbid|such\s+as|example|warning|hardening|"
+    r"remediate|mitigate|protect\s+against|defend\s+against|suspicious|alert\s+on|check\s+for)\b",
+    re.IGNORECASE,
+)
 _MD_REAL_EXEC_INSIDE_BT_RE = re.compile(
     r"(?:https?://|\b\d{1,3}(?:\.\d{1,3}){3}\b|/etc/|~/\.|id_rsa|\b__import__\b|\bexec\s*\(|\beval\s*\(|\burlopen\b|\brequests\.|\b(?:ba|da|z|k|a)?sh\s+-[a-zA-Z]*c\b|\b(?:nc|ncat)\s+|\bcrontab\b|>>)",
     re.IGNORECASE,
 )
+
+_ACG_NON_PRINTABLE_BYTES = bytes(b for b in range(256) if not ((0x20 <= b <= 0x7E) or b in (0x09, 0x0A, 0x0D)))
+_ACG_CTRL_BYTES = bytes(b for b in range(0x20) if b not in (0x09, 0x0A, 0x0D)) + b"\x7f"
+_ACG_BINARY_NEEDLES: tuple[bytes, ...] = (
+    b"http://", b"https://", b"curl", b"wget", b"/bin/sh", b"/bin/bash",
+    b"eval(", b"exec(", b".ssh", b".aws", b"memfd", b"#!/", b"<?php",
+    b"<script", b"/dev/tcp", b"base64", b"import ",
+)
+
+
+def _is_opaque_binary_bytes(data: bytes) -> bool:
+    """Fast O(1)-sampled check to skip Stage 2 regexes on opaque random/compressed binary blobs."""
+    n = len(data)
+    if n < 256 or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return False
+    mid = max(0, (n // 2) - 256)
+    for sl in (data[:512], data[mid : mid + 512], data[-512:]):
+        if len(sl.translate(None, _ACG_CTRL_BYTES)) == len(sl):
+            return False
+        if (len(sl.translate(None, _ACG_NON_PRINTABLE_BYTES)) / len(sl)) >= 0.55:
+            return False
+    # Exclude BOM-less UTF-16LE (alternating NULs)
+    odd = data[1:512:2]
+    if odd and (odd.count(0) / len(odd)) >= 0.65:
+        return False
+    check = data if n <= 262144 else (data[:131072] + data[-131072:])
+    for needle in _ACG_BINARY_NEEDLES:
+        if needle in check:
+            return False
+    return True
+
+
+def _iter_html_comments(text: str, max_comments: int = 128, max_len: int = 2048):
+    """Strictly O(n) HTML comment iterator (immune to unclosed `<!--` ReDoS floods)."""
+    if "<!--" not in text or "-->" not in text:
+        return
+    pos = 0
+    seen = 0
+    while seen < max_comments:
+        start = text.find("<!--", pos)
+        if start == -1:
+            break
+        end = text.find("-->", start + 4)
+        if end == -1:
+            break
+        body_start = start + 4
+        if end - body_start > max_len:
+            inner = text.rfind("<!--", max(body_start, end - max_len), end)
+            if inner != -1:
+                body_start = inner + 4
+        if end - body_start <= max_len:
+            yield text[body_start:end]
+            seen += 1
+        pos = end + 3
 
 
 def _is_manual_doc_extension(path: Path | None) -> bool:

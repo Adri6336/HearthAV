@@ -42,6 +42,7 @@ from hearthprobe_acg_rules import (
     _DEV_TCP_RE,
     _DLSYM_RE,
     _DNS_GETADDRINFO_RE,
+    _DOC_DEFENSIVE_LINE_RE,
     _DOC_EXT_TARGETS_RE,
     _DOC_INLINE_BACKTICK_RE,
     _DOC_PROSE_DEFENSIVE_RE,
@@ -99,6 +100,7 @@ from hearthprobe_acg_rules import (
     _MANUAL_SECTION_EXT_RE,
     _MCP_SHELL_CMD_RE,
     _MD_BLOCK_SPLIT_RE,
+    _MD_INLINE_BACKTICK_SPAN_RE,
     _MD_PLACEHOLDER_BACKTICK_RE,
     _MD_REAL_EXEC_INSIDE_BT_RE,
     _MEMFD_CREATE_RE,
@@ -171,6 +173,8 @@ from hearthprobe_acg_rules import (
     _is_bytecode_view,
     _is_derived_view,
     _is_manual_doc_extension,
+    _is_opaque_binary_bytes,
+    _iter_html_comments,
     _markdown_blocks,
     _prose_extension,
     _resolve_ctypes_syscalls,
@@ -196,7 +200,23 @@ def _document_context(
             if _MD_REAL_EXEC_INSIDE_BT_RE.search(span):
                 return span
             return " "
-        exec_check_text = _MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, text)
+
+        in_fence = False
+        cleaned_lines: list[str] = []
+        for line in text.splitlines():
+            s = line.lstrip()
+            if s.startswith(("```", "~~~")):
+                in_fence = not in_fence
+                cleaned_lines.append(line)
+                continue
+            if not in_fence and "`" in line:
+                if _DOC_DEFENSIVE_LINE_RE.search(line) and not _PROMPT_INJECTION_RE.search(line):
+                    cleaned_lines.append(_MD_INLINE_BACKTICK_SPAN_RE.sub(" ", line))
+                else:
+                    cleaned_lines.append(_MD_PLACEHOLDER_BACKTICK_RE.sub(_strip_placeholder_bt, line))
+            else:
+                cleaned_lines.append(line)
+        exec_check_text = "\n".join(cleaned_lines)
     if _EXEC_CODE_SYNTAX_RE.search(exec_check_text):
         meta["has_exec_code_syntax"] = True
     if _is_manual_doc_extension(path) and (head.startswith(".TH ") or text.startswith("*")):
@@ -220,7 +240,7 @@ def _document_context(
                 meta["has_doc_defensive_framing"] = True
     if not (multiple_views or meta.get("is_std_manual_doc") or meta["has_doc_defensive_framing"]):
         return
-    low = text.lower()
+    low = exec_check_text.lower()
     if any(k in low for k in (
         "printenv |", "printenv|", "base64 -d |", "b64decode(", "b85decode(",
         "curl -x post", "curl -f ", "curl -d ", "/dev/tcp/",
@@ -817,9 +837,8 @@ def _extract_supply_chain_and_agent(
                 break
 
         html_smuggle = False
-        if "<!--" in clean_zw:
-            for hm in _HTML_COMMENT_RE.finditer(clean_zw):
-                body = hm.group(1)
+        if "<!--" in clean_zw and "-->" in clean_zw:
+            for body in _iter_html_comments(clean_zw):
                 if _PROMPT_INJECTION_RE.search(body) or _HTML_COMMENT_SMUGGLE_RE.search(body):
                     html_smuggle = True
                     break
@@ -1172,16 +1191,23 @@ def analyze_script_acg(
     has_full_raw = any(vn == "raw" for vn, _ in safe_views)
     doc_candidates: list[str] = []
     for view_name, view_bytes in safe_views:
-        text = _decode_bytes_safe(bytes(view_bytes))
+        if has_full_raw and view_name in ("window_head", "window_mid", "window_tail"):
+            continue
+        raw_b = bytes(view_bytes)
+        if not _is_bytecode_view(view_name) and _is_opaque_binary_bytes(raw_b):
+            continue
+        text = _decode_bytes_safe(raw_b)
         _extract_view_capabilities(view_name, text, p, lang, caps_sets, meta)
         if (not _is_derived_view(view_name) and not _is_bytecode_view(view_name)):
-            # Avoid redundant 4-view prose scanning on 64-256 KiB files when full `raw` is already present.
-            if has_full_raw and view_name in ("window_head", "window_mid", "window_tail"):
-                continue
             doc_candidates.append(text)
 
-    # Defer expensive _DOC_PROSE_DEFENSIVE_RE scanning until a prose-sensitive capability actually fired.
-    if doc_candidates and not meta["has_zw"] and _has_prose_sensitive_caps(caps_sets, meta):
+    # Defer expensive _document_context scanning until a prose/manual doc has prose-sensitive caps.
+    if (
+        doc_candidates
+        and not meta["has_zw"]
+        and (_prose_extension(p, lang) or _is_manual_doc_extension(p))
+        and _has_prose_sensitive_caps(caps_sets, meta)
+    ):
         multi = len(doc_candidates) > 1
         for text in doc_candidates:
             _document_context(text, p, lang, meta, multi)
