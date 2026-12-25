@@ -79,8 +79,8 @@ class NumericalHelpers(unittest.TestCase):
 
     def test_fixed_interactive_weights_skip_unused_model_calculations(self):
         engine = d.EvidenceEngine()
-        with patch.object(d, "hypergeometric_tail_p", wraps=d.hypergeometric_tail_p) as hyper, \
-             patch.object(d, "poisson_upper_tail_p", wraps=d.poisson_upper_tail_p) as poisson:
+        with patch.object(d.deception_evidence, "hypergeometric_tail_p", wraps=d.hypergeometric_tail_p) as hyper, \
+             patch.object(d.deception_evidence, "poisson_upper_tail_p", wraps=d.poisson_upper_tail_p) as poisson:
             for documents, folders in ((1, 1), (1, 2), (2, 1)):
                 value = engine._calibrate(d.PILLAR_COLD_REAL, interactive_human=True,
                                           distinct_targets=documents, distinct_dirs=folders)

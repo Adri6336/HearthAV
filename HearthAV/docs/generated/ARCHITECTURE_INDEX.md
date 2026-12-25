@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **105** (92,132 LOC) / **114** test suites |
+| Root Python Modules (non-test / test) | **108** (92,208 LOC) / **114** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (111,360 LOC across 166 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **105/105** (100%) / **29.5%** / **48.1%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **108/108** (100%) / **29.5%** / **48.1%** |
 
 ## 3. Subsystem Context Graph
 
@@ -71,10 +71,10 @@ flowchart LR
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
-    monitoring_response -->|30 py imports| audit_policy_integrity
+    monitoring_response -->|31 py imports| audit_policy_integrity
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
-    monitoring_response -->|14 py imports| scanning_engines
+    monitoring_response -->|15 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
     scanning_engines -->|3 py imports| audit_policy_integrity
@@ -92,7 +92,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | Layer | Module / Crate | Fan-In | Subsystem | Role |
 | :--- | :--- | :---: | :--- | :--- |
 | Python | [`guard.py`](../../src/audit_policy/guard.py) | **29** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
-| Python | [`scanner.py`](../../src/scanning/scanner.py) | **27** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
+| Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
 | Python | [`events.py`](../../src/audit_policy/events.py) | **17** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **11** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -136,11 +136,11 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | **4,418** | `scanning_engines` | [`_analyze_elf`](../../src/scanning/hearthprobe_binary.py#L2329-L3675) (1347), [`_eval_x64_slice`](../../src/scanning/hearthprobe_binary.py#L602-L1338) (737) |
 | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **3,308** | `bash_inspector` | — |
 | [`hearthprobe_containers.py`](../../src/scanning/hearthprobe_containers.py) | **3,059** | `scanning_engines` | [`_check_outer_masquerades_and_polyglots`](../../src/scanning/hearthprobe_containers.py#L2262-L2599) (338) |
-| [`deception.py`](../../src/monitoring/deception.py) | **2,656** | `monitoring_response` | — |
 | [`hearthshell_probe_bridge.py`](../../src/hearthshell/hearthshell_probe_bridge.py) | **2,447** | `bash_inspector` | [`analyze_pillar_d`](../../src/hearthshell/hearthshell_probe_bridge.py#L1972-L2447) (476), [`build_probe_views`](../../src/hearthshell/hearthshell_probe_bridge.py#L1474-L1863) (390) |
 | [`hearthprobe_deobfuscate.py`](../../src/scanning/hearthprobe_deobfuscate.py) | **2,088** | `scanning_engines` | [`deobfuscate_views`](../../src/scanning/hearthprobe_deobfuscate.py#L1682-L2015) (334), [`_normalize_and_fold`](../../src/scanning/hearthprobe_deobfuscate.py#L854-L1186) (333) |
 | [`hearthprobe_acg.py`](../../src/scanning/hearthprobe_acg.py) | **2,072** | `scanning_engines` | [`_extract_view_capabilities`](../../src/scanning/hearthprobe_acg.py#L1114-L1547) (434) |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,961** | `audit_policy_integrity` | — |
 
 ## 7. Canonical Verification & Doc Commands
 

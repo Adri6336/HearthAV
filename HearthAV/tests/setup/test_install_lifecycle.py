@@ -195,7 +195,7 @@ class SystemLifecycle(unittest.TestCase):
     def test_publication_error_during_busy_upgrade_preserves_inventory_and_reports_gap(self):
         original = deception.provision(self.home, self.state)
         with (self.state/"monitor.lock").open("ab") as lock, patch.object(installer, "run", return_value="active"), \
-                patch.object(deception, "_save_manifest", side_effect=OSError("temporary failure")):
+                patch.object(deception.deception_decoys, "_save_manifest", side_effect=OSError("temporary failure")):
             fcntl.flock(lock, fcntl.LOCK_EX)
 
             def service(_, action, *units):
@@ -214,11 +214,11 @@ class SystemLifecycle(unittest.TestCase):
         self.assertEqual(Path(original["unix_socket"]).parent, self.home/".cache")
         previous = {path: path.read_bytes() for path in self.decoys()}
         key = deception._stored_key(self.state)
-        with patch.object(deception, "_save_manifest", side_effect=OSError("failed")), self.assertRaises(OSError):
+        with patch.object(deception.deception_decoys, "_save_manifest", side_effect=OSError("failed")), self.assertRaises(OSError):
             deception.provision(self.home, self.state, boot_service=True)
         self.assertEqual(deception._load_manifest(self.state, key), original)
         self.assertEqual({path: path.read_bytes() for path in self.decoys()}, previous)
-        with patch.object(deception, "_create_exclusive", return_value=None):
+        with patch.object(deception.deception_decoys, "_create_exclusive", return_value=None):
             self.assertEqual(deception.provision(self.home, self.state, boot_service=True), original)
         updated = deception.provision(self.home, self.state, boot_service=True)
         self.assertEqual(Path(updated["unix_socket"]).parent, self.state)
@@ -237,7 +237,7 @@ class SystemLifecycle(unittest.TestCase):
             config.write_bytes(b"personal file")
             save(*args)
 
-        with patch.object(deception, "_save_manifest", side_effect=publish):
+        with patch.object(deception.deception_decoys, "_save_manifest", side_effect=publish):
             updated = deception.provision(self.home, self.state, boot_service=True)
         self.assertEqual(Path(updated["unix_socket"]).parent, self.state)
         self.assertEqual(deception.cleanup(self.state), 3)

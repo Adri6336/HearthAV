@@ -100,7 +100,7 @@ class DecoySafety(unittest.TestCase):
             replacement.replace(config)
             raise OSError("fixture")
 
-        with patch.object(d, "_save_manifest", side_effect=fail), self.assertRaises(OSError):
+        with patch.object(d.deception_decoys, "_save_manifest", side_effect=fail), self.assertRaises(OSError):
             d.provision(home, state, created=created)
         self.assertEqual(created, set())
         key, = (home/".ssh").glob("id_*")
@@ -116,7 +116,7 @@ class DecoySafety(unittest.TestCase):
         paths = [Path(item["path"]) for item in initial["decoys"]] + [state/d.STATE_FILE]
         original = {p: (p.stat().st_ino, p.read_bytes()) for p in paths}
         (home/"Documents").mkdir()
-        with patch.object(d, "_save_manifest", side_effect=OSError("full")), self.assertRaises(OSError):
+        with patch.object(d.deception_decoys, "_save_manifest", side_effect=OSError("full")), self.assertRaises(OSError):
             d.provision(home, state)
         self.assertEqual(list((home/"Documents").iterdir()), [])
         self.assertEqual({p: (p.stat().st_ino, p.read_bytes()) for p in paths}, original)
@@ -133,7 +133,7 @@ class DecoySafety(unittest.TestCase):
                 raise OSError("incomplete")
             return create(base, path, content, mode)
 
-        with patch.object(d, "_create_exclusive", side_effect=fail_after_first), self.assertRaises(OSError):
+        with patch.object(d.deception_decoys, "_create_exclusive", side_effect=fail_after_first), self.assertRaises(OSError):
             d.provision(home, state)
         self.assertFalse(list((home/".ssh").glob("id_*")))
         self.assertFalse((state/d.STATE_FILE).exists())

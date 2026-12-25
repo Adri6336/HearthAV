@@ -2241,14 +2241,14 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 105,
-      "mod_total": 105,
+      "mod_doc": 108,
+      "mod_total": 108,
       "pub_cls_doc": 64,
       "pub_cls_total": 171,
       "pub_fn_doc": 479,
       "pub_fn_total": 1625
     },
-    "python_modules": 105,
+    "python_modules": 108,
     "python_tests": 114,
     "rust_docstrings": {
       "pub_doc": 667,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 330,
+    "root_import_pairs": 337,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2952,24 +2952,23 @@
         "setup_desktop"
       ],
       "imports": [
+        "deception_attribution",
+        "deception_decoys",
+        "deception_evidence",
         "events",
-        "guard",
         "scanner",
         "self_identity",
         "trap_alerts"
       ],
-      "loc": 2656,
+      "loc": 1038,
       "long_functions": [],
       "name": "deception",
       "path": "HearthAV/src/monitoring/deception.py",
-      "public_classes": 3,
-      "public_functions": 24,
+      "public_classes": 1,
+      "public_functions": 11,
       "rel": "src/monitoring/deception.py",
       "runtime_paths": [
         "/run/hearthd",
-        "/run/timeshift",
-        "/var/lib/flatpak/",
-        "/var/lib/flatpak/app/",
         "/var/lib/hearthd"
       ],
       "so_targets": [],
@@ -2993,6 +2992,82 @@
         "tests/vm/test_vm_desktop_lifecycle.py"
       ],
       "uses_ctypes": true,
+      "uses_subprocess": false
+    },
+    "deception_attribution": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "deception"
+      ],
+      "imports": [
+        "self_identity"
+      ],
+      "loc": 641,
+      "long_functions": [],
+      "name": "deception_attribution",
+      "path": "HearthAV/src/monitoring/deception_attribution.py",
+      "public_classes": 0,
+      "public_functions": 0,
+      "rel": "src/monitoring/deception_attribution.py",
+      "runtime_paths": [
+        "/run/timeshift",
+        "/var/lib/flatpak/",
+        "/var/lib/flatpak/app/"
+      ],
+      "so_targets": [],
+      "summary": "Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "deception_decoys": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "deception"
+      ],
+      "imports": [
+        "deception_evidence",
+        "guard",
+        "scanner"
+      ],
+      "loc": 604,
+      "long_functions": [],
+      "name": "deception_decoys",
+      "path": "HearthAV/src/monitoring/deception_decoys.py",
+      "public_classes": 1,
+      "public_functions": 5,
+      "rel": "src/monitoring/deception_decoys.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup.",
+      "tests": [],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "deception_evidence": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "deception",
+        "deception_decoys"
+      ],
+      "imports": [
+        "trap_alerts"
+      ],
+      "loc": 449,
+      "long_functions": [],
+      "name": "deception_evidence",
+      "path": "HearthAV/src/monitoring/deception_evidence.py",
+      "public_classes": 1,
+      "public_functions": 8,
+      "rel": "src/monitoring/deception_evidence.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Pure statistical and heuristic evidence scoring engine for intrusion traps.",
+      "tests": [],
+      "uses_ctypes": false,
       "uses_subprocess": false
     },
     "decisions": {
@@ -3420,7 +3495,7 @@
         "audit_mcp",
         "bash_gnome",
         "bash_inspector",
-        "deception",
+        "deception_decoys",
         "desktop",
         "desktop_status",
         "events",
@@ -5499,6 +5574,7 @@
         "browser",
         "build-offline",
         "deception",
+        "deception_decoys",
         "desktop",
         "desktop_review",
         "desktop_settings",
@@ -5633,6 +5709,7 @@
       "imported_by": [
         "behavior",
         "deception",
+        "deception_attribution",
         "monitor",
         "preservation",
         "scan_files",
@@ -5959,6 +6036,7 @@
         "alert_rules",
         "audit_records",
         "deception",
+        "deception_evidence",
         "notify"
       ],
       "imports": [],
@@ -6400,6 +6478,21 @@
       "desktop": "/usr/lib/hearthav/deception.py",
       "portable": "deception.py",
       "setup": "deception.py"
+    },
+    "src/monitoring/deception_attribution.py": {
+      "desktop": "/usr/lib/hearthav/deception_attribution.py",
+      "portable": "deception_attribution.py",
+      "setup": "deception_attribution.py"
+    },
+    "src/monitoring/deception_decoys.py": {
+      "desktop": "/usr/lib/hearthav/deception_decoys.py",
+      "portable": "deception_decoys.py",
+      "setup": "deception_decoys.py"
+    },
+    "src/monitoring/deception_evidence.py": {
+      "desktop": "/usr/lib/hearthav/deception_evidence.py",
+      "portable": "deception_evidence.py",
+      "setup": "deception_evidence.py"
     },
     "src/monitoring/intake.py": {
       "desktop": "/usr/lib/hearthav/intake.py",
@@ -8886,44 +8979,107 @@
           "target": "src/monitoring/trap_alerts.py"
         },
         {
+          "kind": "module",
+          "line": 37,
+          "target": "src/monitoring/deception_attribution.py"
+        },
+        {
+          "kind": "module",
+          "line": 38,
+          "target": "src/monitoring/deception_decoys.py"
+        },
+        {
+          "kind": "module",
+          "line": 39,
+          "target": "src/monitoring/deception_evidence.py"
+        },
+        {
+          "kind": "module",
+          "line": 40,
+          "target": "src/monitoring/deception_evidence.py"
+        },
+        {
+          "kind": "module",
+          "line": 48,
+          "target": "src/monitoring/deception_decoys.py"
+        },
+        {
+          "kind": "module",
+          "line": 59,
+          "target": "src/monitoring/deception_attribution.py"
+        },
+        {
           "kind": "deferred",
-          "line": 712,
+          "line": 172,
+          "target": "src/scanning/scanner.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 992,
+          "target": "src/audit_policy/events.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/deception_attribution.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 9,
+          "target": "src/audit_policy/self_identity.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/deception_decoys.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/monitoring/deception_evidence.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 170,
           "target": "src/audit_policy/guard.py"
         },
         {
           "kind": "deferred",
-          "line": 832,
+          "line": 290,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 899,
+          "line": 357,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 988,
+          "line": 446,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1095,
+          "line": 553,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1120,
+          "line": 578,
           "target": "src/scanning/scanner.py"
-        },
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/deception_evidence.py": {
+      "owner": "monitoring_response",
+      "references": [
         {
-          "kind": "deferred",
-          "line": 1790,
-          "target": "src/scanning/scanner.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 2610,
-          "target": "src/audit_policy/events.py"
+          "kind": "module",
+          "line": 7,
+          "target": "src/monitoring/trap_alerts.py"
         }
       ],
       "role": "runtime"
@@ -14597,6 +14753,9 @@
         "behavior",
         "browser",
         "deception",
+        "deception_attribution",
+        "deception_decoys",
+        "deception_evidence",
         "intake",
         "intake_policy",
         "monitor",

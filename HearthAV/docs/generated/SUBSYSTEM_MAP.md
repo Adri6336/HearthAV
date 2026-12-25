@@ -131,7 +131,7 @@ flowchart LR
 | [`inspection.py`](../../src/scanning/inspection.py) | 705 | 7 | 0 | — | 20 | Bounded data transforms and binary checks. Never load the file as code. |
 | [`scan_files.py`](../../src/scanning/scan_files.py) | 113 | 3 | 2 | — | 2 | Pinned file reads, identity checks and bounded XDG paths shared by scanning and preservation. |
 | [`scan_preflight.py`](../../src/scanning/scan_preflight.py) | 83 | 3 | 1 | — | 3 | Read local monitor liveness and memory limits without loading the response engine. |
-| [`scanner.py`](../../src/scanning/scanner.py) | 1563 | 27 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
+| [`scanner.py`](../../src/scanning/scanner.py) | 1563 | 28 | 6 | `subproc` | 57 | File access, native scanner lifecycle, and local review rules. |
 
 ### Rust Crates & Binaries
 
@@ -154,7 +154,10 @@ flowchart LR
 | [`adaptive.py`](../../src/monitoring/adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
 | [`behavior.py`](../../src/monitoring/behavior.py) | 1009 | 1 | 6 | `FFI` | 11 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../src/monitoring/browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
-| [`deception.py`](../../src/monitoring/deception.py) | 2656 | 3 | 5 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
+| [`deception.py`](../../src/monitoring/deception.py) | 1038 | 3 | 7 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
+| [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 641 | 1 | 1 | — | 0 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
+| [`deception_decoys.py`](../../src/monitoring/deception_decoys.py) | 604 | 1 | 3 | — | 0 | Organic decoy file provisioning, HMAC manifest/inode-index storage, and cleanup. |
+| [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 449 | 2 | 1 | — | 0 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
 | [`monitor.py`](../../src/monitoring/monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
@@ -162,7 +165,7 @@ flowchart LR
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../src/monitoring/response.py) | 871 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
 | [`resume.py`](../../src/monitoring/resume.py) | 44 | 1 | 0 | — | 1 | Fail-safe for a bounded pause. Receives only inherited pidfds and a private pipe. |
-| [`trap_alerts.py`](../../src/monitoring/trap_alerts.py) | 54 | 4 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
+| [`trap_alerts.py`](../../src/monitoring/trap_alerts.py) | 54 | 5 | 0 | — | 1 | Shared trap messages and stable journal IDs for the monitor and its readers. |
 | [`vault.py`](../../src/monitoring/vault.py) | 575 | 3 | 7 | `FFI` | 12 | Explicit, hash-bound isolation of a single file on the same filesystem. |
 | [`web_reputation.py`](../../src/monitoring/web_reputation.py) | 207 | 2 | 2 | `subproc` | 4 | Install signed site lists offline. The Firefox native host only serves snapshots. |
 
@@ -240,7 +243,7 @@ flowchart LR
 | [`ledger.py`](../../src/audit_policy/ledger.py) | 275 | 10 | 1 | — | 15 | Transactional activity records. A hash chain makes accidental edits detectable. |
 | [`preferences.py`](../../src/audit_policy/preferences.py) | 232 | 9 | 6 | — | 24 | Preferences save, setup activation and CLI coordination over preferences_store. |
 | [`preferences_store.py`](../../src/audit_policy/preferences_store.py) | 327 | 3 | 4 | — | 3 | Typed preferences schema, validation and verified read-only access. |
-| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1268 | 6 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
+| [`self_identity.py`](../../src/audit_policy/self_identity.py) | 1268 | 7 | 0 | — | 6 | Anchored self-identity, decoy inode verification, and scan-lease helpers. |
 
 ## 8. Unified Rust & eBPF Defense Core (`unified_core_bpf`)
 
@@ -411,6 +414,9 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/monitoring/behavior.py`](../../src/monitoring/behavior.py) | /usr/lib/hearthav/behavior.py | behavior.py | behavior.py | — | — | — |
 | [`src/monitoring/browser.py`](../../src/monitoring/browser.py) | /usr/lib/hearthav/browser.py | browser.py | browser.py | — | — | — |
 | [`src/monitoring/deception.py`](../../src/monitoring/deception.py) | /usr/lib/hearthav/deception.py | deception.py | deception.py | — | — | — |
+| [`src/monitoring/deception_attribution.py`](../../src/monitoring/deception_attribution.py) | /usr/lib/hearthav/deception_attribution.py | deception_attribution.py | deception_attribution.py | — | — | — |
+| [`src/monitoring/deception_decoys.py`](../../src/monitoring/deception_decoys.py) | /usr/lib/hearthav/deception_decoys.py | deception_decoys.py | deception_decoys.py | — | — | — |
+| [`src/monitoring/deception_evidence.py`](../../src/monitoring/deception_evidence.py) | /usr/lib/hearthav/deception_evidence.py | deception_evidence.py | deception_evidence.py | — | — | — |
 | [`src/monitoring/intake.py`](../../src/monitoring/intake.py) | /usr/lib/hearthav/intake.py | intake.py | intake.py | — | — | — |
 | [`src/monitoring/intake_policy.py`](../../src/monitoring/intake_policy.py) | /usr/lib/hearthav/intake_policy.py | intake_policy.py | intake_policy.py | — | — | — |
 | [`src/monitoring/monitor.py`](../../src/monitoring/monitor.py) | /usr/lib/hearthav/monitor.py | monitor.py | monitor.py | — | — | — |
