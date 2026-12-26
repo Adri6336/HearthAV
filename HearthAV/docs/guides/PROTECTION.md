@@ -36,7 +36,7 @@ For new native installations with background checks, guided setup recommends the
 
 The fallback column applies to the separate system package, unconfigured monitors and a command-line settings reset. A missing or unverifiable profile never authorizes clipboard review, automatic quarantine or process pauses.
 
-**Save settings** and **Discard** apply to both Protection and Advanced. The bar shows where each pending change was made. Turning off **Watch running apps** disables the checks that need it. Sound changes take effect immediately.
+**Save settings** and **Discard** apply to both Protection and Advanced. The bar shows where each pending change was made. Turning off **Watch running apps** disables the checks that need it. [Appearance and sound](APPEARANCE.md) choices save separately and take effect immediately.
 
 ![Four pending changes across both settings pages after disabling app monitoring and deep review](../images/HearthAV-Settings.png)
 

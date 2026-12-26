@@ -181,11 +181,13 @@
       "py_modules": [
         "alloy",
         "desktop",
+        "desktop_appearance",
         "desktop_choices",
         "desktop_network",
         "desktop_review",
         "desktop_settings",
         "desktop_status",
+        "desktop_themes",
         "desktop_widgets",
         "gate_eligibility",
         "installer_tui",
@@ -205,7 +207,8 @@
       "rust_crates": [],
       "rust_bins": [],
       "subdirs": [
-        "system/sound_design"
+        "system/sound_design",
+        "system/theme_design"
       ],
       "c_files": [],
       "systemd_units": [

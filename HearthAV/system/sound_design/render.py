@@ -23,7 +23,8 @@ def build(output):
         for bank, voice in ((5, "light"), (0, "alloy")):
             for index, event in enumerate(events):
                 write_cue(archive, voice, event[1], render(bank, index)[0])
-        for voice in INSTRUMENTS:
+    for voice in INSTRUMENTS:
+        with ZipFile(Path(output).with_name(f"voices-{voice}.zip"), "w") as archive:
             for event in events:
                 write_cue(archive, voice, event[1], effect(voice, event[1]))
 

@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **149** (121,540 LOC) / **132** test suites |
+| Root Python Modules (non-test / test) | **151** (122,264 LOC) / **134** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (125,614 LOC across 198 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **35** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **149/149** (100%) / **33.7%** / **49.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **151/151** (100%) / **33.8%** / **49.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -138,7 +138,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,999` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`149/149`)
+  - Python module docstrings: **100% required** (`151/151`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
@@ -146,7 +146,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | :--- | :---: | :--- | :--- |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,999** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
-| [`guard.py`](../../src/audit_policy/guard.py) | **1,972** | `audit_policy_integrity` | — |
+| [`guard.py`](../../src/audit_policy/guard.py) | **1,976** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |

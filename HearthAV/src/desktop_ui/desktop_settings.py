@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Protection settings, Bash inspector controls, and audio preferences for desktop."""
+"""Protection settings and Bash inspector controls for the desktop."""
 import os
 import sqlite3
 from pathlib import Path
@@ -7,13 +7,11 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Pango, Gio
-import alloy
+from gi.repository import Gtk, GLib, Gio
 import bash_inspector
 import events
 import hearth_immune
 import preferences
-import voices
 from scanner import HERE, response_root, safe
 from desktop_widgets import (
     BASH_INSPECTOR, CHOICE_LABELS, GUIDED_APP, HOME_ONLY, SYSTEM_APP,
@@ -22,102 +20,11 @@ from desktop_widgets import (
 
 
 class SettingsPageMixin:
-    """Audio cues, Bash inspector extension controls, and protection preferences UI."""
+    """Bash inspector extension controls and protection preferences UI."""
 
-    def audio_controls(self):
-        panel, body = card(True, 10, 14)
-        line = box()
-        choices = box(gap=8)
-        banks, levels, cues = Gtk.ComboBoxText(), Gtk.ComboBoxText(), Gtk.ComboBoxText()
-        for key, name in voices.BANKS.items():
-            banks.append(key, name)
-        banks.set_active_id(voices.selected())
-        banks.get_accessible().set_name("Notification sounds")
-        for key, name in voices.LEVELS.items():
-            levels.append(key, name)
-        levels.set_active_id(voices.selected_level())
-        levels.get_accessible().set_name("Sound alert level")
-        for key, name in voices.CUES.items():
-            cues.append(key, name)
-        cues.set_active(0)
-        cues.get_accessible().set_name("Event to preview")
-        for selector in (banks, levels, cues):
-            cell = selector.get_cells()[0]
-            cell.set_property("ellipsize", Pango.EllipsizeMode.END)
-            cell.set_property("width-chars", 12)
-            choices.pack_start(selector, True, True, 0)
-        instructions = "Sound changes are saved immediately. Visual alerts stay on."
-        detail = label(instructions, wrap=True, role="muted")
-        index = style(label(role="edition"), "badge")
-        family = label(role="tag")
-        line.pack_start(label("Notification sounds", role="smallhead"), True, True, 0)
-        put(line, family, index)
-        scope = alloy.Scope()
-
-        def reset():
-            scope.stop()
-            test.set_label("▶  Play")
-            test.get_accessible().set_name("Play sound preview")
-
-        def preview(*_):
-            if scope.handle:
-                reset()
-                detail.set_text("Preview stopped.")
-                return
-
-            def feedback(ok):
-                reset()
-                detail.set_text("Played " + cues.get_active_text() + "." if ok else
-                                "No audio output. Check your sound service or install paplay, pw-play or aplay.")
-
-            detail.set_text("Playing " + cues.get_active_text() + "…")
-            test.set_label("■  Stop")
-            test.get_accessible().set_name("Stop sound preview")
-            scope.play(feedback)
-
-        test = button("▶  Play", preview, True)
-        test.set_size_request(92, -1)
-        put(choices, test)
-
-        def update(widget=None):
-            detail.set_text("Preview stopped." if scope.handle else instructions)
-            reset()
-            if widget is banks:
-                try:
-                    voices.choose(banks.get_active_id())
-                    detail.set_text("Sound preference saved. Alerts stay visible.")
-                except (ValueError, OSError) as exc:
-                    detail.set_text("Sound preference could not be saved. " + safe(exc))
-                    with banks.handler_block(changed):
-                        banks.set_active_id(voices.selected())
-            elif widget is levels:
-                try:
-                    voices.choose_level(levels.get_active_id())
-                    detail.set_text("Sound level saved. Visual alerts stay on.")
-                except (ValueError, OSError) as exc:
-                    detail.set_text("Sound level could not be saved. " + safe(exc))
-                    with levels.handler_block(level_changed):
-                        levels.set_active_id(voices.selected_level())
-            enabled = banks.get_active_id() != "off"
-            levels.set_sensitive(enabled)
-            test.set_sensitive(enabled)
-            cues.set_sensitive(enabled)
-            cues.set_tooltip_text(cues.get_active_text())
-            banks.set_tooltip_text(banks.get_active_text())
-            levels.set_tooltip_text(levels.get_active_text())
-            index.set_text(f"{cues.get_active()+1:02d} / {len(voices.CUES)}")
-            title, tone = voices.family(cues.get_active_id())
-            family.set_text(title)
-            alloy.tone(family, tone)
-            scope.load(banks.get_active_id(), cues.get_active_id())
-
-        changed = banks.connect("changed", update)
-        level_changed = levels.connect("changed", update)
-        cues.connect("changed", update)
-        scope.view.connect("unmap", lambda *_: reset())
-        scope.view.connect("map", lambda *_: update())
-        put(body, line, scope.view, choices, detail)
-        return panel
+    def open_sounds(self, *_):
+        self.show_page("Appearance")
+        self.appearance.show_sounds()
 
     def settings_page(self, name, settings):
         page = box(True, 12)
@@ -131,7 +38,7 @@ class SettingsPageMixin:
             defaults = button("Use defaults", self.use_defaults)
             defaults.set_sensitive(self.saved_settings is not None)
             defaults.set_tooltip_text("Preview defaults for this page." if HOME_ONLY else
-                                      "Preview defaults for both Protection and Advanced. Sound is unchanged.")
+                                      "Preview defaults for Protection and Advanced. Keep your theme and sounds.")
             put(top, defaults)
             banner = box(gap=8, role="pending")
             note = label(wrap=True, role="smallhead")
@@ -149,7 +56,7 @@ class SettingsPageMixin:
         if self.saved_settings is None:
             put(page, label(preferences.MISMATCH, wrap=True))
         if not HOME_ONLY:
-            put(page, label("Protection and Advanced share Save, Discard and Use defaults. Sound changes are saved immediately.",
+            put(page, label("Protection and Advanced share Save, Discard and Use defaults. Appearance saves separately.",
                             role="muted", wrap=True))
         if name == "Advanced":
             grid = Gtk.Grid(column_homogeneous=True, column_spacing=9, row_spacing=9, margin_top=9)
@@ -256,7 +163,9 @@ class SettingsPageMixin:
             put(row, w)
             put(page, tile)
             if key == "bash_inspector":
-                put(page, self.audio_controls())
+                sounds = button("Customize notification sounds…", self.open_sounds)
+                sounds.set_halign(Gtk.Align.START)
+                put(page, sounds)
                 if not HOME_ONLY:
                     put(page, label("Run setup again to change whether file checks start at sign-in."
                                     if not SYSTEM_APP else "File check settings apply within about ten seconds.",
@@ -411,13 +320,13 @@ class SettingsPageMixin:
                                                          auto_quarantine=eligible, pause_process=eligible,
                                                          immune_heal=hearth_immune.available())
         self.set_draft(values)
-        self.result.set_text("Review the defaults before saving. Sound is unchanged." if self.dirty else
+        self.result.set_text("Review the defaults before saving. Your theme and sounds are unchanged." if self.dirty else
                              "These settings already use the defaults.")
 
     def discard_settings(self, *_):
         if self.saved_settings is not None:
             self.set_draft(self.saved_settings)
-            self.result.set_text("Unsaved settings discarded. Sound preferences are unchanged.")
+            self.result.set_text("Unsaved settings discarded. Your theme and sounds are unchanged.")
 
     def settings_saved(self, values):
         self.saving_settings = False

@@ -249,12 +249,18 @@ Keep any flagged file closed while you check **Activity**. Clicking **Quarantine
 
 To get a second opinion from a friend or an AI assistant, select a finding in **Activity** or **Investigate** and click **Export…** to save a single owner-only `.txt` detection report. HearthAV never uploads that file; check it for private folder names before sharing. If you run a local AI client, HearthAV also offers an optional read-only MCP server (`hearthav mcp`) that strips filenames, folder paths, and raw messages by default.
 
-To change or mute notification chimes, open **Protection → Notification sounds**. You can pick a sound bank (**First Light**, **Polished Alloy**, or **Silent**) and choose whether to hear **All alerts & status**, **Critical alerts only**, or **Silent**.
-
 <p align="center">
   <img src="HearthAV/docs/images/HearthAV-Activity.png" alt="HearthAV Activity window showing HearthProbe v5 credential theft and ransomware encryption findings, a ClamAV signature match, a specific possible archive bomb limit, HearthProbe analysis source attribution, plain-English guidance, and Investigate, Export, Quarantine, Mark safe, Dismiss, and Restore buttons" width="840"><br>
   <sub>Reviewing HearthProbe and ClamAV findings in Activity—showing specific threat categories, clear incomplete-scan reasons, plain-English guidance, and one-click Quarantine, Restore, and local report export.</sub>
 </p>
+
+### Personalize HearthAV
+
+Open **Appearance** under **Tools**. Choose Hearth Classic, Frutiger Aero, TikTok Y2K, Desktop 98, Tangerine or Midnight Hi-Fi. You can keep your favorite artwork across themes, use it as the window background or return to the original shield.
+
+**Sound effects** offers seven sound banks and silence. Preview any of 21 events, lower the volume, set individual sounds or keep only critical alerts audible. Switching themes leaves sound choices and protection settings alone. See the [appearance guide](HearthAV/docs/guides/APPEARANCE.md) or [compare the five new sound designs](research/personalization/reports/scan-finished.wav).
+
+![HearthAV Appearance gallery with Frutiger Aero selected](HearthAV/docs/images/HearthAV-Appearance.png)
 
 ---
 

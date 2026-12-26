@@ -7,7 +7,7 @@ import sys
 
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gio, GLib, Gtk, Pango
 
 LAB = Path(__file__).resolve().parents[1]
 STATE = LAB / "state"
@@ -24,7 +24,13 @@ class Viewer(Gtk.Window):
         self.add(root)
         self.headline = Gtk.Label(xalign=0)
         self.phase = Gtk.Label(xalign=0, wrap=True, max_width_chars=90)
-        root.add(self.headline)
+        header = Gtk.Box(spacing=10)
+        header.pack_start(self.headline, True, True, 0)
+        preview = Gtk.Button(label="Try themes and sounds…")
+        preview.set_tooltip_text("Open a temporary profile with the actual Appearance panel.")
+        preview.connect("clicked", self.try_panel)
+        header.add(preview)
+        root.add(header)
         root.add(self.phase)
         counts = Gtk.Box(spacing=10, homogeneous=True)
         root.add(counts)
@@ -56,6 +62,12 @@ class Viewer(Gtk.Window):
         self.stamps = {}
         self.refresh()
         GLib.timeout_add_seconds(1, self.refresh)
+
+    def try_panel(self, *_):
+        try:
+            Gio.Subprocess.new([sys.executable, "-IB", str(LAB / "gui/preview.py")], Gio.SubprocessFlags.NONE)
+        except GLib.Error as exc:
+            self.footer.set_text(str(exc))
 
     def refresh(self):
         try:

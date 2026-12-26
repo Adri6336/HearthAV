@@ -11,6 +11,7 @@ import threading
 import time
 import wave
 import zipfile
+import zlib
 
 import desktop_choices
 
@@ -126,14 +127,33 @@ def cue_allowed(cue, *, preview=False):
     return True
 
 
+def archive_for(bank):
+    """Keep the legacy Rescue payload intact and each desktop bank below the guard limit."""
+    if not isinstance(bank, str) or bank not in BANKS or bank == "off":
+        raise ValueError("Unknown sound bank")
+    if bank in ("light", "alloy"):
+        return BUNDLE
+    return BUNDLE.with_name(f"voices-{bank}.zip")
+
+
 def audio(bank, cue):
-    if bank not in BANKS or bank == "off" or cue not in CUES:
+    """Only pass the bounded, canonical PCM format emitted by the bank builder to a player."""
+    if not isinstance(cue, str) or cue not in CUES:
         raise ValueError("Unknown sound")
-    with zipfile.ZipFile(BUNDLE) as archive:
-        item = archive.getinfo(f"{bank}/{cue}.wav")
-        if item.file_size > 300000:
-            raise ValueError("Unexpected sound size")
-        return archive.read(item)
+    try:
+        with zipfile.ZipFile(archive_for(bank)) as archive:
+            item = archive.getinfo(f"{bank}/{cue}.wav")
+            if not 44 + 240 * 4 <= item.file_size <= 300000 or item.compress_type != zipfile.ZIP_DEFLATED:
+                raise ValueError("Unexpected sound entry")
+            data = archive.read(item)
+        with wave.open(io.BytesIO(data)) as stream:
+            frames = stream.getnframes()
+            if (stream.getparams()[:3] != (2, 2, 22050) or len(data) != 44 + frames * 4
+                    or len(stream.readframes(frames)) != frames * 4):
+                raise ValueError("Unexpected sound format")
+    except (zlib.error, RuntimeError, struct.error) as exc:
+        raise ValueError("Unreadable sound entry") from exc
+    return data
 
 
 def _attenuate(data, percent):

@@ -6,9 +6,12 @@ import math
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import wave
 import zipfile
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import _paths  # noqa: F401
@@ -21,9 +24,13 @@ class SoundDesign(unittest.TestCase):
         self.assertEqual(set(voices.BANKS), {*banks, "off"})
         legacy = hashlib.sha256()
         distinct = set()
-        with zipfile.ZipFile(voices.BUNDLE) as archive:
-            self.assertCountEqual(archive.namelist(),
-                                  [f"{bank}/{cue}.wav" for bank in banks for cue in voices.CUES])
+        self.assertEqual(hashlib.sha256(voices.BUNDLE.read_bytes()).hexdigest(),
+                         "09f248c2cc697531fd39c306172ca9ed5910be34dc3b2531666c133ee83d370f")
+        for path in {voices.archive_for(bank) for bank in banks}:
+            with zipfile.ZipFile(path) as archive:
+                self.assertCountEqual(archive.namelist(), [
+                    f"{bank}/{cue}.wav" for bank in banks if voices.archive_for(bank) == path for cue in voices.CUES
+                ])
         for bank in banks:
             for cue in voices.CUES:
                 with self.subTest(bank=bank, cue=cue):
@@ -72,3 +79,26 @@ class SoundDesign(unittest.TestCase):
             with self.assertRaises(ValueError):
                 voices.audio(bank, cue)
             self.assertIsNone(voices.waveform(bank, cue))
+
+    def test_bad_pack_does_not_reach_a_player_even_at_full_volume(self):
+        original = voices.audio("dew", "match")
+        with tempfile.TemporaryDirectory() as folder, patch.object(voices, "BUNDLE", Path(folder) / "voices.zip"), \
+                patch.object(voices, "CHOICE", Path(folder) / "sound"), \
+                patch.object(voices, "LEVEL_CHOICE", Path(folder) / "level"), \
+                patch.object(voices.os, "access", return_value=True), patch.object(voices.subprocess, "Popen") as spawn:
+            voices.choose("dew")
+            def failed_playback():
+                result = Mock()
+                self.assertIsNone(voices.waveform("dew", "match"))
+                voices._emit("match", None, result)
+                result.assert_called_once_with(False)
+                spawn.assert_not_called()
+
+            for raw in (original[:-4], b"broken" * 200, original + b"x", bytes(300001)):
+                with zipfile.ZipFile(voices.archive_for("dew"), "w", zipfile.ZIP_DEFLATED) as bank:
+                    bank.writestr("dew/match.wav", raw)
+                failed_playback()
+            with zipfile.ZipFile(voices.archive_for("dew"), "w", zipfile.ZIP_DEFLATED) as bank:
+                bank.writestr("dew/match.wav", original)
+            with patch.object(zipfile.ZipFile, "read", side_effect=zlib.error()):
+                failed_playback()
