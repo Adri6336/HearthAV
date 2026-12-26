@@ -2,7 +2,7 @@
 
 - **Branch:** `research/immune-ml-v2`
 - **Status:** `RUNNING` — Phase 6b · H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 01:43:44 UTC
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 01:50:12 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 7)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -35,7 +35,8 @@
 | **H6** | S4-C4 | **ACCEPTED** | `research/imm-ml/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (Law 4) |
 | **H7** | S4-C5 | **REVISED** | `research/imm-ml/blue-hardening` | `4698844` | Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit |
 | **H4b** | S4-C2 | **ACCEPTED** | `research/imm-ml/ml-architectures` | `—` | Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF-NCP-CfC |
-| **H7b** | S4-C5b | **TESTING** | `research/immune-ml-v2` | `—` | True Write-Padding-Immune Monotone Dual-Timescale Liquid Sentinel (M9) & Law 5 Hardening |
+| **H7b** | S4-C5b | **REVISED** | `research/immune-ml-v2` | `—` | 4-Pillar Structured Sparse Globally-Monotone NCP Liquid Sentinel (M9b) |
+| **H7c** |  | **TESTING** | `` | `—` | Smooth Cliff-Free 4-Pillar Sparse Globally-Monotone NCP Liquid Sentinel (M10) |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
 
@@ -119,13 +120,21 @@
 - **KVM VM Evidence:** `{"M4b_INT8_DELTA_MINGRU_CT": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0208, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 99.42, "infer_p99_us": 96.64, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.62, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}, "M7b_H4B_INT8_DELTA_NCP_CFC_PID": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 1.25, "cpu_duty_pct": 0.0184, "est_energy_uj_per_hr": 15.961, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 46.6, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 98.82, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.37, "zero_regression_pct": 100.0}}`
 - **Conclusion:** ACCEPTED: Quiescent-margin + early-onset calibration unlocked >91% Delta-LIF idle skipping on BOTH models (BEEP=100.0%). Closed-form INT8 Delta-LIF Liquid-minGRU-CT (M4b — analytical solution to Hasani et al. input-driven liquid ODE with Feng et al. parallel gating) dominated overall (99.62% vs 98.82%, TKCR=100.0%, BTFR=0.0%, IDTR=97.5%, HEBG=99.4% with 1/78 files corrupted, 14.3 uJ/hr — 51.7x below ODE-LTC and 3.9x below M0!). Selected M4b + Anchor-Bounded Conformal PID/e-Process for H5 production graduation.
 
-### H7b: True Write-Padding-Immune Monotone Dual-Timescale Liquid Sentinel (M9) & Law 5 Hardening [TESTING]
+### H7b: 4-Pillar Structured Sparse Globally-Monotone NCP Liquid Sentinel (M9b) [REVISED]
 
 - **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `pending`
 - **Problem:** Law 5 unseen audit exposed anti-monotonic write_delta division in _project_phi, over-eager slow-memory saturation on unseen 2-3 tick benign workflows, per-tick swarm decay & cross-process weaponization, >4KB lineage gap collision, Stage-1 hot-tier eviction, pers<0.04/dt>300s hard cliffs, and NaN threshold clamping in handle_signal().
 - **Hypothesis:** Removing all inverse/denominator dependencies from _project_phi (achieving true global monotonicity across ALL 16 features including write_delta), bounding single-pillar slow saturation via duration/co-occurrence calibration, making swarm accounting elapsed-time decayed & scoped to shared lineage prefixes, full-hashing lineage IDs up to 64 KiB, reserving a dedicated Stage-1 protected slot tier, removing hard pers/dt cliffs, and adding finite-float guards in handle_signal() will pass 50/50 H6 + 25/25 Law 5 + brand-new Law 5b unseen audit while maintaining >=98% KVM 8-metric score and BEEP=100%.
 - **Null Hypothesis (H0):** H0: Removing write_delta division makes it impossible to distinguish write-padded slow ransomware from encrypted backups/package installers without regressing BTFR or TKCR.
 - **Acceptance Criteria:** Unconditional Red-Team ACCEPT on H6 (50/50) + Law 5 (25/25) + fresh unseen Law 5b probes, TKCR>=98%, BTFR<=1%, IDTR>=97%, BEEP>=95%, ZREG=100%.
+
+### H7c: Smooth Cliff-Free 4-Pillar Sparse Globally-Monotone NCP Liquid Sentinel (M10) [TESTING]
+
+- **Owner:**  · **Branch:** `` · **Commit:** `pending`
+- **Problem:** 
+- **Hypothesis:** 
+- **Null Hypothesis (H0):** 
+- **Acceptance Criteria:** 
 
 ## VM Benchmark Cycles
 

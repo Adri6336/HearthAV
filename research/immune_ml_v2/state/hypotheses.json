@@ -345,16 +345,26 @@
     "id": "H7b",
     "parent_hypothesis": "H7",
     "cycle": "S4-C5b",
-    "title": "True Write-Padding-Immune Monotone Dual-Timescale Liquid Sentinel (M9) & Law 5 Hardening",
+    "title": "4-Pillar Structured Sparse Globally-Monotone NCP Liquid Sentinel (M9b)",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/immune-ml-v2",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Law 5 unseen audit exposed anti-monotonic write_delta division in _project_phi, over-eager slow-memory saturation on unseen 2-3 tick benign workflows, per-tick swarm decay & cross-process weaponization, >4KB lineage gap collision, Stage-1 hot-tier eviction, pers<0.04/dt>300s hard cliffs, and NaN threshold clamping in handle_signal().",
     "hypothesis": "Removing all inverse/denominator dependencies from _project_phi (achieving true global monotonicity across ALL 16 features including write_delta), bounding single-pillar slow saturation via duration/co-occurrence calibration, making swarm accounting elapsed-time decayed & scoped to shared lineage prefixes, full-hashing lineage IDs up to 64 KiB, reserving a dedicated Stage-1 protected slot tier, removing hard pers/dt cliffs, and adding finite-float guards in handle_signal() will pass 50/50 H6 + 25/25 Law 5 + brand-new Law 5b unseen audit while maintaining >=98% KVM 8-metric score and BEEP=100%.",
     "null_hypothesis": "H0: Removing write_delta division makes it impossible to distinguish write-padded slow ransomware from encrypted backups/package installers without regressing BTFR or TKCR.",
     "acceptance_criteria": "Unconditional Red-Team ACCEPT on H6 (50/50) + Law 5 (25/25) + fresh unseen Law 5b probes, TKCR>=98%, BTFR<=1%, IDTR>=97%, BEEP>=95%, ZREG=100%.",
     "mechanism": "Fully monotone 16-feature liquid core M9 + elapsed-time prefix-scoped swarm + full-hash lineage ID + Stage-1 reserved cache tier + fail-closed NaN guard.",
-    "updated_at": "2026-12-26 01:02:34 UTC",
-    "created_at": "2026-12-26 01:02:34 UTC"
+    "updated_at": "2026-12-26 01:50:12 UTC",
+    "created_at": "2026-12-26 01:50:12 UTC",
+    "evidence": "KVM 98.77%, 52.59us p99, 75/75 H6+Law5 pass, 0/900 global 16-feature monotonicity violations, 0 safety breaks; Law 5b Independent Red-Team REJECT (9/21 unseen held) exposed 5 remaining structural issues: L5B-RC1 razor-sharp phi encryption cliff (0.383..0.389), L5B-RC2 cred<=0.49 dead-zone & ansible M2, L5B-RC3 unscoped global enc swarm, L5B-RC4 520-distinct-family hot flood, L5B-RC5 minor edge cases. Superseded by H7c (M10)."
+  },
+  {
+    "id": "H7c",
+    "title": "Smooth Cliff-Free 4-Pillar Sparse Globally-Monotone NCP Liquid Sentinel (M10)",
+    "status": "TESTING",
+    "prediction": "Replacing razor-sharp _project_phi() step cliffs with smooth monotone power/product ramps, restoring smooth Stage-1 cred->Stage-2 socket conjunction, scoping enc-swarm by lineage family or untrusted origin, adding top-slow_norm eviction quota + full-string streaming SHA-256 + clamped _safe_threshold default achieves >=98% KVM score, 100% H6+Law5+Law5b regression (96/96), and unconditional Law 5c ACCEPT.",
+    "falsification": "Any CRITICAL/HIGH evasion or unseen benign FP under independent Law 5c audit, or any safety/monotonicity/latency regression.",
+    "updated_at": "2026-12-26 01:50:12 UTC",
+    "created_at": "2026-12-26 01:50:12 UTC"
   }
 ]

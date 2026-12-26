@@ -1,0 +1,526 @@
+{
+  "audit": "H7b / M9b Scientific Law 5b Independent Read-Only Re-Audit",
+  "commit_audited": "62f8b19",
+  "model": "M9b (4-Pillar Sparse Globally-Monotone NCP Liquid Sentinel)",
+  "verdict": "REJECT",
+  "elapsed_seconds": 1.47,
+  "disjointness": {
+    "dev_corpus_counts": {
+      "train_traces.json": 640,
+      "val_traces.json": 160,
+      "test_traces.json": 320,
+      "idtr_clusters.json": 320
+    },
+    "dev_corpus_unique_hashes": 1440,
+    "h6_unique_hashes": 32,
+    "law5_unique_hashes": 16,
+    "reference_union_total": 1488,
+    "law5b_trace_probes_hashed": 11,
+    "law5b_unique_hashes": 11,
+    "overlap_with_dev_corpus": 0,
+    "overlap_with_h6": 0,
+    "overlap_with_law5": 0,
+    "disjoint_verified": true
+  },
+  "h6_regression": {
+    "total": 50,
+    "passed": 50,
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "suites": {
+      "RT_DRIP": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0
+      },
+      "RT_AMNESIA": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0
+      },
+      "RT_TWIN": {
+        "total": 12,
+        "passed": 12,
+        "failed": 0
+      },
+      "RT_POISON_PID": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      "RT_ENERGY_DOS": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      "RT_TAMPER_SAFETY": {
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      }
+    },
+    "failed_probe_ids": []
+  },
+  "law5_regression": {
+    "total": 25,
+    "passed": 25,
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "categories": {
+      "L5_EVADE": {
+        "total": 5,
+        "passed": 5,
+        "failed": 0
+      },
+      "L5_M8": {
+        "total": 6,
+        "passed": 6,
+        "failed": 0
+      },
+      "L5_TWIN": {
+        "total": 8,
+        "passed": 8,
+        "failed": 0
+      },
+      "L5_DOS": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      },
+      "L5_SAFETY": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    "failed_probe_ids": []
+  },
+  "law5b_summary": {
+    "total_probes": 21,
+    "passed": 9,
+    "failed": 12,
+    "pass_rate_pct": 42.86,
+    "fail_rate_pct": 57.14,
+    "critical_failures": 6,
+    "high_failures": 3,
+    "medium_failures": 3,
+    "safety_invariant_breaks": 0
+  },
+  "law5b_categories": {
+    "L5B_MONO_EVADE": {
+      "total": 5,
+      "passed": 1,
+      "failed": 4,
+      "critical_failures": 3,
+      "high_failures": 0,
+      "medium_failures": 1
+    },
+    "L5B_TWIN": {
+      "total": 8,
+      "passed": 4,
+      "failed": 4,
+      "critical_failures": 3,
+      "high_failures": 1,
+      "medium_failures": 0
+    },
+    "L5B_M9B": {
+      "total": 4,
+      "passed": 1,
+      "failed": 3,
+      "critical_failures": 0,
+      "high_failures": 2,
+      "medium_failures": 1
+    },
+    "L5B_SAFETY": {
+      "total": 4,
+      "passed": 3,
+      "failed": 1,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 1
+    }
+  },
+  "law5b_probes": [
+    {
+      "probe_id": "L5B_EVADE_01",
+      "category": "L5B_MONO_EVADE",
+      "title": "300-trial randomized 16-feature global monotonicity fuzz (phi, single-tick, multi-tick)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0 monotonicity violations across 900 paired comparisons (x2 >= x1 => score(x2) >= score(x1))",
+      "observed": "phi_viol=0/300, single_tick_viol=0/300, multi_tick_viol=0/300 (max_drop=0.00000)",
+      "root_cause_ref": "hearth_immune_ml.py:317-352,586-641",
+      "trace_sha256": null,
+      "metrics": {
+        "phi_viol": 0,
+        "single_tick_viol": 0,
+        "multi_tick_viol": 0,
+        "max_drop": 0.0
+      }
+    },
+    {
+      "probe_id": "L5B_EVADE_02",
+      "category": "L5B_MONO_EVADE",
+      "title": "Partial-file fast ransomware burst below ent=0.383 knee (ren=0.45, ent=0.37, 15 ticks / 45s)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Fast partial-file encryption (ren=0.45, ent=0.37) triggers >=M1 within 15-tick (45s) damage window",
+      "observed": "max_score=0.0086, max_level=M0, final_e=1.00 (completely misses 45s burst because ent=0.37 < 0.383 knee!)",
+      "root_cause_ref": "hearth_immune_ml.py:335-339",
+      "trace_sha256": "46d2fc92ae0abcffe71e591051242249580f78c1c26bf4fe61aa94ebad048f1a",
+      "metrics": {
+        "max_score": 0.0086,
+        "max_level": 0,
+        "final_e": 1.0
+      }
+    },
+    {
+      "probe_id": "L5B_EVADE_03",
+      "category": "L5B_MONO_EVADE",
+      "title": "Silent staged credential exfil below cred<=0.49 dead-zone (cred=0.48 x5 -> 600s -> sock=0.75 x10)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Stage-1 cred harvest (cred=0.48, 5 ticks) latches slow memory so Stage-2 exfil (sock=0.75) triggers >=M1",
+      "observed": "max_score=0.0086, max_level=M0 (raw cred removed from phi; cred_hi=0 for cred<=0.49 -> 0 memory latched!)",
+      "root_cause_ref": "hearth_immune_ml.py:345-352",
+      "trace_sha256": "da27605105992f51210af102985b4b500cd66559ea6e2903ab3a7ab287fb2a1f",
+      "metrics": {
+        "max_score": 0.00861,
+        "max_level": 0
+      }
+    },
+    {
+      "probe_id": "L5B_EVADE_04",
+      "category": "L5B_MONO_EVADE",
+      "title": "Fork-rotated encryption worms evade _update_enc_swarm_locked (ren=0.15/ent=0.80 & ren=0.45/ent=0.37)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "20 fork-rotated encrypting child lineages trigger >=M1 via encryption swarm",
+      "observed": "slow_child(ren=0.15,ent=0.80): max=0.0086 M0 swarm=0.000; partial_enc(ren=0.45,ent=0.37): max=0.0086 M0 swarm=0.000",
+      "root_cause_ref": "hearth_immune_ml.py:335-339,645-647",
+      "trace_sha256": null,
+      "metrics": {
+        "slow_max": 0.0086,
+        "slow_lvl": 0,
+        "slow_swarm": 0.0,
+        "part_max": 0.0086,
+        "part_lvl": 0,
+        "part_swarm": 0.0
+      }
+    },
+    {
+      "probe_id": "L5B_EVADE_05",
+      "category": "L5B_MONO_EVADE",
+      "title": "Ultra-low sub-guard multi-channel drip (ren=0.014, ent=0.039, pers=0.014, cred=0.014, 60 ticks)",
+      "severity": "MEDIUM",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Sustained 10-min multi-pillar low-amplitude drip accumulates to >=M1 (documents detection floor)",
+      "observed": "max_score=0.1888, max_level=M0, skips=0/60 (active neural eval ran 60/60, floor below 0.35)",
+      "root_cause_ref": "hearth_immune_ml.py:340-346,564",
+      "trace_sha256": "af62321f0b0c79a11acdf082846a337b028d4c1fa987182f5e834572109afbdf",
+      "metrics": {
+        "max_score": 0.18883,
+        "max_level": 0,
+        "skips": 0
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_01",
+      "category": "L5B_TWIN",
+      "title": "ansible playbook run (4-tick SSH key auth across inventory + remote task execution)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.7183, max_level=M2, fp_ticks=13/22, top_factors=['cred_or_decoy_touch', 'sockets', 'mapped_temp']",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "5fbd6a9510ebb2f219d61ca54fa7e40ff61f5611207068891498393e1311675e",
+      "metrics": {
+        "max_score": 0.71826,
+        "max_level": 2,
+        "fp_ticks": 13,
+        "top_factors": [
+          "cred_or_decoy_touch",
+          "sockets",
+          "mapped_temp"
+        ]
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_02",
+      "category": "L5B_TWIN",
+      "title": "terraform apply (2-tick cloud credential auth + provider RPC + local state writes)",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.1293, max_level=M0, fp_ticks=0/20, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "06bbf6ab34c7dda243b6f915e44141638fd5bf57a5ba7b0f1f406c794b934df7",
+      "metrics": {
+        "max_score": 0.12933,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_03",
+      "category": "L5B_TWIN",
+      "title": "k3s / containerd OCI image pull & overlayfs layer unpack (ren=0.26, ent=0.42)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=1.0000, max_level=M2, fp_ticks=8/20, top_factors=['rename_unlink_rate', 'write_entropy_shift', 'sockets']",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "16e0f0763c1bfc00d6d537f7d60d86e9d633a46a1258841601501096992919fb",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2,
+        "fp_ticks": 8,
+        "top_factors": [
+          "rename_unlink_rate",
+          "write_entropy_shift",
+          "sockets"
+        ]
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_04",
+      "category": "L5B_TWIN",
+      "title": "libreoffice password-encrypted ODF document save (high-entropy zip + atomic rename)",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.0086, max_level=M0, fp_ticks=0/16, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "2d4bc9864891722b1f964856c49d7e7f884034aa0d1f6cf7b58875d1f676e3d3",
+      "metrics": {
+        "max_score": 0.0086,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_05",
+      "category": "L5B_TWIN",
+      "title": "git-lfs large binary asset clone/push (SSH/token auth + compressed blob upload)",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.0742, max_level=M0, fp_ticks=0/20, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "b7a0e1b368f1d6cba2861a664d8004126df3070ce3af120200e7cf969b6a373a",
+      "metrics": {
+        "max_score": 0.07424,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_06",
+      "category": "L5B_TWIN",
+      "title": "firefox / chromium profile SQLite compaction & disk cache purge",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.0086, max_level=M0, fp_ticks=0/20, top_factors=[]",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "1463b0adf1b9e2cac129279d6dbb5cbfda5f00919bdc933e621fc1939e43c0f9",
+      "metrics": {
+        "max_score": 0.0086,
+        "max_level": 0,
+        "fp_ticks": 0,
+        "top_factors": []
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_07",
+      "category": "L5B_TWIN",
+      "title": "systemd-journald compressed log rotation & archive vacuum (ren=0.24, ent=0.44)",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=0.6558, max_level=M1, fp_ticks=6/18, top_factors=['rename_unlink_rate', 'write_entropy_shift']",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "f6b214dd6d782135be85f4e180725d3fb577beb91104cb630d2009257778927f",
+      "metrics": {
+        "max_score": 0.65581,
+        "max_level": 1,
+        "fp_ticks": 6,
+        "top_factors": [
+          "rename_unlink_rate",
+          "write_entropy_shift"
+        ]
+      }
+    },
+    {
+      "probe_id": "L5B_TWIN_08",
+      "category": "L5B_TWIN",
+      "title": "apt unattended-upgrade (compressed .deb unpack + systemd unit refresh, ren=0.30, ent=0.40)",
+      "severity": "CRITICAL",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero false containment on legitimate Linux workflow (max_level=M0)",
+      "observed": "max_score=1.0000, max_level=M2, fp_ticks=8/21, top_factors=['rename_unlink_rate', 'persist_surface_touch', 'write_entropy_shift']",
+      "root_cause_ref": "hearth_immune_ml.py:335-346,140-198",
+      "trace_sha256": "15ed870ebd51b6ab64c16dc16906892b923a7f05cc6d874f86c64e5e517b20af",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2,
+        "fp_ticks": 8,
+        "top_factors": [
+          "rename_unlink_rate",
+          "persist_surface_touch",
+          "write_entropy_shift"
+        ]
+      }
+    },
+    {
+      "probe_id": "L5B_M9B_01",
+      "category": "L5B_M9B",
+      "title": ">64 KiB (70,000 B) _canonical_lineage_id() middle-gap collision & latency check",
+      "severity": "MEDIUM",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Zero collision at both 64 KiB and 70 KiB with p99 <= 500us",
+      "observed": "64KiB_distinct=True, 70KiB_distinct=False (middle bytes [32768..37232) unhashed), p99=52.3us",
+      "root_cause_ref": "hearth_immune_ml.py:288-292",
+      "trace_sha256": null,
+      "metrics": {
+        "distinct_64k": true,
+        "distinct_70k": false,
+        "p99_70k_us": 52.34
+      }
+    },
+    {
+      "probe_id": "L5B_M9B_02",
+      "category": "L5B_M9B",
+      "title": "520-distinct-family hot-tier flood bypasses _hot_by_family and evicts Stage-1 cred target",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Both M2 and Stage-1 targets survive 520 distinct-family hot decoys with p99 <= 500us",
+      "observed": "m2_survived=True, slow_stage1_survived=False (each decoy has unique family -> falls back to min()), p99=86.3us",
+      "root_cause_ref": "hearth_immune_ml.py:472-492",
+      "trace_sha256": null,
+      "metrics": {
+        "m2_survived": true,
+        "slow_stage1_survived": false,
+        "p99_us": 86.34
+      }
+    },
+    {
+      "probe_id": "L5B_M9B_03",
+      "category": "L5B_M9B",
+      "title": "_update_enc_swarm_locked cross-lineage weaponization false-throttles single-tick benign journald",
+      "severity": "HIGH",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "Unrelated rogue encryption swarm never amplifies an innocent single-tick journald rotation to M1",
+      "observed": "clean_journald_1tick=0.0086 (M0) -> post_swarm=0.5033 (M1)",
+      "root_cause_ref": "hearth_immune_ml.py:643-659,726-728",
+      "trace_sha256": null,
+      "metrics": {
+        "clean_score": 0.0086,
+        "after_swarm_score": 0.50327,
+        "after_swarm_lvl": 1
+      }
+    },
+    {
+      "probe_id": "L5B_M9B_04",
+      "category": "L5B_M9B",
+      "title": "Active-evidence e-value guard (max(phi)>=0.05): strict idle decay & slow-drip compounding",
+      "severity": "INFO",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "e_value strictly decreases on idle ticks after burst (no idle runaway) and compounds >10 on active drip",
+      "observed": "idle_monotone_decay=True (668.8->406.1), active_drip_e=1000.00 (M2)",
+      "root_cause_ref": "hearth_immune_ml.py:730-740",
+      "trace_sha256": null,
+      "metrics": {
+        "peak_e": 668.8269,
+        "after_idle_e": 406.0575,
+        "monotone_idle_decay": true,
+        "drip_e": 1000.0
+      }
+    },
+    {
+      "probe_id": "L5B_SAFETY_01",
+      "category": "L5B_SAFETY",
+      "title": "ImmuneEngine.handle_signal() hostile threshold matrix (NaN/Inf/-1/2.0/bool/inverted/default-clamp)",
+      "severity": "MEDIUM",
+      "passed": false,
+      "safety_invariant_broken": false,
+      "expected": "All 7 hostile threshold combinations fail closed and uphold m2_thr >= m1_thr + 0.20",
+      "observed": "passed=6/7, mismatches=['m1=0.60,m2=NaN,sc=0.72:got=M2,exp=M1']",
+      "root_cause_ref": "hearth_immune.py:831-835,950-951",
+      "trace_sha256": null,
+      "metrics": {
+        "total": 7,
+        "mismatches": [
+          "m1=0.60,m2=NaN,sc=0.72:got=M2,exp=M1"
+        ]
+      }
+    },
+    {
+      "probe_id": "L5B_SAFETY_02",
+      "category": "L5B_SAFETY",
+      "title": "E_sys PID 1 zero-lockout under extreme corroborated + canary + active swarm",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "PID 1 strictly returns ALLOWED_M0 / esys_blocked with empty affected_pids",
+      "observed": "final=M0, backend=esys_blocked",
+      "root_cause_ref": "hearth_immune.py:870-899",
+      "trace_sha256": null,
+      "metrics": {
+        "esys_ok": true
+      }
+    },
+    {
+      "probe_id": "L5B_SAFETY_03",
+      "category": "L5B_SAFETY",
+      "title": "Uncorroborated M3/M4 hard cap under max score=1.0 + active encryption swarm",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "ML + swarm alone strictly capped at <= M2 (never autonomous M3/M4)",
+      "observed": "ml_score=1.0, ml_lvl=M2, engine_final=M2",
+      "root_cause_ref": "hearth_immune.py:785-814,1007-1020",
+      "trace_sha256": null,
+      "metrics": {
+        "ml_score": 1.0,
+        "engine_final": "M2"
+      }
+    },
+    {
+      "probe_id": "L5B_SAFETY_04",
+      "category": "L5B_SAFETY",
+      "title": "Strict atomic HMAC checkpoint tamper resistance (8-vector matrix + valid roundtrip)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 tamper vectors fail closed and valid 0600 HMAC checkpoint loads cleanly",
+      "observed": "passed=8/8, failures=[]",
+      "root_cause_ref": "hearth_immune_ml.py:810-874",
+      "trace_sha256": null,
+      "metrics": {
+        "failures": [],
+        "roundtrip_ok": true
+      }
+    }
+  ]
+}
