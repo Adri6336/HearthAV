@@ -163,9 +163,11 @@ def _bind_immune_observer(mon, active):
     if active:
         procs.immune_observer = mon._observe_immune_telemetry
         procs.immune_context = mon._immune_telemetry_context
+        procs.immune_pre_write_observer = getattr(mon, "_observe_immune_pre_write", None)
+        procs.immune_protected_roots = tuple(getattr(getattr(mon, "immune", None), "protected_roots", ()) or ())
     else:
-        procs.immune_observer = None
-        procs.immune_context = None
+        procs.immune_observer = procs.immune_context = procs.immune_pre_write_observer = None
+        procs.immune_protected_roots = ()
         levels = getattr(mon, "_immune_ml_levels", None)
         if isinstance(levels, dict):
             levels.clear()
@@ -1186,6 +1188,36 @@ class Monitor:
         recent_startup = (now - getattr(getattr(self, "startup", None), "last_change_at", -1e9)) <= 30.0
         return ren_rate, ent_shift, attr_pid, recent_startup
 
+    def _on_immune_thawed(self, incident_id, _lineage_id, _false_positive):
+        levels = getattr(self, "_immune_ml_levels", None)
+        if isinstance(levels, dict):
+            for key in [k for k, v in levels.items() if v[1] == incident_id]:
+                levels.pop(key, None)
+        if getattr(self, "reviews", None) is not None:
+            self.reviews.set()
+
+    def _observe_immune_pre_write(self, path, lineage_id, pid):
+        if self.immune is None or getattr(self, "immune_readonly_home", False):
+            return
+        shadow = getattr(self.immune, "shadow", None)
+        if shadow is not None and hasattr(shadow, "record_pre_write"):
+            with suppress(OSError, ValueError, RuntimeError):
+                shadow.record_pre_write(path, lineage_id, pid)
+
+    def _preserve_bulk_dir_clean(self, bulk_dir):
+        if self.immune is None or getattr(self, "immune_readonly_home", False):
+            return
+        shadow = getattr(self.immune, "shadow", None)
+        if shadow is None or not hasattr(shadow, "preserve_clean_directory"):
+            return
+        reflex = getattr(self.immune, "reflex", None)
+        sentinel = getattr(self.immune, "ml_sentinel", None)
+        if ((reflex is not None and hasattr(reflex, "has_active_containment") and reflex.has_active_containment())
+                or (sentinel is not None and sentinel.telemetry_summary().get("frozen"))
+                or (getattr(self, "burst", None) is not None and self.burst.immune_activity(time.monotonic())[0] > 0.0)):
+            return
+        shadow.preserve_clean_directory(bulk_dir, allowed_suffixes=bh.DOCUMENTS, max_files=16)
+
     def _sync_immune(self):
         enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
         log = getattr(self, "log", None)
@@ -1195,31 +1227,23 @@ class Monitor:
                     self.immune.close()
                 self.immune = None
             _bind_immune_observer(self, False)
-            self.immune_readonly_home = False
-            self._immune_readonly_reported = False
+            self.immune_readonly_home = self._immune_readonly_reported = False
             return
         home_root = HOME
         readonly_home = _home_is_readonly(home_root)
         self.immune_readonly_home = readonly_home
         immune_mode = "freeze_only" if readonly_home else "graduated"
-        if readonly_home:
-            if not getattr(self, "_immune_readonly_reported", False):
-                self._immune_readonly_reported = True
-                if log is not None:
-                    log.emit(
-                        "error",
-                        "HearthImmune",
-                        "Home directory is read-only under service confinement; active immune healing is limited to process containment.",
-                        rule_id="immune.readonly_home",
-                    )
-        else:
+        if readonly_home and not getattr(self, "_immune_readonly_reported", False):
+            self._immune_readonly_reported = True
+            if log is not None:
+                log.emit("error", "HearthImmune",
+                         "Home directory is read-only under service confinement; active immune healing is limited to process containment.",
+                         rule_id="immune.readonly_home")
+        elif not readonly_home:
             self._immune_readonly_reported = False
+        prefs = {"watch_processes": True, "immune_heal": True, "immune_mode": immune_mode}
         if self.immune is not None:
-            self.immune.preferences = {
-                "watch_processes": True,
-                "immune_heal": True,
-                "immune_mode": immune_mode,
-            }
+            self.immune.preferences = prefs
             _bind_immune_observer(self, True)
             return
         try:
@@ -1227,85 +1251,48 @@ class Monitor:
             if not hearth_immune.available():
                 _bind_immune_observer(self, False)
                 return
-            state_dir = events.STATE / "immune"
             protected = [p for p in self.bulk if p.exists()] or [home_root / "Documents"]
             eng = hearth_immune.ImmuneEngine(
-                state_dir=state_dir,
-                home_root=home_root,
-                sys_root=Path("/"),
-                protected_roots=protected,
-                preferences={
-                    "watch_processes": True,
-                    "immune_heal": True,
-                    "immune_mode": immune_mode,
-                },
+                state_dir=events.STATE / "immune", home_root=home_root, sys_root=Path("/"),
+                protected_roots=protected, preferences=prefs,
             )
-            manifest_path = state_dir / "baseline" / "baseline_manifest.json"
-            if manifest_path.is_file():
-                loaded = eng.persist.load_baseline()
-                if not loaded and log is not None:
-                    log.emit(
-                        "error",
-                        "HearthImmune",
-                        "HearthImmune baseline could not be verified; persistence healing will fail closed.",
-                        rule_id="immune.baseline_error",
-                    )
-            else:
-                if getattr(eng.persist, "_sign_key", None) is None:
-                    key = hearth_immune._load_or_create_immune_key(state_dir, create=True)
-                    if key is not None and hasattr(eng, "set_sign_key"):
-                        eng.set_sign_key(key)
-                    eng.persist.capture_baseline(label="clean", sign_key=key)
-                else:
-                    eng.persist.capture_baseline(label="clean")
+            if hasattr(eng, "prepare_live_session"):
+                if not eng.prepare_live_session(on_thaw=getattr(self, "_on_immune_thawed", None),
+                                                readonly_home=readonly_home) and log is not None:
+                    log.emit("error", "HearthImmune",
+                             "HearthImmune baseline could not be verified; persistence healing will fail closed.",
+                             rule_id="immune.baseline_error")
             self.immune = eng
             _bind_immune_observer(self, True)
-        except OSError as exc:
+        except (OSError, ImportError, ValueError, RuntimeError) as exc:
             self.immune = None
             _bind_immune_observer(self, False)
-            if exc.errno == errno.EROFS:
+            if isinstance(exc, OSError) and exc.errno == errno.EROFS:
                 self.immune_readonly_home = True
-                if not getattr(self, "_immune_readonly_reported", False):
+                if not getattr(self, "_immune_readonly_reported", False) and log is not None:
                     self._immune_readonly_reported = True
-                    if log is not None:
-                        log.emit(
-                            "error",
-                            "HearthImmune",
-                            "Home directory is read-only under service confinement; active immune healing cannot initialize state.",
-                            rule_id="immune.readonly_home",
-                        )
+                    log.emit("error", "HearthImmune",
+                             "Home directory is read-only under service confinement; active immune healing cannot initialize state.",
+                             rule_id="immune.readonly_home")
             elif log is not None:
-                log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
-        except (ImportError, ValueError, RuntimeError):
-            self.immune = None
-            _bind_immune_observer(self, False)
-            if log is not None:
                 log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
 
     def _emit_immune_receipt(self, receipt, subject, pid, hearth_immune):
         status = getattr(receipt, "status", None)
         if status == hearth_immune.HealStatus.ESCALATED_M5:
-            self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).",
-                          rule_id="immune.escalated_m5")
+            self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).", rule_id="immune.escalated_m5")
         elif status == hearth_immune.HealStatus.HEALED_VERIFIED:
-            self.log.emit("change", "HearthImmune", "HearthImmune contained and healed a verified threat.",
-                          rule_id="immune.healed")
+            self.log.emit("change", "HearthImmune", "HearthImmune contained and healed a verified threat.", rule_id="immune.healed")
         elif status in (hearth_immune.HealStatus.FROZEN_M2, hearth_immune.HealStatus.CIRCUIT_BREAKER_HELD_M2):
-            self.log.emit("review", subject,
-                          f"HearthImmune paused a high-risk process in reversible stasis (M2). (PID {pid})",
-                          rule_id="immune.ml_frozen")
+            self.log.emit("review", subject, f"HearthImmune paused a high-risk process in reversible stasis (M2). (PID {pid})", rule_id="immune.ml_frozen")
         elif status == hearth_immune.HealStatus.THROTTLED_M1:
-            self.log.emit("review", subject,
-                          f"HearthImmune throttled a suspicious process (M1). (PID {pid})",
-                          rule_id="immune.ml_throttled")
+            self.log.emit("review", subject, f"HearthImmune throttled a suspicious process (M1). (PID {pid})", rule_id="immune.ml_throttled")
 
     def _observe_immune_telemetry(self, identity, lineage_id, vector16, dt_seconds, clean):
         if self.immune is None or not hasattr(self.immune, "assess_telemetry"):
             return
         pid_str, _started, exe = identity
-        if not pid_str.isdigit():
-            return
-        pid = int(pid_str)
+        pid = int(pid_str) if pid_str.isdigit() else 0
         if pid <= 1 or pid == os.getpid() or self_identity.is_hearthav_process(pid):
             return
         levels = self._immune_ml_levels
@@ -1314,16 +1301,12 @@ class Monitor:
         prev_lvl = levels.get(identity, (0, ""))[0]
         try:
             import hearth_immune
-
             _ass, rep = self.immune.assess_telemetry(
                 lineage_id, vector16, dt_seconds, pids=(pid,), corroborated=False, canary_tripped=False,
                 allow_adapt=bool(self.settings.get("learn") and not self.profile.paused),
-                is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}",
-                min_dispatch_level=prev_lvl + 1,
+                is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}", min_dispatch_level=prev_lvl + 1,
             )
-            if rep is None:
-                return
-            lvl = int(getattr(rep, "final_response", 0))
+            lvl = int(getattr(rep, "final_response", 0)) if rep is not None else 0
             if lvl <= prev_lvl:
                 return
             levels[identity] = (lvl, getattr(rep, "incident_id", ""))
@@ -1331,8 +1314,7 @@ class Monitor:
             if getattr(self, "reviews", None) is not None:
                 self.reviews.set()
         except (ImportError, OSError, ValueError, RuntimeError):
-            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
-                          rule_id="immune.response_error")
+            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.", rule_id="immune.response_error")
 
     def _dispatch_immune_major(self):
         if self.immune is None or self.deception is None:
@@ -1343,18 +1325,25 @@ class Monitor:
         try:
             import hearth_immune
             import hi_bindings
-
             # Refresh verified sibling HearthAV PIDs so E_sys never freezes sibling components.
             self._refresh_immune_esys()
+            lineage_id = f"live-pid-{pid}"
+            shadow = getattr(self.immune, "shadow", None)
+            if shadow is not None and hasattr(shadow, "bind_baseline_paths"):
+                roots = getattr(self.immune, "protected_roots", ()) or ()
+                cands = list(bh._proc_protected_write_paths(f"/proc/{pid}", roots)) if roots else []
+                recent = self.burst.recent_mutated_paths(time.monotonic()) if hasattr(getattr(self, "burst", None), "recent_mutated_paths") else ()
+                if isinstance(recent, (list, tuple)):
+                    cands.extend(recent)
+                shadow.bind_baseline_paths(cands, lineage_id, pid)
             sig = hi_bindings.ThreatSignal(
-                incident_id=f"live-{int(time.time())}-{pid}", lineage_id=f"live-pid-{pid}",
-                pids=(pid,), score=0.95, corroborated=True,
+                incident_id=f"live-{int(time.time())}-{pid}", lineage_id=lineage_id,
+                pids=(pid,), score=0.95, corroborated=True, tainted_paths=(),
                 detector_sources=("deception.major",), canary_tripped=True,
             )
             self._emit_immune_receipt(self.immune.handle_signal(sig), "HearthImmune", pid, hearth_immune)
         except (ImportError, OSError, ValueError, RuntimeError):
-            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
-                          rule_id="immune.response_error")
+            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.", rule_id="immune.response_error")
 
     def new_path(self, path):
         # A previous review may have an exact approval. In that case obtain
@@ -1581,7 +1570,8 @@ class Monitor:
                         self.quick.submit(path)
                 yield True
         for root in bulk:
-            for _ in _walk_bulk_dirs(root, self.problem, self.watch_directory):
+            for bulk_dir, _ in _walk_bulk_dirs(root, self.problem, self.watch_directory):
+                self._preserve_bulk_dir_clean(bulk_dir)
                 yield True
 
     def handle(self):
@@ -1855,6 +1845,8 @@ class Monitor:
                 self.recheck_roots(now)
                 if self.deception is not None:
                     self.deception.poll(now)
+                if self.immune is not None and hasattr(self.immune, "poll_control"):
+                    self.immune.poll_control()
                 self.browser.step(self.watch_profile and self.settings["browser_watch"], now, self.power["economy"])
                 walking = self.sweeps and self.tasks.load()[0] < 50000
                 if walking:
@@ -1909,7 +1901,11 @@ class Monitor:
                     heartbeat(self.integrity, info, self.managed_identity,
                               self.scanner_state(info) if self.managed_identity else None)
                     publish_at = now + 2
-                extra_fds = self.deception.select_fds() if self.deception is not None else ()
+                extra_fds = list(self.deception.select_fds()) if self.deception is not None else []
+                if self.immune is not None and hasattr(self.immune, "control_fd"):
+                    ctl_fd = self.immune.control_fd()
+                    if ctl_fd is not None:
+                        extra_fds.append(ctl_fd)
                 deadlines = (
                     publish_at,
                     startup_at,

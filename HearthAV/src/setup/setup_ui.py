@@ -393,11 +393,12 @@ class Wizard:
                 pause = toggle("Pause matching apps for about five seconds", profile.pause)
                 if profile.root:
                     self.body.add(label("False positives are possible. Restore quarantined files in Activity.", "sub"))
-                immune = toggle("HearthImmune baseline & recovery (on-demand CLI)", profile.immune_heal)
+                immune = toggle("HearthImmune behavioral containment & recovery", profile.immune_heal)
                 immune.set_sensitive(profile.can_immune)
                 self.body.add(label(
-                    "Prepares a persistence baseline for on-demand 'hearthav immune' verification and "
-                    "surgical recovery. Live background auto-healing is not active in the monitor yet."
+                    "Runs the live behavioral sentinel in the monitor with reversible throttling/stasis (M1/M2), "
+                    "pre-write shadow recovery and persistence healing on confirmed intrusion alerts, plus "
+                    "'hearthav immune' thaw, verify and undo."
                     if profile.can_immune else "Requires 64-bit Linux.", "sub"))
 
                 previous = {}

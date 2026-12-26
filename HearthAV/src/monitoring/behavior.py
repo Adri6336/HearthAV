@@ -155,6 +155,30 @@ class Changes:
             ent_shift = 0.0
         return round(rename_rate, 5), round(ent_shift, 5)
 
+    def recent_mutated_paths(self, now, window=15.0, limit=64):
+        """Return bounded distinct document paths mutated or renamed within `window` seconds."""
+        paths = []
+        seen = set()
+
+        def add(p):
+            if len(paths) >= limit or not isinstance(p, Path):
+                return
+            key = str(p)
+            if key not in seen:
+                seen.add(key)
+                paths.append(p)
+
+        for p, (ts, _suf, _cnts) in reversed(self.fast.items()):
+            if 0.0 <= now - ts <= window:
+                add(p)
+                stem = p.with_suffix("")
+                if stem != p and stem.suffix.lower() in DOCUMENTS:
+                    add(stem)
+        for p, ts in reversed(self.recent.items()):
+            if 0.0 <= now - ts <= window:
+                add(p)
+        return tuple(paths)
+
 
 def developer_paths():
     from scanner import pinned
@@ -801,6 +825,35 @@ def _proc_persist_write_touch(base):
     return 0.0
 
 
+def _proc_protected_write_paths(base, protected_roots, limit=16):
+    """Return bounded protected-root paths currently open for writing by `base` (/proc/<pid>)."""
+    if not protected_roots:
+        return ()
+    prefixes = tuple(str(Path(r).resolve()).rstrip("/") + "/" for r in protected_roots)
+    try:
+        with os.scandir(base + "/fd") as fds:
+            entries = list(islice(fds, FD_LIMIT))
+    except OSError:
+        return ()
+    found = []
+    seen = set()
+    for entry in entries:
+        if len(found) >= limit:
+            break
+        try:
+            if not (entry.stat(follow_symlinks=False).st_mode & stat.S_IWUSR):
+                continue
+            target = os.readlink(entry.path)
+        except OSError:
+            continue
+        if not target.startswith("/") or target.endswith(" (deleted)") or target in seen:
+            continue
+        if any(target.startswith(pre) for pre in prefixes):
+            seen.add(target)
+            found.append(Path(target))
+    return tuple(found)
+
+
 def _safe_lineage_id(identity):
     """Build a collision-free lineage key whose trailing PID/start suffix normalizes cleanly."""
     pid, started, exe = identity
@@ -844,6 +897,8 @@ class Processes:
         self.mem_alerts = {}
         self.immune_observer = None
         self.immune_context = None
+        self.immune_pre_write_observer = None
+        self.immune_protected_roots = ()
         self.last_immune_ts = {}
         self._pending_immune_obs = {}
         self.tcp = None
@@ -1190,7 +1245,11 @@ class Processes:
             if idx is not None and val > vec16[idx]:
                 vec16[idx] = float(val)
         is_clean = bool(clean and not mem_delta and ren_ch == 0.0 and persist_ch == 0.0 and cred_ch == 0.0)
-        self.immune_observer(identity, _safe_lineage_id(identity), vec16, dt_sec, is_clean)
+        lineage = _safe_lineage_id(identity)
+        if self.immune_pre_write_observer is not None and self.immune_protected_roots and pid_int > 1:
+            for write_path in _proc_protected_write_paths(base, self.immune_protected_roots):
+                self.immune_pre_write_observer(write_path, lineage, pid_int)
+        self.immune_observer(identity, lineage, vec16, dt_sec, is_clean)
 
     def _inspect_live_memory(self, identity, base, exe, pid):
         """Run battery-optimized 3-tier live memory inspection on the sampled process."""

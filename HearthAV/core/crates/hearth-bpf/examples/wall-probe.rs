@@ -651,7 +651,478 @@ fn xdp_checks(index: Option<i32>) -> Option<libbpf_rs::Link> {
     };
     assert_eq!(sum_slot(104), 3);
     assert_eq!(sum_slot(64), 5);
+    xdp_v2_mirage_and_quarantine_checks(&obj, &prog);
     set(WallMode::Shadow);
     println!("HEARTH_WALL_XDP_PASS");
     index.map(|i| prog.attach_xdp(i).unwrap())
+}
+
+fn internet_checksum(bytes: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    let mut chunks = bytes.chunks_exact(2);
+    for pair in &mut chunks {
+        sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
+    }
+    if let Some(&rem) = chunks.remainder().first() {
+        sum += u32::from(rem) << 8;
+    }
+    while (sum >> 16) != 0 {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+fn tcp_checksum_v4(ip: &[u8], tcp: &[u8]) -> u16 {
+    let mut pseudo = Vec::with_capacity(12 + tcp.len());
+    pseudo.extend_from_slice(&ip[12..20]);
+    pseudo.extend_from_slice(&[0, 6]);
+    pseudo.extend_from_slice(&(tcp.len() as u16).to_be_bytes());
+    pseudo.extend_from_slice(tcp);
+    internet_checksum(&pseudo)
+}
+
+fn tcp_checksum_v6(ip6: &[u8], tcp: &[u8]) -> u16 {
+    let mut pseudo = Vec::with_capacity(40 + tcp.len());
+    pseudo.extend_from_slice(&ip6[8..40]);
+    pseudo.extend_from_slice(&(tcp.len() as u32).to_be_bytes());
+    pseudo.extend_from_slice(&[0, 0, 0, 6]);
+    pseudo.extend_from_slice(tcp);
+    internet_checksum(&pseudo)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_eth_ipv4_tcp(
+    src_mac: [u8; 6],
+    dst_mac: [u8; 6],
+    src_ip: [u8; 4],
+    dst_ip: [u8; 4],
+    src_port: u16,
+    dst_port: u16,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    tcp_opts: &[u8],
+    payload: &[u8],
+) -> Vec<u8> {
+    assert_eq!(tcp_opts.len() % 4, 0);
+    let tcp_hdr = 20 + tcp_opts.len();
+    let ip_tot = 20 + tcp_hdr + payload.len();
+    let mut pkt = vec![0u8; 14 + ip_tot];
+    pkt[0..6].copy_from_slice(&dst_mac);
+    pkt[6..12].copy_from_slice(&src_mac);
+    pkt[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+    pkt[14] = 0x45;
+    pkt[16..18].copy_from_slice(&(ip_tot as u16).to_be_bytes());
+    pkt[22] = 64;
+    pkt[23] = 6;
+    pkt[26..30].copy_from_slice(&src_ip);
+    pkt[30..34].copy_from_slice(&dst_ip);
+    let ip_csum = internet_checksum(&pkt[14..34]);
+    pkt[24..26].copy_from_slice(&ip_csum.to_be_bytes());
+    let tcp_off = 34;
+    pkt[tcp_off..tcp_off + 2].copy_from_slice(&src_port.to_be_bytes());
+    pkt[tcp_off + 2..tcp_off + 4].copy_from_slice(&dst_port.to_be_bytes());
+    pkt[tcp_off + 4..tcp_off + 8].copy_from_slice(&seq.to_be_bytes());
+    pkt[tcp_off + 8..tcp_off + 12].copy_from_slice(&ack.to_be_bytes());
+    pkt[tcp_off + 12] = ((tcp_hdr / 4) as u8) << 4;
+    pkt[tcp_off + 13] = flags;
+    pkt[tcp_off + 14..tcp_off + 16].copy_from_slice(&64240u16.to_be_bytes());
+    pkt[tcp_off + 20..tcp_off + tcp_hdr].copy_from_slice(tcp_opts);
+    pkt[tcp_off + tcp_hdr..].copy_from_slice(payload);
+    let tsum = tcp_checksum_v4(&pkt[14..34], &pkt[tcp_off..]);
+    pkt[tcp_off + 16..tcp_off + 18].copy_from_slice(&tsum.to_be_bytes());
+    pkt
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_eth_ipv6_tcp(
+    src_mac: [u8; 6],
+    dst_mac: [u8; 6],
+    src_ip: [u8; 16],
+    dst_ip: [u8; 16],
+    src_port: u16,
+    dst_port: u16,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    tcp_opts: &[u8],
+) -> Vec<u8> {
+    assert_eq!(tcp_opts.len() % 4, 0);
+    let tcp_hdr = 20 + tcp_opts.len();
+    let mut pkt = vec![0u8; 14 + 40 + tcp_hdr];
+    pkt[0..6].copy_from_slice(&dst_mac);
+    pkt[6..12].copy_from_slice(&src_mac);
+    pkt[12..14].copy_from_slice(&0x86ddu16.to_be_bytes());
+    pkt[14] = 0x60;
+    pkt[18..20].copy_from_slice(&(tcp_hdr as u16).to_be_bytes());
+    pkt[20] = 6;
+    pkt[21] = 64;
+    pkt[22..38].copy_from_slice(&src_ip);
+    pkt[38..54].copy_from_slice(&dst_ip);
+    let tcp_off = 54;
+    pkt[tcp_off..tcp_off + 2].copy_from_slice(&src_port.to_be_bytes());
+    pkt[tcp_off + 2..tcp_off + 4].copy_from_slice(&dst_port.to_be_bytes());
+    pkt[tcp_off + 4..tcp_off + 8].copy_from_slice(&seq.to_be_bytes());
+    pkt[tcp_off + 8..tcp_off + 12].copy_from_slice(&ack.to_be_bytes());
+    pkt[tcp_off + 12] = ((tcp_hdr / 4) as u8) << 4;
+    pkt[tcp_off + 13] = flags;
+    pkt[tcp_off + 14..tcp_off + 16].copy_from_slice(&64240u16.to_be_bytes());
+    pkt[tcp_off + 20..tcp_off + tcp_hdr].copy_from_slice(tcp_opts);
+    let tsum = tcp_checksum_v6(&pkt[14..54], &pkt[tcp_off..]);
+    pkt[tcp_off + 16..tcp_off + 18].copy_from_slice(&tsum.to_be_bytes());
+    pkt
+}
+
+fn boot_ns_now() -> u64 {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: valid writable timespec pointer.
+    assert_eq!(unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) }, 0);
+    (ts.tv_sec as u64) * 1_000_000_000 + (ts.tv_nsec as u64)
+}
+
+/// Live-kernel `BPF_PROG_TEST_RUN` end-to-end validation and latency benchmark of
+/// HearthWall v2: `hw_open_ports` CVE preview, closed-port scan telemetry, stateless
+/// SipHash-2-4 `XDP_TX` Mirage SYN-ACK (IPv4 54 B + IPv6 74 B) with C↔Rust cookie
+/// parity, per-peer budget capping, Zero-Window-Probe ACK capture, line-rate
+/// `hw_quarantine` `XDP_DROP`, and atomic rollout revision invalidation.
+fn xdp_v2_mirage_and_quarantine_checks(obj: &libbpf_rs::Object, prog: &libbpf_rs::ProgramMut<'_>) {
+    use hearth_abi::{XdpSample, XDP_MIRAGE_TX, XDP_MIRAGE_VERIFIED, XDP_OPEN_PORT};
+    use hearth_wall::inbound::{
+        inspect_xdp_sample, InboundAction, InboundMode, InboundSentinel, PowerProfile, SipKey,
+        MIRAGE_QUARANTINE_TTL, SERVICE_GUARD_QUARANTINE_TTL,
+    };
+    use libbpf_rs::{MapCore, MapFlags, ProgramInput, RingBufferBuilder};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    use std::sync::mpsc::sync_channel;
+
+    const DROP: u32 = 1;
+    const PASS: u32 = 2;
+    const TX: u32 = 3;
+
+    let map = |name: &str| obj.maps().find(|m| m.name() == name).unwrap();
+    let (tx, rx) = sync_channel::<XdpSample>(64);
+    let mut rb = RingBufferBuilder::new();
+    rb.add(&map("hw_xdp_events"), move |bytes| {
+        if let Ok(ev) = XdpSample::decode(bytes) {
+            let _ = tx.try_send(ev);
+        }
+        0
+    })
+    .unwrap();
+    let ring = rb.build().unwrap();
+    let drain_xdp = || -> Vec<XdpSample> {
+        let _ = ring.consume_raw_n(64);
+        rx.try_iter().collect()
+    };
+    let _ = drain_xdp();
+
+    let rev1: u32 = (1 << 2) | (WallMode::Autonomous as u32);
+    map("hw_config")
+        .update(&[0; 4], &rev1.to_ne_bytes(), MapFlags::ANY)
+        .unwrap();
+
+    // 1. Sync open port 443 and per-boot SipHash key into live kernel maps.
+    let key = SipKey::new(0x0706_0504_0302_0100, 0x0f0e_0d0c_0b0a_0908);
+    let mut sentinel = InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, key);
+    sentinel.set_open_ports([443], []);
+    let mut pkey = [0u8; 4];
+    pkey[0..2].copy_from_slice(&443u16.to_ne_bytes());
+    pkey[2] = 6;
+    map("hw_open_ports")
+        .update(&pkey, &[1u8], MapFlags::ANY)
+        .unwrap();
+
+    let cookie_key = sentinel.mirage_cookie_key();
+    let mut cfg = [0u8; 24];
+    cfg[0..8].copy_from_slice(&cookie_key.k0.to_ne_bytes());
+    cfg[8..16].copy_from_slice(&cookie_key.k1.to_ne_bytes());
+    cfg[16..20].copy_from_slice(&rev1.to_ne_bytes());
+    cfg[20..24].copy_from_slice(&1u32.to_ne_bytes());
+    map("hw_mirage_cfg")
+        .update(&[0; 4], &cfg, MapFlags::ANY)
+        .unwrap();
+
+    let att_mac = [0x02, 0x00, 0x00, 0x00, 0x00, 0xaa];
+    let host_mac = [0x02, 0x00, 0x00, 0x00, 0x00, 0xbb];
+    let att_v4 = [198, 51, 100, 88];
+    let host_v4 = [203, 0, 113, 9];
+    let att_v6: [u8; 16] = "2001:db8::88".parse::<Ipv6Addr>().unwrap().octets();
+    let host_v6: [u8; 16] = "2001:db8::9".parse::<Ipv6Addr>().unwrap().octets();
+
+    // 2. Open listening TCP port 443 CVE probe -> XDP_PASS + HW_XDP_OPEN_PORT preview -> ServiceGuard 600s TTL.
+    let cve_pkt = build_eth_ipv4_tcp(
+        att_mac,
+        host_mac,
+        [192, 0, 2, 91],
+        host_v4,
+        55_555,
+        443,
+        10,
+        20,
+        0x18,
+        &[],
+        b"GET /.env?k=LIVE_XDP_CANARY HTTP/1.1\r\nHost: x\r\n\r\n",
+    );
+    let out = prog
+        .test_run(ProgramInput {
+            data_in: Some(&cve_pkt),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(out.return_value, PASS);
+    let cve_ev = drain_xdp()
+        .into_iter()
+        .find(|e| e.dst_port == 443)
+        .expect("missing open-port XDP preview");
+    assert_ne!(cve_ev.xdp_flags & XDP_OPEN_PORT, 0);
+    let cve_v = inspect_xdp_sample(&mut sentinel, &cve_ev);
+    assert_eq!(cve_v.rule, "wall.service_cve_probe");
+    assert_eq!(cve_v.quarantine_ttl(), Some(SERVICE_GUARD_QUARANTINE_TTL));
+
+    // 3. Closed-port scan from att_v4 -> kernel ringbuf -> InboundSentinel arms MirageSynAck.
+    let mut mirage_reply = None;
+    for (idx, port) in [22u16, 445, 2375, 3389].iter().enumerate() {
+        let syn = build_eth_ipv4_tcp(
+            att_mac,
+            host_mac,
+            att_v4,
+            host_v4,
+            51_000 + idx as u16,
+            *port,
+            1000 + idx as u32,
+            0,
+            0x02,
+            &[2, 4, 0x05, 0xb4],
+            &[],
+        );
+        let r = prog
+            .test_run(ProgramInput {
+                data_in: Some(&syn),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(r.return_value, PASS);
+        for ev in drain_xdp() {
+            let v = inspect_xdp_sample(&mut sentinel, &ev);
+            if v.action == InboundAction::MirageSynAck {
+                mirage_reply = v.mirage;
+            }
+        }
+    }
+    let reply = mirage_reply.expect("live XDP closed-port probes must arm Mirage");
+
+    // 4. Arm hw_mirage_peers for att_v4 (Battery cap: synack_max=1, zwp_max=2) and att_v6.
+    let mut k_v4 = [0u8; 20];
+    k_v4[0] = 2;
+    k_v4[4..8].copy_from_slice(&att_v4);
+    let mut k_v6 = [0u8; 20];
+    k_v6[0] = 10;
+    k_v6[4..20].copy_from_slice(&att_v6);
+    let expires = boot_ns_now() + 120 * 1_000_000_000;
+    let mut peer_val = [0u8; 32];
+    peer_val[0..8].copy_from_slice(&expires.to_ne_bytes());
+    peer_val[8..12].copy_from_slice(&rev1.to_ne_bytes());
+    peer_val[20..22].copy_from_slice(&reply.window.to_ne_bytes());
+    peer_val[22] = 1; // synack_max (Battery)
+    peer_val[23] = 2; // zwp_max (Battery)
+    peer_val[24] = reply.persona.id;
+    peer_val[25] = reply.persona.ttl;
+    map("hw_mirage_peers")
+        .update(&k_v4, &peer_val, MapFlags::ANY)
+        .unwrap();
+    map("hw_mirage_peers")
+        .update(&k_v6, &peer_val, MapFlags::ANY)
+        .unwrap();
+
+    // 5. Live kernel XDP_TX Mirage SYN-ACK (IPv4 74 B SYN -> 54 B anti-amplifying SYN-ACK).
+    let syn_v4 = build_eth_ipv4_tcp(
+        att_mac,
+        host_mac,
+        att_v4,
+        host_v4,
+        52_001,
+        6379,
+        0x1122_3344,
+        0,
+        0x02,
+        &[2, 4, 0x05, 0xb4, 1, 3, 3, 7, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        &[],
+    );
+    assert_eq!(syn_v4.len(), 74);
+    let mut tx_buf = vec![0u8; 128];
+    let tx_out = prog
+        .test_run(ProgramInput {
+            data_in: Some(&syn_v4),
+            data_out: Some(&mut tx_buf),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(tx_out.return_value, TX);
+    let mirage_tx_v4_ns = tx_out.duration.as_nanos();
+    let reply_bytes = tx_out.data.as_deref().expect("missing XDP_TX v4 data_out");
+    assert_eq!(reply_bytes.len(), 54);
+    assert_eq!(&reply_bytes[0..6], &att_mac);
+    assert_eq!(&reply_bytes[6..12], &host_mac);
+    assert_eq!(&reply_bytes[26..30], &host_v4);
+    assert_eq!(&reply_bytes[30..34], &att_v4);
+    assert_eq!(reply_bytes[22], reply.persona.ttl);
+    assert_eq!(u16::from_be_bytes([reply_bytes[16], reply_bytes[17]]), 40);
+    assert_eq!(internet_checksum(&reply_bytes[14..34]), 0);
+    assert_eq!(u16::from_be_bytes([reply_bytes[34], reply_bytes[35]]), 6379);
+    assert_eq!(
+        u16::from_be_bytes([reply_bytes[36], reply_bytes[37]]),
+        52_001
+    );
+    assert_eq!(reply_bytes[47], 0x12); // SYN|ACK
+    assert_eq!(
+        u16::from_be_bytes([reply_bytes[48], reply_bytes[49]]),
+        reply.window
+    );
+    assert_eq!(tcp_checksum_v4(&reply_bytes[14..34], &reply_bytes[34..54]), 0);
+    let kernel_isn = u32::from_be_bytes([
+        reply_bytes[38],
+        reply_bytes[39],
+        reply_bytes[40],
+        reply_bytes[41],
+    ]);
+    let tx_events = drain_xdp();
+    assert!(tx_events.iter().any(|e| (e.xdp_flags & XDP_MIRAGE_TX) != 0));
+    for ev in &tx_events {
+        assert_eq!(inspect_xdp_sample(&mut sentinel, ev).action, InboundAction::Pass);
+    }
+
+    // 6. Second SYN from same peer hits Battery synack_max=1 cap -> XDP_PASS (zero extra TX).
+    let syn2 = build_eth_ipv4_tcp(att_mac, host_mac, att_v4, host_v4, 52_002, 6380, 99, 0, 0x02, &[], &[]);
+    let out2 = prog
+        .test_run(ProgramInput {
+            data_in: Some(&syn2),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(out2.return_value, PASS);
+    let _ = drain_xdp();
+
+    // 7. Live kernel XDP_TX Mirage SYN-ACK for IPv6 (82 B SYN -> 74 B SYN-ACK).
+    let syn_v6 = build_eth_ipv6_tcp(
+        att_mac,
+        host_mac,
+        att_v6,
+        host_v6,
+        52_009,
+        6379,
+        0x5566_7788,
+        0,
+        0x02,
+        &[2, 4, 0x05, 0xa0, 1, 1, 1, 1],
+    );
+    assert_eq!(syn_v6.len(), 82);
+    let mut tx6_buf = vec![0u8; 128];
+    let tx6_out = prog
+        .test_run(ProgramInput {
+            data_in: Some(&syn_v6),
+            data_out: Some(&mut tx6_buf),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(tx6_out.return_value, TX);
+    let mirage_tx_v6_ns = tx6_out.duration.as_nanos();
+    let r6 = tx6_out.data.as_deref().expect("missing XDP_TX v6 data_out");
+    assert_eq!(r6.len(), 74);
+    assert_eq!(&r6[22..38], &host_v6);
+    assert_eq!(&r6[38..54], &att_v6);
+    assert_eq!(r6[21], reply.persona.ttl);
+    assert_eq!(r6[67], 0x12);
+    assert_eq!(tcp_checksum_v6(&r6[14..54], &r6[54..74]), 0);
+    let _ = drain_xdp();
+
+    // 8. Real attacker completes Mirage handshake ACK + exploit payload -> ZWP XDP_TX + Rust verification.
+    let ack_exploit = build_eth_ipv4_tcp(
+        att_mac,
+        host_mac,
+        att_v4,
+        host_v4,
+        52_001,
+        6379,
+        0x1122_3345,
+        kernel_isn.wrapping_add(1),
+        0x18,
+        &[],
+        b"EXPLOIT_TEST_V2!",
+    );
+    let mut zwp_buf = vec![0u8; 128];
+    let zwp_out = prog
+        .test_run(ProgramInput {
+            data_in: Some(&ack_exploit),
+            data_out: Some(&mut zwp_buf),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(zwp_out.return_value, TX);
+    let zwp_bytes = zwp_out.data.as_deref().expect("missing ZWP data_out");
+    assert_eq!(zwp_bytes.len(), 54);
+    assert_eq!(zwp_bytes[47], 0x10); // ACK
+    assert_eq!(&zwp_bytes[48..50], &[0, 0]); // Zero-window tarpit
+    assert_eq!(tcp_checksum_v4(&zwp_bytes[14..34], &zwp_bytes[34..54]), 0);
+    let verified_ev = drain_xdp()
+        .into_iter()
+        .find(|e| (e.xdp_flags & XDP_MIRAGE_VERIFIED) != 0)
+        .expect("missing HW_XDP_MIRAGE_VERIFIED ringbuf event");
+    assert_eq!(verified_ev.payload.as_slice(), b"EXPLOIT_TEST_V2!");
+    let v_ver = inspect_xdp_sample(&mut sentinel, &verified_ev);
+    assert!(v_ver.mirage_verified);
+    assert_eq!(v_ver.rule, "wall.mirage_exploit_capture");
+    assert_eq!(v_ver.quarantine_ttl(), Some(MIRAGE_QUARANTINE_TTL));
+    assert!(sentinel.is_quarantined(IpAddr::V4(Ipv4Addr::from(att_v4))));
+
+    // 9. Install hw_quarantine -> 1,000-packet live-kernel XDP_DROP benchmark + zero ringbuf wakeups.
+    let mut ban = [0u8; 16];
+    ban[0..8].copy_from_slice(&(boot_ns_now() + 86_400 * 1_000_000_000).to_ne_bytes());
+    ban[8..12].copy_from_slice(&rev1.to_ne_bytes());
+    map("hw_quarantine")
+        .update(&k_v4, &ban, MapFlags::ANY)
+        .unwrap();
+    let q_bench = prog
+        .test_run(ProgramInput {
+            data_in: Some(&syn2),
+            repeat: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(q_bench.return_value, DROP);
+    assert!(drain_xdp().is_empty(), "quarantined peer must cause zero userspace wakeups");
+
+    // Fast-path benchmark on established ACK to open port 443 (zero payload, zero wakeups).
+    let fp_ack = build_eth_ipv4_tcp(att_mac, host_mac, [192, 0, 2, 10], host_v4, 44_444, 443, 1, 1, 0x10, &[], &[]);
+    let fp_bench = prog
+        .test_run(ProgramInput {
+            data_in: Some(&fp_ack),
+            repeat: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(fp_bench.return_value, PASS);
+
+    // 10. Rollout revision bump atomically invalidates prior hw_quarantine entries.
+    let rev2: u32 = (2 << 2) | (WallMode::Autonomous as u32);
+    map("hw_config")
+        .update(&[0; 4], &rev2.to_ne_bytes(), MapFlags::ANY)
+        .unwrap();
+    let after_bump = prog
+        .test_run(ProgramInput {
+            data_in: Some(&syn2),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(after_bump.return_value, PASS);
+    let _ = drain_xdp();
+    println!(
+        "HEARTH_WALL_V2_XDP_PASS fastpath_ns={} quarantine_drop_ns={} mirage_tx_v4_ns={} mirage_tx_v6_ns={}",
+        fp_bench.duration.as_nanos(),
+        q_bench.duration.as_nanos(),
+        mirage_tx_v4_ns,
+        mirage_tx_v6_ns,
+    );
 }

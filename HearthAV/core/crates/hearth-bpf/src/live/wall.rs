@@ -283,15 +283,12 @@ impl Plane {
 
     /// Install a line-rate XDP quarantine entry in `hw_quarantine` for a verified attacker peer.
     pub fn wall_xdp_quarantine(&mut self, ip: IpAddr, ttl: Duration) -> Result<()> {
-        let Some(wall) = &self.wall else {
-            return Ok(());
-        };
-        if !matches!(wall.mode, WallMode::Autonomous | WallMode::Strict) {
-            return Ok(());
-        }
-        if map(&self.obj, "hw_quarantine").is_err() {
-            return Ok(());
-        }
+        let wall = self
+            .wall
+            .as_ref()
+            .filter(|w| matches!(w.mode, WallMode::Autonomous | WallMode::Strict))
+            .ok_or_else(|| bad("wall xdp quarantine is inactive"))?;
+        let _ = map(&self.obj, "hw_quarantine")?;
         let key = addr_key(ip)?;
         let now = clock(libc::CLOCK_BOOTTIME)?;
         let expires = xdp_deadline(now, ttl)?;
@@ -311,19 +308,18 @@ impl Plane {
         zwp_max: u8,
         duration: Duration,
     ) -> Result<()> {
-        let Some(wall) = &self.wall else {
-            return Ok(());
-        };
-        if !matches!(wall.mode, WallMode::Autonomous | WallMode::Strict)
-            || wall.mirage_key.is_none()
-            || persona_id >= 6
-            || ttl == 0
-        {
-            return Ok(());
+        let wall = self
+            .wall
+            .as_ref()
+            .filter(|w| matches!(w.mode, WallMode::Autonomous | WallMode::Strict))
+            .ok_or_else(|| bad("wall xdp mirage is inactive"))?;
+        if wall.mirage_key.is_none() {
+            return Err(bad("missing xdp mirage cookie key"));
         }
-        if map(&self.obj, "hw_mirage_peers").is_err() {
-            return Ok(());
+        if persona_id >= 6 || ttl == 0 {
+            return Err(bad("invalid xdp mirage parameters"));
         }
+        let _ = map(&self.obj, "hw_mirage_peers")?;
         let key = addr_key(ip)?;
         let now = clock(libc::CLOCK_BOOTTIME)?;
         let expires = xdp_deadline(now, duration)?;

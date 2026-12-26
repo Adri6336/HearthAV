@@ -9,7 +9,7 @@ use hearth_bpf::{WallAction, WallMode, WallStats};
 use hearth_netlink::neighbors::{self, Roster};
 use hearth_wall::inbound::{
     boot_sip_key, detect_linux_power_profile, discover_linux_open_ports, inspect_wall_sample,
-    inspect_xdp_sample, InboundAction, InboundMode, InboundSentinel, PowerProfile,
+    inspect_xdp_sample, InboundAction, InboundMode, InboundSentinel, InboundVerdict, PowerProfile,
 };
 use hearth_wall::{Decision, Engine, Hints, Level, Mode};
 
@@ -972,7 +972,110 @@ impl Host {
         }
         Ok(dirty)
     }
+}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum XdpEnforcement {
+    ObserveOnly,
+    InlineDrop,
+    MirageArmed,
+    Quarantined,
+    UpdateFailed,
+}
+
+impl XdpEnforcement {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::ObserveOnly => "observe_only",
+            Self::InlineDrop => "inline_drop",
+            Self::MirageArmed => "mirage_armed",
+            Self::Quarantined => "quarantined",
+            Self::UpdateFailed => "update_failed",
+        }
+    }
+
+    const fn applied_level(self) -> Level {
+        match self {
+            Self::ObserveOnly | Self::UpdateFailed => Level::Observe,
+            Self::MirageArmed => Level::Throttle,
+            Self::InlineDrop | Self::Quarantined => Level::Sever,
+        }
+    }
+
+    const fn notice(self) -> &'static str {
+        match self.applied_level() {
+            Level::Sever | Level::Freeze => "wall.blocked",
+            Level::Throttle => "wall.throttled",
+            Level::Observe | Level::Pass => "wall.review",
+        }
+    }
+}
+
+/// Apply any kernel XDP policy action implied by `verdict` and report the exact
+/// enforcement outcome, distinguishing inline drops, confirmed map updates, and
+/// failed kernel policy requests so notifications never over-report blocks.
+#[allow(clippy::too_many_arguments)]
+fn apply_xdp_policy(
+    effective: WallMode,
+    enforce: bool,
+    remote: std::net::IpAddr,
+    verdict: &InboundVerdict,
+    power: PowerProfile,
+    protected: bool,
+    arm_mirage: impl FnOnce(std::net::IpAddr, u8, u8, u16, u8, u8, Duration) -> io::Result<()>,
+    quarantine: impl FnOnce(std::net::IpAddr, Duration) -> io::Result<()>,
+) -> XdpEnforcement {
+    if !enforce {
+        return XdpEnforcement::ObserveOnly;
+    }
+    if matches!(
+        verdict.rule,
+        "wall.neighbor_conflict" | "wall.ndp_neighbor_conflict"
+    ) {
+        return XdpEnforcement::InlineDrop;
+    }
+    if verdict.rule == "wall.normalization_evasion_drop" {
+        // Host-wide malformed packet drops are gated to managed Strict mode in wall_xdp.bpf.c.
+        return if effective == WallMode::Strict {
+            XdpEnforcement::InlineDrop
+        } else {
+            XdpEnforcement::ObserveOnly
+        };
+    }
+    if remote.is_loopback() || protected {
+        return XdpEnforcement::ObserveOnly;
+    }
+    if verdict.action == InboundAction::MirageSynAck {
+        let Some(reply) = verdict.mirage else {
+            return XdpEnforcement::ObserveOnly;
+        };
+        let (synack_max, zwp_max) = match power {
+            PowerProfile::Battery => (1, 2),
+            PowerProfile::AcPower => (2, 4),
+        };
+        return match arm_mirage(
+            remote,
+            reply.persona.id,
+            reply.persona.ttl,
+            reply.window,
+            synack_max,
+            zwp_max,
+            Duration::from_secs(120),
+        ) {
+            Ok(()) => XdpEnforcement::MirageArmed,
+            Err(_) => XdpEnforcement::UpdateFailed,
+        };
+    }
+    if let Some(ttl) = verdict.quarantine_ttl() {
+        return match quarantine(remote, ttl) {
+            Ok(()) => XdpEnforcement::Quarantined,
+            Err(_) => XdpEnforcement::UpdateFailed,
+        };
+    }
+    XdpEnforcement::ObserveOnly
+}
+
+impl Host {
     pub(super) fn run_wall_xdp(
         &mut self,
         samples: Vec<XdpSample>,
@@ -1005,51 +1108,38 @@ impl Host {
                     inbound.is_protected_infrastructure(ev.remote),
                 )
             };
-            if enforce && !ev.remote.is_loopback() && !protected {
-                if let Some(plane) = self.plane.as_mut() {
-                    if verdict.action == InboundAction::MirageSynAck {
-                        if let Some(reply) = verdict.mirage {
-                            let (synack_max, zwp_max) = match power {
-                                PowerProfile::Battery => (1, 2),
-                                PowerProfile::AcPower => (2, 4),
-                            };
-                            let _ = plane.wall_xdp_arm_mirage(
-                                ev.remote,
-                                reply.persona.id,
-                                reply.persona.ttl,
-                                reply.window,
-                                synack_max,
-                                zwp_max,
-                                Duration::from_secs(120),
-                            );
-                        }
-                    } else if verdict.mirage_verified || verdict.rule == "wall.quarantined_peer_drop"
-                    {
-                        let _ = plane.wall_xdp_quarantine(ev.remote, Duration::from_secs(86_400));
-                    } else if verdict.action == InboundAction::Drop
-                        && matches!(
-                            verdict.rule,
-                            "wall.service_cve_probe"
-                                | "wall.service_slowloris_dos"
-                                | "wall.service_preauth_flood"
-                                | "wall.service_proto_confusion"
-                                | "wall.service_ja4_scanner"
-                        )
-                    {
-                        let _ = plane.wall_xdp_quarantine(ev.remote, Duration::from_secs(600));
+            let enforcement = apply_xdp_policy(
+                self.wall.effective,
+                enforce,
+                ev.remote,
+                &verdict,
+                power,
+                protected,
+                |ip, persona_id, ttl, win, syn_max, zwp_max, dur| match self.plane.as_mut() {
+                    Some(plane) => {
+                        plane.wall_xdp_arm_mirage(ip, persona_id, ttl, win, syn_max, zwp_max, dur)
                     }
+                    None => Err(io::Error::other("missing kernel provider")),
+                },
+                |ip, ttl| match self.plane.as_mut() {
+                    Some(plane) => plane.wall_xdp_quarantine(ip, ttl),
+                    None => Err(io::Error::other("missing kernel provider")),
+                },
+            );
+            match enforcement {
+                XdpEnforcement::MirageArmed | XdpEnforcement::Quarantined => {
+                    self.wall.installed = self.wall.installed.saturating_add(1);
                 }
+                XdpEnforcement::UpdateFailed => {
+                    self.wall.declined = self.wall.declined.saturating_add(1);
+                }
+                XdpEnforcement::ObserveOnly | XdpEnforcement::InlineDrop => {}
             }
             if verdict.level < Level::Observe || verdict.rule.is_empty() {
                 continue;
             }
-            let notice = if enforce && verdict.level >= Level::Sever {
-                "wall.blocked"
-            } else if enforce && verdict.level == Level::Throttle {
-                "wall.throttled"
-            } else {
-                "wall.review"
-            };
+            let applied = enforcement.applied_level();
+            let notice = enforcement.notice();
             let record = json!({
                 "uid": 0,
                 "pid": 0,
@@ -1057,6 +1147,9 @@ impl Host {
                 "rule": verdict.rule,
                 "score": verdict.score,
                 "selected": verdict.level as u8,
+                "applied": applied as u8,
+                "enforced": applied > Level::Observe,
+                "xdp_policy": enforcement.as_str(),
                 "mirage_verified": verdict.mirage_verified,
                 "xdp": true
             });

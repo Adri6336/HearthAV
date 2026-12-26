@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 try:
     from .hi_bindings import (
@@ -42,6 +42,12 @@ try:
         ensure_private_dir,
         get_core,
         verify_proof_binding,
+    )
+    from .hearth_immune_ipc import (
+        ImmuneControlServer,
+        bump_thaw_gen as _bump_thaw_gen,
+        read_thaw_gen_stamp as _read_thaw_gen_stamp,
+        request_live_thaw as _request_live_thaw,
     )
     from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from .hearth_immune_persist import PersistenceHealer
@@ -74,6 +80,12 @@ except ImportError:
         ensure_private_dir,
         get_core,
         verify_proof_binding,
+    )
+    from hearth_immune_ipc import (
+        ImmuneControlServer,
+        bump_thaw_gen as _bump_thaw_gen,
+        read_thaw_gen_stamp as _read_thaw_gen_stamp,
+        request_live_thaw as _request_live_thaw,
     )
     from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from hearth_immune_persist import PersistenceHealer
@@ -127,7 +139,7 @@ class AuditLedger:
         self._lock = threading.RLock()
         old_umask = os.umask(0o077)
         try:
-            self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA synchronous=FULL")
             had_meta_table = (
@@ -390,10 +402,47 @@ class AuditLedger:
                     "lineage_id": str(body.get("lineage_id") or incident_id),
                     "pids": pids,
                     "backend": str(body.get("backend") or ""),
+                    "cgroup_path": body.get("cgroup_path") if isinstance(body.get("cgroup_path"), str) else None,
                 }
             elif action in ("immune_evicted", "immune_thawed"):
                 active = None
         return active
+
+    def latest_thaw_seq(self) -> int:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) FROM ledger_entries WHERE action = 'immune_thawed'"
+            ).fetchone()
+        return int(row[0]) if row else 0
+
+    def list_thaws_since(self, last_seq: int) -> tuple[int, list[dict[str, Any]]]:
+        """Return verified `immune_thawed` ledger entries strictly newer than `last_seq`."""
+        if not self.verify_chain().get("ok", False):
+            return last_seq, []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT seq, body FROM ledger_entries "
+                "WHERE action = 'immune_thawed' AND seq > ? ORDER BY seq ASC",
+                (int(last_seq),),
+            ).fetchall()
+        max_seq = int(last_seq)
+        out: list[dict[str, Any]] = []
+        for seq, raw_body in rows:
+            seq_i = int(seq)
+            if seq_i > max_seq:
+                max_seq = seq_i
+            try:
+                body = json.loads(raw_body)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if isinstance(body, dict) and isinstance(body.get("incident_id"), str):
+                out.append({
+                    "seq": seq_i,
+                    "incident_id": body["incident_id"],
+                    "lineage_id": str(body.get("lineage_id") or ""),
+                    "mark_false_positive": bool(body.get("mark_false_positive", False)),
+                })
+        return max_seq, out
 
     def verify_chain(self) -> dict[str, Any]:
         with self._lock:
@@ -571,6 +620,17 @@ class AutonomyCircuitBreaker:
             self._fp_events.clear()
             self._persist()
 
+    def reload_from_ledger(self) -> None:
+        """Synchronize circuit-breaker state written by another same-UID process."""
+        if self._ledger is None:
+            return
+        with self._lock:
+            persisted_open, m3_ev, fp_ev = self._ledger.load_breaker_state()
+            self._open = persisted_open
+            self._m3_events = m3_ev
+            self._fp_events = fp_ev
+            self._prune(time.time())
+
 
 _IMMUNE_KEY_NAME = "immune.key"
 
@@ -668,6 +728,8 @@ class ImmuneEngine:
             cgroup_root=self.cgroup_root,
             esys_guard=self.esys_guard,
             core=self.core,
+            external_thaw_check=self._is_externally_thawed,
+            on_external_thaw=self._handle_damper_external_thaw,
         )
         self.shadow = ShadowJournal(
             shadow_dir=self.shadow_dir,
@@ -705,6 +767,11 @@ class ImmuneEngine:
         self._lock = threading.RLock()
         self._incident_trust: dict[str, TrustLevel] = {}
         self._incident_lineage: dict[str, str] = {}
+        self._thaw_gen_stamp = _read_thaw_gen_stamp(self.state_dir)
+        self._last_thaw_seq = self.ledger.latest_thaw_seq()
+        self._externally_thawed_ids: set[str] = set()
+        self._on_thaw_callback: Callable[[str, str, bool], None] | None = None
+        self._control = ImmuneControlServer(self.state_dir)
 
         # Online behavioral baseline checkpointing (W2-7 anti-poisoning)
         self._baseline_learning_frozen = False
@@ -716,6 +783,111 @@ class ImmuneEngine:
             canonical_json(self._behavioral_baseline_anchor).encode("ascii")
         ).hexdigest()
         self._load_ml_checkpoint_best_effort()
+
+    def _is_externally_thawed(self, incident_id: str) -> bool:
+        if incident_id in self._externally_thawed_ids:
+            return True
+        stamp = _read_thaw_gen_stamp(self.state_dir)
+        if stamp is None or stamp == self._thaw_gen_stamp:
+            return False
+        self.sync_external_control()
+        return incident_id in self._externally_thawed_ids
+
+    def _handle_damper_external_thaw(self, incident_id: str) -> None:
+        _ = incident_id
+        self.sync_external_control()
+
+    def sync_external_control(self) -> list[dict[str, Any]]:
+        """Reconcile cross-process CLI thaws into live dampers, ML sentinel, and breaker."""
+        stamp = _read_thaw_gen_stamp(self.state_dir)
+        if stamp is None or stamp == self._thaw_gen_stamp:
+            return []
+        callbacks: list[tuple[str, str, bool]] = []
+        with self._lock:
+            stamp = _read_thaw_gen_stamp(self.state_dir)
+            if stamp is None or stamp == self._thaw_gen_stamp:
+                return []
+            new_seq, events = self.ledger.list_thaws_since(self._last_thaw_seq)
+            self._thaw_gen_stamp = stamp
+            self._last_thaw_seq = max(self._last_thaw_seq, new_seq)
+            if not events:
+                return []
+            for ev in events:
+                inc_id = ev["incident_id"]
+                fp = bool(ev.get("mark_false_positive", False))
+                if len(self._externally_thawed_ids) >= 512:
+                    self._externally_thawed_ids.clear()
+                self._externally_thawed_ids.add(inc_id)
+                self.reflex.unthrottle_m1(inc_id)
+                self.reflex.thaw_m2(inc_id)
+                lin = self._incident_lineage.get(inc_id) or ev.get("lineage_id") or ""
+                if lin:
+                    self.ml_sentinel.reset_lineage(lin)
+                self._baseline_learning_frozen = False
+                self.ml_checkpoint_error = False
+                self.ml_sentinel.unfreeze_calibration()
+                callbacks.append((inc_id, lin, fp))
+            self.circuit_breaker.reload_from_ledger()
+        cb = self._on_thaw_callback
+        if cb is not None:
+            for inc_id, lin, fp in callbacks:
+                try:
+                    cb(inc_id, lin, fp)
+                except Exception:
+                    pass
+        return events
+
+    def start_control_server(
+        self, *, on_thaw: Callable[[str, str, bool], None] | None = None
+    ) -> bool:
+        """Bind a same-UID SO_PEERCRED SEQPACKET control socket for live CLI thaws."""
+        if on_thaw is not None:
+            self._on_thaw_callback = on_thaw
+        return self._control.start()
+
+    def control_fd(self) -> int | None:
+        return self._control.fileno()
+
+    def stop_control_server(self) -> None:
+        self._control.stop()
+
+    def poll_control(self) -> list[dict[str, Any]]:
+        """Process live IPC thaw requests and any shared-ledger thaw updates."""
+        handled = list(self.sync_external_control())
+        handled.extend(
+            self._control.poll(
+                lambda inc_id, fp: (
+                    self.thaw_incident(inc_id, mark_false_positive=fp),
+                    bool(self.ml_sentinel.telemetry_summary().get("frozen", False)),
+                )
+            )
+        )
+        return handled
+
+    def prepare_live_session(
+        self,
+        *,
+        on_thaw: Callable[[str, str, bool], None] | None = None,
+        readonly_home: bool = False,
+    ) -> bool:
+        """Load or capture clean baselines, snapshot protected origins, and start live IPC."""
+        manifest_path = self.state_dir / "baseline" / "baseline_manifest.json"
+        baseline_ok = True
+        if manifest_path.is_file():
+            baseline_ok = bool(self.persist.load_baseline())
+        else:
+            if getattr(self.persist, "_sign_key", None) is None:
+                key = _load_or_create_immune_key(self.state_dir, create=True)
+                if key is not None:
+                    self.set_sign_key(key)
+                self.persist.capture_baseline(label="clean", sign_key=key)
+            else:
+                self.persist.capture_baseline(label="clean")
+        if not readonly_home:
+            for root in self.protected_roots:
+                self.shadow.snapshot_existing_baseline(root, capture_files=True)
+        self.start_control_server(on_thaw=on_thaw)
+        return baseline_ok
 
     def _load_ml_checkpoint_best_effort(self) -> bool:
         """Fail-closed load of HMAC-authenticated ML calibration state when present."""
@@ -744,6 +916,7 @@ class ImmuneEngine:
 
     def checkpoint_ml(self) -> Path | None:
         """Atomically persist HMAC-authenticated LiquidImmuneSentinel calibration state."""
+        self.sync_external_control()
         if self._sign_key is None or self.ml_checkpoint_error:
             return None
         return self.ml_sentinel.checkpoint_state()
@@ -850,6 +1023,7 @@ class ImmuneEngine:
         ML-driven escalation strictly caps at M1 (throttle) or M2 (reversible
         stasis) and freezes online baseline adaptation (W2-7).
         """
+        self.sync_external_control()
         assessment = self.ml_sentinel.observe(
             lineage_id,
             features,
@@ -1030,7 +1204,7 @@ class ImmuneEngine:
                 incident_id=inc_id,
                 lineage_id=signal.lineage_id,
                 pids=list(cont.affected_pids),
-                backend=cont.backend,
+                backend=cont.backend, cgroup_path=cont.cgroup_path,
             )
             return HealIncidentReport(
                 incident_id=inc_id,
@@ -1065,7 +1239,7 @@ class ImmuneEngine:
             incident_id=inc_id,
             lineage_id=signal.lineage_id,
             pids=list(cont_m2.affected_pids),
-            backend=cont_m2.backend,
+            backend=cont_m2.backend, cgroup_path=cont_m2.cgroup_path,
             latency_ms=round(cont_m2.latency_ms, 3),
         )
 
@@ -1274,15 +1448,48 @@ class ImmuneEngine:
     # Reversibility: Thaw & 1-Click Undo
     # ------------------------------------------------------------------
     def thaw_incident(self, incident_id: str, mark_false_positive: bool = False) -> bool:
-        unthrottled = self.reflex.unthrottle_m1(incident_id)
-        thawed = self.reflex.thaw_m2(incident_id)
-        if not (thawed or unthrottled):
+        local_unthrottled = self.reflex.unthrottle_m1(incident_id)
+        local_thawed = self.reflex.thaw_m2(incident_id)
+        recorded = None
+        if not (local_thawed or local_unthrottled):
             recorded = self.ledger.find_incident_containment(incident_id)
-            if recorded is not None:
-                if incident_id not in self._incident_lineage:
-                    self._incident_lineage[incident_id] = recorded["lineage_id"]
-                if recorded["pids"]:
-                    thawed = self.reflex.thaw_pids_cross_process(recorded["pids"])
+            if recorded is not None and incident_id not in self._incident_lineage:
+                self._incident_lineage[incident_id] = recorded["lineage_id"]
+        lin = self._incident_lineage.get(
+            incident_id, recorded["lineage_id"] if recorded is not None else incident_id
+        )
+        tripped = bool(mark_false_positive and self.circuit_breaker.record_false_positive_undo(lin))
+        self.ledger.add(
+            "immune_thawed",
+            "user",
+            incident_id=incident_id,
+            lineage_id=lin,
+            mark_false_positive=bool(mark_false_positive),
+        )
+        if tripped:
+            self.ledger.add(
+                "circuit_breaker_tripped",
+                "immune",
+                incident_id=incident_id,
+                lineage_id=lin,
+                reason="false_positive_thaw",
+            )
+        new_stamp = _bump_thaw_gen(self.core, self.state_dir, incident_id)
+        with self._lock:
+            if new_stamp is not None:
+                self._thaw_gen_stamp = new_stamp
+            self._last_thaw_seq = max(self._last_thaw_seq, self.ledger.latest_thaw_seq())
+        cross_thawed = False
+        if recorded is not None:
+            if recorded.get("action") == "immune_throttled":
+                # Allow any concurrent damper worker without IPC socket to observe thaw.gen and exit.
+                time.sleep(0.035)
+            cg_path = recorded.get("cgroup_path")
+            if cg_path:
+                cross_thawed = self.reflex.thaw_cgroup_cross_process(cg_path, recorded["action"]) or cross_thawed
+            if recorded["pids"]:
+                cross_thawed = self.reflex.thaw_pids_cross_process(recorded["pids"]) or cross_thawed
+        self.ml_sentinel.reset_lineage(lin)
         self._baseline_learning_frozen = False
         self.ml_checkpoint_error = False
         self.ml_sentinel.unfreeze_calibration()
@@ -1290,23 +1497,13 @@ class ImmuneEngine:
             self.checkpoint_ml()
         except (OSError, ValueError):
             pass
-        self.ledger.add(
-            "immune_thawed",
-            "user",
-            incident_id=incident_id,
-            mark_false_positive=bool(mark_false_positive),
-        )
-        if mark_false_positive:
-            lin = self._incident_lineage.get(incident_id, incident_id)
-            if self.circuit_breaker.record_false_positive_undo(lin):
-                self.ledger.add(
-                    "circuit_breaker_tripped",
-                    "immune",
-                    incident_id=incident_id,
-                    lineage_id=lin,
-                    reason="false_positive_thaw",
-                )
-        return thawed or unthrottled
+        cb = self._on_thaw_callback
+        if cb is not None:
+            try:
+                cb(incident_id, lin, bool(mark_false_positive))
+            except Exception:
+                pass
+        return local_thawed or local_unthrottled or cross_thawed
 
     def undo_incident(self, incident_id: str, actor: str = "user") -> UndoReceipt:
         proofs = self.ledger.list_incident_proofs(incident_id)
@@ -1419,6 +1616,7 @@ class ImmuneEngine:
         return manifest_path
 
     def close(self, *, save_checkpoint: bool = True) -> None:
+        self.stop_control_server()
         if save_checkpoint:
             try:
                 self.checkpoint_ml()
@@ -1608,6 +1806,19 @@ def cli(argv: list[str]) -> int:
         return 0
 
     ensure_private_dir(sdir)
+    if args.subcommand == "thaw":
+        live_reply = _request_live_thaw(sdir, args.incident_id, bool(args.false_positive))
+        if live_reply is not None:
+            out = {
+                "incident_id": live_reply["incident_id"],
+                "thawed": bool(live_reply["thawed"]),
+                "false_positive": bool(args.false_positive),
+                "ml_frozen": bool(live_reply["ml_frozen"]),
+                "handled_by": str(live_reply.get("handled_by", "live_monitor")),
+            }
+            print(json.dumps(out, sort_keys=True, indent=2))
+            return 0 if out["thawed"] else 2
+
     eng = ImmuneEngine(
         state_dir=sdir,
         home_root=hroot,
@@ -1625,6 +1836,7 @@ def cli(argv: list[str]) -> int:
                 "thawed": bool(thawed),
                 "false_positive": bool(args.false_positive),
                 "ml_frozen": bool(eng.ml_sentinel.telemetry_summary().get("frozen", False)),
+                "handled_by": "direct_fallback",
             }
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if thawed else 2

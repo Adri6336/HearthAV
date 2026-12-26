@@ -39,6 +39,7 @@ pub use mirage::{
     min_tcp_wire_len, reply_tcp_wire_len, MirageReply, PhantomPersona, PowerProfile,
     PHANTOM_PERSONAS,
 };
+pub use service_guard::{is_service_guard_rule, SERVICE_GUARD_RULES};
 pub use siphash::{siphash24, PrefixKey, SipKey};
 
 use crate::{slots::Slots, Decision, Level};
@@ -145,6 +146,11 @@ pub struct InboundVerdict {
     pub tarpit_delay_factor: u8,
 }
 
+/// Kernel XDP quarantine TTL for cryptographically verified Mirage attackers (24 hours).
+pub const MIRAGE_QUARANTINE_TTL: std::time::Duration = std::time::Duration::from_secs(86_400);
+/// Kernel XDP quarantine TTL for Tier-C exposed-service attacks (10 minutes).
+pub const SERVICE_GUARD_QUARANTINE_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
 impl InboundVerdict {
     const fn pass(fastpath: bool) -> Self {
         Self {
@@ -158,6 +164,30 @@ impl InboundVerdict {
             userspace_notified: false,
             tarpit_delay_factor: 1,
         }
+    }
+
+    /// Return whether this verdict originated from Tier-C exposed-service inspection.
+    #[must_use]
+    pub fn is_service_guard(&self) -> bool {
+        is_service_guard_rule(self.rule)
+    }
+
+    /// Return the kernel XDP quarantine duration requested by this verdict, if any.
+    ///
+    /// Verified cryptographic Mirage peers receive a 24-hour quarantine; active Tier-C
+    /// exposed-service attacks (`ServiceGuard`) receive a 10-minute quarantine.
+    #[must_use]
+    pub fn quarantine_ttl(&self) -> Option<std::time::Duration> {
+        if self.level < Level::Sever {
+            return None;
+        }
+        if self.mirage_verified || self.rule == "wall.quarantined_peer_drop" {
+            return Some(MIRAGE_QUARANTINE_TTL);
+        }
+        if self.action == InboundAction::Drop && self.is_service_guard() {
+            return Some(SERVICE_GUARD_QUARANTINE_TTL);
+        }
+        None
     }
 }
 

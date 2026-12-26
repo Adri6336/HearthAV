@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **145** (118,403 LOC) / **129** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (120,575 LOC across 194 `.rs` files) |
+| Root Python Modules (non-test / test) | **146** (119,230 LOC) / **129** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (121,471 LOC across 194 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **35** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.5%** / **45.8%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **146/146** (100%) / **33.1%** / **46.0%** |
 
 ## 3. Subsystem Context Graph
 
@@ -136,22 +136,22 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`145/145`)
+  - Python module docstrings: **100% required** (`146/146`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
-| [`monitor.py`](../../src/monitoring/monitor.py) | **1,997** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
+| [`monitor.py`](../../src/monitoring/monitor.py) | **1,993** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,971** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | **1,882** | `hearth_immune` | [`handle_signal`](../../src/immune/hearth_immune.py#L1099-L1445) (347) |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,792** | `bash_inspector` | — |
-| [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | **1,747** | `bash_inspector` | — |
 
 ### Largest Rust Source Files (`HearthAV/core`)
 

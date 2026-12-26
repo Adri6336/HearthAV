@@ -260,8 +260,8 @@ PROTECTION = [
     ("pause_process", "Briefly pause matching apps", "Pause up to 16 matching programs for about five seconds after two scans confirm a signature in Downloads."),
     ("auto_quarantine", "Move matching downloads to quarantine", "Keep a download separate after two scans find the same threat."),
     ("immune_heal", "HearthImmune active healing & recovery",
-     "Enables graduated containment, pre-write shadow backups, and persistence baseline recovery on major intrusion alerts, "
-     "plus on-demand 'hearthav immune' verification and undo. Escalates severe incidents to Offline scan."),
+     "Enables live behavioral containment (M1/M2), pre-write shadow backups, and persistence baseline recovery on major intrusion alerts, "
+     "plus 'hearthav immune' thaw, verification and undo. Escalates severe incidents to Offline scan."),
 ]
 ADVANCED = [
     ("sensitivity", "How often to flag unusual activity", "More warnings can mean more false alarms."),

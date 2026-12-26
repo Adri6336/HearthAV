@@ -858,4 +858,46 @@ fn hearthd_bridge_power_detection_and_wall_sample_ingress() {
     assert!(verified.mirage_verified);
     assert_eq!(verified.rule, "wall.mirage_exploit_capture");
     assert!(xdp_s.is_quarantined(scanner));
+    assert_eq!(verified.quarantine_ttl(), Some(MIRAGE_QUARANTINE_TTL));
+}
+
+#[test]
+fn service_guard_rules_match_every_finding_and_quarantine_ttl() {
+    use super::service_guard::ServiceFinding;
+    assert_eq!(SERVICE_GUARD_RULES.len(), ServiceFinding::ALL.len());
+    for finding in ServiceFinding::ALL {
+        let rule = finding.rule();
+        assert!(
+            SERVICE_GUARD_RULES.contains(&rule),
+            "missing ServiceFinding rule {rule} from SERVICE_GUARD_RULES"
+        );
+        assert!(is_service_guard_rule(rule));
+        let drop_verdict = InboundVerdict {
+            action: InboundAction::Drop,
+            level: Level::Sever,
+            rule,
+            score: finding.score(),
+            mirage: None,
+            mirage_verified: false,
+            fastpath_bypassed: false,
+            userspace_notified: true,
+            tarpit_delay_factor: 1,
+        };
+        assert!(drop_verdict.is_service_guard());
+        assert_eq!(
+            drop_verdict.quarantine_ttl(),
+            Some(SERVICE_GUARD_QUARANTINE_TTL),
+            "ServiceFinding rule {rule} must request 600s kernel XDP quarantine"
+        );
+
+        let shadow_verdict = InboundVerdict {
+            action: InboundAction::Observe,
+            level: Level::Observe,
+            ..drop_verdict
+        };
+        assert_eq!(shadow_verdict.quarantine_ttl(), None);
+    }
+    assert!(!is_service_guard_rule("wall.service_slowloris_dos"));
+    assert!(!is_service_guard_rule("wall.service_preauth_flood"));
+    assert!(!is_service_guard_rule("wall.service_proto_confusion"));
 }

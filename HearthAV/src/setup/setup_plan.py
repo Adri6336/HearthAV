@@ -421,9 +421,10 @@ class Protection:
             parts.append(f"For {self.folder}, two scans must confirm the same signature before HearthAV can "
                          + " and ".join(actions) + ". False positives are possible.")
         if self.immune_heal:
-            parts.append("Active immune healing prepares the HearthImmune baseline for on-demand "
-                         "verification and surgical recovery via 'hearthav immune' (live background "
-                         "auto-healing is not active in the file monitor yet).")
+            parts.append("Active immune healing (HearthImmune) enables live behavioral monitoring with "
+                         "reversible process containment (M1/M2), pre-write document shadow recovery and "
+                         "persistence healing on confirmed intrusion alerts, plus 'hearthav immune' thaw, "
+                         "verification and undo.")
         return " ".join(parts)
 
 

@@ -82,6 +82,21 @@ class _FileHistory:
     writes: list[tuple[str, float, str]] = field(default_factory=list)
 
 
+@dataclass
+class _CleanBaselineEntry:
+    entry_id: str
+    target_path: str
+    shadow_path: str
+    sha256: str
+    size: int
+    mode: int
+    dev: int
+    ino: int
+    mtime_ns: int
+    backend_used: int
+    captured_at: float
+
+
 class ShadowJournal:
     """Dual-backend Btrfs/XFS reflink + Ext4 copy_file_range pre-write micro-journal."""
 
@@ -124,6 +139,8 @@ class ShadowJournal:
 
         self._lock = threading.RLock()
         self._protected_origin_paths: set[str] = set()
+        self._clean_baselines: OrderedDict[str, _CleanBaselineEntry] = OrderedDict()
+        self._clean_inflight: set[str] = set()
         self._entries: dict[str, _ShadowEntry] = {}
         self._protected_tier: OrderedDict[str, int] = OrderedDict()
         self._ephemeral_tier: OrderedDict[str, int] = OrderedDict()
@@ -210,10 +227,24 @@ class ShadowJournal:
                 continue
         return False
 
-    def snapshot_existing_baseline(self, root: Path) -> int:
-        """Marks existing regular files under root as protected-origin before monitoring."""
+    def snapshot_existing_baseline(
+        self,
+        root: Path,
+        *,
+        capture_files: bool = False,
+        max_files: int = 256,
+        max_file_bytes: int = 4 * 1024 * 1024,
+    ) -> int:
+        """Marks existing regular files under root as protected-origin before monitoring.
+
+        When `capture_files=True`, also proactively preserves bounded clean pre-write
+        shadow copies into the protected tier so rollback succeeds even against rapid
+        `O_TRUNC` / unlink ransomware attacks.
+        """
         root_p = Path(root).resolve()
         count = 0
+        captured_files = 0
+        to_capture: list[Path] = []
         if not root_p.is_dir() or root_p.is_symlink():
             return 0
         with self._lock:
@@ -231,14 +262,189 @@ class ShadowJournal:
                     if stat.S_ISREG(st.st_mode):
                         self._protected_origin_paths.add(self._canonical_path(full))
                         count += 1
+                        if (
+                            capture_files
+                            and len(to_capture) < max_files
+                            and 0 < st.st_size <= max_file_bytes
+                            and st.st_nlink == 1
+                        ):
+                            to_capture.append(full)
+        if capture_files:
+            for fp in to_capture:
+                if captured_files >= max_files:
+                    break
+                if self.preserve_clean_file(fp, max_file_bytes=max_file_bytes):
+                    captured_files += 1
         return count
 
-    def _delete_shadow_file(self, entry: _ShadowEntry) -> None:
-        if entry.shadow_path:
+    def _is_shadow_path_referenced(self, shadow_path: str) -> bool:
+        if any(e.shadow_path == shadow_path for e in self._entries.values()):
+            return True
+        return any(b.shadow_path == shadow_path for b in self._clean_baselines.values())
+
+    def _unlink_if_unreferenced(self, shadow_path: str | None) -> None:
+        if shadow_path and not self._is_shadow_path_referenced(shadow_path):
             try:
-                self._core.unlink_nosymlink(entry.shadow_path, allow_symlink=True)
+                self._core.unlink_nosymlink(shadow_path, allow_symlink=True)
             except HIError:
                 pass
+
+    def _delete_shadow_file(self, entry: _ShadowEntry) -> None:
+        self._unlink_if_unreferenced(entry.shadow_path)
+
+    def preserve_clean_file(
+        self,
+        target_path: Path,
+        *,
+        max_file_bytes: int = 4 * 1024 * 1024,
+    ) -> bool:
+        """Proactively capture a clean pre-write shadow copy into the Protected Tier."""
+        tpath = Path(target_path)
+        norm = self._canonical_path(tpath)
+        if not self._is_under_protected_root(norm):
+            return False
+        size_cap = min(int(max_file_bytes), self.protected_cap_bytes, HI_MAX_FILE_BYTES)
+        entry_id = secrets.token_hex(16)
+        dst_path = self.shadow_dir / f"{entry_id}.shadow"
+
+        with self._lock:
+            if norm in self._clean_inflight:
+                return False
+            try:
+                lst = os.lstat(tpath)
+                if not stat.S_ISREG(lst.st_mode) or lst.st_nlink != 1:
+                    return False
+                fid = self._core.stat_nosymlink(tpath)
+                if not stat.S_ISREG(fid.mode) or fid.nlink != 1:
+                    return False
+            except (HIError, OSError):
+                return False
+            file_size = int(fid.size)
+            file_mode = stat.S_IMODE(fid.mode)
+            if file_size <= 0 or file_size > size_cap:
+                return False
+            self._protected_origin_paths.add(norm)
+            prev = self._clean_baselines.get(norm)
+            if (
+                prev is not None
+                and prev.dev == lst.st_dev
+                and prev.ino == lst.st_ino
+                and prev.mtime_ns == lst.st_mtime_ns
+                and prev.size == file_size
+                and Path(prev.shadow_path).is_file()
+            ):
+                self._clean_baselines.move_to_end(norm)
+                return True
+            extra_needed = max(0, file_size - (prev.size if prev is not None else 0))
+            if not self._make_room_protected(extra_needed):
+                return False
+            self._protected_bytes += file_size
+            self._clean_inflight.add(norm)
+            copy_flags = HI_COPY_FSYNC | HI_COPY_REJECT_HARDLINK
+            if self.backend == ShadowBackend.COW_REFLINK:
+                copy_flags |= HI_COPY_PREFER_FICLONE
+
+        shadow_file: str | None = None
+        sha_hex: str | None = None
+        actual_size = 0
+        backend_used = 0
+        captured = False
+        try:
+            cres = self._core.copy_file_safe(
+                tpath,
+                dst_path,
+                dst_mode=0o400,
+                max_bytes=size_cap,
+                flags=copy_flags,
+            )
+            shadow_file = str(dst_path)
+            sha_hex = cres.sha256_hex.decode("ascii")
+            actual_size = int(cres.bytes_copied)
+            backend_used = int(cres.backend_used)
+            captured = True
+        except HIError:
+            captured = False
+
+        with self._lock:
+            self._clean_inflight.discard(norm)
+            if not captured or shadow_file is None or sha_hex is None:
+                self._protected_bytes = max(0, self._protected_bytes - file_size)
+                return False
+            delta = actual_size - file_size
+            self._protected_bytes = max(0, self._protected_bytes + delta)
+            self._protected_tier[entry_id] = actual_size
+            old = self._clean_baselines.get(norm)
+            self._clean_baselines[norm] = _CleanBaselineEntry(
+                entry_id=entry_id,
+                target_path=norm,
+                shadow_path=shadow_file,
+                sha256=sha_hex,
+                size=actual_size,
+                mode=file_mode,
+                dev=lst.st_dev,
+                ino=lst.st_ino,
+                mtime_ns=lst.st_mtime_ns,
+                backend_used=backend_used,
+                captured_at=time.time(),
+            )
+            self._clean_baselines.move_to_end(norm)
+            if old is not None:
+                old_sz = self._protected_tier.pop(old.entry_id, old.size)
+                self._protected_bytes = max(0, self._protected_bytes - old_sz)
+                self._unlink_if_unreferenced(old.shadow_path)
+            return True
+
+    def bind_baseline_for_lineage(self, target_path: Path, lineage_id: str, pid: int) -> bool:
+        """Bind an already-captured clean pre-write shadow to `lineage_id` without reading disk.
+
+        Never reads `target_path` from disk (honoring V2-054 against post-write capture).
+        """
+        norm = self._canonical_path(Path(target_path))
+        with self._lock:
+            if norm not in self._clean_baselines:
+                return False
+        captured, _pressure = self.record_pre_write(target_path, lineage_id, pid, is_new_file=False)
+        return captured
+
+    def bind_baseline_paths(
+        self, candidates: Iterable[Any], lineage_id: str, pid: int
+    ) -> tuple[Path, ...]:
+        """Bind every candidate `Path` with a pre-captured clean shadow to `lineage_id`."""
+        bound: list[Path] = []
+        for p in candidates:
+            if isinstance(p, Path) and self.bind_baseline_for_lineage(p, lineage_id, pid) is True:
+                bound.append(p)
+        return tuple(bound)
+
+    def preserve_clean_directory(
+        self,
+        directory: Path,
+        *,
+        allowed_suffixes: frozenset[str] | set[str],
+        max_files: int = 16,
+        max_file_bytes: int = 4 * 1024 * 1024,
+    ) -> int:
+        """Bounded calm-sweep preservation of clean regular documents inside `directory`."""
+        captured = 0
+        try:
+            with os.scandir(directory) as it:
+                for entry in it:
+                    if captured >= max_files:
+                        break
+                    child = Path(directory) / entry.name
+                    if child.suffix.lower() not in allowed_suffixes:
+                        continue
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or not 0 < st.st_size <= max_file_bytes:
+                            continue
+                    except OSError:
+                        continue
+                    if self.preserve_clean_file(child, max_file_bytes=max_file_bytes):
+                        captured += 1
+        except OSError:
+            pass
+        return captured
 
     def _evict_entry_metadata(self, eid: str) -> None:
         """Remove a single non-protected entry and clean empty history references (caller holds _lock)."""
@@ -366,6 +572,46 @@ class ShadowJournal:
                 ):
                     pressure = True
                 return False, pressure
+
+            # Reuse proactively captured clean baseline shadow in O(1) without touching disk
+            # (protects against O_TRUNC / unlink / already-started overwrites!).
+            clean_base = None if is_new_file else self._clean_baselines.get(norm)
+            if clean_base is not None:
+                cur_lbytes = self._lineage_bytes.get(lineage_id, 0) + max(clean_base.size, 1)
+                cur_lfiles = self._lineage_files.get(lineage_id, 0) + 1
+                self._lineage_bytes[lineage_id] = cur_lbytes
+                self._lineage_files[lineage_id] = cur_lfiles
+                if (
+                    cur_lbytes >= int(self.max_lineage_bytes * 0.80)
+                    or cur_lfiles >= int(self.max_lineage_files * 0.80)
+                ):
+                    pressure = True
+                entry = _ShadowEntry(
+                    entry_id=entry_id,
+                    target_path=norm,
+                    lineage_id=lineage_id,
+                    pid=int(pid),
+                    shadow_path=clean_base.shadow_path,
+                    sha256=clean_base.sha256,
+                    size=clean_base.size,
+                    mode=clean_base.mode,
+                    existed_before=True,
+                    is_protected_origin=True,
+                    created_at=time.time(),
+                    backend_used=clean_base.backend_used,
+                    capture_failed=False,
+                )
+                self._entries[entry_id] = entry
+                self._path_lineage_entry[(norm, lineage_id)] = entry_id
+                hist = self._histories.get(norm)
+                if hist is None:
+                    hist = _FileHistory(target_path=norm)
+                    self._histories[norm] = hist
+                else:
+                    self._histories.move_to_end(norm)
+                hist.writes.append((lineage_id, entry.created_at, entry_id))
+                self._prune_metadata_bounds()
+                return True, pressure
 
             # Inspect target via libhi_core.so (rejects symlinks!)
             if not is_new_file:
@@ -872,6 +1118,7 @@ class ShadowJournal:
                 "protected_bytes": self._protected_bytes,
                 "ephemeral_bytes": self._ephemeral_bytes,
                 "protected_entries": len(self._protected_tier),
+                "clean_baseline_entries": len(self._clean_baselines),
                 "ephemeral_entries": len(self._ephemeral_tier),
                 "total_entries": len(self._entries),
                 "evicted_ephemeral_count": self._evicted_ephemeral_count,

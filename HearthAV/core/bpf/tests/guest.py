@@ -571,6 +571,8 @@ def main():
                 raise SystemExit("Unified defenses verification failed")
         if args.wall_ethernet and not {"HEARTH_WALL_XDP_PASS", "HEARTH_WALL_ETHERNET_PASS"}.issubset(text.splitlines()):
             raise SystemExit("HearthWall device or packet checks failed")
+        if args.wall_ethernet and not any(line.startswith("HEARTH_WALL_V2_XDP_PASS ") for line in text.splitlines()):
+            raise SystemExit("HearthWall v2 XDP Mirage or quarantine checks failed")
         if args.wall_ethernet and "HEARTH_WALL_ACTOR_PASS" not in text.splitlines():
             raise SystemExit("HearthWall task verification failed")
         if args.wall_ethernet and "HEARTH_WALL_RESPONSE_PASS" not in text.splitlines():

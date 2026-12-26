@@ -1965,7 +1965,7 @@ if __name__ == "__main__":
                             ("inspector", "review copied shell commands locally"),
                             ("auto-quarantine", "quarantine twice-confirmed downloads"),
                             ("pause-process", "briefly pause matching programs after two scans"),
-                            ("immune-heal", "prepare HearthImmune baseline for on-demand 'hearthav immune' verification and recovery")):
+                            ("immune-heal", "enable HearthImmune live behavioral containment, shadow recovery and 'hearthav immune' CLI")):
         parser.add_argument("--" + name, action=argparse.BooleanOptionalAction, help=help_text)
     parser.add_argument("--terminal", action="store_true", help="use text prompts instead of windows")
     parser.add_argument("-y", "--yes", action="store_true",

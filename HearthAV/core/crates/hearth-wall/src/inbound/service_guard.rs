@@ -83,7 +83,31 @@ pub(super) enum ServiceFinding {
     ScannerJa4,
 }
 
+/// Authoritative list of all Tier-C exposed-service guard rule identifiers.
+pub const SERVICE_GUARD_RULES: [&str; 5] = [
+    ServiceFinding::PreAuthProbe.rule(),
+    ServiceFinding::ProtocolConfusionSplit.rule(),
+    ServiceFinding::CvePathProbe.rule(),
+    ServiceFinding::SlowlorisExhaustion.rule(),
+    ServiceFinding::ScannerJa4.rule(),
+];
+
+/// Return whether `rule` is one of the canonical Tier-C `ServiceGuard` findings.
+#[must_use]
+pub fn is_service_guard_rule(rule: &str) -> bool {
+    SERVICE_GUARD_RULES.contains(&rule)
+}
+
 impl ServiceFinding {
+    #[cfg(test)]
+    pub(super) const ALL: [Self; 5] = [
+        Self::PreAuthProbe,
+        Self::ProtocolConfusionSplit,
+        Self::CvePathProbe,
+        Self::SlowlorisExhaustion,
+        Self::ScannerJa4,
+    ];
+
     #[must_use]
     pub(super) const fn rule(self) -> &'static str {
         match self {

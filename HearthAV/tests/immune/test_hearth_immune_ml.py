@@ -696,6 +696,282 @@ class TestHearthImmuneML(unittest.TestCase):
                 proc.kill()
                 proc.wait(timeout=5)
 
+    def test_concurrent_live_m1_throttle_cli_thaw_permanently_releases_via_ipc_and_fallback(self) -> None:
+        from contextlib import redirect_stdout
+        import io
+        import select
+        import signal
+        import subprocess
+        import threading
+        import time
+
+        for use_ipc in (True, False):
+            with self.subTest(use_ipc=use_ipc), tempfile.TemporaryDirectory(prefix="hav_ml_conc_") as tmp:
+                root = Path(tmp)
+                home = root / "home"
+                sys_r = root / "sys"
+                docs = home / "Documents"
+                sdir = root / "im"  # Short path so AF_UNIX sun_path stays well under 104 bytes.
+                for d in (home, sys_r, docs, sdir):
+                    d.mkdir(parents=True, exist_ok=True)
+                key = hearth_immune._load_or_create_immune_key(sdir, create=True)
+                assert key is not None
+
+                proc = subprocess.Popen(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                stop_srv = threading.Event()
+                srv_thread = None
+                thaw_notified: list[tuple[str, str, bool]] = []
+                eng = hearth_immune.ImmuneEngine(
+                    state_dir=sdir,
+                    home_root=home,
+                    sys_root=sys_r,
+                    protected_roots=[docs],
+                    preferences={"watch_processes": True, "immune_heal": True, "immune_mode": "graduated"},
+                    sign_key=key,
+                )
+                try:
+                    if use_ipc:
+                        started = eng.start_control_server(
+                            on_thaw=lambda inc, lin, fp: thaw_notified.append((inc, lin, fp))
+                        )
+                        self.assertTrue(started)
+
+                        def _poll_loop() -> None:
+                            fd = eng.control_fd()
+                            while not stop_srv.is_set() and fd is not None:
+                                r, _, _ = select.select([fd], [], [], 0.05)
+                                if r:
+                                    eng.poll_control()
+
+                        srv_thread = threading.Thread(target=_poll_loop, daemon=True)
+                        srv_thread.start()
+
+                    # Trigger live M1 throttling (active SIGSTOP/SIGCONT damper worker thread)
+                    # WITHOUT closing `eng`!
+                    inc_id = f"ml-conc-{'ipc' if use_ipc else 'fb'}-1"
+                    sig = hi_bindings.ThreatSignal(
+                        incident_id=inc_id,
+                        lineage_id="conc-throttle-lin",
+                        pids=(proc.pid,),
+                        score=0.48,
+                        corroborated=False,
+                        detector_sources=("immune_ml.liquid_ct",),
+                    )
+                    rep = eng.handle_signal(sig)
+                    self.assertEqual(rep.status, hi_bindings.HealStatus.THROTTLED_M1)
+                    eng.ml_sentinel.freeze_calibration()
+                    self.assertTrue(eng.ml_sentinel.telemetry_summary()["frozen"])
+                    tstate = eng.reflex._throttled.get(inc_id)
+                    self.assertIsNotNone(tstate)
+                    assert tstate is not None
+                    damper_thread = tstate.thread
+                    self.assertIsNotNone(damper_thread)
+                    assert damper_thread is not None
+                    self.assertTrue(damper_thread.is_alive())
+
+                    # Separate CLI thaw while `eng` remains live and actively throttling.
+                    buf = io.StringIO()
+                    with redirect_stdout(buf):
+                        rc = hearth_immune.cli([
+                            "--state-dir", str(sdir),
+                            "--home-root", str(home),
+                            "--sys-root", str(sys_r),
+                            "thaw", inc_id, "--false-positive",
+                        ])
+                    self.assertEqual(rc, 0)
+                    thaw_out = json.loads(buf.getvalue())
+                    self.assertTrue(thaw_out["thawed"])
+                    self.assertFalse(thaw_out["ml_frozen"])
+                    self.assertEqual(
+                        thaw_out["handled_by"],
+                        "live_monitor" if use_ipc else "direct_fallback",
+                    )
+
+                    # Damper thread must terminate permanently and never re-stop the process.
+                    damper_thread.join(timeout=0.5)
+                    self.assertFalse(damper_thread.is_alive())
+                    self.assertNotIn(inc_id, eng.reflex._throttled)
+                    for _ in range(8):
+                        time.sleep(0.015)
+                        stat_txt = Path(f"/proc/{proc.pid}/stat").read_text(encoding="ascii")
+                        self.assertNotEqual(stat_txt.rsplit(") ", 1)[-1].split()[0], "T")
+
+                    # Live engine calibration and circuit breaker stay synchronized and checkpoint cleanly.
+                    eng.sync_external_control()
+                    self.assertFalse(eng.ml_sentinel.telemetry_summary()["frozen"])
+                    self.assertEqual(len(eng.circuit_breaker._fp_events), 1)
+                    if use_ipc:
+                        self.assertEqual(len(thaw_notified), 1)
+                        self.assertEqual(thaw_notified[0][0], inc_id)
+                        self.assertTrue(thaw_notified[0][2])
+                    eng.checkpoint_ml()
+                    ck = json.loads((sdir / "ml" / iml.CHECKPOINT_NAME).read_text(encoding="ascii"))
+                    self.assertFalse(ck["state"]["frozen"])
+                finally:
+                    stop_srv.set()
+                    if srv_thread is not None:
+                        srv_thread.join(timeout=1.0)
+                    eng.close()
+                    try:
+                        os.kill(proc.pid, signal.SIGCONT)
+                    except OSError:
+                        pass
+                    proc.kill()
+                    proc.wait(timeout=5)
+
+    def test_live_monitor_pre_write_preservation_and_automatic_ransomware_rollback(self) -> None:
+        import signal
+        import subprocess
+        import time
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        import behavior
+        import monitor
+
+        with tempfile.TemporaryDirectory(prefix="hav_ml_shadow_live_") as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            docs = home / "Documents"
+            state = root / "state"
+            for d in (home, docs, state):
+                d.mkdir(parents=True, exist_ok=True)
+            tax_doc = docs / "tax_2026.txt"
+            safe_doc = docs / "notes.md"
+            tax_orig = b"Original 2026 Tax Filing - Confidential\n"
+            safe_orig = b"Untouched meeting notes\n"
+            tax_doc.write_bytes(tax_orig)
+            safe_doc.write_bytes(safe_orig)
+
+            mon = monitor.Monitor.__new__(monitor.Monitor)
+            mon.settings = {"watch_processes": True, "immune_heal": True, "learn": False}
+            mon.profile = SimpleNamespace(paused=True)
+            mon.immune = None
+            mon.immune_readonly_home = False
+            mon._immune_readonly_reported = False
+            mon._immune_ml_levels = {}
+            mon.bulk = [docs]
+            mon.roots = []
+            mon.root_paths = set()
+            mon.log = Mock()
+            mon.reviews = Mock()
+            mon.deception = None
+            mon.burst = behavior.Changes(Mock())
+            mon.startup = SimpleNamespace(last_change_at=-1e9)
+            mon.processes = behavior.Processes(Mock(), [])
+            mon.tasks = Mock()
+            mon.quick = Mock()
+            mon.sweeps = []
+            mon.reset_at = None
+            mon.problem = Mock()
+
+            fake_statvfs = SimpleNamespace(f_flag=0)
+            writer_proc = None
+            attacker_proc = None
+            try:
+                with patch.object(monitor, "HOME", home), \
+                        patch.object(monitor.events, "STATE", state), \
+                        patch.object(monitor.os, "statvfs", return_value=fake_statvfs):
+                    mon._sync_immune()
+                    assert mon.immune is not None
+                    self.assertGreaterEqual(mon.immune.shadow.stats()["clean_baseline_entries"], 2)
+                    self.assertEqual(mon.processes.immune_pre_write_observer, mon._observe_immune_pre_write)
+                    self.assertEqual(mon.processes.immune_protected_roots, (docs.resolve(),))
+
+                    # New document created during calm period is preserved by calm bulk sweep.
+                    draft_doc = docs / "draft.txt"
+                    draft_orig = b"Draft architecture notes v1\n"
+                    draft_doc.write_bytes(draft_orig)
+                    mon._preserve_bulk_dir_clean(docs)
+                    self.assertGreaterEqual(mon.immune.shadow.stats()["clean_baseline_entries"], 3)
+
+                    # Live writable-FD observation invokes production record_pre_write() & reuses clean baseline.
+                    writer_proc = subprocess.Popen(
+                        [sys.executable, "-c",
+                         "import sys, time; f = open(sys.argv[1], 'r+b'); time.sleep(30)",
+                         str(draft_doc)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    deadline = time.monotonic() + 2.0
+                    while time.monotonic() < deadline:
+                        if behavior._proc_protected_write_paths(f"/proc/{writer_proc.pid}", (docs,)):
+                            break
+                        time.sleep(0.02)
+                    w_ident = (str(writer_proc.pid), b"123", sys.executable)
+                    areas = behavior.ExecutableAreas(b"")
+                    mon.processes._pending_immune_obs[w_ident] = ([0.0] * 12, 3.0, True, False, 0)
+                    with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False):
+                        mon.processes._dispatch_immune_observation(
+                            w_ident, f"/proc/{writer_proc.pid}", sys.executable, str(writer_proc.pid), areas, set(), {}
+                        )
+                    w_lin = behavior._safe_lineage_id(w_ident)
+                    self.assertIn((str(draft_doc.resolve()), w_lin), mon.immune.shadow._path_lineage_entry)
+                    writer_proc.kill()
+                    writer_proc.wait(timeout=5)
+                    writer_proc = None
+
+                    # Simulate rapid ransomware encrypting tax_2026.txt and deleting draft.txt.
+                    attacker_proc = subprocess.Popen(
+                        [sys.executable, "-c", "import time; time.sleep(30)"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    tax_doc.write_bytes(os.urandom(128))
+                    draft_doc.unlink()
+                    now = time.monotonic()
+                    for idx in range(4):
+                        mon.burst.record(docs / f"f{idx}.txt.locked", now, behavior.MOVED_TO)
+                    mon.burst.record(tax_doc, now, behavior.CLOSE_WRITE)
+                    mon.burst.record(draft_doc, now, behavior.DELETE)
+
+                    # Active burst must NOT overwrite clean baseline shadows with encrypted data!
+                    mon._preserve_bulk_dir_clean(docs)
+
+                    # Confirmed deception.major triggers M2->M3->M4 automatic rollback!
+                    mon.deception = SimpleNamespace(last_attributed_pid=attacker_proc.pid)
+                    with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False), \
+                            patch.object(monitor.self_identity, "hearthav_sibling_pids", return_value=()):
+                        mon._dispatch_immune_major()
+
+                    attacker_proc.wait(timeout=5)
+                    self.assertIsNotNone(attacker_proc.poll())
+                    attacker_proc = None
+
+                    # Both encrypted tax_2026.txt and deleted draft.txt are restored byte-for-byte!
+                    self.assertEqual(tax_doc.read_bytes(), tax_orig)
+                    self.assertEqual(draft_doc.read_bytes(), draft_orig)
+                    self.assertEqual(safe_doc.read_bytes(), safe_orig)
+
+                    # Verify SHA-256 RestoreProofs exist in AuditLedger for 1-click undo.
+                    proofs = mon.immune.ledger._conn.execute(
+                        "SELECT incident_id, target_path FROM vault_proofs WHERE operation='shadow_rollback'"
+                    ).fetchall()
+                    restored_paths = {row[1] for row in proofs}
+                    self.assertIn(str(tax_doc.resolve()), restored_paths)
+                    self.assertIn(str(draft_doc.resolve()), restored_paths)
+                    inc_id = proofs[0][0]
+                    undo_rcpt = mon.immune.undo_incident(inc_id, actor="user")
+                    self.assertGreaterEqual(undo_rcpt.restored_count, 2)
+                    self.assertFalse(undo_rcpt.failed)
+            finally:
+                if mon.immune is not None:
+                    mon.immune.close()
+                for p in (writer_proc, attacker_proc):
+                    if p is not None:
+                        try:
+                            os.kill(p.pid, signal.SIGCONT)
+                        except OSError:
+                            pass
+                        p.kill()
+                        p.wait(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ import stat
 import threading
 import time
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 try:
     from .hi_bindings import (
@@ -228,6 +228,8 @@ class HomeostaticReflex:
         cgroup_root: Path = Path("/sys/fs/cgroup"),
         esys_guard: EsysGuard | None = None,
         core: HICore | None = None,
+        external_thaw_check: Callable[[str], bool] | None = None,
+        on_external_thaw: Callable[[str], None] | None = None,
     ) -> None:
         self.vault_dir = ensure_private_dir(Path(vault_dir))
         self.evidence_dir = ensure_private_dir(self.vault_dir / "evidence")
@@ -236,10 +238,17 @@ class HomeostaticReflex:
         self.cgroup_root = Path(cgroup_root)
         self._core = core or get_core()
         self.esys_guard = esys_guard or EsysGuard(proc_root=self.proc_root, core=self._core)
+        self._external_thaw_check = external_thaw_check
+        self._on_external_thaw = on_external_thaw
 
         self._lock = threading.RLock()
         self._throttled: dict[str, _ThrottleState] = {}
         self._frozen: dict[str, _FreezeState] = {}
+
+    def has_active_containment(self) -> bool:
+        """Return True iff any M1 throttle or M2 freeze is currently held locally."""
+        with self._lock:
+            return bool(self._throttled or self._frozen)
 
     def _usable_cgroup(self, cgroup_path: Path | None) -> Path | None:
         if cgroup_path is None:
@@ -323,8 +332,11 @@ class HomeostaticReflex:
 
         def _damper_loop() -> None:
             # 20ms SIGSTOP / 5ms SIGCONT gentle homeostatic pulse while active;
-            # retire dead or PID-reused entries and exit once all targets have exited.
+            # retire dead, PID-reused, or externally thawed entries immediately.
             while not stop_evt.is_set() and active_targets:
+                if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
+                    self._release_externally_thawed_m1(incident_id)
+                    return
                 for p, expected_st in list(active_targets.items()):
                     if stop_evt.is_set():
                         break
@@ -335,6 +347,9 @@ class HomeostaticReflex:
                             active_targets.pop(p, None)
                 if not active_targets or stop_evt.wait(0.020):
                     break
+                if self._external_thaw_check is not None and self._external_thaw_check(incident_id):
+                    self._release_externally_thawed_m1(incident_id)
+                    return
                 for p, expected_st in list(active_targets.items()):
                     try:
                         self._core.pidfd_signal(p, signal.SIGCONT, expected_st, self.proc_root)
@@ -370,6 +385,39 @@ class HomeostaticReflex:
             cgroup_path=str(cgroup_path) if cgroup_path else None,
         )
 
+    def _resume_pidfd_targets(
+        self,
+        pids: Sequence[int],
+        starttimes: dict[int, int],
+        prev_nice: dict[int, int],
+    ) -> None:
+        for pid in pids:
+            expected_st = starttimes.get(pid, 0)
+            try:
+                self._core.pidfd_signal(pid, signal.SIGCONT, expected_st, self.proc_root)
+            except HIError:
+                continue
+            if pid in prev_nice:
+                info = _read_proc_stat_fields(self.proc_root, pid)
+                if info is not None and (expected_st == 0 or info[3] == expected_st):
+                    try:
+                        os.setpriority(os.PRIO_PROCESS, pid, prev_nice[pid])
+                    except OSError:
+                        pass
+
+    def _release_externally_thawed_m1(self, incident_id: str) -> None:
+        with self._lock:
+            state = self._throttled.pop(incident_id, None)
+        if state is not None:
+            if state.stop_event is not None:
+                state.stop_event.set()
+            self._resume_pidfd_targets(state.pids, state.starttimes, state.prev_nice)
+        if self._on_external_thaw is not None:
+            try:
+                self._on_external_thaw(incident_id)
+            except Exception:
+                pass
+
     def unthrottle_m1(self, incident_id: str) -> bool:
         with self._lock:
             state = self._throttled.pop(incident_id, None)
@@ -392,21 +440,13 @@ class HomeostaticReflex:
 
         if state.stop_event is not None:
             state.stop_event.set()
-        if state.thread is not None and state.thread.is_alive():
-            state.thread.join(timeout=0.2)
-        for pid in state.pids:
-            expected_st = state.starttimes.get(pid, 0)
-            try:
-                self._core.pidfd_signal(pid, signal.SIGCONT, expected_st, self.proc_root)
-            except HIError:
-                continue
-            if pid in state.prev_nice:
-                info = _read_proc_stat_fields(self.proc_root, pid)
-                if info is not None and (expected_st == 0 or info[3] == expected_st):
-                    try:
-                        os.setpriority(os.PRIO_PROCESS, pid, state.prev_nice[pid])
-                    except OSError:
-                        pass
+        if (
+            state.thread is not None
+            and state.thread.is_alive()
+            and state.thread is not threading.current_thread()
+        ):
+            state.thread.join(timeout=0.5)
+        self._resume_pidfd_targets(state.pids, state.starttimes, state.prev_nice)
         return True
 
     def snapshot_evidence(
@@ -639,6 +679,22 @@ class HomeostaticReflex:
             except HIError:
                 pass
         return any_ok
+
+    def thaw_cgroup_cross_process(self, cgroup_path: str | Path, action: str) -> bool:
+        """Release a non-E_sys cgroup v2 freeze or throttle recorded in AuditLedger."""
+        cg = self._usable_cgroup(Path(cgroup_path))
+        if cg is None:
+            return False
+        try:
+            if action == "immune_frozen" and (cg / "cgroup.freeze").exists():
+                self._core.cgroup_freeze(cg, False)
+                return True
+            if action == "immune_throttled" and (cg / "cpu.max").exists():
+                self._core.cgroup_throttle(cg, 0, 100000)
+                return True
+        except HIError:
+            return False
+        return False
 
     def thaw_pids_cross_process(self, pids: Sequence[int]) -> bool:
         """Resume non-E_sys same-UID processes recorded in AuditLedger from a separate CLI process."""

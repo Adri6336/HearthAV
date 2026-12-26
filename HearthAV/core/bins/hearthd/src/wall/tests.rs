@@ -430,3 +430,243 @@ fn hearthwall_v2_inbound_sentinel_plugs_into_hearthd_and_power_detection() -> Re
     assert!(!summary_text.contains("HEARTH_NET_CANARY"));
     Ok(())
 }
+
+#[test]
+fn xdp_policy_matches_all_five_service_guard_rules_and_reports_enforcement_honestly() -> Result<()> {
+    use hearth_wall::inbound::{
+        MirageReply, MIRAGE_QUARANTINE_TTL, PHANTOM_PERSONAS, SERVICE_GUARD_QUARANTINE_TTL,
+        SERVICE_GUARD_RULES,
+    };
+    use std::net::{IpAddr, Ipv4Addr};
+
+    let attacker = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 44));
+    let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let ok_mirage = |_, _, _, _, _, _, _| Ok(());
+    let fail_mirage = |_, _, _, _, _, _, _| Err(io::Error::other("map full"));
+    let ok_quar = |_, _| Ok(());
+    let fail_quar = |_, _| Err(io::Error::other("bpf update failed"));
+
+    // 1. All five ServiceGuard rules trigger 600s quarantine and report wall.blocked ONLY on Ok(()).
+    for rule in SERVICE_GUARD_RULES {
+        let verdict = InboundVerdict {
+            action: InboundAction::Drop,
+            level: Level::Sever,
+            rule,
+            score: 85,
+            mirage: None,
+            mirage_verified: false,
+            fastpath_bypassed: false,
+            userspace_notified: true,
+            tarpit_delay_factor: 1,
+        };
+        let mut seen_ttl = None;
+        let outcome = apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &verdict,
+            PowerProfile::Battery,
+            false,
+            ok_mirage,
+            |ip, ttl| {
+                assert_eq!(ip, attacker);
+                seen_ttl = Some(ttl);
+                Ok(())
+            },
+        );
+        assert_eq!(seen_ttl, Some(SERVICE_GUARD_QUARANTINE_TTL), "{rule}");
+        assert_eq!(outcome, XdpEnforcement::Quarantined, "{rule}");
+        assert_eq!(outcome.applied_level(), Level::Sever);
+        assert_eq!(outcome.notice(), "wall.blocked");
+
+        // Failed kernel map update downgrades notice to wall.review instead of claiming wall.blocked.
+        let failed = apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &verdict,
+            PowerProfile::Battery,
+            false,
+            ok_mirage,
+            fail_quar,
+        );
+        assert_eq!(failed, XdpEnforcement::UpdateFailed, "{rule}");
+        assert_eq!(failed.applied_level(), Level::Observe);
+        assert_eq!(failed.notice(), "wall.review");
+    }
+
+    // 2. Verified Mirage requests 24h quarantine; failure downgrades to wall.review.
+    let verified = InboundVerdict {
+        action: InboundAction::TarpitZwp,
+        level: Level::Sever,
+        rule: "wall.mirage_exploit_capture",
+        score: 96,
+        mirage: None,
+        mirage_verified: true,
+        fastpath_bypassed: false,
+        userspace_notified: true,
+        tarpit_delay_factor: 18,
+    };
+    let mut mirage_ttl = None;
+    let q_ok = apply_xdp_policy(
+        WallMode::Autonomous,
+        true,
+        attacker,
+        &verified,
+        PowerProfile::AcPower,
+        false,
+        ok_mirage,
+        |_, ttl| {
+            mirage_ttl = Some(ttl);
+            Ok(())
+        },
+    );
+    assert_eq!(mirage_ttl, Some(MIRAGE_QUARANTINE_TTL));
+    assert_eq!(q_ok, XdpEnforcement::Quarantined);
+    assert_eq!(q_ok.notice(), "wall.blocked");
+    let q_fail = apply_xdp_policy(
+        WallMode::Autonomous,
+        true,
+        attacker,
+        &verified,
+        PowerProfile::AcPower,
+        false,
+        ok_mirage,
+        fail_quar,
+    );
+    assert_eq!(q_fail, XdpEnforcement::UpdateFailed);
+    assert_eq!(q_fail.notice(), "wall.review");
+
+    // 3. MirageSynAck uses Battery (1,2) vs AC (2,4) caps and reports wall.throttled only on Ok.
+    let persona = *PHANTOM_PERSONAS.first().ok_or("missing phantom persona")?;
+    let mirage_v = InboundVerdict {
+        action: InboundAction::MirageSynAck,
+        level: Level::Throttle,
+        rule: "wall.etrw_port_scan",
+        score: 80,
+        mirage: Some(MirageReply {
+            isn: 12345,
+            window: 16384,
+            wire_len: 54,
+            persona,
+        }),
+        mirage_verified: false,
+        fastpath_bypassed: false,
+        userspace_notified: true,
+        tarpit_delay_factor: 14,
+    };
+    let mut caps = None;
+    let m_ok = apply_xdp_policy(
+        WallMode::Autonomous,
+        true,
+        attacker,
+        &mirage_v,
+        PowerProfile::Battery,
+        false,
+        |_, _, _, _, syn_max, zwp_max, _| {
+            caps = Some((syn_max, zwp_max));
+            Ok(())
+        },
+        ok_quar,
+    );
+    assert_eq!(caps, Some((1, 2)));
+    assert_eq!(m_ok, XdpEnforcement::MirageArmed);
+    assert_eq!(m_ok.notice(), "wall.throttled");
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &mirage_v,
+            PowerProfile::AcPower,
+            false,
+            fail_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::UpdateFailed
+    );
+
+    // 4. Inline XDP drops distinguish Autonomous (neighbor conflicts) vs Strict (normalization).
+    let norm_v = InboundVerdict {
+        action: InboundAction::Drop,
+        level: Level::Sever,
+        rule: "wall.normalization_evasion_drop",
+        score: 85,
+        mirage: None,
+        mirage_verified: false,
+        fastpath_bypassed: false,
+        userspace_notified: true,
+        tarpit_delay_factor: 1,
+    };
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &norm_v,
+            PowerProfile::AcPower,
+            false,
+            ok_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::ObserveOnly
+    );
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Strict,
+            true,
+            attacker,
+            &norm_v,
+            PowerProfile::AcPower,
+            false,
+            ok_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::InlineDrop
+    );
+    let arp_v = InboundVerdict {
+        rule: "wall.neighbor_conflict",
+        ..norm_v
+    };
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &arp_v,
+            PowerProfile::AcPower,
+            false,
+            ok_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::InlineDrop
+    );
+    // Protected infrastructure and loopback never arm kernel quarantine or Mirage.
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            loopback,
+            &verified,
+            PowerProfile::AcPower,
+            false,
+            ok_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::ObserveOnly
+    );
+    assert_eq!(
+        apply_xdp_policy(
+            WallMode::Autonomous,
+            true,
+            attacker,
+            &verified,
+            PowerProfile::AcPower,
+            true,
+            ok_mirage,
+            ok_quar,
+        ),
+        XdpEnforcement::ObserveOnly
+    );
+    Ok(())
+}

@@ -465,7 +465,7 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
         finally:
             os.umask(prev)
 
-    def test_immune_heal_ui_copy_is_honest_about_on_demand_cli(self):
+    def test_immune_heal_ui_copy_describes_live_containment_and_cli_controls(self):
         desktop_src = (
             _paths.source_path("desktop.py").read_text(encoding="utf-8")
             + "\n"
@@ -479,9 +479,10 @@ class TestAud016And041UmaskAndHonestCopy(unittest.TestCase):
         )
         for text in (desktop_src, setup_ui_src, setup_src):
             self.assertIn("hearthav immune", text)
-        self.assertIn("graduated containment", desktop_src)
-        for text in (setup_ui_src, setup_src):
-            self.assertIn("not active in the", text)
+            self.assertNotIn("not active in the", text)
+        self.assertIn("behavioral containment", desktop_src)
+        self.assertIn("behavioral containment", setup_ui_src)
+        self.assertIn("reversible process containment", setup_src)
 
 
 class TestAud042MultiDistroPolish(unittest.TestCase):
