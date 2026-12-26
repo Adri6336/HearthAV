@@ -396,6 +396,45 @@ class TestHearthImmuneML(unittest.TestCase):
         v_jrn = [0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.38, 0.48, 0.0, 0.14, 0.0, 0.24, 0.44, 0.0, 0.0]
         self.assertEqual(s_sys.observe("systemd-journald", v_jrn, 3.0).recommended_level, 0)
 
+    def test_law5e_sliding_ttl_cron_bateman_multijob_and_suffix_safety(self) -> None:
+        from unittest.mock import patch
+
+        # L5E-RC1: Solo daily logrotate cron 24h later MUST NEVER self-detonate to M1/M2!
+        clock = [1000.0]
+        s_cron = iml.LiquidImmuneSentinel()
+        v_log = [0.0, 0.0, 0.0, 0.24, 0.0, 0.0, 0.0, 0.36, 0.44, 0.0, 0.14, 0.0, 0.24, 0.38, 0.0, 0.0]
+        with patch.object(iml.time, "monotonic", side_effect=lambda: clock[0]):
+            for _ in range(10):
+                clock[0] += 3.0
+                self.assertEqual(s_cron.observe("logrotate_1001", v_log, 3.0).recommended_level, 0)
+            clock[0] += 86400.0  # +24 hours later, fresh PID runs solo
+            for _ in range(10):
+                clock[0] += 3.0
+                self.assertEqual(s_cron.observe("logrotate_2002", v_log, 3.0).recommended_level, 0)
+
+        # L5E-RC2: 3-job periodic syncthing (10m gaps) & 5-job hourly containerd MUST stay M0!
+        s_per = iml.LiquidImmuneSentinel()
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        sync = [0.0, 0.0, 0.0, 0.35, 0.0, 0.15, 0.10, 0.42, 0.48, 0.45, 0.35, 0.0, 0.22, 0.40, 0.0, 0.0]
+        for job in range(3):
+            for _ in range(15):
+                self.assertEqual(s_per.observe("syncthing", sync, 3.0).recommended_level, 0)
+            if job < 2:
+                s_per.observe("syncthing", idle, 3.0)
+                for _ in range(10):
+                    self.assertEqual(s_per.observe("syncthing", idle, 60.0).recommended_level, 0)
+
+        # L5E-RC3: docker-ce & ssh-add stay isolated; 8 rogue fams never weaponize 1-tick journald
+        self.assertEqual(iml._lineage_family("docker-ce"), "docker-ce")
+        self.assertEqual(iml._lineage_family("ssh-add"), "ssh-add")
+        s_wep = iml.LiquidImmuneSentinel()
+        v_atk = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.35, 0.35, 0.0, 0.14, 0.0, 0.40, 0.60, 0.0, 0.0]
+        for f in range(8):
+            for _ in range(2):
+                s_wep.observe(f"roguefam{f}_worker", v_atk, 3.0)
+        v_innocent = [0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.35, 0.40, 0.0, 0.14, 0.0, 0.25, 0.36, 0.0, 0.0]
+        self.assertEqual(s_wep.observe("systemd-journald", v_innocent, 3.0).recommended_level, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

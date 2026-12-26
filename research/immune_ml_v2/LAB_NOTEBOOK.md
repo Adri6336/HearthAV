@@ -1,9 +1,9 @@
 # HearthImmune ML v2 (Session 4) — Scientific Lab Notebook
 
 - **Branch:** `research/immune-ml-v2`
-- **Status:** `RUNNING` — Phase 5e · H7e (M10c) KVM Verified (98.67%, 17.54 uJ/hr, 54/54 KVM tests) — Ready for Independent Law 5e Final Audit
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 03:11:55 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 10)
+- **Status:** `RUNNING` — Phase 5f · H7f (M10d, 160 NNZ, 80.25% sparse, 824 B L1d) KVM Verified (98.31%, 17.61 uJ/hr, 55/55 KVM tests, 20/20 Law 5e) — Awaiting Law 5f Final Audit
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 04:16:50 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 11)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
 
@@ -12,16 +12,16 @@
 | `temporal_killchain_recall_pct` | `25.0` | `100.0` | `+75.00` |
 | `benign_twin_fpr_pct` | `0.0` | `0.0` | `+0.00` |
 | `irregular_dt_robustness_pct` | `62.5` | `96.25` | `+33.75` |
-| `healing_blast_reduction_pct` | `30.0` | `93.08` | `+63.08` |
+| `healing_blast_reduction_pct` | `30.0` | `90.19` | `+60.19` |
 | `battery_energy_efficiency_pct` | `73.1` | `100.0` | `+26.90` |
 | `anti_poisoning_drift_resilience_pct` | `75.0` | `100.0` | `+25.00` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `infer_p99_us` | `39.9` | `74.37` | `+34.47` |
-| `est_energy_uj_per_hr` | `55.29` | `17.536` | `-37.75` |
-| `wakeup_skip_pct` | `0.0` | `91.94` | `+91.94` |
-| `cpu_duty_pct` | `0.0407` | `0.0245` | `-0.02` |
+| `infer_p99_us` | `39.9` | `75.69` | `+35.79` |
+| `est_energy_uj_per_hr` | `55.29` | `17.611` | `-37.68` |
+| `wakeup_skip_pct` | `0.0` | `91.77` | `+91.77` |
+| `cpu_duty_pct` | `0.0407` | `0.0257` | `-0.01` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
-| `overall_immune_ml_score_pct` | `70.7` | `98.67` | `+27.97` |
+| `overall_immune_ml_score_pct` | `70.7` | `98.31` | `+27.61` |
 
 ## Session 4 Hypotheses Ledger (`H1`+)
 
@@ -38,7 +38,8 @@
 | **H7b** | S4-C5b | **REVISED** | `research/immune-ml-v2` | `—` | 4-Pillar Structured Sparse Globally-Monotone NCP Liquid Sentinel (M9b) |
 | **H7c** |  | **REVISED** | `` | `—` | Smooth Cliff-Free 4-Pillar Sparse Monotone Dual-Stage NCP Liquid Sentinel (M10) |
 | **H7d** |  | **REVISED** | `` | `—` | Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b) |
-| **H7e** | S4_C8_H7E_M10C | **TESTING** | `research/immune-ml-v2` | `—` | Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization |
+| **H7e** | S4_C8_H7E_M10C | **REVISED** | `research/immune-ml-v2` | `9957d74` | Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization |
+| **H7f** | S4_C9_H7F_M10D | **TESTING** | `research/immune-ml-v2` | `—` | Theorem 2 prime Dual-Scale Exact Bateman NCP Sentinel (M10d, 160 NNZ, 80.25% sparse) & Sliding-TTL Per-Item-Capped Swarm |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
 
@@ -146,15 +147,26 @@
 - **Null Hypothesis (H0):** 
 - **Acceptance Criteria:** 
 
-### H7e: Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization [TESTING]
+### H7e: Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization [REVISED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `9957d74`
 - **Problem:** Law 5d caught 1 Critical (L5D-RC1: slow-decay h_s[9] tau=10,500s charged u_lat during idle gaps, causing Job-2 M2 detonation on periodic 2-job daemons containerd/journald/vscode) and 1 High (L5D-RC2: split("-")[0] stem truncation collided systemd_rogue_* with systemd-journald).
 - **Hypothesis:** Coupling Theorem 2 (Double-Exponential Bounded Impulse Response: tau_9=952s, beta_9=0.970, tau_u=4,241s, instantaneous u_conf=phi[8]*u_lat; sup_{T_gap>=0} u_lat(Job 2)<=0.144 vs 0.36-0.44 on 10-12 pulse suspend trickle) with decoupled continuous-drip tau_0,1=832-836s, strict worker-suffix _FAMILY_SUFFIX_RE normalization, and >=8 distinct-family 60s storm guard resolves L5D-RC1 & L5D-RC2 with 0 CRIT, 0 HIGH, 0 genuine regressions across all 136 probes, 100%/0% frozen test TKCR/BTFR, and <=18 uJ/hr.
 - **Null Hypothesis (H0):** H0: Bounding 2-job periodic daemons to M0 across all idle gaps collapses suspend-interleaved trickle recall, or strict worker-suffix normalization breaks multi-family swarm detection.
 - **Acceptance Criteria:** 100% TKCR / 0% BTFR on frozen test_traces; 0 CRIT / 0 HIGH / 0 safety breaks / 0 genuine regressions across all 136 probes; 44/44 unseen benign workflows M0; 54/54 KVM unit tests OK; gen_docs.py --check EXIT 0; independent Law 5e Red-Team unconditional ACCEPT.
 - **KVM VM Evidence:** `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0245, "est_energy_uj_per_hr": 17.536, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 74.37, "irregular_dt_robustness_pct": 96.25, "overall_immune_ml_score_pct": 98.67, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.94, "zero_regression_pct": 100.0}`
-- **Conclusion:** Awaiting independent Read-Only Law 5e Red-Team Re-Audit.
+- **Peer Review (RedTeamImmuneML (Independent Read-Only Law 5e Auditor)):** **REJECT** — 131/131 Crit/High historical probes passed (0 genuine Crit/High regressions, 0 safety breaks, 0/900 mono drops, 0/4000 idle rises), BUT 8/20 new Law 5e unseen probes exposed L5E-RC1 (CRIT: non-expiring swarm seen set causes solo logrotate/restic/containerd M1/M2 hours later), L5E-RC2 (CRIT: idle-charging u_lat freezes 3-job/5-job periodic daemons), L5E-RC3 (HIGH: global storm 1-tick weaponization, 7/25-worker fork worms, docker-ce/ssh-add suffix strip), L5E-RC4 (HIGH: phi[8]*u_lat & tau_0,1=832s pulsed slow-trickle evasion).
+- **Conclusion:** REVISED under Scientific Law 5 -> superseded by H7f (M10d: Exact Continuous-Time Bateman Theorem 2 prime + Sliding-TTL Per-Item-Capped Swarm).
+
+### H7f: Theorem 2 prime Dual-Scale Exact Bateman NCP Sentinel (M10d, 160 NNZ, 80.25% sparse) & Sliding-TTL Per-Item-Capped Swarm [TESTING]
+
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `pending`
+- **Problem:** Law 5e exposed 4 structural defects in M10c: L5E-RC1 (non-expiring swarm seen set caused solo logrotate/restic/containerd M1/M2 hours later), L5E-RC2 (idle-charging u_lat froze 3-job/5-job periodic daemons), L5E-RC3 (global storm 1-tick weaponization, 7/25-worker fork worms, docker-ce/ssh-add suffix strip), and L5E-RC4 (phi[8]*u_lat attenuation and tau_0,1=832s pulsed trickle evasion).
+- **Hypothesis:** Replacing heuristic u_lat with Dual-Scale Exact Closed-Form Continuous-Time Bateman Integrators (Theorem 2 prime: tau_9=108.5s, tau_mid=201.7s, tau_u=41,492s; 100% monotone, zero dt-chunking error, zero idle firing) + orthogonal 4-scale Pillar-2 NCP readout (160 NNZ, 80.25% sparse, 824 B L1d) + Sliding-TTL per-item-capped concurrent swarm + digit-required _FAMILY_SUFFIX_RE + 4-pillar latch diversity resolves ALL L5E-RC1..RC4 with 151/151 Crit/High across H6..Law 5e, 100%/0% frozen test TKCR/BTFR, and <=18 uJ/hr.
+- **Null Hypothesis (H0):** H0: Eliminating solo-cron detonation and bounding 1..5-job periodic benign daemons to M0 across 5m..60m gaps breaks continuous, stride-5, hourly, or multi-family worm recall.
+- **Acceptance Criteria:** 100% TKCR / 0% BTFR on frozen test_traces; 20/20 Law 5e & 151/151 Crit/High across all 156 historical probes (0 genuine Crit/High fails, 0 safety breaks); 55/55 KVM tests OK; gen_docs.py --check EXIT 0; independent Law 5f Red-Team unconditional ACCEPT.
+- **KVM VM Evidence:** `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0257, "est_energy_uj_per_hr": 17.611, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 90.19, "infer_p99_us": 75.69, "irregular_dt_robustness_pct": 96.25, "overall_immune_ml_score_pct": 98.31, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.77, "zero_regression_pct": 100.0}`
+- **Conclusion:** Awaiting independent Read-Only Law 5f Red-Team Re-Audit.
 
 ## VM Benchmark Cycles
 
@@ -167,3 +179,4 @@
 - **S4_C6_H7C_M10** (2026-12-26 02:14:14 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0208, "est_energy_uj_per_hr": 18.608, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 95.38, "infer_p99_us": 63.51, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 99.27, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 90.48, "zero_regression_pct": 100.0}`
 - **S4_C7_H7D_M10B** (2026-12-26 02:34:19 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0223, "est_energy_uj_per_hr": 17.666, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 95.38, "infer_p99_us": 60.85, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.11, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.76, "zero_regression_pct": 100.0}`
 - **S4_C8_H7E_M10C** (2026-12-26 03:11:55 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0245, "est_energy_uj_per_hr": 17.536, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 74.37, "irregular_dt_robustness_pct": 96.25, "overall_immune_ml_score_pct": 98.67, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.94, "zero_regression_pct": 100.0}`
+- **S4_C9_H7F_M10D** (2026-12-26 04:16:50 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0257, "est_energy_uj_per_hr": 17.611, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 90.19, "infer_p99_us": 75.69, "irregular_dt_robustness_pct": 96.25, "overall_immune_ml_score_pct": 98.31, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.77, "zero_regression_pct": 100.0}`

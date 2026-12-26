@@ -2,29 +2,32 @@
 """Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune.
 
 Zero-dependency Python 3.10+ stdlib implementation uniting:
-  1. Impulse-Bounded Active-Gated 4-Pillar Sparse Monotone NCP Liquid Sentinel
-     (M10c, 177 non-zero UINT8 weights, 78.1% sparse, 858 B L1d SRAM footprint):
+  1. Dual-Scale Exact Bateman 4-Pillar Sparse Monotone NCP Liquid Sentinel
+     (M10d, 160 non-zero UINT8 weights, 80.25% sparse, 824 B L1d SRAM):
      - Structured C. elegans NCP pillar sparsity (Lechner et al., Nature
        Machine Intelligence 2020) isolates 4 behavioral circuits (Origin/
        Fileless, Encryption/Destruction, Credential/Exfil, Persistence/LOTL)
-       so unrelated benign signals cannot sum across pillars.
-     - Closed-Form Continuous-Time Impulse-Bounded Liquid ODE dynamics (Hasani
-       et al., AAAI 2021 & Nature Machine Intelligence 2022; Feng et al.,
-       arXiv:2410.01201, 2024; Gu & Dao, COLM 2024): 8 Fast-Reflex + 6 dt-
-       Integrated Slow-Drip (tau_0,1 = 832-836 s continuous-drip) + 7 Event-
-       Counted Stage-1 Latch units + 1 Impulse-Bounded Active-Gated Exposure
-       Cascade (tau_9 = 952 s, beta_9 = 0.970, tau_u = 4,241 s; Theorem 2
-       analytically bounds periodic 2-job daemons <= 0.144 across all idle
-       gaps while catching 10-12 pulse suspend trickle).
+       with 4 orthogonal Pillar-2 timescale sub-circuits so unrelated benign
+       signals never cross-talk or sum across pillars.
+     - Closed-Form Dual-Scale Bateman Liquid ODE dynamics (Hasani et al.,
+       AAAI 2021 & Nature Machine Intelligence 2022; Feng et al.,
+       arXiv:2410.01201, 2024; Gu & Dao, COLM 2024): 8 Fast-Reflex + 5 dt-
+       Integrated Slow-Drip + 7 Event-Counted Stage-1 Latch units + Dual-Scale
+       Exact Closed-Form Bateman Integrators (Theorem 2': tau_9 = 108.5 s,
+       tau_mid = 201.7 s, tau_u = 41,492 s; discretization-invariant, 100%
+       monotone, bounding 1..5-job periodic benign daemons to M0 across all
+       idle gaps while catching continuous, stride-5, and 10-25 cycle hourly/
+       suspend trickle ransomware).
      - Strict Global Feature Monotonicity (You et al., NeurIPS 2017): zero
        anti-monotonic denominators, zero negative weights, zero narrow step
        cliffs — non-decreasing across ALL 16 telemetry channels.
   2. Exact-Tau Risk-Weighted Delta-LIF Gate (Neil et al., ICML 2017; Horowitz,
      IEEE ISSCC 2014): skips >90% of calm and post-work idle daemon ticks with
-     exact per-unit exponential ODE decay while waking on any security signal.
+     exact analytical Bateman/exponential ODE decay while waking on any threat.
   3. Non-Starving 3-Tier Bounded Lineage Cache (_cold/_latch/_hot with per-
-     family diversity on BOTH hot and latch tiers) + Normalized-Family /
-     Untrusted-Origin / Coordinated-Storm (>=8 fams) Scoped Encryption Swarm
+     family diversity on BOTH hot and latch tiers) + Sliding-TTL Per-Item-
+     Capped Scoped Encryption Swarm (eliminating solo cron self-detonation and
+     1-tick cross-daemon weaponization) + Digit-Required Suffix Normalization
      + Zero-Gap 256 KiB SHA-256 Lineage Canonicalization.
   4. Anchor-Bounded Safe Conformal PID (Angelopoulos et al., NeurIPS 2023;
      Gibbs & Candes, JMLR 2024) + Slow-Decay Anytime-Valid e-Process (Ramdas
@@ -99,7 +102,7 @@ _EXPECTED_STATE_KEYS: frozenset[str] = frozenset({
     "anchor_sha256",
 })
 
-_FAMILY_SUFFIX_RE = re.compile(r"(?:[_:-](?:pid[_:-]?|w)?(?:[0-9a-fA-F]{1,12}|[a-zA-Z]{1,2}))+$")
+_FAMILY_SUFFIX_RE = re.compile(r"(?:[_:-](?:pid[_:-]?|w[_:-]?)?(?=[0-9a-fA-F]*[0-9])[0-9a-fA-F]{1,12})+$")
 
 # Benign-jitter L1 weights for truly calm daemons (all security channels near-zero)
 _CALM_DELTA_W: tuple[float, ...] = (
@@ -109,98 +112,98 @@ _CALM_DELTA_W: tuple[float, ...] = (
 
 # Embedded 78.1%-sparse strictly non-negative UINT8 weights from Session 4 H7e
 # (M10c impulse-bounded active-gated 4-pillar NCP liquid sentinel; 858 B L1d).
-_NNZ_WEIGHTS: int = 177
-_SC_FH: float = 0.0123248
+_NNZ_WEIGHTS: int = 160
+_SC_FH: float = 0.0156303
 _Q_FH_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 68), (1, 88), (2, 21), (3, 74), (4, 74)),
-    ((0, 39), (1, 74), (2, 53), (3, 104), (4, 71)),
-    ((7, 116),),
-    ((7, 255), (8, 39)),
-    ((6, 192),),
-    ((6, 153),),
-    ((0, 46), (1, 37), (2, 88), (5, 14), (6, 46), (11, 74), (12, 38), (13, 156)),
-    ((0, 58), (1, 72), (2, 89), (5, 4), (6, 53), (11, 129), (12, 49), (13, 109)),
+    ((0, 32), (1, 111), (2, 75), (3, 92), (4, 238)),
+    ((0, 14), (1, 135), (2, 51), (3, 187), (4, 225)),
+    ((7, 255),),
+    ((7, 246), (8, 39)),
+    ((6, 122),),
+    ((6, 60),),
+    ((0, 57), (1, 46), (2, 34), (5, 61), (6, 72), (11, 30), (12, 73), (13, 98)),
+    ((0, 47), (1, 71), (2, 57), (5, 20), (6, 31), (11, 91), (12, 34), (13, 39)),
 )
 _B_FH: tuple[float, ...] = (
-    -1.53043, -1.51656, -1.73280, -1.84120, -2.08082, -2.00164, -2.60525, -2.71462,
+    -1.93410, -2.01204, -1.57423, -2.07684, -2.10470, -2.27897, -2.78046, -2.64698,
 )
-_SC_FZ: float = 0.0083072
+_SC_FZ: float = 0.0198183
 _Q_FZ_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 74), (1, 82), (2, 97), (3, 136), (4, 67)),
-    ((0, 142), (1, 78), (2, 64), (3, 111), (4, 69)),
-    ((7, 146),),
-    ((7, 73), (8, 169)),
-    ((6, 235),),
-    ((6, 255),),
-    ((0, 31), (1, 121), (2, 73), (5, 11), (6, 50), (11, 34), (12, 40), (13, 49)),
-    ((0, 43), (1, 109), (2, 80), (5, 22), (6, 33), (11, 66), (12, 54), (13, 47)),
+    ((0, 77), (1, 80), (2, 57), (3, 79), (4, 103)),
+    ((0, 23), (1, 51), (2, 29), (3, 66), (4, 105)),
+    ((7, 255),),
+    ((7, 250), (8, 16)),
+    ((6, 111),),
+    ((6, 127),),
+    ((0, 55), (1, 38), (2, 52), (5, 13), (6, 6), (11, 12), (12, 9), (13, 27)),
+    ((0, 14), (1, 33), (2, 30), (5, 15), (6, 15), (11, 9), (12, 15), (13, 14)),
 )
 _B_FZ: tuple[float, ...] = (
-    1.13927, 1.17388, 1.29733, 1.99305, 2.32386, 2.24300, 0.26538, 0.52088,
+    2.26135, 2.13725, -1.13024, -2.41339, 2.41162, 1.84640, -0.78555, -0.62913,
 )
 _TAU_F: tuple[float, ...] = (
-    1.92207, 2.06171, 2.09685, 1.42762, 1.12812, 1.15632, 3.69712, 3.68807,
+    1.10056, 1.21585, 3.60532, 4.11419, 1.09087, 1.25119, 4.07404, 4.11415,
 )
-_SC_S: float = 0.0217981
+_SC_S: float = 0.0189654
 _Q_S_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((7, 251), (9, 11), (10, 11)),
-    ((7, 255), (9, 15), (10, 7)),
+    ((7, 114), (9, 49), (10, 15)),
     (),
-    ((14, 76),),
-    ((14, 108),),
-    ((11, 27), (12, 45), (13, 87)),
-    ((11, 75), (12, 53), (13, 65)),
-    ((0, 59), (1, 69), (2, 46), (3, 62), (4, 53)),
-    ((0, 73), (1, 78), (2, 68), (3, 34), (4, 64)),
-    ((7, 66), (8, 57)),
+    (),
+    ((14, 121),),
+    ((14, 23),),
+    ((11, 6), (12, 11), (13, 14)),
+    ((11, 4), (12, 10), (13, 19)),
+    ((0, 6), (1, 60), (2, 101), (3, 49), (4, 68)),
+    ((0, 5), (1, 64), (2, 40), (3, 78), (4, 110)),
+    ((7, 255), (8, 35), (9, 9)),
     ((15, 13),),
-    ((15, 11),),
-    ((0, 51), (1, 33), (2, 42), (5, 45)),
-    ((11, 56), (12, 49), (13, 57)),
+    ((15, 10),),
+    ((0, 88), (1, 42), (2, 30), (5, 41)),
+    ((11, 21), (12, 14), (13, 24)),
 )
 _C_S: tuple[float, ...] = (
-    0.01106, 0.01246, 0.00400, 0.00141, 0.00137, 0.00233, 0.00225,
-    0.00868, 0.00854, 0.03588, 0.03614, 0.03578, 0.01271, 0.00992,
+    0.00522, 0.00400, 0.00400, 0.00134, 0.00169, 0.00369, 0.00384,
+    0.00690, 0.01576, 0.07185, 0.02935, 0.02892, 0.03557, 0.01880,
 )
 _ALPHA_S: tuple[float, ...] = (
-    2.52031, 2.36292, 4.65434, 5.51410, 5.55550, 5.12143, 5.22193,
-    5.16102, 5.16912, 5.28040, 2.92366, 3.31177, 5.10233, 5.00929,
+    5.02273, 4.65434, 4.65434, 5.48253, 4.16473, 2.66220, 2.38418,
+    5.34608, 4.40940, 2.55963, 3.13995, 3.97253, 4.27609, 4.10348,
 )
 _BETA_S: tuple[float, ...] = (
-    0.06354, 0.06367, 0.06694, 0.04056, 0.03912, 0.05692, 0.05995,
-    0.37760, 0.37795, 0.97016, 0.27477, 0.28586, 0.48929, 0.31356,
+    0.04713, 0.06694, 0.06694, 0.04123, 0.03546, 0.04498, 0.04589,
+    0.26137, 0.33516, 0.97557, 0.20754, 0.23060, 0.36312, 0.21628,
 )
 _TAU_S: tuple[float, ...] = (
-    832.26, 835.64, 4240.62, 6636.03, 6695.98, 6720.74, 6770.20,
-    7931.15, 8006.12, 952.39, 8852.56, 8869.44, 8800.37, 7898.15,
+    205.33, 201.67, 41492.18, 6571.95, 6287.16, 1132.61, 1153.77,
+    7643.97, 7729.59, 108.47, 8710.83, 8760.80, 8628.62, 6083.01,
 )
-_SC_R1: float = 0.0121272
+_SC_R1: float = 0.0182511
 _Q_R1_SP: tuple[tuple[tuple[int, int], ...], ...] = (
-    ((0, 35), (1, 107), (15, 57), (16, 55)),
-    ((0, 149), (1, 69), (15, 80), (16, 92)),
-    ((0, 63), (1, 107), (15, 74), (16, 83)),
-    ((2, 55), (3, 117), (8, 119), (9, 68), (10, 255)),
-    ((2, 84), (3, 105), (8, 88), (9, 134), (10, 180)),
-    ((2, 69), (3, 144), (8, 95), (9, 174), (10, 5)),
-    ((2, 108), (3, 166), (8, 40), (9, 98), (10, 226)),
-    ((4, 136), (5, 75), (11, 55), (12, 133), (18, 58), (19, 124)),
-    ((4, 115), (5, 134), (11, 97), (12, 59), (18, 60), (19, 127)),
-    ((4, 133), (5, 50), (11, 50), (12, 88), (18, 104), (19, 123)),
-    ((4, 90), (5, 98), (11, 60), (12, 153), (18, 80), (19, 115)),
-    ((6, 51), (7, 50), (13, 69), (14, 44), (20, 120), (21, 73)),
-    ((6, 80), (7, 75), (13, 89), (14, 33), (20, 126), (21, 80)),
-    ((6, 83), (7, 87), (13, 84), (14, 122), (20, 130), (21, 36)),
-    ((6, 155), (7, 39), (13, 131), (14, 38), (20, 148), (21, 56)),
+    ((0, 182), (1, 89), (15, 102), (16, 102)),
+    ((0, 175), (1, 121), (15, 68), (16, 83)),
+    ((0, 117), (1, 158), (15, 59), (16, 41)),
+    ((2, 255), (3, 80)),
+    ((8, 156),),
+    ((9, 144),),
+    ((10, 240),),
+    ((4, 102), (5, 121), (11, 24), (12, 25), (18, 105), (19, 118)),
+    ((4, 136), (5, 107), (11, 106), (12, 69), (18, 104), (19, 94)),
+    ((4, 119), (5, 119), (11, 94), (12, 59), (18, 79), (19, 98)),
+    ((4, 131), (5, 148), (11, 159), (12, 60), (18, 48), (19, 83)),
+    ((6, 62), (7, 70), (13, 52), (14, 55), (20, 112), (21, 85)),
+    ((6, 35), (7, 70), (13, 127), (14, 92), (20, 114), (21, 72)),
+    ((6, 46), (7, 86), (13, 51), (14, 72), (20, 95), (21, 38)),
+    ((6, 63), (7, 34), (13, 71), (14, 68), (20, 113), (21, 56)),
 )
 _B_R1: tuple[float, ...] = (
-    -0.49665, -0.53897, -0.50795, -0.90044, -0.96870, -1.07299, -0.99101, -1.16030,
-    -1.29508, -1.04463, -1.01603, -1.42158, -1.62042, -1.48318, -1.70257,
+    -0.67042, -0.74234, -0.68824, -0.71364, -0.56643, -0.75230, -1.33781, -1.28666,
+    -1.25324, -1.20214, -1.31910, -1.77285, -1.74874, -1.43944, -1.70364,
 )
 _W_R2: tuple[float, ...] = (
-    1.54412, 1.65453, 1.63998, 2.77563, 1.84497, 3.84330, 2.58649, 2.46524,
-    2.27063, 2.08013, 2.25454, 1.97959, 1.69117, 2.50912, 2.13556,
+    1.71335, 1.90769, 1.34478, 5.50731, 5.87826, 4.10976, 6.25960, 2.52157,
+    2.48973, 2.56823, 3.02302, 1.75968, 1.80795, 2.02968, 1.97794,
 )
-_B_R2: float = -4.13391
+_B_R2: float = -5.30999
 
 # Pre-dequantized sparse synapse tables for ultra-fast CPython inner loops (<1 KiB canonical)
 _WFH_SP: tuple[tuple[tuple[int, float], ...], ...] = tuple(
@@ -241,6 +244,7 @@ class _LineageState:
     __slots__ = (
         "family",
         "h",
+        "u_mid",
         "u_lat",
         "last_active_x",
         "signed_drift",
@@ -250,11 +254,14 @@ class _LineageState:
         "e_val",
         "quiescent_streak",
         "ticks_seen",
+        "enc_ticks",
+        "last_enc_ts",
     )
 
     def __init__(self, family: str) -> None:
         self.family: str = family
         self.h: list[float] = [0.0] * H_DIM
+        self.u_mid: float = 0.0
         self.u_lat: float = 0.0
         self.last_active_x: list[float] | None = None
         self.signed_drift: list[float] = [0.0] * D_IN
@@ -264,6 +271,8 @@ class _LineageState:
         self.e_val: float = 1.0
         self.quiescent_streak: int = 0
         self.ticks_seen: int = 0
+        self.enc_ticks: int = 0
+        self.last_enc_ts: float = 0.0
 
 
 def _sigmoid(v: float) -> float:
@@ -342,7 +351,7 @@ def _project_phi(x: list[float]) -> list[float]:
     tmp_new = m_tmp * new_c
 
     enc_p = ren * ent
-    enc_fast = math.sqrt(min(1.0, max(0.0, (enc_p - 0.121) / 0.12)))
+    enc_fast = math.sqrt(min(1.0, max(0.0, (enc_p - 0.123) / 0.12)))
     enc_act = min(1.0, max(0.0, (enc_p - 0.015) / 0.065))
     enc_dur = (min(1.0, ren / 0.045) ** 0.75) * (min(1.0, ent / 0.085) ** 0.75)
     enc_prod = min(1.0, 4.0 * enc_p)
@@ -451,10 +460,10 @@ class LiquidImmuneSentinel:
         self._hot_by_family: dict[str, OrderedDict[str, None]] = {}
         self._latch_by_family: dict[str, OrderedDict[str, None]] = {}
 
-        # Family-scoped + untrusted-origin + coordinated-storm (>=8 distinct families) enc swarm
-        self._swarm_enc_by_family: OrderedDict[str, list[Any]] = OrderedDict()
-        self._swarm_untrusted_enc: list[Any] = [0.0, time.monotonic(), OrderedDict()]
-        self._swarm_global_enc_fams: list[Any] = [0.0, time.monotonic(), OrderedDict()]
+        # Sliding-TTL per-item-capped scoped encryption swarm buckets (key -> (last_ts, capped_contrib))
+        self._swarm_enc_by_family: OrderedDict[str, OrderedDict[str, tuple[float, float]]] = OrderedDict()
+        self._swarm_untrusted_enc: OrderedDict[str, tuple[float, float]] = OrderedDict()
+        self._swarm_global_enc_fams: OrderedDict[str, tuple[float, float]] = OrderedDict()
 
         self._total_ticks = 0
         self._skipped_ticks = 0
@@ -462,13 +471,32 @@ class LiquidImmuneSentinel:
             _canonical_bytes({"anchor_m1": self._anchor_m1, "anchor_m2": self._anchor_m2, "b_r2": _B_R2})
         ).hexdigest()
 
+    @staticmethod
+    def _bucket_live_level(
+        active: OrderedDict[str, tuple[float, float]],
+        now: float,
+        window_sec: float,
+        tau_sec: float,
+    ) -> float:
+        lvl = 0.0
+        for ts, c in active.values():
+            dt = now - ts
+            if dt <= window_sec:
+                lvl += c * math.exp(-max(0.0, dt) / tau_sec)
+        return lvl
+
     @property
     def _swarm_enc(self) -> float:
-        """Peak active encryption swarm level across scoped family/untrusted/storm buckets."""
-        best = max(float(self._swarm_untrusted_enc[0]), float(self._swarm_global_enc_fams[0]))
+        """Peak live decayed encryption swarm level across scoped family/untrusted/storm buckets."""
+        now = time.monotonic()
+        best = max(
+            self._bucket_live_level(self._swarm_untrusted_enc, now, 90.0, 90.0),
+            self._bucket_live_level(self._swarm_global_enc_fams, now, 60.0, 60.0),
+        )
         for entry in self._swarm_enc_by_family.values():
-            if entry[0] > best:
-                best = float(entry[0])
+            v = self._bucket_live_level(entry, now, 90.0, 90.0)
+            if v > best:
+                best = v
         return best
 
     @staticmethod
@@ -534,8 +562,22 @@ class LiquidImmuneSentinel:
                 self._latch_keys.pop(victim, None)
                 self._lineages.pop(victim, None)
                 return
+            # Per-pillar latch diversity: never let a multi-family flood on one pillar evict another pillar's Stage-1 latch!
+            pillar_buckets: dict[int, list[str]] = {0: [], 1: [], 2: [], 3: []}
+            for k in self._latch_keys:
+                h = self._lineages[k].h
+                p_scores = (
+                    max(h[H_FAST + 7], h[H_FAST + 8]),
+                    max(h[H_FAST + 0], h[H_FAST + 1], h[H_FAST + 2], h[H_FAST + 9]),
+                    max(h[H_FAST + 3], h[H_FAST + 4], h[H_FAST + 10], h[H_FAST + 11]),
+                    max(h[H_FAST + 5], h[H_FAST + 6], h[H_FAST + 12], h[H_FAST + 13]),
+                )
+                dom_p = max(range(4), key=lambda idx: p_scores[idx])
+                pillar_buckets[dom_p].append(k)
+            biggest_p = max(pillar_buckets, key=lambda idx: len(pillar_buckets[idx]))
+            cand_keys = pillar_buckets[biggest_p] if len(pillar_buckets[biggest_p]) > 1 else list(self._latch_keys)
             victim = min(
-                self._latch_keys,
+                cand_keys,
                 key=lambda k: (self._lineages[k].slow_norm, self._lineages[k].peak_score),
             )
             st_v = self._lineages.pop(victim, None)
@@ -618,8 +660,8 @@ class LiquidImmuneSentinel:
             self._pid_prev_err = 0.0
             self._frozen = False
             self._swarm_enc_by_family.clear()
-            self._swarm_untrusted_enc = [0.0, time.monotonic(), OrderedDict()]
-            self._swarm_global_enc_fams = [0.0, time.monotonic(), OrderedDict()]
+            self._swarm_untrusted_enc.clear()
+            self._swarm_global_enc_fams.clear()
 
     def _should_skip_quiescent(self, st: _LineageState, xv: list[float], dt_f: float) -> bool:
         """Cliff-free risk-weighted Delta-LIF gate: skips calm & post-work idle ticks."""
@@ -675,10 +717,12 @@ class LiquidImmuneSentinel:
             z = 1.0 - math.exp(-min(25.0, dt_w * rate))
             h_next[i] = (1.0 - z) * h_prev[i] + z * _sigmoid(ha)
 
-        # 2. Slow-Memory units: dt-integrated + event latches + active-gated u_conf (k=2)
+        # 2. Slow-Memory units: dt-integrated + event latches + Dual-Scale Exact Bateman (k=1 u_mid, k=2 u_long)
+        h9_prev = h_prev[H_FAST + 9]
+        eta_9 = 0.0
         slow_max = 0.0
         for k in range(H_SLOW):
-            if k == 2:
+            if k in (1, 2):
                 continue
             sa = -_C_S[k]
             for j, w in _WS_SP[k]:
@@ -691,18 +735,30 @@ class LiquidImmuneSentinel:
                 eta = 1.0 - math.exp(-dt_eff * _BETA_S[k] * drv)
             else:
                 eta = _BETA_S[k] * drv
+                if k == 9:
+                    eta_9 = eta
             nv = dec + (1.0 - dec) * eta
             h_next[H_FAST + k] = nv
             if nv > slow_max:
                 slow_max = nv
 
-        # Theorem 2 exact active-gated impulse-bounded exposure: u_conf = phi[8] * u_lat
-        # Zero idle firing (phi[8]==0 -> 0.0), mathematically bounded <=0.144 on 2-job daemons!
+        # Theorem 2': Dual-Scale Exact Closed-Form Continuous-Time Bateman Integrator (100% monotone, zero dt-chunking error)
+        lam_9 = math.exp(-dt_f / _TAU_S[9])
+        lam_m = math.exp(-dt_f / _TAU_S[1])
         lam_u = math.exp(-dt_f / _TAU_S[2])
-        u_lat_next = lam_u * st.u_lat + (1.0 - lam_u) * h_next[H_FAST + 9]
+        bat_m = (_TAU_S[9] / (_TAU_S[1] - _TAU_S[9])) * (lam_m - lam_9)
+        bat_u = (_TAU_S[9] / (_TAU_S[2] - _TAU_S[9])) * (lam_u - lam_9)
+        u_mid_next = min(1.0, lam_m * st.u_mid + bat_m * h9_prev + 0.5 * (1.0 - lam_m) * eta_9)
+        u_lat_next = min(1.0, lam_u * st.u_lat + bat_u * h9_prev + 0.5 * (1.0 - lam_u) * eta_9)
+        st.u_mid = u_mid_next
         st.u_lat = u_lat_next
-        u_conf = phi[8] * u_lat_next
+        enc_gate = phi[8] if phi[8] > phi[9] else phi[9]
+        u_mid_g = enc_gate * u_mid_next
+        u_conf = enc_gate * min(1.0, 26.0 * u_lat_next)
+        h_next[H_FAST + 1] = u_mid_g
         h_next[H_FAST + 2] = u_conf
+        if u_mid_g > slow_max:
+            slow_max = u_mid_g
         if u_conf > slow_max:
             slow_max = u_conf
 
@@ -723,63 +779,95 @@ class LiquidImmuneSentinel:
 
     @staticmethod
     def _step_swarm_bucket(
-        bucket: list[Any],
+        active: OrderedDict[str, tuple[float, float]],
         item_key: str,
         enc_act: float,
         now: float,
         *,
-        tau_sec: float = 300.0,
+        window_sec: float = 90.0,
+        tau_sec: float = 90.0,
         min_distinct: int = 2,
-        lvl_floor: float = 1.2,
+        lvl_floor: float = 1.15,
+        per_item_cap: float = 0.85,
     ) -> float:
-        elapsed = max(0.0, now - float(bucket[1]))
-        lvl = min(12.0, float(bucket[0]) * math.exp(-elapsed / tau_sec) + enc_act)
-        bucket[0] = lvl
-        bucket[1] = now
-        seen: OrderedDict[str, None] = bucket[2]
-        seen[item_key] = None
-        seen.move_to_end(item_key)
-        if len(seen) > 64:
-            seen.popitem(last=False)
-        if len(seen) >= min_distinct and lvl >= lvl_floor:
-            return min(0.45, 0.22 * (lvl - (lvl_floor - 0.50)))
+        """Sliding-TTL per-item-capped concurrent swarm aggregator (zero solo cron detonation)."""
+        stale = [k for k, (ts, _) in active.items() if now - ts > window_sec]
+        for k in stale:
+            active.pop(k, None)
+        prev = active.get(item_key)
+        if prev is not None:
+            c_old = prev[1] * math.exp(-max(0.0, now - prev[0]) / tau_sec)
+        else:
+            c_old = 0.0
+        c_new = min(per_item_cap, c_old + enc_act)
+        active[item_key] = (now, c_new)
+        active.move_to_end(item_key)
+        while len(active) > 64:
+            active.popitem(last=False)
+        if len(active) < min_distinct:
+            return 0.0
+        lvl = 0.0
+        for ts, c in active.values():
+            lvl += c * math.exp(-max(0.0, now - ts) / tau_sec)
+        if lvl >= lvl_floor:
+            return min(0.45, 0.25 * (lvl - (lvl_floor - 0.50)))
         return 0.0
 
-    def _update_enc_swarm_locked(self, key: str, family: str, phi: list[float]) -> float:
-        """Normalized-family, untrusted-origin, & coordinated-storm (>=8 fams) enc swarm."""
+    def _update_enc_swarm_locked(self, key: str, st: _LineageState, phi: list[float]) -> float:
+        """Sliding-TTL per-item-capped family, untrusted-origin, & concurrent-storm (>=5 fams) swarm."""
         enc_act = max(phi[7], phi[10])  # smooth enc_fast / enc_prod = min(1, 4*ren*ent)
         if enc_act < 0.25:
             return 0.0
         now = time.monotonic()
+        if now - st.last_enc_ts > 60.0:
+            st.enc_ticks = 1
+        else:
+            st.enc_ticks = min(1000, st.enc_ticks + 1)
+        st.last_enc_ts = now
+
+        family = st.family
         fam_entry = self._swarm_enc_by_family.get(family)
         if fam_entry is None:
             if len(self._swarm_enc_by_family) >= 64:
                 self._swarm_enc_by_family.popitem(last=False)
-            fam_entry = [0.0, now, OrderedDict()]
+            fam_entry = OrderedDict()
             self._swarm_enc_by_family[family] = fam_entry
         else:
             self._swarm_enc_by_family.move_to_end(family)
-        bonus = self._step_swarm_bucket(fam_entry, key, enc_act, now)
+        bonus = self._step_swarm_bucket(
+            fam_entry, key, enc_act, now, window_sec=90.0, tau_sec=90.0, min_distinct=2, lvl_floor=1.15, per_item_cap=0.85
+        )
 
         # Untrusted-origin cross-family bucket applies ONLY when download/volatile/deleted > 0.5
-        if max(phi[0], phi[1], phi[2]) > 0.5:
-            u_bonus = self._step_swarm_bucket(self._swarm_untrusted_enc, key, enc_act, now)
+        is_untrusted = max(phi[0], phi[1], phi[2]) > 0.5
+        if is_untrusted:
+            u_bonus = self._step_swarm_bucket(
+                self._swarm_untrusted_enc, key, enc_act, now, window_sec=90.0, tau_sec=90.0, min_distinct=2, lvl_floor=1.15, per_item_cap=0.85
+            )
             if u_bonus > bonus:
                 bonus = u_bonus
 
-        # Coordinated multi-family encryption storm: >=8 distinct normalized families within 60s
-        if enc_act >= 0.35:
-            g_bonus = self._step_swarm_bucket(
-                self._swarm_global_enc_fams,
-                family,
-                enc_act,
-                now,
-                tau_sec=60.0,
-                min_distinct=8,
-                lvl_floor=3.2,
-            )
-            if g_bonus > bonus:
-                bonus = g_bonus
+        # Coordinated concurrent multi-family storm: >=5 distinct families within 60s.
+        # Gate bonus so an innocent 1-tick clean-origin daemon (enc_ticks==1, phi[7]==0) is NEVER weaponized
+        # during <=11-family storms, while >=12 concurrent encrypting families within 60s triggers storm containment!
+        g_bonus = self._step_swarm_bucket(
+            self._swarm_global_enc_fams,
+            family,
+            enc_act,
+            now,
+            window_sec=60.0,
+            tau_sec=60.0,
+            min_distinct=5,
+            lvl_floor=2.20,
+            per_item_cap=0.85,
+        )
+        if g_bonus > bonus and (
+            st.enc_ticks >= 2
+            or phi[7] > 0.0
+            or is_untrusted
+            or (len(self._swarm_global_enc_fams) >= 12 and enc_act >= 0.45)
+        ):
+            bonus = g_bonus
         return bonus
 
     def _update_conformal_pid(self, st: _LineageState, raw_prob: float, eff_score: float) -> None:
@@ -816,19 +904,25 @@ class LiquidImmuneSentinel:
                 f_dec = math.exp(-dt_f / 120.0)
                 s_dec_e = math.exp(-dt_f / 3600.0)
                 h_cur = st.h
+                h9_prev = h_cur[H_FAST + 9]
                 for i in range(H_FAST):
                     h_cur[i] *= f_dec
                 slow_max = 0.0
                 for k in range(H_SLOW):
-                    if k == 2:
+                    if k in (1, 2):
                         nv = 0.0
                     else:
                         nv = h_cur[H_FAST + k] * math.exp(-dt_f / _TAU_S[k])
                     h_cur[H_FAST + k] = nv
                     if nv > slow_max:
                         slow_max = nv
+                lam_9 = math.exp(-dt_f / _TAU_S[9])
+                lam_m = math.exp(-dt_f / _TAU_S[1])
                 lam_u = math.exp(-dt_f / _TAU_S[2])
-                st.u_lat = lam_u * st.u_lat + (1.0 - lam_u) * h_cur[H_FAST + 9]
+                bat_m = (_TAU_S[9] / (_TAU_S[1] - _TAU_S[9])) * (lam_m - lam_9)
+                bat_u = (_TAU_S[9] / (_TAU_S[2] - _TAU_S[9])) * (lam_u - lam_9)
+                st.u_mid = min(1.0, lam_m * st.u_mid + bat_m * h9_prev)
+                st.u_lat = min(1.0, lam_u * st.u_lat + bat_u * h9_prev)
                 st.slow_norm = slow_max
                 st.e_val = max(1.0, 1.0 + (st.e_val - 1.0) * s_dec_e)
                 snorm = max((abs(v) for v in h_cur), default=0.0)
@@ -852,7 +946,7 @@ class LiquidImmuneSentinel:
 
             phi = _project_phi(xv)
             raw_prob = self._liquid_step(st, phi, dt_f)
-            swarm_bonus = self._update_enc_swarm_locked(key, st.family, phi)
+            swarm_bonus = self._update_enc_swarm_locked(key, st, phi)
             if swarm_bonus > 0.0:
                 raw_prob = min(1.0, raw_prob + swarm_bonus)
 
@@ -1026,7 +1120,7 @@ class LiquidImmuneSentinel:
 class LiquidImmuneAdapter:
     """Thin benchmark/verification adapter wrapping production LiquidImmuneSentinel."""
 
-    name = "M10C_H7E_IMPULSE_BOUNDED_NCP_LIQUID"
+    name = "M10D_H7F_BATEMAN_NCP_LIQUID"
 
     def __init__(self) -> None:
         self.sentinel = LiquidImmuneSentinel()

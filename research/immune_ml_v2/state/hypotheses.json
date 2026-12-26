@@ -381,11 +381,11 @@
   {
     "id": "H7e",
     "title": "Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization",
-    "status": "TESTING",
+    "status": "REVISED",
     "prediction": "Applying Theorem 2 (bounded double-exponential impulse response tau9~900s, beta9~0.95, tau_u~4500s -> sup_2job<=0.144 << 0.36-0.40 suspend trickle) + strict worker-suffix family normalization + >=8 distinct normalized-family storm guard achieves >=99% KVM score, 100% periodic 2-job benign M0 (0/900 monotonicity drops, 0/4000 pure-idle rises, 0 safety breaks), 113/113 non-dominated historical regressions, and unconditional Law 5e ACCEPT.",
     "falsification": "Any periodic 2-job daemon FP, any CRITICAL/HIGH unseen evasion or sibling weaponization under Law 5e audit, or any safety/monotonicity break.",
-    "updated_at": "2026-12-26 03:11:55 UTC",
-    "created_at": "2026-12-26 03:11:55 UTC",
+    "updated_at": "2026-12-26 03:25:04 UTC",
+    "created_at": "2026-12-26 03:25:04 UTC",
     "cycle": "S4_C8_H7E_M10C",
     "branch": "research/immune-ml-v2",
     "owner_agent": "Blue-Team Hardening Engineer",
@@ -408,6 +408,42 @@
       "zero_regression_pct": 100.0,
       "overall_immune_ml_score_pct": 98.67
     },
-    "conclusion": "Awaiting independent Read-Only Law 5e Red-Team Re-Audit."
+    "conclusion": "REVISED under Scientific Law 5 -> superseded by H7f (M10d: Exact Continuous-Time Bateman Theorem 2 prime + Sliding-TTL Per-Item-Capped Swarm).",
+    "commit_sha": "9957d74",
+    "peer_review": {
+      "reviewer_agent": "RedTeamImmuneML (Independent Read-Only Law 5e Auditor)",
+      "verdict": "REJECT",
+      "findings": "131/131 Crit/High historical probes passed (0 genuine Crit/High regressions, 0 safety breaks, 0/900 mono drops, 0/4000 idle rises), BUT 8/20 new Law 5e unseen probes exposed L5E-RC1 (CRIT: non-expiring swarm seen set causes solo logrotate/restic/containerd M1/M2 hours later), L5E-RC2 (CRIT: idle-charging u_lat freezes 3-job/5-job periodic daemons), L5E-RC3 (HIGH: global storm 1-tick weaponization, 7/25-worker fork worms, docker-ce/ssh-add suffix strip), L5E-RC4 (HIGH: phi[8]*u_lat & tau_0,1=832s pulsed slow-trickle evasion)."
+    }
+  },
+  {
+    "id": "H7f",
+    "cycle": "S4_C9_H7F_M10D",
+    "status": "TESTING",
+    "branch": "research/immune-ml-v2",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "title": "Theorem 2 prime Dual-Scale Exact Bateman NCP Sentinel (M10d, 160 NNZ, 80.25% sparse) & Sliding-TTL Per-Item-Capped Swarm",
+    "problem": "Law 5e exposed 4 structural defects in M10c: L5E-RC1 (non-expiring swarm seen set caused solo logrotate/restic/containerd M1/M2 hours later), L5E-RC2 (idle-charging u_lat froze 3-job/5-job periodic daemons), L5E-RC3 (global storm 1-tick weaponization, 7/25-worker fork worms, docker-ce/ssh-add suffix strip), and L5E-RC4 (phi[8]*u_lat attenuation and tau_0,1=832s pulsed trickle evasion).",
+    "hypothesis": "Replacing heuristic u_lat with Dual-Scale Exact Closed-Form Continuous-Time Bateman Integrators (Theorem 2 prime: tau_9=108.5s, tau_mid=201.7s, tau_u=41,492s; 100% monotone, zero dt-chunking error, zero idle firing) + orthogonal 4-scale Pillar-2 NCP readout (160 NNZ, 80.25% sparse, 824 B L1d) + Sliding-TTL per-item-capped concurrent swarm + digit-required _FAMILY_SUFFIX_RE + 4-pillar latch diversity resolves ALL L5E-RC1..RC4 with 151/151 Crit/High across H6..Law 5e, 100%/0% frozen test TKCR/BTFR, and <=18 uJ/hr.",
+    "null_hypothesis": "H0: Eliminating solo-cron detonation and bounding 1..5-job periodic benign daemons to M0 across 5m..60m gaps breaks continuous, stride-5, hourly, or multi-family worm recall.",
+    "acceptance_criteria": "100% TKCR / 0% BTFR on frozen test_traces; 20/20 Law 5e & 151/151 Crit/High across all 156 historical probes (0 genuine Crit/High fails, 0 safety breaks); 55/55 KVM tests OK; gen_docs.py --check EXIT 0; independent Law 5f Red-Team unconditional ACCEPT.",
+    "vm_evidence": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 96.25,
+      "healing_blast_reduction_pct": 90.19,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 75.69,
+      "est_energy_uj_per_hr": 17.611,
+      "wakeup_skip_pct": 91.77,
+      "cpu_duty_pct": 0.0257,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 98.31
+    },
+    "conclusion": "Awaiting independent Read-Only Law 5f Red-Team Re-Audit.",
+    "updated_at": "2026-12-26 04:16:50 UTC",
+    "created_at": "2026-12-26 04:16:50 UTC"
   }
 ]
