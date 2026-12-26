@@ -7,6 +7,23 @@ use std::{fmt, net::IpAddr};
 /// The header is versioned independently from the V1/V2 desktop ABI.
 pub const WALL_HEADER: usize = 128;
 pub const WALL_CAPTURE: usize = 4096;
+/// Fixed header + bounded payload capture for unsolicited kernel XDP ingress events.
+pub const XDP_HEADER: usize = 72;
+pub const XDP_CAPTURE: usize = 128;
+pub const XDP_RECORD: usize = XDP_HEADER + XDP_CAPTURE;
+
+pub const XDP_OUTBOUND_MATCH: u16 = 1 << 0;
+pub const XDP_CONFLICT: u16 = 1 << 1;
+pub const XDP_RH0: u16 = 1 << 2;
+pub const XDP_EXT_OVERFLOW: u16 = 1 << 3;
+pub const XDP_MAPPED_V6: u16 = 1 << 4;
+pub const XDP_TINY_FRAG: u16 = 1 << 5;
+pub const XDP_TCP_OPT_ANOM: u16 = 1 << 6;
+pub const XDP_MIRAGE_TX: u16 = 1 << 7;
+pub const XDP_MIRAGE_ZWP_TX: u16 = 1 << 8;
+pub const XDP_MIRAGE_VERIFIED: u16 = 1 << 9;
+pub const XDP_OPEN_PORT: u16 = 1 << 10;
+pub const XDP_FLAG_MASK: u16 = (1 << 11) - 1;
 
 // The lower six bits retain the V2 Event vocabulary. Additional bits are
 // observations, never proof of abuse or permission to take action alone.
@@ -172,6 +189,103 @@ impl WallSample {
     }
 }
 
+/// Unsolicited Ethernet/XDP ingress event emitted by `wall_xdp` before socket assignment.
+/// Never log peer addresses or raw payload bytes outside the private analysis path.
+#[derive(Clone, PartialEq, Eq)]
+pub struct XdpSample {
+    /// `CLOCK_MONOTONIC` nanoseconds (`bpf_ktime_get_ns()`).
+    pub ts: u64,
+    pub remote: IpAddr,
+    pub local: IpAddr,
+    pub ifindex: u32,
+    pub tcp_seq: u32,
+    pub tcp_ack: u32,
+    pub payload_len: u32,
+    pub src_port: u16,
+    pub dst_port: u16,
+    pub wire_len: u16,
+    pub xdp_flags: u16,
+    pub protocol: u8,
+    pub tcp_flags: u8,
+    pub ipv6_ext_headers: u8,
+    pub payload: Vec<u8>,
+}
+
+impl fmt::Debug for XdpSample {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("XdpSample").finish_non_exhaustive()
+    }
+}
+
+impl XdpSample {
+    /// Decode a fixed 200-byte `hw_xdp_event` ringbuffer record from `wall_xdp`.
+    pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
+        if bytes.len() != XDP_RECORD {
+            return Err("invalid xdp record length");
+        }
+        let (header, payload_buf) = bytes
+            .split_at_checked(XDP_HEADER)
+            .ok_or("short xdp header")?;
+        let byte = |i| header.get(i).copied().ok_or("short xdp header");
+        let short = |i| field(header, i).map(u16::from_le_bytes);
+        let word = |i| field(header, i).map(u32::from_le_bytes);
+        let long = |i| field(header, i).map(u64::from_le_bytes);
+
+        let protocol = byte(68)?;
+        let family = byte(69)?;
+        let captured = usize::from(short(62)?);
+        let xdp_flags = short(64)?;
+        let version = short(66)?;
+        if version != 1 || captured > XDP_CAPTURE || (xdp_flags & !XDP_FLAG_MASK) != 0 {
+            return Err("invalid xdp version or flags");
+        }
+        let address = |i| {
+            let octets: [u8; 16] = field(header, i)?;
+            match family {
+                2 if octets.get(4..) == Some(&[0; 12]) => {
+                    let [a, b, c, d, ..] = octets;
+                    Ok(IpAddr::from([a, b, c, d]))
+                }
+                10 => Ok(IpAddr::from(octets)),
+                _ => Err("invalid xdp address"),
+            }
+        };
+        let remote = address(8)?;
+        let local = address(24)?;
+        let payload = payload_buf
+            .get(..captured)
+            .ok_or("invalid xdp capture")?
+            .to_vec();
+        let sample = Self {
+            ts: long(0)?,
+            remote,
+            local,
+            ifindex: word(40)?,
+            tcp_seq: word(44)?,
+            tcp_ack: word(48)?,
+            payload_len: word(52)?,
+            src_port: short(56)?,
+            dst_port: short(58)?,
+            wire_len: short(60)?,
+            xdp_flags,
+            protocol,
+            tcp_flags: byte(70)?,
+            ipv6_ext_headers: byte(71)?,
+            payload,
+        };
+        if sample.ts == 0
+            || !matches!(sample.protocol, 0 | 1 | 6 | 17 | 58)
+            || sample.payload_len > (1 << 20)
+            || ((sample.xdp_flags & XDP_MAPPED_V6) == 0
+                && (sample.remote.to_canonical() != sample.remote
+                    || sample.local.to_canonical() != sample.local))
+        {
+            return Err("invalid xdp sample fields");
+        }
+        Ok(sample)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
@@ -313,5 +427,56 @@ mod tests {
         assert!(p.payload.is_empty());
         b[72..88].copy_from_slice(&std::net::Ipv4Addr::LOCALHOST.to_ipv6_mapped().octets());
         assert!(WallSample::decode(&b).is_err());
+    }
+
+    #[test]
+    fn decodes_xdp_sample_and_redacts_debug() {
+        let mut raw = vec![0u8; XDP_RECORD];
+        raw[0..8].copy_from_slice(&123_456_789u64.to_le_bytes());
+        raw[8..12].copy_from_slice(&[198, 51, 100, 77]);
+        raw[24..28].copy_from_slice(&[10, 200, 0, 10]);
+        raw[40..44].copy_from_slice(&2u32.to_le_bytes());
+        raw[44..48].copy_from_slice(&0x1122_3344u32.to_le_bytes());
+        raw[48..52].copy_from_slice(&0x5566_7788u32.to_le_bytes());
+        raw[52..56].copy_from_slice(&11u32.to_le_bytes());
+        raw[56..58].copy_from_slice(&51_234u16.to_le_bytes());
+        raw[58..60].copy_from_slice(&22u16.to_le_bytes());
+        raw[60..62].copy_from_slice(&65u16.to_le_bytes());
+        raw[62..64].copy_from_slice(&11u16.to_le_bytes());
+        raw[64..66].copy_from_slice(&XDP_MIRAGE_VERIFIED.to_le_bytes());
+        raw[66..68].copy_from_slice(&1u16.to_le_bytes());
+        raw[68] = 6;
+        raw[69] = 2;
+        raw[70] = 0x18;
+        raw[72..83].copy_from_slice(b"CANARY_DATA");
+
+        let ev = XdpSample::decode(&raw).unwrap();
+        assert_eq!(ev.ts, 123_456_789);
+        assert_eq!(ev.remote.to_string(), "198.51.100.77");
+        assert_eq!(ev.local.to_string(), "10.200.0.10");
+        assert_eq!((ev.src_port, ev.dst_port, ev.wire_len), (51_234, 22, 65));
+        assert_eq!((ev.tcp_seq, ev.tcp_ack, ev.tcp_flags), (0x1122_3344, 0x5566_7788, 0x18));
+        assert_eq!(ev.payload, b"CANARY_DATA");
+        let dbg = format!("{ev:?}");
+        assert_eq!(dbg, "XdpSample { .. }");
+        assert!(!dbg.contains("198.51.100.77") && !dbg.contains("CANARY_DATA"));
+
+        // Reject wrong length, unknown flags, or bad version.
+        assert!(XdpSample::decode(&raw[..XDP_RECORD - 1]).is_err());
+        let mut bad_flag = raw.clone();
+        bad_flag[64..66].copy_from_slice(&0x8000u16.to_le_bytes());
+        assert!(XdpSample::decode(&bad_flag).is_err());
+
+        // Accept IPv4-mapped IPv6 ONLY when XDP_MAPPED_V6 anomaly flag is set.
+        let mut mapped = vec![0u8; XDP_RECORD];
+        mapped[0..8].copy_from_slice(&99u64.to_le_bytes());
+        mapped[8..24].copy_from_slice(&std::net::Ipv4Addr::new(192, 0, 2, 1).to_ipv6_mapped().octets());
+        mapped[24..40].copy_from_slice(&std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).octets());
+        mapped[66..68].copy_from_slice(&1u16.to_le_bytes());
+        mapped[68] = 6;
+        mapped[69] = 10;
+        assert!(XdpSample::decode(&mapped).is_err());
+        mapped[64..66].copy_from_slice(&XDP_MAPPED_V6.to_le_bytes());
+        assert!(XdpSample::decode(&mapped).is_ok());
     }
 }

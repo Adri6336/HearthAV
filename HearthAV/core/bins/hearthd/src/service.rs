@@ -1446,7 +1446,8 @@ pub(super) fn run() -> Result<()> {
         };
         let frames = p.drain_service()?;
         let samples = host.wall_samples()?;
-        active = !frames.is_empty() || !samples.is_empty();
+        let xdp_samples = host.wall_xdp_samples()?;
+        active = !frames.is_empty() || !samples.is_empty() || !xdp_samples.is_empty();
         if !active {
             continue;
         }
@@ -1594,6 +1595,7 @@ pub(super) fn run() -> Result<()> {
             }
         }
         dirty |= host.run_wall(samples, &mut ledger_limiter)?;
+        dirty |= host.run_wall_xdp(xdp_samples, &mut ledger_limiter)?;
         host.signal_gate_health();
     }
 }

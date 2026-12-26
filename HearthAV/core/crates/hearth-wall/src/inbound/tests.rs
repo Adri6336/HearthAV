@@ -694,9 +694,46 @@ fn hearthd_bridge_power_detection_and_wall_sample_ingress() {
     assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
     let _ = std::fs::remove_dir_all(&dir);
 
-    // 2. Live WallSample ingress adapter -> redacted Decision with zero canary leakage
+    // 2. Live Linux /proc/net listening-port discovery (ignores ESTABLISHED/ephemeral ports!)
+    let pnet = std::env::temp_dir().join(format!("hearth-wall-pnet-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&pnet);
+    std::fs::create_dir_all(&pnet).unwrap();
+    std::fs::write(
+        pnet.join("tcp"),
+        concat!(
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n",
+            "   0: 00000000:01BB 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0\n",
+            "   1: 0AC8000A:C350 C000025B:01BB 01 00000000:00000000 00:00000000 00000000  1000\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        pnet.join("tcp6"),
+        concat!(
+            "  sl  local_address                         remote_address                        st\n",
+            "   0: 00000000000000000000000000000000:0016 00000000000000000000000000000000:0000 0A\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        pnet.join("udp"),
+        concat!(
+            "  sl  local_address rem_address   st\n",
+            "   0: 00000000:CA6C 00000000:0000 07\n",
+            "   1: 0AC8000A:9C40 C6336435:0035 01\n",
+        ),
+    )
+    .unwrap();
+    let (tcp_open, udp_open) = discover_linux_open_ports_at(&pnet);
+    assert!(tcp_open.contains(&443) && tcp_open.contains(&22));
+    assert!(!tcp_open.contains(&50_000), "ESTABLISHED ephemeral port must NOT be open");
+    assert!(udp_open.contains(&51_820) && !udp_open.contains(&40_000));
+    let _ = std::fs::remove_dir_all(&pnet);
+
+    // 3. Live WallSample ingress adapter does NOT mark closed ports open; only real open ports enter Tier-C
     let mut sentinel =
         InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, boot_sip_key(42));
+    sentinel.set_open_ports(tcp_open, udp_open);
     let sample = WallSample {
         ts: 10 * SECOND,
         start: 3,
@@ -726,4 +763,99 @@ fn hearthd_bridge_power_detection_and_wall_sample_ingress() {
     assert_eq!(dec.level, Level::Sever);
     assert!(!dec.rule.contains("HEARTH_NET_CANARY"));
     assert_eq!(sentinel.stats().service_guard_drops, 1);
+
+    // 4. Unsolicited XdpSample adapter detects closed-port slow scans, Mirage SYN-ACK, and Mirage ACK->quarantine
+    let mut xdp_s = InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, TEST_KEY);
+    xdp_s.set_open_ports([443], []);
+    let scanner = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 88));
+    let mut mirage_reply = None;
+    for (idx, port) in [23u16, 445, 2375, 3389].iter().enumerate() {
+        let ev = hearth_abi::XdpSample {
+            ts: (1_000 + (idx as u64) * 600) * SECOND,
+            remote: scanner,
+            local: host_v4(),
+            ifindex: 2,
+            tcp_seq: 1000 + idx as u32,
+            tcp_ack: 0,
+            payload_len: 0,
+            src_port: 51_000 + idx as u16,
+            dst_port: *port,
+            wire_len: 60,
+            xdp_flags: 0,
+            protocol: 6,
+            tcp_flags: SYN,
+            ipv6_ext_headers: 0,
+            payload: Vec::new(),
+        };
+        let v = inspect_xdp_sample(&mut xdp_s, &ev);
+        assert!(!xdp_s.is_open_port(6, *port), "closed probed port must stay closed");
+        if v.action == InboundAction::MirageSynAck {
+            mirage_reply = v.mirage;
+        }
+    }
+    let reply = mirage_reply.expect("closed-port slow XDP scan must arm Mirage SYN-ACK");
+    assert!(xdp_s.stats().slow_apt_detections >= 1);
+
+    // Cross-language SipHash-2-4 parity fixture against C wall_xdp.bpf.c (epoch = 1200s / 60s = 20)
+    let c_v4_isn = xdp_s.mirage.compute_isn(
+        IpAddr::V4(Ipv4Addr::new(198, 51, 100, 77)),
+        host_v4(),
+        51_234,
+        2375,
+        20,
+        0,
+    );
+    let c_v6_isn = xdp_s.mirage.compute_isn(
+        IpAddr::V6("2001:db8::77".parse::<Ipv6Addr>().unwrap()),
+        host_v6(),
+        52_000,
+        6379,
+        20,
+        0,
+    );
+    assert_eq!(c_v4_isn, 0xa0ee_02ea, "Rust <-> C wall_xdp.bpf.c IPv4 SipHash-2-4 ISN parity");
+    assert_eq!(c_v6_isn, 0xa064_2b1d, "Rust <-> C wall_xdp.bpf.c IPv6 SipHash-2-4 ISN parity");
+
+    // Kernel XDP_TX receipt does not double-trigger or re-arm.
+    let tx_receipt = hearth_abi::XdpSample {
+        ts: 2_801 * SECOND,
+        remote: scanner,
+        local: host_v4(),
+        ifindex: 2,
+        tcp_seq: 1003,
+        tcp_ack: 0,
+        payload_len: 0,
+        src_port: 51_003,
+        dst_port: 3389,
+        wire_len: 54,
+        xdp_flags: hearth_abi::XDP_MIRAGE_TX,
+        protocol: 6,
+        tcp_flags: SYN,
+        ipv6_ext_headers: 0,
+        payload: Vec::new(),
+    };
+    assert_eq!(inspect_xdp_sample(&mut xdp_s, &tx_receipt).action, InboundAction::Pass);
+
+    // Real non-spoofed attacker completes Mirage handshake with ACK + exploit payload -> verified + 24h quarantine!
+    let ack_ev = hearth_abi::XdpSample {
+        ts: 2_802 * SECOND,
+        remote: scanner,
+        local: host_v4(),
+        ifindex: 2,
+        tcp_seq: 1004,
+        tcp_ack: reply.isn.wrapping_add(1),
+        payload_len: 16,
+        src_port: 51_003,
+        dst_port: 3389,
+        wire_len: 70,
+        xdp_flags: hearth_abi::XDP_MIRAGE_VERIFIED,
+        protocol: 6,
+        tcp_flags: PSH | ACK,
+        ipv6_ext_headers: 0,
+        payload: b"EXPLOIT_PAYLOAD!".to_vec(),
+    };
+    let verified = inspect_xdp_sample(&mut xdp_s, &ack_ev);
+    assert!(verified.mirage_verified);
+    assert_eq!(verified.rule, "wall.mirage_exploit_capture");
+    assert!(xdp_s.is_quarantined(scanner));
 }

@@ -373,6 +373,7 @@ fn hearthwall_v2_inbound_sentinel_plugs_into_hearthd_and_power_detection() -> Re
     // 2. Live ingress WallSample routes into InboundSentinel & produces redacted Decision
     let mut sentinel =
         InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, boot_sip_key(1));
+    sentinel.set_open_ports([443], []);
     let cve = WallSample {
         ts: 10 * SECOND,
         start: 3,
@@ -414,6 +415,15 @@ fn hearthwall_v2_inbound_sentinel_plugs_into_hearthd_and_power_detection() -> Re
         ..Default::default()
     };
     let summary_text = wall.summary(WallStats::default(), 0)?;
+    let parsed: Value = serde_json::from_str(&summary_text)?;
+    assert_eq!(parsed.as_object().map(serde_json::Map::len), Some(14));
+    assert_eq!(
+        parsed
+            .get("inbound")
+            .and_then(Value::as_object)
+            .map(serde_json::Map::len),
+        Some(15)
+    );
     assert!(summary_text.contains("\"inbound\""));
     assert!(summary_text.contains("\"service_guard_drops\":1"));
     assert!(!summary_text.contains("192.0.2.91"));

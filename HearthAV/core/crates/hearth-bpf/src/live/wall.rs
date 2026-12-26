@@ -2,10 +2,10 @@
 //! Optional HearthWall probes share the existing native link inventory.
 //! The daemon remains the single writer for all configuration and policy.
 use super::{bad, clock, map, put, read, wall_interfaces::Interfaces, Plane, ZERO};
-use hearth_abi::{WallSample, WallTarget};
+use hearth_abi::{WallSample, WallTarget, XdpSample};
 use libbpf_rs::{MapCore, MapFlags, Object, RingBuffer, RingBufferBuilder};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{Error, ErrorKind, Result},
     net::IpAddr,
     os::fd::BorrowedFd,
@@ -14,7 +14,9 @@ use std::{
 };
 
 const BATCH: usize = 32;
+const XDP_BATCH: usize = 64;
 const LIMIT: usize = 4096;
+const MAX_XDP_TTL_SECS: u64 = 86_400;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
@@ -64,14 +66,18 @@ pub struct WallStats {
 
 pub(super) struct Wall {
     ring: RingBuffer<'static>,
+    xdp_ring: Option<RingBuffer<'static>>,
     pub(super) interfaces: Interfaces,
     pub(super) actor_probe: super::wall_actor::ActorProbe,
     receiver: Receiver<Option<WallSample>>,
+    xdp_receiver: Option<Receiver<Option<XdpSample>>>,
     pub(super) mode: WallMode,
     revision: u32,
     valid_after: u64,
     rejected: u64,
     rules: BTreeMap<u64, (WallTarget, WallAction, u64)>,
+    open_ports: BTreeSet<(u8, u16)>,
+    mirage_key: Option<(u64, u64)>,
 }
 
 impl Wall {
@@ -87,9 +93,26 @@ impl Wall {
                 0
             })
             .map_err(Error::other)?;
+        let (xdp_ring, xdp_receiver) = if let Ok(xdp_source) = map(obj, "hw_xdp_events") {
+            let (xtx, xrx) = sync_channel(XDP_BATCH);
+            let mut xbuilder = RingBufferBuilder::new();
+            xbuilder
+                .add(&xdp_source, move |bytes| {
+                    if xtx.try_send(XdpSample::decode(bytes).ok()).is_err() {
+                        return -libc::ENOBUFS;
+                    }
+                    0
+                })
+                .map_err(Error::other)?;
+            (Some(xbuilder.build().map_err(Error::other)?), Some(xrx))
+        } else {
+            (None, None)
+        };
         Ok(Self {
             ring: builder.build().map_err(Error::other)?,
+            xdp_ring,
             receiver,
+            xdp_receiver,
             mode: WallMode::Off,
             interfaces: Interfaces::new(obj),
             actor_probe: super::wall_actor::ActorProbe::default(),
@@ -97,7 +120,24 @@ impl Wall {
             valid_after: 0,
             rejected: 0,
             rules: BTreeMap::new(),
+            open_ports: BTreeSet::new(),
+            mirage_key: None,
         })
+    }
+
+    fn sync_mirage_cfg(&self, obj: &Object) -> Result<()> {
+        if map(obj, "hw_mirage_cfg").is_err() {
+            return Ok(());
+        }
+        let enabled = matches!(self.mode, WallMode::Autonomous | WallMode::Strict)
+            && self.mirage_key.is_some();
+        let (k0, k1) = if enabled {
+            self.mirage_key.unwrap_or((0, 0))
+        } else {
+            (0, 0)
+        };
+        let buf = mirage_cfg_bytes(k0, k1, self.revision, enabled);
+        put(obj, "hw_mirage_cfg", &ZERO, &buf)
     }
 
     pub(super) fn set_mode(&mut self, obj: &Object, mode: WallMode) -> Result<()> {
@@ -122,6 +162,7 @@ impl Wall {
             *expiry = 0;
             entries.delete(&cookie.to_ne_bytes()).is_err()
         });
+        let _ = self.sync_mirage_cfg(obj);
         Ok(())
     }
 
@@ -155,6 +196,13 @@ impl Plane {
         Some(unsafe { BorrowedFd::borrow_raw(wall.ring.epoll_fd()) })
     }
 
+    pub fn wall_xdp_fd(&self) -> Option<BorrowedFd<'_>> {
+        let wall = self.wall.as_ref().filter(|w| w.mode != WallMode::Off)?;
+        let ring = wall.xdp_ring.as_ref()?;
+        // SAFETY: the libbpf ring owns this epoll fd for the borrow's lifetime.
+        Some(unsafe { BorrowedFd::borrow_raw(ring.epoll_fd()) })
+    }
+
     pub fn drain_wall(&mut self) -> Result<Vec<WallSample>> {
         let Some(wall) = &mut self.wall else {
             return Ok(Vec::new());
@@ -172,6 +220,213 @@ impl Plane {
         }
         events
     }
+
+    pub fn drain_xdp(&mut self) -> Result<Vec<XdpSample>> {
+        let Some(wall) = &mut self.wall else {
+            return Ok(Vec::new());
+        };
+        let (Some(ring), Some(rx)) = (wall.xdp_ring.as_mut(), wall.xdp_receiver.as_ref()) else {
+            return Ok(Vec::new());
+        };
+        let rc = ring.consume_raw_n(XDP_BATCH);
+        let events = validated_xdp_batch(rx, wall.valid_after, wall.mode);
+        if rc < 0 {
+            return Err(Error::from_raw_os_error(rc.saturating_neg()));
+        }
+        Ok(events)
+    }
+
+    /// Synchronize the per-boot SipHash-2-4 SYN-cookie key into kernel XDP `hw_mirage_cfg`.
+    pub fn wall_sync_mirage_key(&mut self, k0: u64, k1: u64) -> Result<()> {
+        let Some(wall) = &mut self.wall else {
+            return Ok(());
+        };
+        wall.mirage_key = Some((k0, k1));
+        wall.sync_mirage_cfg(&self.obj)
+    }
+
+    /// Synchronize real host listening TCP/UDP ports (`/proc/net`) into kernel XDP `hw_open_ports`.
+    pub fn wall_sync_open_ports(
+        &mut self,
+        tcp: &BTreeSet<u16>,
+        udp: &BTreeSet<u16>,
+    ) -> Result<()> {
+        let Some(wall) = &mut self.wall else {
+            return Ok(());
+        };
+        let Ok(port_map) = map(&self.obj, "hw_open_ports") else {
+            return Ok(());
+        };
+        let mut desired: BTreeSet<(u8, u16)> = BTreeSet::new();
+        for &p in tcp.iter().take(1024) {
+            if p != 0 {
+                desired.insert((6, p));
+            }
+        }
+        for &p in udp.iter().take(1024) {
+            if p != 0 {
+                desired.insert((17, p));
+            }
+        }
+        if desired == wall.open_ports {
+            return Ok(());
+        }
+        for &(proto, port) in wall.open_ports.difference(&desired) {
+            let _ = port_map.delete(&port_key(proto, port));
+        }
+        for &(proto, port) in desired.difference(&wall.open_ports) {
+            let _ = port_map.update(&port_key(proto, port), &[1u8], MapFlags::ANY);
+        }
+        wall.open_ports = desired;
+        Ok(())
+    }
+
+    /// Install a line-rate XDP quarantine entry in `hw_quarantine` for a verified attacker peer.
+    pub fn wall_xdp_quarantine(&mut self, ip: IpAddr, ttl: Duration) -> Result<()> {
+        let Some(wall) = &self.wall else {
+            return Ok(());
+        };
+        if !matches!(wall.mode, WallMode::Autonomous | WallMode::Strict) {
+            return Ok(());
+        }
+        if map(&self.obj, "hw_quarantine").is_err() {
+            return Ok(());
+        }
+        let key = addr_key(ip)?;
+        let now = clock(libc::CLOCK_BOOTTIME)?;
+        let expires = xdp_deadline(now, ttl)?;
+        let val = ban_bytes(expires, wall.revision);
+        put(&self.obj, "hw_quarantine", &key, &val)
+    }
+
+    /// Arm a strictly budget-capped in-kernel `XDP_TX` Mirage challenge entry in `hw_mirage_peers`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn wall_xdp_arm_mirage(
+        &mut self,
+        ip: IpAddr,
+        persona_id: u8,
+        ttl: u8,
+        window: u16,
+        synack_max: u8,
+        zwp_max: u8,
+        duration: Duration,
+    ) -> Result<()> {
+        let Some(wall) = &self.wall else {
+            return Ok(());
+        };
+        if !matches!(wall.mode, WallMode::Autonomous | WallMode::Strict)
+            || wall.mirage_key.is_none()
+            || persona_id >= 6
+            || ttl == 0
+        {
+            return Ok(());
+        }
+        if map(&self.obj, "hw_mirage_peers").is_err() {
+            return Ok(());
+        }
+        let key = addr_key(ip)?;
+        let now = clock(libc::CLOCK_BOOTTIME)?;
+        let expires = xdp_deadline(now, duration)?;
+        let val = mirage_peer_bytes(
+            expires,
+            wall.revision,
+            window,
+            synack_max,
+            zwp_max,
+            persona_id,
+            ttl,
+        );
+        put(&self.obj, "hw_mirage_peers", &key, &val)
+    }
+}
+
+fn validated_xdp_batch(
+    receiver: &Receiver<Option<XdpSample>>,
+    valid_after: u64,
+    mode: WallMode,
+) -> Vec<XdpSample> {
+    let mut events = Vec::new();
+    for ev in receiver.try_iter().flatten() {
+        if ev.ts >= valid_after && mode != WallMode::Off {
+            events.push(ev);
+        }
+    }
+    events
+}
+
+fn addr_key(ip: IpAddr) -> Result<[u8; 20]> {
+    let ip = ip.to_canonical();
+    if ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_multicast()
+        || matches!(ip, IpAddr::V4(v4) if v4.is_broadcast())
+    {
+        return Err(bad("invalid xdp peer address"));
+    }
+    let mut key = [0u8; 20];
+    match ip {
+        IpAddr::V4(v4) => {
+            key[0] = 2;
+            key[4..8].copy_from_slice(&v4.octets());
+        }
+        IpAddr::V6(v6) => {
+            key[0] = 10;
+            key[4..20].copy_from_slice(&v6.octets());
+        }
+    }
+    Ok(key)
+}
+
+fn port_key(protocol: u8, port: u16) -> [u8; 4] {
+    let mut key = [0u8; 4];
+    key[0..2].copy_from_slice(&port.to_ne_bytes());
+    key[2] = protocol;
+    key
+}
+
+fn xdp_deadline(now: u64, ttl: Duration) -> Result<u64> {
+    if ttl.is_zero() || ttl.as_secs() > MAX_XDP_TTL_SECS {
+        return Err(bad("invalid xdp restriction duration"));
+    }
+    now.checked_add(ttl.as_nanos() as u64)
+        .ok_or_else(|| bad("xdp deadline overflow"))
+}
+
+fn ban_bytes(expires_boot: u64, revision: u32) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    out[0..8].copy_from_slice(&expires_boot.to_ne_bytes());
+    out[8..12].copy_from_slice(&revision.to_ne_bytes());
+    out
+}
+
+fn mirage_cfg_bytes(key0: u64, key1: u64, revision: u32, enabled: bool) -> [u8; 24] {
+    let mut out = [0u8; 24];
+    out[0..8].copy_from_slice(&key0.to_ne_bytes());
+    out[8..16].copy_from_slice(&key1.to_ne_bytes());
+    out[16..20].copy_from_slice(&revision.to_ne_bytes());
+    out[20..24].copy_from_slice(&u32::from(enabled).to_ne_bytes());
+    out
+}
+
+fn mirage_peer_bytes(
+    expires_boot: u64,
+    revision: u32,
+    window: u16,
+    synack_max: u8,
+    zwp_max: u8,
+    persona_id: u8,
+    ttl: u8,
+) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    out[0..8].copy_from_slice(&expires_boot.to_ne_bytes());
+    out[8..12].copy_from_slice(&revision.to_ne_bytes());
+    // synack_sent (12..16) = 0, zwp_sent (16..20) = 0
+    out[20..22].copy_from_slice(&window.to_ne_bytes());
+    out[22] = synack_max;
+    out[23] = zwp_max;
+    out[24] = persona_id;
+    out[25] = ttl;
+    out
 }
 
 // Drain the entire synchronous callback queue even on a bad record. A
@@ -541,5 +796,45 @@ mod tests {
         );
         assert!(sum_wall_counters(&[]).is_err());
         assert!(sum_wall_counters(&[vec![0u8; 8]]).is_err());
+    }
+
+    #[test]
+    fn xdp_v2_wire_encoders_match_c_abi_layouts() {
+        let k4 = addr_key("198.51.100.77".parse().unwrap()).unwrap();
+        assert_eq!(k4[0], 2);
+        assert_eq!(&k4[4..8], &[198, 51, 100, 77]);
+        assert_eq!(&k4[8..20], &[0u8; 12]);
+        let k6 = addr_key("2001:db8::9".parse().unwrap()).unwrap();
+        assert_eq!(k6[0], 10);
+        assert_eq!(
+            &k6[4..20],
+            &"2001:db8::9"
+                .parse::<std::net::Ipv6Addr>()
+                .unwrap()
+                .octets()
+        );
+        for bad in ["127.0.0.1", "::1", "0.0.0.0", "255.255.255.255", "224.0.0.1"] {
+            assert!(addr_key(bad.parse().unwrap()).is_err(), "{bad}");
+        }
+        let pk = port_key(6, 443);
+        assert_eq!(&pk[0..2], &443u16.to_ne_bytes());
+        assert_eq!(pk[2], 6);
+
+        let ban = ban_bytes(999, 14);
+        assert_eq!(&ban[0..8], &999u64.to_ne_bytes());
+        assert_eq!(&ban[8..12], &14u32.to_ne_bytes());
+
+        let cfg = mirage_cfg_bytes(0x11, 0x22, 14, true);
+        assert_eq!(&cfg[0..8], &0x11u64.to_ne_bytes());
+        assert_eq!(&cfg[8..16], &0x22u64.to_ne_bytes());
+        assert_eq!(&cfg[16..20], &14u32.to_ne_bytes());
+        assert_eq!(&cfg[20..24], &1u32.to_ne_bytes());
+
+        let peer = mirage_peer_bytes(1234, 14, 16384, 1, 2, 0, 64);
+        assert_eq!(&peer[0..8], &1234u64.to_ne_bytes());
+        assert_eq!(&peer[8..12], &14u32.to_ne_bytes());
+        assert_eq!(&peer[12..20], &[0u8; 8]);
+        assert_eq!(&peer[20..22], &16384u16.to_ne_bytes());
+        assert_eq!(&peer[22..26], &[1, 2, 0, 64]);
     }
 }

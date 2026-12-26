@@ -4,12 +4,12 @@
 //! current policy generation, recent evidence and a live socket-map match.
 #![forbid(unsafe_code)]
 use super::*;
-use hearth_abi::{Event, Kind, WallSample, SECOND};
+use hearth_abi::{Event, Kind, WallSample, XdpSample, SECOND};
 use hearth_bpf::{WallAction, WallMode, WallStats};
 use hearth_netlink::neighbors::{self, Roster};
 use hearth_wall::inbound::{
-    boot_sip_key, detect_linux_power_profile, inspect_wall_sample, InboundMode, InboundSentinel,
-    PowerProfile,
+    boot_sip_key, detect_linux_power_profile, discover_linux_open_ports, inspect_wall_sample,
+    inspect_xdp_sample, InboundAction, InboundMode, InboundSentinel, PowerProfile,
 };
 use hearth_wall::{Decision, Engine, Hints, Level, Mode};
 
@@ -149,6 +149,7 @@ pub(super) struct Wall {
     engine: Option<Engine>,
     inbound: Option<InboundSentinel>,
     inbound_power_checked: Option<Instant>,
+    last_xdp_notice: u64,
     accounts: BTreeMap<u32, Account>,
     correlation: Correlation,
     responses: Responses,
@@ -229,6 +230,7 @@ impl Wall {
                     sentinel.set_protected_infrastructure(self.pins.iter().map(|p| p.1));
                     self.inbound = Some(sentinel);
                     self.inbound_power_checked = Some(Instant::now());
+                    self.sync_inbound_kernel(&mut plane);
                     return Ok(plane);
                 }
                 Err(error) => {
@@ -246,6 +248,18 @@ impl Wall {
         } else {
             Plane::load(ids, true)?
         })
+    }
+
+    fn sync_inbound_kernel(&mut self, plane: &mut Plane) {
+        let Some(inbound) = self.inbound.as_mut() else {
+            return;
+        };
+        let (tcp, udp) = discover_linux_open_ports();
+        inbound.set_open_ports(tcp, udp);
+        let (open_tcp, open_udp) = inbound.open_ports();
+        let _ = plane.wall_sync_open_ports(open_tcp, open_udp);
+        let key = inbound.mirage_cookie_key();
+        let _ = plane.wall_sync_mirage_key(key.k0, key.k1);
     }
 
     fn refresh(&mut self, plane: &mut Plane) {
@@ -273,6 +287,7 @@ impl Wall {
                 self.fault.get_or_insert("neighbors");
             }
         }
+        self.sync_inbound_kernel(plane);
     }
 
     fn problem(&self) -> Option<&'static str> {
@@ -347,6 +362,7 @@ impl Wall {
             });
             sentinel.set_mode(in_mode);
             self.inbound_power_checked = Some(Instant::now());
+            self.sync_inbound_kernel(plane);
         }
         Ok(())
     }
@@ -771,6 +787,16 @@ impl Host {
         }
     }
 
+    pub(super) fn wall_xdp_samples(&mut self) -> Result<Vec<XdpSample>> {
+        if self.wall.inbound.is_none() {
+            return Ok(Vec::new());
+        }
+        let Some(p) = self.plane.as_mut() else {
+            return Ok(Vec::new());
+        };
+        Ok(p.drain_xdp().unwrap_or_default())
+    }
+
     pub(super) fn wall_reviews(
         &mut self,
         reviews: Vec<gate::Review>,
@@ -943,6 +969,107 @@ impl Host {
         }
         for d in inbound_decisions {
             dirty |= self.publish_wall(d, limiter)?;
+        }
+        Ok(dirty)
+    }
+
+    pub(super) fn run_wall_xdp(
+        &mut self,
+        samples: Vec<XdpSample>,
+        limiter: &mut LedgerLimiter,
+    ) -> Result<bool> {
+        if samples.is_empty() || self.wall.inbound.is_none() {
+            return Ok(false);
+        }
+        if self.degraded || self.wall.problem().is_some() {
+            self.sync_wall()?;
+        }
+        let enforce = matches!(self.wall.effective, WallMode::Autonomous | WallMode::Strict)
+            && !self.degraded
+            && !self.syncing
+            && self.pending.is_none()
+            && self.wall.problem().is_none();
+        let mut dirty = false;
+        for ev in samples {
+            if ev.ts < self.wall.since {
+                continue;
+            }
+            let (verdict, power, protected) = {
+                let Some(inbound) = self.wall.inbound.as_mut() else {
+                    break;
+                };
+                let v = inspect_xdp_sample(inbound, &ev);
+                (
+                    v,
+                    inbound.power_profile(),
+                    inbound.is_protected_infrastructure(ev.remote),
+                )
+            };
+            if enforce && !ev.remote.is_loopback() && !protected {
+                if let Some(plane) = self.plane.as_mut() {
+                    if verdict.action == InboundAction::MirageSynAck {
+                        if let Some(reply) = verdict.mirage {
+                            let (synack_max, zwp_max) = match power {
+                                PowerProfile::Battery => (1, 2),
+                                PowerProfile::AcPower => (2, 4),
+                            };
+                            let _ = plane.wall_xdp_arm_mirage(
+                                ev.remote,
+                                reply.persona.id,
+                                reply.persona.ttl,
+                                reply.window,
+                                synack_max,
+                                zwp_max,
+                                Duration::from_secs(120),
+                            );
+                        }
+                    } else if verdict.mirage_verified || verdict.rule == "wall.quarantined_peer_drop"
+                    {
+                        let _ = plane.wall_xdp_quarantine(ev.remote, Duration::from_secs(86_400));
+                    } else if verdict.action == InboundAction::Drop
+                        && matches!(
+                            verdict.rule,
+                            "wall.service_cve_probe"
+                                | "wall.service_slowloris_dos"
+                                | "wall.service_preauth_flood"
+                                | "wall.service_proto_confusion"
+                                | "wall.service_ja4_scanner"
+                        )
+                    {
+                        let _ = plane.wall_xdp_quarantine(ev.remote, Duration::from_secs(600));
+                    }
+                }
+            }
+            if verdict.level < Level::Observe || verdict.rule.is_empty() {
+                continue;
+            }
+            let notice = if enforce && verdict.level >= Level::Sever {
+                "wall.blocked"
+            } else if enforce && verdict.level == Level::Throttle {
+                "wall.throttled"
+            } else {
+                "wall.review"
+            };
+            let record = json!({
+                "uid": 0,
+                "pid": 0,
+                "ts": ev.ts,
+                "rule": verdict.rule,
+                "score": verdict.score,
+                "selected": verdict.level as u8,
+                "mirage_verified": verdict.mirage_verified,
+                "xdp": true
+            });
+            dirty |= self.record_ledger_limited(limiter, 0, notice, record);
+            if verdict.userspace_notified
+                && (self.wall.last_xdp_notice == 0
+                    || ev.ts.saturating_sub(self.wall.last_xdp_notice) >= 5 * SECOND)
+            {
+                for client in self.clients.values_mut() {
+                    client.push(notice, 0);
+                }
+                self.wall.last_xdp_notice = ev.ts;
+            }
         }
         Ok(dirty)
     }

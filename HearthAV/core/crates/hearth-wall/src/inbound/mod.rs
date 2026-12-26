@@ -42,7 +42,10 @@ pub use mirage::{
 pub use siphash::{siphash24, PrefixKey, SipKey};
 
 use crate::{slots::Slots, Decision, Level};
-use hearth_abi::{WallSample, SECOND};
+use hearth_abi::{
+    WallSample, XdpSample, SECOND, XDP_CONFLICT, XDP_EXT_OVERFLOW, XDP_MAPPED_V6, XDP_MIRAGE_TX,
+    XDP_MIRAGE_ZWP_TX, XDP_OUTBOUND_MATCH, XDP_RH0, XDP_TCP_OPT_ANOM, XDP_TINY_FRAG,
+};
 use mirage::MirageEngine;
 use service_guard::ServiceGuard;
 use siphash::{canonical_ip, is_ipv4_mapped_v6, is_lan_private, keyed_port_bit};
@@ -354,16 +357,95 @@ pub fn detect_linux_power_profile() -> PowerProfile {
     detect_linux_power_profile_at(Path::new("/sys/class/power_supply"))
 }
 
+const MAX_PROC_NET_BYTES: u64 = 512 * 1024;
+const MAX_DISCOVERED_OPEN_PORTS: usize = 1024;
+
+fn parse_proc_net_ports(path: &Path, is_tcp: bool, out: &mut BTreeSet<u16>) {
+    let Ok(f) = std::fs::File::open(path) else {
+        return;
+    };
+    if !f.metadata().is_ok_and(|m| m.is_file()) {
+        return;
+    }
+    let mut buf = Vec::new();
+    if f.take(MAX_PROC_NET_BYTES).read_to_end(&mut buf).is_err() {
+        return;
+    }
+    let text = String::from_utf8_lossy(&buf);
+    for line in text.lines().skip(1) {
+        if out.len() >= MAX_DISCOVERED_OPEN_PORTS {
+            break;
+        }
+        let mut cols = line.split_ascii_whitespace();
+        let Some(local) = cols.nth(1) else {
+            continue;
+        };
+        let Some(remote) = cols.next() else {
+            continue;
+        };
+        let Some(state) = cols.next() else {
+            continue;
+        };
+        let listening = if is_tcp {
+            state.eq_ignore_ascii_case("0A")
+        } else {
+            state.eq_ignore_ascii_case("07")
+                && remote
+                    .rsplit_once(':')
+                    .and_then(|(_, p)| u16::from_str_radix(p, 16).ok())
+                    == Some(0)
+        };
+        if !listening {
+            continue;
+        }
+        if let Some(port) = local
+            .rsplit_once(':')
+            .and_then(|(_, p)| u16::from_str_radix(p, 16).ok())
+        {
+            if port != 0 {
+                out.insert(port);
+            }
+        }
+    }
+}
+
+/// Discover genuine local listening TCP and UDP ports from a Linux procfs `net` directory
+/// (`tcp`, `tcp6`, `udp`, `udp6`), capped at 1,024 ports per protocol and 512 KiB per table.
+#[must_use]
+pub fn discover_linux_open_ports_at(proc_net_root: &Path) -> (BTreeSet<u16>, BTreeSet<u16>) {
+    let mut tcp = BTreeSet::new();
+    let mut udp = BTreeSet::new();
+    parse_proc_net_ports(&proc_net_root.join("tcp"), true, &mut tcp);
+    parse_proc_net_ports(&proc_net_root.join("tcp6"), true, &mut tcp);
+    parse_proc_net_ports(&proc_net_root.join("udp"), false, &mut udp);
+    parse_proc_net_ports(&proc_net_root.join("udp6"), false, &mut udp);
+    (tcp, udp)
+}
+
+/// Discover genuine local listening TCP and UDP ports from `/proc/net`.
+#[must_use]
+pub fn discover_linux_open_ports() -> (BTreeSet<u16>, BTreeSet<u16>) {
+    discover_linux_open_ports_at(Path::new("/proc/net"))
+}
+
 /// Inspect a live attributed ingress [`WallSample`] through [`InboundSentinel`], returning a
 /// privacy-redacted [`Decision`] whenever a finding meets `Level::Observe` or higher.
+///
+/// Unlike closed-port discovery, this function **never** marks `s.local_port` as an open
+/// listening service; genuine local listeners must be registered via [`InboundSentinel::set_open_ports`]
+/// (populated from [`discover_linux_open_ports`]).
 #[must_use]
 pub fn inspect_wall_sample(sentinel: &mut InboundSentinel, s: &WallSample) -> Option<Decision> {
     if !s.ingress || !matches!(s.protocol, 6 | 17) || s.ts == 0 {
         return None;
     }
-    sentinel.register_open_port(s.protocol, s.local_port);
+    let is_open_tcp = s.protocol == 6 && sentinel.is_open_port(6, s.local_port);
     let base_hdr: u16 = if s.remote.is_ipv6() { 74 } else { 54 };
     let wire_len = base_hdr.saturating_add(s.payload_len.min(60_000) as u16);
+    let established = s.protocol == 6
+        && is_open_tcp
+        && (s.tcp_flags & (SYN | FIN | RST | URG)) == 0
+        && (s.tcp_flags & ACK) != 0;
     let pkt = InboundPacket {
         ts_ns: s.ts,
         src_ip: s.remote,
@@ -375,7 +457,7 @@ pub fn inspect_wall_sample(sentinel: &mut InboundSentinel, s: &WallSample) -> Op
         tcp_ack: 0,
         payload_len: s.payload_len,
         wire_len,
-        established: s.protocol == 6 && (s.tcp_flags & SYN) == 0,
+        established,
         outbound_tuple_match: false,
         is_loopback: s.remote.is_loopback() || s.local.is_loopback(),
         is_container_bridge: false,
@@ -416,6 +498,57 @@ pub fn inspect_wall_sample(sentinel: &mut InboundSentinel, s: &WallSample) -> Op
         factors: vec![verdict.rule],
         score: verdict.score,
     })
+}
+
+/// Inspect an unsolicited kernel XDP ingress [`XdpSample`] emitted by `wall_xdp` before socket
+/// assignment, providing full visibility into closed-port rapid/slow/distributed/stealth scans,
+/// ARP/NDP conflicts, IPv4/IPv6 normalization evasions, cryptographic Mirage handshake replies,
+/// and open-port `Tier-C` service probes.
+#[must_use]
+pub fn inspect_xdp_sample(sentinel: &mut InboundSentinel, ev: &XdpSample) -> InboundVerdict {
+    if ev.ts == 0 {
+        return InboundVerdict::pass(true);
+    }
+    // Kernel XDP Mirage TX receipts confirm an on-wire reply sent from an already-approved
+    // per-peer budget; do not re-trigger Mirage arming or double-charge e-TRW on the receipt.
+    if (ev.xdp_flags & (XDP_MIRAGE_TX | XDP_MIRAGE_ZWP_TX)) != 0 {
+        return InboundVerdict::pass(false);
+    }
+    let is_open_tcp = ev.protocol == 6 && sentinel.is_open_port(6, ev.dst_port);
+    let outbound_match = (ev.xdp_flags & XDP_OUTBOUND_MATCH) != 0;
+    let established = ev.protocol == 6
+        && (is_open_tcp || outbound_match)
+        && (ev.tcp_flags & (SYN | FIN | RST | URG)) == 0
+        && (ev.tcp_flags & ACK) != 0;
+    let pkt = InboundPacket {
+        ts_ns: ev.ts,
+        src_ip: ev.remote,
+        dst_ip: ev.local,
+        src_port: ev.src_port,
+        dst_port: ev.dst_port,
+        protocol: ev.protocol,
+        tcp_flags: ev.tcp_flags,
+        tcp_ack: ev.tcp_ack,
+        payload_len: ev.payload_len,
+        wire_len: ev.wire_len,
+        established,
+        outbound_tuple_match: outbound_match,
+        is_loopback: ev.remote.is_loopback() || ev.local.is_loopback(),
+        is_container_bridge: false,
+        ipv6_ext_headers: if (ev.xdp_flags & XDP_EXT_OVERFLOW) != 0 {
+            7
+        } else {
+            ev.ipv6_ext_headers
+        },
+        ipv6_rh0: (ev.xdp_flags & XDP_RH0) != 0,
+        ipv4_mapped_v6: (ev.xdp_flags & XDP_MAPPED_V6) != 0,
+        tiny_fragment: (ev.xdp_flags & XDP_TINY_FRAG) != 0,
+        tcp_options_anom: (ev.xdp_flags & XDP_TCP_OPT_ANOM) != 0,
+        neighbor_conflict: (ev.xdp_flags & XDP_CONFLICT) != 0,
+        ja4_scanner: false,
+        payload_preview: &ev.payload,
+    };
+    sentinel.inspect(&pkt)
 }
 
 /// High-value APT / lateral-movement ports (SPICE rarity weighting, Staniford 2002).
@@ -521,6 +654,35 @@ impl InboundSentinel {
             }
             _ => {}
         }
+    }
+
+    /// Return whether `(protocol, port)` is currently registered as a local listening service.
+    #[must_use]
+    pub fn is_open_port(&self, protocol: u8, port: u16) -> bool {
+        match protocol {
+            6 => self.open_tcp.contains(&port),
+            17 => self.open_udp.contains(&port),
+            _ => false,
+        }
+    }
+
+    /// Return the currently registered local listening TCP and UDP port sets.
+    #[must_use]
+    pub const fn open_ports(&self) -> (&BTreeSet<u16>, &BTreeSet<u16>) {
+        (&self.open_tcp, &self.open_udp)
+    }
+
+    /// Return whether `ip` is a protected infrastructure peer (gateway/DNS/NTP) immune from bans.
+    #[must_use]
+    pub fn is_protected_infrastructure(&self, ip: IpAddr) -> bool {
+        self.protected_infra.contains(&canonical_ip(ip))
+    }
+
+    /// Return the derived per-boot 128-bit SipHash-2-4 SYN-cookie key so kernel `wall_xdp`
+    /// computes and verifies identical stateless Mirage cookies on the wire.
+    #[must_use]
+    pub const fn mirage_cookie_key(&self) -> SipKey {
+        self.mirage.cookie_key()
     }
 
     /// Return current inbound sentinel operating mode.

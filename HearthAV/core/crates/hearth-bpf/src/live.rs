@@ -63,7 +63,17 @@ impl WallPrograms {
     fn includes(self, name: &str) -> bool {
         match self {
             Self::Off => false,
-            Self::Socket => !matches!(name, "wall_xdp" | "hw_neighbors" | "hw_empty"),
+            Self::Socket => !matches!(
+                name,
+                "wall_xdp"
+                    | "hw_neighbors"
+                    | "hw_empty"
+                    | "hw_xdp_events"
+                    | "hw_quarantine"
+                    | "hw_open_ports"
+                    | "hw_mirage_cfg"
+                    | "hw_mirage_peers"
+            ),
             Self::Complete => true,
         }
     }
@@ -2083,13 +2093,27 @@ mod tests {
             ("hw_outgoing", 8192),
             ("hw_neighbors", 1),
             ("hw_empty", 1024),
+            ("hw_xdp_events", 1024 * 1024),
+            ("hw_quarantine", 4096),
+            ("hw_open_ports", 2048),
+            ("hw_mirage_cfg", 1),
+            ("hw_mirage_peers", 1024),
         ] {
             let map = object.maps().find(|m| m.name() == name).unwrap();
             assert_eq!(map.max_entries(), limit, "{name}");
             assert!(!WallPrograms::Off.includes(name));
             assert_eq!(
                 WallPrograms::Socket.includes(name),
-                !matches!(name, "hw_neighbors" | "hw_empty")
+                !matches!(
+                    name,
+                    "hw_neighbors"
+                        | "hw_empty"
+                        | "hw_xdp_events"
+                        | "hw_quarantine"
+                        | "hw_open_ports"
+                        | "hw_mirage_cfg"
+                        | "hw_mirage_peers"
+                )
             );
             assert!(WallPrograms::Complete.includes(name));
         }

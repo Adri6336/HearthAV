@@ -118,7 +118,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `cgroup_skb/egress` | `wall_egress` | [`HearthAV/core/bpf/wall_packets.bpf.c:329`](../../core/bpf/wall_packets.bpf.c#L329) |
 | `cgroup_skb/ingress` | `wall_ingress` | [`HearthAV/core/bpf/wall_packets.bpf.c:331`](../../core/bpf/wall_packets.bpf.c#L331) |
 | `sockops` | `wall_sockops` | [`HearthAV/core/bpf/wall_packets.bpf.c:334`](../../core/bpf/wall_packets.bpf.c#L334) |
-| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:333`](../../core/bpf/wall_xdp.bpf.c#L333) |
+| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:847`](../../core/bpf/wall_xdp.bpf.c#L847) |
 
 ## 2. eBPF Maps
 
@@ -179,21 +179,26 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `dns_origins (MAP: SK_STORAGE, int, struct resolver, 0, BPF_F_NO_PREALLOC)` | [`HearthAV/core/bpf/include/hearth_maps.h:110`](../../core/bpf/include/hearth_maps.h#L110) |
 | `udp_namespace (STATE: __u32)` | [`HearthAV/core/bpf/include/udp_reporting.h:13`](../../core/bpf/include/udp_reporting.h#L13) |
 | `udp_attempts (TRACK: __u64, struct udp_attempt, 4096)` | [`HearthAV/core/bpf/include/udp_reporting.h:14`](../../core/bpf/include/udp_reporting.h#L14) |
-| `hw_taints (TRACK: struct process_key, __u64, 8192)` | [`HearthAV/core/bpf/include/wall.h:20`](../../core/bpf/include/wall.h#L20) |
-| `hw_received_sk (TRACK: __u64, __u64, 4096)` | [`HearthAV/core/bpf/include/wall.h:23`](../../core/bpf/include/wall.h#L23) |
-| `hw_outgoing (TRACK: struct hw_tuple, struct hw_seen, 8192)` | [`HearthAV/core/bpf/include/wall.h:78`](../../core/bpf/include/wall.h#L78) |
-| `hw_config (STATE: __u32)` | [`HearthAV/core/bpf/include/wall.h:99`](../../core/bpf/include/wall.h#L99) |
-| `hw_counters (MAP: PERCPU_ARRAY, __u32, struct hw_counters, 1, BPF_F_RDONLY)` | [`HearthAV/core/bpf/include/wall.h:100`](../../core/bpf/include/wall.h#L100) |
-| `hw_identity (MAP: SK_STORAGE, int, struct hw_identity, 0, BPF_F_NO_PREALLOC)` | [`HearthAV/core/bpf/include/wall.h:101`](../../core/bpf/include/wall.h#L101) |
-| `hw_rules (CONFIG: __u64, struct hw_rule, HW_RULES)` | [`HearthAV/core/bpf/include/wall.h:102`](../../core/bpf/include/wall.h#L102) |
-| `hw_flows (TRACK: struct hw_peer, struct hw_flow, HW_FLOWS)` | [`HearthAV/core/bpf/include/wall.h:103`](../../core/bpf/include/wall.h#L103) |
-| `hw_samples (RING: 4)` | [`HearthAV/core/bpf/include/wall.h:104`](../../core/bpf/include/wall.h#L104) |
-| `hw_scratch (MAP: PERCPU_ARRAY, __u32, struct hw_record, 1, BPF_F_WRONLY)` | [`HearthAV/core/bpf/include/wall.h:105`](../../core/bpf/include/wall.h#L105) |
+| `hw_taints (TRACK: struct process_key, __u64, 8192)` | [`HearthAV/core/bpf/include/wall.h:37`](../../core/bpf/include/wall.h#L37) |
+| `hw_received_sk (TRACK: __u64, __u64, 4096)` | [`HearthAV/core/bpf/include/wall.h:40`](../../core/bpf/include/wall.h#L40) |
+| `hw_outgoing (TRACK: struct hw_tuple, struct hw_seen, 8192)` | [`HearthAV/core/bpf/include/wall.h:95`](../../core/bpf/include/wall.h#L95) |
+| `hw_config (STATE: __u32)` | [`HearthAV/core/bpf/include/wall.h:177`](../../core/bpf/include/wall.h#L177) |
+| `hw_counters (MAP: PERCPU_ARRAY, __u32, struct hw_counters, 1, BPF_F_RDONLY)` | [`HearthAV/core/bpf/include/wall.h:178`](../../core/bpf/include/wall.h#L178) |
+| `hw_identity (MAP: SK_STORAGE, int, struct hw_identity, 0, BPF_F_NO_PREALLOC)` | [`HearthAV/core/bpf/include/wall.h:179`](../../core/bpf/include/wall.h#L179) |
+| `hw_rules (CONFIG: __u64, struct hw_rule, HW_RULES)` | [`HearthAV/core/bpf/include/wall.h:180`](../../core/bpf/include/wall.h#L180) |
+| `hw_flows (TRACK: struct hw_peer, struct hw_flow, HW_FLOWS)` | [`HearthAV/core/bpf/include/wall.h:181`](../../core/bpf/include/wall.h#L181) |
+| `hw_samples (RING: 4)` | [`HearthAV/core/bpf/include/wall.h:182`](../../core/bpf/include/wall.h#L182) |
+| `hw_scratch (MAP: PERCPU_ARRAY, __u32, struct hw_record, 1, BPF_F_WRONLY)` | [`HearthAV/core/bpf/include/wall.h:183`](../../core/bpf/include/wall.h#L183) |
 | `protected_bpf_objs (CONFIG: struct protected_key, __u32, 512)` | [`HearthAV/core/bpf/self.bpf.c:11`](../../core/bpf/self.bpf.c#L11) |
 | `protected_disk (CONFIG: struct anchor, __u32, 256)` | [`HearthAV/core/bpf/self.bpf.c:12`](../../core/bpf/self.bpf.c#L12) |
 | `sweep_target (STATE: __u64)` | [`HearthAV/core/bpf/sock_kill.bpf.c:57`](../../core/bpf/sock_kill.bpf.c#L57) |
-| `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:21`](../../core/bpf/wall_xdp.bpf.c#L21) |
-| `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:27`](../../core/bpf/wall_xdp.bpf.c#L27) |
+| `hw_empty` | [`HearthAV/core/bpf/wall_xdp.bpf.c:24`](../../core/bpf/wall_xdp.bpf.c#L24) |
+| `hw_neighbors` | [`HearthAV/core/bpf/wall_xdp.bpf.c:30`](../../core/bpf/wall_xdp.bpf.c#L30) |
+| `hw_xdp_events (RING: 1)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:32`](../../core/bpf/wall_xdp.bpf.c#L32) |
+| `hw_quarantine (MAP: LRU_HASH, struct hw_addr, struct hw_ban, HW_XDP_QUARANTINE_MAX, 0)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:33`](../../core/bpf/wall_xdp.bpf.c#L33) |
+| `hw_open_ports (MAP: HASH, struct hw_port_key, __u8, HW_XDP_OPEN_PORTS_MAX, 0)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:34`](../../core/bpf/wall_xdp.bpf.c#L34) |
+| `hw_mirage_cfg (MAP: ARRAY, __u32, struct hw_mirage_cfg, 1, 0)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:35`](../../core/bpf/wall_xdp.bpf.c#L35) |
+| `hw_mirage_peers (MAP: LRU_HASH, struct hw_addr, struct hw_mirage_peer, HW_XDP_MIRAGE_PEERS_MAX, 0)` | [`HearthAV/core/bpf/wall_xdp.bpf.c:36`](../../core/bpf/wall_xdp.bpf.c#L36) |
 
 ## 3. Compile-Time C ABI Contracts (`_Static_assert`)
 
@@ -217,11 +222,12 @@ Changes to these structs must remain binary-compatible across kernel eBPF (`core
 | `lineage ABI` | `sizeof(struct proc_lineage)==72` | [`HearthAV/core/bpf/include/hearth_abi.h:44`](../../core/bpf/include/hearth_abi.h#L44) |
 | `DNS key ABI` | `sizeof(struct dns_key)==24` | [`HearthAV/core/bpf/include/hearth_abi.h:45`](../../core/bpf/include/hearth_abi.h#L45) |
 | `outbound service ABI` | `sizeof(struct outgoing_key)==24` | [`HearthAV/core/bpf/include/hearth_maps.h:98`](../../core/bpf/include/hearth_maps.h#L98) |
-| `HearthWall response ABI` | `sizeof(struct hw_rule) == 48` | [`HearthAV/core/bpf/include/wall.h:46`](../../core/bpf/include/wall.h#L46) |
-| `HearthWall sample ABI` | `sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120` | [`HearthAV/core/bpf/include/wall.h:58`](../../core/bpf/include/wall.h#L58) |
-| `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:95`](../../core/bpf/include/wall.h#L95) |
+| `HearthWall response ABI` | `sizeof(struct hw_rule) == 48` | [`HearthAV/core/bpf/include/wall.h:63`](../../core/bpf/include/wall.h#L63) |
+| `HearthWall sample ABI` | `sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120` | [`HearthAV/core/bpf/include/wall.h:75`](../../core/bpf/include/wall.h#L75) |
+| `HearthWall XDP v2 ABI` | `sizeof(struct hw_addr) == 20 && sizeof(struct hw_ban) == 16 && sizeof(struct hw_port_key) == 4 && sizeof(struct hw_mirage_cfg) == 24 && sizeof(struct hw_mirage_peer) == 32 && sizeof(struct hw_xdp_event) == 200 && __builtin_offsetof(struct hw_xdp_event, payload) == 72` | [`HearthAV/core/bpf/include/wall.h:149`](../../core/bpf/include/wall.h#L149) |
+| `HearthWall flow ABI` | `sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72` | [`HearthAV/core/bpf/include/wall.h:173`](../../core/bpf/include/wall.h#L173) |
 | `HearthWall task ABI` | `sizeof(struct hw_task_record) == 24` | [`HearthAV/core/bpf/sock_kill.bpf.c:27`](../../core/bpf/sock_kill.bpf.c#L27) |
-| `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:13`](../../core/bpf/wall_xdp.bpf.c#L13) |
+| `HearthWall neighbor ABI` | `sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8` | [`HearthAV/core/bpf/wall_xdp.bpf.c:16`](../../core/bpf/wall_xdp.bpf.c#L16) |
 | `hs_atlas_header wire ABI must be 64 bytes` | `sizeof(struct hs_atlas_header) == 64U` | [`HearthAV/native/hearthshell/hs_atlas.h:139`](../../native/hearthshell/hs_atlas.h#L139) |
 | `hs_atlas_cmd_rec wire ABI must be 32 bytes` | `sizeof(struct hs_atlas_cmd_rec) == 32U` | [`HearthAV/native/hearthshell/hs_atlas.h:140`](../../native/hearthshell/hs_atlas.h#L140) |
 | `hs_atlas_flag_rec wire ABI must be 24 bytes` | `sizeof(struct hs_atlas_flag_rec) == 24U` | [`HearthAV/native/hearthshell/hs_atlas.h:141`](../../native/hearthshell/hs_atlas.h#L141) |

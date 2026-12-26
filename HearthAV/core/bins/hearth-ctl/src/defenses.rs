@@ -44,6 +44,37 @@ fn wall_mode(v: &Value) -> bool {
     matches!(v.as_str(), Some("off" | "shadow" | "autonomous" | "strict"))
 }
 
+fn wall_inbound(v: &Value, wall_active: bool) -> bool {
+    if v["active"] == false {
+        return fields(v, &["active", "mode"], &[]) && v["mode"] == "off";
+    }
+    wall_active
+        && v["active"] == true
+        && fields(
+            v,
+            &["active", "mode", "power"],
+            &[
+                "packets",
+                "fastpath_bypassed",
+                "slow_apt_detections",
+                "prefix_sweeps",
+                "mirage_tx",
+                "mirage_verified",
+                "mirage_budget_suppressed",
+                "normalization_drops",
+                "neighbor_conflicts",
+                "quarantine_drops",
+                "service_guard_drops",
+                "fixed_memory_bytes",
+            ],
+        )
+        && matches!(v["mode"].as_str(), Some("shadow" | "adaptive" | "strict"))
+        && matches!(v["power"].as_str(), Some("battery" | "ac"))
+        && v["fixed_memory_bytes"]
+            .as_u64()
+            .is_some_and(|n| (1..=524_288).contains(&n))
+}
+
 fn wall_status(v: &Value, after: u64) -> bool {
     if !fields(
         v,
@@ -55,6 +86,7 @@ fn wall_status(v: &Value, after: u64) -> bool {
             "mode",
             "requested",
             "analysis",
+            "inbound",
             "kernel",
             "restrictions",
             "more",
@@ -70,6 +102,7 @@ fn wall_status(v: &Value, after: u64) -> bool {
         )
         || (v["fault"] == "none") != (v["healthy"] == true)
         || (v["mode"] != "off") != (v["active"] == true)
+        || !wall_inbound(&v["inbound"], v["active"] == true)
         || !fields(
             &v["analysis"],
             &[],
@@ -474,6 +507,86 @@ mod tests {
         bad_inactive["active"] = json!(false);
         bad_inactive["accounts"][0]["active"] = json!(false);
         assert!(validated("gate-status", &bad_inactive.to_string()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wall_status_validates_hearthwall_v2_inbound_schema_strictly() -> Result<()> {
+        let base_analysis = json!({
+            "events":0,"samples":0,"observed":0,"throttled":0,"severed":0,"frozen":0,
+            "suppressed":0,"evicted":0,"state_evictions":0,"invalid":0,"gaps":0,"malformed":0,
+            "tls":0,"tls_profile_changes":0,"ssh_profile_changes":0,"tls_server":0,"ssh":0,
+            "ssh_kex":0,"quic":0,"dns":0,"unmatched_dns":0,"beacons":0,"fanout":0,
+            "interactive":0,"asymmetric":0
+        });
+        let base_kernel = json!({
+            "sampled":0,"dropped":0,"denied":0,"throttled":0,"malformed":0,"rejected":0,
+            "unattributed":0,"shared":0,"established":0,"retransmits":0,"refused_family":0,
+            "xdp_available":true,"xdp_generic":0,"xdp_interfaces":1,"xdp_skipped":0,
+            "xdp_observed":10,"xdp_anomalies":0,"xdp_dropped":0,"neighbor_conflicts":0,
+            "xdp_replies":4,"active":0
+        });
+        let mut active = json!({
+            "configured": true,
+            "active": true,
+            "healthy": true,
+            "fault": "none",
+            "mode": "autonomous",
+            "requested": "autonomous",
+            "analysis": base_analysis,
+            "inbound": {
+                "active": true,
+                "mode": "adaptive",
+                "power": "battery",
+                "packets": 120,
+                "fastpath_bypassed": 110,
+                "slow_apt_detections": 1,
+                "prefix_sweeps": 0,
+                "mirage_tx": 2,
+                "mirage_verified": 1,
+                "mirage_budget_suppressed": 0,
+                "normalization_drops": 0,
+                "neighbor_conflicts": 0,
+                "quarantine_drops": 3,
+                "service_guard_drops": 0,
+                "fixed_memory_bytes": 504_832
+            },
+            "kernel": base_kernel,
+            "installed": 0,
+            "released": 0,
+            "declined": 0,
+            "restrictions": [],
+            "more": false
+        });
+        let encoded = active.to_string();
+        assert_eq!(validated("wall-status", &encoded)?, encoded);
+
+        // Inactive HearthWall with minimal inactive inbound object is accepted.
+        let mut inactive = active.clone();
+        inactive["active"] = json!(false);
+        inactive["mode"] = json!("off");
+        inactive["requested"] = json!("off");
+        inactive["configured"] = json!(false);
+        inactive["inbound"] = json!({"active": false, "mode": "off"});
+        let inactive_str = inactive.to_string();
+        assert_eq!(validated("wall-status", &inactive_str)?, inactive_str);
+
+        // Reject active inbound when top-level wall is inactive.
+        let mut mismatch = inactive.clone();
+        mismatch["inbound"] = active["inbound"].clone();
+        assert!(validated("wall-status", &mismatch.to_string()).is_err());
+
+        // Reject unknown fields, invalid power vocabulary, or oversized memory claim.
+        let mut bad_power = active.clone();
+        bad_power["inbound"]["power"] = json!("nuclear");
+        assert!(validated("wall-status", &bad_power.to_string()).is_err());
+
+        let mut bad_mem = active.clone();
+        bad_mem["inbound"]["fixed_memory_bytes"] = json!(600_000);
+        assert!(validated("wall-status", &bad_mem.to_string()).is_err());
+
+        active["inbound"]["peer_ip"] = json!("192.0.2.1");
+        assert!(validated("wall-status", &active.to_string()).is_err());
         Ok(())
     }
 }

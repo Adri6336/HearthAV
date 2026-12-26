@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Replay never opens the live plane, reads packages or applies responses.
 //! "v2" accepts the original fixed-length stream. For a mix of observations
-//! each record starts with a tag (0 event, 1 sample) and little-endian u16
-//! byte length. Validate every length before reading more input.
+//! each record starts with a tag (0 event, 1 sample, 2 xdp) and little-endian
+//! u16 byte length. Validate every length before reading more input.
 use super::{json, Read, Result, Write};
-use hearth_abi::{Event, Kind, WallSample, V2_SIZE, WALL_CAPTURE, WALL_HEADER};
+use hearth_abi::{
+    Event, Kind, WallSample, XdpSample, V2_SIZE, WALL_CAPTURE, WALL_HEADER, XDP_OPEN_PORT,
+    XDP_RECORD,
+};
 
 pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Result<()> {
     let framed = match format {
@@ -29,7 +32,7 @@ pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Resu
             let mut size = [0; 2];
             src.read_exact(&mut size)?;
             let len = usize::from(u16::from_le_bytes(size));
-            if !matches!((tag, len), (0, V2_SIZE) | (1, WALL_HEADER..)) {
+            if !matches!((tag, len), (0, V2_SIZE) | (1, WALL_HEADER..) | (2, XDP_RECORD)) {
                 return Err("invalid replay record".into());
             }
             let bytes = buffer.get_mut(..len).ok_or("oversize replay record")?;
@@ -49,7 +52,7 @@ pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Resu
                     engine.event(&event);
                 }
             }
-            _ => {
+            1 => {
                 let sample = WallSample::decode(record)?;
                 engine.sample(&sample);
                 if let Some(d) = hearth_wall::inbound::inspect_wall_sample(&mut inbound, &sample) {
@@ -59,6 +62,23 @@ pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Resu
                         json!({
                             "uid":d.uid, "pid":d.pid, "ts":d.ts, "rule":d.rule, "score":d.score,
                             "factors":d.factors, "proposed":d.proposed as u8, "level":d.level as u8
+                        })
+                    )?;
+                }
+            }
+            _ => {
+                let ev = XdpSample::decode(record)?;
+                if (ev.xdp_flags & XDP_OPEN_PORT) != 0 {
+                    inbound.register_open_port(ev.protocol, ev.dst_port);
+                }
+                let v = hearth_wall::inbound::inspect_xdp_sample(&mut inbound, &ev);
+                if v.level >= hearth_wall::Level::Observe && !v.rule.is_empty() {
+                    writeln!(
+                        dst,
+                        "{}",
+                        json!({
+                            "uid":0, "pid":0, "ts":ev.ts, "rule":v.rule, "score":v.score,
+                            "factors":[v.rule], "level":v.level as u8, "xdp":true
                         })
                     )?;
                 }
@@ -157,36 +177,58 @@ mod tests {
     }
 
     #[test]
-    fn ingress_sample_replay_triggers_hearthwall_v2_without_disclosing_payload() -> Result<()> {
-        let payload = b"GET /.env?k=SECRET_REPLAY_CANARY HTTP/1.1\r\nHost: a\r\n\r\n";
-        let mut bytes = [0; WALL_HEADER];
-        for i in [0, 8, 16, 24, 60] {
-            bytes[i] = 23;
-        }
-        bytes[56..60].copy_from_slice(&1000_u32.to_le_bytes());
-        bytes[72..76].copy_from_slice(&[192, 0, 2, 91]);
-        bytes[88..92].copy_from_slice(&[10, 200, 0, 10]);
-        bytes[104..106].copy_from_slice(&55_555_u16.to_le_bytes());
-        bytes[106..108].copy_from_slice(&443_u16.to_le_bytes());
-        bytes[108] = 6; // TCP
-        bytes[109] = 1; // ingress = true
-        bytes[110] = 0x18; // PSH|ACK
-        bytes[111] = 2; // AF_INET
-        bytes[116..120].copy_from_slice(&(payload.len() as u32).to_le_bytes());
-        bytes[120..122].copy_from_slice(&(payload.len() as u16).to_le_bytes());
-        bytes[122] = 1;
-        let total = (WALL_HEADER + payload.len()) as u16;
+    fn xdp_sample_replay_triggers_hearthwall_v2_slow_scan_and_cve_without_disclosing_payload(
+    ) -> Result<()> {
         let mut stream = Vec::new();
-        stream.push(1);
-        stream.extend_from_slice(&total.to_le_bytes());
-        stream.extend_from_slice(&bytes);
-        stream.extend_from_slice(payload);
+        // 1. Closed-port slow APT scan across 4 distinct ports spaced 10 minutes apart
+        for (idx, port) in [22u16, 445, 2375, 3389].iter().enumerate() {
+            let mut raw = [0u8; XDP_RECORD];
+            let ts = (1_000 + (idx as u64) * 600) * hearth_abi::SECOND;
+            raw[0..8].copy_from_slice(&ts.to_le_bytes());
+            raw[8..12].copy_from_slice(&[198, 51, 100, 88]);
+            raw[24..28].copy_from_slice(&[10, 200, 0, 10]);
+            raw[40..44].copy_from_slice(&2u32.to_le_bytes());
+            raw[56..58].copy_from_slice(&(51_000 + idx as u16).to_le_bytes());
+            raw[58..60].copy_from_slice(&port.to_le_bytes());
+            raw[60..62].copy_from_slice(&60u16.to_le_bytes());
+            raw[66..68].copy_from_slice(&1u16.to_le_bytes());
+            raw[68] = 6;
+            raw[69] = 2;
+            raw[70] = 0x02; // SYN
+            stream.push(2);
+            stream.extend_from_slice(&(XDP_RECORD as u16).to_le_bytes());
+            stream.extend_from_slice(&raw);
+        }
+        // 2. Open-port CVE probe tagged XDP_OPEN_PORT with secret canary in payload
+        let payload = b"GET /.env?k=SECRET_REPLAY_CANARY HTTP/1.1\r\nHost: a\r\n\r\n";
+        let mut cve = [0u8; XDP_RECORD];
+        cve[0..8].copy_from_slice(&(5_000 * hearth_abi::SECOND).to_le_bytes());
+        cve[8..12].copy_from_slice(&[192, 0, 2, 91]);
+        cve[24..28].copy_from_slice(&[10, 200, 0, 10]);
+        cve[40..44].copy_from_slice(&2u32.to_le_bytes());
+        cve[52..56].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+        cve[56..58].copy_from_slice(&55_555u16.to_le_bytes());
+        cve[58..60].copy_from_slice(&443u16.to_le_bytes());
+        cve[60..62].copy_from_slice(&110u16.to_le_bytes());
+        cve[62..64].copy_from_slice(&(payload.len() as u16).to_le_bytes());
+        cve[64..66].copy_from_slice(&XDP_OPEN_PORT.to_le_bytes());
+        cve[66..68].copy_from_slice(&1u16.to_le_bytes());
+        cve[68] = 6;
+        cve[69] = 2;
+        cve[70] = 0x18; // PSH|ACK
+        cve[72..72 + payload.len()].copy_from_slice(payload);
+        stream.push(2);
+        stream.extend_from_slice(&(XDP_RECORD as u16).to_le_bytes());
+        stream.extend_from_slice(&cve);
+
         let mut output = Vec::new();
         run(&stream[..], &mut output, "stream")?;
         let text = String::from_utf8(output)?;
+        assert!(text.contains("wall.slow_apt_recon"));
         assert!(text.contains("wall.service_cve_probe"));
         assert!(!text.contains("SECRET_REPLAY_CANARY"));
         assert!(!text.contains("192.0.2.91"));
+        assert!(!text.contains("198.51.100.88"));
         Ok(())
     }
 }

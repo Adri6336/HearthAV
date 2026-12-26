@@ -199,6 +199,13 @@ impl MirageEngine {
         self.power
     }
 
+    /// Return the derived per-boot 128-bit SipHash-2-4 SYN-cookie key so kernel XDP
+    /// computes and verifies identical stateless cookies on the wire.
+    #[must_use]
+    pub(super) const fn cookie_key(&self) -> SipKey {
+        self.cookie_key
+    }
+
     /// Reset transient pacing state on mode transitions.
     pub(super) fn clear(&mut self) {
         self.global_tokens = self.rate_cap();

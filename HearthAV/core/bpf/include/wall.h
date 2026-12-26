@@ -7,8 +7,25 @@
 #define HW_DATAGRAM 1536
 #define HW_FLOWS 16384
 #define HW_RULES 4096
+#define HW_XDP_CAPTURE 128
+#define HW_XDP_QUARANTINE_MAX 4096
+#define HW_XDP_OPEN_PORTS_MAX 2048
+#define HW_XDP_MIRAGE_PEERS_MAX 1024
 enum hw_mode { HW_OFF, HW_SHADOW, HW_AUTONOMOUS, HW_STRICT };
 enum hw_action { HW_THROTTLE=2, HW_DENY=3 };
+enum hw_xdp_flag {
+    HW_XDP_OUTBOUND_MATCH  = 1U << 0,
+    HW_XDP_CONFLICT        = 1U << 1,
+    HW_XDP_RH0             = 1U << 2,
+    HW_XDP_EXT_OVERFLOW    = 1U << 3,
+    HW_XDP_MAPPED_V6       = 1U << 4,
+    HW_XDP_TINY_FRAG       = 1U << 5,
+    HW_XDP_TCP_OPT_ANOM    = 1U << 6,
+    HW_XDP_MIRAGE_TX       = 1U << 7,
+    HW_XDP_MIRAGE_ZWP_TX   = 1U << 8,
+    HW_XDP_MIRAGE_VERIFIED = 1U << 9,
+    HW_XDP_OPEN_PORT       = 1U << 10,
+};
 
 // Keep these private observations aligned with hearth_abi::wall. The
 // existing V2 event's six taint bits and semantics remain unchanged.
@@ -76,6 +93,67 @@ struct hw_tuple {
 };
 struct hw_seen { __u64 ts; __u32 revision, reserved; };
 TRACK(hw_outgoing,struct hw_tuple,struct hw_seen,8192);
+struct hw_addr {
+    __u8 family;
+    __u8 pad[3];
+    __u8 ip[16];
+};
+struct hw_ban {
+    __u64 expires_boot;
+    __u32 revision;
+    __u32 pad;
+};
+struct hw_port_key {
+    __u16 port;
+    __u8 protocol;
+    __u8 pad;
+};
+struct hw_mirage_cfg {
+    __u64 key0;
+    __u64 key1;
+    __u32 revision;
+    __u32 enabled;
+};
+struct hw_mirage_peer {
+    __u64 expires_boot;
+    __u32 revision;
+    __u32 synack_sent;
+    __u32 zwp_sent;
+    __u16 window;
+    __u8 synack_max;
+    __u8 zwp_max;
+    __u8 persona_id;
+    __u8 ttl;
+    __u8 pad[6];
+};
+struct hw_xdp_event {
+    __u64 ts;
+    __u8 remote[16];
+    __u8 local[16];
+    __u32 ifindex;
+    __u32 tcp_seq;
+    __u32 tcp_ack;
+    __u32 payload_len;
+    __u16 src_port;
+    __u16 dst_port;
+    __u16 wire_len;
+    __u16 captured;
+    __u16 xdp_flags;
+    __u16 version;
+    __u8 protocol;
+    __u8 family;
+    __u8 tcp_flags;
+    __u8 ipv6_ext_headers;
+    __u8 payload[HW_XDP_CAPTURE];
+};
+_Static_assert(sizeof(struct hw_addr) == 20 &&
+               sizeof(struct hw_ban) == 16 &&
+               sizeof(struct hw_port_key) == 4 &&
+               sizeof(struct hw_mirage_cfg) == 24 &&
+               sizeof(struct hw_mirage_peer) == 32 &&
+               sizeof(struct hw_xdp_event) == 200 &&
+               __builtin_offsetof(struct hw_xdp_event, payload) == 72,
+               "HearthWall XDP v2 ABI");
 struct hw_peer {
     __u64 cookie;
     __u8 remote[16];

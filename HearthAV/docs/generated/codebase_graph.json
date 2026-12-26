@@ -747,7 +747,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 333,
+        "line": 847,
         "section": "xdp"
       }
     ],
@@ -1029,52 +1029,52 @@
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 20,
+        "line": 37,
         "name": "hw_taints (TRACK: struct process_key, __u64, 8192)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 23,
+        "line": 40,
         "name": "hw_received_sk (TRACK: __u64, __u64, 4096)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 78,
+        "line": 95,
         "name": "hw_outgoing (TRACK: struct hw_tuple, struct hw_seen, 8192)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 99,
+        "line": 177,
         "name": "hw_config (STATE: __u32)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 100,
+        "line": 178,
         "name": "hw_counters (MAP: PERCPU_ARRAY, __u32, struct hw_counters, 1, BPF_F_RDONLY)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 101,
+        "line": 179,
         "name": "hw_identity (MAP: SK_STORAGE, int, struct hw_identity, 0, BPF_F_NO_PREALLOC)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 102,
+        "line": 180,
         "name": "hw_rules (CONFIG: __u64, struct hw_rule, HW_RULES)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 103,
+        "line": 181,
         "name": "hw_flows (TRACK: struct hw_peer, struct hw_flow, HW_FLOWS)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 104,
+        "line": 182,
         "name": "hw_samples (RING: 4)"
       },
       {
         "file": "HearthAV/core/bpf/include/wall.h",
-        "line": 105,
+        "line": 183,
         "name": "hw_scratch (MAP: PERCPU_ARRAY, __u32, struct hw_record, 1, BPF_F_WRONLY)"
       },
       {
@@ -1094,13 +1094,38 @@
       },
       {
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
-        "line": 21,
+        "line": 24,
         "name": "hw_empty"
       },
       {
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
-        "line": 27,
+        "line": 30,
         "name": "hw_neighbors"
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 32,
+        "name": "hw_xdp_events (RING: 1)"
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 33,
+        "name": "hw_quarantine (MAP: LRU_HASH, struct hw_addr, struct hw_ban, HW_XDP_QUARANTINE_MAX, 0)"
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 34,
+        "name": "hw_open_ports (MAP: HASH, struct hw_port_key, __u8, HW_XDP_OPEN_PORTS_MAX, 0)"
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 35,
+        "name": "hw_mirage_cfg (MAP: ARRAY, __u32, struct hw_mirage_cfg, 1, 0)"
+      },
+      {
+        "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
+        "line": 36,
+        "name": "hw_mirage_peers (MAP: LRU_HASH, struct hw_addr, struct hw_mirage_peer, HW_XDP_MIRAGE_PEERS_MAX, 0)"
       }
     ],
     "ipc": {
@@ -1345,19 +1370,25 @@
         "assertion": "sizeof(struct hw_rule) == 48",
         "file": "HearthAV/core/bpf/include/wall.h",
         "label": "HearthWall response ABI",
-        "line": 46
+        "line": 63
       },
       {
         "assertion": "sizeof(struct hw_header) == 128 && __builtin_offsetof(struct hw_header,remote) == 72 && __builtin_offsetof(struct hw_header,seq) == 112 && __builtin_offsetof(struct hw_header,captured) == 120",
         "file": "HearthAV/core/bpf/include/wall.h",
         "label": "HearthWall sample ABI",
-        "line": 58
+        "line": 75
+      },
+      {
+        "assertion": "sizeof(struct hw_addr) == 20 && sizeof(struct hw_ban) == 16 && sizeof(struct hw_port_key) == 4 && sizeof(struct hw_mirage_cfg) == 24 && sizeof(struct hw_mirage_peer) == 32 && sizeof(struct hw_xdp_event) == 200 && __builtin_offsetof(struct hw_xdp_event, payload) == 72",
+        "file": "HearthAV/core/bpf/include/wall.h",
+        "label": "HearthWall XDP v2 ABI",
+        "line": 149
       },
       {
         "assertion": "sizeof(struct hw_peer) == 32 && sizeof(struct hw_flow) == 88 && __builtin_offsetof(struct hw_flow,owner_start) == 72",
         "file": "HearthAV/core/bpf/include/wall.h",
         "label": "HearthWall flow ABI",
-        "line": 95
+        "line": 173
       },
       {
         "assertion": "sizeof(struct hw_task_record) == 24",
@@ -1369,7 +1400,7 @@
         "assertion": "sizeof(struct hw_neighbor) == 24 && sizeof(struct hw_link_addr) == 8",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "label": "HearthWall neighbor ABI",
-        "line": 13
+        "line": 16
       },
       {
         "assertion": "sizeof(struct hs_atlas_header) == 64U",
@@ -2238,7 +2269,7 @@
     "preferences_rel": "src/audit_policy/preferences_store.py"
   },
   "metrics": {
-    "abi_static_asserts": 34,
+    "abi_static_asserts": 35,
     "bpf_hooks": 107,
     "python_docstrings": {
       "mod_doc": 145,
@@ -2251,10 +2282,10 @@
     "python_modules": 145,
     "python_tests": 129,
     "rust_docstrings": {
-      "pub_doc": 775,
-      "pub_total": 1696,
+      "pub_doc": 792,
+      "pub_total": 1729,
       "rs_files": 194,
-      "rs_loc": 119495,
+      "rs_loc": 120575,
       "rs_mod_doc": 174
     },
     "rust_members": 24,
@@ -17029,12 +17060,12 @@
           "path": "HearthAV/core/crates/hearth-abi/src/lib.rs"
         },
         {
-          "loc": 317,
+          "loc": 482,
           "path": "HearthAV/core/crates/hearth-abi/src/wall.rs"
         }
       ],
       "kind": "crate",
-      "loc": 755,
+      "loc": 920,
       "name": "hearth-abi",
       "path": "HearthAV/core/crates/hearth-abi",
       "summary": "Decode already normalized ring records or dev3 replay frames. All fields are"
@@ -17090,7 +17121,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/udp.rs"
         },
         {
-          "loc": 545,
+          "loc": 840,
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall.rs"
         },
         {
@@ -17102,7 +17133,7 @@
           "path": "HearthAV/core/crates/hearth-bpf/src/live/wall_interfaces.rs"
         },
         {
-          "loc": 2214,
+          "loc": 2238,
           "path": "HearthAV/core/crates/hearth-bpf/src/live.rs"
         },
         {
@@ -17111,7 +17142,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 6152,
+      "loc": 6471,
       "name": "hearth-bpf",
       "path": "HearthAV/core/crates/hearth-bpf",
       "summary": "The live feature embeds one CO-RE object. Nothing loads on import."
@@ -17208,7 +17239,7 @@
       ],
       "files": [
         {
-          "loc": 479,
+          "loc": 592,
           "path": "HearthAV/core/bins/hearth-ctl/src/defenses.rs"
         },
         {
@@ -17225,7 +17256,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 1118,
+      "loc": 1231,
       "name": "hearth-ctl",
       "path": "HearthAV/core/bins/hearth-ctl",
       "summary": "Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets."
@@ -17951,11 +17982,11 @@
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
         },
         {
-          "loc": 479,
+          "loc": 486,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs"
         },
         {
-          "loc": 1197,
+          "loc": 1359,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs"
         },
         {
@@ -17971,7 +18002,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
         },
         {
-          "loc": 729,
+          "loc": 861,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
@@ -18020,7 +18051,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 8912,
+      "loc": 9213,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -18133,11 +18164,11 @@
           "path": "HearthAV/core/bins/hearthd/src/managed.rs"
         },
         {
-          "loc": 197,
+          "loc": 198,
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1820,
+          "loc": 1822,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18149,15 +18180,15 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/responses.rs"
         },
         {
-          "loc": 422,
+          "loc": 432,
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 953,
+          "loc": 1080,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
-          "loc": 192,
+          "loc": 234,
           "path": "HearthAV/core/bins/hearthd/src/wall_replay.rs"
         },
         {
@@ -18166,7 +18197,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 9502,
+      "loc": 9684,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

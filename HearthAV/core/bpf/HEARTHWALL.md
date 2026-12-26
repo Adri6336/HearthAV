@@ -4,10 +4,10 @@ HearthWall uses the same embedded CO-RE object and daemon as the HearthAV file, 
 
 | Effective mode | Socket controls | Ethernet ingress |
 | --- | --- | --- |
-| Off | No sampling or responses | Device links released |
-| Shadow | Sample enrolled traffic | Count anomalies |
-| Autonomous | Permit bounded, verified flow responses | Count anomalies |
-| Strict | Also refuse selected raw, encapsulation and system networking sockets in administrator-bound job cgroups | Drop detected malformed traffic and conflicts with administrator-pinned neighbors |
+| Off | No sampling or responses | Device links released; `hw_mirage_cfg` zeroed |
+| Shadow | Sample enrolled traffic | Count anomalies and forward unsolicited `hw_xdp_events` to `InboundSentinel` (observe only) |
+| Autonomous | Permit bounded, verified flow responses | Drop pinned-neighbor conflicts, enforce verified `hw_quarantine` `XDP_DROP`, and send budget-capped stateless `XDP_TX` Mirage replies to armed closed-port scanners |
+| Strict | Also refuse selected raw, encapsulation and system networking sockets in administrator-bound job cgroups | Same as Autonomous plus host-wide malformed packet drops |
 
 The daemon limits Strict to a confirmed managed Strict or Lockdown firewall with retained coverage. **Strict Ethernet filtering is host-wide on attached interfaces**, including traffic for system services and forwarded traffic. XDP runs before socket assignment. It cannot establish the user or process. Existing LSM denials, nftables, conntrack and ordinary kernel transport handling remain in force in all modes.
 
@@ -37,7 +37,9 @@ The loader tries native driver XDP, then generic SKB mode on unsupported devices
 
 Single-slot device links live only with their owning daemon. Closing the owner or selecting Off releases them. Another generation never replaces a busy slot. It retries at the next interface refresh after the owner exits. **An XDP coverage gap is possible during restart.** The socket and managed firewall paths operate independently.
 
-Inspection handles up to two VLAN tags, six IPv6 extension headers, the first five TCP options and eight neighbor discovery options. It checks header lengths, inconsistent TCP flags, deprecated routing header type zero with segments remaining, and selected ARP and IPv6 neighbor advertisements. A frozen, atomically replaced inventory can pin up to 1,024 unicast IP and MAC pairs by interface index. Unknown peers pass these pin checks. No observed peer becomes trusted automatically. An 8,192-entry recent outbound tuple cache supports a two-minute reply counter only. NAT and missing tuples are never reasons to drop a packet.
+Inspection handles up to two VLAN tags, six IPv6 extension headers (including fragment headers and RFC 4302 `AH(51)`), the complete 40-byte TCP option area, and 16 neighbor discovery options. It checks header lengths, inconsistent TCP flags, deprecated routing header type zero with segments remaining, RFC 6980 fragmented NDP, and selected ARP and IPv6 neighbor advertisements. A frozen, atomically replaced inventory can pin up to 1,024 unicast IP and MAC pairs by interface index. Unknown peers pass these pin checks. No observed peer becomes trusted automatically. An 8,192-entry recent outbound tuple cache (`hw_outgoing`) keeps matched outbound replies on the zero-wakeup fast path. NAT and missing tuples are never reasons to drop a packet.
+
+Under HearthWall v2, `wall_xdp` additionally carries five bounded XDP-only maps: a 1 MiB `hw_xdp_events` ringbuffer forwarding unsolicited closed-port probes, open-port opening payloads (up to `128 B`), normalization anomalies, and ARP/NDP conflicts to `hearthd`'s `InboundSentinel`; `hw_open_ports` (`2,048` entries synced from `/proc/net/{tcp,tcp6,udp,udp6}`) so listening services bypass closed-port Mirage and route into Tier-C `ServiceGuard`; `hw_quarantine` (`4,096`-entry LRU) dropping verified attackers at line rate; and `hw_mirage_cfg` / `hw_mirage_peers` (`1,024`-entry LRU) executing strictly anti-amplifying (`54 B` IPv4 / `74 B` IPv6), budget-capped stateless `SipHash-2-4` `XDP_TX` SYN-ACK and Zero-Window-Probe ACK replies in `Autonomous`/`Strict` mode without allocating kernel sockets. Every rollout mode transition atomically bumps `revision`, zeroing `hw_mirage_cfg` in `Off`/`Shadow` and invalidating prior `hw_quarantine` and `hw_mirage_peers` entries.
 
 ## Disconnected guest verification
 
