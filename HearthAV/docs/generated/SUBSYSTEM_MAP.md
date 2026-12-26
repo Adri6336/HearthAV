@@ -148,7 +148,7 @@ flowchart LR
 | Member | Kind | LOC | Workspace Deps | Summary |
 | :--- | :---: | :---: | :--- | :--- |
 | [`hearth-scan-worker`](../../core/bins/hearth-scan-worker) | `bin` | 2157 | `hearth-ipc`, `hearth-probe` | A single private SOCK_SEQPACKET channel on stdin. No path arguments. |
-| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 24372 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
+| [`hearth-probe`](../../core/crates/hearth-probe) | `crate` | 24373 | — | `hearth-probe` — HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage |
 
 ## 4. Session Monitoring, Deception, Web & Containment (`monitoring_response`)
 
@@ -202,7 +202,7 @@ flowchart LR
 | [`hearthshell_ast.py`](../../src/hearthshell/hearthshell_ast.py) | 635 | 3 | 0 | — | 0 | HearthShell Pillar A AST node definitions, bounds, and shared parse context. |
 | [`hearthshell_atlas.py`](../../src/hearthshell/hearthshell_atlas.py) | 948 | 7 | 0 | `FFI` | 2 | Zero-copy mmap CLI & binary capability atlas wrapper plus safe manpage parser. |
 | [`hearthshell_binary_explain.py`](../../src/hearthshell/hearthshell_binary_explain.py) | 952 | 5 | 4 | — | 1 | Deep zero-execution static binary, archive, and package explainer. |
-| [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 1008 | 5 | 2 | `subproc` | 2 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
+| [`hearthshell_cert.py`](../../src/hearthshell/hearthshell_cert.py) | 1009 | 5 | 2 | `subproc` | 2 | HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8). |
 | [`hearthshell_chain_expand.py`](../../src/hearthshell/hearthshell_chain_expand.py) | 1175 | 2 | 7 | — | 2 | HearthShell Opt-In Recursive Remote Command-Chain Expander (H9). |
 | [`hearthshell_deobf.py`](../../src/hearthshell/hearthshell_deobf.py) | 1405 | 4 | 8 | — | 4 | Bounded symbolic evaluation and recovery of encoded shell commands. |
 | [`hearthshell_deobf_builtins.py`](../../src/hearthshell/hearthshell_deobf_builtins.py) | 1329 | 2 | 3 | — | 0 | HearthShell Pillar B Bash builtins, execution sinks, and wrapper dispatch mixin. |
@@ -236,7 +236,7 @@ flowchart LR
 | [`hearthshell_translate_net.py`](../../src/hearthshell/hearthshell_translate_net.py) | 1336 | 2 | 1 | — | 0 | HearthShell Pillar C network, exfiltration, destructive, privilege, and system lowerers. |
 | [`hearthshell_translate_rules.py`](../../src/hearthshell/hearthshell_translate_rules.py) | 1526 | 9 | 3 | — | 0 | HearthShell Pillar C effect constants, path/regex matchers, AST walkers, and effect IR model. |
 | [`hearthshell_translate_tools.py`](../../src/hearthshell/hearthshell_translate_tools.py) | 1747 | 2 | 4 | — | 0 | HearthShell Pillar C proxy/wrapper, build tool, interpreter, file-write, and container lowerers. |
-| [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 453 | 5 | 2 | — | 2 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
+| [`hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | 494 | 5 | 2 | — | 2 | HearthShell offline URL provenance classification rules (`P0`-`P2`). |
 | [`hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | 1099 | 3 | 1 | — | 0 | HearthShell Pillar A Bash word decomposition, quoting, ANSI-C, and expansion scanners. |
 
 ## 6. HearthImmune Active Healing & Persistence (`hearth_immune`)
@@ -307,7 +307,7 @@ flowchart LR
 | [`hearth-ctl`](../../core/bins/hearth-ctl) | `bin` | 1231 | `hearth-contain`, `hearth-feed`, `hearth-ipc`, `hearth-netlink`, `hearth-policy`, `hearth-trust` | Administrator and session client for `hearthd` over `SO_PEERCRED`-verified Unix SEQPACKET sockets. |
 | [`hearth-feedd`](../../core/bins/hearth-feedd) | `bin` | 173 | `hearth-feed`, `hearth-ipc`, `hearth-policy` | Fetch one administrator-selected, signed CIDR snapshot. No implicit trust roots |
 | [`hearth-recovery`](../../core/bins/hearth-recovery) | `bin` | 330 | `hearth-netlink` | Early-boot firewall recovery helper (`CAP_NET_ADMIN`, `#![forbid(unsafe_code)]`). |
-| [`hearthd`](../../core/bins/hearthd) | `bin` | 10104 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
+| [`hearthd`](../../core/bins/hearthd) | `bin` | 10106 | `hearth-abi`, `hearth-bpf`, `hearth-contain`, `hearth-dns`, `hearth-feed`, `hearth-fusion`, `hearth-ipc`, `hearth-ledger`, `hearth-netlink`, `hearth-policy`, `hearth-trust`, `hearth-wall` | Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI. |
 | [`hearth-abi`](../../core/crates/hearth-abi) | `crate` | 920 | — | Decode already normalized ring records or dev3 replay frames. All fields are |
 | [`hearth-bpf`](../../core/crates/hearth-bpf) | `crate` | 6938 | `hearth-abi`, `hearth-policy`, `hearth-wall` | The live feature embeds one CO-RE object. Nothing loads on import. |
 | [`hearth-contain`](../../core/crates/hearth-contain) | `crate` | 664 | `hearth-ipc` | A dedicated empty delegation must be provisioned before attaching a zone. |
@@ -364,7 +364,7 @@ flowchart LR
 | [`hearth-kernel-forensics`](../../core/crates/hearth-kernel-forensics) | `crate` | 10317 | — | HearthAV Zero-Unsafe Offline Kernel, Multi-Segment Initramfs, LKM (`.ko*`), |
 | [`hearth-provenance`](../../core/crates/hearth-provenance) | `crate` | 4348 | — | `hearth-provenance` — Offline `dpkg` provenance oracle and bounds-checked ELF provenance note inspector. |
 | [`hearth-rawfs`](../../core/crates/hearth-rawfs) | `crate` | 10825 | — | `hearth-rawfs` — HearthBoot Production Zero-Unsafe, Zero-Mount, Read-Only Raw-Disk & |
-| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 7732 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
+| [`hearth-tpm-attest`](../../core/crates/hearth-tpm-attest) | `crate` | 7723 | — | HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine, |
 
 ## 11. Packaging, Release Signing, Installers & VM QA (`build_release_qa`)
 

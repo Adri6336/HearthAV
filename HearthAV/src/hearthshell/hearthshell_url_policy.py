@@ -189,6 +189,46 @@ def _has_sensitive_query_tokens(parsed: urllib.parse.SplitResult) -> bool:
     return False
 
 
+def redact_url_for_display(raw_url: str) -> str:
+    """Mask embedded URL passwords and sensitive query token values for safe reporting."""
+    raw = str(raw_url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+    except ValueError:
+        return raw
+
+    netloc = parsed.netloc
+    if parsed.password is not None and "@" in netloc:
+        userinfo, hostport = netloc.rsplit("@", 1)
+        user_part = userinfo.split(":", 1)[0]
+        netloc = f"{user_part}:<redacted>@{hostport}"
+
+    query = parsed.query
+    if query:
+        redacted_pairs: list[str] = []
+        changed = False
+        for part in query.split("&"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                k_dec = urllib.parse.unquote_plus(k).lower()
+                v_dec = urllib.parse.unquote_plus(v)
+                if k_dec in _SENSITIVE_QUERY_KEYS or _HIGH_ENTROPY_VAL_RE.match(v_dec):
+                    redacted_pairs.append(f"{k}=<redacted>")
+                    changed = True
+                else:
+                    redacted_pairs.append(part)
+            else:
+                redacted_pairs.append(part)
+        if changed:
+            query = "&".join(redacted_pairs)
+
+    if netloc == parsed.netloc and query == parsed.query:
+        return raw
+    return urllib.parse.urlunsplit((parsed.scheme, netloc, parsed.path, query, parsed.fragment))
+
+
 _NUMERIC_IP_LABEL_RE = re.compile(r"^(?:0[xX][0-9a-fA-F]+|0[0-7]+|[0-9]+)$")
 
 
@@ -231,6 +271,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     without consulting `web_reputation`. Never fetches or resolves URLs.
     """
     raw = str(url).strip()
+    display_url = _safe(redact_url_for_display(raw), 200)
     parsed = urllib.parse.urlsplit(raw)
     scheme = (parsed.scheme or "").lower()
     host = (parsed.hostname or "").lower().rstrip(".")
@@ -239,7 +280,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
 
     if not host or scheme not in ("http", "https", "ftp", "tftp"):
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -258,7 +299,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     # 1. Embedded credentials -> P0
     if parsed.username is not None or parsed.password is not None:
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -273,7 +314,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     # 2. Non-ASCII / IDN punycode homoglyph -> P0
     if not host.isascii() or "xn--" in host:
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -290,7 +331,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     if is_ip_lit:
         canon_note = f" (resolves to {canon_ip})" if canon_ip and canon_ip != host.strip("[]") else ""
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -305,7 +346,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     # 4. Plaintext transport -> P0
     if scheme != "https":
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -320,7 +361,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     # 5. URL shortener -> P0
     if host in URL_SHORTENERS or any(host.endswith("." + s) for s in URL_SHORTENERS):
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -336,7 +377,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     is_blocked = check_web_reputation_blocklist(host) if blocked_host is None else bool(blocked_host)
     if is_blocked:
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -352,7 +393,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     squat_target = _detect_typosquat(host)
     if squat_target:
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P0",
@@ -372,7 +413,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
         if host in ("github.com", "raw.githubusercontent.com", "gitlab.com") and len(parts) >= 2:
             repo_hint = f"{parts[0]}/{parts[1]}"
         return {
-            "url": _safe(raw, 200),
+            "url": display_url,
             "host": _safe(host, 120),
             "scheme": scheme,
             "tier": "P1",
@@ -394,7 +435,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
     if entry is not None:
         if not entry.path_prefixes or any(path.startswith(pfx) for pfx in entry.path_prefixes):
             return {
-                "url": _safe(raw, 200),
+                "url": display_url,
                 "host": _safe(host, 120),
                 "scheme": scheme,
                 "tier": "P2",
@@ -408,7 +449,7 @@ def classify_url_offline(url: str, *, blocked_host: bool | None = None) -> dict[
 
     # 10. Unrecognized third-party HTTPS origin -> P1
     return {
-        "url": _safe(raw, 200),
+        "url": display_url,
         "host": _safe(host, 120),
         "scheme": scheme,
         "tier": "P1",

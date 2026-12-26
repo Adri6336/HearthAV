@@ -262,7 +262,7 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | `apps` | [hearthd L1044](../../core/bins/hearthd/src/service.rs#L1044) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
 | `control` | [hearthd L1241](../../core/bins/hearthd/src/service.rs#L1241) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
 | `feed` | [hearthd L1250](../../core/bins/hearthd/src/service.rs#L1250) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
-| `gate` | [hearthd L257](../../core/bins/hearthd/src/gate.rs#L257) | [hearthd L602](../../core/bins/hearthd/src/gate.rs#L602) |
+| `gate` | [hearthd L259](../../core/bins/hearthd/src/gate.rs#L259) | [hearthd L604](../../core/bins/hearthd/src/gate.rs#L604) |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges
 

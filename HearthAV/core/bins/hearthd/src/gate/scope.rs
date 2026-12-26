@@ -391,11 +391,11 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
     let mut pins = Vec::new();
     let mut degraded = BTreeSet::new();
     let mut remaining_host = MAX_TOTAL_DIRS;
-    for (&uid, account) in &config.accounts {
+    for (&uid, scope) in &config.scopes {
         let mut root_dirs = Vec::new();
         let mut roots = BTreeSet::new();
         let mut uid_failed = false;
-        for path in &account.paths {
+        for path in &scope.paths {
             match pin(path, uid, &mut monitor) {
                 Ok(dir) => {
                     remaining_host = remaining_host.saturating_sub(1);
@@ -414,7 +414,7 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
             monitor.drop_uid(uid);
             degraded.insert(uid);
         } else {
-            pins.push((uid, account.mode, root_dirs, roots.into_iter().collect::<Vec<_>>()));
+            pins.push((uid, scope.mode, root_dirs, roots.into_iter().collect::<Vec<_>>()));
         }
     }
     let mut groups = Vec::new();

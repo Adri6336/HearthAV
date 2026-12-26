@@ -172,7 +172,8 @@ fn verified_pem_der_certificate_is_exempt_from_codec_xor_fp() {
     let stripped = strip_verified_pem_cert_blocks(Path::new("ca_root.pem"), &pem);
     assert!(
         stripped.trim().is_empty(),
-        "verified X.509 DER PEM cert block must be stripped, got: {stripped:?}"
+        "verified X.509 DER PEM cert block must be stripped ({} residual bytes)",
+        stripped.trim().len()
     );
     let verdict = crate::ProbeEngine::new().scan_bytes("ca_root.pem", pem.as_bytes());
     assert!(!verdict.detected && verdict.tier == 0, "unexpected cert FP: {verdict:?}");

@@ -1209,6 +1209,7 @@ def _https_get(
     follow_redirects: bool = False,
 ) -> tuple[int, dict[str, str], bytes]:
     ctx = ssl.create_default_context(cafile=ca_bundle)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     handlers: list[Any] = [urllib.request.HTTPSHandler(context=ctx)]
     if not follow_redirects:
         handlers.append(_NoRedirectHandler())
@@ -1233,6 +1234,7 @@ def _probe_tls_handshake(
     ctx = ssl.create_default_context(cafile=ca_bundle)
     if seclevel_zero:
         ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         with socket.create_connection((LOOPBACK_HOST, port), timeout=5.0) as raw:
             with ctx.wrap_socket(raw, server_hostname=server_hostname) as tls:

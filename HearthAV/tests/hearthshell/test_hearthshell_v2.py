@@ -549,6 +549,25 @@ class TestCertifiedProvenanceAndPinning(unittest.TestCase):
         self.assertEqual(tier_err, "P1")
         self.assertEqual(rows_err, [])
 
+        # Embedded passwords and sensitive query token values are redacted in reported URLs.
+        cred_rep = hs_url_policy.classify_url_offline(
+            "https://alice:s3cr3tPass@evil.example:8443/install.sh?token=ghp_supersecret&v=1",
+            blocked_host=False,
+        )
+        self.assertEqual(cred_rep["tier"], "P0")
+        self.assertTrue(cred_rep["has_sensitive_query"])
+        self.assertNotIn("s3cr3tPass", cred_rep["url"])
+        self.assertNotIn("ghp_supersecret", cred_rep["url"])
+        self.assertIn("alice:", cred_rep["url"])
+        self.assertIn("v=1", cred_rep["url"])
+        # Username-only domain spoof remains visible (no password present).
+        spoof_rep = hs_url_policy.classify_url_offline(
+            "https://sh.rustup.rs@evil.example/install.sh",
+            blocked_host=False,
+        )
+        self.assertEqual(spoof_rep["tier"], "P0")
+        self.assertIn("sh.rustup.rs@evil.example", spoof_rep["url"])
+
     def test_confined_worker_preloads_url_policy_under_phase2_lockdown(self):
         if not bash_inspector.available():
             self.skipTest("HearthShell native sandbox helpers not built on this arch")

@@ -754,6 +754,7 @@ def _diagnostic_cert_probe(
         ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
     except ssl.SSLError:
         pass
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         with socket.create_connection((connect_ip, port), timeout=timeout_s) as raw:
             raw.settimeout(timeout_s)
@@ -846,7 +847,7 @@ def _build_cert_report(
     pc = parsed_cert or {}
     rep: dict[str, Any] = {
         "schema_version": "hearthshell.cert.v1",
-        "url": _safe(raw_url, 200),
+        "url": _safe(hs_url_policy.redact_url_for_display(raw_url), 200),
         "host": _safe(host, 120),
         "port": port,
         "scheme": scheme,

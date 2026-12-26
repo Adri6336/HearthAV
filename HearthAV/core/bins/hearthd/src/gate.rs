@@ -30,25 +30,27 @@ enum Mode {
     Enforce,
 }
 
-struct Account {
+struct UserScope {
     mode: Mode,
     paths: BTreeSet<String>,
 }
 
 #[derive(Default)]
 struct Config {
-    accounts: BTreeMap<u32, Account>,
+    scopes: BTreeMap<u32, UserScope>,
     digest: String,
 }
 
 impl Config {
     fn parse(raw: &str, enrolled: &[u32]) -> Result<Self> {
-        let mut accounts = BTreeMap::new();
+        let mut scopes = BTreeMap::new();
         let mut all = BTreeSet::new();
         for line in raw.lines() {
-            let (token, rest) = line.split_once(' ').ok_or("expected gate account")?;
-            let uid: u32 = token.parse()?;
-            if token != uid.to_string() || !(1000..60000).contains(&uid) || !enrolled.contains(&uid)
+            let (uid_field, rest) = line.split_once(' ').ok_or("expected gate account")?;
+            let uid: u32 = uid_field.parse()?;
+            if uid_field != uid.to_string()
+                || !(1000..60000).contains(&uid)
+                || !enrolled.contains(&uid)
             {
                 return Err("gate requires an explicitly enrolled desktop account".into());
             }
@@ -73,20 +75,20 @@ impl Config {
             {
                 return Err("invalid or duplicate gate scope".into());
             }
-            let account = accounts.entry(uid).or_insert_with(|| Account {
+            let scope = scopes.entry(uid).or_insert_with(|| UserScope {
                 mode,
                 paths: BTreeSet::new(),
             });
-            if account.mode != mode {
+            if scope.mode != mode {
                 return Err("use one gate mode per account".into());
             }
-            account.paths.insert(dir.to_owned());
+            scope.paths.insert(dir.to_owned());
         }
-        if accounts.is_empty() {
+        if scopes.is_empty() {
             return Err("gate has no configured scopes".into());
         }
         Ok(Self {
-            accounts,
+            scopes,
             digest: digest(raw),
         })
     }
@@ -299,8 +301,8 @@ impl Gate {
         self.active()
             && !self.stats.degraded_uids.contains(&uid)
             && self.counters_healthy(uid)
-            && self.config.accounts.get(&uid).is_some_and(|a| {
-                a.mode == Mode::Shadow
+            && self.config.scopes.get(&uid).is_some_and(|s| {
+                s.mode == Mode::Shadow
                     || (self.stats.telemetry
                         && self
                             .peer
@@ -317,17 +319,17 @@ impl Gate {
             Ok(Some(raw)) => {
                 self.active()
                     && self.config.digest == digest(&raw)
-                    && self.config.accounts.keys().all(|&uid| self.healthy(uid))
+                    && self.config.scopes.keys().all(|&uid| self.healthy(uid))
             }
             Err(_) => false,
         }
     }
 
     pub(super) fn status_for(&self, uid: u32) -> Value {
-        let account = self.config.accounts.get(&uid);
-        let configured = account.is_some() || (self.configured && self.config.accounts.is_empty());
-        let active = account.is_some() && self.active();
-        let mode = match account.map(|a| a.mode) {
+        let scope = self.config.scopes.get(&uid);
+        let configured = scope.is_some() || (self.configured && self.config.scopes.is_empty());
+        let active = scope.is_some() && self.active();
+        let mode = match scope.map(|s| s.mode) {
             None => "off",
             Some(Mode::Shadow) => "shadow",
             Some(Mode::Enforce) => "enforce",
@@ -335,15 +337,15 @@ impl Gate {
         let m = self.stats.counters.get(&uid).copied().unwrap_or_default();
         json!({
             "configured":configured, "active":active, "healthy":self.healthy(uid),
-            "mode":mode, "scopes":account.map_or(0,|a|a.paths.len()),
+            "mode":mode, "scopes":scope.map_or(0,|s|s.paths.len()),
             "checked":m.checked, "denied":m.denied, "reviews":m.reviews,
             "incomplete":m.incomplete, "timeouts":m.timeouts,
         })
     }
 
     pub(super) fn status(&self) -> Result<String> {
-        let mut accounts = Vec::new();
-        for &uid in self.config.accounts.keys() {
+        let mut entries = Vec::new();
+        for &uid in self.config.scopes.keys() {
             let mut value = self.status_for(uid);
             let m = self.stats.counters.get(&uid).copied().unwrap_or_default();
             let row = value.as_object_mut().ok_or("invalid gate status")?;
@@ -353,7 +355,7 @@ impl Gate {
             row.insert("excluded".into(), json!(m.excluded));
             row.insert("demoted".into(), json!(m.demoted));
             row.insert("overflows".into(), json!(m.overflows));
-            accounts.push(value);
+            entries.push(value);
         }
         let active = self.active();
         let recent = if active {
@@ -363,16 +365,16 @@ impl Gate {
         };
         Ok(json!({
             "configured":self.configured, "active":active,
-            "healthy":active && self.config.accounts.keys().all(|&uid| self.healthy(uid)),
-            "accounts":accounts, "recent":recent,
+            "healthy":active && self.config.scopes.keys().all(|&uid| self.healthy(uid)),
+            "accounts":entries, "recent":recent,
         })
         .to_string())
     }
 
-    pub(super) fn reverse(&mut self, token: &str) -> Result<String> {
-        let id: u64 = token.parse()?;
+    pub(super) fn reverse(&mut self, review_id: &str) -> Result<String> {
+        let id: u64 = review_id.parse()?;
         if !self.active()
-            || token != id.to_string()
+            || review_id != id.to_string()
             || id == 0
             || !self.stats.recent.iter().any(|row| row.id == id)
         {
@@ -444,20 +446,20 @@ impl Gate {
             match serde_json::from_slice::<Message>(&bytes)? {
                 Message::Status(stats) => {
                     let mut ids = BTreeSet::new();
-                    if !stats.counters.keys().eq(self.config.accounts.keys())
+                    if !stats.counters.keys().eq(self.config.scopes.keys())
                         || !stats
                             .degraded_uids
                             .iter()
-                            .all(|uid| self.config.accounts.contains_key(uid))
+                            .all(|uid| self.config.scopes.contains_key(uid))
                         || stats.counters.values().any(|row| !row.valid())
                         || stats.recent.len() > policy::MAX_RECENT
                         || stats.recent.iter().any(|r| {
                             !stats.warm
                                 || !self
                                     .config
-                                    .accounts
+                                    .scopes
                                     .get(&r.uid)
-                                    .is_some_and(|a| a.mode == Mode::Enforce)
+                                    .is_some_and(|s| s.mode == Mode::Enforce)
                                 || !matches!(
                                     (r.rule, r.tier),
                                     (policy::Rule::Probe, 3) | (policy::Rule::Dual, 4)
@@ -491,16 +493,16 @@ impl Gate {
                     tier,
                     denied,
                 } => {
-                    let account = self
+                    let scope = self
                         .config
-                        .accounts
+                        .scopes
                         .get(&event.uid)
                         .ok_or("unconfigured gate uid")?;
                     if event.pid <= 1
                         || event.ino == 0
                         || event.ts_ns == 0
                         || !(2..=4).contains(&tier)
-                        || (denied && (account.mode != Mode::Enforce || tier < 3))
+                        || (denied && (scope.mode != Mode::Enforce || tier < 3))
                     {
                         return Err("invalid gate finding".into());
                     }
@@ -560,8 +562,8 @@ impl Host {
                 .is_none_or(|t| t.elapsed() >= Duration::from_secs(30));
             let mut gaps = Vec::new();
             for (&uid, client) in &mut self.clients {
-                if !self.gate.config.accounts.is_empty()
-                    && !self.gate.config.accounts.contains_key(&uid)
+                if !self.gate.config.scopes.is_empty()
+                    && !self.gate.config.scopes.contains_key(&uid)
                 {
                     continue;
                 }
@@ -619,8 +621,8 @@ mod tests {
     fn scopes_are_explicit_canonical_and_bounded() -> Result<()> {
         let valid = "1000 shadow /home/alex/Téléchargements\n1000 shadow /var/home/alex/Incoming files\n1200 enforce /home/sam/.local/bin";
         let cfg = Config::parse(valid, &[1000, 1200])?;
-        assert_eq!(cfg.accounts.len(), 2);
-        assert_eq!(cfg.accounts.get(&1000).ok_or("uid")?.paths.len(), 2);
+        assert_eq!(cfg.scopes.len(), 2);
+        assert_eq!(cfg.scopes.get(&1000).ok_or("uid")?.paths.len(), 2);
         for raw in [
             "",
             "0 enforce /home/root/Downloads",

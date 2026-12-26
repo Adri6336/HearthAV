@@ -413,7 +413,7 @@ pub(super) fn run(parent: OwnedFd, cfg: Config, healthy: bool) -> Result<()> {
     nonblocking(&parent).map_err(|e| format!("HearthGate control socket: {e}"))?;
     let notify = notify_socket().map_err(|e| format!("HearthGate watchdog: {e}"))?;
     let counters = cfg
-        .accounts
+        .scopes
         .keys()
         .map(|&uid| (uid, Counters::default()))
         .collect();

@@ -22,10 +22,7 @@ const MAX_NONCE_CACHE_ENTRIES: usize = 4096;
 pub fn sha256_bytes(data: &[u8]) -> Digest32 {
     let mut hasher = Sha256::new();
     hasher.update(data);
-    let out = hasher.finalize();
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&out);
-    digest
+    hasher.finalize().into()
 }
 
 /// Constant-time equality comparison for secrets, MACs, and policy digests.
@@ -71,10 +68,7 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Digest32 {
     let mut outer = Sha256::new();
     outer.update(opad.as_slice());
     outer.update(inner_hash);
-    let out = outer.finalize();
-    let mut mac = [0u8; 32];
-    mac.copy_from_slice(&out);
-    mac
+    outer.finalize().into()
 }
 
 /// RFC 5869 HKDF-Extract using SHA-256.
@@ -408,10 +402,7 @@ pub fn compute_pcr_composite(
             .ok_or(TpmError::InvalidPcrIndex(idx))?;
         hasher.update(val);
     }
-    let out = hasher.finalize();
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&out);
-    Ok(digest)
+    Ok(hasher.finalize().into())
 }
 
 /// Extend a TPM policy digest with `TPM2_CC_PolicyPCR`.

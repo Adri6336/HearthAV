@@ -1162,7 +1162,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/gate.rs",
-          "line": 602,
+          "line": 604,
           "name": "gate"
         },
         {
@@ -1255,7 +1255,7 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/gate.rs",
-          "line": 257,
+          "line": 259,
           "name": "gate"
         }
       ],
@@ -1871,12 +1871,12 @@
         "code": [
           {
             "file": "src/hearthshell/hearthshell_url_policy.py",
-            "line": 227,
+            "line": 267,
             "symbol": "hearthshell_url_policy.classify_url_offline"
           },
           {
             "file": "src/hearthshell/hearthshell_url_policy.py",
-            "line": 424,
+            "line": 465,
             "symbol": "hearthshell_url_policy.summarize_url_provenance"
           }
         ],
@@ -1889,7 +1889,7 @@
           },
           {
             "file": "tests/hearthshell/test_hearthshell_v2.py",
-            "line": 552,
+            "line": 571,
             "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"
           }
         ]
@@ -2276,8 +2276,8 @@
       "mod_total": 148,
       "pub_cls_doc": 79,
       "pub_cls_total": 186,
-      "pub_fn_doc": 621,
-      "pub_fn_total": 1839
+      "pub_fn_doc": 622,
+      "pub_fn_total": 1840
     },
     "python_modules": 148,
     "python_tests": 130,
@@ -2285,7 +2285,7 @@
       "pub_doc": 912,
       "pub_total": 1850,
       "rs_files": 198,
-      "rs_loc": 125614,
+      "rs_loc": 125608,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -4564,7 +4564,7 @@
         "hearthshell_lex",
         "hearthshell_url_policy"
       ],
-      "loc": 1008,
+      "loc": 1009,
       "long_functions": [],
       "name": "hearthshell_cert",
       "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
@@ -5624,12 +5624,12 @@
         "hearthshell_lex",
         "web_reputation"
       ],
-      "loc": 453,
+      "loc": 494,
       "long_functions": [],
       "name": "hearthshell_url_policy",
       "path": "HearthAV/src/hearthshell/hearthshell_url_policy.py",
       "public_classes": 1,
-      "public_functions": 3,
+      "public_functions": 4,
       "rel": "src/hearthshell/hearthshell_url_policy.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -13777,17 +13777,17 @@
         },
         {
           "kind": "subprocess",
-          "line": 895,
+          "line": 914,
           "target": "hearthav"
         },
         {
           "kind": "subprocess",
-          "line": 904,
+          "line": 923,
           "target": "hearthav"
         },
         {
           "kind": "deferred",
-          "line": 998,
+          "line": 1017,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -17894,7 +17894,7 @@
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/normalize.rs"
         },
         {
-          "loc": 232,
+          "loc": 233,
           "path": "HearthAV/core/crates/hearth-probe/src/stage1/tests.rs"
         },
         {
@@ -17935,7 +17935,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 24372,
+      "loc": 24373,
       "name": "hearth-probe",
       "path": "HearthAV/core/crates/hearth-probe",
       "summary": "`hearth-probe` \u2014 HearthAV's zero-unsafe, zero-filesystem-I/O multi-stage"
@@ -18118,7 +18118,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs"
         },
         {
-          "loc": 1352,
+          "loc": 1343,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/tpm2.rs"
         },
         {
@@ -18131,7 +18131,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7732,
+      "loc": 7723,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"
@@ -18355,7 +18355,7 @@
           "path": "HearthAV/core/bins/hearthd/src/gate/watch.rs"
         },
         {
-          "loc": 1020,
+          "loc": 1022,
           "path": "HearthAV/core/bins/hearthd/src/gate.rs"
         },
         {
@@ -18400,7 +18400,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10104,
+      "loc": 10106,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

@@ -135,31 +135,62 @@ static int read_small_file(const char *path, uint8_t *buf, size_t cap, size_t *o
     return 0;
 }
 
+static int open_dir_nofollow_unlock(int parent_fd, const char *name) {
+    int fd = openat(parent_fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd >= 0 || errno != EACCES) {
+        return fd;
+    }
+    /* Pin a chmod-0000 directory inode without following symlinks, then restore 0700. */
+    int pfd = openat(parent_fd, name, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (pfd < 0) {
+        return -1;
+    }
+    char proc_fd[64];
+    int n = snprintf(proc_fd, sizeof(proc_fd), "/proc/self/fd/%d", pfd);
+    if (n > 0 && (size_t)n < sizeof(proc_fd)) {
+        (void)chmod(proc_fd, 0700);
+        fd = open(proc_fd, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    }
+    close(pfd);
+    return fd;
+}
+
+static void rm_rf_dirfd(int dfd, int depth) {
+    if (dfd < 0 || depth > 64) {
+        if (dfd >= 0) {
+            close(dfd);
+        }
+        return;
+    }
+    (void)fchmod(dfd, 0700);
+    DIR *d = fdopendir(dfd);
+    if (!d) {
+        close(dfd);
+        return;
+    }
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+            continue;
+        }
+        int child_fd = open_dir_nofollow_unlock(dirfd(d), de->d_name);
+        if (child_fd >= 0) {
+            rm_rf_dirfd(child_fd, depth + 1);
+            (void)unlinkat(dirfd(d), de->d_name, AT_REMOVEDIR);
+        } else {
+            (void)unlinkat(dirfd(d), de->d_name, 0);
+        }
+    }
+    closedir(d);
+}
+
 static void rm_rf_recursive(const char *path, int depth) {
     if (!path || depth > 64) {
         return;
     }
-    struct stat st;
-    if (lstat(path, &st) != 0) {
-        return;
-    }
-    if (S_ISDIR(st.st_mode)) {
-        (void)chmod(path, 0700);
-        DIR *d = opendir(path);
-        if (d) {
-            struct dirent *de;
-            char child[PATH_MAX];
-            while ((de = readdir(d)) != NULL) {
-                if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
-                    continue;
-                }
-                int n = snprintf(child, sizeof(child), "%s/%s", path, de->d_name);
-                if (n > 0 && (size_t)n < sizeof(child)) {
-                    rm_rf_recursive(child, depth + 1);
-                }
-            }
-            closedir(d);
-        }
+    int dfd = open_dir_nofollow_unlock(AT_FDCWD, path);
+    if (dfd >= 0) {
+        rm_rf_dirfd(dfd, depth);
         (void)rmdir(path);
     } else {
         (void)unlink(path);
