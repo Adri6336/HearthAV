@@ -5,6 +5,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -827,6 +828,13 @@ class ImmuneEngine:
     # Closed-Loop Signal Handler (M0 -> M1 -> M2 -> M3 -> M4 -> Verify -> M5)
     # ------------------------------------------------------------------
     @staticmethod
+    def _safe_threshold(val: Any, default: float, lo: float, hi: float) -> float:
+        """Fail-closed finite threshold clamp (rejects NaN, Inf, bool, and non-numbers)."""
+        if type(val) not in (int, float) or not math.isfinite(val):
+            return default
+        return max(lo, min(hi, float(val)))
+
+    @staticmethod
     def _make_m0_report(
         inc_id: str,
         trust: TrustLevel,
@@ -939,9 +947,9 @@ class ImmuneEngine:
 
         immune_mode = (self.preferences or {}).get("immune_mode", "graduated")
 
-        # 5. Graduated M0 -> M1 -> M2 Decision (synchronized with adaptive ML thresholds)
-        m1_thr = max(0.20, min(0.60, float(m1_threshold)))
-        m2_thr = max(m1_thr + 0.20, min(0.90, float(m2_threshold)))
+        # 5. Graduated M0 -> M1 -> M2 Decision (synchronized with fail-closed finite thresholds)
+        m1_thr = self._safe_threshold(m1_threshold, 0.35, 0.20, 0.60)
+        m2_thr = self._safe_threshold(m2_threshold, 0.70, m1_thr + 0.20, 0.90)
         if signal.score < m1_thr and not signal.corroborated and not signal.canary_tripped:
             return self._make_m0_report(inc_id, trust, t0)
 

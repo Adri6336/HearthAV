@@ -1943,7 +1943,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 688,
+            "line": 689,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -3663,11 +3663,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1535,
+      "loc": 1543,
       "long_functions": [
         {
-          "end_line": 1195,
-          "line": 849,
+          "end_line": 1203,
+          "line": 857,
           "loc": 347,
           "name": "handle_signal"
         }
@@ -3700,7 +3700,7 @@
         "hearth_immune"
       ],
       "imports": [],
-      "loc": 942,
+      "loc": 975,
       "long_functions": [],
       "name": "hearth_immune_ml",
       "path": "HearthAV/src/immune/hearth_immune_ml.py",
@@ -3709,7 +3709,7 @@
       "rel": "src/immune/hearth_immune_ml.py",
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Battery-efficient dual-timescale monotone liquid ML sentinel for HearthImmune.",
+      "summary": "Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune.",
       "tests": [
         "tests/immune/test_hearth_immune_ml.py"
       ],
@@ -10491,82 +10491,82 @@
       "references": [
         {
           "kind": "conditional",
-          "line": 19,
+          "line": 20,
           "target": "src/immune/hi_bindings.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 45,
-          "target": "src/immune/hearth_immune_ml.py"
         },
         {
           "kind": "conditional",
           "line": 46,
-          "target": "src/immune/hearth_immune_persist.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 47,
-          "target": "src/immune/hearth_immune_reflex.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 48,
-          "target": "src/immune/hearth_immune_shadow.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 49,
-          "target": "src/immune/hearth_immune_verify.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 51,
-          "target": "src/immune/hi_bindings.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 77,
           "target": "src/immune/hearth_immune_ml.py"
         },
         {
           "kind": "conditional",
-          "line": 78,
+          "line": 47,
           "target": "src/immune/hearth_immune_persist.py"
         },
         {
           "kind": "conditional",
-          "line": 79,
+          "line": 48,
           "target": "src/immune/hearth_immune_reflex.py"
         },
         {
           "kind": "conditional",
-          "line": 80,
+          "line": 49,
           "target": "src/immune/hearth_immune_shadow.py"
         },
         {
           "kind": "conditional",
+          "line": 50,
+          "target": "src/immune/hearth_immune_verify.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 52,
+          "target": "src/immune/hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 78,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 79,
+          "target": "src/immune/hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 80,
+          "target": "src/immune/hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
           "line": 81,
+          "target": "src/immune/hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 82,
           "target": "src/immune/hearth_immune_verify.py"
         },
         {
           "kind": "deferred",
-          "line": 693,
+          "line": 694,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 695,
+          "line": 696,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1365,
+          "line": 1373,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1442,
+          "line": 1450,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],

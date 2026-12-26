@@ -218,7 +218,97 @@ class TestHearthImmuneML(unittest.TestCase):
         for t in range(100):
             s.observe("eco-daemon", base, 35.0)
             s.observe("jitter-daemon", base if t % 2 == 0 else alt, 6.0)
-        self.assertGreaterEqual(s.telemetry_summary()["wakeup_skip_pct"], 85.0)
+            s.observe("ultra-eco-daemon", base, 301.0)
+        self.assertGreaterEqual(s.telemetry_summary()["wakeup_skip_pct"], 88.0)
+
+    def test_global_16feature_monotonicity_and_write_delta_invariance(self) -> None:
+        # Raising ANY of the 16 features (including write_delta=1.0, threads, sockets) must never reduce score
+        base_slow = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.12, 0.12, 0.0, 0.12, 0.0, 0.135, 0.85, 0.0, 0.0]
+        wd_padded = list(base_slow)
+        wd_padded[8] = 1.0  # write_delta=1.0 junk-write padding (L5-RC1)
+        wd_padded[7] = 0.90  # read_delta
+        wd_padded[10] = 0.95  # threads
+        s_a, s_b = iml.LiquidImmuneSentinel(), iml.LiquidImmuneSentinel()
+        for _ in range(40):
+            ra = s_a.observe("slow", base_slow, 8.0)
+            rb = s_b.observe("slow_pad", wd_padded, 8.0)
+        self.assertGreaterEqual(rb.raw_prob, ra.raw_prob - 1e-6)
+        self.assertGreaterEqual(rb.score, ra.score - 1e-6)
+        self.assertEqual(rb.recommended_level, 2)
+
+        # Single-tick coordinate monotonicity across all 16 features
+        base = [0.1] * 16
+        s0 = iml.LiquidImmuneSentinel()
+        r0 = s0.observe("m", base, 3.0)
+        for j in range(16):
+            bumped = list(base)
+            bumped[j] = 0.95
+            sj = iml.LiquidImmuneSentinel()
+            rj = sj.observe("m", bumped, 3.0)
+            self.assertGreaterEqual(rj.raw_prob, r0.raw_prob - 1e-6, f"Feature {j} broke monotonicity")
+
+    def test_64kib_lineage_isolation_and_per_family_hot_diversity(self) -> None:
+        # L5-RC4: 5,000-byte lineage IDs differing only at byte 1500 must NOT collide
+        a_id = ("a" * 1500) + "ATTACKER" + ("z" * 3492)
+        b_id = ("a" * 1500) + "BENIGN00" + ("z" * 3492)
+        self.assertNotEqual(iml._canonical_lineage_id(a_id), iml._canonical_lineage_id(b_id))
+
+        # L5-RC5: Subtle Stage-1 target survives a 160-worker single-family hot flood
+        s = iml.LiquidImmuneSentinel(max_lineages=64)
+        cred = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.28, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.78]
+        hot_decoy = [1.0, 1.0, 0.0, 0.25, 0.0, 0.0, 0.5, 0.4, 0.4, 0.0, 0.2, 0.0, 0.5, 0.8, 0.0, 0.0]
+        exfil = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.40, 0.10, 0.65, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0]
+        for _ in range(3):
+            s.observe("subtle_cred_target", cred, 3.0)
+        for i in range(160):
+            s.observe(f"flood_bot_{i}", hot_decoy, 3.0)
+        peak = max(s.observe("subtle_cred_target", exfil, 3.0).recommended_level for _ in range(5))
+        self.assertGreaterEqual(peak, 1)
+
+    def test_enc_swarm_bg_immunity_and_nan_threshold_fail_closed(self) -> None:
+        # L5-RC3: Unrelated active background ticks must not decay enc swarm, and git push stays M0
+        s = iml.LiquidImmuneSentinel()
+        bg = [0.0, 0.0, 0.0, 0.45, 0.0, 0.30, 0.0, 0.50, 0.35, 0.25, 0.40, 0.0, 0.0, 0.0, 0.0, 0.0]
+        enc = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.35, 0.45, 0.0, 0.15, 0.0, 0.28, 0.55, 0.0, 0.0]
+        git_push = [0.0, 0.0, 0.0, 0.28, 0.0, 0.0, 0.0, 0.45, 0.10, 0.65, 0.15, 0.0, 0.0, 0.0, 0.0, 0.32]
+        peaks = []
+        for w in range(8):
+            peaks.append(s.observe(f"ransom_w{w}", enc, 3.0).recommended_level)
+            for b in range(4):
+                s.observe(f"bg_{b}", bg, 3.0)
+        self.assertGreaterEqual(max(peaks), 1)
+        self.assertEqual(s.observe("git_push", git_push, 3.0).recommended_level, 0)
+
+        # L5-RC7: NaN / Inf m1_threshold passed to ImmuneEngine.handle_signal fails closed to M1
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for d in (root / "home" / "Documents", root / "sys"):
+                d.mkdir(parents=True)
+            eng = hearth_immune.ImmuneEngine(
+                state_dir=root / "state",
+                home_root=root / "home",
+                sys_root=root / "sys",
+                protected_roots=[root / "home" / "Documents"],
+                preferences={"watch_processes": True, "immune_heal": True, "immune_mode": "graduated"},
+            )
+            try:
+                sig = hearth_immune.ThreatSignal(
+                    incident_id="nan-thr-1",
+                    score=0.55,
+                    corroborated=False,
+                    detector_sources=("liquid_sentinel",),
+                    pids=(),
+                    lineage_id="nan-thr-test",
+                )
+                rep = eng.handle_signal(
+                    sig,
+                    m1_threshold=float("nan"),
+                    m2_threshold=float("inf"),
+                )
+                self.assertEqual(rep.final_response, hi_bindings.ResponseLevel.M1)
+                self.assertEqual(rep.status, hi_bindings.HealStatus.THROTTLED_M1)
+            finally:
+                eng.close()
 
 
 if __name__ == "__main__":
