@@ -2,9 +2,9 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 00:56:15 UTC",
+  "updated_at": "2026-12-26 01:02:34 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 6 \u00b7 Law 5 Independent Red-Team Unseen Generalization Audit (H7)",
+  "current_phase": "Phase 6b \u00b7 H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
@@ -72,14 +72,14 @@
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/imm-ml/redteam",
-      "status": "ACTIVE",
-      "focus": "Running Law 5 Unseen Generalization Audit (H6 re-verify + >=12 brand-new unseen adversarial probes)."
+      "status": "DONE",
+      "focus": "Delivered Law 5 Audit (REJECT: 50/50 H6, 8/25 Law 5, 7 root causes L5-RC1..L5-RC7); awaiting H7b."
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/imm-ml/blue-hardening",
-      "status": "DONE",
-      "focus": "Delivered structural H7 (M8) fixes for RC-1..RC-10; 99.21% KVM 8-metric & 50/50 H6 Wargame."
+      "status": "ACTIVE",
+      "focus": "Engineering H7b (M9) structural fixes for L5-RC1..L5-RC7."
     }
   ],
   "git": {
@@ -88,20 +88,21 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "8725737",
-        "when": "17 minutes ago",
-        "subject": "research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)"
+        "sha": "4698844",
+        "when": "6 minutes ago",
+        "subject": "feat(immune-ml): H7 dual-timescale monotone liquid sentinel (M8) fixing RC-1..RC-10"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "73 minutes ago",
+        "when": "80 minutes ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 3,
+    "commits_ahead_of_main": 4,
     "recent_commits": [
-      "8725737 (HEAD -> research/immune-ml-v2) research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)",
+      "4698844 (HEAD -> research/immune-ml-v2) feat(immune-ml): H7 dual-timescale monotone liquid sentinel (M8) fixing RC-1..RC-10",
+      "8725737 research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)",
       "e0c7760 feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)",
       "c82a48c chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
     ]

@@ -1,8 +1,8 @@
 # HearthImmune ML v2 (Session 4) — Scientific Lab Notebook
 
 - **Branch:** `research/immune-ml-v2`
-- **Status:** `RUNNING` — Phase 5 · H7 Blue-Team Structural Remediation (RC-1..RC-10) & Law 5 Prep
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 00:56:15 UTC
+- **Status:** `RUNNING` — Phase 6 · Law 5 Independent Red-Team Unseen Generalization Audit (H7)
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 01:02:34 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 6)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -33,8 +33,9 @@
 | **H4** | S4-C2 | **REVISED** | `research/imm-ml/ml-architectures` | `—` | Sparse Event-Driven Quantized Delta-LIF-NCP-CfC Architecture |
 | **H5** | S4-C3 | **REVISED** | `research/imm-ml/immune-fusion` | `—` | Anchor-Bounded Conformal PID + Anytime-Valid e-Process Closed-Loop Healing Bridge |
 | **H6** | S4-C4 | **ACCEPTED** | `research/imm-ml/redteam` | `—` | Independent Read-Only Red-Team Adversarial Wargame (Law 4) |
-| **H7** | S4-C5 | **TESTING** | `research/imm-ml/blue-hardening` | `—` | Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit |
+| **H7** | S4-C5 | **REVISED** | `research/imm-ml/blue-hardening` | `4698844` | Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit |
 | **H4b** | S4-C2 | **ACCEPTED** | `research/imm-ml/ml-architectures` | `—` | Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF-NCP-CfC |
+| **H7b** | S4-C5b | **TESTING** | `research/immune-ml-v2` | `—` | True Write-Padding-Immune Monotone Dual-Timescale Liquid Sentinel (M9) & Law 5 Hardening |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
 
@@ -98,13 +99,15 @@
 - **Peer Review (Independent Red-Team Reviewer):** **REJECT** — 50 unseen SHA-256-disjoint probes (0/1,440 dev-corpus overlap) exposed 10 concrete structural flaws (RC-1..RC-10). Verdict: REJECT.
 - **Conclusion:** ACCEPTED (Wargame succeeded in falsifying H0 with honest REJECT verdict: 13/50 held, 37/50 bypassed, 0/1,440 SHA-256 overlap). Full evidence preserved in research/immune_ml_v2/redteam/H6_REDTEAM_AUDIT.md.
 
-### H7: Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit [TESTING]
+### H7: Blue-Team Root-Cause Hardening & Law 5 Unseen Generalization Audit [REVISED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/imm-ml/blue-hardening` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/imm-ml/blue-hardening` · **Commit:** `4698844`
 - **Problem:** Any bypasses or battery/calibration defects uncovered by H6 must be remediated at root cause without overfitting.
 - **Hypothesis:** Root-cause hardening of Delta-LIF cumulative drift tracking, multi-timescale liquid retention, rate-limited energy guardrails, and Conformal PID bounds will clear 100% of H6 Wargame probes AND 100% of 12 brand-new unseen Law 5 generalization probes while maintaining all 8 metrics green.
 - **Null Hypothesis (H0):** H0: Fixes overfit H6 probes and fail unseen Law 5 generalization variants or regress BEEP/BTFR.
 - **Acceptance Criteria:** Unconditional Red-Team Law 5 ACCEPT on H6 + 12 unseen generalization probes, 0 regressions, gen_docs.py --check EXIT 0.
+- **Peer Review (Independent Red-Team Reviewer (Law 5)):** **REJECT** — H6 regression 50/50 (100%) and 0 safety breaks, but 8/25 (32%) on 25 brand-new unseen Law 5 probes (11 CRIT, 5 HIGH, 1 MED, 0/1472 SHA-256 overlap): L5-RC1 anti-monotonic write_delta division, L5-RC2 6/8 unseen benign-twin M2 FPs, L5-RC3 swarm decay-flood & git-push weaponization/flatpak FP, L5-RC4 >4KB lineage gap collision, L5-RC5 hot-tier flood evicting Stage-1, L5-RC6 pers<0.04 & dt>300s cliffs, L5-RC7 handle_signal NaN clamp.
+- **Conclusion:** REVISED -> H7b (Law 5): H7 (M8) passed 50/50 H6 regression and 99.21% KVM 8-metric benchmark, but Law 5 unseen generalization audit honestly exposed 7 deeper flaws (L5-RC1..L5-RC7). Opening H7b to resolve all 7 structurally.
 
 ### H4b: Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF-NCP-CfC [ACCEPTED]
 
@@ -115,6 +118,14 @@
 - **Acceptance Criteria:** TKCR >= 98.0%, BTFR <= 0.5%, IDTR >= 97.5%, HEBG >= 95.0%, BEEP >= 95.0% (wakeup_skip_pct >= 85%, est_energy_uj_per_hr <= 25.0), APDR >= 95.0%, infer_p99_us <= 120 us.
 - **KVM VM Evidence:** `{"M4b_INT8_DELTA_MINGRU_CT": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0208, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 99.42, "infer_p99_us": 96.64, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.62, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}, "M7b_H4B_INT8_DELTA_NCP_CFC_PID": {"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 1.25, "cpu_duty_pct": 0.0184, "est_energy_uj_per_hr": 15.961, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 46.6, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 98.82, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.37, "zero_regression_pct": 100.0}}`
 - **Conclusion:** ACCEPTED: Quiescent-margin + early-onset calibration unlocked >91% Delta-LIF idle skipping on BOTH models (BEEP=100.0%). Closed-form INT8 Delta-LIF Liquid-minGRU-CT (M4b — analytical solution to Hasani et al. input-driven liquid ODE with Feng et al. parallel gating) dominated overall (99.62% vs 98.82%, TKCR=100.0%, BTFR=0.0%, IDTR=97.5%, HEBG=99.4% with 1/78 files corrupted, 14.3 uJ/hr — 51.7x below ODE-LTC and 3.9x below M0!). Selected M4b + Anchor-Bounded Conformal PID/e-Process for H5 production graduation.
+
+### H7b: True Write-Padding-Immune Monotone Dual-Timescale Liquid Sentinel (M9) & Law 5 Hardening [TESTING]
+
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `pending`
+- **Problem:** Law 5 unseen audit exposed anti-monotonic write_delta division in _project_phi, over-eager slow-memory saturation on unseen 2-3 tick benign workflows, per-tick swarm decay & cross-process weaponization, >4KB lineage gap collision, Stage-1 hot-tier eviction, pers<0.04/dt>300s hard cliffs, and NaN threshold clamping in handle_signal().
+- **Hypothesis:** Removing all inverse/denominator dependencies from _project_phi (achieving true global monotonicity across ALL 16 features including write_delta), bounding single-pillar slow saturation via duration/co-occurrence calibration, making swarm accounting elapsed-time decayed & scoped to shared lineage prefixes, full-hashing lineage IDs up to 64 KiB, reserving a dedicated Stage-1 protected slot tier, removing hard pers/dt cliffs, and adding finite-float guards in handle_signal() will pass 50/50 H6 + 25/25 Law 5 + brand-new Law 5b unseen audit while maintaining >=98% KVM 8-metric score and BEEP=100%.
+- **Null Hypothesis (H0):** H0: Removing write_delta division makes it impossible to distinguish write-padded slow ransomware from encrypted backups/package installers without regressing BTFR or TKCR.
+- **Acceptance Criteria:** Unconditional Red-Team ACCEPT on H6 (50/50) + Law 5 (25/25) + fresh unseen Law 5b probes, TKCR>=98%, BTFR<=1%, IDTR>=97%, BEEP>=95%, ZREG=100%.
 
 ## VM Benchmark Cycles
 
