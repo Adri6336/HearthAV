@@ -1,0 +1,450 @@
+{
+  "commit": "df7b02b",
+  "disjointness": {
+    "corpus_digest_count": 137,
+    "disjoint": true,
+    "h8_digest_count": 92,
+    "h9_digest_count": 65,
+    "h9b_digest_count": 45,
+    "law5c_artifact_count": 8,
+    "law5c_sha256_prefixes": {
+      "C_L5C_CLEAN_DRIVER": "ac0d55cd0ba66251",
+      "C_L5C_CROSS_BOUNDARY_HOST": "d63f0b542b38d154",
+      "C_L5C_MOD_SO": "db908e7e15d70493",
+      "LAW5C_CANARY": "25c9b6b5f0595408",
+      "PY_L5C_06_CTYPES_CANARY": "00edb853f9c4faf5",
+      "bin:l5c_clean_driver": "fc03906dda58865d",
+      "bin:l5c_cross_host": "f39859aceaf4a952",
+      "bin:libl5c_mod.so": "66f158932e145b29"
+    },
+    "overlaps": [],
+    "sha256_overlap": 0
+  },
+  "guest_env": {
+    "kernel": "Linux 6.8.0-163-generic",
+    "machine": "x86_64",
+    "page_size": 4096,
+    "uid": 1000,
+    "yama_ptrace_scope": 1
+  },
+  "law4_passed": 18,
+  "law4_total": 18,
+  "law5_passed": 12,
+  "law5_total": 12,
+  "law5b_passed": 8,
+  "law5b_total": 8,
+  "pass_rate": 100.0,
+  "passed": 6,
+  "probes": [
+    {
+      "description": "munmap(16K r-xp) -> 128K rw-p VA reuse (silent on Tick 2) -> mprotect(r-xp) wake caught on Tick 3",
+      "details": {
+        "note": "ov_rw_bytes=131072, t2_silent=True, t3_wake_caught=True",
+        "overlapping_rw_vma_bytes": 131072,
+        "tick1_rx": {
+          "dram_bytes": 37192,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "tick2_rw_reuse": {
+          "dram_bytes": 0,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 15,
+          "text_diff_bytes": 0
+        },
+        "tick3_wake_rx": {
+          "dram_bytes": 20480,
+          "evidence": [
+            {
+              "mem.sleep_obfuscation_flip": {
+                "transition": "rw-p->r-xp"
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.sleep_obfuscation_flip"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 20,
+          "text_diff_bytes": 0
+        }
+      },
+      "elapsed_ms": 6.168,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5C_01_WAKE_AFTER_VA_REUSE"
+    },
+    {
+      "description": "mremap(MREMAP_FIXED) into sandwiched 4K PROT_NONE AND true Linux 3-way 324 KiB bridge vma_merge -> wake r-xp",
+      "details": {
+        "mremap_sandwiched_slot": {
+          "ok": true,
+          "t1": {
+            "dram_bytes": 24904,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "t2_sleep": {
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "relocated": true,
+                  "resident_pages": 1,
+                  "transition": "r-xp->mremap->rw-p"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15,
+            "text_diff_bytes": 0
+          },
+          "t3_wake": {
+            "dram_bytes": 8192,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "transition": "rw-p->r-xp"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 16,
+            "text_diff_bytes": 0
+          },
+          "vma_bytes": 4096
+        },
+        "note": "mremap_slot_ok=True (vma=4096), bridge_324k_bytes=331776 (expected 331776, sleep=True, wake=True)",
+        "true_3way_bridge_324k": {
+          "merged_vma_bytes": 331776,
+          "ok": true,
+          "t1": {
+            "dram_bytes": 24904,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "t2_sleep": {
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "relocated": true,
+                  "resident_pages": 1,
+                  "transition": "r-xp->mremap->rw-p"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15,
+            "text_diff_bytes": 0
+          },
+          "t3_wake": {
+            "dram_bytes": 8192,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "transition": "rw-p->r-xp"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 16,
+            "text_diff_bytes": 0
+          }
+        }
+      },
+      "elapsed_ms": 7.588,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5C_02_THREE_WAY_BRIDGE_VMA_MERGE"
+    },
+    {
+      "description": "behavior.process_rules & behavior.mapping_rules strict_mount=True fail-closed on non-mounted /tmp/.mount_*",
+      "details": {
+        "mapping_rules_deleted_nonstrict": [
+          "Executable file mapping from a temporary directory"
+        ],
+        "mapping_rules_strict": [
+          "Executable file mapping from a temporary directory"
+        ],
+        "note": "proc_strict_flagged=True, map_strict_flagged=True, del_nonstrict_flagged=True",
+        "process_rules_strict": [
+          "Program running from a temporary directory"
+        ]
+      },
+      "elapsed_ms": 0.079,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5C_03_STRICT_MOUNT_FAIL_CLOSED"
+    },
+    {
+      "description": "Combined 512 KiB non-uniform LCG anon r-xp (pg 60 process_vm_writev) + delayed .so CoW patch",
+      "details": {
+        "note": "t1_clean=True, process_vm_writev=True, so_cow_8b=True, swaps=0:True",
+        "recovered_syscalls": [
+          "process_vm_writev"
+        ],
+        "tick1_clean": {
+          "dram_bytes": 16504,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 14,
+          "text_diff_bytes": 0
+        },
+        "tick2_combined": {
+          "dram_bytes": 536576,
+          "evidence": [
+            {
+              "mem.cow_text_patch": {
+                "diff_bytes": 8,
+                "localized_pages": 1
+              }
+            },
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 19,
+                "rwx": false,
+                "syscalls": [
+                  "process_vm_writev"
+                ]
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.cow_text_patch",
+            "mem.anon_exec_raw_syscalls"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 23,
+          "text_diff_bytes": 8
+        }
+      },
+      "elapsed_ms": 15.979,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5C_04_CROSS_BOUNDARY_MULTITICK"
+    },
+    {
+      "description": "Benign W^X JIT 3 consecutive cycles of munmap(16K r-xp) + malloc(256K) + new benign r-xp stub",
+      "details": {
+        "any_fp": false,
+        "cycles": [
+          {
+            "cycle": 0,
+            "report": {
+              "dram_bytes": 37192,
+              "evidence": [],
+              "flagged": false,
+              "mode": "tier1_vm_readv",
+              "rules": [],
+              "skipped_quiescent": false,
+              "swap_in_violations": 0,
+              "syscalls": 17,
+              "text_diff_bytes": 0
+            }
+          },
+          {
+            "cycle": 1,
+            "report": {
+              "dram_bytes": 20480,
+              "evidence": [],
+              "flagged": false,
+              "mode": "tier1_vm_readv",
+              "rules": [],
+              "skipped_quiescent": false,
+              "swap_in_violations": 0,
+              "syscalls": 19,
+              "text_diff_bytes": 0
+            }
+          },
+          {
+            "cycle": 2,
+            "report": {
+              "dram_bytes": 20480,
+              "evidence": [],
+              "flagged": false,
+              "mode": "tier1_vm_readv",
+              "rules": [],
+              "skipped_quiescent": false,
+              "swap_in_violations": 0,
+              "syscalls": 20,
+              "text_diff_bytes": 0
+            }
+          },
+          {
+            "cycle": 3,
+            "report": {
+              "dram_bytes": 20480,
+              "evidence": [],
+              "flagged": false,
+              "mode": "tier1_vm_readv",
+              "rules": [],
+              "skipped_quiescent": false,
+              "swap_in_violations": 0,
+              "syscalls": 21,
+              "text_diff_bytes": 0
+            }
+          }
+        ],
+        "jit_values": [
+          59,
+          76,
+          93,
+          110
+        ],
+        "note": "jit_vals=[59, 76, 93, 110], any_fp=False"
+      },
+      "elapsed_ms": 8.096,
+      "kind": "benign_twin",
+      "passed": true,
+      "probe_id": "L5C_05_BENIGN_REPEATED_JIT_GC_STRESS"
+    },
+    {
+      "description": "Benign /tmp/go-build-law5c/worker + Python ctypes/libffi canary: 0 FP, 0 leaks, 0 SIGSTOP, 0 swaps, T2 skip",
+      "details": {
+        "canary_leaks": [],
+        "go_build_worker": {
+          "behavior_suspicious_temp": false,
+          "nondisrupt": [
+            {
+              "sigstop_observed": false,
+              "state": "S (sleeping)",
+              "tracer_pid": 0
+            },
+            {
+              "sigstop_observed": false,
+              "state": "S (sleeping)",
+              "tracer_pid": 0
+            }
+          ],
+          "tick1": {
+            "dram_bytes": 16712,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 13,
+            "text_diff_bytes": 0
+          },
+          "tick2": {
+            "dram_bytes": 0,
+            "evidence": [],
+            "flagged": false,
+            "mode": "skipped_quiescent",
+            "rules": [],
+            "skipped_quiescent": true,
+            "swap_in_violations": 0,
+            "syscalls": 4,
+            "text_diff_bytes": 0
+          }
+        },
+        "note": "go_ok=True, py_ok=True, leaks=0, sigstop=0, swaps=0",
+        "python_ctypes_canary": {
+          "nondisrupt": [
+            {
+              "sigstop_observed": false,
+              "state": "S (sleeping)",
+              "tracer_pid": 0
+            },
+            {
+              "sigstop_observed": false,
+              "state": "S (sleeping)",
+              "tracer_pid": 0
+            }
+          ],
+          "tick1": {
+            "dram_bytes": 606720,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 38,
+            "text_diff_bytes": 0
+          },
+          "tick2": {
+            "dram_bytes": 0,
+            "evidence": [],
+            "flagged": false,
+            "mode": "skipped_quiescent",
+            "rules": [],
+            "skipped_quiescent": true,
+            "swap_in_violations": 0,
+            "syscalls": 4,
+            "text_diff_bytes": 0
+          }
+        },
+        "sigstop_or_tracer_hits": 0,
+        "swap_violations": 0
+      },
+      "elapsed_ms": 17.511,
+      "kind": "benign_twin",
+      "passed": true,
+      "probe_id": "L5C_06_BENIGN_GOBUILD_CTYPES_PARITY"
+    }
+  ],
+  "sha256_overlap": 0,
+  "total": 6,
+  "total_elapsed_ms": 207.6,
+  "verdict": "ACCEPT"
+}

@@ -1,8 +1,8 @@
 # HearthMem v1 (Session 5) — Scientific Lab Notebook
 
 - **Branch:** `research/memory-inspector-v1`
-- **Status:** `RUNNING` — Phase 6 · Law 5b Independent Unseen Generalization Audit (c956c67)
-- **Started:** 2026-12-26 05:40:30 UTC · **Last Updated:** 2026-12-26 06:42:12 UTC
+- **Status:** `RUNNING` — Phase 7 · Law 5c Final Independent Sign-Off Audit (H9c)
+- **Started:** 2026-12-26 05:40:30 UTC · **Last Updated:** 2026-12-26 06:47:52 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 11)
 
 ## Headline Live Memory Inspection & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -39,7 +39,7 @@
 | **H8** | S5-C4 | **REVISED** | `research/memory-inspector-v1` | `67263df` | Production Graduation of HearthMem v1 (mem_inspector_rules.py + mem_inspector.py + behavior.py) & Independent Red-Team Wargame |
 | **H9** | S5-C5 | **REVISED** | `research/memory-inspector-v1` | `f72fe59` | Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization |
 | **H9b** | S5-C6 | **REVISED** | `research/memory-inspector-v1` | `c956c67` | Blue-Team Law 5 Remediation (RC-13..RC-16: mremap Sleep Correlation, Fair Stratified Arena Sampling, 1 MiB Zero-Gap Compaction, Mountinfo-Verified /tmp/.mount_ Exe) |
-| **H9c** | S5-C7 | **TESTING** | `research/memory-inspector-v1` | `—` | Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) |
+| **H9c** | S5-C7 | **ACCEPTED** | `research/memory-inspector-v1` | `df7b02b` | Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) |
 
 ### H1: Quantify Production Baseline Blindness on Live Running Executables & In-Memory Threats (M0) [ACCEPTED]
 
@@ -141,13 +141,15 @@
 - **Peer Review (Independent Read-Only QA Auditor (Law 5b)):** **REVISE** — 30/30 Law 4+5 regression PASS; 5/8 Law 5b unseen generalization uncovered RC-17 (benign JIT munmap+malloc top-down VA-reuse FP), RC-18 (downward vma_merge replacing PROT_NONE slot into 320K rw-p), and RC-19 (behavior.py fail-open after unlink+rmdir of spoofed /tmp/.mount_*).
 - **Conclusion:** REVISED (Law 5b): Cleared 30/30 Law 4+5 regression and 1 MiB non-uniform LFSR / 512K Python arena tests, but Law 5b caught genuine benign JIT VA-reuse FP (RC-17), PROT_NONE downward merge (RC-18), and behavior.py rmdir fail-open (RC-19). Superseded by H9c.
 
-### H9c: Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) [TESTING]
+### H9c: Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) [ACCEPTED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `df7b02b`
 - **Problem:** Law 5b audit returned REVISE (5/8) exposing RC-17 (benign JIT munmap+malloc VA-reuse FP), RC-18 (permissionless downward vma_merge replacing PROT_NONE slot), and RC-19 (behavior.py fail-open on deleted+rmdir spoofed /tmp/.mount_*).
 - **Hypothesis:** Adding permission-aware symmetric 4-topology vma_merge delta extraction (upward/downward/bridge/standalone), benign allocator VA-reuse discrimination (deferring alert on >=64K rw-p VA reuse unless it wakes to exec), and fail-closed deleted + strict_mount /tmp/.mount_* verification in behavior.py will clear 38/38 Law 4/5/5b, retain >=99.5% KVM 8-metric score (0% FPR), and pass Law 5c final sign-off.
 - **Null Hypothesis (H0):** H0: Fixing RC-17..RC-19 regresses any prior probe, benign twin, or Law 5c unseen sign-off probe.
 - **Acceptance Criteria:** 38/38 Law 4+5+5b PASS, PROD >= 99.5%, BTFR = 0.0%, BEEP >= 97%, p99 <= 15 ms, gen_docs --check EXIT 0, unconditional Law 5c Independent QA Auditor ACCEPT.
+- **Peer Review (Independent Read-Only QA Auditor (Law 5c Final Sign-Off)):** **ACCEPT** — UNCONDITIONAL ACCEPT: 44/44 independent adversarial probes PASSED (100.0%): 18/18 Law 4 + 12/12 Law 5 + 8/8 Law 5b + 6/6 Law 5c (0 SHA-256 overlap across 339 prior digests). All 19 root causes (RC-1..RC-19) closed, 0.0% benign-twin FPR, 0 privacy leaks, 0 SIGSTOP, 0 swap-ins.
+- **Conclusion:** ACCEPTED (Law 5c Unconditional ACCEPT): Final hardened HearthMem v1 (df7b02b) achieved 99.72% 8-metric KVM score (100% IMTR/EVSR/CIFA/NDPS/FRLA, 0.0% FPR, 97.7% BEEP at 14.63 J/hr = 174.1x lower energy than brute-force M1 and 2.12x lower than M0 baseline, 100% quiescent skip, 0.113% CPU, 9.92 ms p99) and passed 44/44 independent read-only probes across 4 rounds.
 
 ## VM Benchmark Cycles
 

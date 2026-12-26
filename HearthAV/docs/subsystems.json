@@ -541,6 +541,18 @@
   ],
   "research_programs": [
     {
+      "dir": "research/memory_inspector_v1",
+      "name": "HearthMem v1 Live Process Memory Inspection & Battery Physics R&D (Session 5)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md",
+      "target_subsystems": [
+        "monitoring_response",
+        "scanning_engines",
+        "hearth_immune"
+      ],
+      "notes": "Extended scientific R&D (H1-H9c): 62.18% -> 99.72% across 8 live-memory & battery metrics (IMTR 100%, BTFR 0.0%, EVSR 100%, CIFA 100%, NDPS 100%, FRLA 100% at 9.92ms p99, BEEP 97.7% at 14.63 J/hr = 174.1x below brute-force M1 & 2.12x below M0 baseline) + 4-round Law 5c unconditional ACCEPT (44/44 disjoint KVM probes, RC-1..19 closed). Graduated into HearthAV/src/monitoring/{mem_inspector_rules.py, mem_inspector.py, behavior.py} and HearthAV/src/scanning/hearthprobe_binary_cpu.py."
+    },
+    {
       "dir": "research/scanner_v5",
       "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
       "status": "graduated",

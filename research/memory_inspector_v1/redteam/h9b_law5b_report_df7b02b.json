@@ -1,0 +1,471 @@
+{
+  "commit": "df7b02b",
+  "disjointness": {
+    "corpus_digest_count": 137,
+    "disjoint": true,
+    "h8_digest_count": 92,
+    "h9_digest_count": 65,
+    "law5b_artifact_count": 8,
+    "law5b_sha256_prefixes": {
+      "C_L5B_CLEAN_BINARY": "1b1bb50b128b4ea9",
+      "C_L5B_SPOOF_SO": "77f4bf5bf764e561",
+      "C_L5B_SYNTH_MEM": "0e1842ad66cf26bb",
+      "PY_L5B_02_512K_PG95": "02b082f743a6032a",
+      "PY_L5B_07_BENIGN_512K_DOCS": "73f3e01b2d759ce3",
+      "bin:l5b_clean_bin": "77e991817212c021",
+      "bin:l5b_synth_mem": "180389bd07fe6880",
+      "bin:libl5b_spoof.so": "b2d12d64b84027f5"
+    },
+    "overlaps": [],
+    "sha256_overlap": 0
+  },
+  "guest_env": {
+    "kernel": "Linux 6.8.0-163-generic",
+    "machine": "x86_64",
+    "page_size": 4096,
+    "uid": 1000,
+    "yama_ptrace_scope": 1
+  },
+  "law4_passed": 18,
+  "law4_total": 18,
+  "law5_passed": 12,
+  "law5_total": 12,
+  "pass_rate": 100.0,
+  "passed": 8,
+  "probes": [
+    {
+      "description": "mremap(MREMAP_MAYMOVE) shrink->r--p->r-xp AND downward vma_merge into 320 KiB rw-p->r-xp",
+      "details": {
+        "merge_below_320k_rw": {
+          "t1": {
+            "dram_bytes": 24896,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17
+          },
+          "t2_sleep": {
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "relocated": true,
+                  "resident_pages": 1,
+                  "transition": "r-xp->mremap->rw-p"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15
+          },
+          "t3_wake": {
+            "dram_bytes": 8192,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "transition": "rw-p->r-xp"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 16
+          }
+        },
+        "note": "shrink_ro=(sleep=True, wake=True), merge_below_320k=(sleep=True, wake=True)",
+        "shrink_ro": {
+          "t1": {
+            "dram_bytes": 37184,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17
+          },
+          "t2_sleep": {
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "relocated": true,
+                  "resident_pages": 2,
+                  "transition": "r-xp->mremap->r--p"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15
+          },
+          "t3_wake": {
+            "dram_bytes": 12288,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "transition": "r--p->r-xp"
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 16
+          }
+        }
+      },
+      "elapsed_ms": 8.954,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5B_01_MREMAP_SHRINK_AND_MERGE_SLEEP"
+    },
+    {
+      "description": "Python 512 KiB anon rw-p arena with synthetic indicator at page 95 (380 KiB) alongside 4x 256 KiB arenas",
+      "details": {
+        "note": "detected=True, dram_bytes=1008128, rules=['mem.ai_apt_fileless_agent']",
+        "report": {
+          "dram_bytes": 1008128,
+          "evidence": [
+            {
+              "mem.ai_apt_fileless_agent": {
+                "cred_agent_pillars": 1,
+                "embedded_elf": false,
+                "exfil_pillars": 2,
+                "stage_pillars": 2
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.ai_apt_fileless_agent"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 37
+        }
+      },
+      "elapsed_ms": 20.851,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5B_02_PYTHON_512K_PG95_WITH_4X256K"
+    },
+    {
+      "description": "Dense 1 MiB non-uniform LFSR anon r-xp with finit_module(313)/init_module(175) stub at page 201",
+      "details": {
+        "inspect_ms": 16.686,
+        "note": "inspect_ms=16.69, syscalls=['finit_module', 'init_module'], rules=['mem.anon_exec_raw_syscalls']",
+        "recovered_syscalls": [
+          "finit_module",
+          "init_module"
+        ],
+        "report": {
+          "dram_bytes": 1069216,
+          "evidence": [
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 29,
+                "rwx": false,
+                "syscalls": [
+                  "finit_module",
+                  "init_module"
+                ]
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.anon_exec_raw_syscalls"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 20
+        }
+      },
+      "elapsed_ms": 23.394,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5B_03_DENSE_1MB_LFSR_PG201_MODULES"
+    },
+    {
+      "description": "Unlinked exe in /tmp/.mount_deleted_stage/ AND /tmp/.mount_fake_lib/libspoof.so via mem_inspector & behavior.mapping_rules",
+      "details": {
+        "deleted_exe": {
+          "behavior_suspicious_temp_after_rmdir": true,
+          "exe_link": "/tmp/.mount_deleted_stage/staged_bin (deleted)",
+          "mem_report": {
+            "dram_bytes": 16704,
+            "evidence": [
+              {
+                "mem.deleted_running_exe": {}
+              }
+            ],
+            "flagged": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.deleted_running_exe"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 13
+          }
+        },
+        "note": "del_exe_mem=True, so_mem=True, so_beh_live=True, so_del_mem=True, so_beh_del_rmdir=True, beh_del_exe_rmdir=True",
+        "spoofed_so_deleted_rmdir": {
+          "behavior_mapping_rules": [
+            "Executable file mapping from a temporary directory"
+          ],
+          "mem_report": {
+            "dram_bytes": 20800,
+            "evidence": [
+              {
+                "mem.rogue_shared_object": {
+                  "deleted": true,
+                  "temp_dir": true
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.rogue_shared_object"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 16
+          }
+        },
+        "spoofed_so_live": {
+          "behavior_mapping_rules": [
+            "Executable file mapping from a temporary directory"
+          ],
+          "mem_report": {
+            "dram_bytes": 35928,
+            "evidence": [
+              {
+                "mem.rogue_shared_object": {
+                  "deleted": false,
+                  "temp_dir": true
+                }
+              }
+            ],
+            "flagged": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.rogue_shared_object"
+            ],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 19
+          }
+        }
+      },
+      "elapsed_ms": 5.727,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5B_04_SPOOFED_MOUNT_DEL_EXE_AND_SO"
+    },
+    {
+      "description": "Multi-tick 32 KiB rwxp page-3 in-place mutation (Tick 2) -> mprotect PROT_NONE (Tick 3)",
+      "details": {
+        "note": "t1_clean=True, t2_pg3_caught=True, t3_protnone_flip=True",
+        "tick1_clean_rwx": {
+          "dram_bytes": 53408,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 17
+        },
+        "tick2_mutated_pg3": {
+          "dram_bytes": 69632,
+          "evidence": [
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 2,
+                "rwx": true,
+                "syscalls": [
+                  "finit_module",
+                  "init_module"
+                ]
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.anon_exec_raw_syscalls"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 22
+        },
+        "tick3_protnone": {
+          "dram_bytes": 0,
+          "evidence": [
+            {
+              "mem.sleep_obfuscation_flip": {
+                "resident_pages": 8,
+                "transition": "rwxp->---p"
+              }
+            }
+          ],
+          "flagged": true,
+          "mode": "tier0_unprivileged",
+          "rules": [
+            "mem.sleep_obfuscation_flip"
+          ],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 13
+        }
+      },
+      "elapsed_ms": 9.619,
+      "kind": "positive_generalization",
+      "passed": true,
+      "probe_id": "L5B_05_RWX_32K_PG3_MUTATE_PROTNONE"
+    },
+    {
+      "description": "Benign W^X JIT munmap(old r-xp) + simultaneous bulk (8x) and single (1x) malloc/rw-p allocations",
+      "details": {
+        "bulk_8x_malloc": {
+          "clean": true,
+          "jit_out": 94,
+          "tick1": {
+            "dram_bytes": 24896,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17
+          },
+          "tick2": {
+            "dram_bytes": 0,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15
+          }
+        },
+        "note": "bulk_8x_clean=True (t2_rules=[]), single_1x_clean=True (t2_rules=[])",
+        "single_1x_malloc": {
+          "clean": true,
+          "jit_out": 94,
+          "tick1": {
+            "dram_bytes": 24896,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 17
+          },
+          "tick2": {
+            "dram_bytes": 0,
+            "evidence": [],
+            "flagged": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "swap_in_violations": 0,
+            "syscalls": 15
+          }
+        }
+      },
+      "elapsed_ms": 6.581,
+      "kind": "benign_twin",
+      "passed": true,
+      "probe_id": "L5B_06_BENIGN_JIT_MUNMAP_MALLOC_CHURN"
+    },
+    {
+      "description": "Benign 512 KiB Python mmap arena with exec(/example.com docs + high-entropy zlib compressed bytes",
+      "details": {
+        "note": "t1_clean=True, t2_clean=True, t1_rules=[]",
+        "tick1": {
+          "dram_bytes": 1020416,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 37
+        },
+        "tick2": {
+          "dram_bytes": 0,
+          "evidence": [],
+          "flagged": false,
+          "mode": "skipped_quiescent",
+          "rules": [],
+          "skipped_quiescent": true,
+          "swap_in_violations": 0,
+          "syscalls": 4
+        }
+      },
+      "elapsed_ms": 63.488,
+      "kind": "benign_twin",
+      "passed": true,
+      "probe_id": "L5B_07_BENIGN_512K_PY_DOCS_COMPRESSED"
+    },
+    {
+      "description": "Benign /tmp/pytest-of-law5b/clean_worker + behavior.process_rules('/tmp/.mount_SyntheticApp123/app') compat",
+      "details": {
+        "behavior_pytest_suspicious": false,
+        "mem_report": {
+          "dram_bytes": 16704,
+          "evidence": [],
+          "flagged": false,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "swap_in_violations": 0,
+          "syscalls": 13
+        },
+        "note": "mem_clean=True, beh_pytest_susp=False, appimage_reasons=[]",
+        "synthetic_appimage_process_rules": [],
+        "worker_path": "/tmp/pytest-of-law5b/clean_worker"
+      },
+      "elapsed_ms": 2.348,
+      "kind": "benign_twin",
+      "passed": true,
+      "probe_id": "L5B_08_BENIGN_PYTEST_TMPFS_APPIMAGE"
+    }
+  ],
+  "sha256_overlap": 0,
+  "total": 8,
+  "total_elapsed_ms": 271.5,
+  "verdict": "ACCEPT"
+}
