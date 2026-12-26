@@ -380,11 +380,34 @@
   },
   {
     "id": "H7e",
-    "title": "Impulse-Bounded Active-Gated 4-Pillar Sparse Monotone NCP Liquid Sentinel (M10c)",
+    "title": "Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization",
     "status": "TESTING",
     "prediction": "Applying Theorem 2 (bounded double-exponential impulse response tau9~900s, beta9~0.95, tau_u~4500s -> sup_2job<=0.144 << 0.36-0.40 suspend trickle) + strict worker-suffix family normalization + >=8 distinct normalized-family storm guard achieves >=99% KVM score, 100% periodic 2-job benign M0 (0/900 monotonicity drops, 0/4000 pure-idle rises, 0 safety breaks), 113/113 non-dominated historical regressions, and unconditional Law 5e ACCEPT.",
     "falsification": "Any periodic 2-job daemon FP, any CRITICAL/HIGH unseen evasion or sibling weaponization under Law 5e audit, or any safety/monotonicity break.",
-    "updated_at": "2026-12-26 02:40:42 UTC",
-    "created_at": "2026-12-26 02:40:42 UTC"
+    "updated_at": "2026-12-26 03:11:55 UTC",
+    "created_at": "2026-12-26 03:11:55 UTC",
+    "cycle": "S4_C8_H7E_M10C",
+    "branch": "research/immune-ml-v2",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "problem": "Law 5d caught 1 Critical (L5D-RC1: slow-decay h_s[9] tau=10,500s charged u_lat during idle gaps, causing Job-2 M2 detonation on periodic 2-job daemons containerd/journald/vscode) and 1 High (L5D-RC2: split(\"-\")[0] stem truncation collided systemd_rogue_* with systemd-journald).",
+    "hypothesis": "Coupling Theorem 2 (Double-Exponential Bounded Impulse Response: tau_9=952s, beta_9=0.970, tau_u=4,241s, instantaneous u_conf=phi[8]*u_lat; sup_{T_gap>=0} u_lat(Job 2)<=0.144 vs 0.36-0.44 on 10-12 pulse suspend trickle) with decoupled continuous-drip tau_0,1=832-836s, strict worker-suffix _FAMILY_SUFFIX_RE normalization, and >=8 distinct-family 60s storm guard resolves L5D-RC1 & L5D-RC2 with 0 CRIT, 0 HIGH, 0 genuine regressions across all 136 probes, 100%/0% frozen test TKCR/BTFR, and <=18 uJ/hr.",
+    "null_hypothesis": "H0: Bounding 2-job periodic daemons to M0 across all idle gaps collapses suspend-interleaved trickle recall, or strict worker-suffix normalization breaks multi-family swarm detection.",
+    "acceptance_criteria": "100% TKCR / 0% BTFR on frozen test_traces; 0 CRIT / 0 HIGH / 0 safety breaks / 0 genuine regressions across all 136 probes; 44/44 unseen benign workflows M0; 54/54 KVM unit tests OK; gen_docs.py --check EXIT 0; independent Law 5e Red-Team unconditional ACCEPT.",
+    "vm_evidence": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 96.25,
+      "healing_blast_reduction_pct": 93.08,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 74.37,
+      "est_energy_uj_per_hr": 17.536,
+      "wakeup_skip_pct": 91.94,
+      "cpu_duty_pct": 0.0245,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 98.67
+    },
+    "conclusion": "Awaiting independent Read-Only Law 5e Red-Team Re-Audit."
   }
 ]

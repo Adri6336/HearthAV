@@ -375,6 +375,27 @@ class TestHearthImmuneML(unittest.TestCase):
             s_lf.observe(f"flood_latch_{i:03d}", v_fld, 3.0)
         self.assertIn("victim_latch", s_lf._lineages)
 
+    def test_law5d_periodic_2job_daemon_m0_and_systemd_prefix_isolation(self) -> None:
+        # L5D-RC1 (Theorem 2): Periodic 2-job containerd (Job 1 -> 15m idle -> Job 2) MUST stay M0!
+        s = iml.LiquidImmuneSentinel()
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        pull = [0.0, 0.0, 0.0, 0.48, 0.0, 0.35, 0.45, 0.55, 0.68, 0.65, 0.58, 0.0, 0.26, 0.42, 0.0, 0.0]
+        for _ in range(14):
+            self.assertEqual(s.observe("containerd", pull, 3.0).recommended_level, 0)
+        s.observe("containerd", idle, 3.0)
+        for _ in range(15):
+            self.assertEqual(s.observe("containerd", idle, 60.0).recommended_level, 0)
+        for _ in range(14):
+            self.assertEqual(s.observe("containerd", pull, 3.0).recommended_level, 0)
+
+        # L5D-RC2: systemd_rogue_0..3 MUST NOT collide with or throttle systemd-journald
+        s_sys = iml.LiquidImmuneSentinel()
+        v_rogue = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.35, 0.35, 0.0, 0.14, 0.0, 0.40, 0.60, 0.0, 0.0]
+        for i in range(4):
+            s_sys.observe(f"systemd_rogue_{i}", v_rogue, 3.0)
+        v_jrn = [0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.38, 0.48, 0.0, 0.14, 0.0, 0.24, 0.44, 0.0, 0.0]
+        self.assertEqual(s_sys.observe("systemd-journald", v_jrn, 3.0).recommended_level, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
