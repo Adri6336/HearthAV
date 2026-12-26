@@ -10,16 +10,26 @@ Select a tile in **Themes**. With the keyboard, focus the gallery, move with the
 arrow keys and press Space to apply. The gallery uses a check mark as well as
 color to identify the selection. Picking a look keeps your current sound choices.
 
-![The six theme tiles with Frutiger Aero selected in the desktop](../images/HearthAV-Appearance.png)
+![The seven theme tiles with Luna XP selected in the desktop](../images/HearthAV-Appearance.png)
 
 | Theme | Character | Matching artwork | Suggested sound bank |
 | --- | --- | --- | --- |
 | Hearth Classic | Copper and warm cream | [Cast enamel](../../system/scene-classic.jpg) | First Light |
 | Frutiger Aero | Blue glass and green accents | [Morning dew](../../system/scene-aero.jpg) | Dew Drop |
-| TikTok Y2K | Electric pink, cyan and violet | [Liquid chrome](../../system/scene-y2k.jpg) | Pixel Flash |
+| Neon | Electric pink, cyan and violet | [Liquid chrome](../../system/scene-y2k.jpg) | Pixel Flash |
 | Desktop 98 | Raised square controls, navy and teal | [Home key](../../system/scene-desk98.jpg) | Dial Tone |
 | Tangerine | Orange, translucent plastic and fine lines | [MiniDisc](../../system/scene-tangerine.jpg) | Jelly Keys |
 | Midnight Hi-Fi | Graphite and mint light | [Receiver](../../system/scene-hifi.jpg) | Silver Disc |
+| Luna XP | Windows XP blues, ivory panels and green buttons | [Rolling hills](../../system/scene-xp.jpg) | Daybreak |
+
+**Neon** is the new name for the chrome theme. Your saved selection, pinned
+artwork and sounds carry over. For a Windows XP look, select **Luna XP**,
+**Match theme** and **Use as background**. Choose **Use Daybreak** for the
+matching chimes. With a silent main bank, the button may say
+**Turn on Daybreak**. Volume, automatic playback and individual event
+choices stay as you set them. To hear the welcome chime on demand, open
+**Sound effects**, choose **First launch**, then press **Play**. Opening
+the app does not trigger a new startup sound.
 
 **Artwork** can follow the theme or stay fixed when the colors change. Use the
 expand button to see the full picture. **Use as background** also places it behind
@@ -40,7 +50,7 @@ Open **Appearance → Sound effects**, or use **Customize notification sounds…
 on the Protection page. Changes apply to future desktop cues. An installer tune
 and the Rescue session have their own playback behavior.
 
-![TikTok Y2K sound controls with a waveform for Scan finished](../images/HearthAV-Sounds.png)
+![Luna XP sound controls with a waveform for Scan finished](../images/HearthAV-Sounds.png)
 
 | To do this | Change this control |
 | --- | --- |
@@ -55,9 +65,15 @@ and the Rescue session have their own playback behavior.
 
 The waveform shows the event you selected. Its peak is measured in the digital
 file after volume adjustment. Your speaker volume can differ. Disable animations
-in the desktop environment for a stationary waveform. To compare the new sounds,
-[listen to the same event in all five banks](../../../research/personalization/reports/scan-finished.wav)
-in the order listed in the table after First Light.
+in the desktop environment for a stationary waveform.
+
+- [Hear four Daybreak sounds](../../../research/personalization/reports/daybreak.wav)
+  for first launch, protection activated, scan started and scan finished.
+- [Compare Scan finished](../../../research/personalization/reports/scan-finished.wav)
+  in Dew Drop, Pixel Flash, Dial Tone, Jelly Keys and Silver Disc.
+
+The hills and chimes are original HearthAV designs. Luna XP uses no Windows
+wallpaper, logos or recordings.
 
 If a sound cannot play, check the active event, main bank, automatic playback
 and system volume. Playback uses `paplay`, `pw-play` or `aplay`. Visual warnings,
@@ -73,7 +89,8 @@ and permissions on that folder. The app accepts built-in options only and never
 loads custom code, URLs or user-supplied media from preferences.
 
 To try the same controls in a temporary profile from a source checkout, run
-`python3 -IB research/personalization/gui/preview.py` from the repository root.
+`python3 -IB research/personalization/gui/preview.py --theme xp` from the repository root.
+Use `--theme neon` to open the chrome theme.
 Closing the preview deletes its settings. The preview starts no scans. See the
 [scene sources](../../system/theme_design/README.md) and
 [sound sources](../../system/sound_design/README.md) for editing and rebuilding.

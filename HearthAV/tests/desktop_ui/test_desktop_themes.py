@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Check the six static skins and sound pairings without GTK or a display."""
+"""Check the static skins and sound pairings without GTK or a display."""
 import hashlib
 from pathlib import Path
 import re
@@ -59,9 +59,11 @@ def contrasts(theme):
 
 class ThemeTests(unittest.TestCase):
     def test_names_pairings_and_scenes_are_closed_sets(self):
-        self.assertEqual(list(THEMES), ["classic", "aero", "y2k", "desk98", "tangerine", "hifi"])
+        self.assertEqual(list(THEMES), ["classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp"])
         self.assertEqual(THEMES["aero"].name, "Frutiger Aero")
-        self.assertEqual(THEMES["y2k"].name, "TikTok Y2K")
+        self.assertEqual(THEMES["y2k"].name, "Neon")
+        self.assertEqual((THEMES["xp"].name, THEMES["xp"].bank), ("Luna XP", "daybreak"))
+        self.assertEqual(ARTWORK["xp"], "Rolling hills")
         self.assertEqual(len({t.bank for t in THEMES.values()}), len(THEMES))
         self.assertEqual(set(ARTWORK), set(THEMES) | {"match", "shield"})
         self.assertEqual(set(BACKDROPS), {"on", "off"})
@@ -73,6 +75,19 @@ class ThemeTests(unittest.TestCase):
                 self.assertEqual(scene_key(key, artwork), key if artwork == "match" else artwork)
             self.assertEqual(scene_key(key, "../../outside"), "shield")
         self.assertEqual(scene_key("../shell", "match"), "shield")
+
+    def test_neon_reopens_prior_chrome_choices_without_rewriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, catalog in (("theme", THEMES), ("artwork", ARTWORK)):
+                path = Path(tmp) / name
+                path.write_bytes(b"y2k")
+                path.chmod(0o600)
+                key = desktop_choices.read(path, catalog, missing="", invalid="")
+                self.assertEqual(key, "y2k")
+                self.assertEqual(THEMES[key].name, "Neon")
+                self.assertEqual(THEMES[key].bank, "flash")
+                self.assertEqual(scene_key("xp", key), "y2k")
+                self.assertEqual(path.read_bytes(), b"y2k")
 
     def test_all_themes_are_independent_of_the_bank(self):
         with tempfile.TemporaryDirectory() as tmp:

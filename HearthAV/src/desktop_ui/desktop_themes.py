@@ -65,8 +65,9 @@ AERO = Theme(
     "linear-gradient(#176ea5, #116899 44%, #004d83 48%, #036893 95%)",
     "inset 0 1px white, inset 0 -1px #95b8ce, 0 1px 2px rgba(0,59,95,.20)",
 )
-Y2K = Theme(
-    "TikTok Y2K", "Liquid chrome, electric pink and ice blue on midnight violet.", "flash",
+# Keep the original y2k key for saved themes, pinned pictures and shipped filenames.
+NEON = Theme(
+    "Neon", "Liquid chrome, electric pink and ice blue on midnight violet.", "flash",
     Palette("#1d192f", "#fff7ff", "#d4c3e6", "#8775aa", "#3a2e54", "#6efaff",
             "#ff86cb", "#220c2c", "#110e22", "#72fbff", True),
     14,
@@ -124,14 +125,27 @@ HIFI = Theme(
     "linear-gradient(#a3ffe3, #67dabd)",
     "inset 0 1px #657378, inset 0 -1px #101618, 0 1px 1px #101517",
 )
+_LUNA_BLUE = "linear-gradient(#2368dd, #0956e3 12%, #0648cf 56%, #0d5fe1 90%, #0637a7)"
+LUNA = Theme(
+    "Luna XP", "Windows XP colors and rolling green hills.", "daybreak",
+    Palette("#ece9d8", "#122349", "#36486b", "#59749f", "#e0ecff", "#0a389d",
+            "#064cca", "#ffffff", "#0a2661", "#d1efff"),
+    5,
+    "linear-gradient(125deg,#5e85df,#3369d0 38%,#194ca4)",
+    _LUNA_BLUE, _LUNA_BLUE,
+    "linear-gradient(#123685,#2861d4 35%,#6499f3 80%,#95bfff)",
+    "linear-gradient(#ffffff, #faf9f4 42%, #f2f1e8 75%, #dedbd1)",
+    "linear-gradient(#297f21, #237419 34%, #16620f 56%, #21791a 85%, #195e10)",
+    "inset 1px 1px white, inset -1px -1px #c8c5b8, 0 1px 1px rgba(22,40,84,.18)",
+)
 THEMES = MappingProxyType({
-    "classic": CLASSIC, "aero": AERO, "y2k": Y2K,
-    "desk98": DESKTOP, "tangerine": TANGERINE, "hifi": HIFI,
+    "classic": CLASSIC, "aero": AERO, "y2k": NEON,
+    "desk98": DESKTOP, "tangerine": TANGERINE, "hifi": HIFI, "xp": LUNA,
 })
 ARTWORK = MappingProxyType({
     "match": "Match theme", "classic": "Cast enamel", "aero": "Morning dew",
     "y2k": "Liquid chrome", "desk98": "Home key", "tangerine": "MiniDisc",
-    "hifi": "Receiver", "shield": "Original shield",
+    "hifi": "Receiver", "xp": "Rolling hills", "shield": "Original shield",
 })
 BACKDROPS = frozenset({"on", "off"})
 
@@ -230,7 +244,8 @@ def _controls(theme):
     yield "button.danger, button.danger:hover", "background:#992b20;border-color:#781d15;color:white;"
     yield "button.safe label, button.danger label", "color:white;"
     yield "button:disabled, switch:disabled", f"background:{c.paper};border-color:{c.edge};box-shadow:none;"
-    yield "button:disabled label, button:disabled image", f"color:{c.muted};text-shadow:none;"
+    yield "button:disabled label, button:disabled image, .scan.primary:disabled image", (
+        f"color:{c.muted};text-shadow:none;")
     yield "switch", f"background:{c.hover};border-color:{c.edge};"
     yield "switch slider", f"background:{c.paper};border-color:{c.edge};"
     yield "switch:checked, check:checked, radio:checked", (
@@ -248,6 +263,53 @@ def _controls(theme):
     yield "button.safe:focus, button.danger:focus", "outline-color:white;"
 
 
+def _luna():
+    """Glossy title bars, the blue task pane and softly raised buttons of the Luna era."""
+    yield "", 'font-family:Tahoma, "Liberation Sans", Sans;'
+    yield ".chrome, .caption", (
+        "box-shadow:inset 0 1px #c7e6ff,inset 0 3px #4f9bf8,inset 0 7px 5px #327cf2,inset 0 -1px #00297b;")
+    yield ".chrome label, .chrome .edition, .caption label", (
+        "color:white;text-shadow:1px 1px #002985;letter-spacing:0;")
+    yield ".chrome .product", "border-color:#8cb6fb;"
+    yield ".chrome .brand", 'font-family:"Trebuchet MS","Liberation Sans",Sans;font-style:italic;'
+    yield ".rail", "min-height:4px;"
+    yield ".caption", "border-radius:7px 7px 0 0;"
+    yield ".caption label", 'font-family:Tahoma, "Liberation Sans", Sans;font-size:9pt;'
+    yield ".side, .hero.calm, .panel, .paper", (
+        "border:2px solid #134bc9;border-radius:8px;box-shadow:inset 0 1px white,0 2px 5px rgba(0,22,70,.36);")
+    yield ".side", "background:linear-gradient(115deg,#ecf3ff,#c6d8fc);"
+    yield ".side .caption", ("background:linear-gradient(to right,#ffffff,#d4e3ff);"
+                             "box-shadow:inset 0 -1px #97b3e6,inset 0 1px white;")
+    yield ".side .caption label, .side .caption .slash", "color:#174187;text-shadow:none;"
+    yield ".side button", "color:#184095;border-bottom-color:#a3bce6;"
+    yield ".side button:hover", "background:#f4f8ff;border-color:#6390d1;"
+    yield ".side button.current label.tag", "text-shadow:none;"
+    yield "button:hover, button.posture:hover, combobox button:hover", (
+        "box-shadow:inset 0 0 0 2px #ffb33f,inset 0 0 0 3px #ffde98;")
+    yield "button.primary:not(:disabled), .side button.current", (
+        "border-color:#155512;box-shadow:inset 0 1px #ceff9f,inset 0 3px #83cf58,"
+        "inset 0 6px 4px #4c9c2c,inset 0 -3px 2px #13520c;")
+    yield "button.primary:not(:disabled):hover, .side button.current:hover", "box-shadow:inset 0 0 0 2px #ffbd4c;"
+    yield "button.primary:not(:disabled) label, .side button.current label", "text-shadow:1px 1px #10420c;"
+    # A green recovery control in the warning panel can look like a positive status.
+    yield ".hero.caution button.primary:not(:disabled), .hero.critical button.primary:not(:disabled)", (
+        f"background:{_LUNA_BLUE};border-color:#062672;box-shadow:inset 0 1px #56a1ff;")
+    yield ".hero.caution button.primary:not(:disabled) label, .hero.critical button.primary:not(:disabled) label", (
+        "text-shadow:1px 1px #002985;")
+    yield ".appearance .tab:checked", ("background:#fffcf4;border-color:#46649a;"
+                                      "box-shadow:inset 0 3px #ffab30,inset 0 4px #ffd277;")
+    yield ".appearance .tab:checked label", f"color:{LUNA.colors.ink};"
+    yield ".appearance .tab:checked:focus", f"outline-color:{LUNA.colors.focus};"
+    yield ".bezel", "background:linear-gradient(#3167c7,#1343aa);border-color:#062672;box-shadow:inset 0 1px #a2c6ff;"
+    yield ".footer", ("background:linear-gradient(#225bd0, #0d44a8 20%, #103998 86%, #09318d);"
+                      "box-shadow:inset 0 2px #6098f5;border-color:#0c419f;")
+    yield "progressbar trough", "background:#fbfcf7;border-color:#5574a2;box-shadow:inset 0 1px 2px #b7b4a8;"
+    yield "progressbar progress", (
+        "background:linear-gradient(rgba(255,255,255,.14),transparent 45%,rgba(15,76,8,.22)),"
+        "repeating-linear-gradient(to right,#338528 0px,#459223 7px,#f1f5ed 7px,#f1f5ed 9px);"
+        "border-color:#145e19;box-shadow:inset 0 1px rgba(255,255,255,.48);")
+
+
 def _semantics(theme):
     c = theme.colors
     (_, _), (warn, caution), (bad, critical) = c.states
@@ -263,7 +325,9 @@ def _semantics(theme):
     yield ".pending", f"background:{caution};border-color:{warn};"
     yield ".pending .smallhead, button.caution label", f"color:{warn};"
     yield ".checklist .number", f"color:{bad};"
-    yield ".side button.current label.caution", f"color:{c.on_primary};"
+    # The unsaved-change diamond sits directly on the selected row. An alert
+    # count has its own pale or dark badge and must retain its severity color.
+    yield ".side button.current label.caution:not(.tag)", f"color:{c.on_primary};"
 
 
 def _gallery(theme):
@@ -307,6 +371,8 @@ def stylesheet():
             for group in (_surfaces(key, theme), _controls(theme), _semantics(theme)):
                 chunks.extend(_rules(key, group))
         chunks.extend(_rules(key, _gallery(theme)))
+        if key == "xp":
+            chunks.extend(_rules(key, _luna()))
     chunks.append("""
 #hearth .console.compact .workspace {margin:9px;}
 #hearth .console.compact .chrome {padding:3px 13px;min-height:46px;}

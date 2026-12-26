@@ -23,10 +23,11 @@ class DesktopAppearance(unittest.TestCase):
             capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse("Gtk-WARNING" in result.stderr, result.stderr)
-        self.assertEqual(result.stdout.count("reopen OK"), 6)
+        self.assertEqual(result.stdout.count("reopen OK"), 7)
         if extra:
-            self.assertEqual(result.stdout.count("16 rendered labels"), 6)
-            self.assertEqual(result.stdout.count("4 offline labels"), 6)
+            self.assertEqual(result.stdout.count("16 rendered labels"), 7)
+            self.assertEqual(result.stdout.count("4 offline labels"), 7)
+            self.assertEqual(result.stdout.count("2 selected alert counts"), 7)
         self.assertIn("failure recovery OK", result.stdout)
 
     def test_normal(self):

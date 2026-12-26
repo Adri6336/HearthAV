@@ -62,10 +62,10 @@ SOURCES = {f"{LIB}/{name}": name for name in (
 SOURCES[LIB+"/hearth-engine"] = "prebuilt/hearth-engine"
 SOURCES[LIB+"/hearth-shield"] = "prebuilt/hearth-shield"
 SOURCES[LIB+"/alloy.svg"] = "system/alloy.svg"
-for scene in ("classic", "aero", "y2k", "desk98", "tangerine", "hifi"):
+for scene in ("classic", "aero", "y2k", "desk98", "tangerine", "hifi", "xp"):
     SOURCES[f"{LIB}/scene-{scene}.jpg"] = f"system/scene-{scene}.jpg"
 SOURCES[LIB+"/voices.zip"] = "system/voices.zip"
-for voice in ("dew", "flash", "dial", "jelly", "disc"):
+for voice in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
     SOURCES[f"{LIB}/voices-{voice}.zip"] = f"system/voices-{voice}.zip"
 SOURCES[LIB+"/bash-extension.js"] = "system/bash-extension.js"
 FIREFOX = "usr/share/hearthav/firefox"

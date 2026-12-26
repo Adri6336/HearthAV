@@ -43,7 +43,7 @@ def scene_rules(key):
     if asset is None:
         return b""
     url = f'url("{asset.as_uri()}")'
-    center = {"aero": "43%", "hifi": "19%", "classic": "53%"}.get(key, "50%")
+    center = {"aero": "43%", "hifi": "19%", "classic": "53%", "xp": "72%"}.get(key, "50%")
     prefix = f"#hearth .console.art-{key}"
     return f"""
 {prefix}.wallpaper {{
@@ -267,10 +267,11 @@ class Appearance:
         self.sounds.bank.grab_focus()
 
     def gallery(self):
-        page = box(True, 12)
+        page = box(True, 10)
         self.note = label("Choose a theme to apply it now. Your sound settings stay the same.",
                           wrap=True, role="muted")
-        grid = Gtk.Grid(column_spacing=11, row_spacing=12, column_homogeneous=True)
+        columns = 4
+        grid = Gtk.Grid(column_spacing=11, row_spacing=10, column_homogeneous=True)
         group = None
         self.tiles = {}
         for i, (key, theme) in enumerate(THEMES.items()):
@@ -282,12 +283,16 @@ class Appearance:
             tile.get_accessible().set_description(theme.description)
             content = box(True, 0)
             sample = _sample(key)
-            caption = box(gap=5, pad=6)
-            caption.pack_start(label(theme.name, wrap=True), True, True, 0)
+            caption = box(gap=4, pad=5)
+            # Keep “Hi-Fi” together when a narrow tile needs two lines.
+            caption.pack_start(label(theme.name.replace("-", "‑"), wrap=True), True, True, 0)
             put(caption, label("✓", role="tick"))
             put(content, sample, caption)
             tile.add(content)
-            grid.attach(tile, i % 3, i // 3, 1, 1)
+            # Give the final landscape any spare columns in the last row.
+            row, column = divmod(i, columns)
+            span = columns - column if i == len(THEMES) - 1 else 1
+            grid.attach(tile, column, row, span, 1)
             tile.set_active(key == self.key)
             self.tiles[key] = tile
         for key, tile in self.tiles.items():
@@ -394,7 +399,10 @@ class Appearance:
             mode = "Previews only" if previews_only else "Main bank"
             self.current.set_text(f"{mode} · {_bank_name(main)}")
         enable = main == "off" and not previews_only
-        self.pair.set_label(("Turn on " if enable else "Use ") + _bank_name(companion))
+        action = "Turn on " if enable else "Use "
+        if main == companion:
+            action = "Using "
+        self.pair.set_label(action + _bank_name(companion))
         self.pair.set_sensitive(main != companion)
         self.pair.set_tooltip_text("Use the matching main bank. Keep volume, alert level and individual event choices.")
 

@@ -125,17 +125,17 @@ class Choices(unittest.TestCase):
         self.assertEqual(voices.selected(), "off")
 
     def test_dispatch_and_mute_matrix_with_a_fixed_player(self):
-        # All 21 cue names, 3 alert levels, 2 main banks, 3 overrides, preview and live.
+        # Cover every main bank and event override, including silence on either control.
         with patch.object(os, "access", return_value=True), patch.object(voices.subprocess, "Popen") as spawn, \
                 patch.object(voices, "audio", side_effect=lambda bank, cue: bank.encode()) as audio:
             spawn.return_value.returncode = 0
-            for bank in ("disc", "off"):
+            for bank in voices.BANKS:
                 voices.choose(bank)
                 for level in ("all", "critical", "silent"):
                     voices.choose_level(level)
                     for cue in voices.CUES:
                         critical = cue in {"protection-lost", "match", "intrusion"}
-                        for variant in ("dew", "default", "off"):
+                        for variant in voices.EVENT_BANKS:
                             voices.choose_event(cue, variant)
                             for preview in (False, True):
                                 spawn.reset_mock()

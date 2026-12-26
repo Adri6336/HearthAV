@@ -20,7 +20,7 @@ import voices
 
 class SoundDesign(unittest.TestCase):
     def test_archive_is_complete_and_original_banks_are_unchanged(self):
-        banks = ("light", "alloy", "dew", "flash", "dial", "jelly", "disc")
+        banks = ("light", "alloy", "dew", "flash", "dial", "jelly", "disc", "daybreak")
         self.assertEqual(set(voices.BANKS), {*banks, "off"})
         legacy = hashlib.sha256()
         distinct = set()
@@ -54,12 +54,12 @@ class SoundDesign(unittest.TestCase):
                         mono = [(l + r) / 65536 for l, r in struct.iter_unpack("<hh", raw)]
                         rms_db = 10 * math.log10(sum(x * x for x in mono) / len(mono))
                         self.assertTrue(-40 <= rms_db <= -14)
-        self.assertEqual(len(distinct), 147)
+        self.assertEqual(len(distinct), 168)
         self.assertEqual(legacy.hexdigest(), "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79")
 
     def test_critical_cue_attacks_survive_in_mono_across_all_new_timbres(self):
         # Check the rendered signal independently of the design score.
-        for bank in ("dew", "flash", "dial", "jelly", "disc"):
+        for bank in ("dew", "flash", "dial", "jelly", "disc", "daybreak"):
             for cue, attacks in (("intrusion", (0, 132, 264, 523, 675)),
                                  ("match", (0, 147, 379)),
                                  ("protection-lost", (0, 152, 304, 551))):
@@ -72,6 +72,22 @@ class SoundDesign(unittest.TestCase):
                         self.assertGreater(hit, max(mono) * .28)
                         if start:
                             self.assertLess(max(mono[start - 220:start]), hit * .18)
+
+    def test_daybreak_room_preserves_mono_power_at_each_volume(self):
+        # Averaging the channels should cost < 1 dB, and < 0.1 dB on dry critical cues.
+        for cue in voices.CUES:
+            raw = voices.audio("daybreak", cue)
+            for volume in voices.VOLUMES:
+                with self.subTest(cue=cue, volume=volume):
+                    with wave.open(io.BytesIO(voices._attenuate(raw, volume))) as wav:
+                        frames = wav.readframes(wav.getnframes())
+                    mono = stereo = 0
+                    for l, r in struct.iter_unpack("<hh", frames):
+                        mono += (l + r) ** 2
+                        stereo += 2 * (l * l + r * r)
+                    self.assertGreater(mono, 0)
+                    limit = .1 if cue in voices.CRITICAL_CUES else 1.
+                    self.assertLess(10 * math.log10(stereo / mono), limit)
 
     def test_mute_and_unrecognized_ids_are_never_archive_members(self):
         for bank, cue in (("off", "match"), ("dew", "install-ready"), ("dew/..", "review"),

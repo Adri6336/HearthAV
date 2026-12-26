@@ -1189,7 +1189,6 @@ class Window(
         if self.closed:
             return False
         self.scan_progress_box.show()
-        self.footer_progress.show()
         if detail:
             self.scan_progress_label.set_text(detail)
         if percent is None:
@@ -1202,6 +1201,9 @@ class Window(
                 alloy.activity(bar, False)
                 bar.set_fraction(clamped / 100.0)
                 bar.set_text(f"{clamped}%")
+        # Stopping the pulse hides no-show-all widgets. Keep progress in the
+        # footer when the user leaves Overview to change appearance mid-scan.
+        self.footer_progress.show()
         return False
 
     def read(self, job):

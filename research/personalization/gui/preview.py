@@ -27,9 +27,13 @@ def preview(home):
     from desktop_widgets import box, card, label, put
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--theme", choices=THEMES, default="aero")
+    # Accept the old spelling in saved launch commands too.
+    names = {"neon" if key == "y2k" else key: key for key in THEMES}
+    parser.add_argument("--theme", type=lambda key: "neon" if key == "y2k" else key,
+                        choices=names, default="aero")
     parser.add_argument("--check", action="store_true", help="Open briefly without playing a cue")
     args = parser.parse_args()
+    key = names[args.theme]
     window = Gtk.Window(title="HearthAV · Appearance preview")
     window.set_name("hearth")
     window.set_default_size(816, 660)
@@ -37,8 +41,8 @@ def preview(home):
     chrome = box(True, 0, "console")
     window.add(chrome)
     app = Appearance(chrome)
-    voices.choose(THEMES[args.theme].bank)
-    app.tiles[args.theme].set_active(True)
+    voices.choose(THEMES[key].bank)
+    app.tiles[key].set_active(True)
     put(chrome, alloy.header("Design preview", label("TEMPORARY PROFILE", role="edition")), alloy.rail())
     frame = box(role="workspace")
     chrome.pack_start(frame, True, True, 0)
@@ -51,9 +55,9 @@ def preview(home):
     put(chrome, footer)
     window.show_all()
     if args.check:
-        assert app.key == args.theme
+        assert app.key == key
         assert voices.CHOICE.is_relative_to(home)
-        assert voices.selected() == THEMES[args.theme].bank
+        assert voices.selected() == THEMES[key].bank
         GLib.timeout_add(350, window.destroy)
     Gtk.main()
 

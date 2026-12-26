@@ -9,7 +9,7 @@ import bpy
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-SCENES = ("classic", "aero", "y2k", "desk98", "tangerine", "hifi")
+SCENES = ("classic", "aero", "neon", "desk98", "tangerine", "hifi", "xp")
 PARTS = 32
 
 
@@ -106,7 +106,7 @@ def shoot(name, options):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
-    scene.cycles.samples = options.samples or (768 if name == "aero" else 256)
+    scene.cycles.samples = options.samples or {"aero": 768, "xp": 1024}.get(name, 256)
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = .007 if name == "aero" else .012
     scene.cycles.max_bounces = 10
@@ -143,6 +143,9 @@ def shoot(name, options):
     elif name == "hifi":
         from hifi import receiver
         receiver()
+    elif name == "xp":
+        from xp import meadow
+        meadow()
     if options.blend or options.blend_only:
         save_editable(scene, name, options.output)
     if options.blend_only:
@@ -160,11 +163,12 @@ if __name__ == "__main__":
     parser.add_argument("--blend", action="store_true")
     parser.add_argument("--blend-only", action="store_true", help="Export editable scenes without rendering")
     parser.add_argument("--part", choices=["join", *(str(i) for i in range(1, PARTS + 1))])
-    parser.add_argument("scenes", nargs="+", choices=SCENES)
+    parser.add_argument("scenes", nargs="+", choices=SCENES, type=lambda s: "neon" if s == "y2k" else s)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     if args.blend_only and args.part:
         parser.error("Select either an editable export or a strip render")
     args.output = args.output.resolve()
     args.output.mkdir(exist_ok=True, parents=True)
     for key in args.scenes:
-        shoot(key, args)
+        # Keep existing output names for installers and saved artwork selections.
+        shoot("y2k" if key == "neon" else key, args)

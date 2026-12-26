@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Five hand-scored sound-effect banks for the desktop. No samples or plug-ins."""
+"""Hand-scored sound-effect banks for the desktop. No samples or plug-ins."""
 import numpy as np
 
 from synthesize import F, attack, filt, frames, loudness_window, oscill, pcm16, peakdb, signal
@@ -84,6 +84,52 @@ def disc(t, hz):
     return body * np.exp(-t / .194) + impact * np.exp(-t / .022)
 
 
+def daybreak(t, hz):
+    """Daybreak. Felt key, a fine bell edge, then a slow, slightly detuned pad."""
+    p = oscill(t, hz, .16, .021)
+    tine = np.sin(p + .47 * np.sin(2.001 * p) * np.exp(-t / .051))
+    bell = .31 * np.sin(2.006 * p) + .13 * np.sin(3.014 * p) + .083 * np.sin(5.387 * p)
+    hammer = .14 * np.sin(4.21 * p) * np.exp(-t / .024)
+    drift = .065 * np.sin(TAU * 4.7 * t)
+    pad = .49 * np.sin(.5 * p + drift) + .23 * np.sin(.5021 * p - drift)
+    pad += .16 * np.sin(1.5 * p + drift) + .18 * np.sin(.9967 * p)
+    return (.84 * tine * np.exp(-t / .218) + bell * np.exp(-t / .098) + hammer
+            + pad * attack(t, .064) * np.exp(-t / .37))
+
+
+WARM_CUES = {"first-run", "setup-ready", "activate", "resumed", "scan-finished", "offline-ready"}
+
+
+def sunrise(mix, root):
+    """Let a pair of softer reeds swell under the longer welcome and completion sounds."""
+    t = np.arange(len(mix)) / F
+    swell = attack(t, .12) * np.exp(-t / 1.5) * attack(t[::-1], .53)
+    center = np.sin(TAU * root * t)
+    for channel, drift in enumerate((.9991, 1.0009)):
+        phase = TAU * root * t * drift + .046 * np.sin(t * TAU * 5.1)
+        reed = .19 * center + .13 * np.sin(phase) + .17 * np.sin(1.5 * phase + .62)
+        reed += .17 * np.sin(2 * phase) + .12 * np.sin(3 * phase + .35)
+        reed += .052 * np.sin(6.001 * phase) + .025 * np.sin(8.004 * phase)
+        # Let the high partials arrive late, with the direct sound centered.
+        reed += attack(t, .37) * (.09 * np.sin(4 * phase) + .038 * np.sin(5 * phase))
+        mix[:, channel] += 1.32 * swell * reed
+
+
+def chamber(mix, tail):
+    """Compose the short stereo room from two diffuse, darkening reflection tails."""
+    t = np.arange(frames(tail)) / F
+    envelope = attack(t, .026) * np.exp(-t / .091) * attack(t[::-1], .058)
+    dry = mix.mean(axis=1)
+    common = np.random.default_rng(24020).standard_normal(len(t))
+    for side in (0, 1):
+        scatter = common + np.random.default_rng(24021 + side).standard_normal(len(t))
+        air = filt(scatter, 5200) * np.exp(-t / .063)
+        body = filt(scatter, 1920)
+        impulse = envelope * (air + body)
+        impulse *= .155 / np.linalg.norm(impulse)
+        mix[:, side] += signal.fftconvolve(dry, impulse)[:len(dry)]
+
+
 # The small channel time differences are reserved for the reflections.
 # The first arrival and the urgent pulses stay near the center.
 INSTRUMENTS = {
@@ -92,6 +138,7 @@ INSTRUMENTS = {
     "dial": (dial, .002, 14, 19, .039),
     "jelly": (jelly, .005, 39, 65, .087),
     "disc": (disc, .003, 29, 52, .11),
+    "daybreak": (daybreak, .007, 41, 72, .123),
 }
 
 
@@ -100,7 +147,11 @@ def effect(bank, cue):
     voice, rise, left, right, wet = INSTRUMENTS[bank]
     urgent = cue in URGENT
     taps = GESTURES[cue]
-    n = frames(max(start + length for start, _, length, _ in taps) + right + 12)
+    # Reserve space for the room only on the new, non-critical effects.
+    room = 0
+    if bank == "daybreak" and not urgent:
+        room = 365 if cue in WARM_CUES else 165
+    n = frames(max(start + length for start, _, length, _ in taps) + (room or right) + 12)
     mix = np.zeros((n, 2))
     for i, (start, hz, length, gain) in enumerate(taps):
         t = np.arange(frames(length)) / F
@@ -113,10 +164,14 @@ def effect(bank, cue):
         pos = frames(start + 4)
         pan = (1 if i % 2 else -1) * (.025 if urgent else .12)
         mix[pos:pos + len(t)] += x[:, None] * np.array([1 - pan, 1 + pan])
+    if room and cue in WARM_CUES:
+        sunrise(mix, taps[0][1] / 2)
     mono = mix.mean(axis=1)
     for channel, delay in enumerate((left, right)):
         k = frames(delay)
         mix[k:, channel] += mono[:-k] * wet * (.24 if urgent else 1)
+    if room:
+        chamber(mix, room)
     mix = filt(filt(mix, 86, "highpass"), 7650, order=4)
     mix *= attack(np.arange(n)[::-1] / F, .012)[:, None]
     target = -20.2 if urgent else -23.4

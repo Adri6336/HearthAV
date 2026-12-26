@@ -3198,7 +3198,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 1394,
+      "loc": 1396,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
@@ -3241,7 +3241,7 @@
         "desktop_widgets",
         "voices"
       ],
-      "loc": 424,
+      "loc": 432,
       "long_functions": [],
       "name": "desktop_appearance",
       "path": "HearthAV/src/desktop_ui/desktop_appearance.py",
@@ -3400,7 +3400,7 @@
         "desktop_appearance"
       ],
       "imports": [],
-      "loc": 321,
+      "loc": 387,
       "long_functions": [],
       "name": "desktop_themes",
       "path": "HearthAV/src/desktop_ui/desktop_themes.py",
@@ -12466,6 +12466,11 @@
           "kind": "deferred",
           "line": 144,
           "target": "system/theme_design/hifi.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 147,
+          "target": "system/theme_design/xp.py"
         }
       ],
       "role": "other"
@@ -12481,6 +12486,17 @@
         {
           "kind": "module",
           "line": 7,
+          "target": "system/theme_design/studio.py"
+        }
+      ],
+      "role": "other"
+    },
+    "system/theme_design/xp.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 8,
           "target": "system/theme_design/studio.py"
         }
       ],

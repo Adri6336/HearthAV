@@ -64,11 +64,11 @@ Use **Protection** to adjust power use or decide which background checks to run.
 
 Use **Protection → Bash inspector** and **Save settings** to change clipboard review. The drawer shows a verdict and a scrollable list of steps. **Escape** dismisses the review without copying. **Copy command** requests the original text. Dangerous commands require an extra confirmation. **Skip check & copy** requests the text before the verdict. If clearing failed, the command may still be on the clipboard. Check for a newer selection or an unconfirmed copy before pasting. See [Bash inspector coverage and limits](docs/guides/PROTECTION.md#bash-inspector). For an x86-64 source checkout, run `./packaging/build-hearthshell.sh` in this folder before opening the app. The regular build and guided installer compile the helpers automatically.
 
-Use **Appearance → Themes** to choose Hearth Classic, Frutiger Aero, TikTok Y2K, Desktop 98, Tangerine or Midnight Hi-Fi. Keep a favorite picture, follow the theme or select **Original shield**. Changing the look leaves sound and protection settings alone.
+Use **Appearance → Themes** to choose Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi or Luna XP. Keep a favorite picture, follow the theme or select **Original shield**. Changing the look leaves sound and protection settings alone. For the Windows XP feel, try **Luna XP** with **Rolling hills** and press **Use Daybreak**.
 
 In **Appearance → Sound effects**, choose a main bank, volume and automatic playback level. Preview, change or mute individual events. You can still reach this panel from **Protection → Customize notification sounds…**. Visual alerts remain available in silence. See the [appearance and sound guide](docs/guides/APPEARANCE.md) for every pairing and how to return to the original look.
 
-![The Pixel Flash waveform and event choices in Appearance](docs/images/HearthAV-Sounds.png)
+![The Daybreak waveform and event choices in Appearance](docs/images/HearthAV-Sounds.png)
 
 For a one-time startup check on a compatible systemd-boot machine, see [Scan before the system volume mounts](docs/guides/OFFLINE-STARTUP.md). The desktop and its optional administrator companion install separately.
 

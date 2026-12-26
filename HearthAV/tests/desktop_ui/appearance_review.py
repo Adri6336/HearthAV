@@ -161,6 +161,10 @@ def read_contrast(window, widgets):
     import cairo
     from test_desktop_themes import contrast
 
+    # Hide only the ink. A count badge draws its own background, which must
+    # remain in the frame when measuring the pixels behind the number.
+    mask = Gtk.CssProvider()
+    mask.load_from_data(b"label { color:transparent; text-shadow:none; }")
     items = []
     try:
         for widget in widgets:
@@ -172,7 +176,7 @@ def read_contrast(window, widgets):
             left, top = widget.translate_coordinates(window, layout.x - origin.x, layout.y - origin.y)
             bounds = widget.get_layout().get_pixel_extents()[0]
             items.append((widget, color, left + bounds.x, top + bounds.y, bounds.width, bounds.height))
-            widget.set_opacity(0)  # Retain layout, remove antialiased text from the background.
+            widget.get_style_context().add_provider(mask, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         settle(.04)
         width, height = window.get_size()
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
@@ -192,7 +196,7 @@ def read_contrast(window, widgets):
         return ratios
     finally:
         for widget, *_ in items:
-            widget.set_opacity(1.)
+            widget.get_style_context().remove_provider(mask)
 
 
 def verify_offline(window, key):
@@ -223,11 +227,20 @@ def verify_theme(window, key, measure):
     saved = window.saved_settings.copy()
     draft, dirty = window.draft(), window.dirty
     sound_before = (voices.selected(), voices.selected_level(), voices.selected_volume())
+    # Simulate a running scan while choosing a skin on a different page.
+    window.update_scan_progress(None)
+    window.update_scan_progress(61, "Scanning example folder…")
     tile = app.tiles[key]
     tile.grab_focus()
     tile.clicked()
     settle(.12)
     assert window.get_focus() == tile
+    fits(window, window.footer_progress)
+    assert window.footer_progress.get_text() == "61%"
+    assert window.footer_progress.get_fraction() == .61
+    window.footer_progress.hide()
+    window.scan_progress_box.hide()
+    settle(.04)
     assert tile.get_active() and sum(t.get_active() for t in app.tiles.values()) == 1
     assert app.key == desktop_appearance.selected() == key
     assert app.scene == key
@@ -242,6 +255,12 @@ def verify_theme(window, key, measure):
     assert window.saved_settings == saved
     fits(window, *app.tiles.values(), window.nav["Appearance"], app.artwork,
          app.enlarge, app.backdrop, app.pair)
+    # At the base text size even the small gallery should fit without scrolling.
+    if Gtk.Settings.get_default().get_property("gtk-xft-dpi") == 96 * 1024:
+        panel = app.tabs.get_visible_child()
+        for adjustment in (panel.get_hadjustment(), panel.get_vadjustment()):
+            assert adjustment.get_upper() <= adjustment.get_page_size(), (
+                key, window.get_size(), adjustment.get_upper(), adjustment.get_page_size())
     app.show_sounds()
     settle(.08)
     sound = app.sounds
@@ -278,6 +297,15 @@ def verify_theme(window, key, measure):
     settle(.07)
     fits(window, window.inspect, window.activity_export, window.isolate, window.allow,
          window.dismiss_btn, window.safe_list)
+    if measure:
+        counts = []
+        for mode in ("attention", "critical"):
+            fixture(window, mode)
+            settle(.04)
+            assert window.nav["Activity"].get_style_context().has_class("current")
+            assert window.alert_count.get_visible()
+            counts.extend(read_contrast(window, (window.alert_count,)))
+        print(f"{key}, {len(counts)} selected alert counts, minimum contrast {min(counts):.3f}", flush=True)
     assert window.draft() == draft and window.dirty == dirty
 
 
@@ -289,8 +317,8 @@ def verify_keys(window):
     app.tiles["classic"].grab_focus()
     settle(.08)
     start = app.key
-    for direction, key in (("RIGHT", "aero"), ("RIGHT", "y2k"), ("DOWN", "hifi"),
-                           ("LEFT", "tangerine"), ("LEFT", "desk98"), ("UP", "classic")):
+    for direction, key in (("RIGHT", "aero"), ("RIGHT", "y2k"), ("RIGHT", "desk98"),
+                           ("DOWN", "xp"), ("LEFT", "hifi"), ("LEFT", "tangerine"), ("UP", "classic")):
         window.emit("move-focus", getattr(Gtk.DirectionType, direction))
         settle(.03)
         assert window.get_focus() == app.tiles[key]
@@ -371,8 +399,8 @@ def verify_combinations(window):
                 pairs += 1
         assert before == (window.draft(), window.dirty)
     sound.bank.set_active_id("light")
-    assert pairs == 42
-    print(f"{pairs} theme and bank pairs plus all six silent cases OK", flush=True)
+    assert pairs == 56
+    print(f"{pairs} theme and bank pairs plus all seven silent cases OK", flush=True)
 
 
 def verify_sound(window):
@@ -409,6 +437,14 @@ def verify_sound(window):
     assert window.appearance.pair.get_label() == "Turn on Dial Tone"
     window.appearance.match()
     assert (voices.selected(), voices.selected_volume(), voices.selected_level()) == ("dial", "50", "critical")
+    with patch.object(voices, "play") as player:
+        window.appearance.tiles["xp"].clicked()
+        assert voices.selected() == "dial"
+        assert window.appearance.pair.get_label() == "Use Daybreak"
+        window.appearance.pair.clicked()
+        assert (voices.selected(), voices.selected_volume(), voices.selected_level()) == ("daybreak", "50", "critical")
+        player.assert_not_called()
+        assert window.appearance.pair.get_label() == "Using Daybreak" and not window.appearance.pair.get_sensitive()
     assert voices.event_bank("match") == "flash"
     assert voices.event_bank("scan-start") == "off"
     window.open_sounds()
@@ -475,12 +511,24 @@ def verify(options):
     window.open_sounds()
     settle(.08)
     sound = window.appearance.sounds
-    assert window.appearance.key == "desk98"
+    assert window.appearance.key == "xp" and window.appearance.scene == "xp"
     assert not window.appearance.backdrop.get_active()
     assert (sound.bank.get_active_id(), sound.level.get_active_id(), sound.volume.get_active_id()) == (
-        "dial", "silent", "50")
+        "daybreak", "silent", "50")
     sound.cue.set_active_id("match")
     assert sound.override.get_active_id() == "flash"
+    sound.cue.set_active_id("scan-start")
+    assert sound.override.get_active_id() == "off"
+    window.destroy()
+    # Reopen an existing profile with both the old chrome key and a pinned picture.
+    desktop_appearance.THEME_PATH.write_text("y2k")
+    desktop_appearance.ART_PATH.write_text("y2k")
+    window = open_window(options)
+    app = window.appearance
+    assert app.key == app.scene == "y2k" and app.tiles["y2k"].get_active()
+    assert app.tiles["y2k"].get_accessible().get_name() == "Neon"
+    assert app.artwork.get_active_id() == "y2k" and app.photo_rules
+    assert voices.selected() == "daybreak" and voices.selected_level() == "silent"
     window.destroy()
     desktop_appearance.THEME_PATH.write_text("../untrusted")
     assert desktop_appearance.selected() == "classic"

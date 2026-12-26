@@ -256,11 +256,11 @@ To get a second opinion from a friend or an AI assistant, select a finding in **
 
 ### Personalize HearthAV
 
-Open **Appearance** under **Tools**. Choose Hearth Classic, Frutiger Aero, TikTok Y2K, Desktop 98, Tangerine or Midnight Hi-Fi. You can keep your favorite artwork across themes, use it as the window background or return to the original shield.
+Open **Appearance** under **Tools**. Choose Hearth Classic, Frutiger Aero, Neon, Desktop 98, Tangerine, Midnight Hi-Fi or Luna XP. You can keep your favorite artwork across themes, use it as the window background or return to the original shield.
 
-**Sound effects** offers seven sound banks and silence. Preview any of 21 events, lower the volume, set individual sounds or keep only critical alerts audible. Switching themes leaves sound choices and protection settings alone. See the [appearance guide](HearthAV/docs/guides/APPEARANCE.md) or [compare the five new sound designs](research/personalization/reports/scan-finished.wav).
+**Sound effects** offers eight sound banks and silence. Preview any of 21 events, lower the volume, set individual sounds or keep only critical alerts audible. Switching themes leaves sound choices and protection settings alone. For a Windows XP feel, choose **Luna XP** and then **Use Daybreak**. [Listen to four Daybreak chimes](research/personalization/reports/daybreak.wav) or see the [appearance guide](HearthAV/docs/guides/APPEARANCE.md).
 
-![HearthAV Appearance gallery with Frutiger Aero selected](HearthAV/docs/images/HearthAV-Appearance.png)
+![HearthAV Appearance gallery with Luna XP selected](HearthAV/docs/images/HearthAV-Appearance.png)
 
 ---
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Shared camera, material, mesh and lighting helpers for the six hand-built Cycles stills."""
+"""Shared camera, material, mesh and lighting helpers for the hand-built Cycles stills."""
 import math
 
 import bpy

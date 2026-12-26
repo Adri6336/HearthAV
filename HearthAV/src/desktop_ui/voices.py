@@ -29,7 +29,7 @@ BANKS = {
     "light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome",
     "dew": "Dew Drop  ·  Glass", "flash": "Pixel Flash  ·  Electric",
     "dial": "Dial Tone  ·  8-bit", "jelly": "Jelly Keys  ·  Bubble",
-    "disc": "Silver Disc  ·  Hi-fi", "off": "Silent",
+    "disc": "Silver Disc  ·  Hi-fi", "daybreak": "Daybreak  ·  Chimes", "off": "Silent",
 }
 LEVELS = {"all": "All alerts & status", "critical": "Critical alerts only", "silent": "Silent"}
 EVENT_BANKS = {"default": "Use main bank", **BANKS}
