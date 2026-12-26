@@ -34,6 +34,23 @@ def inspect(data):
             max(abs(x) for pair in (pairs[0], pairs[-1]) for x in pair))
 
 
+def downmix_losses(bank):
+    """Compare stereo power with the mean channel at each player volume."""
+    losses = {}
+    for cue in voices.CUES:
+        raw = voices.audio(bank, cue)
+        levels = {}
+        for volume in voices.VOLUMES:
+            with wave.open(io.BytesIO(voices._attenuate(raw, volume))) as stream:
+                samples = struct.iter_unpack("<hh", stream.readframes(stream.getnframes()))
+            left, right = zip(*samples)
+            channel = sum(x * x for x in left) + sum(x * x for x in right)
+            folded = sum((a + b) ** 2 for a, b in zip(left, right))
+            levels[volume] = 10 * math.log10(2 * channel / folded)
+        losses[cue] = levels
+    return losses
+
+
 def measure():
     themes = ["classic"]
     if (UI / "desktop_themes.py").exists():
@@ -60,6 +77,14 @@ def measure():
                     fail.append([bank, cue, *row])
         metrics[bank] = {key: [min(xs), max(xs)] for key, xs in
                          zip(("ms", "peak_dbfs", "mono_rms_dbfs", "edge"), zip(*rows))}
+    if "daybreak" in banks:
+        losses = downmix_losses("daybreak")
+        for critical, key in ((True, "critical"), (False, "other")):
+            readings = [value for cue, values in losses.items() if (cue in voices.CRITICAL_CUES) == critical
+                        for value in values.values()]
+            metrics["daybreak"][f"{key}_mono_loss_db"] = [round(f(readings), 4) for f in (min, max)]
+            if max(readings) >= (.1 if critical else 1.):
+                fail.append(["daybreak", key, "mono loss", max(readings)])
     system = UI.parents[1] / "system"
     media = {}
     for pattern in ("scene-*.jpg", "voices*.zip"):

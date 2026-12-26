@@ -14,7 +14,7 @@ identify a separate effect of nostalgia, a particular style, sound, or novelty.
 - **Classic** uses Hearth Classic, Original shield, no background, and the existing
   First Light sounds. Preserve each participant's comfortable output level and
   preference for silence in both conditions.
-- **Chosen** offers the actual six-theme gallery with independent artwork, sound
+- **Chosen** offers the actual seven-theme gallery with independent artwork, sound
   choices and silence. Keeping the original combination is a valid choice. Use
   the same display, text scaling and audio equipment in both periods.
 - Recruit adult Linux desktop users beyond security specialists. Include people
@@ -56,6 +56,19 @@ identify a separate effect of nostalgia, a particular style, sound, or novelty.
 6. End with a debrief that identifies the simulated states and correct responses.
    Delete the temporary profile. No screen captures, voice recordings, home paths
    or system identifiers are required. Publish only aggregates that protect privacy.
+
+### Exploratory follow-up for the seventh theme
+
+After the primary tasks, offer an optional comparison of the same routine
+event in Daybreak and one other instrument. Randomize order. Ask for a
+description of the sound and its associations before disclosing the bank
+names. Separately rate pleasantness after repetition and ask which event
+the participant heard. Likewise, present the new landscape with the console
+controls, without a theme title, and ask which desktop era, if any, it evokes.
+Record prior experience with that era only after these questions. Include
+“none” and “unsure”. Keep these notes separate from the H4 scores. An
+association with a particular system alone cannot establish preference or
+an appropriate response to an alert.
 
 ## Locked primary calculation
 

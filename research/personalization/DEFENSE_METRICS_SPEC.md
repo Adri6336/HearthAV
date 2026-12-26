@@ -61,3 +61,28 @@ scene, alongside the original H1 criteria. Check the original material and
 lighting source into the repository. No renderer, procedural scene code or 3D
 library may be needed on the user's machine. A working implementation can
 satisfy technical gates while aesthetic approval remains with the stakeholder.
+
+## Amendment after C5 · H5
+
+Keep the stored theme and artwork identifiers for the newly named Neon.
+Require all 12 C5 media files to retain their hashes. Add one XP-inspired
+look and a matching hand-scored bank with no imported art or system sounds.
+Repeat the H1b, H2 and H3 engineering checks on seven themes, eight audible
+banks, 56 live pairings, seven silent choices and 168 distinct effects.
+Check four status states and the two recovery card states across the same
+five GTK layouts. The human questions in H4 stay open.
+
+### Additional checks after prototype review
+
+Include the alert count on a selected Activity row in both warning states.
+Measure the pixels with only the ink hidden, leaving the badge background
+intact. At the base text size require the two gallery rows and pairing controls
+to fit without scrolling. Exercise each bank and event override with the
+three automatic playback levels, for both preview and live delivery.
+
+For Daybreak, bound the loss on mono downmix at each of the four volume
+settings. Compute 10 log10 of the ratio of mean channel power to mono
+power, where mono is (L + R) / 2. The engineering targets are under 1 dB
+for each effect and under 0.1 dB for each of the three critical cues.
+These checks were added during implementation and are separate from the
+original H5 criteria.

@@ -6,14 +6,14 @@
     "Desktop investigator"
   ],
   "vm_lab": {
-    "runs_completed": 6,
+    "runs_completed": 7,
     "kernel": "6.8.0-163-generic"
   },
-  "current_phase": "Engineering complete. Stakeholder assessment, independent review and the proposed human study remain open.",
+  "current_phase": "Luna XP, Daybreak and Neon are ready for review on the research branch. Four source failures also occur before the change. The participant study remains open.",
   "branch": "codex/hearth-personalization-research",
-  "updated_at": "2026-12-26T22:36:32+00:00",
+  "updated_at": "2026-12-26T23:39:42+00:00",
   "git": {
-    "head_at_measurement": "25b5606",
+    "head_at_measurement": "74a14bb",
     "base": "023b56d6023aeaad4e0ea4ffa012eed2fdca7713"
   },
   "kpis": {
@@ -26,12 +26,12 @@
       "unique_wavs": 42
     },
     "current": {
-      "banks": 7,
-      "combinations": 42,
+      "banks": 8,
+      "combinations": 56,
       "cues": 21,
       "invalid": 0,
-      "themes": 6,
-      "unique_wavs": 147
+      "themes": 7,
+      "unique_wavs": 168
     }
   }
 }

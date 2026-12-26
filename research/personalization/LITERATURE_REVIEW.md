@@ -54,9 +54,32 @@ notification tasks, sounds with familiar real-world associations outperformed
 abstract earcons on recognition-related measures and preference.
 [Garzonis et al., CHI 2009](https://researchportal.bath.ac.uk/en/publications/auditory-icon-and-earcon-mobile-service-notifications-intuitivene/).
 We retained short synthesized sounds to support a consistent rhythmic family
-across five timbres. The panel always names the event and its severity.
+across six timbres. The panel always names the event and its severity.
 Test untrained recognition before teaching the mapping, then repeat after a
 delay. Consider more literal sounds if users cannot reliably recognize urgency.
+
+## Luna XP and the sound of an early desktop
+
+In two auditory interface experiments, structured cues proved useful for
+communicating information. In the first experiment, instrument-like timbres
+outperformed simple tones.
+[Brewster, Wright and Edwards, INTERCHI 1993](https://eprints.gla.ac.uk/3257/).
+In a randomized study of 44 listeners learning medical alarm patterns, a
+xylophone-like timbre received lower annoyance ratings with similar recall
+to the comparison timbre.
+[Anderson et al., 2023, Perioperative Care and Operating Room Management](https://doi.org/10.1016/j.pcorm.2023.100332).
+The setting, training and instruments differ from our desktop use case. These
+studies give us a reason to test the quality of the sound separately from
+how well a listener identifies the event.
+
+In Daybreak, a key strike and a bell share the same attack. A slow reed layer
+fills out welcome and completion cues. A long reflection can mask a following
+pulse, so we remove the reed and diffuse tail on the three critical cues.
+We also measure the energy left when left and right are mixed into one
+speaker. This helps catch phase cancellation. The remaining questions are
+whether people recognize the intended era, hear the gaps, distinguish urgency
+and still want the sounds enabled after repeated use. Those are separate
+listener judgments.
 
 ## Engineering criteria
 

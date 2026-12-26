@@ -11,13 +11,14 @@ study remain open.* [Technical report](../personalization/FINAL_REPORT.md) ·
 
 Can the same security console evoke an early desktop, a portable music player
 or a sunlit landscape while keeping protection decisions in familiar places?
-We implemented six visual themes, independent artwork and seven sound banks
+We implemented seven visual themes, independent artwork and eight sound banks
 in HearthAV's GTK 3 console. We compared the original desktop with the new
-implementation in an isolated Linux guest and tested actual widgets on a
-separate virtual display. All 42 theme and sound pairings worked in the panel.
-An extended review found two cases where decorative surfaces obscured text.
-After revision, the lowest contrast across 600 sampled label backgrounds was
-5.05 to 1. The methods measure software behavior and signal properties. Whether
+implementation in an isolated Linux guest and tested actual widgets on virtual
+X11 and Wayland displays. All 56 theme and sound pairings worked in the panel.
+An extended review found three cases where decoration obscured text.
+After revision, the lowest contrast across 770 sampled label backgrounds was
+5.05 to 1. Both display protocols produced the same reported values. The
+methods measure software behavior and signal properties. Whether
 the choices improve appeal, comprehension or long-term use remains unknown.
 
 ## Why offer a choice?
@@ -55,8 +56,16 @@ Each scene uses an object with recognizable physical details.
 The Home key has a shaped cap. The portable
 discs have stamped metal shutters and a transparent hub. The desktop logo
 has a beveled rim and enamel inlay. Frutiger Aero uses refraction through
-droplets on a ribbed blade. TikTok Y2K uses a chrome knot whose reflections
+droplets on a ribbed blade. Neon uses a chrome knot whose reflections
 carry the two accent colors. The receiver uses a milled dial and a lit meter.
+
+Luna XP evokes an early-2000s desktop with blue title bars, a pale task pane,
+cream controls and green buttons. The [new scene](../../HearthAV/system/theme_design/xp.py)
+layers three ridges beneath hand-placed cloud banks. Early renders repeated
+the same silhouettes. Changing the placement, turbulence and lighting made
+the cloud edges less regular and recovered detail in the highlights. A blue
+recovery action keeps the green accent out of the critical message. The
+design keeps HearthAV's own identity, terminology and command locations.
 
 An individual can keep the object and change the rest of the interface.
 This matters because remembering a device fondly need not imply a preference
@@ -64,7 +73,7 @@ for lower contrast, noisy backgrounds, animation or sounds. Each image can
 be confined to the status display or replaced by the old shield. No wallpaper
 is changed outside HearthAV. The app starts with Hearth Classic.
 
-![Gallery of six materials and subjects in the live GTK panel](../../HearthAV/docs/images/HearthAV-Appearance.png)
+![Gallery of seven themes in the live GTK panel](../../HearthAV/docs/images/HearthAV-Appearance.png)
 
 ## What must remain recognizable?
 
@@ -86,7 +95,7 @@ protection on the reader's machine.
 For sound, we varied the instrument while keeping each new event's attack
 pattern fixed. Changing the main bank leaves individual overrides intact.
 A possible threat has two short attacks and a separated final attack across
-the five new banks. This choice follows evidence that both spectral and
+the six new banks. This choice follows evidence that both spectral and
 temporal features influence perceived urgency
 [Edworthy, Loxley and Dennis, 1991](https://pubmed.ncbi.nlm.nih.gov/1860703/).
 A competing approach deserves testing. In mobile notifications, familiar
@@ -97,12 +106,20 @@ matrix before instruction and again after a delay. The
 [listening sample](../personalization/reports/scan-finished.wav) compares a
 single routine event across instruments. It contains no critical warning.
 
+The [Daybreak chimes](../personalization/reports/daybreak.wav) combine
+electric keys, bell partials and a slow, softly detuned reed. We separated
+the room sound of ordinary events from the short, dry critical signals.
+A [randomized study of alarm timbres](https://doi.org/10.1016/j.pcorm.2023.100332)
+found that a change of instrument could reduce annoyance with comparable
+recall. These were learned medical alarm sounds. For HearthAV, sound quality,
+recognition and false reassurance still require separate evaluation.
+
 ## What failed, and how we tested the revisions
 
 The [original protocol](../personalization/DEFENSE_METRICS_SPEC.md) separated
 choice counts, signal measurements, storage behavior and human outcomes.
 The baseline was one stylesheet, 21 events and 42 clips. The final catalogue
-has 147 distinct decoded files, including 105 new sounds. All new cues met the
+has 168 distinct decoded files, including 126 new sounds. All new cues met the
 duration, peak, mono power and endpoint limits. Equal timing across banks
 survived a mono pulse check on the three critical events. A digest distinguishes
 files. Only a listener can establish whether they are distinguishable by ear.
@@ -126,6 +143,14 @@ Several findings changed the implementation.
    of Save and Discard. Appearance now persists immediately to separate local
    files. We exercised unsaved drafts, denied writes, muted events, the player
    priority rule and keyboard-only navigation.
+5. On the selected Activity row, the white text for the unsaved-change
+   marker also applied to a number on a pale badge. Its contrast measured
+   1.11 to 1 in Luna XP. We limited the rule to the marker, then measured
+   both alert counts with their backgrounds visible. We also corrected a
+   clipped pairing button and added a vertical fit check at normal text size.
+6. Stopping the progress animation hid the footer percentage on other pages.
+   Restoring the visible bar after the switch from indeterminate to measured
+   progress kept the simulated scan percentage visible during theme changes.
 
 ## The unresolved question
 

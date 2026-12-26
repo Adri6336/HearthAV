@@ -72,5 +72,20 @@
     "cycle": "C0",
     "owner_agent": "Desktop investigator",
     "peer_review": "Pending"
+  },
+  {
+    "id": "H5",
+    "title": "Neon compatibility and the Luna XP desktop",
+    "problem": "Requested a shorter name for the chrome style and a separate XP-era visual and sound treatment.",
+    "hypothesis": "A seventh visual theme and eighth instrument can preserve all prior choices and the temporal signatures of the three critical cues.",
+    "null_hypothesis": "One legacy selection, media file, critical rhythm, layout or protection invariant changes unexpectedly.",
+    "acceptance_criteria": "Preserve all 12 media files from C5 and reopen the prior chrome identifiers as Neon. Test 56 live audio pairings, seven silent choices and 168 distinct clips. Repeat the five layouts, keyboard, warning, signal and packaging gates. Treat resemblance as a separate stakeholder judgment.",
+    "status": "ACCEPTED",
+    "branch": "codex/hearth-personalization-research",
+    "cycle": "C5",
+    "owner_agent": "Desktop investigator",
+    "peer_review": "Pending",
+    "conclusion": "Engineering criteria met. All 12 earlier assets and saved chrome choices survive the rename. Seven looks, eight banks, 168 distinct clips and 56 audible pairings passed the checks. Five layouts agree on X11 and Wayland. Resemblance, comfort and comprehension still need human review.",
+    "commit_sha": "74a14bb"
   }
 ]
