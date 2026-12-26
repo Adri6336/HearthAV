@@ -2682,7 +2682,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1097,
+      "loc": 1109,
       "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/src/monitoring/behavior.py",
@@ -5853,7 +5853,7 @@
         "hearthprobe_binary",
         "mem_inspector_rules"
       ],
-      "loc": 1230,
+      "loc": 1285,
       "long_functions": [],
       "name": "mem_inspector",
       "path": "HearthAV/src/monitoring/mem_inspector.py",

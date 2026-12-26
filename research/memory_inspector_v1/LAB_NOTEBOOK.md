@@ -1,9 +1,9 @@
 # HearthMem v1 (Session 5) — Scientific Lab Notebook
 
 - **Branch:** `research/memory-inspector-v1`
-- **Status:** `RUNNING` — Cycle 5 · Verifying H9 Root-Cause Fixes (RC-1..RC-12) Against Law 4 Wargame & 8-Metric KVM Suite
-- **Started:** 2026-12-26 05:40:30 UTC · **Last Updated:** 2026-12-26 06:15:14 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 9)
+- **Status:** `RUNNING` — Phase 6 · Law 5b Independent Unseen Generalization Audit (c956c67)
+- **Started:** 2026-12-26 05:40:30 UTC · **Last Updated:** 2026-12-26 06:42:12 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 11)
 
 ## Headline Live Memory Inspection & Battery Efficiency KPI Progression (KVM VM Measured)
 
@@ -13,17 +13,17 @@
 | `benign_twin_fpr_pct` | `11.11` | `0.0` | `-11.11` |
 | `evasion_stealth_resilience_pct` | `50.0` | `100.0` | `+50.00` |
 | `code_integrity_fidelity_pct` | `0.0` | `100.0` | `+100.00` |
-| `battery_energy_efficiency_pct` | `59.25` | `96.88` | `+37.63` |
+| `battery_energy_efficiency_pct` | `59.25` | `97.74` | `+38.49` |
 | `non_disruption_privacy_safety_pct` | `100.0` | `100.0` | `+0.00` |
 | `fuzz_latency_resilience_pct` | `60.0` | `100.0` | `+40.00` |
-| `scan_p50_ms` | `0.077` | `0.637` | `+0.56` |
-| `scan_p99_ms` | `0.46` | `10.393` | `+9.93` |
+| `scan_p50_ms` | `0.077` | `0.629` | `+0.55` |
+| `scan_p99_ms` | `0.46` | `9.923` | `+9.46` |
 | `dram_skip_pct` | `0.0` | `100.0` | `+100.00` |
-| `est_energy_mj_per_hr` | `36673.78` | `20088.673` | `-16585.11` |
-| `cpu_duty_pct` | `0.2873` | `0.1561` | `-0.13` |
-| `energy_reduction_vs_bruteforce` | `68.66` | `127.51` | `+58.85` |
+| `est_energy_mj_per_hr` | `36673.78` | `14631.402` | `-22042.38` |
+| `cpu_duty_pct` | `0.2873` | `0.1128` | `-0.17` |
+| `energy_reduction_vs_bruteforce` | `68.66` | `174.05` | `+105.39` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
-| `overall_mem_score_pct` | `60.68` | `99.61` | `+38.93` |
+| `overall_mem_score_pct` | `60.68` | `99.72` | `+39.04` |
 
 ## Session 5 Hypotheses Ledger (`H1`+)
 
@@ -37,7 +37,9 @@
 | **H6** | S5-C2 | **ACCEPTED** | `research/memory-inspector-v1` | `—` | Zero-smaps Binary PTE Introspection + Executable-Projection Epoch Gate + HearthProbe Case-Flip Fix (M3b) |
 | **H7** | S5-C3 | **ACCEPTED** | `research/memory-inspector-v1` | `—` | Nanosecond /proc/<pid>/schedstat Single-Thread Zero-Execution Pre-Gate (M3c) |
 | **H8** | S5-C4 | **REVISED** | `research/memory-inspector-v1` | `67263df` | Production Graduation of HearthMem v1 (mem_inspector_rules.py + mem_inspector.py + behavior.py) & Independent Red-Team Wargame |
-| **H9** | S5-C5 | **TESTING** | `research/memory-inspector-v1` | `—` | Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization |
+| **H9** | S5-C5 | **REVISED** | `research/memory-inspector-v1` | `f72fe59` | Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization |
+| **H9b** | S5-C6 | **REVISED** | `research/memory-inspector-v1` | `c956c67` | Blue-Team Law 5 Remediation (RC-13..RC-16: mremap Sleep Correlation, Fair Stratified Arena Sampling, 1 MiB Zero-Gap Compaction, Mountinfo-Verified /tmp/.mount_ Exe) |
+| **H9c** | S5-C7 | **TESTING** | `research/memory-inspector-v1` | `—` | Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) |
 
 ### H1: Quantify Production Baseline Blindness on Live Running Executables & In-Memory Threats (M0) [ACCEPTED]
 
@@ -119,13 +121,33 @@
 - **Peer Review (Independent Read-Only QA Auditor (Law 4)):** **REVISE** — 6/18 PASSED, 12/18 FAILED (0 SHA-256 overlap): uncovered RC-1 (CRITICAL >12MiB benign ELF FP + padded payload miss), RC-2 (7-tick RWX overwrite blind window), RC-3 (PROT_NONE sleep flip), RC-4 (vma_merge coalescing), RC-5 (2048B/16-page anon exec cap), RC-6 (delayed .so CoW past [:2]), RC-7 (pagemap strided gaps >256p), RC-8 (prefix-only /tmp/.mount_ spoofing), RC-9 (128 KiB file-script interpreter RAM), RC-10 (MAX_VMA_COUNT truncating high-addr exec), RC-11 (Plane-A 64 KiB W^X JIT FP), RC-12 (mov al+movzx & single ptrace).
 - **Conclusion:** REVISED (Law 4): Initial production graduation hit 99.56% on internal benchmark, but Independent Red-Team exposed RC-1..RC-12. Superseded by H9.
 
-### H9: Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization [TESTING]
+### H9: Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization [REVISED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `f72fe59`
 - **Problem:** Law 4 Red-Team audit returned REVISE (6/18) exposing RC-1..RC-12 across large-ELF scanning, RWX overwrite latency, PROT_NONE & vma_merge sleep tracking, contiguous binary pagemap coverage, mountinfo FUSE verification, interpreter rw-p sampling, VMA priority retention, Plane-A JIT FPR, and x86-64 movzx/ptrace slicing.
 - **Hypothesis:** Closing all 12 root causes structurally (dedicated section-aware analyze_large_elf_slices, schedstat-triggered RWX digest verification, interval-based PROT_NONE/vma_merge sleep tracking, contiguous 16 MiB binary pagemap CoW across all file-exec VMAs, mountinfo ro-FUSE /tmp/.mount_ check, 4 MiB rw-p interpreter sampling, non-truncating exec VMA parser, Plane-A RWX-only EPERM policy, and low8_regs movzx + single-trigger ptrace/bpf) will clear 18/18 Law 4 Wargame, retain >=99.0% 8-metric KVM score (0% FPR, >=95% BEEP, <=15ms p99), and pass brand-new unseen Law 5 generalization probes.
 - **Null Hypothesis (H0):** H0: Fixing RC-1..RC-12 degrades battery efficiency (BEEP < 90% or CPU > 0.25%), breaks benign-twin 0% FPR, fails any of the 18 Wargame probes, or fails unseen Law 5 generalization probes.
 - **Acceptance Criteria:** 18/18 Law 4 Wargame PASS, >=99.0% 8-metric KVM score, BTFR=0.0%, BEEP>=92%, cpu_duty<=0.25%, p99<=25ms, gen_docs.py --check EXIT 0, 100% unit tests pass, and unconditional Law 5 Independent Auditor ACCEPT.
+- **Peer Review (Independent Read-Only QA Auditor (Law 5)):** **REVISE** — 18/18 Law 4 regression PASS; 8/12 Law 5 unseen generalization (4/4 benign twins 0% FPR; 4/8 positive probes uncovered RC-13 mremap VA-relocation sleep flip, RC-14 interpreter arena head[:6] truncation, RC-15 dense 1 MiB anon exec sampling gap, RC-16 spoofed /tmp/.mount_ main exe gap).
+- **Conclusion:** REVISED (Law 5): Remediated all 12 Law 4 root causes (18/18 PASS) and passed 4/4 Law 5 benign-twin stress probes (0% FPR), but Independent QA Auditor Law 5 (8/12) uncovered RC-13..RC-16. Superseded by H9b.
+
+### H9b: Blue-Team Law 5 Remediation (RC-13..RC-16: mremap Sleep Correlation, Fair Stratified Arena Sampling, 1 MiB Zero-Gap Compaction, Mountinfo-Verified /tmp/.mount_ Exe) [REVISED]
+
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `c956c67`
+- **Problem:** Law 5 unseen generalization audit returned REVISE (8/12) exposing RC-13..RC-16 across mremap VA relocation, interpreter arena head-only slicing, dense 1 MiB anon exec interior sampling, and spoofed /tmp/.mount_ main executables.
+- **Hypothesis:** Adding mremap-relocated VMA correlation (incl. vma_merge growth), fair stratified 512-page interpreter arena budgeting, 1 MiB zero-gap anonymous exec compaction with uniform-filler skipping, and mountinfo-verified /tmp/.mount_ provenance across both mem_inspector Tier 0A and behavior.py will clear 18/18 Law 4, 12/12 Law 5, retain >=99.5% KVM 8-metric score (0% FPR, >=97% BEEP), and pass unseen Law 5b generalization probes.
+- **Null Hypothesis (H0):** H0: Closing RC-13..RC-16 degrades battery/latency, breaks benign 0% FPR or self-identity tests, or fails unseen Law 5b probes.
+- **Acceptance Criteria:** 18/18 Law 4, 12/12 Law 5, PROD >= 99.5%, BTFR = 0.0%, BEEP >= 97%, p99 <= 15 ms, gen_docs --check EXIT 0, unconditional Law 5b Independent QA Auditor ACCEPT.
+- **Peer Review (Independent Read-Only QA Auditor (Law 5b)):** **REVISE** — 30/30 Law 4+5 regression PASS; 5/8 Law 5b unseen generalization uncovered RC-17 (benign JIT munmap+malloc top-down VA-reuse FP), RC-18 (downward vma_merge replacing PROT_NONE slot into 320K rw-p), and RC-19 (behavior.py fail-open after unlink+rmdir of spoofed /tmp/.mount_*).
+- **Conclusion:** REVISED (Law 5b): Cleared 30/30 Law 4+5 regression and 1 MiB non-uniform LFSR / 512K Python arena tests, but Law 5b caught genuine benign JIT VA-reuse FP (RC-17), PROT_NONE downward merge (RC-18), and behavior.py rmdir fail-open (RC-19). Superseded by H9c.
+
+### H9c: Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_) [TESTING]
+
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/memory-inspector-v1` · **Commit:** `pending`
+- **Problem:** Law 5b audit returned REVISE (5/8) exposing RC-17 (benign JIT munmap+malloc VA-reuse FP), RC-18 (permissionless downward vma_merge replacing PROT_NONE slot), and RC-19 (behavior.py fail-open on deleted+rmdir spoofed /tmp/.mount_*).
+- **Hypothesis:** Adding permission-aware symmetric 4-topology vma_merge delta extraction (upward/downward/bridge/standalone), benign allocator VA-reuse discrimination (deferring alert on >=64K rw-p VA reuse unless it wakes to exec), and fail-closed deleted + strict_mount /tmp/.mount_* verification in behavior.py will clear 38/38 Law 4/5/5b, retain >=99.5% KVM 8-metric score (0% FPR), and pass Law 5c final sign-off.
+- **Null Hypothesis (H0):** H0: Fixing RC-17..RC-19 regresses any prior probe, benign twin, or Law 5c unseen sign-off probe.
+- **Acceptance Criteria:** 38/38 Law 4+5+5b PASS, PROD >= 99.5%, BTFR = 0.0%, BEEP >= 97%, p99 <= 15 ms, gen_docs --check EXIT 0, unconditional Law 5c Independent QA Auditor ACCEPT.
 
 ## VM Benchmark Cycles
 
@@ -135,3 +157,5 @@
 - **S5_C3_H7_M3C** (2026-12-26 05:53:17 UTC): `{"battery_energy_efficiency_pct": 97.1, "benign_twin_fpr_pct": 0.0, "code_integrity_fidelity_pct": 100.0, "cpu_duty_pct": 0.1451, "dram_skip_pct": 100.0, "energy_reduction_vs_bruteforce": 136.54, "est_energy_mj_per_hr": 18666.21, "evasion_stealth_resilience_pct": 100.0, "fuzz_latency_resilience_pct": 100.0, "in_memory_threat_recall_pct": 100.0, "non_disruption_privacy_safety_pct": 100.0, "overall_mem_score_pct": 99.64, "scan_p50_ms": 0.503, "scan_p99_ms": 5.822, "zero_regression_pct": 100.0}`
 - **S5_C4_H8_PROD** (2026-12-26 05:56:55 UTC): `{"battery_energy_efficiency_pct": 96.47, "benign_twin_fpr_pct": 0.0, "code_integrity_fidelity_pct": 100.0, "cpu_duty_pct": 0.1767, "dram_skip_pct": 98.44, "energy_reduction_vs_bruteforce": 113.11, "est_energy_mj_per_hr": 22751.764, "evasion_stealth_resilience_pct": 100.0, "fuzz_latency_resilience_pct": 100.0, "in_memory_threat_recall_pct": 100.0, "non_disruption_privacy_safety_pct": 100.0, "overall_mem_score_pct": 99.56, "scan_p50_ms": 0.619, "scan_p99_ms": 4.439, "zero_regression_pct": 100.0}`
 - **S5_C5_H9_PROD** (2026-12-26 06:15:14 UTC): `{"battery_energy_efficiency_pct": 96.88, "benign_twin_fpr_pct": 0.0, "code_integrity_fidelity_pct": 100.0, "cpu_duty_pct": 0.1561, "dram_skip_pct": 100.0, "energy_reduction_vs_bruteforce": 127.51, "est_energy_mj_per_hr": 20088.673, "evasion_stealth_resilience_pct": 100.0, "fuzz_latency_resilience_pct": 100.0, "in_memory_threat_recall_pct": 100.0, "non_disruption_privacy_safety_pct": 100.0, "overall_mem_score_pct": 99.61, "scan_p50_ms": 0.637, "scan_p99_ms": 10.393, "zero_regression_pct": 100.0}`
+- **S5_C6_H9B_PROD** (2026-12-26 06:32:38 UTC): `{"battery_energy_efficiency_pct": 97.36, "benign_twin_fpr_pct": 0.0, "code_integrity_fidelity_pct": 100.0, "cpu_duty_pct": 0.1318, "dram_skip_pct": 100.0, "energy_reduction_vs_bruteforce": 148.16, "est_energy_mj_per_hr": 17027.94, "evasion_stealth_resilience_pct": 100.0, "fuzz_latency_resilience_pct": 100.0, "in_memory_threat_recall_pct": 100.0, "non_disruption_privacy_safety_pct": 100.0, "overall_mem_score_pct": 99.67, "scan_p50_ms": 0.643, "scan_p99_ms": 9.668, "zero_regression_pct": 100.0}`
+- **S5_C7_H9C_PROD** (2026-12-26 06:42:12 UTC): `{"battery_energy_efficiency_pct": 97.74, "benign_twin_fpr_pct": 0.0, "code_integrity_fidelity_pct": 100.0, "cpu_duty_pct": 0.1128, "dram_skip_pct": 100.0, "energy_reduction_vs_bruteforce": 174.05, "est_energy_mj_per_hr": 14631.402, "evasion_stealth_resilience_pct": 100.0, "fuzz_latency_resilience_pct": 100.0, "in_memory_threat_recall_pct": 100.0, "non_disruption_privacy_safety_pct": 100.0, "overall_mem_score_pct": 99.72, "scan_p50_ms": 0.629, "scan_p99_ms": 9.923, "zero_regression_pct": 100.0}`

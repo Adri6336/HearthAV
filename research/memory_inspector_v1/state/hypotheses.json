@@ -253,13 +253,59 @@
     "title": "Blue-Team Root-Cause Remediation of All 12 Law 4 Red-Team Findings (RC-1..RC-12) & Law 5 Generalization",
     "owner_agent": "Blue-Team Hardening Engineer",
     "branch": "research/memory-inspector-v1",
-    "status": "TESTING",
+    "status": "REVISED",
     "problem": "Law 4 Red-Team audit returned REVISE (6/18) exposing RC-1..RC-12 across large-ELF scanning, RWX overwrite latency, PROT_NONE & vma_merge sleep tracking, contiguous binary pagemap coverage, mountinfo FUSE verification, interpreter rw-p sampling, VMA priority retention, Plane-A JIT FPR, and x86-64 movzx/ptrace slicing.",
     "hypothesis": "Closing all 12 root causes structurally (dedicated section-aware analyze_large_elf_slices, schedstat-triggered RWX digest verification, interval-based PROT_NONE/vma_merge sleep tracking, contiguous 16 MiB binary pagemap CoW across all file-exec VMAs, mountinfo ro-FUSE /tmp/.mount_ check, 4 MiB rw-p interpreter sampling, non-truncating exec VMA parser, Plane-A RWX-only EPERM policy, and low8_regs movzx + single-trigger ptrace/bpf) will clear 18/18 Law 4 Wargame, retain >=99.0% 8-metric KVM score (0% FPR, >=95% BEEP, <=15ms p99), and pass brand-new unseen Law 5 generalization probes.",
     "null_hypothesis": "H0: Fixing RC-1..RC-12 degrades battery efficiency (BEEP < 90% or CPU > 0.25%), breaks benign-twin 0% FPR, fails any of the 18 Wargame probes, or fails unseen Law 5 generalization probes.",
     "acceptance_criteria": "18/18 Law 4 Wargame PASS, >=99.0% 8-metric KVM score, BTFR=0.0%, BEEP>=92%, cpu_duty<=0.25%, p99<=25ms, gen_docs.py --check EXIT 0, 100% unit tests pass, and unconditional Law 5 Independent Auditor ACCEPT.",
     "mechanism": "Structural root-cause hardening across hearthprobe_binary_cpu.py, mem_inspector_rules.py, and mem_inspector.py.",
-    "updated_at": "2026-12-26 06:13:09 UTC",
-    "created_at": "2026-12-26 06:13:09 UTC"
+    "updated_at": "2026-12-26 06:32:38 UTC",
+    "created_at": "2026-12-26 06:32:38 UTC",
+    "commit_sha": "f72fe59",
+    "peer_review": {
+      "reviewer_agent": "Independent Read-Only QA Auditor (Law 5)",
+      "verdict": "REVISE",
+      "findings": "18/18 Law 4 regression PASS; 8/12 Law 5 unseen generalization (4/4 benign twins 0% FPR; 4/8 positive probes uncovered RC-13 mremap VA-relocation sleep flip, RC-14 interpreter arena head[:6] truncation, RC-15 dense 1 MiB anon exec sampling gap, RC-16 spoofed /tmp/.mount_ main exe gap)."
+    },
+    "conclusion": "REVISED (Law 5): Remediated all 12 Law 4 root causes (18/18 PASS) and passed 4/4 Law 5 benign-twin stress probes (0% FPR), but Independent QA Auditor Law 5 (8/12) uncovered RC-13..RC-16. Superseded by H9b."
+  },
+  {
+    "id": "H9b",
+    "cycle": "S5-C6",
+    "parent_hypothesis": "H9",
+    "title": "Blue-Team Law 5 Remediation (RC-13..RC-16: mremap Sleep Correlation, Fair Stratified Arena Sampling, 1 MiB Zero-Gap Compaction, Mountinfo-Verified /tmp/.mount_ Exe)",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/memory-inspector-v1",
+    "status": "REVISED",
+    "commit_sha": "c956c67",
+    "problem": "Law 5 unseen generalization audit returned REVISE (8/12) exposing RC-13..RC-16 across mremap VA relocation, interpreter arena head-only slicing, dense 1 MiB anon exec interior sampling, and spoofed /tmp/.mount_ main executables.",
+    "hypothesis": "Adding mremap-relocated VMA correlation (incl. vma_merge growth), fair stratified 512-page interpreter arena budgeting, 1 MiB zero-gap anonymous exec compaction with uniform-filler skipping, and mountinfo-verified /tmp/.mount_ provenance across both mem_inspector Tier 0A and behavior.py will clear 18/18 Law 4, 12/12 Law 5, retain >=99.5% KVM 8-metric score (0% FPR, >=97% BEEP), and pass unseen Law 5b generalization probes.",
+    "null_hypothesis": "H0: Closing RC-13..RC-16 degrades battery/latency, breaks benign 0% FPR or self-identity tests, or fails unseen Law 5b probes.",
+    "acceptance_criteria": "18/18 Law 4, 12/12 Law 5, PROD >= 99.5%, BTFR = 0.0%, BEEP >= 97%, p99 <= 15 ms, gen_docs --check EXIT 0, unconditional Law 5b Independent QA Auditor ACCEPT.",
+    "mechanism": "Structural fixes across mem_inspector_rules.py, mem_inspector.py, and behavior.py.",
+    "updated_at": "2026-12-26 06:42:12 UTC",
+    "created_at": "2026-12-26 06:42:12 UTC",
+    "peer_review": {
+      "reviewer_agent": "Independent Read-Only QA Auditor (Law 5b)",
+      "verdict": "REVISE",
+      "findings": "30/30 Law 4+5 regression PASS; 5/8 Law 5b unseen generalization uncovered RC-17 (benign JIT munmap+malloc top-down VA-reuse FP), RC-18 (downward vma_merge replacing PROT_NONE slot into 320K rw-p), and RC-19 (behavior.py fail-open after unlink+rmdir of spoofed /tmp/.mount_*)."
+    },
+    "conclusion": "REVISED (Law 5b): Cleared 30/30 Law 4+5 regression and 1 MiB non-uniform LFSR / 512K Python arena tests, but Law 5b caught genuine benign JIT VA-reuse FP (RC-17), PROT_NONE downward merge (RC-18), and behavior.py rmdir fail-open (RC-19). Superseded by H9c."
+  },
+  {
+    "id": "H9c",
+    "cycle": "S5-C7",
+    "parent_hypothesis": "H9b",
+    "title": "Blue-Team Law 5b Remediation (RC-17..RC-19: Allocator VA-Reuse Guard, Permission-Aware 4-Topology vma_merge Delta, Fail-Closed Deleted /tmp/.mount_)",
+    "owner_agent": "Blue-Team Hardening Engineer",
+    "branch": "research/memory-inspector-v1",
+    "status": "TESTING",
+    "problem": "Law 5b audit returned REVISE (5/8) exposing RC-17 (benign JIT munmap+malloc VA-reuse FP), RC-18 (permissionless downward vma_merge replacing PROT_NONE slot), and RC-19 (behavior.py fail-open on deleted+rmdir spoofed /tmp/.mount_*).",
+    "hypothesis": "Adding permission-aware symmetric 4-topology vma_merge delta extraction (upward/downward/bridge/standalone), benign allocator VA-reuse discrimination (deferring alert on >=64K rw-p VA reuse unless it wakes to exec), and fail-closed deleted + strict_mount /tmp/.mount_* verification in behavior.py will clear 38/38 Law 4/5/5b, retain >=99.5% KVM 8-metric score (0% FPR), and pass Law 5c final sign-off.",
+    "null_hypothesis": "H0: Fixing RC-17..RC-19 regresses any prior probe, benign twin, or Law 5c unseen sign-off probe.",
+    "acceptance_criteria": "38/38 Law 4+5+5b PASS, PROD >= 99.5%, BTFR = 0.0%, BEEP >= 97%, p99 <= 15 ms, gen_docs --check EXIT 0, unconditional Law 5c Independent QA Auditor ACCEPT.",
+    "mechanism": "Structural fixes in mem_inspector.py and behavior.py + unit tests in test_mem_inspector.py.",
+    "updated_at": "2026-12-26 06:42:12 UTC",
+    "created_at": "2026-12-26 06:42:12 UTC"
   }
 ]

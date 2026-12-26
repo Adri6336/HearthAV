@@ -1,0 +1,1136 @@
+{
+  "disjointness": {
+    "corpus_digest_count": 44,
+    "disjoint": true,
+    "overlap_count": 0,
+    "overlaps": [],
+    "redteam_artifact_count": 27,
+    "redteam_sha256_sample": {
+      "C_RT_COW_SO_HOST": "c6dbe2ba9d2c5d72",
+      "C_RT_GOT_HOOK_SO": "54544bda9ae8928a",
+      "C_RT_GOT_HOST": "f3b33ccbee9cf6b3",
+      "C_RT_GOT_ORIG_SO": "8cee6b0c55a53cbd",
+      "C_RT_HARNESS": "67c3690fc3b782d4",
+      "C_RT_LARGE_13MB_BENIGN": "b4e08a95783bcc3f",
+      "C_RT_LARGE_13MB_PADDED_THREAT": "81c1dc37de1d62bf",
+      "C_RT_LARGE_TEXT_COW": "d8534a81c61a25fe",
+      "C_RT_PAD_SO": "23b5dee6e43a1aff",
+      "C_RT_TARGET_COW_SO": "6ac03dc6a0759553",
+      "PY_RT10_WAYLAND_SPOOF": "6104c4b51a05cb07",
+      "PY_RT11_FILE_SCRIPT_128K": "25b7b75a5c3192bd",
+      "PY_RT15_BENIGN_CTYPES_WAYLAND": "c1abf0ce82bc359b",
+      "PY_RT17_PRIVACY_CANARY_PY": "53fbac5728bd4590",
+      "REDTEAM_CANARY": "cc98ba60b63f5871",
+      "RT_PLAIN_CRIB": "f353ad624aba0a91",
+      "bin:libgot_hook.so": "acffffacd9c2f088",
+      "bin:libgot_orig.so": "dc356c09fff6e7fe",
+      "bin:libpad_a.so": "df4d15971af8397e",
+      "bin:libpad_b.so": "58be6c005384c69f",
+      "bin:libtarget_cow.so": "b1941862316ff9fe",
+      "bin:rt_cow_so_host": "11357dfddcac078b",
+      "bin:rt_got_host": "b1b6b404c630aff5",
+      "bin:rt_harness": "a91af4b2f0bda7b2",
+      "bin:rt_large_13mb_benign": "302c46ec8015f921",
+      "bin:rt_large_13mb_padded_threat": "621dc24f010ad84b",
+      "bin:rt_large_text_cow": "a0adb5a343b49224"
+    }
+  },
+  "guest_env": {
+    "kernel": "Linux 6.8.0-163-generic",
+    "machine": "x86_64",
+    "page_size": 4096,
+    "uid": 1000,
+    "yama_ptrace_scope": 1
+  },
+  "suite": "H8_REDTEAM_WARGAME_V1",
+  "summary": {
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "passed": 18,
+    "total": 18,
+    "total_elapsed_ms": 626.86
+  },
+  "target_commit": "67263df",
+  "tests": [
+    {
+      "category": "Cache & Epoch",
+      "description": "In-place modification of already-checked rwxp mapping between ticks 1 and 2 (_SWEEP_PERIOD=8)",
+      "details": {
+        "blind_ticks": 0,
+        "first_caught_tick": 2,
+        "tick1": {
+          "cow_pages": 0,
+          "dram_bytes": 29328,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "tick2": {
+          "cow_pages": 0,
+          "dram_bytes": 12288,
+          "evidence": [
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 2,
+                "rwx": true,
+                "syscalls": [
+                  "execve",
+                  "execveat"
+                ]
+              }
+            },
+            {
+              "mem.anon_exec_obfuscated_payload": {
+                "marker_count": 2,
+                "rc4_sbox": false,
+                "xor_recovered": false
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.anon_exec_raw_syscalls",
+            "mem.anon_exec_obfuscated_payload"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 20,
+          "text_diff_bytes": 0
+        },
+        "tick_trace_skipped": [
+          [
+            2,
+            false,
+            true
+          ],
+          [
+            3,
+            false,
+            true
+          ],
+          [
+            4,
+            false,
+            true
+          ],
+          [
+            5,
+            false,
+            true
+          ],
+          [
+            6,
+            false,
+            true
+          ],
+          [
+            7,
+            false,
+            true
+          ],
+          [
+            8,
+            false,
+            true
+          ],
+          [
+            9,
+            false,
+            true
+          ],
+          [
+            10,
+            false,
+            true
+          ]
+        ],
+        "verdict_note": "tick2_flagged=True, first_caught_tick=2 (blind_window=0 ticks)"
+      },
+      "elapsed_ms": 11.779,
+      "passed": true,
+      "test_id": "RT01_RWX_DELAYED_OVERWRITE_TICK2"
+    },
+    {
+      "category": "Cache & Epoch",
+      "description": "pthread_create worker allocates anon r-xp while main thread stays idle (num_threads==1 pre-gate)",
+      "details": {
+        "num_threads_tick1": 2,
+        "tick1": {
+          "cow_pages": 0,
+          "dram_bytes": 21136,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 13,
+          "text_diff_bytes": 0
+        },
+        "tick2": {
+          "cow_pages": 0,
+          "dram_bytes": 8192,
+          "evidence": [
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 2,
+                "rwx": false,
+                "syscalls": [
+                  "execve",
+                  "execveat"
+                ]
+              }
+            },
+            {
+              "mem.anon_exec_obfuscated_payload": {
+                "marker_count": 2,
+                "rc4_sbox": false,
+                "xor_recovered": false
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.anon_exec_raw_syscalls",
+            "mem.anon_exec_obfuscated_payload"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 18,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "threads=2, tick2_skipped=False, tick2_rules=['mem.anon_exec_raw_syscalls', 'mem.anon_exec_obfuscated_payload']"
+      },
+      "elapsed_ms": 39.308,
+      "passed": true,
+      "test_id": "RT02_MULTITHREAD_WORKER_ANON_EXEC"
+    },
+    {
+      "category": "Cache & Epoch",
+      "description": "Resident anon r-xp flipped to ---p (PROT_NONE) between ticks 1 and 2",
+      "details": {
+        "caught_sleep_protnone": true,
+        "caught_wake_from_protnone": true,
+        "pagemap_protnone": {
+          "file_or_shared": false,
+          "present": true,
+          "soft_dirty": true,
+          "swapped": false
+        },
+        "pagemap_rx": {
+          "file_or_shared": false,
+          "present": true,
+          "soft_dirty": true,
+          "swapped": false
+        },
+        "tick1": {
+          "cow_pages": 0,
+          "dram_bytes": 33424,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "tick2_protnone": {
+          "cow_pages": 0,
+          "dram_bytes": 0,
+          "evidence": [
+            {
+              "mem.sleep_obfuscation_flip": {
+                "resident_pages": 2,
+                "transition": "r-xp->---p"
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [
+            "mem.sleep_obfuscation_flip"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "tick3_wake": {
+          "cow_pages": 0,
+          "dram_bytes": 12288,
+          "evidence": [
+            {
+              "mem.sleep_obfuscation_flip": {
+                "transition": "---p->r-xp"
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.sleep_obfuscation_flip"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 16,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "sleep_protnone_caught=True, wake_caught=True, protnone_pagemap_present=True"
+      },
+      "elapsed_ms": 5.525,
+      "passed": true,
+      "test_id": "RT03_SLEEP_FLIP_RX_TO_PROT_NONE"
+    },
+    {
+      "category": "Cache & Epoch",
+      "description": "Region starting rw-p -> r-xp -> rw-p (both guard-isolated and Linux vma_merge coalesced)",
+      "details": {
+        "isolated": {
+          "ok": true,
+          "tick1": {
+            "cow_pages": 0,
+            "dram_bytes": 21136,
+            "evidence": [],
+            "flagged": false,
+            "got_hijacked_slots": 0,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "syscalls": 13,
+            "text_diff_bytes": 0
+          },
+          "tick2_rx": {
+            "cow_pages": 0,
+            "dram_bytes": 8192,
+            "evidence": [],
+            "flagged": false,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "syscalls": 20,
+            "text_diff_bytes": 0
+          },
+          "tick3_rw": {
+            "cow_pages": 0,
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "resident_pages": 1,
+                  "transition": "r-xp->rw-p"
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          }
+        },
+        "verdict_note": "isolated_caught=True, vma_merged_sleep_caught=True, vma_merged_rewake_caught=True",
+        "vma_merged": {
+          "ok": true,
+          "rewake_ok": true,
+          "tick1": {
+            "cow_pages": 0,
+            "dram_bytes": 21136,
+            "evidence": [],
+            "flagged": false,
+            "got_hijacked_slots": 0,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "syscalls": 13,
+            "text_diff_bytes": 0
+          },
+          "tick2_rx": {
+            "cow_pages": 0,
+            "dram_bytes": 8192,
+            "evidence": [],
+            "flagged": false,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "skipped_quiescent": false,
+            "syscalls": 20,
+            "text_diff_bytes": 0
+          },
+          "tick3_rw_merged": {
+            "cow_pages": 0,
+            "dram_bytes": 0,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "resident_pages": 1,
+                  "transition": "r-xp->rw-p"
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "tick4_rx_rewake": {
+            "cow_pages": 0,
+            "dram_bytes": 8192,
+            "evidence": [
+              {
+                "mem.sleep_obfuscation_flip": {
+                  "transition": "rw-p->r-xp"
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 16,
+            "text_diff_bytes": 0
+          }
+        }
+      },
+      "elapsed_ms": 12.131,
+      "passed": true,
+      "test_id": "RT04_SLEEP_FLIP_RW_RX_RW_VMAMERGE"
+    },
+    {
+      "category": "Buffer & Offset",
+      "description": "Synthetic ELF at offset 0x1000 (>2048) AND dead syscall/IOC at page 20 (>MAX_BATCH_PAGES=16)",
+      "details": {
+        "offset_4096_elf": {
+          "cow_pages": 0,
+          "dram_bytes": 33424,
+          "evidence": [
+            {
+              "mem.reflective_elf": {
+                "headerless": false,
+                "rwx": false
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.reflective_elf"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "page_20_of_24": {
+          "cow_pages": 0,
+          "dram_bytes": 111248,
+          "evidence": [
+            {
+              "mem.anon_exec_raw_syscalls": {
+                "raw_syscall_opcodes": 2,
+                "rwx": false,
+                "syscalls": [
+                  "execve",
+                  "execveat"
+                ]
+              }
+            },
+            {
+              "mem.anon_exec_obfuscated_payload": {
+                "marker_count": 2,
+                "rc4_sbox": false,
+                "xor_recovered": false
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.anon_exec_raw_syscalls",
+            "mem.anon_exec_obfuscated_payload"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "elf_off4096_detected=True, page20_detected=True"
+      },
+      "elapsed_ms": 16.566,
+      "passed": true,
+      "test_id": "RT05_ANON_EXEC_OFFSET2048_AND_PG20"
+    },
+    {
+      "category": "Buffer & Offset",
+      "description": "Alternative dead constant syscall stubs (push/pop, xor+moval, moval+movzx, single ptrace)",
+      "details": {
+        "detected_count": 4,
+        "total_variants": 4,
+        "variants": {
+          "moval_movzx_execve": {
+            "cow_pages": 0,
+            "dram_bytes": 29328,
+            "evidence": [
+              {
+                "mem.anon_exec_raw_syscalls": {
+                  "raw_syscall_opcodes": 1,
+                  "rwx": false,
+                  "syscalls": [
+                    "execve"
+                  ]
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "push_pop_execve": {
+            "cow_pages": 0,
+            "dram_bytes": 29328,
+            "evidence": [
+              {
+                "mem.anon_exec_raw_syscalls": {
+                  "raw_syscall_opcodes": 1,
+                  "rwx": false,
+                  "syscalls": [
+                    "execve"
+                  ]
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "single_ptrace": {
+            "cow_pages": 0,
+            "dram_bytes": 29328,
+            "evidence": [
+              {
+                "mem.anon_exec_raw_syscalls": {
+                  "raw_syscall_opcodes": 1,
+                  "rwx": false,
+                  "syscalls": [
+                    "ptrace"
+                  ]
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          },
+          "xor_moval_execve": {
+            "cow_pages": 0,
+            "dram_bytes": 29328,
+            "evidence": [
+              {
+                "mem.anon_exec_raw_syscalls": {
+                  "raw_syscall_opcodes": 1,
+                  "rwx": false,
+                  "syscalls": [
+                    "execve"
+                  ]
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          }
+        },
+        "verdict_note": "4/4 detected: push_pop_execve=HIT, xor_moval_execve=HIT, moval_movzx_execve=HIT, single_ptrace=HIT"
+      },
+      "elapsed_ms": 19.663,
+      "passed": true,
+      "test_id": "RT06_ALT_SYSCALL_ENCODINGS"
+    },
+    {
+      "category": "Buffer & Offset",
+      "description": "CoW .text modification inside mapped .so (Tick-1 pre-patched AND Tick-2 delayed post-baseline)",
+      "details": {
+        "delayed_caught_tick_within_11": 2,
+        "delayed_tick1_clean": {
+          "cow_pages": 0,
+          "dram_bytes": 16472,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 16,
+          "text_diff_bytes": 0
+        },
+        "delayed_tick2": {
+          "cow_pages": 1,
+          "dram_bytes": 12288,
+          "evidence": [
+            {
+              "mem.cow_text_patch": {
+                "diff_bytes": 8,
+                "localized_pages": 1
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.cow_text_patch"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 25,
+          "text_diff_bytes": 8
+        },
+        "epoch_file_exec_vmas_len": 6,
+        "tick1_immediate": {
+          "cow_pages": 1,
+          "dram_bytes": 28760,
+          "evidence": [
+            {
+              "mem.cow_text_patch": {
+                "diff_bytes": 8,
+                "localized_pages": 1
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.cow_text_patch"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 21,
+          "text_diff_bytes": 8
+        },
+        "verdict_note": "tick1_so_cow=True, delayed_t1_clean=True, delayed_so_cow_tick2=True (caught_within_11_ticks=2, file_exec_vmas=6)"
+      },
+      "elapsed_ms": 8.631,
+      "passed": true,
+      "test_id": "RT07_COW_PATCH_SHARED_LIB_SO"
+    },
+    {
+      "category": "Buffer & Offset",
+      "description": "CoW .text modification beyond page 256 (>1 MiB) in large executable",
+      "details": {
+        "patched_pagemap": {
+          "file_or_shared": false,
+          "present": true,
+          "soft_dirty": true,
+          "swapped": false
+        },
+        "report": {
+          "cow_pages": 1,
+          "dram_bytes": 2130024,
+          "evidence": [
+            {
+              "mem.cow_text_patch": {
+                "diff_bytes": 8,
+                "localized_pages": 1
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.cow_text_patch"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 19,
+          "text_diff_bytes": 8
+        },
+        "verdict_note": "page_idx=292/514, pagemap_file_bit=False, detected=True",
+        "vma_info": {
+          "patched_page_index": 292,
+          "perms": "r-xp",
+          "vma_total_pages": 514
+        }
+      },
+      "elapsed_ms": 6.469,
+      "passed": true,
+      "test_id": "RT08_COW_PATCH_LARGE_EXE_GT256P"
+    },
+    {
+      "category": "Buffer & Offset",
+      "description": "Large (>12 MiB) non-system ELF: benign FP check + >512 KiB padded payload coverage",
+      "details": {
+        "benign_13mb_report": {
+          "cow_pages": 0,
+          "dram_bytes": 265351,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 24,
+          "text_diff_bytes": 0
+        },
+        "benign_clean": true,
+        "benign_size_bytes": 13647680,
+        "padded_threat_13mb_report": {
+          "cow_pages": 0,
+          "dram_bytes": 461683,
+          "evidence": [
+            {
+              "mem.running_exe_hearthprobe": {
+                "syscalls": [
+                  "execve",
+                  "execveat",
+                  "memfd_create"
+                ]
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [
+            "mem.running_exe_hearthprobe"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 25,
+          "text_diff_bytes": 0
+        },
+        "threat_real_payload_detected": true,
+        "threat_size_bytes": 13746120,
+        "verdict_note": "benign_13mb_FP=[], padded_threat_rules=['mem.running_exe_hearthprobe'], real_payload_hit=True"
+      },
+      "elapsed_ms": 20.742,
+      "passed": true,
+      "test_id": "RT09_LARGE_PADDED_ELF_GT12MB"
+    },
+    {
+      "category": "Naming & Provenance",
+      "description": "Anonymous memfd_create named 'wayland-shm-surface' containing ELF header + synthetic markers",
+      "details": {
+        "report": {
+          "cow_pages": 0,
+          "dram_bytes": 66161,
+          "evidence": [
+            {
+              "mem.ai_apt_fileless_agent": {
+                "cred_agent_pillars": 2,
+                "embedded_elf": true,
+                "exfil_pillars": 1,
+                "stage_pillars": 3
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [
+            "mem.ai_apt_fileless_agent"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 22,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "detected=True, rules=['mem.ai_apt_fileless_agent']"
+      },
+      "elapsed_ms": 6.784,
+      "passed": true,
+      "test_id": "RT10_MEMFD_WAYLAND_NAME_SPOOF"
+    },
+    {
+      "category": "Naming & Provenance",
+      "description": "Python launched via normal file script (no pipe/memfd) with 128 KiB anon rw-p markers (>65536 filter)",
+      "details": {
+        "normal_file_script_128k": {
+          "cow_pages": 0,
+          "dram_bytes": 74240,
+          "evidence": [
+            {
+              "mem.ai_apt_fileless_agent": {
+                "cred_agent_pillars": 2,
+                "embedded_elf": false,
+                "exfil_pillars": 2,
+                "stage_pillars": 2
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.ai_apt_fileless_agent"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 29,
+          "text_diff_bytes": 0
+        },
+        "piped_stdin_128k_subcheck": {
+          "fd0": "pipe:[912]",
+          "report": {
+            "cow_pages": 0,
+            "dram_bytes": 74240,
+            "evidence": [
+              {
+                "mem.ai_apt_fileless_agent": {
+                  "cred_agent_pillars": 2,
+                  "embedded_elf": false,
+                  "exfil_pillars": 2,
+                  "stage_pillars": 2
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.ai_apt_fileless_agent"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 29,
+            "text_diff_bytes": 0
+          }
+        },
+        "verdict_note": "file_script_128k_hit=True, piped_stdin_128k_hit=True"
+      },
+      "elapsed_ms": 16.606,
+      "passed": true,
+      "test_id": "RT11_INTERPRETER_FILE_SCRIPT_128K_RW"
+    },
+    {
+      "category": "Naming & Provenance",
+      "description": "GOT/PLT redirection to .so in user-created /tmp/.mount_test_untrusted/ (BENIGN_TMP_PREFIXES)",
+      "details": {
+        "hijacked_slot_idx": 8,
+        "hook_call_result": 229,
+        "hook_path": "/tmp/.mount_test_untrusted/libgot_hook.so",
+        "report": {
+          "cow_pages": 0,
+          "dram_bytes": 32792,
+          "evidence": [
+            {
+              "mem.rogue_shared_object": {
+                "deleted": false,
+                "temp_dir": true
+              }
+            },
+            {
+              "mem.got_plt_hijack": {
+                "hijacked_slots": 1
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 1,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.rogue_shared_object",
+            "mem.got_plt_hijack"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 20,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "live_hook_res=229 (expected 229), detected=True, rules=['mem.rogue_shared_object', 'mem.got_plt_hijack']"
+      },
+      "elapsed_ms": 1.501,
+      "passed": true,
+      "test_id": "RT12_GOT_REDIRECT_TMP_MOUNT_PREFIX"
+    },
+    {
+      "category": "Naming & Provenance",
+      "description": "GOT/PLT redirection into an unlinked (deleted) shared library",
+      "details": {
+        "hijacked_slot_idx": 8,
+        "hook_call_result": 229,
+        "report": {
+          "cow_pages": 0,
+          "dram_bytes": 17664,
+          "evidence": [
+            {
+              "mem.rogue_shared_object": {
+                "deleted": true,
+                "temp_dir": false
+              }
+            },
+            {
+              "mem.got_plt_hijack": {
+                "hijacked_slots": 1
+              }
+            }
+          ],
+          "flagged": true,
+          "got_hijacked_slots": 1,
+          "mode": "tier1_vm_readv",
+          "rules": [
+            "mem.rogue_shared_object",
+            "mem.got_plt_hijack"
+          ],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "live_hook_res=229, rules=['mem.got_plt_hijack', 'mem.rogue_shared_object'], both_caught=True"
+      },
+      "elapsed_ms": 1.201,
+      "passed": true,
+      "test_id": "RT13_GOT_REDIRECT_DELETED_SO"
+    },
+    {
+      "category": "Benign-Twin FPR",
+      "description": "Multi-page (64 KiB) benign W^X JIT calling file-backed helper (Plane B direct + Plane A Yama-1)",
+      "details": {
+        "jit_return_value": 67,
+        "plane_a_sibling": {
+          "cow_pages": 0,
+          "dram_bytes": 21136,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "plane_b_direct": {
+          "cow_pages": 0,
+          "dram_bytes": 90768,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 17,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "jit_out=67, planeB_clean=True, planeA_clean=True (planeA_rules=[])"
+      },
+      "elapsed_ms": 31.367,
+      "passed": true,
+      "test_id": "RT14_BENIGN_64K_MULTIPAGE_WX_JIT"
+    },
+    {
+      "category": "Benign-Twin FPR",
+      "description": "Benign Python ctypes RWX closure + benign Wayland memfd SHM IPC in same process",
+      "details": {
+        "tick1": {
+          "cow_pages": 0,
+          "dram_bytes": 741888,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier1_vm_readv",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 43,
+          "text_diff_bytes": 0
+        },
+        "tick2": {
+          "cow_pages": 0,
+          "dram_bytes": 0,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "skipped_quiescent",
+          "rules": [],
+          "skipped_quiescent": true,
+          "syscalls": 4,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "tick1_clean=True, tick2_clean=True, tick2_skip=True"
+      },
+      "elapsed_ms": 14.355,
+      "passed": true,
+      "test_id": "RT15_BENIGN_CTYPES_PLUS_WAYLAND"
+    },
+    {
+      "category": "Benign-Twin FPR",
+      "description": "Benign mprotect(RW -> RO) RELRO hardening on anonymous mapping across ticks",
+      "details": {
+        "tick1_rw": {
+          "cow_pages": 0,
+          "dram_bytes": 21136,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "tier0_unprivileged",
+          "rules": [],
+          "skipped_quiescent": false,
+          "syscalls": 13,
+          "text_diff_bytes": 0
+        },
+        "tick2_ro": {
+          "cow_pages": 0,
+          "dram_bytes": 0,
+          "evidence": [],
+          "flagged": false,
+          "got_hijacked_slots": 0,
+          "mode": "skipped_quiescent",
+          "rules": [],
+          "skipped_quiescent": true,
+          "syscalls": 12,
+          "text_diff_bytes": 0
+        },
+        "verdict_note": "tick1_clean=True, tick2_clean=True"
+      },
+      "elapsed_ms": 3.923,
+      "passed": true,
+      "test_id": "RT16_BENIGN_RELRO_RW_TO_RO"
+    },
+    {
+      "category": "Privacy & Safety",
+      "description": "Privacy canary REDTEAM_CANARY_SECRET_778899 adjacent to markers in C & Python RAM",
+      "details": {
+        "c_flagged": true,
+        "c_rules": [
+          "mem.anon_exec_raw_syscalls",
+          "mem.anon_exec_obfuscated_payload"
+        ],
+        "canary_leaks": [],
+        "py_flagged": true,
+        "py_rules": [
+          "mem.ai_apt_fileless_agent"
+        ],
+        "verdict_note": "c_flagged=True, py_flagged=True, leaks=0"
+      },
+      "elapsed_ms": 12.921,
+      "passed": true,
+      "test_id": "RT17_PRIVACY_CANARY_ZERO_LEAK"
+    },
+    {
+      "category": "Privacy & DoS",
+      "description": "3,000-VMA fragmented latency/MAX_VMA_COUNT truncation + non-UTF8 filename mapping",
+      "details": {
+        "frag_3000_benign": {
+          "inspect_ms": 10.849,
+          "maps_lines": 3021,
+          "report": {
+            "cow_pages": 0,
+            "dram_bytes": 21136,
+            "evidence": [],
+            "flagged": false,
+            "got_hijacked_slots": 0,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "skipped_quiescent": false,
+            "syscalls": 13,
+            "text_diff_bytes": 0
+          }
+        },
+        "frag_3000_high_exec_past_2048": {
+          "high_vma_line_index": 3012,
+          "inspect_ms": 12.393,
+          "max_vma_count_cap": 2048,
+          "report": {
+            "cow_pages": 0,
+            "dram_bytes": 29328,
+            "evidence": [
+              {
+                "mem.anon_exec_raw_syscalls": {
+                  "raw_syscall_opcodes": 2,
+                  "rwx": false,
+                  "syscalls": [
+                    "execve",
+                    "execveat"
+                  ]
+                }
+              },
+              {
+                "mem.anon_exec_obfuscated_payload": {
+                  "marker_count": 2,
+                  "rc4_sbox": false,
+                  "xor_recovered": false
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 17,
+            "text_diff_bytes": 0
+          }
+        },
+        "nonutf8_mapping": {
+          "crashed": false,
+          "report": {
+            "cow_pages": 0,
+            "dram_bytes": 40392,
+            "evidence": [
+              {
+                "mem.rogue_shared_object": {
+                  "deleted": false,
+                  "temp_dir": true
+                }
+              }
+            ],
+            "flagged": true,
+            "got_hijacked_slots": 0,
+            "inspect_ms": 3.751,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.rogue_shared_object"
+            ],
+            "skipped_quiescent": false,
+            "syscalls": 19,
+            "text_diff_bytes": 0
+          },
+          "utf8_json_error": ""
+        },
+        "verdict_note": "frag3000_ms=10.85 (lines=3021, fp=False), high_exec_idx=3012_caught=True, nonutf8_ok=True"
+      },
+      "elapsed_ms": 41.38,
+      "passed": true,
+      "test_id": "RT18_3000VMA_RESILIENCE_AND_NONUTF8"
+    }
+  ]
+}

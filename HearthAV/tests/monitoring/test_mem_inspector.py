@@ -212,8 +212,13 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
         self.assertTrue(any(f.rule_id == "mem.anon_exec_raw_syscalls" for f in findings))
 
     def test_rc16_spoofed_tmp_mount_rejected_while_synthetic_appimage_preserved(self):
-        # Synthetic non-existent AppImage path keeps unit-test compatibility
-        self.assertFalse(behavior._suspicious_temp("/tmp/.mount_NonExistentUnitTestApp99/app"))
+        # Synthetic non-existent AppImage path keeps process_rules unit-test compatibility
+        self.assertEqual(behavior.process_rules("/tmp/.mount_NonExistentUnitTestApp99/app", [b"app"], []), [])
+        # Direct _suspicious_temp and deleted /tmp/.mount_ paths MUST fail closed (RC-19)
+        self.assertTrue(behavior._suspicious_temp("/tmp/.mount_RemovedAfterRmdir/worker"))
+        self.assertTrue(behavior._suspicious_temp("/tmp/.mount_FakeApp/worker (deleted)"))
+        del_map = b"7f005000-7f006000 r-xp 00000000 08:01 12 /tmp/.mount_FakeLib/libspoof.so (deleted)\n"
+        self.assertEqual(behavior.mapping_rules(del_map, "/usr/bin/python3"), {behavior.TEMP_MAPPING})
         # Real directory on /tmp's own st_dev (not a FUSE mount) MUST be flagged by both behavior & mem_inspector
         fake_dir = Path(f"/tmp/.mount_hearth_unit_spoof_{os.getpid()}")
         fake_bin = fake_dir / "worker"
@@ -229,6 +234,19 @@ class TestLiveMemoryInspectorRuntime(unittest.TestCase):
                 fake_bin.unlink()
             if fake_dir.exists():
                 fake_dir.rmdir()
+
+    def test_rc18_symmetric_vma_merge_delta_extraction(self):
+        prev_start = {0x6FFFF000: (0x70000000, "---p"), 0x70000000: (0x70050000, "rw-p"), 0x70060000: (0x70070000, "rw-p")}
+        prev_end = {0x70000000: (0x6FFFF000, "---p"), 0x70050000: (0x70000000, "rw-p"), 0x70070000: (0x70060000, "rw-p")}
+        # Downward merge into 320 KiB rw-p replacing an old PROT_NONE slot -> exact 4 KiB delta!
+        v_down = rules.VmaEntry(0x6FFFF000, 0x70050000, "rw-p", 0, "00:00", 0, "")
+        self.assertEqual(mem_inspector.LiveMemoryInspector._new_nonexec_delta(v_down, prev_start, prev_end), (0x6FFFF000, 0x70000000))
+        # Upward merge above 320 KiB VMA -> exact 4 KiB delta
+        v_up = rules.VmaEntry(0x70000000, 0x70051000, "rw-p", 0, "00:00", 0, "")
+        self.assertEqual(mem_inspector.LiveMemoryInspector._new_nonexec_delta(v_up, prev_start, prev_end), (0x70050000, 0x70051000))
+        # Bridge merge between two existing VMAs -> exact interior delta
+        v_bridge = rules.VmaEntry(0x70000000, 0x70070000, "rw-p", 0, "00:00", 0, "")
+        self.assertEqual(mem_inspector.LiveMemoryInspector._new_nonexec_delta(v_bridge, prev_start, prev_end), (0x70050000, 0x70060000))
 
 
 if __name__ == "__main__":

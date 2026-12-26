@@ -2,15 +2,15 @@
   "program": "HearthMem v1 (Session 5) \u2014 Novel, Effective, Battery-Optimized Live Process Memory Inspection R&D",
   "branch": "research/memory-inspector-v1",
   "started_at": "2026-12-26 05:40:30 UTC",
-  "updated_at": "2026-12-26 06:15:14 UTC",
+  "updated_at": "2026-12-26 06:42:12 UTC",
   "status": "RUNNING",
-  "current_phase": "Cycle 6 \u00b7 Law 5 Independent Unseen Generalization Audit on H9",
+  "current_phase": "Phase 7 \u00b7 Law 5c Final Independent Sign-Off Audit (H9c)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
     "kernel": "6.8.0-163-generic",
-    "runs_completed": 9,
-    "last_run_at": "2026-12-26 06:15:14 UTC"
+    "runs_completed": 11,
+    "last_run_at": "2026-12-26 06:42:12 UTC"
   },
   "kpis": {
     "baseline": {
@@ -35,17 +35,17 @@
       "benign_twin_fpr_pct": 0.0,
       "evasion_stealth_resilience_pct": 100.0,
       "code_integrity_fidelity_pct": 100.0,
-      "battery_energy_efficiency_pct": 96.88,
+      "battery_energy_efficiency_pct": 97.74,
       "non_disruption_privacy_safety_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "scan_p50_ms": 0.637,
-      "scan_p99_ms": 10.393,
+      "scan_p50_ms": 0.629,
+      "scan_p99_ms": 9.923,
       "dram_skip_pct": 100.0,
-      "est_energy_mj_per_hr": 20088.673,
-      "cpu_duty_pct": 0.1561,
-      "energy_reduction_vs_bruteforce": 127.51,
+      "est_energy_mj_per_hr": 14631.402,
+      "cpu_duty_pct": 0.1128,
+      "energy_reduction_vs_bruteforce": 174.05,
       "zero_regression_pct": 100.0,
-      "overall_mem_score_pct": 99.61
+      "overall_mem_score_pct": 99.72
     }
   },
   "agents": [
@@ -77,13 +77,13 @@
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/mem-v1/redteam",
       "status": "ACTIVE",
-      "focus": "Law 5 Unseen Generalization Audit (12 brand-new unseen probes + 18/18 regression)"
+      "focus": "Running final Law 5c independent sign-off audit on H9c"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/memory-inspector-v1",
       "status": "DONE",
-      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+      "focus": "H9c verified: 38/38 Law 4/5/5b, 99.72% KVM PROD, 174.1x energy win"
     }
   ],
   "git": {
@@ -92,14 +92,14 @@
     "research_branches": [
       {
         "name": "research/memory-inspector-v1",
-        "sha": "67263df",
-        "when": "18 minutes ago",
-        "subject": "feat(mem-inspector): graduate HearthMem v1 (H1-H8, 99.56% KVM, 113x energy reduction, 0% FPR)"
+        "sha": "c956c67",
+        "when": "10 minutes ago",
+        "subject": "fix(mem-inspector): H9b remediation of Law 5 RC-13..RC-16 (18/18 Law 4, 12/12 Law 5, 99.67% KVM, 148.2x energy win)"
       },
       {
         "name": "research/immune-ml-v2",
         "sha": "ae2a431",
-        "when": "50 minutes ago",
+        "when": "77 minutes ago",
         "subject": "docs(readme): document HearthImmune ML v2 battery-efficient liquid sentinel & paper"
       },
       {
@@ -109,9 +109,11 @@
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 1,
+    "commits_ahead_of_main": 3,
     "recent_commits": [
-      "67263df (HEAD -> research/memory-inspector-v1) feat(mem-inspector): graduate HearthMem v1 (H1-H8, 99.56% KVM, 113x energy reduction, 0% FPR)"
+      "c956c67 (HEAD -> research/memory-inspector-v1) fix(mem-inspector): H9b remediation of Law 5 RC-13..RC-16 (18/18 Law 4, 12/12 Law 5, 99.67% KVM, 148.2x energy win)",
+      "f72fe59 fix(mem-inspector): H9 root-cause remediation of Law 4 RC-1..RC-12 (18/18 Wargame, 99.61% KVM, 127.5x energy win)",
+      "67263df feat(mem-inspector): graduate HearthMem v1 (H1-H8, 99.56% KVM, 113x energy reduction, 0% FPR)"
     ]
   }
 }

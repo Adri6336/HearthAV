@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector.
 
-Graduated from Session 5 (HearthMem v1, H1-H9b) and hardened against Law 4/5 Red-Team RC-1..RC-16:
+Graduated from Session 5 (HearthMem v1, H1-H9c) and hardened against Law 4/5 Red-Team RC-1..RC-19:
   - Tier 00: Nanosecond /proc/<pid>/schedstat + /proc/<pid>/stat single-thread zero-
     execution pre-gate (with periodic 1-in-8 anti-external-injection maps sweep).
   - Tier 0:  Zero-smaps contiguous binary /proc/<pid>/pagemap pread() CoW-scar oracle
@@ -109,7 +109,8 @@ class _PidEpoch:
     rwx_vmas: list[tuple[int, int]]
     rwx_digest: bytes
     tracked_anon_exec: list[_TrackedAnonExec]
-    anon_nonexec_map: dict[int, int]
+    anon_nonexec_map: dict[int, tuple[int, str]]
+    anon_nonexec_end_map: dict[int, tuple[int, str]]
     file_exec_vmas: list[tuple[int, int]]
     has_textrel: bool
     tick_count: int
@@ -632,22 +633,62 @@ class LiveMemoryInspector:
             syscalls=self.counters.syscalls - sys_before,
         ), -1
 
+    @staticmethod
+    def _new_nonexec_delta(
+        v: VmaEntry,
+        prev_start_map: dict[int, tuple[int, str]],
+        prev_end_map: dict[int, tuple[int, str]],
+    ) -> tuple[int, int] | None:
+        """Return newly added [start, end) delta for a non-exec VMA across all 4 Linux vma_merge topologies (RC-18).
+
+        Requires identical permissions to treat a boundary as unchanged so mremap(MREMAP_FIXED)
+        into a pre-existing PROT_NONE guard slot that merges into an adjacent rw-p VMA is never masked.
+        """
+        st_ent = prev_start_map.get(v.start)
+        en_ent = prev_end_map.get(v.end)
+        prev_end = st_ent[0] if (st_ent is not None and st_ent[1] == v.perms) else None
+        prev_start = en_ent[0] if (en_ent is not None and en_ent[1] == v.perms) else None
+        if prev_end is not None and prev_start is not None:
+            # 3-way bridge merge ([A,B) + [B,C) + [C,D) -> [A,D))
+            return (prev_end, prev_start) if prev_end < prev_start else None
+        if prev_end is not None:
+            # Upward merge ([A,B) -> [A,B+d))
+            return (prev_end, v.end) if v.end > prev_end else None
+        if prev_start is not None:
+            # Downward merge ([B,C) -> [B-d,C))
+            return (v.start, prev_start) if v.start < prev_start else None
+        # Brand-new standalone VMA (or permission-changed slot such as PROT_NONE -> rw-p)
+        return (v.start, v.end)
+
     def _track_sleep_transitions(
         self,
         vmas: list[VmaEntry],
         prev_tracked: list[_TrackedAnonExec],
-        prev_anon_nonexec_map: dict[int, int],
+        prev_anon_nonexec_map: dict[int, tuple[int, str]],
+        prev_anon_nonexec_end_map: dict[int, tuple[int, str]],
         pm_fd: int,
     ) -> tuple[list[MemFinding], list[_TrackedAnonExec]]:
-        """Tier-0C interval & mremap-relocation sleep-obfuscation tracker (RC-3, RC-4, RC-13)."""
+        """Tier-0C interval & mremap-relocation sleep-obfuscation tracker (RC-3, RC-4, RC-13, RC-17, RC-18)."""
         findings: list[MemFinding] = []
         cur_anon_exec = [v for v in vmas if v.is_anonymous and v.is_exec]
         cur_anon_nonexec = [v for v in vmas if v.is_anonymous and not v.is_exec]
         updated: list[_TrackedAnonExec] = []
         claimed_reloc_starts: set[int] = set()
 
+        # Precompute total newly added anonymous rw-p bytes across this tick (distinguishes benign malloc churn!)
+        all_new_nonexec: list[tuple[int, int, str]] = []
+        total_new_rw_bytes = 0
+        for v in cur_anon_nonexec:
+            delta = self._new_nonexec_delta(v, prev_anon_nonexec_map, prev_anon_nonexec_end_map)
+            if delta is not None:
+                d_start, d_end = delta
+                all_new_nonexec.append((d_start, d_end, v.perms))
+                if v.perms == "rw-p":
+                    total_new_rw_bytes += d_end - d_start
+
         # 1. Check every previously tracked anonymous executable interval against current layout
         for tr in prev_tracked[:64]:
+            tr_sz = tr.end - tr.start
             exec_match = next((v for v in cur_anon_exec if v.start < tr.end and tr.start < v.end), None)
             if exec_match is not None:
                 if not tr.currently_exec:
@@ -670,7 +711,15 @@ class LiveMemoryInspector:
                 ov_pages = max(1, (ov_end - ov_start) // PAGE_SIZE)
                 pm_chk = _query_pagemap_fd(pm_fd, ov_start, min(8, ov_pages), self.counters)
                 res_cnt = sum(1 for _, pres, _, _, _ in pm_chk if pres)
-                if tr.currently_exec and res_cnt > 0:
+                # RC-17 fix: distinguish munmap(r-xp) + top-down malloc(>=64K rw-p) VA reuse from genuine mprotect!
+                nm_delta = self._new_nonexec_delta(nonexec_match, prev_anon_nonexec_map, prev_anon_nonexec_end_map)
+                nm_delta_sz = (nm_delta[1] - nm_delta[0]) if nm_delta is not None else (nonexec_match.end - nonexec_match.start)
+                likely_allocator_reuse = (
+                    nonexec_match.perms == "rw-p"
+                    and nm_delta_sz >= 65536
+                    and nm_delta_sz > tr_sz * 2
+                )
+                if tr.currently_exec and res_cnt > 0 and not likely_allocator_reuse:
                     findings.append(MemFinding(
                         rule_id="mem.sleep_obfuscation_flip",
                         mitre="T1027+T1497",
@@ -679,27 +728,25 @@ class LiveMemoryInspector:
                         evidence={"transition": f"{tr.last_perms}->{nonexec_match.perms}", "resident_pages": res_cnt},
                     ))
                 if res_cnt > 0:
-                    # Preserve exact sub-region interval even if Linux vma_merge() coalesced it!
+                    # Preserve exact sub-region interval even if Linux vma_merge() coalesced it (or silently monitor reuse for wake!)
                     updated.append(_TrackedAnonExec(ov_start, ov_end, nonexec_match.perms, False))
                 continue
 
-            # RC-13 fix: handle mremap(MREMAP_MAYMOVE) VA relocation (standalone or vma_merge-expanded) + non-exec strip!
+            # RC-13 + RC-17 + RC-18 fix: symmetric mremap(MREMAP_MAYMOVE) delta correlation (up/down/bridge vma_merge)
             if tr.currently_exec and pm_fd >= 0:
-                tr_sz = tr.end - tr.start
                 max_reloc_sz = max(tr_sz * 8, 256 * 1024)
                 new_regions: list[tuple[int, int, str]] = []
-                for v in cur_anon_nonexec:
-                    prev_end = prev_anon_nonexec_map.get(v.start)
-                    if prev_end is None:
-                        r_start, r_end = v.start, v.end
-                    elif v.end > prev_end:
-                        r_start, r_end = prev_end, v.end
-                    else:
-                        continue
+                for r_start, r_end, r_perms in all_new_nonexec:
                     if r_start in claimed_reloc_starts:
                         continue
-                    if PAGE_SIZE <= (r_end - r_start) <= max_reloc_sz:
-                        new_regions.append((r_start, r_end, v.perms))
+                    r_sz = r_end - r_start
+                    if not (PAGE_SIZE <= r_sz <= max_reloc_sz):
+                        continue
+                    # Guard rw-p against benign munmap + malloc churn (---p / r--p are never created by malloc!)
+                    if r_perms == "rw-p":
+                        if r_sz > max(tr_sz * 2, 32 * 1024) or total_new_rw_bytes > max(tr_sz * 4, 128 * 1024):
+                            continue
+                    new_regions.append((r_start, r_end, r_perms))
                 res_cands: list[tuple[int, int, str, int]] = []
                 for r_start, r_end, r_perms in new_regions[:8]:
                     c_pages = max(1, (r_end - r_start) // PAGE_SIZE)
@@ -707,7 +754,6 @@ class LiveMemoryInspector:
                     res_cnt = sum(1 for _, pres, _, _, _ in pm_chk if pres)
                     if res_cnt > 0:
                         res_cands.append((r_start, r_end, r_perms, res_cnt))
-                # Strict 1..2 candidate bound avoids allocator spray FPs while catching mremap+mprotect
                 if 1 <= len(res_cands) <= 2:
                     res_cands.sort(key=lambda item: abs((item[1] - item[0]) - tr_sz))
                     r_start, r_end, r_perms, res_cnt = res_cands[0]
@@ -1038,6 +1084,7 @@ class LiveMemoryInspector:
             same_proc = prev is not None and prev.starttime == starttime
             prev_tracked = prev.tracked_anon_exec if same_proc else []
             prev_anon_nonexec = prev.anon_nonexec_map if same_proc else {}
+            prev_anon_nonexec_end = prev.anon_nonexec_end_map if same_proc else {}
             tracked_iv = tuple((t.start, t.end) for t in prev_tracked)
             exec_proj_digest, vmas = extract_exec_projection(maps_raw, tracked_iv)
             if pm_fd < 0:
@@ -1113,8 +1160,10 @@ class LiveMemoryInspector:
                         so_f, _ = self._scan_elf_fd_cached(p_clean, p_clean, is_volatile_image=False)
                         findings.extend(so_f)
 
-            # Tier 0C: Interval & mremap-relocation sleep-obfuscation detector (RC-3, RC-4, RC-13!)
-            sleep_f, new_tracked = self._track_sleep_transitions(vmas, prev_tracked, prev_anon_nonexec, pm_fd)
+            # Tier 0C: Interval & mremap-relocation sleep-obfuscation detector (RC-3, RC-4, RC-13, RC-17, RC-18!)
+            sleep_f, new_tracked = self._track_sleep_transitions(
+                vmas, prev_tracked, prev_anon_nonexec, prev_anon_nonexec_end, pm_fd
+            )
             if sleep_f:
                 suspicious = True
                 findings.extend(sleep_f)
@@ -1179,7 +1228,12 @@ class LiveMemoryInspector:
             new_tracked_iv = tuple((t.start, t.end) for t in new_tracked)
             final_proj_digest = compute_exec_projection_digest(maps_raw, new_tracked_iv)
             anon_nonexec_now = (
-                {v.start: v.end for v in vmas if v.is_anonymous and not v.is_exec}
+                {v.start: (v.end, v.perms) for v in vmas if v.is_anonymous and not v.is_exec}
+                if new_tracked
+                else {}
+            )
+            anon_nonexec_end_now = (
+                {v.end: (v.start, v.perms) for v in vmas if v.is_anonymous and not v.is_exec}
                 if new_tracked
                 else {}
             )
@@ -1201,6 +1255,7 @@ class LiveMemoryInspector:
                     rwx_digest=rwx_digest,
                     tracked_anon_exec=new_tracked,
                     anon_nonexec_map=anon_nonexec_now,
+                    anon_nonexec_end_map=anon_nonexec_end_now,
                     file_exec_vmas=file_exec_meta,
                     has_textrel=has_textrel,
                     tick_count=(prev.tick_count + 1) if prev else 1,

@@ -230,14 +230,17 @@ _BENIGN_TEMP_PREFIXES = ("/tmp/go-build", "/tmp/pip-build-env-", "/tmp/pytest-of
 _BENIGN_TEMP_MAP_PREFIXES = ("/tmp/jna-", "/tmp/pip-build-env-", "/tmp/go-build")
 _RO_FUSE_MOUNT_CACHE = [0.0, ()]
 _TMP_STAT_DEV_CACHE = [None]
+_SPOOFED_TMP_MOUNT_ROOTS = set()
 
 
-def _verified_ro_fuse_tmp_mount(path):
-    """Verify /tmp/.mount_* lives on a separate read-only FUSE mount (RC-16 anti-spoofing)."""
-    if not path.startswith("/tmp/.mount_"):
+def _verified_ro_fuse_tmp_mount(path, *, allow_missing_synthetic=False):
+    """Verify /tmp/.mount_* lives on a separate read-only FUSE mount (RC-16/RC-19 anti-spoofing)."""
+    if not path.startswith("/tmp/.mount_") or path.endswith(" (deleted)"):
         return False
     parts = path.split("/")
     mount_root = "/tmp/" + parts[2] if len(parts) >= 3 and parts[2].startswith(".mount_") else ""
+    if mount_root and mount_root in _SPOOFED_TMP_MOUNT_ROOTS:
+        return False
     st = None
     for probe in (path, mount_root):
         if not probe:
@@ -248,14 +251,20 @@ def _verified_ro_fuse_tmp_mount(path):
         except OSError:
             continue
     if st is None:
-        # Non-existent synthetic path string (e.g. offline unit tests); preserve AppImage exemption.
-        return True
+        return bool(allow_missing_synthetic)
+    st_dev = getattr(st, "st_dev", None)
+    if st_dev is None:
+        return bool(allow_missing_synthetic)
     if _TMP_STAT_DEV_CACHE[0] is None:
         try:
-            _TMP_STAT_DEV_CACHE[0] = os.stat("/tmp").st_dev
+            _TMP_STAT_DEV_CACHE[0] = getattr(os.stat("/tmp"), "st_dev", -1)
         except OSError:
             _TMP_STAT_DEV_CACHE[0] = -1
-    if _TMP_STAT_DEV_CACHE[0] != -1 and st.st_dev == _TMP_STAT_DEV_CACHE[0]:
+    if _TMP_STAT_DEV_CACHE[0] != -1 and st_dev == _TMP_STAT_DEV_CACHE[0]:
+        if mount_root:
+            if len(_SPOOFED_TMP_MOUNT_ROOTS) >= 128:
+                _SPOOFED_TMP_MOUNT_ROOTS.clear()
+            _SPOOFED_TMP_MOUNT_ROOTS.add(mount_root)
         return False
     now = time.monotonic()
     if now - _RO_FUSE_MOUNT_CACHE[0] >= 5.0:
@@ -279,13 +288,13 @@ def _verified_ro_fuse_tmp_mount(path):
     return any(path == mp or path.startswith(mp + "/") for mp in _RO_FUSE_MOUNT_CACHE[1])
 
 
-def _suspicious_temp(path):
+def _suspicious_temp(path, *, allow_missing_synthetic=False):
     if not path.startswith(TEMP_DIRS):
         return False
     if path.startswith(_BENIGN_TEMP_PREFIXES):
         return False
     if path.startswith("/tmp/.mount_"):
-        return not _verified_ro_fuse_tmp_mount(path)
+        return not _verified_ro_fuse_tmp_mount(path, allow_missing_synthetic=allow_missing_synthetic)
     return True
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "python", "python3", "node", "perl", "ruby",
           "nodejs", "php", "pwsh", "lua", "deno", "bun", "tclsh"}
@@ -294,10 +303,10 @@ UPLOAD = (b"--data", b"--form", b"--upload-file", b"--post-file", b"--body-file"
           b"-F", b"-T", b"-d")
 
 
-def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None):
+def process_rules(exe, args, downloads, *, cwd=None, stdin_target=None, strict_mount=False):
     reasons = []
     path = exe.removesuffix(" (deleted)")
-    if _suspicious_temp(path):
+    if _suspicious_temp(exe, allow_missing_synthetic=not strict_mount):
         reasons.append("Program running from a temporary directory")
     if path.startswith("/memfd:"):
         reasons.append("Program running from an anonymous memory file")
@@ -400,7 +409,7 @@ class ExecutableAreas:
                 self.anonymous |= len(fields) == 5
 
 
-def mapping_rules(data, exe):
+def mapping_rules(data, exe, *, strict_mount=False):
     """Observe file-backed executable areas only. No process memory, argv or library path is logged."""
     areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
     reasons = set()
@@ -409,7 +418,10 @@ def mapping_rules(data, exe):
         if not path.startswith("/") or path == exe or path.startswith("/memfd:"):
             continue
         if path.startswith(TEMP_DIRS) and not path.startswith(_BENIGN_TEMP_MAP_PREFIXES):
-            if not (path.startswith("/tmp/.mount_") and _verified_ro_fuse_tmp_mount(path)):
+            if not (
+                path.startswith("/tmp/.mount_")
+                and _verified_ro_fuse_tmp_mount(path, allow_missing_synthetic=not strict_mount)
+            ):
                 reasons.add(TEMP_MAPPING)
         elif path.startswith(str(HOME)+"/") and path.endswith(" (deleted)"):
             reasons.add(DELETED_MAPPING)
@@ -594,8 +606,8 @@ def _process_exe_context(base, exe, rule_id):
     return {"exe_sha256": exe_sha, "rule_id": rule_id}
 
 
-def risky_origin(exe, downloads):
-    return (_suspicious_temp(exe) or exe.startswith("/memfd:")
+def risky_origin(exe, downloads, *, strict_mount=False):
+    return (_suspicious_temp(exe, allow_missing_synthetic=not strict_mount) or exe.startswith("/memfd:")
             or (exe.endswith(" (deleted)") and exe.startswith(str(HOME) + "/"))
             or any(Path(exe).is_relative_to(d) for d in downloads))
 
@@ -654,7 +666,7 @@ def launch_evidence(base, identity, downloads):
             stdin_target = os.readlink(base + "/fd/0")
         except OSError:
             pass
-    reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target)
+    reasons = process_rules(exe, args, downloads, cwd=cwd, stdin_target=stdin_target, strict_mount=True)
     if reasons:
         context = process_context(base, exe, args)
         if process_identity(base, pid) == identity and os.stat(base).st_uid == os.getuid():
@@ -814,7 +826,7 @@ class Processes:
         base = "/proc/"+pid
         areas = data if isinstance(data, ExecutableAreas) else ExecutableAreas(data)
         wx = areas.wx
-        volatile = _suspicious_temp(exe) or exe.startswith("/memfd:")
+        volatile = _suspicious_temp(exe, allow_missing_synthetic=True) or exe.startswith("/memfd:")
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
         maps_partial = partial
         read = written = None
@@ -972,7 +984,7 @@ class Processes:
                 chunk = chunk[:MAP_LIMIT].rpartition(b"\n")[0]
             self.stats["inspected"] += 1
             areas = ExecutableAreas(chunk)
-            hits = mapping_rules(areas, exe)
+            hits = mapping_rules(areas, exe, strict_mount=True)
             try:
                 self.dynamic(identity, areas, hits, partial)
             except (IndexError,OSError,ValueError):
