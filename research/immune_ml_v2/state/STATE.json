@@ -2,19 +2,47 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 00:09:04 UTC",
+  "updated_at": "2026-12-26 00:26:23 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 1 \u00b7 Building 8-Archetype Temporal Corpus, Healing Harness & C0 Baseline",
+  "current_phase": "Phase 4 \u00b7 H6 Independent Read-Only Red-Team Adversarial Wargame (Law 4)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
-    "kernel": "Linux 6.8.0-163-generic (KVM)",
-    "runs_completed": 1,
-    "last_run_at": "2026-12-26 00:08:06 UTC"
+    "kernel": "Linux 6.8.0-163-generic",
+    "runs_completed": 5,
+    "last_run_at": "2026-12-26 00:26:22 UTC"
   },
   "kpis": {
-    "baseline": {},
-    "current": {}
+    "baseline": {
+      "temporal_killchain_recall_pct": 25.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 62.5,
+      "healing_blast_reduction_pct": 30.0,
+      "battery_energy_efficiency_pct": 73.1,
+      "anti_poisoning_drift_resilience_pct": 75.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 39.9,
+      "est_energy_uj_per_hr": 55.29,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.0407,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 70.7
+    },
+    "current": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 97.5,
+      "healing_blast_reduction_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 48.2,
+      "est_energy_uj_per_hr": 14.288,
+      "wakeup_skip_pct": 91.56,
+      "cpu_duty_pct": 0.017,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 99.69
+    }
   },
   "agents": [
     {
@@ -26,25 +54,25 @@
     {
       "name": "Immune-ML Corpus & Metrics Scientist",
       "branch": "research/imm-ml/corpus-metrics",
-      "status": "PENDING",
+      "status": "DONE",
       "focus": "8-archetype temporal telemetry corpus, irregular-dt regimes, benign twins, healing harness & C0 baseline"
     },
     {
       "name": "Continuous-Time & Edge-ML Architect",
       "branch": "research/imm-ml/ml-architectures",
-      "status": "PENDING",
+      "status": "DONE",
       "focus": "Head-to-head ablation: Baseline AE, Dense LTC (ODE), CfC, Sparse NCP-CfC, minGRU-CT, Spiking LIF-Delta, OnlineHD & Ternary/INT8"
     },
     {
       "name": "HearthImmune Closed-Loop Integration Engineer",
       "branch": "research/imm-ml/immune-fusion",
-      "status": "PENDING",
+      "status": "DONE",
       "focus": "Zero-dependency production hearth_immune_ml.py (Delta-NCP-CfC + Conformal PID / e-Value + M1/M2 reflex bridge)"
     },
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/imm-ml/redteam",
-      "status": "PENDING",
+      "status": "ACTIVE",
       "focus": "Read-only SHA-256 disjoint adversarial evasion, boiling-frog poisoning, sleep-gap & battery-drain DoS wargame"
     },
     {
@@ -60,18 +88,20 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "30ef008",
-        "when": "13 minutes ago",
-        "subject": "Fix GTK 3 partial-redraw wallpaper bleed inside .paper panels"
+        "sha": "c82a48c",
+        "when": "16 minutes ago",
+        "subject": "chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "26 minutes ago",
+        "when": "44 minutes ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 1,
+    "recent_commits": [
+      "c82a48c (HEAD -> research/immune-ml-v2) chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
+    ]
   }
 }

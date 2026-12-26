@@ -341,6 +341,7 @@
       "purpose": "Active homeostatic healing, 16-vector Linux persistence monitoring/reversion, pre-write shadow micro-journal, post-heal cross-view verification, and C11 core bindings.",
       "py_modules": [
         "hearth_immune",
+        "hearth_immune_ml",
         "hearth_immune_persist",
         "hearth_immune_reflex",
         "hearth_immune_shadow",

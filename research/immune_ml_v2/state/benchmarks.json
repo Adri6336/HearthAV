@@ -1,3 +1,288 @@
 {
-  "cycles": []
+  "cycles": [
+    {
+      "cycle_id": "S4_C0_BASELINE",
+      "description": "Unmodified production adaptive.py (12->5->12 stateless AE) + real ImmuneEngine/libhi_core.so in air-gapped KVM VM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 25.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 62.5,
+        "healing_blast_reduction_pct": 30.0,
+        "battery_energy_efficiency_pct": 73.1,
+        "anti_poisoning_drift_resilience_pct": 75.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 39.9,
+        "est_energy_uj_per_hr": 55.29,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.0407,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 70.7
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 40,
+          "total": 160,
+          "score_pct": 25.0,
+          "notes": "median TTFR=1.5 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 50,
+          "total": 80,
+          "score_pct": 62.5,
+          "notes": "mean regime score drift=0.0057"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 30,
+          "total": 100,
+          "score_pct": 30.0,
+          "notes": "blast reduction=0.0% (78/78 files), FCR=0.0%, persist=0.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 73,
+          "total": 100,
+          "score_pct": 73.1,
+          "notes": "55.29 uJ/hr, skip=0.0%, CPU=0.0407%, mem=716B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 12,
+          "total": 16,
+          "score_pct": 75.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"0/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=23.6us, p99=39.9us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "recorded_at": "2026-12-26 00:16:48 UTC"
+    },
+    {
+      "cycle_id": "S4_C1_ABLATION",
+      "description": "8-architecture head-to-head ablation (M0..M7): OnlineHD, Dense ODE-LTC, minGRU, minGRU-CT, Dense CfC, Sparse NCP-CfC, Ternary, INT8 Delta-LIF",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 98.75,
+        "healing_blast_reduction_pct": 93.08,
+        "battery_energy_efficiency_pct": 69.35,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 66.11,
+        "est_energy_uj_per_hr": 83.659,
+        "wakeup_skip_pct": 0.22,
+        "cpu_duty_pct": 0.0687,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 95.15
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 79,
+          "total": 80,
+          "score_pct": 98.75,
+          "notes": "mean regime score drift=0.0208"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 93,
+          "total": 100,
+          "score_pct": 93.08,
+          "notes": "blast reduction=84.62% (12/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 69,
+          "total": 100,
+          "score_pct": 69.35,
+          "notes": "83.659 uJ/hr, skip=0.22%, CPU=0.0687%, mem=1564B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=36.57us, p99=66.11us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "recorded_at": "2026-12-26 00:21:18 UTC"
+    },
+    {
+      "cycle_id": "S4_C2_H4B",
+      "description": "H4b Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF Closed-Form Liquid-minGRU-CT (M4b) vs Sparse NCP-CfC (M7b)",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 97.5,
+        "healing_blast_reduction_pct": 99.42,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 96.64,
+        "est_energy_uj_per_hr": 14.288,
+        "wakeup_skip_pct": 91.56,
+        "cpu_duty_pct": 0.0208,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 99.62
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 78,
+          "total": 80,
+          "score_pct": 97.5,
+          "notes": "mean regime score drift=0.0377"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 99,
+          "total": 100,
+          "score_pct": 99.42,
+          "notes": "blast reduction=98.72% (1/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "14.288 uJ/hr, skip=91.56%, CPU=0.0208%, mem=1152B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=55.78us, p99=96.64us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "recorded_at": "2026-12-26 00:23:21 UTC"
+    },
+    {
+      "cycle_id": "S4_C3_H5_PROD",
+      "description": "Production zero-dependency hearth_immune_ml.py + ImmuneEngine.assess_telemetry() verified in air-gapped Linux 6.8 KVM VM",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 97.5,
+        "healing_blast_reduction_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 48.2,
+        "est_energy_uj_per_hr": 14.288,
+        "wakeup_skip_pct": 91.56,
+        "cpu_duty_pct": 0.017,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 99.69
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 78,
+          "total": 80,
+          "score_pct": 97.5,
+          "notes": "mean regime score drift=0.0333"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "blast reduction=100.0% (0/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "14.288 uJ/hr, skip=91.56%, CPU=0.017%, mem=1088B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=31.01us, p99=48.2us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "recorded_at": "2026-12-26 00:26:22 UTC"
+    }
+  ]
 }

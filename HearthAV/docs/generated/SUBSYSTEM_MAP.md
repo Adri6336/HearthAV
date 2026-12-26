@@ -245,12 +245,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1478 | 4 | 7 | — | 5 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1536 | 4 | 8 | — | 6 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 634 | 1 | 0 | — | 1 | Battery-efficient continuous-time liquid ML sentinel for HearthImmune. |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | 1719 | 2 | 1 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
 | [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
 | [`hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | 880 | 1 | 1 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
 | [`hearth_immune_verify.py`](../../src/immune/hearth_immune_verify.py) | 754 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
-| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 868 | 6 | 0 | `FFI` | 3 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
+| [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 868 | 6 | 0 | `FFI` | 4 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 
 ## 7. Audit Ledger, MCP Server, Preferences & Guard (`audit_policy_integrity`)
 
@@ -461,6 +462,7 @@ Standard desktop package, portable tree (relative paths), single-file setup bund
 | [`src/hearthshell/hearthshell_url_policy.py`](../../src/hearthshell/hearthshell_url_policy.py) | /usr/lib/hearthav/hearthshell_url_policy.py | hearthshell_url_policy.py | hearthshell_url_policy.py | — | — | — |
 | [`src/hearthshell/hearthshell_words.py`](../../src/hearthshell/hearthshell_words.py) | /usr/lib/hearthav/hearthshell_words.py | hearthshell_words.py | hearthshell_words.py | — | — | — |
 | [`src/immune/hearth_immune.py`](../../src/immune/hearth_immune.py) | /usr/lib/hearthav/hearth_immune.py | hearth_immune.py | hearth_immune.py | — | — | — |
+| [`src/immune/hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | /usr/lib/hearthav/hearth_immune_ml.py | hearth_immune_ml.py | hearth_immune_ml.py | — | — | — |
 | [`src/immune/hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | /usr/lib/hearthav/hearth_immune_persist.py | hearth_immune_persist.py | hearth_immune_persist.py | — | — | — |
 | [`src/immune/hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | /usr/lib/hearthav/hearth_immune_reflex.py | hearth_immune_reflex.py | hearth_immune_reflex.py | — | — | — |
 | [`src/immune/hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | /usr/lib/hearthav/hearth_immune_shadow.py | hearth_immune_shadow.py | hearth_immune_shadow.py | — | — | — |

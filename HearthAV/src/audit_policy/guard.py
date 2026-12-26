@@ -131,7 +131,7 @@ if os.uname().machine in ("x86_64", "aarch64", "ppc64le", "riscv64"):
     for helper in SHELL_NATIVE:
         SOURCES[LIB+"/"+helper] = "prebuilt/"+helper
         EXEC.add(LIB+"/"+helper)
-IMMUNE_MODULES = ("hi_bindings", "hearth_immune_reflex", "hearth_immune_shadow",
+IMMUNE_MODULES = ("hi_bindings", "hearth_immune_ml", "hearth_immune_reflex", "hearth_immune_shadow",
                   "hearth_immune_persist", "hearth_immune_verify", "hearth_immune")
 IMMUNE_NATIVE = ("libhi_core.so",)
 for module in IMMUNE_MODULES:

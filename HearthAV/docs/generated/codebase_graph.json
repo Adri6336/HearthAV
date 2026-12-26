@@ -1943,7 +1943,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 680,
+            "line": 688,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2241,15 +2241,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 141,
-      "mod_total": 141,
-      "pub_cls_doc": 65,
-      "pub_cls_total": 172,
-      "pub_fn_doc": 541,
-      "pub_fn_total": 1725
+      "mod_doc": 142,
+      "mod_total": 142,
+      "pub_cls_doc": 68,
+      "pub_cls_total": 175,
+      "pub_fn_doc": 549,
+      "pub_fn_total": 1739
     },
-    "python_modules": 141,
-    "python_tests": 126,
+    "python_modules": 142,
+    "python_tests": 127,
     "rust_docstrings": {
       "pub_doc": 701,
       "pub_total": 1620,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 451,
+    "root_import_pairs": 452,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -3654,6 +3654,7 @@
         "preferences"
       ],
       "imports": [
+        "hearth_immune_ml",
         "hearth_immune_persist",
         "hearth_immune_reflex",
         "hearth_immune_shadow",
@@ -3662,11 +3663,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1478,
+      "loc": 1536,
       "long_functions": [
         {
-          "end_line": 1142,
-          "line": 768,
+          "end_line": 1197,
+          "line": 823,
           "loc": 375,
           "name": "handle_signal"
         }
@@ -3674,7 +3675,7 @@
       "name": "hearth_immune",
       "path": "HearthAV/src/immune/hearth_immune.py",
       "public_classes": 3,
-      "public_functions": 24,
+      "public_functions": 25,
       "rel": "src/immune/hearth_immune.py",
       "runtime_paths": [],
       "so_targets": [
@@ -3685,8 +3686,32 @@
         "tests/audit_policy/test_self_identity.py",
         "tests/immune/test_audit_runtime_immune.py",
         "tests/immune/test_hearth_immune.py",
+        "tests/immune/test_hearth_immune_ml.py",
         "tests/immune/test_v2_runtime_immune.py",
         "tests/setup/test_setup_protection.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
+    "hearth_immune_ml": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "hearth_immune"
+      ],
+      "imports": [],
+      "loc": 634,
+      "long_functions": [],
+      "name": "hearth_immune_ml",
+      "path": "HearthAV/src/immune/hearth_immune_ml.py",
+      "public_classes": 3,
+      "public_functions": 13,
+      "rel": "src/immune/hearth_immune_ml.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Battery-efficient continuous-time liquid ML sentinel for HearthImmune.",
+      "tests": [
+        "tests/immune/test_hearth_immune_ml.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": false
@@ -5525,6 +5550,7 @@
       "tests": [
         "tests/immune/test_audit_runtime_immune.py",
         "tests/immune/test_hearth_immune.py",
+        "tests/immune/test_hearth_immune_ml.py",
         "tests/immune/test_v2_runtime_immune.py"
       ],
       "uses_ctypes": true,
@@ -7477,6 +7503,11 @@
       "desktop": "/usr/lib/hearthav/hearth_immune.py",
       "portable": "hearth_immune.py",
       "setup": "hearth_immune.py"
+    },
+    "src/immune/hearth_immune_ml.py": {
+      "desktop": "/usr/lib/hearthav/hearth_immune_ml.py",
+      "portable": "hearth_immune_ml.py",
+      "setup": "hearth_immune_ml.py"
     },
     "src/immune/hearth_immune_persist.py": {
       "desktop": "/usr/lib/hearthav/hearth_immune_persist.py",
@@ -10466,69 +10497,84 @@
         {
           "kind": "conditional",
           "line": 45,
-          "target": "src/immune/hearth_immune_persist.py"
+          "target": "src/immune/hearth_immune_ml.py"
         },
         {
           "kind": "conditional",
           "line": 46,
-          "target": "src/immune/hearth_immune_reflex.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 47,
-          "target": "src/immune/hearth_immune_shadow.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 48,
-          "target": "src/immune/hearth_immune_verify.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 50,
-          "target": "src/immune/hi_bindings.py"
-        },
-        {
-          "kind": "conditional",
-          "line": 76,
           "target": "src/immune/hearth_immune_persist.py"
         },
         {
           "kind": "conditional",
-          "line": 77,
+          "line": 47,
           "target": "src/immune/hearth_immune_reflex.py"
         },
         {
           "kind": "conditional",
-          "line": 78,
+          "line": 48,
           "target": "src/immune/hearth_immune_shadow.py"
         },
         {
           "kind": "conditional",
+          "line": 49,
+          "target": "src/immune/hearth_immune_verify.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 51,
+          "target": "src/immune/hi_bindings.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 77,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 78,
+          "target": "src/immune/hearth_immune_persist.py"
+        },
+        {
+          "kind": "conditional",
           "line": 79,
+          "target": "src/immune/hearth_immune_reflex.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 80,
+          "target": "src/immune/hearth_immune_shadow.py"
+        },
+        {
+          "kind": "conditional",
+          "line": 81,
           "target": "src/immune/hearth_immune_verify.py"
         },
         {
           "kind": "deferred",
-          "line": 685,
+          "line": 693,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 687,
+          "line": 695,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1311,
+          "line": 1366,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1388,
+          "line": 1443,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
+      "role": "runtime"
+    },
+    "src/immune/hearth_immune_ml.py": {
+      "owner": "hearth_immune",
+      "references": [],
       "role": "runtime"
     },
     "src/immune/hearth_immune_persist.py": {
@@ -13612,6 +13658,27 @@
           "kind": "deferred",
           "line": 173,
           "target": "src/hearthshell/bash_gnome.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/immune/test_hearth_immune_ml.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 16,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/immune/hearth_immune_ml.py"
+        },
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/immune/hi_bindings.py"
         }
       ],
       "role": "test"
@@ -18062,6 +18129,7 @@
       "purpose": "Active homeostatic healing, 16-vector Linux persistence monitoring/reversion, pre-write shadow micro-journal, post-heal cross-view verification, and C11 core bindings.",
       "py_modules": [
         "hearth_immune",
+        "hearth_immune_ml",
         "hearth_immune_persist",
         "hearth_immune_reflex",
         "hearth_immune_shadow",

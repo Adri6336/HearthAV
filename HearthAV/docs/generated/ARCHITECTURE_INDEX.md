@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **141** (114,174 LOC) / **126** test suites |
+| Root Python Modules (non-test / test) | **142** (114,866 LOC) / **127** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,588 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **141/141** (100%) / **31.4%** / **43.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **142/142** (100%) / **31.6%** / **43.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -134,7 +134,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`141/141`)
+  - Python module docstrings: **100% required** (`142/142`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 

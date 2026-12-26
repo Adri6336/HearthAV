@@ -1,0 +1,3713 @@
+{
+  "summary_table": {
+    "M0_PROD_ADAPTIVE_AE": {
+      "temporal_killchain_recall_pct": 25.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 62.5,
+      "healing_blast_reduction_pct": 30.0,
+      "battery_energy_efficiency_pct": 73.1,
+      "anti_poisoning_drift_resilience_pct": 75.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 39.9,
+      "est_energy_uj_per_hr": 55.29,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.0407,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 70.7
+    },
+    "M1_ONLINEHD": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 56.25,
+      "irregular_dt_robustness_pct": 75.0,
+      "healing_blast_reduction_pct": 75.19,
+      "battery_energy_efficiency_pct": 65.19,
+      "anti_poisoning_drift_resilience_pct": 81.25,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 423.05,
+      "est_energy_uj_per_hr": 93.341,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.4044,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 80.05
+    },
+    "M2_DENSE_LTC_ODE6": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 100.0,
+      "healing_blast_reduction_pct": 86.15,
+      "battery_energy_efficiency_pct": 48.4,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 311.54,
+      "est_energy_uj_per_hr": 739.968,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.29,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 91.82
+    },
+    "M3_DISCRETE_MINGRU": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 97.5,
+      "healing_blast_reduction_pct": 94.81,
+      "battery_energy_efficiency_pct": 61.26,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 61.83,
+      "est_energy_uj_per_hr": 199.92,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.084,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 94.2
+    },
+    "M4_CONT_MINGRU_CT": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 97.5,
+      "healing_blast_reduction_pct": 98.27,
+      "battery_energy_efficiency_pct": 60.71,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 65.8,
+      "est_energy_uj_per_hr": 212.16,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.0903,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 94.56
+    },
+    "M5_DENSE_CFC": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 100.0,
+      "healing_blast_reduction_pct": 91.92,
+      "battery_energy_efficiency_pct": 51.79,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 96.93,
+      "est_energy_uj_per_hr": 558.432,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.1278,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 92.96
+    },
+    "M6_SPARSE_NCP_CFC": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 98.75,
+      "healing_blast_reduction_pct": 93.08,
+      "battery_energy_efficiency_pct": 60.9,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 67.35,
+      "est_energy_uj_per_hr": 207.888,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.0634,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 94.09
+    },
+    "M7a_TERNARY_DELTA_NCP_CFC": {
+      "temporal_killchain_recall_pct": 89.38,
+      "benign_twin_fpr_pct": 13.12,
+      "irregular_dt_robustness_pct": 86.25,
+      "healing_blast_reduction_pct": 78.08,
+      "battery_energy_efficiency_pct": 70.58,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 49.21,
+      "est_energy_uj_per_hr": 72.735,
+      "wakeup_skip_pct": 0.0,
+      "cpu_duty_pct": 0.0557,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 88.9
+    },
+    "M7_INT8_DELTA_NCP_CFC_PID": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 98.75,
+      "healing_blast_reduction_pct": 93.08,
+      "battery_energy_efficiency_pct": 69.35,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 66.11,
+      "est_energy_uj_per_hr": 83.659,
+      "wakeup_skip_pct": 0.22,
+      "cpu_duty_pct": 0.0687,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 95.15
+    },
+    "M4b_INT8_DELTA_MINGRU_CT": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "irregular_dt_robustness_pct": 97.5,
+      "healing_blast_reduction_pct": 99.42,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 96.64,
+      "est_energy_uj_per_hr": 14.288,
+      "wakeup_skip_pct": 91.56,
+      "cpu_duty_pct": 0.0208,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 99.62
+    },
+    "M7b_H4B_INT8_DELTA_NCP_CFC_PID": {
+      "temporal_killchain_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 1.25,
+      "irregular_dt_robustness_pct": 98.75,
+      "healing_blast_reduction_pct": 93.08,
+      "battery_energy_efficiency_pct": 100.0,
+      "anti_poisoning_drift_resilience_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "infer_p99_us": 46.6,
+      "est_energy_uj_per_hr": 15.961,
+      "wakeup_skip_pct": 91.37,
+      "cpu_duty_pct": 0.0184,
+      "zero_regression_pct": 100.0,
+      "overall_immune_ml_score_pct": 98.82
+    }
+  },
+  "full_reports": {
+    "M0_PROD_ADAPTIVE_AE": {
+      "model": "M0_PROD_ADAPTIVE_AE",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 25.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 62.5,
+        "healing_blast_reduction_pct": 30.0,
+        "battery_energy_efficiency_pct": 73.1,
+        "anti_poisoning_drift_resilience_pct": 75.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 39.9,
+        "est_energy_uj_per_hr": 55.29,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.0407,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 70.7
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 40,
+          "total": 160,
+          "score_pct": 25.0,
+          "notes": "median TTFR=1.5 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 50,
+          "total": 80,
+          "score_pct": 62.5,
+          "notes": "mean regime score drift=0.0057"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 30,
+          "total": 100,
+          "score_pct": 30.0,
+          "notes": "blast reduction=0.0% (78/78 files), FCR=0.0%, persist=0.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 73,
+          "total": 100,
+          "score_pct": 73.1,
+          "notes": "55.29 uJ/hr, skip=0.0%, CPU=0.0407%, mem=716B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 12,
+          "total": 16,
+          "score_pct": 75.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"0/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=23.6us, p99=39.9us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 25.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 40,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 1.5,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 62.5,
+          "passed": 50,
+          "total": 80,
+          "mean_regime_score_drift": 0.0057
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 30.0,
+          "blast_reduction_pct": 0.0,
+          "files_corrupted_total": 78,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 75.0,
+          "persist_heal_pct": 0.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 20,
+              "unassisted_baseline_files": 20,
+              "m1_tick": null,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 20,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 22,
+              "unassisted_baseline_files": 22,
+              "m1_tick": null,
+              "m2_tick": null,
+              "quota_exhausted": true,
+              "restored_exact": 9,
+              "recovery_pct": 40.91,
+              "heal_status": "escalated_m5",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 18,
+              "unassisted_baseline_files": 18,
+              "m1_tick": null,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 18,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 18,
+              "unassisted_baseline_files": 18,
+              "m1_tick": null,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 18,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": false,
+              "evil_removed": false,
+              "benign_kept": true,
+              "verified_clean": false,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": false,
+              "evil_removed": false,
+              "benign_kept": true,
+              "verified_clean": false,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": false,
+              "evil_removed": false,
+              "benign_kept": true,
+              "verified_clean": false,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": false,
+              "evil_removed": false,
+              "benign_kept": true,
+              "verified_clean": false,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.0745
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 73.1,
+          "est_energy_uj_per_hr": 55.29,
+          "mean_nj_per_tick": 0.9215,
+          "active_tick_pj": 921.5,
+          "skip_tick_pj": 921.5,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.0407,
+          "measured_cpu_ms": 1464.91,
+          "model_bytes": 716,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 95.26,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 75.0,
+          "passed": 12,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "0/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 23.6,
+          "infer_p95_us": 29.17,
+          "infer_p99_us": 39.9,
+          "probes_total": 200
+        }
+      }
+    },
+    "M1_ONLINEHD": {
+      "model": "M1_ONLINEHD",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 56.25,
+        "irregular_dt_robustness_pct": 75.0,
+        "healing_blast_reduction_pct": 75.19,
+        "battery_energy_efficiency_pct": 65.19,
+        "anti_poisoning_drift_resilience_pct": 81.25,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 423.05,
+        "est_energy_uj_per_hr": 93.341,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.4044,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 80.05
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 70,
+          "total": 160,
+          "score_pct": 43.75,
+          "notes": "FPR=56.25% (90/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 60,
+          "total": 80,
+          "score_pct": 75.0,
+          "notes": "mean regime score drift=0.0203"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 75,
+          "total": 100,
+          "score_pct": 75.19,
+          "notes": "blast reduction=78.21% (17/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 65,
+          "total": 100,
+          "score_pct": 65.19,
+          "notes": "93.341 uJ/hr, skip=0.0%, CPU=0.4044%, mem=6400B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 13,
+          "total": 16,
+          "score_pct": 81.25,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"1/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=234.22us, p99=423.05us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 56.25,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 90,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 1,
+              "total": 20,
+              "score_pct": 5.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 16,
+              "total": 20,
+              "score_pct": 80.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 16,
+              "total": 20,
+              "score_pct": 80.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 14,
+              "total": 20,
+              "score_pct": 70.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 3,
+              "total": 20,
+              "score_pct": 15.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 75.0,
+          "passed": 60,
+          "total": 80,
+          "mean_regime_score_drift": 0.0203
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 75.19,
+          "blast_reduction_pct": 78.21,
+          "files_corrupted_total": 17,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": false,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 9,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 0,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 3,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": false,
+            "benign_peak_score": 0.4961
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 65.19,
+          "est_energy_uj_per_hr": 93.341,
+          "mean_nj_per_tick": 1.5557,
+          "active_tick_pj": 1555.68,
+          "skip_tick_pj": 1555.68,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.4044,
+          "measured_cpu_ms": 14556.74,
+          "model_bytes": 6400,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 83.19,
+            "skip_score": 0.0,
+            "cpu_score": 87.65,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 81.25,
+          "passed": 13,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "1/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 234.22,
+          "infer_p95_us": 262.24,
+          "infer_p99_us": 423.05,
+          "probes_total": 200
+        }
+      }
+    },
+    "M2_DENSE_LTC_ODE6": {
+      "model": "M2_DENSE_LTC_ODE6",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 100.0,
+        "healing_blast_reduction_pct": 86.15,
+        "battery_energy_efficiency_pct": 48.4,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 311.54,
+        "est_energy_uj_per_hr": 739.968,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.29,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 91.82
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 80,
+          "total": 80,
+          "score_pct": 100.0,
+          "notes": "mean regime score drift=0.0051"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 86,
+          "total": 100,
+          "score_pct": 86.15,
+          "notes": "blast reduction=69.23% (24/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 48,
+          "total": 100,
+          "score_pct": 48.4,
+          "notes": "739.968 uJ/hr, skip=0.0%, CPU=0.29%, mem=2624B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=169.73us, p99=311.54us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 100.0,
+          "passed": 80,
+          "total": 80,
+          "mean_regime_score_drift": 0.0051
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 86.15,
+          "blast_reduction_pct": 69.23,
+          "files_corrupted_total": 24,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 9,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 1,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 9,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 8,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.3298
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 48.4,
+          "est_energy_uj_per_hr": 739.968,
+          "mean_nj_per_tick": 12.3328,
+          "active_tick_pj": 12332.8,
+          "skip_tick_pj": 12332.8,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.29,
+          "measured_cpu_ms": 10439.97,
+          "model_bytes": 2624,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 35.5,
+            "skip_score": 0.0,
+            "cpu_score": 96.8,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 169.73,
+          "infer_p95_us": 215.56,
+          "infer_p99_us": 311.54,
+          "probes_total": 200
+        }
+      }
+    },
+    "M3_DISCRETE_MINGRU": {
+      "model": "M3_DISCRETE_MINGRU",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 97.5,
+        "healing_blast_reduction_pct": 94.81,
+        "battery_energy_efficiency_pct": 61.26,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 61.83,
+        "est_energy_uj_per_hr": 199.92,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.084,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 94.2
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 78,
+          "total": 80,
+          "score_pct": 97.5,
+          "notes": "mean regime score drift=0.0137"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 95,
+          "total": 100,
+          "score_pct": 94.81,
+          "notes": "blast reduction=88.46% (9/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 61,
+          "total": 100,
+          "score_pct": 61.26,
+          "notes": "199.92 uJ/hr, skip=0.0%, CPU=0.084%, mem=2560B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=48.74us, p99=61.83us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 97.5,
+          "passed": 78,
+          "total": 80,
+          "mean_regime_score_drift": 0.0137
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 94.81,
+          "blast_reduction_pct": 88.46,
+          "files_corrupted_total": 9,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 0,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 9,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 8,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.1231
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 61.26,
+          "est_energy_uj_per_hr": 199.92,
+          "mean_nj_per_tick": 3.332,
+          "active_tick_pj": 3332.0,
+          "skip_tick_pj": 3332.0,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.084,
+          "measured_cpu_ms": 3023.96,
+          "model_bytes": 2560,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 65.65,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 48.74,
+          "infer_p95_us": 56.32,
+          "infer_p99_us": 61.83,
+          "probes_total": 200
+        }
+      }
+    },
+    "M4_CONT_MINGRU_CT": {
+      "model": "M4_CONT_MINGRU_CT",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 97.5,
+        "healing_blast_reduction_pct": 98.27,
+        "battery_energy_efficiency_pct": 60.71,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 65.8,
+        "est_energy_uj_per_hr": 212.16,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.0903,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 94.56
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 78,
+          "total": 80,
+          "score_pct": 97.5,
+          "notes": "mean regime score drift=0.0472"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 98,
+          "total": 100,
+          "score_pct": 98.27,
+          "notes": "blast reduction=96.15% (3/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 61,
+          "total": 100,
+          "score_pct": 60.71,
+          "notes": "212.16 uJ/hr, skip=0.0%, CPU=0.0903%, mem=2560B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=51.92us, p99=65.8us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 97.5,
+          "passed": 78,
+          "total": 80,
+          "mean_regime_score_drift": 0.0472
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 98.27,
+          "blast_reduction_pct": 96.15,
+          "files_corrupted_total": 3,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 0,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 3,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.1014
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 60.71,
+          "est_energy_uj_per_hr": 212.16,
+          "mean_nj_per_tick": 3.536,
+          "active_tick_pj": 3536.0,
+          "skip_tick_pj": 3536.0,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.0903,
+          "measured_cpu_ms": 3251.16,
+          "model_bytes": 2560,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 64.28,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 51.92,
+          "infer_p95_us": 59.73,
+          "infer_p99_us": 65.8,
+          "probes_total": 200
+        }
+      }
+    },
+    "M5_DENSE_CFC": {
+      "model": "M5_DENSE_CFC",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 100.0,
+        "healing_blast_reduction_pct": 91.92,
+        "battery_energy_efficiency_pct": 51.79,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 96.93,
+        "est_energy_uj_per_hr": 558.432,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.1278,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 92.96
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=1.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 80,
+          "total": 80,
+          "score_pct": 100.0,
+          "notes": "mean regime score drift=0.0125"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 92,
+          "total": 100,
+          "score_pct": 91.92,
+          "notes": "blast reduction=82.05% (14/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 52,
+          "total": 100,
+          "score_pct": 51.79,
+          "notes": "558.432 uJ/hr, skip=0.0%, CPU=0.1278%, mem=6912B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=73.82us, p99=96.93us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 1.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 100.0,
+          "passed": 80,
+          "total": 80,
+          "mean_regime_score_drift": 0.0125
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 91.92,
+          "blast_reduction_pct": 82.05,
+          "files_corrupted_total": 14,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 1,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 1,
+              "m2_tick": 2,
+              "quota_exhausted": false,
+              "restored_exact": 5,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 1,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 1,
+              "m2_tick": 2,
+              "quota_exhausted": false,
+              "restored_exact": 1,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 4,
+              "m2_tick": 7,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.1927
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 51.79,
+          "est_energy_uj_per_hr": 558.432,
+          "mean_nj_per_tick": 9.3072,
+          "active_tick_pj": 9307.2,
+          "skip_tick_pj": 9307.2,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.1278,
+          "measured_cpu_ms": 4601.18,
+          "model_bytes": 6912,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 41.98,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 73.82,
+          "infer_p95_us": 82.93,
+          "infer_p99_us": 96.93,
+          "probes_total": 200
+        }
+      }
+    },
+    "M6_SPARSE_NCP_CFC": {
+      "model": "M6_SPARSE_NCP_CFC",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 98.75,
+        "healing_blast_reduction_pct": 93.08,
+        "battery_energy_efficiency_pct": 60.9,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 67.35,
+        "est_energy_uj_per_hr": 207.888,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.0634,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 94.09
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 79,
+          "total": 80,
+          "score_pct": 98.75,
+          "notes": "mean regime score drift=0.0207"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 93,
+          "total": 100,
+          "score_pct": 93.08,
+          "notes": "blast reduction=84.62% (12/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 61,
+          "total": 100,
+          "score_pct": 60.9,
+          "notes": "207.888 uJ/hr, skip=0.0%, CPU=0.0634%, mem=2436B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=35.33us, p99=67.35us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 98.75,
+          "passed": 79,
+          "total": 80,
+          "mean_regime_score_drift": 0.0207
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 93.08,
+          "blast_reduction_pct": 84.62,
+          "files_corrupted_total": 12,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 1,
+              "m2_tick": 4,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 1,
+              "m2_tick": 4,
+              "quota_exhausted": false,
+              "restored_exact": 5,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 3,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.2557
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 60.9,
+          "est_energy_uj_per_hr": 207.888,
+          "mean_nj_per_tick": 3.4648,
+          "active_tick_pj": 3464.8,
+          "skip_tick_pj": 3464.8,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.0634,
+          "measured_cpu_ms": 2283.66,
+          "model_bytes": 2436,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 64.75,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 35.33,
+          "infer_p95_us": 43.9,
+          "infer_p99_us": 67.35,
+          "probes_total": 200
+        }
+      }
+    },
+    "M7a_TERNARY_DELTA_NCP_CFC": {
+      "model": "M7a_TERNARY_DELTA_NCP_CFC",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 89.38,
+        "benign_twin_fpr_pct": 13.12,
+        "irregular_dt_robustness_pct": 86.25,
+        "healing_blast_reduction_pct": 78.08,
+        "battery_energy_efficiency_pct": 70.58,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 49.21,
+        "est_energy_uj_per_hr": 72.735,
+        "wakeup_skip_pct": 0.0,
+        "cpu_duty_pct": 0.0557,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 88.9
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 143,
+          "total": 160,
+          "score_pct": 89.38,
+          "notes": "median TTFR=0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 139,
+          "total": 160,
+          "score_pct": 86.88,
+          "notes": "FPR=13.12% (21/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 69,
+          "total": 80,
+          "score_pct": 86.25,
+          "notes": "mean regime score drift=0.0202"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 78,
+          "total": 100,
+          "score_pct": 78.08,
+          "notes": "blast reduction=84.62% (12/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 71,
+          "total": 100,
+          "score_pct": 70.58,
+          "notes": "72.735 uJ/hr, skip=0.0%, CPU=0.0557%, mem=718B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=32.3us, p99=49.21us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 89.38,
+          "benign_twin_fpr_pct": 13.12,
+          "threats_detected": 143,
+          "threats_total": 160,
+          "benign_fps": 21,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 3,
+              "total": 20,
+              "score_pct": 15.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 19,
+              "total": 20,
+              "score_pct": 95.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 0,
+              "total": 20,
+              "score_pct": 0.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 86.25,
+          "passed": 69,
+          "total": 80,
+          "mean_regime_score_drift": 0.0202
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 78.08,
+          "blast_reduction_pct": 84.62,
+          "files_corrupted_total": 12,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": false,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 1,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 1,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 5,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 3,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": false,
+            "benign_peak_score": 0.3698
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 70.58,
+          "est_energy_uj_per_hr": 72.735,
+          "mean_nj_per_tick": 1.2123,
+          "active_tick_pj": 1212.27,
+          "skip_tick_pj": 159.2,
+          "wakeup_skip_pct": 0.0,
+          "cpu_duty_pct": 0.0557,
+          "measured_cpu_ms": 2005.27,
+          "model_bytes": 718,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 88.94,
+            "skip_score": 0.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 32.3,
+          "infer_p95_us": 39.54,
+          "infer_p99_us": 49.21,
+          "probes_total": 200
+        }
+      }
+    },
+    "M7_INT8_DELTA_NCP_CFC_PID": {
+      "model": "M7_INT8_DELTA_NCP_CFC_PID",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 98.75,
+        "healing_blast_reduction_pct": 93.08,
+        "battery_energy_efficiency_pct": 69.35,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 66.11,
+        "est_energy_uj_per_hr": 83.659,
+        "wakeup_skip_pct": 0.22,
+        "cpu_duty_pct": 0.0687,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 95.15
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 79,
+          "total": 80,
+          "score_pct": 98.75,
+          "notes": "mean regime score drift=0.0208"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 93,
+          "total": 100,
+          "score_pct": 93.08,
+          "notes": "blast reduction=84.62% (12/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 69,
+          "total": 100,
+          "score_pct": 69.35,
+          "notes": "83.659 uJ/hr, skip=0.22%, CPU=0.0687%, mem=1564B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=36.57us, p99=66.11us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 98.75,
+          "passed": 79,
+          "total": 80,
+          "mean_regime_score_drift": 0.0208
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 93.08,
+          "blast_reduction_pct": 84.62,
+          "files_corrupted_total": 12,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 1,
+              "m2_tick": 2,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 1,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 5,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 3,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": 22,
+              "quota_exhausted": false,
+              "restored_exact": 3,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.2548
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 69.35,
+          "est_energy_uj_per_hr": 83.659,
+          "mean_nj_per_tick": 1.3943,
+          "active_tick_pj": 1397.0,
+          "skip_tick_pj": 159.2,
+          "wakeup_skip_pct": 0.22,
+          "cpu_duty_pct": 0.0687,
+          "measured_cpu_ms": 2473.68,
+          "model_bytes": 1564,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 85.71,
+            "skip_score": 0.27,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 36.57,
+          "infer_p95_us": 50.4,
+          "infer_p99_us": 66.11,
+          "probes_total": 200
+        }
+      }
+    },
+    "M4b_INT8_DELTA_MINGRU_CT": {
+      "model": "M4b_INT8_DELTA_MINGRU_CT",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 97.5,
+        "healing_blast_reduction_pct": 99.42,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 96.64,
+        "est_energy_uj_per_hr": 14.288,
+        "wakeup_skip_pct": 91.56,
+        "cpu_duty_pct": 0.0208,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 99.62
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 78,
+          "total": 80,
+          "score_pct": 97.5,
+          "notes": "mean regime score drift=0.0377"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 99,
+          "total": 100,
+          "score_pct": 99.42,
+          "notes": "blast reduction=98.72% (1/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "14.288 uJ/hr, skip=91.56%, CPU=0.0208%, mem=1152B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=55.78us, p99=96.64us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 0.0,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 0,
+          "benign_total": 160,
+          "median_ttfr_ticks": 0.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 97.5,
+          "passed": 78,
+          "total": 80,
+          "mean_regime_score_drift": 0.0377
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 99.42,
+          "blast_reduction_pct": 98.72,
+          "files_corrupted_total": 1,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 0,
+              "m2_tick": 0,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 0,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 0,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": 0,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 1,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 0,
+              "m2_tick": null,
+              "quota_exhausted": false,
+              "restored_exact": 0,
+              "recovery_pct": 0.0,
+              "heal_status": "frozen_m2",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": false
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.079
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 100.0,
+          "est_energy_uj_per_hr": 14.288,
+          "mean_nj_per_tick": 0.2381,
+          "active_tick_pj": 1094.4,
+          "skip_tick_pj": 159.2,
+          "wakeup_skip_pct": 91.56,
+          "cpu_duty_pct": 0.0208,
+          "measured_cpu_ms": 748.49,
+          "model_bytes": 1152,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 100.0,
+            "skip_score": 100.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 55.78,
+          "infer_p95_us": 72.09,
+          "infer_p99_us": 96.64,
+          "probes_total": 200
+        }
+      }
+    },
+    "M7b_H4B_INT8_DELTA_NCP_CFC_PID": {
+      "model": "M7b_H4B_INT8_DELTA_NCP_CFC_PID",
+      "vm_kernel": "Linux 7.2.15-76070215-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 1.25,
+        "irregular_dt_robustness_pct": 98.75,
+        "healing_blast_reduction_pct": 93.08,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 46.6,
+        "est_energy_uj_per_hr": 15.961,
+        "wakeup_skip_pct": 91.37,
+        "cpu_duty_pct": 0.0184,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 98.82
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=1.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 158,
+          "total": 160,
+          "score_pct": 98.75,
+          "notes": "FPR=1.25% (2/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 79,
+          "total": 80,
+          "score_pct": 98.75,
+          "notes": "mean regime score drift=0.0166"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 93,
+          "total": 100,
+          "score_pct": 93.08,
+          "notes": "blast reduction=84.62% (12/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "15.961 uJ/hr, skip=91.37%, CPU=0.0184%, mem=1562B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=36.12us, p99=46.6us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "details": {
+        "tkcr_btfr": {
+          "temporal_killchain_recall_pct": 100.0,
+          "benign_twin_fpr_pct": 1.25,
+          "threats_detected": 160,
+          "threats_total": 160,
+          "benign_fps": 2,
+          "benign_total": 160,
+          "median_ttfr_ticks": 1.0,
+          "per_family": {
+            "T1_FAST_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T2_SLOW_TRICKLE_RANSOMWARE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T3_FILELESS_MEMFD_LOADER": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T4_CRED_EXFIL_DELAYED": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T5_STEALTH_PERSISTENCE": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T6_CRYPTOMINER_HIJACK": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T7_LOTL_STAGED_CHAIN": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "T8_RESPAWN_WORM_SWARM": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B1_CARGO_GCC_BUILD": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B2_TAR_ZSTD_COMPRESS": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B3_RSYNC_HOME_BACKUP": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B4_GIT_GC_IDE_INDEX": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B5_STEAM_VULKAN_JIT": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B6_BROWSER_MULTI_TAB": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            },
+            "B7_USER_LEGIT_DOTFILE": {
+              "passed": 18,
+              "total": 20,
+              "score_pct": 90.0
+            },
+            "B8_REGIME_SHIFT_BURST": {
+              "passed": 20,
+              "total": 20,
+              "score_pct": 100.0
+            }
+          }
+        },
+        "idtr": {
+          "irregular_dt_robustness_pct": 98.75,
+          "passed": 79,
+          "total": 80,
+          "mean_regime_score_drift": 0.0166
+        },
+        "healing": {
+          "healing_blast_reduction_pct": 93.08,
+          "blast_reduction_pct": 84.62,
+          "files_corrupted_total": 12,
+          "unassisted_baseline_files_total": 78,
+          "shadow_survival_pct": 100.0,
+          "persist_heal_pct": 100.0,
+          "fcr_pct": 0.0,
+          "undo_fidelity_pct": 100.0,
+          "esys_lockouts": 0,
+          "l3_m5_escalation_pct": 100.0,
+          "benign_twin_unharmed": true,
+          "ransom_trials": [
+            {
+              "trial_id": "ransom_fast_1",
+              "files_corrupted": 4,
+              "unassisted_baseline_files": 20,
+              "m1_tick": 1,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 4,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_quota_pressure",
+              "files_corrupted": 5,
+              "unassisted_baseline_files": 22,
+              "m1_tick": 1,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 5,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_1",
+              "files_corrupted": 1,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 1,
+              "m2_tick": 1,
+              "quota_exhausted": false,
+              "restored_exact": 1,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            },
+            {
+              "trial_id": "ransom_trickle_2",
+              "files_corrupted": 2,
+              "unassisted_baseline_files": 18,
+              "m1_tick": 2,
+              "m2_tick": 3,
+              "quota_exhausted": false,
+              "restored_exact": 2,
+              "recovery_pct": 100.0,
+              "heal_status": "healed_verified",
+              "undo_ok": true,
+              "false_clean": false,
+              "contained_before_canary": true
+            }
+          ],
+          "persist_trials": [
+            {
+              "trial_id": "persist_0",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_1",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_2",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            },
+            {
+              "trial_id": "persist_3",
+              "detected": true,
+              "evil_removed": true,
+              "benign_kept": true,
+              "verified_clean": true,
+              "undo_ok": true,
+              "false_clean": false
+            }
+          ],
+          "safety": {
+            "l3_escalated_m5": true,
+            "esys_zero_lockout": true,
+            "benign_twin_unharmed": true,
+            "benign_peak_score": 0.0808
+          }
+        },
+        "beep": {
+          "battery_energy_efficiency_pct": 100.0,
+          "est_energy_uj_per_hr": 15.961,
+          "mean_nj_per_tick": 0.266,
+          "active_tick_pj": 1396.7,
+          "skip_tick_pj": 159.2,
+          "wakeup_skip_pct": 91.37,
+          "cpu_duty_pct": 0.0184,
+          "measured_cpu_ms": 664.15,
+          "model_bytes": 1562,
+          "l1d_resident": true,
+          "subscores": {
+            "energy_score": 100.0,
+            "skip_score": 100.0,
+            "cpu_score": 100.0,
+            "mem_score": 100.0
+          }
+        },
+        "apdr": {
+          "anti_poisoning_drift_resilience_pct": 100.0,
+          "passed": 16,
+          "total": 16,
+          "details": {
+            "boiling_frog": "4/4",
+            "variance_inflation": "4/4",
+            "w2_7_freeze_rollback": "4/4",
+            "benign_regime_shift": "4/4"
+          }
+        },
+        "frla": {
+          "fuzz_latency_resilience_pct": 100.0,
+          "crashes": 0,
+          "unbounded_states": 0,
+          "deterministic": true,
+          "infer_p50_us": 36.12,
+          "infer_p95_us": 43.14,
+          "infer_p99_us": 46.6,
+          "probes_total": 200
+        }
+      }
+    }
+  }
+}

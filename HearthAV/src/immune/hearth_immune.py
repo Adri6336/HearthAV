@@ -42,6 +42,7 @@ try:
         get_core,
         verify_proof_binding,
     )
+    from .hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from .hearth_immune_persist import PersistenceHealer
     from .hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from .hearth_immune_shadow import ShadowJournal
@@ -73,6 +74,7 @@ except ImportError:
         get_core,
         verify_proof_binding,
     )
+    from hearth_immune_ml import LiquidImmuneSentinel, TelemetryAssessment
     from hearth_immune_persist import PersistenceHealer
     from hearth_immune_reflex import EsysGuard, HomeostaticReflex
     from hearth_immune_shadow import ShadowJournal
@@ -82,6 +84,8 @@ __all__ = [
     "AuditLedger",
     "AutonomyCircuitBreaker",
     "ImmuneEngine",
+    "LiquidImmuneSentinel",
+    "TelemetryAssessment",
     "TrustLevel",
     "ResponseLevel",
     "ShadowBackend",
@@ -659,6 +663,10 @@ class ImmuneEngine:
             persist_healer=self.persist,
             core=self.core,
         )
+        self.ml_sentinel = LiquidImmuneSentinel(
+            state_dir=self.state_dir / "ml",
+            sign_key=self._sign_key,
+        )
 
         self._lock = threading.RLock()
         self._incident_trust: dict[str, TrustLevel] = {}
@@ -743,6 +751,7 @@ class ImmuneEngine:
                 return False
             self._behavioral_baseline_live = copy.deepcopy(self._behavioral_baseline_anchor)
             self._baseline_learning_frozen = False
+            self.ml_sentinel.rollback_calibration()
             self.ledger.add(
                 "immune_healed",
                 "immune",
@@ -751,6 +760,52 @@ class ImmuneEngine:
                 anchor_sha256=expected_sha,
             )
             return True
+
+    def assess_telemetry(
+        self,
+        lineage_id: str,
+        features: Sequence[Any],
+        dt_seconds: float,
+        *,
+        pids: Sequence[int] = (),
+        cgroup_path: Path | None = None,
+        tainted_paths: Sequence[Path] = (),
+        corroborated: bool = False,
+        canary_tripped: bool = False,
+        allow_adapt: bool = False,
+        is_benign_hint: bool = False,
+        incident_id: str | None = None,
+    ) -> tuple[TelemetryAssessment, HealIncidentReport | None]:
+        """Evaluate continuous-time telemetry and dispatch graduated M1/M2 immune reflexes.
+
+        Safety invariant: Without independent corroboration or a canary trip,
+        ML-driven escalation strictly caps at M1 (throttle) or M2 (reversible
+        stasis) and freezes online baseline adaptation (W2-7).
+        """
+        assessment = self.ml_sentinel.observe(
+            lineage_id,
+            features,
+            dt_seconds,
+            allow_adapt=bool(allow_adapt and not self._baseline_learning_frozen),
+            is_benign_hint=is_benign_hint,
+        )
+        if assessment.recommended_level <= 0 and not corroborated and not canary_tripped:
+            return assessment, None
+        self.ml_sentinel.freeze_calibration()
+        inc = incident_id or f"ml-{lineage_id}-{int(time.time())}"
+        sources = ("immune_ml.liquid_ct", *assessment.top_factors[:2])
+        sig = ThreatSignal(
+            incident_id=inc,
+            lineage_id=lineage_id,
+            pids=tuple(int(p) for p in pids),
+            score=assessment.score,
+            corroborated=bool(corroborated),
+            detector_sources=sources,
+            cgroup_path=cgroup_path,
+            tainted_paths=tuple(tainted_paths),
+            canary_tripped=bool(canary_tripped),
+        )
+        return assessment, self.handle_signal(sig)
 
     # ------------------------------------------------------------------
     # Monotonic Trust Latch Helper
@@ -1394,6 +1449,7 @@ def cli(argv: list[str]) -> int:
         baseline_valid = False
         ledger_valid = False
         m5_escalated = (sdir / "m5_escalation.json").is_file()
+        ml_info = None
         if avail and sdir.is_dir():
             eng = ImmuneEngine(
                 state_dir=sdir,
@@ -1405,6 +1461,7 @@ def cli(argv: list[str]) -> int:
                 if baseline_present:
                     baseline_valid = eng.persist.verify_baseline_integrity()
                 ledger_valid = bool(eng.ledger.verify_chain().get("ok", False))
+                ml_info = eng.ml_sentinel.telemetry_summary()
             finally:
                 eng.close()
         out = {
@@ -1416,6 +1473,7 @@ def cli(argv: list[str]) -> int:
             "baseline_valid": baseline_valid,
             "ledger_valid": ledger_valid,
             "m5_escalated": m5_escalated,
+            "ml_sentinel": ml_info,
         }
         print(json.dumps(out, sort_keys=True, indent=2))
         return 0

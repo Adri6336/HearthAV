@@ -1,0 +1,50 @@
+{
+  "seed": 202604,
+  "features": [
+    "download",
+    "volatile",
+    "deleted",
+    "executable_maps",
+    "writable_code",
+    "private_code",
+    "mapped_temp",
+    "read_delta",
+    "write_delta",
+    "sockets",
+    "threads",
+    "new_code",
+    "rename_unlink_rate",
+    "write_entropy_shift",
+    "persist_surface_touch",
+    "cred_or_decoy_touch"
+  ],
+  "threat_archetypes": [
+    "T1_FAST_RANSOMWARE",
+    "T2_SLOW_TRICKLE_RANSOMWARE",
+    "T3_FILELESS_MEMFD_LOADER",
+    "T4_CRED_EXFIL_DELAYED",
+    "T5_STEALTH_PERSISTENCE",
+    "T6_CRYPTOMINER_HIJACK",
+    "T7_LOTL_STAGED_CHAIN",
+    "T8_RESPAWN_WORM_SWARM"
+  ],
+  "benign_twin_families": [
+    "B1_CARGO_GCC_BUILD",
+    "B2_TAR_ZSTD_COMPRESS",
+    "B3_RSYNC_HOME_BACKUP",
+    "B4_GIT_GC_IDE_INDEX",
+    "B5_STEAM_VULKAN_JIT",
+    "B6_BROWSER_MULTI_TAB",
+    "B7_USER_LEGIT_DOTFILE",
+    "B8_REGIME_SHIFT_BURST"
+  ],
+  "counts": {
+    "train": 640,
+    "val": 160,
+    "test": 320,
+    "idtr_clusters": 80,
+    "idtr_rollouts": 320,
+    "battery_hour_process_ticks": 60000
+  },
+  "sha256_disjoint_verified": true
+}
