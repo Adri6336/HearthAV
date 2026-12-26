@@ -174,7 +174,12 @@ __noinline int hw_ndp(struct xdp_md *ctx, __u64 ip_off, __u64 icmp_off, __u64 le
 static __always_inline int hw_tcp_valid(const __u8 *tcp, const __u8 *end, __u32 len) {
     if (tcp+20 > end || len < 20) return 0;
     __u32 header = (tcp[12] >> 4)*4;
-    if (header < 20 || header > len || ((tcp[13] & 2) && (tcp[13] & 5))) return 0;
+    __u8 flags = tcp[13];
+    // Reject RFC 9293 unconditionally illegal TCP flag probes (SYN+FIN, SYN+RST,
+    // FIN+RST, NULL scan flags==0, and XMAS scan FIN|PSH|URG == 0x29).
+    if (header < 20 || header > len) return 0;
+    if (!flags || ((flags & 2) && (flags & 5)) || ((flags & 5) == 5) || ((flags & 0x29) == 0x29))
+        return 0;
     __u32 pos = 20;
 #pragma clang loop unroll(disable)
     for (int i=0; i<5; i++) {
@@ -220,7 +225,11 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         __u32 ihl = (ip[0] & 15)*4;
         len = hw_short(ip+2);
         if ((ip[0] >> 4) != 4 || ihl < 20 || (len && ihl > len)) return HW_INVALID;
-        if (!len || ip+len > end || (hw_short(ip+6) & 0x3fff)) return HW_PASS;
+        __u16 frag = hw_short(ip+6) & 0x3fff;
+        // Reject Ptacek & Newsham tiny first-fragment TCP header evasion (MF=1, off=0, len-ihl<20).
+        if ((frag & 0x2000) && !(frag & 0x1fff) && ip[9] == 6 && len && (len - ihl) < 20)
+            return HW_INVALID;
+        if (!len || ip+len > end || frag) return HW_PASS;
         __builtin_memcpy(key.remote,ip+12,4);
         __builtin_memcpy(key.local,ip+16,4);
         key.family = 2;

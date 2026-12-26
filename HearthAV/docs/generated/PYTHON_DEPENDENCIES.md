@@ -6,7 +6,7 @@
 
 ## Root modules
 
-144 non-test root Python modules with 457 distinct local import pairs. Groups include conditional, deferred and type-only sites. They describe static reachability, which can differ from startup imports.
+145 non-test root Python modules with 457 distinct local import pairs. Groups include conditional, deferred and type-only sites. They describe static reachability, which can differ from startup imports.
 
 - None (0 static root cycles).
 
@@ -230,6 +230,7 @@ Links lead to the first reference in each file. Test references include direct i
 | [`src/setup/setup_ui.py`](../../src/setup/setup_ui.py) | `desktop_ux` | runtime | [`src/setup/setup_desktop.py`](../../src/setup/setup_desktop.py#L1985) | [`core/tests/desktop.py`](../../core/tests/desktop.py#L38), [`tests/setup/test_guided_recovery.py`](../../tests/setup/test_guided_recovery.py#L588), [`tests/setup/test_preflight.py`](../../tests/setup/test_preflight.py#L359), [`tests/vm/check-defense-ui.py`](../../tests/vm/check-defense-ui.py#L11) |
 | [`src/unified_core/core.py`](../../src/unified_core/core.py) | `unified_core_bpf` | other | — | [`tests/unified_core/test_core.py`](../../tests/unified_core/test_core.py#L17), [`tests/unified_core/test_correlation.py`](../../tests/unified_core/test_correlation.py#L18) |
 | [`src/unified_core/correlation.py`](../../src/unified_core/correlation.py) | `unified_core_bpf` | runtime | [`src/audit_policy/core_alerts.py`](../../src/audit_policy/core_alerts.py#L11), [`src/unified_core/core.py`](../../src/unified_core/core.py#L24) | [`tests/unified_core/test_correlation.py`](../../tests/unified_core/test_correlation.py#L17), [`tests/vm/sensor_guest.py`](../../tests/vm/sensor_guest.py#L19) |
+| [`src/unified_core/firewall_adaptive.py`](../../src/unified_core/firewall_adaptive.py) | `unified_core_bpf` | runtime | — | [`tests/unified_core/test_firewall_adaptive.py`](../../tests/unified_core/test_firewall_adaptive.py#L15) |
 | [`src/unified_core/managed.py`](../../src/unified_core/managed.py) | `unified_core_bpf` | runtime | — | [`core/tests/release.py`](../../core/tests/release.py#L27), [`tests/setup/test_audit_distro_safety.py`](../../tests/setup/test_audit_distro_safety.py#L32), [`tests/unified_core/test_managed.py`](../../tests/unified_core/test_managed.py#L20) |
 | [`src/unified_core/script_guest.py`](../../src/unified_core/script_guest.py) | `legacy_kernel_confinement` | runtime | — | [`tests/confinement/test_script_guest.py`](../../tests/confinement/test_script_guest.py#L16), [`tests/setup/test_audit_distro_safety.py`](../../tests/setup/test_audit_distro_safety.py#L38) |
 | [`system/sound_design/orbit.py`](../../system/sound_design/orbit.py) | `desktop_ux` | build | — | — |

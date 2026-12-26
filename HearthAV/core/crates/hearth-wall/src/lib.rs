@@ -8,6 +8,7 @@
 mod behavior;
 mod history;
 mod identity;
+pub mod inbound;
 mod policy;
 mod protocol;
 mod queue;

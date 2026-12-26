@@ -118,7 +118,7 @@ Static inventory of eBPF declarations, C `_Static_assert` sites, named Rust sock
 | `cgroup_skb/egress` | `wall_egress` | [`HearthAV/core/bpf/wall_packets.bpf.c:329`](../../core/bpf/wall_packets.bpf.c#L329) |
 | `cgroup_skb/ingress` | `wall_ingress` | [`HearthAV/core/bpf/wall_packets.bpf.c:331`](../../core/bpf/wall_packets.bpf.c#L331) |
 | `sockops` | `wall_sockops` | [`HearthAV/core/bpf/wall_packets.bpf.c:334`](../../core/bpf/wall_packets.bpf.c#L334) |
-| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:269`](../../core/bpf/wall_xdp.bpf.c#L269) |
+| `xdp` | `wall_xdp` | [`HearthAV/core/bpf/wall_xdp.bpf.c:278`](../../core/bpf/wall_xdp.bpf.c#L278) |
 
 ## 2. eBPF Maps
 

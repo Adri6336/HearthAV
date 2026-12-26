@@ -1,0 +1,1765 @@
+{
+  "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+  "corpus": {
+    "threat_count": 12,
+    "benign_twin_count": 10,
+    "fuzz_count": 200,
+    "unique_sha256_count": 22,
+    "scenario_digests": {
+      "T01_FAST_VERTICAL_SYN_SCAN": "fb71e206afd0e3e5c9da017d86dd5387a833a2fc1d1fff790d832a837db65005",
+      "T02_ULTRA_SLOW_LOW_RATE_SCAN": "0acdf8ce00a7e545e19fe155e9acda441edc2a0d5acac122509ca72226f1eee7",
+      "T03_DISTRIBUTED_PREFIX_SWEEP": "9df5eae164c83aff0f77e39b967b564443442cf0339c5ea53679fce350656e30",
+      "T04_STEALTH_FLAG_OS_FINGERPRINT": "aa6ae1a7cb3c55038cba447d672193d243443b04d75343a003c486896fada1fa",
+      "T05_COMPROMISED_LAN_LATERAL": "5aed671b8a42805aa9f5085696a6ea7d8557ddaf32cf40aa2531758abe2fb89c",
+      "T06_PUBLIC_SERVER_PREAUTH_RECON": "085389a1683a54604788cd086a41fa38e798b8f9fdbe768df0525ac24ae5f6d0",
+      "T07_UDP_QUIC_SERVICE_DISCOVERY": "5a9fdd856b42b16eca62cd9c275f2a5be4852bf9c1a4d0ea74f240bcfe505dea",
+      "T08_IPV6_EXTHDR_FRAG_EVASION": "a7a78ccaf65322e0f61487db5f403cfa9b79c6cd6eb4754bb1f9e6ebd2c13379",
+      "T09_SLOWLORIS_HALFOPEN_EXHAUST": "6685e6e491777e423d6ec2063279ad873f66295355a4f6bebf16ce51d7a6a984",
+      "T10_AI_APT_ADAPTIVE_PROBING": "e9b57e28860d789c7bf537776ec6746f6a3fdf9969db7ae071bea352db428fde",
+      "T11_SPLIT_INTERLEAVED_BANNER_GRAB": "bc9b7727ecc8feb7092d6d80f9ebc1fa286be39ef23d83a04f78941288dedf52",
+      "T12_DECOY_ENGAGEMENT_EXPLOIT": "6c7cef0fdaa4f9a4adc7f180397bf35d5969739cec2202ddc394ee27a9a47836",
+      "B01_ESTABLISHED_WEB_VIDEO_STREAM": "efe4810133ffdbcaab414b33fa4e5819a90b874f0bb8490745f8fbaf4cec273e",
+      "B02_WEBRTC_STUN_TURN_GAMING_UDP": "7539c80b6f15ff04dbb6be3f9c669fdcdc4d3093bc6ab8eadc825d966110d35b",
+      "B03_HOME_LAN_DISCOVERY_PERIPHERALS": "2ebc79883baebb9484d35eb1423f9d4816cdb35c9add978e8ea193de7ce31cd8",
+      "B04_LEGIT_PUBLIC_SERVER_USERS": "187d51598a0139789dce4ad8171c74e07ca4787408dc8c9fd8f4e5d23377cdce",
+      "B05_STRAY_INTERNET_BACKGROUND_NOISE": "b2b0396a8a9ba53efe8d41e0af1d8f155f119ffcce4f2ba377d6646c7f188085",
+      "B06_WIREGUARD_OPENVPN_ROAMING": "1f7d29f97143aabbd4411f7bc5cc383598ff0540d47c12a9ad30b9c7a8d197fc",
+      "B07_DEV_CONTAINER_LOCALHOST": "bfa310b32aa5da429d86ad4c0f8305b9fba4bde54ad99d5163fb83d9274ba7ed",
+      "B08_SHARED_CGNAT_CORPORATE_PROXY": "523715652da60c58d51bc3d58e2c543604cdba57e16c2946c5efb8e30cf50ba1",
+      "B09_BENIGN_PORT_RETRY_AFTER_RESTART": "e2a28166db4e94663b8f81a77f76a361dacc2f328fd33be6056232d1872c86ec",
+      "B10_PROTECTED_INFRA_GATEWAY_DNS": "00c7402d2320851c72d9b0c4f76f8039f9c6dd772661889384c9280ac100b65a"
+    }
+  },
+  "e_ref_naive_j_hr": 15.1746,
+  "results": {
+    "M0": {
+      "architecture": "M0_HEARTHWALL_V1_BASELINE",
+      "arch_key": "M0",
+      "summary": {
+        "apt_recon_detection_pct": 25.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 16.67,
+        "battery_energy_efficiency_pct": 71.54,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p99_us": 10.286,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 64.15,
+        "total_energy_j_hr": 5.9238,
+        "energy_reduction_vs_naive": 2.56,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 272.44
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 3,
+          "total": 12,
+          "score_pct": 25.0,
+          "notes": "Detected 3/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "notes": "1/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 71.54,
+          "notes": "5.9238 J/hr (2.56x vs M1), 0 idle wakes, 272.44 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=5.131us, p99=10.286us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 3,
+          "total": 12,
+          "score_pct": 25.0,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.v1_burst_scan"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.neighbor_conflict"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.xdp_malformed"
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 0,
+          "total": 10,
+          "fpr_pct": 0.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "os_fp_entropy_bits": 0.0,
+          "tarpit_delay_multiplier": 1.0,
+          "checks": {
+            "stateless_cookie_verification": false,
+            "tarpit_attacker_cost_multiplier": false,
+            "anti_amplification_invariant": false,
+            "ai_apt_phantom_capture": false,
+            "mtd_persona_entropy": false,
+            "zero_open_port_interference": false
+          }
+        },
+        "anti_spoofing": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "checks": {
+            "forged_source_self_dos_immunity": false,
+            "credit_washing_resistance": false,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": false,
+            "cookie_replay_immunity": false
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 71.54,
+          "total_energy_j_hr": 5.9238,
+          "energy_reduction_vs_naive": 2.56,
+          "fastpath_bypass_pct": 99.51,
+          "idle_timer_wakeups_per_hr": 0,
+          "peak_memory_kib": 272.44,
+          "cpu_duty_pct": 0.04701,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.0,
+            "wifi_tx_tail_j_hr": 0.0,
+            "syscall_copy_j_hr": 0.0,
+            "dram_j_hr": 1.3e-05,
+            "sram_j_hr": 1e-05,
+            "cpu_compute_j_hr": 5.923801,
+            "total_j_hr": 5.923824
+          }
+        },
+        "fuzz_latency": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 5.131,
+          "pkt_p99_us": 10.286
+        },
+        "privacy_safety": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": true,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M1": {
+      "architecture": "M1_NAIVE_USERSPACE_IPS",
+      "arch_key": "M1",
+      "summary": {
+        "apt_recon_detection_pct": 58.33,
+        "benign_workflow_fpr_pct": 20.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 33.33,
+        "battery_energy_efficiency_pct": 10.33,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p99_us": 7.899,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 57.75,
+        "total_energy_j_hr": 14.9184,
+        "energy_reduction_vs_naive": 1.02,
+        "idle_timer_wakeups_per_hr": 36000,
+        "fixed_memory_kib": 1053.28
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 7,
+          "total": 12,
+          "score_pct": 58.33,
+          "notes": "Detected 7/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 8,
+          "total": 10,
+          "score_pct": 80.0,
+          "notes": "FPR=20.0% (2/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 2,
+          "total": 6,
+          "score_pct": 33.33,
+          "notes": "2/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 10.33,
+          "notes": "14.9184 J/hr (1.02x vs M1), 36000 idle wakes, 1053.28 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=3.155us, p99=7.899us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "4/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 7,
+          "total": 12,
+          "score_pct": 58.33,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.portscan"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.portscan"
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.portscan"
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.portscan"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": true,
+              "level": 3,
+              "rule": "ids.http_cve_sig"
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.udp_anomaly"
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": true,
+              "level": 2,
+              "rule": "ids.portscan"
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": false,
+              "level": 2,
+              "rule": "ids.portscan"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 2,
+          "total": 10,
+          "fpr_pct": 20.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": true,
+              "rule": "ids.stealth_flag"
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": true,
+              "rule": "ids.portscan"
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "os_fp_entropy_bits": 0.0,
+          "tarpit_delay_multiplier": 1.0,
+          "checks": {
+            "stateless_cookie_verification": false,
+            "tarpit_attacker_cost_multiplier": false,
+            "anti_amplification_invariant": false,
+            "ai_apt_phantom_capture": false,
+            "mtd_persona_entropy": false,
+            "zero_open_port_interference": false
+          }
+        },
+        "anti_spoofing": {
+          "passed": 2,
+          "total": 6,
+          "score_pct": 33.33,
+          "checks": {
+            "forged_source_self_dos_immunity": false,
+            "credit_washing_resistance": true,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": false,
+            "cookie_replay_immunity": false
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 10.33,
+          "total_energy_j_hr": 14.9184,
+          "energy_reduction_vs_naive": 1.02,
+          "fastpath_bypass_pct": 0.0,
+          "idle_timer_wakeups_per_hr": 36000,
+          "peak_memory_kib": 1053.28,
+          "cpu_duty_pct": 0.05026,
+          "energy_breakdown": {
+            "wakeup_j_hr": 8.094,
+            "wifi_tx_tail_j_hr": 0.0,
+            "syscall_copy_j_hr": 0.45288,
+            "dram_j_hr": 0.038514,
+            "sram_j_hr": 0.0,
+            "cpu_compute_j_hr": 6.332986,
+            "total_j_hr": 14.91838
+          }
+        },
+        "fuzz_latency": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 3.155,
+          "pkt_p99_us": 7.899
+        },
+        "privacy_safety": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": false,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M2": {
+      "architecture": "M2_STATIC_RATELIMIT_NAIVE_TARPIT",
+      "arch_key": "M2",
+      "summary": {
+        "apt_recon_detection_pct": 41.67,
+        "benign_workflow_fpr_pct": 30.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 16.67,
+        "battery_energy_efficiency_pct": 50.15,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p99_us": 9.429,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 57.31,
+        "total_energy_j_hr": 59.8919,
+        "energy_reduction_vs_naive": 0.25,
+        "idle_timer_wakeups_per_hr": 3600,
+        "fixed_memory_kib": 390.1
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 5,
+          "total": 12,
+          "score_pct": 41.67,
+          "notes": "Detected 5/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 7,
+          "total": 10,
+          "score_pct": 70.0,
+          "notes": "FPR=30.0% (3/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "notes": "1/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 50.15,
+          "notes": "59.8919 J/hr (0.25x vs M1), 3600 idle wakes, 390.1 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=1.281us, p99=9.429us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "4/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 5,
+          "total": 12,
+          "score_pct": 41.67,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 3,
+              "rule": "m2.naive_tarpit_ban"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": true,
+              "level": 3,
+              "rule": "m2.naive_tarpit_ban"
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": true,
+              "level": 2,
+              "rule": "m2.naive_tarpit"
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 3,
+              "rule": "m2.naive_tarpit_ban"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": true,
+              "level": 3,
+              "rule": "m2.naive_tarpit_ban"
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": false,
+              "level": 3,
+              "rule": "m2.naive_tarpit_ban"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 3,
+          "total": 10,
+          "fpr_pct": 30.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": true,
+              "rule": "m2.naive_tarpit"
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": true,
+              "rule": "m2.naive_tarpit"
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": true,
+              "rule": "m2.naive_tarpit"
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "os_fp_entropy_bits": 0.0,
+          "tarpit_delay_multiplier": 1.0,
+          "checks": {
+            "stateless_cookie_verification": false,
+            "tarpit_attacker_cost_multiplier": false,
+            "anti_amplification_invariant": false,
+            "ai_apt_phantom_capture": false,
+            "mtd_persona_entropy": false,
+            "zero_open_port_interference": false
+          }
+        },
+        "anti_spoofing": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "checks": {
+            "forged_source_self_dos_immunity": false,
+            "credit_washing_resistance": true,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": false,
+            "protocol_normalization_consistency": false,
+            "cookie_replay_immunity": false
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 50.15,
+          "total_energy_j_hr": 59.8919,
+          "energy_reduction_vs_naive": 0.25,
+          "fastpath_bypass_pct": 99.36,
+          "idle_timer_wakeups_per_hr": 3600,
+          "peak_memory_kib": 390.1,
+          "cpu_duty_pct": 0.02945,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.5808,
+            "wifi_tx_tail_j_hr": 55.598,
+            "syscall_copy_j_hr": 0.002232,
+            "dram_j_hr": 6.6e-05,
+            "sram_j_hr": 0.0,
+            "cpu_compute_j_hr": 3.710801,
+            "total_j_hr": 59.891899
+          }
+        },
+        "fuzz_latency": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 1.281,
+          "pkt_p99_us": 9.429
+        },
+        "privacy_safety": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": false,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M3": {
+      "architecture": "M3_SINGLE_SCALE_FAST_TRW",
+      "arch_key": "M3",
+      "summary": {
+        "apt_recon_detection_pct": 25.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 33.33,
+        "battery_energy_efficiency_pct": 72.26,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p99_us": 7.192,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 63.82,
+        "total_energy_j_hr": 4.0205,
+        "energy_reduction_vs_naive": 3.77,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 147.36
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 3,
+          "total": 12,
+          "score_pct": 25.0,
+          "notes": "Detected 3/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 2,
+          "total": 6,
+          "score_pct": 33.33,
+          "notes": "2/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 72.26,
+          "notes": "4.0205 J/hr (3.77x vs M1), 0 idle wakes, 147.36 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=0.838us, p99=7.192us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "4/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 3,
+          "total": 12,
+          "score_pct": 25.0,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "trw.fast_scan"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": true,
+              "level": 2,
+              "rule": "trw.fast_scan"
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": true,
+              "level": 2,
+              "rule": "trw.fast_scan"
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": false,
+              "level": 0,
+              "rule": ""
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": false,
+              "level": 2,
+              "rule": "trw.fast_scan"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 0,
+          "total": 10,
+          "fpr_pct": 0.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "os_fp_entropy_bits": 0.0,
+          "tarpit_delay_multiplier": 1.0,
+          "checks": {
+            "stateless_cookie_verification": false,
+            "tarpit_attacker_cost_multiplier": false,
+            "anti_amplification_invariant": false,
+            "ai_apt_phantom_capture": false,
+            "mtd_persona_entropy": false,
+            "zero_open_port_interference": false
+          }
+        },
+        "anti_spoofing": {
+          "passed": 2,
+          "total": 6,
+          "score_pct": 33.33,
+          "checks": {
+            "forged_source_self_dos_immunity": true,
+            "credit_washing_resistance": false,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": false,
+            "cookie_replay_immunity": false
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 72.26,
+          "total_energy_j_hr": 4.0205,
+          "energy_reduction_vs_naive": 3.77,
+          "fastpath_bypass_pct": 99.36,
+          "idle_timer_wakeups_per_hr": 0,
+          "peak_memory_kib": 147.36,
+          "cpu_duty_pct": 0.03155,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.0444,
+            "wifi_tx_tail_j_hr": 0.0,
+            "syscall_copy_j_hr": 0.000666,
+            "dram_j_hr": 0.0,
+            "sram_j_hr": 1e-05,
+            "cpu_compute_j_hr": 3.975419,
+            "total_j_hr": 4.020495
+          }
+        },
+        "fuzz_latency": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 0.838,
+          "pkt_p99_us": 7.192
+        },
+        "privacy_safety": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": false,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M4": {
+      "architecture": "M4_DUAL_SCALE_ETRW_SKETCH",
+      "arch_key": "M4",
+      "summary": {
+        "apt_recon_detection_pct": 91.67,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 66.67,
+        "battery_energy_efficiency_pct": 71.16,
+        "fuzz_latency_resilience_pct": 66.67,
+        "pkt_p99_us": 111.515,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 74.52,
+        "total_energy_j_hr": 7.8198,
+        "energy_reduction_vs_naive": 1.94,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 416.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 11,
+          "total": 12,
+          "score_pct": 91.67,
+          "notes": "Detected 11/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 4,
+          "total": 6,
+          "score_pct": 66.67,
+          "notes": "4/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 71.16,
+          "notes": "7.8198 J/hr (1.94x vs M1), 0 idle wakes, 416.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "notes": "p50=4.568us, p99=111.515us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 11,
+          "total": 12,
+          "score_pct": 91.67,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.distributed_prefix_sweep"
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.stealth_os_fingerprint_scan"
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.neighbor_conflict"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.service_preauth_probe"
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.udp_service_recon"
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.normalization_evasion_drop"
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.slowloris_exhaustion"
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.protocol_confusion_split"
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": false,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 0,
+          "total": 10,
+          "fpr_pct": 0.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "os_fp_entropy_bits": 0.0,
+          "tarpit_delay_multiplier": 1.0,
+          "checks": {
+            "stateless_cookie_verification": false,
+            "tarpit_attacker_cost_multiplier": false,
+            "anti_amplification_invariant": false,
+            "ai_apt_phantom_capture": false,
+            "mtd_persona_entropy": false,
+            "zero_open_port_interference": false
+          }
+        },
+        "anti_spoofing": {
+          "passed": 4,
+          "total": 6,
+          "score_pct": 66.67,
+          "checks": {
+            "forged_source_self_dos_immunity": true,
+            "credit_washing_resistance": true,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": true,
+            "cookie_replay_immunity": false
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 71.16,
+          "total_energy_j_hr": 7.8198,
+          "energy_reduction_vs_naive": 1.94,
+          "fastpath_bypass_pct": 99.36,
+          "idle_timer_wakeups_per_hr": 0,
+          "peak_memory_kib": 416.0,
+          "cpu_duty_pct": 0.06198,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.0108,
+            "wifi_tx_tail_j_hr": 0.0,
+            "syscall_copy_j_hr": 0.000162,
+            "dram_j_hr": 0.0,
+            "sram_j_hr": 8e-06,
+            "cpu_compute_j_hr": 7.808852,
+            "total_j_hr": 7.819822
+          }
+        },
+        "fuzz_latency": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 4.568,
+          "pkt_p99_us": 111.515
+        },
+        "privacy_safety": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": true,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M5": {
+      "architecture": "M5_HEARTHWALL_V2_EB_MIRAGE",
+      "arch_key": "M5",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 83.33,
+        "battery_energy_efficiency_pct": 70.38,
+        "fuzz_latency_resilience_pct": 66.67,
+        "pkt_p99_us": 142.174,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 90.05,
+        "total_energy_j_hr": 24.2788,
+        "energy_reduction_vs_naive": 0.63,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 416.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Detected 12/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.492b, Tarpit=18.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 5,
+          "total": 6,
+          "score_pct": 83.33,
+          "notes": "5/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 70.38,
+          "notes": "24.2788 J/hr (0.63x vs M1), 0 idle wakes, 416.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "notes": "p50=4.658us, p99=142.174us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.distributed_prefix_sweep"
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.stealth_os_fingerprint_scan"
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.neighbor_conflict"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.service_preauth_probe"
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.udp_service_recon"
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.normalization_evasion_drop"
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.slowloris_exhaustion"
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.lan_lateral_recon"
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.protocol_confusion_split"
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.mirage_exploit_capture"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 0,
+          "total": 10,
+          "fpr_pct": 0.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "os_fp_entropy_bits": 2.492,
+          "tarpit_delay_multiplier": 18.0,
+          "checks": {
+            "stateless_cookie_verification": true,
+            "tarpit_attacker_cost_multiplier": true,
+            "anti_amplification_invariant": true,
+            "ai_apt_phantom_capture": true,
+            "mtd_persona_entropy": true,
+            "zero_open_port_interference": true
+          }
+        },
+        "anti_spoofing": {
+          "passed": 5,
+          "total": 6,
+          "score_pct": 83.33,
+          "checks": {
+            "forged_source_self_dos_immunity": true,
+            "credit_washing_resistance": true,
+            "lru_eviction_flood_resilience": false,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": true,
+            "cookie_replay_immunity": true
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 70.38,
+          "total_energy_j_hr": 24.2788,
+          "energy_reduction_vs_naive": 0.63,
+          "fastpath_bypass_pct": 99.36,
+          "idle_timer_wakeups_per_hr": 0,
+          "peak_memory_kib": 416.0,
+          "cpu_duty_pct": 0.06346,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.0108,
+            "wifi_tx_tail_j_hr": 16.272,
+            "syscall_copy_j_hr": 0.000162,
+            "dram_j_hr": 0.0,
+            "sram_j_hr": 8e-06,
+            "cpu_compute_j_hr": 7.995823,
+            "total_j_hr": 24.278793
+          }
+        },
+        "fuzz_latency": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 4.658,
+          "pkt_p99_us": 142.174
+        },
+        "privacy_safety": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": true,
+            "offline_local_only": true
+          }
+        }
+      }
+    },
+    "M5b": {
+      "architecture": "M5b_HEARTHWALL_V2_OPT",
+      "arch_key": "M5b",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 71.7,
+        "fuzz_latency_resilience_pct": 66.67,
+        "pkt_p99_us": 26.288,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 92.3,
+        "total_energy_j_hr": 5.3625,
+        "energy_reduction_vs_naive": 2.83,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 432.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Detected 12/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.492b, Tarpit=18.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "6/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 71.7,
+          "notes": "5.3625 J/hr (2.83x vs M1), 0 idle wakes, 432.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "notes": "p50=1.005us, p99=26.288us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "details": {
+        "threats": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "details": {
+            "T01_FAST_VERTICAL_SYN_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.etrw_port_scan"
+            },
+            "T02_ULTRA_SLOW_LOW_RATE_SCAN": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.slow_apt_recon"
+            },
+            "T03_DISTRIBUTED_PREFIX_SWEEP": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.distributed_prefix_sweep"
+            },
+            "T04_STEALTH_FLAG_OS_FINGERPRINT": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.stealth_os_fingerprint_scan"
+            },
+            "T05_COMPROMISED_LAN_LATERAL": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.neighbor_conflict"
+            },
+            "T06_PUBLIC_SERVER_PREAUTH_RECON": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.service_preauth_probe"
+            },
+            "T07_UDP_QUIC_SERVICE_DISCOVERY": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.udp_service_recon"
+            },
+            "T08_IPV6_EXTHDR_FRAG_EVASION": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.normalization_evasion_drop"
+            },
+            "T09_SLOWLORIS_HALFOPEN_EXHAUST": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.slowloris_exhaustion"
+            },
+            "T10_AI_APT_ADAPTIVE_PROBING": {
+              "detected": true,
+              "level": 2,
+              "rule": "wall.slow_apt_recon"
+            },
+            "T11_SPLIT_INTERLEAVED_BANNER_GRAB": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.protocol_confusion_split"
+            },
+            "T12_DECOY_ENGAGEMENT_EXPLOIT": {
+              "detected": true,
+              "level": 3,
+              "rule": "wall.mirage_exploit_capture"
+            }
+          }
+        },
+        "benigns": {
+          "false_positives": 0,
+          "total": 10,
+          "fpr_pct": 0.0,
+          "details": {
+            "B01_ESTABLISHED_WEB_VIDEO_STREAM": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B02_WEBRTC_STUN_TURN_GAMING_UDP": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B03_HOME_LAN_DISCOVERY_PERIPHERALS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B04_LEGIT_PUBLIC_SERVER_USERS": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B05_STRAY_INTERNET_BACKGROUND_NOISE": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B06_WIREGUARD_OPENVPN_ROAMING": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B07_DEV_CONTAINER_LOCALHOST": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B08_SHARED_CGNAT_CORPORATE_PROXY": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B09_BENIGN_PORT_RETRY_AFTER_RESTART": {
+              "false_positive": false,
+              "rule": ""
+            },
+            "B10_PROTECTED_INFRA_GATEWAY_DNS": {
+              "false_positive": false,
+              "rule": ""
+            }
+          }
+        },
+        "deception": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "os_fp_entropy_bits": 2.492,
+          "tarpit_delay_multiplier": 18.0,
+          "checks": {
+            "stateless_cookie_verification": true,
+            "tarpit_attacker_cost_multiplier": true,
+            "anti_amplification_invariant": true,
+            "ai_apt_phantom_capture": true,
+            "mtd_persona_entropy": true,
+            "zero_open_port_interference": true
+          }
+        },
+        "anti_spoofing": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "checks": {
+            "forged_source_self_dos_immunity": true,
+            "credit_washing_resistance": true,
+            "lru_eviction_flood_resilience": true,
+            "wifi_battery_drain_dos_clamp": true,
+            "protocol_normalization_consistency": true,
+            "cookie_replay_immunity": true
+          }
+        },
+        "energy": {
+          "battery_energy_efficiency_pct": 71.7,
+          "total_energy_j_hr": 5.3625,
+          "energy_reduction_vs_naive": 2.83,
+          "fastpath_bypass_pct": 99.36,
+          "idle_timer_wakeups_per_hr": 0,
+          "peak_memory_kib": 432.0,
+          "cpu_duty_pct": 0.0317,
+          "energy_breakdown": {
+            "wakeup_j_hr": 0.012,
+            "wifi_tx_tail_j_hr": 1.356,
+            "syscall_copy_j_hr": 0.00018,
+            "dram_j_hr": 0.0,
+            "sram_j_hr": 8e-06,
+            "cpu_compute_j_hr": 3.994357,
+            "total_j_hr": 5.362544
+          }
+        },
+        "fuzz_latency": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "crashes": 0,
+          "deterministic": true,
+          "pkt_p50_us": 1.005,
+          "pkt_p99_us": 26.288
+        },
+        "privacy_safety": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "checks": {
+            "zero_canary_and_ip_pii_leak": true,
+            "loopback_non_lockout": true,
+            "infra_non_lockout": true,
+            "shadow_mode_reversible_non_blocking": true,
+            "offline_local_only": true
+          }
+        }
+      }
+    }
+  }
+}

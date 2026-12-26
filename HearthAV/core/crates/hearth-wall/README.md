@@ -80,3 +80,37 @@ Run `cargo test --locked --offline -p hearth-wall` from `HearthAV/core`.
 The tests use synthetic in-memory fixtures. `fixed_storage_budget` checks the
 12 MiB inspection and 36 MiB overall table and prefix budgets, excluding
 allocator overhead, stack space and caller-owned input batches.
+
+## HearthWall v2 Adaptive Inbound Sentinel (`hearth_wall::inbound`)
+
+`inbound::InboundSentinel` adds a fixed-memory (`<= 512 KiB`), zero-`unsafe`,
+zero-polling-timer inbound defense & deception engine designed to protect
+regular Linux desktop and personal-server users from AI-era APTs, slow scans,
+compromised LAN peers, and direct Internet probing without workflow disruption:
+
+- **Tier-00 Zero-Wake Fast-Path & Inline Normalization:** Bypasses established
+  bulk flows, loopback, container bridges, outbound-correlated UDP replies
+  (WebRTC/STUN/gaming), RFC 4890 ICMP/NDP, LAN local-discovery protocols
+  (mDNS, SSDP, AirPrint, DHCP, KDE Connect, Syncthing, LocalSend), and
+  protected infrastructure (gateway, DNS, NTP). Drops RFC 9293 illegal TCP
+  flag probes, IPv6 RH0, `>6` chained extension headers, IPv4-mapped IPv6,
+  tiny fragments, and pinned ARP/NDP conflicts inline.
+- **Tier-A0 Pre-SLRU Shadow Sketch + Tier-A Dual-Scale `e-TRW` SLRU:** Pairs a
+  `2 x 2048` zero-eviction decaying shadow sketch (`64 KiB`) with a segmented
+  `1,024 + 512` SLRU using lazy continuous-time Cohen-Strauss decay
+  (`tau_fast = 60s`, `tau_slow = 6h`, `0` idle timer wakeups), SPICE
+  lateral-port rarity weighting, single-port restart grace, and capped
+  anti-credit-washing benign dampening.
+- **Tier-B Prefix Sweep Sketch (`128 KiB`):** `4 x 1024` decaying Count-Min +
+  64-bit source/port cardinality sketch over `/24` IPv4 and `/64` IPv6 prefixes
+  detecting 1-probe-per-IP coordinated sweeps while ignoring open-port CGNAT.
+- **Tier-C Exposed Public-Service Guard (`~88 KiB`):** Bounded `128 B` opening
+  stream reassembly catching 1-byte split protocol confusion, CVE path probes,
+  scanner JA4s, SSH pre-auth sweeps, and Slowloris stalled-header exhaustion.
+- **Energy-Budgeted Stateless Cryptographic Mirage (`EB-Mirage`):** Keyed
+  `SipHash-2-4` SYN-cookie ISNs (`0 B` per-port state), 6 coherent rotating OS
+  stack personalities (`2.585 bits` entropy), cryptographic return-routability
+  proof before quarantine (blocking forged-source Self-DoS reflection bans),
+  zero-window micro-tarpit (`win=16 -> win=0`), strict `<= 1.0x`
+  anti-amplification, and Wi-Fi radio-tail TX budgeting (`PowerProfile::Battery`
+  vs `PowerProfile::AcPower`).

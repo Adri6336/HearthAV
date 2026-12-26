@@ -1,0 +1,275 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "S6_C0_BASELINE",
+      "description": "Unmodified HearthWall v1 / hearth-netlink baseline (M0) in air-gapped KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+      "summary": {
+        "apt_recon_detection_pct": 25.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 0.0,
+        "spoof_and_evasion_resilience_pct": 16.67,
+        "battery_energy_efficiency_pct": 71.6,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p99_us": 6.812,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 64.16,
+        "total_energy_j_hr": 5.5903,
+        "energy_reduction_vs_naive": 2.66,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 272.44
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 3,
+          "total": 12,
+          "score_pct": 25.0,
+          "notes": "Detected 3/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "Entropy=0.0b, Tarpit=1.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "notes": "1/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 71.6,
+          "notes": "5.5903 J/hr (2.66x vs M1), 0 idle wakes, 272.44 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=2.73us, p99=6.812us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "recorded_at": "2026-12-26 14:45:17 UTC"
+    },
+    {
+      "cycle_id": "S6_C1_M5_INITIAL",
+      "description": "Controlled M0..M5 ablation in air-gapped KVM (exposes Wi-Fi TX tail & SLRU cold-start flood gaps)",
+      "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 83.33,
+        "battery_energy_efficiency_pct": 70.38,
+        "fuzz_latency_resilience_pct": 66.67,
+        "pkt_p99_us": 103.871,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 90.05,
+        "total_energy_j_hr": 23.7308,
+        "energy_reduction_vs_naive": 0.63,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 416.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Detected 12/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.492b, Tarpit=18.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 5,
+          "total": 6,
+          "score_pct": 83.33,
+          "notes": "5/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 70.38,
+          "notes": "23.7308 J/hr (0.63x vs M1), 0 idle wakes, 416.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "notes": "p50=4.488us, p99=103.871us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "recorded_at": "2026-12-26 14:45:17 UTC"
+    },
+    {
+      "cycle_id": "S6_C2_H7_M5B_PY",
+      "description": "H7 (M5b Python): Finite-Challenge EB-Mirage + 16 KiB Pre-SLRU Shadow Sketch + Double-Hashing in KVM",
+      "vm_kernel": "Linux 6.8.0-163-generic (x86_64)",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 71.7,
+        "fuzz_latency_resilience_pct": 66.67,
+        "pkt_p99_us": 26.288,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 92.3,
+        "total_energy_j_hr": 5.3625,
+        "energy_reduction_vs_naive": 2.83,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 432.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "Detected 12/12 threats"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.492b, Tarpit=18.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "6/6 adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 0,
+          "total": 1,
+          "score_pct": 71.7,
+          "notes": "5.3625 J/hr (2.83x vs M1), 0 idle wakes, 432.0 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 2,
+          "total": 3,
+          "score_pct": 66.67,
+          "notes": "p50=1.005us, p99=26.288us, crashes=0"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "recorded_at": "2026-12-26 14:47:20 UTC"
+    },
+    {
+      "cycle_id": "S6_C3_H8_M6_RUST_PROD",
+      "description": "H8 (M6 Graduated Production Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python bridge)",
+      "vm_kernel": "Linux 6.8.0-163-generic (KVM) + rustc 1.95.0 / clang 18.1.3",
+      "summary": {
+        "apt_recon_detection_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "deception_effectiveness_pct": 100.0,
+        "spoof_and_evasion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "pkt_p50_us": 0.021,
+        "pkt_p99_us": 0.259,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_wall_score_pct": 100.0,
+        "total_energy_j_hr": 0.2026,
+        "energy_reduction_vs_naive": 73.64,
+        "fastpath_bypass_pct": 99.36,
+        "idle_timer_wakeups_per_hr": 0,
+        "fixed_memory_kib": 444.5,
+        "wifi_tx_bursts_hr": 4,
+        "wifi_tx_tail_j_hr": 0.1808,
+        "cpu_compute_j_hr": 0.0093,
+        "os_fp_entropy_bits": 2.542,
+        "tarpit_delay_multiplier": 18.0
+      },
+      "categories": {
+        "1. APT & Slow-Scan Recall (APDR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "12/12 Rust native threats detected"
+        },
+        "2. Regular-User Benign Twins (100-BTFR)": {
+          "passed": 10,
+          "total": 10,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/10)"
+        },
+        "3. Active Cyber Deception (DCPE)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "Entropy=2.542b, Tarpit=18.0x"
+        },
+        "4. Anti-Spoofing & Evasion (SPOF)": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "6/6 Rust native adversarial firewall defenses"
+        },
+        "5. Battery & Wi-Fi Energy (BEEP)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "0.2026 J/hr (73.64x vs M1), 0 idle wakes, 444.5 KiB"
+        },
+        "6. Fuzzing & Tail Latency (FRLA)": {
+          "passed": 3,
+          "total": 3,
+          "score_pct": 100.0,
+          "notes": "p50=0.021us, p99=0.259us (Rust release)"
+        },
+        "7. Privacy & Non-Lockout (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "5/5 canary/non-lockout/rollback checks"
+        }
+      },
+      "recorded_at": "2026-12-26 14:56:58 UTC"
+    }
+  ]
+}

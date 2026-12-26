@@ -747,7 +747,7 @@
         "family": "xdp",
         "file": "HearthAV/core/bpf/wall_xdp.bpf.c",
         "function": "wall_xdp",
-        "line": 269,
+        "line": 278,
         "section": "xdp"
       }
     ],
@@ -2241,21 +2241,21 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 144,
-      "mod_total": 144,
-      "pub_cls_doc": 73,
-      "pub_cls_total": 180,
-      "pub_fn_doc": 566,
-      "pub_fn_total": 1763
+      "mod_doc": 145,
+      "mod_total": 145,
+      "pub_cls_doc": 74,
+      "pub_cls_total": 181,
+      "pub_fn_doc": 571,
+      "pub_fn_total": 1768
     },
-    "python_modules": 144,
-    "python_tests": 128,
+    "python_modules": 145,
+    "python_tests": 129,
     "rust_docstrings": {
-      "pub_doc": 701,
-      "pub_total": 1620,
-      "rs_files": 188,
-      "rs_loc": 115588,
-      "rs_mod_doc": 169
+      "pub_doc": 762,
+      "pub_total": 1683,
+      "rs_files": 194,
+      "rs_loc": 117763,
+      "rs_mod_doc": 174
     },
     "rust_members": 24,
     "subsystems": 10,
@@ -3428,6 +3428,27 @@
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
+    },
+    "firewall_adaptive": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [],
+      "imports": [],
+      "loc": 254,
+      "long_functions": [],
+      "name": "firewall_adaptive",
+      "path": "HearthAV/src/unified_core/firewall_adaptive.py",
+      "public_classes": 1,
+      "public_functions": 5,
+      "rel": "src/unified_core/firewall_adaptive.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthWall v2 adaptive firewall policy, battery-profile & plain-English telemetry bridge.",
+      "tests": [
+        "tests/unified_core/test_firewall_adaptive.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
     },
     "freshclam_status": {
       "ffi_mode": "none",
@@ -7880,6 +7901,11 @@
       "portable": "correlation.py",
       "setup": "correlation.py"
     },
+    "src/unified_core/firewall_adaptive.py": {
+      "desktop": "/usr/lib/hearthav/firewall_adaptive.py",
+      "portable": "firewall_adaptive.py",
+      "setup": "firewall_adaptive.py"
+    },
     "src/unified_core/managed.py": {
       "desktop": "/usr/lib/hearthav/managed.py",
       "portable": "managed.py",
@@ -11907,6 +11933,11 @@
       "role": "other"
     },
     "src/unified_core/correlation.py": {
+      "owner": "unified_core_bpf",
+      "references": [],
+      "role": "runtime"
+    },
+    "src/unified_core/firewall_adaptive.py": {
       "owner": "unified_core_bpf",
       "references": [],
       "role": "runtime"
@@ -16335,6 +16366,17 @@
       ],
       "role": "test"
     },
+    "tests/unified_core/test_firewall_adaptive.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/unified_core/firewall_adaptive.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/unified_core/test_managed.py": {
       "owner": null,
       "references": [
@@ -16877,6 +16919,12 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
       "target": "research/hearthshell_v4"
+    },
+    {
+      "reason": "Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/hearthwall_v2"
     },
     {
       "reason": "Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces.",
@@ -17852,7 +17900,31 @@
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
         },
         {
-          "loc": 316,
+          "loc": 325,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs"
+        },
+        {
+          "loc": 841,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs"
+        },
+        {
+          "loc": 245,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs"
+        },
+        {
+          "loc": 187,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/siphash.rs"
+        },
+        {
+          "loc": 264,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
+        },
+        {
+          "loc": 312,
+          "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
+        },
+        {
+          "loc": 317,
           "path": "HearthAV/core/crates/hearth-wall/src/lib.rs"
         },
         {
@@ -17897,7 +17969,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 5239,
+      "loc": 7414,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -18321,6 +18393,7 @@
       "py_modules": [
         "core",
         "correlation",
+        "firewall_adaptive",
         "managed"
       ],
       "rust_bins": [

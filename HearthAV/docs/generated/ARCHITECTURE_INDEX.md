@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **144** (117,560 LOC) / **128** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,588 LOC across 188 `.rs` files) |
+| Root Python Modules (non-test / test) | **145** (117,814 LOC) / **129** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (117,763 LOC across 194 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **144/144** (100%) / **32.1%** / **43.3%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.3%** / **45.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -117,6 +117,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v3` | `allowlisted` | Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v4` | `allowlisted` | Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces. |
+| `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthwall_v2` | `allowlisted` | Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/immune_ml_v2` | `allowlisted` | Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/memory_inspector_v1` | `allowlisted` | Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
@@ -135,7 +136,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`144/144`)
+  - Python module docstrings: **100% required** (`145/145`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 

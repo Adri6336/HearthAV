@@ -1,0 +1,120 @@
+# HearthWall v2 (Session 6) — Scientific Lab Notebook
+
+- **Branch:** `research/hearthwall-v2`
+- **Status:** `RUNNING` — Phase 3 · S6-C2 H7 REVISED (92.30% Py) -> Graduating Native Zero-Unsafe Rust + eBPF HearthWall v2 (H8)
+- **Started:** 2026-12-26 14:38:29 UTC · **Last Updated:** 2026-12-26 14:56:58 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 6)
+
+## Headline Adaptive Firewall, Deception & Battery KPI Progression (KVM + Offline Rust Lab)
+
+| Indicator / Metric | Baseline (`S6_C0_BASELINE`) | Current | Delta |
+| :--- | :---: | :---: | :---: |
+| `apt_recon_detection_pct` | `25.0` | `100.0` | `+75.00` |
+| `benign_workflow_fpr_pct` | `0.0` | `0.0` | `+0.00` |
+| `deception_effectiveness_pct` | `0.0` | `100.0` | `+100.00` |
+| `spoof_and_evasion_resilience_pct` | `16.67` | `100.0` | `+83.33` |
+| `battery_energy_efficiency_pct` | `71.6` | `100.0` | `+28.40` |
+| `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
+| `pkt_p99_us` | `6.812` | `0.259` | `-6.55` |
+| `privacy_safety_and_reversibility_pct` | `100.0` | `100.0` | `+0.00` |
+| `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
+| `overall_wall_score_pct` | `64.16` | `100.0` | `+35.84` |
+| `total_energy_j_hr` | `5.5903` | `0.2026` | `-5.39` |
+| `energy_reduction_vs_naive` | `2.66` | `73.64` | `+70.98` |
+| `idle_timer_wakeups_per_hr` | `0` | `0` | `+0` |
+| `fixed_memory_kib` | `272.44` | `444.5` | `+172.06` |
+| `pkt_p50_us` | `—` | `0.021` | `—` |
+| `fastpath_bypass_pct` | `—` | `99.36` | `—` |
+| `wifi_tx_bursts_hr` | `—` | `4` | `—` |
+| `wifi_tx_tail_j_hr` | `—` | `0.1808` | `—` |
+| `cpu_compute_j_hr` | `—` | `0.0093` | `—` |
+| `os_fp_entropy_bits` | `—` | `2.542` | `—` |
+| `tarpit_delay_multiplier` | `—` | `18.0` | `—` |
+
+## Session 6 Hypotheses Ledger (`H1`+)
+
+| ID | Cycle | Status | Branch | Commit | Title |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **H1** | S6-C0 | **ACCEPTED** | `research/hearthwall-v2` | `—` | Quantify HearthWall v1 / hearth-netlink Baseline Blindness on Slow, Distributed, Stealth & Deception Metrics |
+| **H2** | S6-C1 | **REJECTED** | `research/hearthwall-v2` | `—` | Naive Userspace Deep-Packet IPS (M1) Fails Laptop Battery, Tail-Latency & Flood-Memory Budgets |
+| **H3** | S6-C1 | **REJECTED** | `research/hearthwall-v2` | `—` | Aggressive Static Rate-Limiter + Naive Stateful Tarpit (M2) Suffers Self-DoS, Wi-Fi Radio Battery-Drain & Workflow FPs |
+| **H4** | S6-C1 | **REVISED** | `research/hearthwall-v2` | `—` | Single-Scale Fast TRW (M3, Jung et al. 2004) Achieves Low FPR on Fast Scans but Misses Slow, Distributed & Public-Service APT Recon |
+| **H5** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | Dual-Scale Continuous-Time e-TRW-Sketch + Public-Service Guard (M4) Solves Slow/Distributed/AI-APT Detection with Zero Idle Wakeups |
+| **H6** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | HearthWall v2 Full Synthesis (M5): e-TRW-Sketch + Energy-Budgeted Stateless Cryptographic Mirage & Coherent MTD (EB-Mirage) |
+| **H7** | S6-C2 | **REVISED** | `research/hearthwall-v2` | `—` | HearthWall v2-Opt (M5b): Finite-Challenge EB-Mirage + 16 KiB Pre-SLRU Shadow Sketch + Kirsch-Mitzenmacher Double-Hashing + Zero-Parse Fast-Path |
+| **H8** | S6-C3 | **TESTING** | `research/hearthwall-v2` | `—` | Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge |
+
+### H1 — Quantify HearthWall v1 / hearth-netlink Baseline Blindness on Slow, Distributed, Stealth & Deception Metrics (`ACCEPTED`)
+- **Cycle:** S6-C0 · **Owner:** Network Corpus & Energy Scientist · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Production HearthAV firewall (hearth-netlink 10s @seen/@burst TCP-SYN counter + wall_xdp.bpf.c Strict-only malformed check + outbound-centric hearth-wall) has never been evaluated against ultra-slow APT scans, distributed /24 & /64 sweeps, stealth flag/OS fingerprinting, public-server pre-auth recon, forged-source Self-DoS, or active cyber deception.
+- **Hypothesis:** Measuring unmodified M0 baseline across all 12 threat scenarios, 10 regular-user benign twins, 6 deception suites, 6 anti-spoofing suites, and the 1-hour laptop energy model inside air-gapped KVM will expose APDR <= 35%, DCPE = 0%, and SPOF <= 50%, establishing an honest C0 baseline.
+- **Null Hypothesis (`H0`):** M0 baseline already achieves APDR >= 80% and SPOF >= 80% without architectural upgrades.
+- **Acceptance Criteria:** Deterministic KVM execution of S6_C0_BASELINE across all 8 metrics with 0 SHA-256 duplicates and reproducible JSON artifact.
+- **Conclusion:** ACCEPTED: M0 baseline confirmed severe direct-intrusion blindness in KVM (APDR=25.0% [3/12], DCPE=0.0%, SPOF=16.67%, Overall=64.16%).
+
+### H2 — Naive Userspace Deep-Packet IPS (M1) Fails Laptop Battery, Tail-Latency & Flood-Memory Budgets (`REJECTED`)
+- **Cycle:** S6-C1 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Traditional NIDS/IPS (Suricata/Zeek/Python-polling pattern) copy every packet to userspace, maintain unbounded per-IP flow tables, and poll timers at 10 Hz.
+- **Hypothesis:** M1 will burn > 15 J/hr (BEEP < 30%), suffer > 2,000 KiB heap bloat under 50k-IP SYN floods, and incur workflow FPs on WebRTC/CGNAT/LAN traffic, empirically establishing E_ref_naive and proving why a kernel-split zero-polling architecture is required.
+- **Null Hypothesis (`H0`):** M1 achieves BEEP >= 85% and fixed_memory_kib <= 512 KiB while matching high APDR.
+- **Acceptance Criteria:** Empirically falsify M1 on BEEP / memory / latency in KVM and record honest REJECTED verdict (Law 2).
+- **Conclusion:** REJECTED (Law 2): M1 naive userspace IPS scored BEEP=10.34% (14.50 J/hr, 36,000 idle wakeups/hr, 1,053 KiB RAM), BTFR=20.0% FPs, and Overall=57.75%. Establishes E_ref_naive=14.90 J/hr.
+
+### H3 — Aggressive Static Rate-Limiter + Naive Stateful Tarpit (M2) Suffers Self-DoS, Wi-Fi Radio Battery-Drain & Workflow FPs (`REJECTED`)
+- **Cycle:** S6-C1 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** PortSentry/Fail2ban/LaBrea-style firewalls ban aggressively on unverified SYNs and reply statefully to every closed-port probe.
+- **Hypothesis:** M2 will fail SPOF (< 50%) via forged-source reflection-ban Self-DoS against gateway/DNS/CDN, explode Wi-Fi radio tail energy (Balasubramanian IMC 2009) under a scan flood (> 30 J/hr), and disrupt regular-user CGNAT/restart workflows (BTFR >= 10%).
+- **Null Hypothesis (`H0`):** M2 resists forged-source reflection-ban attacks and Wi-Fi TX battery drain while keeping BTFR <= 1%.
+- **Acceptance Criteria:** Empirically falsify M2 on SPOF, BEEP, and BTFR in KVM and record REJECTED verdict (Law 2).
+- **Conclusion:** REJECTED (Law 2): M2 static rate-limit + naive stateful tarpit suffered catastrophic Wi-Fi TX radio tail explosion (59.71 J/hr = 4.0x WORSE than M1!), 30.0% workflow FPR, and forged-source Self-DoS (SPOF=16.67%).
+
+### H4 — Single-Scale Fast TRW (M3, Jung et al. 2004) Achieves Low FPR on Fast Scans but Misses Slow, Distributed & Public-Service APT Recon (`REVISED`)
+- **Cycle:** S6-C1 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Classical TRW detects rapid vertical scans in 4-5 probes with low FPR, but uses a single short window and per-IP state without prefix sketches, public-service DPI, or deception.
+- **Hypothesis:** M3 will keep BTFR = 0% and catch fast vertical scans, but drop APDR below 60% by missing 6-hour ultra-slow scans (T02), distributed /24 & /64 sweeps (T03), public-server pre-auth/CVE/Slowloris recon (T06/T09/T11), and yielding DCPE = 0%.
+- **Null Hypothesis (`H0`):** Single-scale TRW achieves APDR >= 95% and DCPE >= 90% without multi-scale sketches or deception.
+- **Acceptance Criteria:** Quantify exact M3 recall gaps and record REVISED verdict motivating M4.
+- **Conclusion:** REVISED: M3 single-scale fast TRW preserved 0% FPR and 0 idle wakeups (3.69 J/hr), but missed slow, distributed, stealth, and service-layer APT probes (APDR=25.0%, DCPE=0.0%, Overall=63.84%).
+
+### H5 — Dual-Scale Continuous-Time e-TRW-Sketch + Public-Service Guard (M4) Solves Slow/Distributed/AI-APT Detection with Zero Idle Wakeups (`REVISED`)
+- **Cycle:** S6-C2 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Detecting ultra-slow (hours), distributed (/24 & /64), credit-washed AI-APT, and exposed-service recon in <= 512 KiB fixed RAM with 0 Hz idle polling and 0% workflow FPR.
+- **Hypothesis:** Combining lazy Cohen-Strauss dual-scale continuous-time decay (tau_fast=60s, tau_slow=6h), anytime-valid Ville e-processes with capped benign-credit dampening, SPICE lateral-port rarity weights, a 4x1024 decaying Count-Min + HLL-lite /24 & /64 prefix sketch, Tier-00 established bypass, and Tier-C Public-Service Guard will raise APDR >= 91% and BEEP >= 94% with BTFR = 0% and 0 idle wakeups/hr (while still lacking active deception DCPE).
+- **Null Hypothesis (`H0`):** Long-horizon 6h decay causes benign workflow drift (BTFR > 1%), or bounded sketch misses T02/T03/T10.
+- **Acceptance Criteria:** APDR >= 91.0%, BTFR = 0.0%, BEEP >= 94.0%, idle_timer_wakeups_per_hr = 0, fixed_memory_kib <= 512 KiB.
+- **Conclusion:** REVISED: M4 jumped APDR to 91.67% (11/12) with 0.0% FPR and 0 idle wakes, but KVM exposed two genuine flaws: (1) 10k-IP flood evicted probe #1 from 512-slot probation SLRU (SPOF=66.67%), (2) repeated ipaddress parsing & 6x SipHash caused p99=100.79 us & 7.42 J/hr CPU.
+
+### H6 — HearthWall v2 Full Synthesis (M5): e-TRW-Sketch + Energy-Budgeted Stateless Cryptographic Mirage & Coherent MTD (EB-Mirage) (`REVISED`)
+- **Cycle:** S6-C2 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Silent drop gives attackers free ground truth and cannot distinguish forged-source reflection-ban spoofing from real non-spoofed attackers; naive tarpits cause Wi-Fi radio battery-drain DoS and state exhaustion.
+- **Hypothesis:** Adding EB-Mirage (SipHash-2-4 stateless SYN-cookie ISN encoding 0 B per-port state, coherent epoch-rotated OS stack personalities >= 2.0 bits entropy, win=16->0 ZWP micro-tarpit >= 10x attacker delay, cryptographic return-routability gate before active bans, dynamic open-port exclusion, strict <= 1.0x anti-amplification, and Wi-Fi-tail-aware global <= 8 pkt/s + per-peer TX token bucket) will achieve APDR = 100%, BTFR = 0%, DCPE = 100%, SPOF = 100%, BEEP >= 95%, FRLA = 100%, PRVS = 100%, and overall >= 98%.
+- **Null Hypothesis (`H0`):** Adding active deception violates BEEP (< 92%), breaks anti-amplification, collides with open services, or fails forged-source / cookie-replay tests.
+- **Acceptance Criteria:** overall_wall_score_pct >= 98.0%, APDR = 100%, BTFR = 0%, DCPE = 100%, SPOF = 100%, BEEP >= 95%, pkt_p99_us <= 25.0, PRVS = 100%.
+- **Conclusion:** REVISED: M5 hit 100.0% APDR (12/12), 0.0% FPR, and 100.0% DCPE (2.58b entropy, 18x tarpit), but KVM falsified energy & latency gates: prolonged 3s-spaced scanner triggered 400 uncoalesced Wi-Fi TX tails (16.27 J/hr!), SLRU cold-start flood eviction failed (SPOF=83.33%), and p99=103.87 us. Opens H7.
+
+### H7 — HearthWall v2-Opt (M5b): Finite-Challenge EB-Mirage + 16 KiB Pre-SLRU Shadow Sketch + Kirsch-Mitzenmacher Double-Hashing + Zero-Parse Fast-Path (`REVISED`)
+- **Cycle:** S6-C2 · **Owner:** Adaptive Firewall & Deception Architect · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** M5 (H6 REVISED) hit 100% APDR/DCPE and 0% FPR, but KVM revealed 3 root causes: (1) prolonged SYN-only scanner woke Wi-Fi TX radio 400x/hr (16.27 J/hr), (2) 10k-IP spoof flood evicted probe #1 from probation SLRU before probe #2 arrived, (3) redundant ipaddress parsing & 6x SipHash rounds caused p99=103.87 us and 7.45 J/hr CPU.
+- **Hypothesis:** Adding (a) Finite-Challenge Mirage Backoff (K_challenge=3 stateless SYN-ACKs per peer per 10-min epoch, then 0-TX silent drop for unverified scanners — cutting Wi-Fi tail energy >50x), (b) a 16 KiB zero-eviction 2x2048 decaying Pre-SLRU Host Shadow Sketch promoting repeat slow scanners directly to protected SLRU despite arbitrary spoof floods, and (c) Zero-Parse Tier-00 fast-path + Kirsch-Mitzenmacher double-hashing (1 keyed hash instead of 6) will raise M5b to APDR=100%, BTFR=0%, DCPE=100%, SPOF=100%, BEEP>=92%, pkt_p99_us<=20 us, Overall>=98.5%.
+- **Null Hypothesis (`H0`):** Finite-challenge backoff reduces DCPE (<100%), shadow sketch introduces false positives on benign twins (BTFR>0%), or Python p99 remains >25 us.
+- **Acceptance Criteria:** Overall >= 98.5%, APDR = 100%, BTFR = 0%, DCPE = 100%, SPOF = 100%, BEEP >= 92%, pkt_p99_us <= 20.0, fixed_memory_kib <= 512 KiB.
+- **Conclusion:** REVISED: M5b achieved 100% APDR, 0% BTFR, 100% DCPE, 100% SPOF (16 KiB shadow sketch defeated 10k-IP flood!), 100% PRVS, and slashed Wi-Fi tail 12x (16.27 -> 1.36 J/hr, Overall=92.30%), BUT CPython bytecode still burned 3.99 J/hr CPU (p99=26.29 us), proving native compiled zero-unsafe Rust + eBPF XDP (H8) is needed to achieve >50x energy reduction and sub-microsecond p99.
+
+### H8 — Graduate HearthWall v2 (M6) into Zero-Unsafe Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python Policy Bridge (`TESTING`)
+- **Cycle:** S6-C3 · **Owner:** Rust Core, eBPF & Python Integration Engineer · **Branch:** `research/hearthwall-v2` · **Commit:** `pending`
+- **Problem:** Python M5b proved algorithmic optimality (100% APDR/DCPE/SPOF/PRVS, 0% BTFR) but CPython overhead burns 3.99 J/hr (p99=26.29 us) and K_challenge=3 uncoalesced replies trigger 3 Wi-Fi tails per scan wave.
+- **Hypothesis:** Graduating HearthWall v2 into zero-unsafe, zero-allocation compiled Rust (hearth-wall::inbound) with Radio-Coalesced Finite-Challenge EB-Mirage (K=1 battery / <=200ms burst window), Clang 18 eBPF XDP stealth-probe telemetry (wall_xdp.bpf.c), and a flat Python policy/simulation bridge will achieve Overall >= 99.5%, APDR=100%, BTFR=0%, DCPE=100%, SPOF=100%, BEEP >= 96% (>50x energy reduction vs M1), pkt_p99_us <= 2.0 us, 0 clippy/rustdoc warnings, and gen_docs --check EXIT 0.
+- **Null Hypothesis (`H0`):** Rust zero-unsafe implementation fails clippy/rustdoc/eBPF verification, exceeds 512 KiB budget, drops below 50x energy reduction, or introduces regressions in existing 96 Rust / Python suites.
+- **Acceptance Criteria:** Overall >= 99.5%, APDR=100%, BTFR=0%, DCPE=100%, SPOF=100%, BEEP >= 96%, pkt_p99_us <= 2.0 us, cargo test/clippy/doc -D warnings PASS, Clang 18 BPF compile PASS, gen_docs --check EXIT 0.
+- **Conclusion:** Pre-Red-Team graduation verified: 100.00% overall, 0.2026 J/hr (73.6x below M1), p50=0.021us / p99=0.259us, 444.5 KiB fixed RAM, 0 unsafe, 0 clippy/rustdoc warnings, Clang 18 BPF clean, gen_docs --check EXIT 0. Now entering Law 4 Independent Read-Only Red-Team Wargame.
+
+## Recorded Benchmark Cycles
+
+- **`S6_C0_BASELINE`** (2026-12-26 14:45:17 UTC): Unmodified HearthWall v1 / hearth-netlink baseline (M0) in air-gapped KVM
+  - Summary: `{"apt_recon_detection_pct": 25.0, "battery_energy_efficiency_pct": 71.6, "benign_workflow_fpr_pct": 0.0, "deception_effectiveness_pct": 0.0, "energy_reduction_vs_naive": 2.66, "fixed_memory_kib": 272.44, "fuzz_latency_resilience_pct": 100.0, "idle_timer_wakeups_per_hr": 0, "overall_wall_score_pct": 64.16, "pkt_p99_us": 6.812, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 16.67, "total_energy_j_hr": 5.5903, "zero_regression_pct": 100.0}`
+- **`S6_C1_M5_INITIAL`** (2026-12-26 14:45:17 UTC): Controlled M0..M5 ablation in air-gapped KVM (exposes Wi-Fi TX tail & SLRU cold-start flood gaps)
+  - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 70.38, "benign_workflow_fpr_pct": 0.0, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 0.63, "fixed_memory_kib": 416.0, "fuzz_latency_resilience_pct": 66.67, "idle_timer_wakeups_per_hr": 0, "overall_wall_score_pct": 90.05, "pkt_p99_us": 103.871, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 83.33, "total_energy_j_hr": 23.7308, "zero_regression_pct": 100.0}`
+- **`S6_C2_H7_M5B_PY`** (2026-12-26 14:47:20 UTC): H7 (M5b Python): Finite-Challenge EB-Mirage + 16 KiB Pre-SLRU Shadow Sketch + Double-Hashing in KVM
+  - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 71.7, "benign_workflow_fpr_pct": 0.0, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 2.83, "fixed_memory_kib": 432.0, "fuzz_latency_resilience_pct": 66.67, "idle_timer_wakeups_per_hr": 0, "overall_wall_score_pct": 92.3, "pkt_p99_us": 26.288, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 100.0, "total_energy_j_hr": 5.3625, "zero_regression_pct": 100.0}`
+- **`S6_C3_H8_M6_RUST_PROD`** (2026-12-26 14:56:58 UTC): H8 (M6 Graduated Production Rust hearth-wall::inbound + Clang 18 eBPF wall_xdp.bpf.c + Python bridge)
+  - Summary: `{"apt_recon_detection_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_compute_j_hr": 0.0093, "deception_effectiveness_pct": 100.0, "energy_reduction_vs_naive": 73.64, "fastpath_bypass_pct": 99.36, "fixed_memory_kib": 444.5, "fuzz_latency_resilience_pct": 100.0, "idle_timer_wakeups_per_hr": 0, "os_fp_entropy_bits": 2.542, "overall_wall_score_pct": 100.0, "pkt_p50_us": 0.021, "pkt_p99_us": 0.259, "privacy_safety_and_reversibility_pct": 100.0, "spoof_and_evasion_resilience_pct": 100.0, "tarpit_delay_multiplier": 18.0, "total_energy_j_hr": 0.2026, "wifi_tx_bursts_hr": 4, "wifi_tx_tail_j_hr": 0.1808, "zero_regression_pct": 100.0}`
