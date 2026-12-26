@@ -109,7 +109,7 @@ flowchart LR
 | [`setup_rollback.py`](../../src/setup/setup_rollback.py) | 137 | 2 | 1 | `subproc` | 1 | Compensating actions for the source and desktop installers. Run as the desktop user. |
 | [`setup_ui.py`](../../src/setup/setup_ui.py) | 547 | 1 | 3 | — | 4 | Desktop setup. GTK stays on the main thread, including during downloads. |
 | [`steam.py`](../../src/desktop_ui/steam.py) | 182 | 2 | 0 | `subproc` | 4 | SteamOS desktop launcher. Only the separate updater runs with networking. |
-| [`voices.py`](../../src/desktop_ui/voices.py) | 259 | 11 | 0 | `subproc` | 3 | Desktop and setup audio. No audio dependencies in the scanner. |
+| [`voices.py`](../../src/desktop_ui/voices.py) | 264 | 11 | 0 | `subproc` | 4 | Desktop and setup audio. No audio dependencies in the scanner. |
 
 ## 3. Static Scanning Engines (HearthProbe, ClamAV & ML) (`scanning_engines`)
 

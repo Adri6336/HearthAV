@@ -24,7 +24,12 @@ ORBIT_BYTES = 514252
 ORBIT_SHA256 = "5c1f6ddd73c7e558901bf59f3754d41afd1f370274ef922efc3e4899be02d8d7"
 CHOICE = Path.home()/".config/hearthav/sound"
 LEVEL_CHOICE = Path.home()/".config/hearthav/sound-level"
-BANKS = {"light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome", "off": "Silent"}
+BANKS = {
+    "light": "First Light  ·  Vocal synth", "alloy": "Polished Alloy  ·  Chrome",
+    "dew": "Dew Drop  ·  Glass", "flash": "Pixel Flash  ·  Electric",
+    "dial": "Dial Tone  ·  8-bit", "jelly": "Jelly Keys  ·  Bubble",
+    "disc": "Silver Disc  ·  Hi-fi", "off": "Silent",
+}
 LEVELS = {"all": "All alerts & status", "critical": "Critical alerts only", "silent": "Silent"}
 CRITICAL_CUES = frozenset({"match", "intrusion", "protection-lost", "install-ready"})
 CUES = {
@@ -134,7 +139,7 @@ def cue_allowed(cue, *, preview=False):
 
 
 def audio(bank, cue):
-    if bank not in ("alloy", "light") or cue not in CUES:
+    if bank not in BANKS or bank == "off" or cue not in CUES:
         raise ValueError("Unknown sound")
     with zipfile.ZipFile(BUNDLE) as archive:
         item = archive.getinfo(f"{bank}/{cue}.wav")

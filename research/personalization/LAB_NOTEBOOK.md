@@ -1,10 +1,11 @@
 # Session 8 · Desktop appearance and sound
 
-Implementing and measuring the desktop sound banks and theme gallery.
+Checking independent sound settings and safe fallbacks.
 
 | KVM cycle | Themes | Banks | Events | Unique WAVs | Invalid |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | C0 | 1 | 2 | 21 | 42 | 0 |
+| C1 | 1 | 7 | 21 | 147 | 0 |
 
 ## H1 · Reversible desktop styles · TESTING
 
@@ -51,3 +52,5 @@ Pending.
 - 2026-12-26T20:49:24+00:00 · init  — Verified the two-boot offline VM smoke suite. Registered appearance, sound and usability hypotheses.
 - 2026-12-26T20:49:24+00:00 · cycle C0 — Measured the original interface and both shipping sound banks at 023b56d.
 - 2026-12-26T20:50:36+00:00 · phase  — Implementing and measuring the desktop sound banks and theme gallery.
+- 2026-12-26T20:53:43+00:00 · cycle C1 — All 147 previews and legacy digest checked in KVM. All 12 audio tests passed, including mono pulse timing and priority.
+- 2026-12-26T20:53:43+00:00 · phase  — Checking independent sound settings and safe fallbacks.

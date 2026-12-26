@@ -57,6 +57,154 @@
       "recorded_at": "2026-12-26T20:49:24+00:00",
       "cycle_id": "C0",
       "description": "Measured the original interface and both shipping sound banks at 023b56d."
+    },
+    {
+      "failing_cases": [],
+      "legacy_digest": "30587e770b25463302990459ec585482f2ce5a1317aa8fb1cb89ccdc558f9c79",
+      "python": "3.12.3",
+      "signals": {
+        "alloy": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.21
+          ],
+          "ms": [
+            396.0,
+            2535.3
+          ],
+          "peak_dbfs": [
+            -18.75,
+            -14.65
+          ]
+        },
+        "dew": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -30.3,
+            -23.56
+          ],
+          "ms": [
+            341.0,
+            1215.0
+          ],
+          "peak_dbfs": [
+            -18.71,
+            -12.12
+          ]
+        },
+        "dial": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.21,
+            -23.07
+          ],
+          "ms": [
+            263.0,
+            1137.0
+          ],
+          "peak_dbfs": [
+            -18.67,
+            -10.98
+          ]
+        },
+        "disc": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.75,
+            -23.72
+          ],
+          "ms": [
+            296.0,
+            1170.0
+          ],
+          "peak_dbfs": [
+            -15.27,
+            -8.0
+          ]
+        },
+        "flash": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.96,
+            -23.42
+          ],
+          "ms": [
+            298.0,
+            1172.0
+          ],
+          "peak_dbfs": [
+            -15.48,
+            -8.23
+          ]
+        },
+        "jelly": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -29.9,
+            -23.27
+          ],
+          "ms": [
+            309.0,
+            1183.0
+          ],
+          "peak_dbfs": [
+            -16.36,
+            -8.98
+          ]
+        },
+        "light": {
+          "edge": [
+            0,
+            0
+          ],
+          "mono_rms_dbfs": [
+            -31.22,
+            -23.91
+          ],
+          "ms": [
+            522.7,
+            2977.2
+          ],
+          "peak_dbfs": [
+            -18.84,
+            -14.6
+          ]
+        }
+      },
+      "summary": {
+        "banks": 7,
+        "combinations": 7,
+        "cues": 21,
+        "invalid": 0,
+        "themes": 1,
+        "unique_wavs": 147
+      },
+      "themes": [
+        "classic"
+      ],
+      "vm_kernel": "6.8.0-163-generic",
+      "recorded_at": "2026-12-26T20:53:43+00:00",
+      "cycle_id": "C1",
+      "description": "All 147 previews and legacy digest checked in KVM. All 12 audio tests passed, including mono pulse timing and priority."
     }
   ]
 }

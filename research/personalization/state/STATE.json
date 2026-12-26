@@ -6,14 +6,14 @@
     "Desktop investigator"
   ],
   "vm_lab": {
-    "runs_completed": 1,
+    "runs_completed": 2,
     "kernel": "6.8.0-163-generic"
   },
-  "current_phase": "Implementing and measuring the desktop sound banks and theme gallery.",
+  "current_phase": "Checking independent sound settings and safe fallbacks.",
   "branch": "codex/hearth-personalization-research",
-  "updated_at": "2026-12-26T20:50:36+00:00",
+  "updated_at": "2026-12-26T20:53:43+00:00",
   "git": {
-    "head_at_measurement": "023b56d",
+    "head_at_measurement": "d078878",
     "base": "023b56d6023aeaad4e0ea4ffa012eed2fdca7713"
   },
   "kpis": {
@@ -26,12 +26,12 @@
       "unique_wavs": 42
     },
     "current": {
-      "banks": 2,
-      "combinations": 2,
+      "banks": 7,
+      "combinations": 7,
       "cues": 21,
       "invalid": 0,
       "themes": 1,
-      "unique_wavs": 42
+      "unique_wavs": 147
     }
   }
 }

@@ -2280,7 +2280,7 @@
       "pub_fn_total": 1839
     },
     "python_modules": 148,
-    "python_tests": 130,
+    "python_tests": 131,
     "rust_docstrings": {
       "pub_doc": 912,
       "pub_total": 1850,
@@ -7272,7 +7272,7 @@
         "setup_ui"
       ],
       "imports": [],
-      "loc": 259,
+      "loc": 264,
       "long_functions": [],
       "name": "voices",
       "path": "HearthAV/src/desktop_ui/voices.py",
@@ -7285,7 +7285,8 @@
       "tests": [
         "tests/desktop_ui/test_alloy.py",
         "tests/desktop_ui/test_lifecycle_review.py",
-        "tests/desktop_ui/test_notice_delivery.py"
+        "tests/desktop_ui/test_notice_delivery.py",
+        "tests/desktop_ui/test_sound_design.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -12186,6 +12187,17 @@
       ],
       "role": "runtime"
     },
+    "system/sound_design/earcons.py": {
+      "owner": "desktop_ux",
+      "references": [
+        {
+          "kind": "module",
+          "line": 5,
+          "target": "system/sound_design/synthesize.py"
+        }
+      ],
+      "role": "build"
+    },
     "system/sound_design/orbit.py": {
       "owner": "desktop_ux",
       "references": [
@@ -12203,11 +12215,16 @@
         {
           "kind": "module",
           "line": 8,
-          "target": "system/sound_design/score.py"
+          "target": "system/sound_design/earcons.py"
         },
         {
           "kind": "module",
           "line": 9,
+          "target": "system/sound_design/score.py"
+        },
+        {
+          "kind": "module",
+          "line": 10,
           "target": "system/sound_design/synthesize.py"
         }
       ],
@@ -13284,6 +13301,17 @@
           "kind": "module",
           "line": 19,
           "target": "src/desktop_ui/notify.py"
+        }
+      ],
+      "role": "test"
+    },
+    "tests/desktop_ui/test_sound_design.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 15,
+          "target": "src/desktop_ui/voices.py"
         }
       ],
       "role": "test"
