@@ -491,6 +491,36 @@ RULE_GUIDANCE = {
         "HearthImmune detected an unexpected change compared to your persistence baseline. "
         "Run 'hearthav immune verify' to inspect what changed.",
     ),
+    "immune.ml_throttled": (
+        "Process throttled (M1)",
+        "HearthImmune's continuous-time liquid sentinel slowed a suspicious process (M1) without terminating it. "
+        "Review Activity and run 'hearthav immune status' (or 'hearthav immune thaw <incident_id>' if benign).",
+    ),
+    "immune.ml_frozen": (
+        "Process paused in stasis (M2)",
+        "HearthImmune paused a high-risk process in reversible stasis (M2) and froze baseline calibration. "
+        "Review Activity before running 'hearthav immune thaw <incident_id>' or an Offline scan.",
+    ),
+    "immune.readonly_home": (
+        "Immune containment only",
+        "Your home folder is read-only under service confinement, so HearthImmune limits live actions to "
+        "reversible process containment. Run 'hearthav immune verify' from your desktop session when needed.",
+    ),
+    "immune.baseline_error": (
+        "Immune baseline unreadable",
+        "HearthImmune could not verify its signed persistence baseline and failed closed. Inspect recent "
+        "startup changes and recapture a trusted baseline with 'hearthav immune baseline'.",
+    ),
+    "immune.error": (
+        "HearthImmune initialization error",
+        "HearthImmune could not initialize its local state or native helper. Check permissions on "
+        "~/.local/state/hearthav-desktop/immune and run 'hearthav immune status'.",
+    ),
+    "immune.response_error": (
+        "HearthImmune response error",
+        "HearthImmune encountered an error while executing an automated containment action. "
+        "Check Activity and run 'hearthav immune status'.",
+    ),
 }
 
 
@@ -872,7 +902,7 @@ def triage(records, valid, limit):
         urgent = item["kind"] in ("bulk_activity", "kernel_policy") or item["rule_id"] in (
             "deception.major", "deception.canary_mutation", "deception.active_trap",
             "deception.credential_read", "deception.cold_sweep", "deception.meta_recon",
-            "immune.escalated_m5", "immune.persist_drift",
+            "immune.escalated_m5", "immune.persist_drift", "immune.ml_frozen", "immune.baseline_error",
             "fusion.major", "fw.tamper", "agent.denied", "fw.feed",
             "sensor.credential_egress", "sensor.credential_local_dns", "sensor.document_burst",
             "process.remote_credentials", "process.credential_then_tcp", "script.recursive_encryption",

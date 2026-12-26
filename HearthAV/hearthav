@@ -393,6 +393,17 @@ def show_status(*, as_json=False):
             if guard.intrusion_trap_gap(d):
                 emit("Intrusion trap coverage incomplete · Check Activity and hearthav decoy status.")
                 boot_ready = False
+            imm = d.get("immune")
+            if isinstance(imm, dict) and imm.get("active"):
+                mode = "containment only (read-only home)" if imm.get("readonly_home") else "active"
+                ml = imm.get("ml_sentinel")
+                if isinstance(ml, dict):
+                    frozen_note = " · calibration frozen" if ml.get("frozen") else ""
+                    emit(f"HearthImmune · {mode} · Liquid sentinel ({int(ml.get('nnz_weights', 0))} weights, "
+                         f"{int(ml.get('active_lineages', 0))} lineages, "
+                         f"{float(ml.get('wakeup_skip_pct', 0.0)):.1f}% quiescent skip{frozen_note})")
+                else:
+                    emit(f"HearthImmune · {mode}")
         if exit_code is None:
             if not boot_ready:
                 exit_code = 2
@@ -770,7 +781,7 @@ def main():
     commands.add_parser("preserve", help="create, verify or recover a copy of an offline Documents snapshot")
     commands.add_parser("audit", help="query JSON history or manage safe decisions")
     commands.add_parser("decoy", help="inspect or manage local intrusion traps")
-    commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines or undo heals")
+    commands.add_parser("immune", help="inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals")
     commands.add_parser("inspect-cmd", help="explain a shell command in plain English, check download providers, and inspect binaries safely")
     mcp = commands.add_parser("mcp", help="serve local audit tools over MCP stdio")
     mcp.add_argument("--allow-decisions", action="store_true", help="allow exact mark-safe and undo-safe tools")

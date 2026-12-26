@@ -65,6 +65,12 @@ SIGNALS = {
     "HearthImmune contained and healed a verified threat.": "immune.healed",
     "HearthImmune rolled back a containment or healing action.": "immune.rollback",
     "HearthImmune detected unexpected persistence configuration drift.": "immune.persist_drift",
+    "HearthImmune throttled a suspicious process (M1).": "immune.ml_throttled",
+    "HearthImmune paused a high-risk process in reversible stasis (M2).": "immune.ml_frozen",
+    "Home directory is read-only under service confinement; active immune healing is limited to process containment.": "immune.readonly_home",
+    "HearthImmune baseline could not be verified; persistence healing will fail closed.": "immune.baseline_error",
+    "HearthImmune initialization failed.": "immune.error",
+    "HearthImmune active response failed.": "immune.response_error",
 }
 SIGNALS.update({earlier: inspection.SIGNALS[current]
                 for current, earlier in inspection.EARLIER_PROBE_LABELS.items()})

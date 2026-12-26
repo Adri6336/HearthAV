@@ -363,6 +363,38 @@ class AuditLedger:
             out.append(p)
         return out
 
+    def find_incident_containment(self, incident_id: str) -> dict[str, Any] | None:
+        """Return latest active M1/M2 containment metadata for an incident from a verified ledger."""
+        if not self.verify_chain().get("ok", False):
+            return None
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT action, body FROM ledger_entries "
+                "WHERE action IN ('immune_throttled', 'immune_frozen', 'immune_evicted', 'immune_thawed') "
+                "ORDER BY seq ASC"
+            ).fetchall()
+        active: dict[str, Any] | None = None
+        for action, raw_body in rows:
+            try:
+                body = json.loads(raw_body)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if not isinstance(body, dict) or body.get("incident_id") != incident_id:
+                continue
+            if action in ("immune_throttled", "immune_frozen"):
+                raw_pids = body.get("pids")
+                pids = [int(p) for p in raw_pids if type(p) is int and p > 1] if isinstance(raw_pids, list) else []
+                active = {
+                    "action": action,
+                    "incident_id": incident_id,
+                    "lineage_id": str(body.get("lineage_id") or incident_id),
+                    "pids": pids,
+                    "backend": str(body.get("backend") or ""),
+                }
+            elif action in ("immune_evicted", "immune_thawed"):
+                active = None
+        return active
+
     def verify_chain(self) -> dict[str, Any]:
         with self._lock:
             rows = self._conn.execute(
@@ -668,6 +700,7 @@ class ImmuneEngine:
             state_dir=self.state_dir / "ml",
             sign_key=self._sign_key,
         )
+        self.ml_checkpoint_error = False
 
         self._lock = threading.RLock()
         self._incident_trust: dict[str, TrustLevel] = {}
@@ -682,6 +715,38 @@ class ImmuneEngine:
         self._behavioral_anchor_sha256: str = hashlib.sha256(
             canonical_json(self._behavioral_baseline_anchor).encode("ascii")
         ).hexdigest()
+        self._load_ml_checkpoint_best_effort()
+
+    def _load_ml_checkpoint_best_effort(self) -> bool:
+        """Fail-closed load of HMAC-authenticated ML calibration state when present."""
+        if self._sign_key is None or self.ml_sentinel.state_dir is None:
+            return False
+        ck_path = self.ml_sentinel.state_dir / "immune-ml-v1.json"
+        if not ck_path.exists() and not ck_path.is_symlink():
+            return False
+        try:
+            ok = self.ml_sentinel.load_state()
+            self.ml_checkpoint_error = not ok
+            return ok
+        except (OSError, ValueError):
+            self.ml_sentinel.rollback_calibration()
+            self.ml_checkpoint_error = True
+            return False
+
+    def set_sign_key(self, key: bytes) -> None:
+        """Bind a verified 32-byte HMAC key across persistence and ML checkpointing."""
+        raw = bytes(key)
+        with self._lock:
+            self._sign_key = raw
+            self.persist._sign_key = raw
+            self.ml_sentinel.set_sign_key(raw)
+        self._load_ml_checkpoint_best_effort()
+
+    def checkpoint_ml(self) -> Path | None:
+        """Atomically persist HMAC-authenticated LiquidImmuneSentinel calibration state."""
+        if self._sign_key is None or self.ml_checkpoint_error:
+            return None
+        return self.ml_sentinel.checkpoint_state()
 
     # ------------------------------------------------------------------
     # Fail-Closed Preferences Validation (Invariant I2)
@@ -752,6 +817,7 @@ class ImmuneEngine:
                 return False
             self._behavioral_baseline_live = copy.deepcopy(self._behavioral_baseline_anchor)
             self._baseline_learning_frozen = False
+            self.ml_checkpoint_error = False
             self.ml_sentinel.rollback_calibration()
             self.ledger.add(
                 "immune_healed",
@@ -776,6 +842,7 @@ class ImmuneEngine:
         allow_adapt: bool = False,
         is_benign_hint: bool = False,
         incident_id: str | None = None,
+        min_dispatch_level: int = 1,
     ) -> tuple[TelemetryAssessment, HealIncidentReport | None]:
         """Evaluate continuous-time telemetry and dispatch graduated M1/M2 immune reflexes.
 
@@ -790,7 +857,8 @@ class ImmuneEngine:
             allow_adapt=bool(allow_adapt and not self._baseline_learning_frozen),
             is_benign_hint=is_benign_hint,
         )
-        if assessment.recommended_level <= 0 and not corroborated and not canary_tripped:
+        dispatch_floor = max(1, int(min_dispatch_level))
+        if assessment.recommended_level < dispatch_floor and not corroborated and not canary_tripped:
             return assessment, None
         inc = incident_id or f"ml-{assessment.lineage_id}-{int(time.time())}"
         sources = ("immune_ml.liquid_ct", *assessment.top_factors[:2])
@@ -1208,8 +1276,20 @@ class ImmuneEngine:
     def thaw_incident(self, incident_id: str, mark_false_positive: bool = False) -> bool:
         unthrottled = self.reflex.unthrottle_m1(incident_id)
         thawed = self.reflex.thaw_m2(incident_id)
+        if not (thawed or unthrottled):
+            recorded = self.ledger.find_incident_containment(incident_id)
+            if recorded is not None:
+                if incident_id not in self._incident_lineage:
+                    self._incident_lineage[incident_id] = recorded["lineage_id"]
+                if recorded["pids"]:
+                    thawed = self.reflex.thaw_pids_cross_process(recorded["pids"])
         self._baseline_learning_frozen = False
+        self.ml_checkpoint_error = False
         self.ml_sentinel.unfreeze_calibration()
+        try:
+            self.checkpoint_ml()
+        except (OSError, ValueError):
+            pass
         self.ledger.add(
             "immune_thawed",
             "user",
@@ -1338,7 +1418,12 @@ class ImmuneEngine:
 
         return manifest_path
 
-    def close(self) -> None:
+    def close(self, *, save_checkpoint: bool = True) -> None:
+        if save_checkpoint:
+            try:
+                self.checkpoint_ml()
+            except (OSError, ValueError):
+                pass
         self.ledger.close()
 
 
@@ -1422,8 +1507,21 @@ def initialize_baseline(
         engine.close()
 
 
+def _live_monitor_immune_status() -> dict[str, Any] | None:
+    """Read live HearthImmune status reported by the active session monitor, if running."""
+    try:
+        import events  # type: ignore[import-not-found]
+
+        snap = events.status()
+    except Exception:
+        return None
+    if isinstance(snap, dict) and snap.get("active") is True and isinstance(snap.get("immune"), dict):
+        return snap["immune"]
+    return None
+
+
 def cli(argv: list[str]) -> int:
-    """CLI entry point for `hearthav immune {status,verify,baseline,undo}`."""
+    """CLI entry point for `hearthav immune {status,verify,baseline,thaw,undo}`."""
     parser = argparse.ArgumentParser(
         prog="hearthav immune",
         description="HearthImmune · automated containment, rollback and verification",
@@ -1435,6 +1533,13 @@ def cli(argv: list[str]) -> int:
     sub.add_parser("status", help="show HearthImmune readiness, baseline and ledger status")
     sub.add_parser("verify", help="run post-heal cross-view and persistence verification")
     sub.add_parser("baseline", help="capture or refresh clean 16-vector persistence baseline")
+    thaw_p = sub.add_parser("thaw", help="resume a process held in M1/M2 containment and unfreeze calibration")
+    thaw_p.add_argument("incident_id", help="incident ID to thaw")
+    thaw_p.add_argument(
+        "--false-positive",
+        action="store_true",
+        help="record this thaw as a false positive on the circuit breaker",
+    )
     undo_p = sub.add_parser("undo", help="revert a prior immune heal using SHA-256 RestoreProofs")
     undo_p.add_argument("incident_id", help="incident ID to undo")
 
@@ -1457,6 +1562,7 @@ def cli(argv: list[str]) -> int:
         ledger_valid = False
         m5_escalated = (sdir / "m5_escalation.json").is_file()
         ml_info = None
+        ml_checkpoint_error = False
         if avail and sdir.is_dir():
             eng = ImmuneEngine(
                 state_dir=sdir,
@@ -1469,17 +1575,24 @@ def cli(argv: list[str]) -> int:
                     baseline_valid = eng.persist.verify_baseline_integrity()
                 ledger_valid = bool(eng.ledger.verify_chain().get("ok", False))
                 ml_info = eng.ml_sentinel.telemetry_summary()
+                ml_checkpoint_error = bool(eng.ml_checkpoint_error)
             finally:
-                eng.close()
+                eng.close(save_checkpoint=False)
+        live_immune = _live_monitor_immune_status() if args.state_dir is None else None
+        live_active = bool(live_immune and live_immune.get("active"))
+        if live_immune and isinstance(live_immune.get("ml_sentinel"), dict):
+            ml_info = dict(live_immune["ml_sentinel"])
         out = {
             "available": avail,
             "abi_version": abi_ver,
             "enabled": enabled,
+            "live_monitor_active": live_active,
             "state_dir": str(sdir),
             "baseline_present": baseline_present,
             "baseline_valid": baseline_valid,
             "ledger_valid": ledger_valid,
             "m5_escalated": m5_escalated,
+            "ml_checkpoint_error": ml_checkpoint_error,
             "ml_sentinel": ml_info,
         }
         print(json.dumps(out, sort_keys=True, indent=2))
@@ -1502,6 +1615,20 @@ def cli(argv: list[str]) -> int:
         protected_roots=[hroot / "Documents"],
     )
     try:
+        if args.subcommand == "thaw":
+            thawed = eng.thaw_incident(
+                args.incident_id,
+                mark_false_positive=bool(args.false_positive),
+            )
+            out = {
+                "incident_id": args.incident_id,
+                "thawed": bool(thawed),
+                "false_positive": bool(args.false_positive),
+                "ml_frozen": bool(eng.ml_sentinel.telemetry_summary().get("frozen", False)),
+            }
+            print(json.dumps(out, sort_keys=True, indent=2))
+            return 0 if thawed else 2
+
         if args.subcommand == "verify":
             if (sdir / "baseline" / "baseline_manifest.json").exists():
                 eng.persist.load_baseline()
@@ -1539,5 +1666,5 @@ def cli(argv: list[str]) -> int:
             print(json.dumps(out, sort_keys=True, indent=2))
             return 0 if (receipt.proof_ids and not receipt.failed) else 2
     finally:
-        eng.close()
+        eng.close(save_checkpoint=(args.subcommand != "verify"))
     return 2

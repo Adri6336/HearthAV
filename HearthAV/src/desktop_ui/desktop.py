@@ -908,15 +908,35 @@ class Window(
         )
         models = d.get("baseline", {})
         descriptions = []
-        for kind, item in models.items():
-            detail = "Ready" if item["ready"] else "Learning"
-            factors = (item.get("last") or {}).get("factors", [])
+        if p.get("learn"):
+            for kind, item in models.items():
+                detail = "Ready" if item["ready"] else "Learning"
+                factors = (item.get("last") or {}).get("factors", [])
+                descriptions.append(
+                    f"{kind.capitalize()} profile    {detail}    ·    {item['samples']:,} samples"
+                    + ("    ·    Recent factors    " + ", ".join(factors) if factors else "")
+                )
+        imm = d.get("immune")
+        if isinstance(imm, dict) and imm.get("active"):
+            ml = imm.get("ml_sentinel")
+            if isinstance(ml, dict):
+                imm_mode = "Containment only" if imm.get("readonly_home") else "Active"
+                frozen_txt = "    ·    Calibration frozen" if ml.get("frozen") else ""
+                descriptions.append(
+                    f"HearthImmune liquid sentinel    {imm_mode}    ·    "
+                    f"{int(ml.get('nnz_weights', 0))} weights ({int(ml.get('model_bytes', 0))} B)    ·    "
+                    f"{int(ml.get('total_ticks', 0)):,} ticks    ·    "
+                    f"{float(ml.get('wakeup_skip_pct', 0.0)):.1f}% skipped{frozen_txt}"
+                )
+            else:
+                descriptions.append("HearthImmune    Active")
+        elif p.get("immune_heal"):
             descriptions.append(
-                f"{kind.capitalize()} profile    {detail}    ·    {item['samples']:,} samples"
-                + ("    ·    Recent factors    " + ", ".join(factors) if factors else "")
+                "HearthImmune    Enabled" if hearth_immune.available()
+                else "HearthImmune    Helper unavailable"
             )
         self.model_info.set_text(
-            "\n".join(descriptions) if p.get("learn") else "Learning off or unavailable"
+            "\n".join(descriptions) if descriptions else "Learning off or unavailable"
         )
         verified = d.get("audit", {}).get("valid")
         history = "verified" if verified is True else "failed" if verified is False else "unconfirmed"

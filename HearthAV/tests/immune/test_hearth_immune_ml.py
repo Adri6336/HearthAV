@@ -475,6 +475,227 @@ class TestHearthImmuneML(unittest.TestCase):
             self.assertEqual(s_bat.observe("gcc_battery", gcc_v, 12.0).recommended_level, 0)
             self.assertEqual(s_bat.observe("git_gc_battery", git_v, 12.0).recommended_level, 0)
 
+    def test_live_behavior_mem_delta_monitor_and_status_integration(self) -> None:
+        from contextlib import redirect_stdout
+        import io
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        import behavior
+        import mem_inspector_rules as mrules
+        import monitor
+
+        with tempfile.TemporaryDirectory(prefix="hav_ml_wire_") as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            docs = home / "Documents"
+            state = home / ".local/state/hearthav-desktop"
+            docs.mkdir(parents=True)
+            state.mkdir(parents=True, mode=0o700)
+
+            # 1. Changes.immune_activity stays 0.0 on 1 benign save, rises on encrypted extension rush
+            changes = behavior.Changes(lambda *a, **kw: None)
+            benign_doc = docs / "notes.txt"
+            benign_doc.write_text("plain routine notes\n", encoding="utf-8")
+            changes.record(benign_doc, 10.0, behavior.CLOSE_WRITE)
+            self.assertEqual(changes.immune_activity(10.5), (0.0, 0.0))
+
+            for i in range(5):
+                enc = docs / f"doc{i}.pdf.locked"
+                enc.write_bytes(os.urandom(4096))
+                changes.record(enc, 12.0 + i * 0.1, behavior.MOVED_TO)
+            ren_rate, ent_shift = changes.immune_activity(12.6)
+            self.assertGreater(ren_rate, 0.5)
+            self.assertGreater(ent_shift, 0.5)
+
+            # 2. Monitor._sync_immune binds sign_key + observer and publishes live ml_sentinel in status
+            mon = monitor.Monitor.__new__(monitor.Monitor)
+            mon.settings = {"immune_heal": True, "watch_processes": True, "learn": True}
+            mon.profile = SimpleNamespace(paused=False)
+            mon.immune = None
+            mon.immune_readonly_home = False
+            mon._immune_readonly_reported = False
+            mon._immune_ml_levels = {}
+            mon.bulk = [docs]
+            mon.burst = changes
+            mon.startup = SimpleNamespace(last_change_at=-1e9)
+            mon.deception = None
+            mon.processes = behavior.Processes(lambda *a, **kw: None, [home / "Downloads"])
+            mon.log = Mock()
+            mon.reviews = Mock()
+
+            with patch.object(monitor, "HOME", home), \
+                    patch.object(monitor.events, "STATE", state), \
+                    patch.object(monitor, "_home_is_readonly", return_value=False):
+                mon._sync_immune()
+                self.assertIsNotNone(mon.immune)
+                self.addCleanup(lambda: mon.immune.close() if mon.immune else None)
+                self.assertIsNotNone(mon.immune._sign_key)
+                self.assertIsNotNone(mon.immune.ml_sentinel._sign_key)
+                self.assertEqual(mon.processes.immune_observer, mon._observe_immune_telemetry)
+
+                # 3. _safe_lineage_id preserves hyphenated family names while isolating PIDs
+                lin_id = behavior._safe_lineage_id(("4242", b"99123", "/usr/bin/systemd-journald"))
+                self.assertEqual(iml._lineage_family(lin_id), "systemd-journald")
+
+                # 4. Processes._dispatch_immune_observation merges HearthMem delta -> assess_telemetry
+                rep_mem = mrules.InspectionReport(
+                    pid=999999,
+                    exe="/memfd:stage (deleted)",
+                    mem_read_mode="tier1_vm_readv",
+                    findings=[
+                        mrules.MemFinding("mem.memfd_fileless_exec", "T1620", "high", "memfd"),
+                        mrules.MemFinding("mem.cow_text_patch", "T1055", "high", "cow"),
+                        mrules.MemFinding("mem.ai_apt_fileless_agent", "T1059", "high", "apt"),
+                    ],
+                )
+                delta = mrules.to_immune_threat_delta(rep_mem)
+                ident = ("999999", b"777", "/memfd:stage (deleted)")
+                areas = behavior.ExecutableAreas(b"7f001000-7f002000 rwxp 00000000 00:00 0\n")
+                mon.processes._pending_immune_obs[ident] = (
+                    [1.0, 1.0, 1.0, 0.30, 1.0, 1.0, 0.0, 0.72, 0.78, 0.20, 0.25, 1.0],
+                    3.0,
+                    False,
+                    True,
+                    8192,
+                )
+                with patch.object(monitor.self_identity, "is_hearthav_process", return_value=False):
+                    mon.processes._dispatch_immune_observation(
+                        ident, "/proc/999999", ident[2], "999999", areas, set(), delta
+                    )
+                    # Repeat at same threat level must deduplicate and not spam log.emit
+                    first_emit_count = mon.log.emit.call_count
+                    mon.processes._pending_immune_obs[ident] = (
+                        [1.0, 1.0, 1.0, 0.30, 1.0, 1.0, 0.0, 0.72, 0.78, 0.20, 0.25, 1.0],
+                        3.0,
+                        False,
+                        True,
+                        8192,
+                    )
+                    mon.processes._dispatch_immune_observation(
+                        ident, "/proc/999999", ident[2], "999999", areas, set(), delta
+                    )
+
+                self.assertGreaterEqual(first_emit_count, 1)
+                self.assertEqual(mon.log.emit.call_count, first_emit_count)
+                emitted_rules = [c.kwargs.get("rule_id") for c in mon.log.emit.call_args_list]
+                self.assertTrue(any(r in ("immune.ml_throttled", "immune.ml_frozen") for r in emitted_rules))
+
+                # 5. Live snapshot includes ml_sentinel telemetry and strips volatile tick counts in state_key
+                snap = mon._immune_status_snapshot()
+                self.assertTrue(snap["active"])
+                self.assertIn("ml_sentinel", snap)
+                self.assertGreaterEqual(snap["ml_sentinel"]["total_ticks"], 2)
+                sk = mon._status_state_key({"immune": snap, "updated": 1, "monotonic": 2})
+                self.assertNotIn("total_ticks", sk["immune"]["ml_sentinel"])
+
+                # 6. `hearthav immune status` prefers live monitor ml_sentinel when running
+                buf = io.StringIO()
+                with patch.object(hearth_immune, "_default_home_and_state", return_value=(home, state / "immune")), \
+                        patch.object(hearth_immune, "_live_monitor_immune_status", return_value=snap), \
+                        redirect_stdout(buf):
+                    rc = hearth_immune.cli(["status"])
+                self.assertEqual(rc, 0)
+                cli_out = json.loads(buf.getvalue())
+                self.assertTrue(cli_out["live_monitor_active"])
+                self.assertGreaterEqual(cli_out["ml_sentinel"]["total_ticks"], 2)
+
+    def test_immune_engine_checkpoint_persistence_tamper_and_cli_thaw(self) -> None:
+        from contextlib import redirect_stdout
+        import io
+        import signal
+        import subprocess
+        import time
+
+        with tempfile.TemporaryDirectory(prefix="hav_ml_thaw_") as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            sys_r = root / "sys"
+            docs = home / "Documents"
+            sdir = root / "immune_state"
+            for d in (home, sys_r, docs, sdir):
+                d.mkdir(parents=True, exist_ok=True)
+            key = hearth_immune._load_or_create_immune_key(sdir, create=True)
+            assert key is not None
+
+            proc = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                eng = hearth_immune.ImmuneEngine(
+                    state_dir=sdir,
+                    home_root=home,
+                    sys_root=sys_r,
+                    protected_roots=[docs],
+                    preferences={"watch_processes": True, "immune_heal": True, "immune_mode": "graduated"},
+                    sign_key=key,
+                )
+                ransom = [1.0, 1.0, 0.0, 0.30, 0.0, 0.0, 0.0, 0.72, 0.78, 0.0, 0.25, 0.0, 0.72, 0.85, 0.0, 0.0]
+                _ass, rep = eng.assess_telemetry(
+                    "ransom-test", ransom, 3.0, pids=(proc.pid,), corroborated=False, incident_id="ml-thaw-1"
+                )
+                self.assertIsNotNone(rep)
+                assert rep is not None
+                self.assertTrue(eng.ml_sentinel.telemetry_summary()["frozen"])
+                # Close persists immune-ml-v1.json automatically
+                eng.close()
+                ck_path = sdir / "ml" / iml.CHECKPOINT_NAME
+                self.assertTrue(ck_path.is_file())
+
+                # Reopening loads persisted frozen state automatically
+                eng2 = hearth_immune.ImmuneEngine(
+                    state_dir=sdir, home_root=home, sys_root=sys_r, protected_roots=[docs], sign_key=key
+                )
+                try:
+                    self.assertFalse(eng2.ml_checkpoint_error)
+                    self.assertTrue(eng2.ml_sentinel.telemetry_summary()["frozen"])
+                finally:
+                    eng2.close(save_checkpoint=False)
+
+                # Separate CLI process `hearthav immune thaw` resumes process & unfreezes calibration
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = hearth_immune.cli([
+                        "--state-dir", str(sdir),
+                        "--home-root", str(home),
+                        "--sys-root", str(sys_r),
+                        "thaw", "ml-thaw-1",
+                    ])
+                self.assertEqual(rc, 0)
+                thaw_out = json.loads(buf.getvalue())
+                self.assertTrue(thaw_out["thawed"])
+                self.assertFalse(thaw_out["ml_frozen"])
+                # Verify process resumed (not stopped in 'T')
+                time.sleep(0.05)
+                stat_txt = Path(f"/proc/{proc.pid}/stat").read_text(encoding="ascii")
+                self.assertNotEqual(stat_txt.rsplit(") ", 1)[-1].split()[0], "T")
+
+                # Tamper checkpoint on disk -> fails closed and read-only status preserves error flag
+                obj = json.loads(ck_path.read_text(encoding="ascii"))
+                obj["state"]["q_m1"] = 0.99
+                ck_path.write_text(json.dumps(obj), encoding="ascii")
+                buf2 = io.StringIO()
+                with redirect_stdout(buf2):
+                    rc2 = hearth_immune.cli([
+                        "--state-dir", str(sdir),
+                        "--home-root", str(home),
+                        "--sys-root", str(sys_r),
+                        "status",
+                    ])
+                self.assertEqual(rc2, 0)
+                st_out = json.loads(buf2.getvalue())
+                self.assertTrue(st_out["ml_checkpoint_error"])
+                self.assertAlmostEqual(st_out["ml_sentinel"]["threshold_m1"], iml.DEFAULT_ANCHOR_M1, places=5)
+            finally:
+                try:
+                    os.kill(proc.pid, signal.SIGCONT)
+                except OSError:
+                    pass
+                proc.kill()
+                proc.wait(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

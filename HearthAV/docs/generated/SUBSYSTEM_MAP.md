@@ -90,7 +90,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`alloy.py`](../../src/desktop_ui/alloy.py) | 635 | 8 | 1 | — | 2 | Shared chrome for GTK 3 and the unprivileged installer. |
-| [`desktop.py`](../../src/desktop_ui/desktop.py) | 1367 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
+| [`desktop.py`](../../src/desktop_ui/desktop.py) | 1387 | 0 | 17 | `subproc` | 14 | GTK desktop console. Heavy reads and scanning stay out of the GTK event loop. |
 | [`desktop_network.py`](../../src/desktop_ui/desktop_network.py) | 636 | 1 | 2 | `subproc` | 0 | Network firewall, VPN, HearthWall, and per-app permission controls for desktop. |
 | [`desktop_review.py`](../../src/desktop_ui/desktop_review.py) | 991 | 1 | 8 | — | 0 | Activity table, investigation review, decision, quarantine, and restore views for desktop. |
 | [`desktop_settings.py`](../../src/desktop_ui/desktop_settings.py) | 491 | 1 | 10 | — | 0 | Protection settings, Bash inspector controls, and audio preferences for desktop. |
@@ -162,7 +162,7 @@ flowchart LR
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`adaptive.py`](../../src/monitoring/adaptive.py) | 709 | 2 | 2 | — | 5 | Tiny local online autoencoders. Decisions here can request review only. |
-| [`behavior.py`](../../src/monitoring/behavior.py) | 1109 | 1 | 7 | `FFI` | 12 | Defensive observations only. No process intervention or collection of raw arguments. |
+| [`behavior.py`](../../src/monitoring/behavior.py) | 1306 | 1 | 8 | `FFI` | 13 | Defensive observations only. No process intervention or collection of raw arguments. |
 | [`browser.py`](../../src/monitoring/browser.py) | 411 | 1 | 3 | — | 4 | Observe browser code and bridge manifests, without opening user browsing stores. |
 | [`deception.py`](../../src/monitoring/deception.py) | 1038 | 3 | 7 | `FFI` | 16 | Local file and endpoint monitoring with heuristic alerts. |
 | [`deception_attribution.py`](../../src/monitoring/deception_attribution.py) | 641 | 1 | 1 | — | 0 | Same-UID /proc, mountinfo, Flatpak/AppImage, and backup-session attribution for traps. |
@@ -171,8 +171,8 @@ flowchart LR
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
 | [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1285 | 1 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
-| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 715 | 1 | 2 | — | 1 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
-| [`monitor.py`](../../src/monitoring/monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
+| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 715 | 2 | 2 | — | 2 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
+| [`monitor.py`](../../src/monitoring/monitor.py) | 1997 | 0 | 16 | `subproc` | 31 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |
 | [`response.py`](../../src/monitoring/response.py) | 871 | 1 | 10 | `subproc` | 10 | Optional same-account containment for a freshly confirmed download. |
@@ -247,10 +247,10 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1543 | 4 | 8 | — | 6 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
-| [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1209 | 1 | 0 | — | 1 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
+| [`hearth_immune.py`](../../src/immune/hearth_immune.py) | 1670 | 4 | 9 | — | 6 | HearthImmune Unified ImmuneEngine Orchestrator, AuditLedger, and AutonomyCircuitBreaker. |
+| [`hearth_immune_ml.py`](../../src/immune/hearth_immune_ml.py) | 1214 | 1 | 0 | — | 1 | Battery-efficient 4-pillar sparse globally-monotone liquid sentinel for HearthImmune. |
 | [`hearth_immune_persist.py`](../../src/immune/hearth_immune_persist.py) | 1719 | 2 | 1 | — | 2 | HearthImmune 16-Vector Canonical Linux Persistence Surface Manager & Surgical Reverter. |
-| [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 779 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
+| [`hearth_immune_reflex.py`](../../src/immune/hearth_immune_reflex.py) | 801 | 2 | 1 | — | 1 | HearthImmune Innate Homeostatic Reflex Engine (EsysGuard + M1/M2/M3). |
 | [`hearth_immune_shadow.py`](../../src/immune/hearth_immune_shadow.py) | 880 | 1 | 1 | — | 1 | HearthImmune Dual-Backend CoW / Ext4 Pre-Write Shadow Micro-Journal. |
 | [`hearth_immune_verify.py`](../../src/immune/hearth_immune_verify.py) | 754 | 1 | 3 | — | 1 | HearthImmune Post-Heal Cross-View Verifier & L3/L4 M5 Escalator (0.0% FCR). |
 | [`hi_bindings.py`](../../src/immune/hi_bindings.py) | 868 | 6 | 0 | `FFI` | 4 | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
@@ -266,13 +266,13 @@ flowchart LR
 
 | Module | LOC | Fan-In | Fan-Out | Flags | Tests | Summary |
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
-| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 142 | 3 | 4 | — | 10 | Fixed alert vocabulary shared by event writers and redacted history readers. |
+| [`alert_rules.py`](../../src/audit_policy/alert_rules.py) | 148 | 3 | 4 | — | 10 | Fixed alert vocabulary shared by event writers and redacted history readers. |
 | [`audit.py`](../../src/audit_policy/audit.py) | 665 | 5 | 12 | — | 25 | HearthAV audit v1. Read the local event journal without opening flagged files. |
 | [`audit_mcp.py`](../../src/audit_policy/audit_mcp.py) | 144 | 0 | 2 | — | 5 | MCP over standard streams. Read-only by default. Optional scoped review decisions. |
-| [`audit_records.py`](../../src/audit_policy/audit_records.py) | 1015 | 2 | 4 | — | 4 | Redacted audit row validation, classification, guidance and snapshot projection. |
+| [`audit_records.py`](../../src/audit_policy/audit_records.py) | 1045 | 2 | 4 | — | 5 | Redacted audit row validation, classification, guidance and snapshot projection. |
 | [`core_alerts.py`](../../src/audit_policy/core_alerts.py) | 636 | 9 | 2 | — | 8 | Read redacted advisories and denial counters from the two optional services. |
 | [`decisions.py`](../../src/audit_policy/decisions.py) | 310 | 5 | 3 | — | 6 | One local, reversible decision per exact finding. No caller-supplied exclusion patterns. |
-| [`events.py`](../../src/audit_policy/events.py) | 884 | 17 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
+| [`events.py`](../../src/audit_policy/events.py) | 884 | 18 | 9 | `subproc` | 46 | Local user-only event history. Keep content and command lines out of the log. |
 | [`generation.py`](../../src/audit_policy/generation.py) | 281 | 3 | 1 | `subproc` | 3 | Offline Ed25519 release bundles. No package scripts, downloads or live installation. |
 | [`guard.py`](../../src/audit_policy/guard.py) | 1971 | 29 | 0 | `subproc` | 47 | Independent integrity checker. No imports from the monitored application. |
 | [`investigation.py`](../../src/audit_policy/investigation.py) | 335 | 2 | 4 | — | 5 | Local-only case enrichment, service coverage snapshot and private text export. |

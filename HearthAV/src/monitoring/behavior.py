@@ -18,6 +18,7 @@ from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, 
 from events import save, load
 from decisions import fingerprint
 import mem_inspector
+from mem_inspector_rules import to_immune_threat_delta
 import self_identity
 
 
@@ -45,6 +46,9 @@ class Changes:
         self.slow_threshold = 45
         self.slow = OrderedDict()
         self.last_slow = -200
+        self._last_entropy_at = -100.0
+        self._last_entropy = 0.0
+        self._last_entropy_ts = -100.0
 
     def warn(self, reason, path, now):
         if now - self.last_fast.get(reason, -100) > 60:
@@ -111,6 +115,45 @@ class Changes:
             if now - self.last_slow > self.slow_window and len(self.slow) >= self.slow_threshold:
                 self.emit("review", path.parent, inspection.SLOW_RANSOMWARE)
                 self.last_slow = now
+        if (mask & (MOVED_TO | CLOSE_WRITE)
+                and (len(self.recent) >= 3 or len(self.fast) >= 2)
+                and now - self._last_entropy_at >= 1.5):
+            self._sample_write_entropy(path, now)
+
+    def _sample_write_entropy(self, path, now):
+        """Bounded 4 KiB Shannon entropy sample during an active document mutation burst."""
+        self._last_entropy_at = now
+        try:
+            with self_identity.suppress_self_read(path), regular(path) as fd:
+                sample = os.pread(fd, 4096, 0)
+            if len(sample) >= 64:
+                self._last_entropy = adaptive.entropy(sample)
+                self._last_entropy_ts = now
+        except (OSError, ValueError):
+            pass
+
+    def immune_activity(self, now):
+        """Return normalized (rename_unlink_rate, write_entropy_shift) in [0, 1] for active bursts."""
+        while self.fast and now - next(iter(self.fast.values()))[0] > 2:
+            self.expire_fast()
+        added = sum(self.added_suffixes.values())
+        removed = sum(self.removed_suffixes.values())
+        crypto = sum(self.crypto_suffixes.values())
+        fast_score = min(1.0, (added + removed + 0.5 * crypto) / 6.0)
+        recent_cnt = sum(1 for ts in self.recent.values() if 0 <= now - ts <= 10.0)
+        burst_score = min(1.0, max(0, recent_cnt - 2) / 12.0)
+        slow_cnt = sum(1 for ts in self.slow.values() if 0 <= now - ts <= self.slow_window)
+        slow_score = min(0.65, max(0, slow_cnt - 5) / 40.0)
+        rename_rate = max(fast_score, burst_score, slow_score)
+        if rename_rate <= 0.0:
+            return 0.0, 0.0
+        if 0.0 <= now - self._last_entropy_ts <= 15.0 and self._last_entropy > 0.72:
+            ent_shift = min(1.0, (self._last_entropy - 0.65) / 0.30)
+        elif added >= 3 or crypto >= 4:
+            ent_shift = 0.75
+        else:
+            ent_shift = 0.0
+        return round(rename_rate, 5), round(ent_shift, 5)
 
 
 def developer_paths():
@@ -165,6 +208,7 @@ class Startup:
         self.developer = False
         self.previous = _startup_snapshot()
         self.checked = {}
+        self.last_change_at = -1e9
 
     def check(self):
         snapshot = {}
@@ -214,6 +258,7 @@ class Startup:
                     snapshot[key] = self.previous[key]
                     continue
                 if snapshot.get(key) != self.previous.get(key):
+                    self.last_change_at = time.monotonic()
                     action = "Removed" if key not in snapshot else "Added" if key not in self.previous else "Changed"
                     context = fingerprint(self.previous.get(key), snapshot.get(key))
                     self.emit("change", key, action + " a startup or login entry. Verify this was expected.",
@@ -687,6 +732,85 @@ _PROCESS_RULE_IDS = {
     adaptive.LIVE: "adaptive.process",
 }
 
+_IMMUNE_DELTA_INDEX = {
+    "download": 0,
+    "volatile": 1,
+    "deleted": 2,
+    "executable_maps": 3,
+    "writable_code": 4,
+    "private_code": 5,
+    "mapped_temp": 6,
+    "read_delta": 7,
+    "write_delta": 8,
+    "sockets": 9,
+    "threads": 10,
+    "new_code": 11,
+    "rename_unlink_rate": 12,
+    "write_entropy_shift": 13,
+    "persist_surface_touch": 14,
+    "cred_or_decoy_touch": 15,
+}
+_PERSIST_BASENAMES = frozenset({
+    ".bashrc", ".zshrc", ".profile", ".bash_profile", ".bash_logout", ".zshenv",
+    "authorized_keys", "sitecustomize.py", "usercustomize.py", "crontab",
+    "ld.so.preload", "rc.local",
+})
+_PERSIST_SUBPATHS = (
+    "/.config/autostart/",
+    "/.config/systemd/user/",
+    "/.local/share/applications/",
+    "/.cursor/mcp.json",
+    "/.config/Code/User/mcp.json",
+    "/.claude/settings.json",
+    "/.codex/config.toml",
+    "/.gemini/settings.json",
+    "/etc/cron",
+    "/etc/systemd/",
+    "/etc/profile.d/",
+    "/etc/xdg/autostart/",
+    "/var/spool/cron/",
+)
+
+
+def _is_persistence_target(path_str):
+    """Return True if path_str points at a Linux startup or persistence surface."""
+    if not path_str or not path_str.startswith("/"):
+        return False
+    base = os.path.basename(path_str)
+    if base in _PERSIST_BASENAMES or base.endswith(".pth"):
+        return True
+    return any(marker in path_str for marker in _PERSIST_SUBPATHS)
+
+
+def _proc_persist_write_touch(base):
+    """Detect whether a writing process currently holds a writable FD on a persistence surface."""
+    try:
+        with os.scandir(base + "/fd") as fds:
+            entries = list(islice(fds, FD_LIMIT))
+    except OSError:
+        return 0.0
+    for entry in entries:
+        try:
+            if not (entry.stat(follow_symlinks=False).st_mode & stat.S_IWUSR):
+                continue
+            target = os.readlink(entry.path)
+        except OSError:
+            continue
+        if _is_persistence_target(target):
+            return 0.85
+    return 0.0
+
+
+def _safe_lineage_id(identity):
+    """Build a collision-free lineage key whose trailing PID/start suffix normalizes cleanly."""
+    pid, started, exe = identity
+    clean_exe = exe.removesuffix(" (deleted)")
+    base = os.path.basename(clean_exe) or "proc"
+    safe_base = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in base)[:48] or "proc"
+    start_s = started.decode("ascii", errors="ignore") if isinstance(started, (bytes, bytearray)) else str(started)
+    start_digits = "".join(ch for ch in start_s if ch.isdigit())[:12] or "0"
+    return f"{safe_base}-pid-{pid}-{start_digits}"
+
 
 class Processes:
     def _emit_process_review(self, base, exe, pid, reason, rule_id):
@@ -718,6 +842,10 @@ class Processes:
                       "mem_inspected": 0, "mem_skipped_quiescent": 0, "mem_findings": 0}
         self.mem_inspector = mem_inspector.LiveMemoryInspector()
         self.mem_alerts = {}
+        self.immune_observer = None
+        self.immune_context = None
+        self.last_immune_ts = {}
+        self._pending_immune_obs = {}
         self.tcp = None
         self.tcp_incomplete = False
         self.network_alerts = {}
@@ -830,7 +958,7 @@ class Processes:
         downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
         maps_partial = partial
         read = written = None
-        if self.baseline is not None:
+        if self.baseline is not None or self.immune_observer is not None:
             try:
                 read, written = io_counters(base)
             except (OSError, ValueError):
@@ -900,7 +1028,7 @@ class Processes:
                 "New writable executable mapping and unusual executable origin",
                 "process.mapping_origin",
             )
-        if self.baseline is None or partial:
+        if (self.baseline is None and self.immune_observer is None) or partial:
             return
         if not status[17].isdigit() or not 0 < int(status[17]) < 2**31:
             self.stats["unavailable"] += 1
@@ -916,13 +1044,26 @@ class Processes:
                   float(bool(hits)), adaptive.scale(read-prev.read), adaptive.scale(written-prev.written),
                   adaptive.scale(sockets,6), adaptive.scale(int(status[17]),8),
                   float(prev.code is not None and areas.count > prev.code)]
-        if self.baseline.score("process", identity, vector, not (hits or volatile or downloaded or flagged or connection
-                               or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped), self.sensitivity):
+        clean = not (hits or volatile or downloaded or flagged or connection
+                     or identity in self.pending or vector[2] or wx or vector[5] or vector[11] or piped)
+        if self.baseline is not None and self.baseline.score("process", identity, vector, clean, self.sensitivity):
             self._emit_process_review(base, exe, pid, adaptive.LIVE, "adaptive.process")
             now = time.monotonic()
             if self.rescan and now-self.last_rescan >= 60 and Path(exe).is_relative_to(HOME):
                 self.last_rescan = now
                 self.rescan(Path(exe), True)
+        if self.immune_observer is not None:
+            now_boot = time.clock_gettime(time.CLOCK_BOOTTIME)
+            prev_ts = self.last_immune_ts.get(identity)
+            dt_sec = 3.0 if prev_ts is None else max(0.05, min(600.0, now_boot - prev_ts))
+            self.last_immune_ts[identity] = now_boot
+            self._pending_immune_obs[identity] = (
+                vector,
+                dt_sec,
+                clean and not credential,
+                credential,
+                written - prev.written,
+            )
 
     def missing_observation(self, identity):
         self.stats["unavailable"] += 1
@@ -940,6 +1081,8 @@ class Processes:
         self.mem_inspector.prune_exited({int(k[0]) for k in current if k[0].isdigit()})
         self.flagged_launches.intersection_update(current)
         self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}
+        self.last_immune_ts = {k: v for k, v in self.last_immune_ts.items() if k in current}
+        self._pending_immune_obs.clear()
         self.mapped = {key: value for key, value in self.mapped.items() if key in current}
         now = time.clock_gettime(time.CLOCK_BOOTTIME)
         for key in list(self.pending):
@@ -993,25 +1136,78 @@ class Processes:
             for reason in sorted(hits - previous):
                 self._emit_process_review(base, exe, pid, reason, _PROCESS_RULE_IDS.get(reason))
             self.mapped[identity] = hits | previous if partial else hits
-            self._inspect_live_memory(identity, base, exe, pid)
+            mem_delta = self._inspect_live_memory(identity, base, exe, pid)
+            if self.immune_observer is not None:
+                self._dispatch_immune_observation(identity, base, exe, pid, areas, hits, mem_delta)
         self.tcp = None
+
+    def _dispatch_immune_observation(self, identity, base, exe, pid, areas, hits, mem_delta):
+        """Assemble the 16-channel continuous-time telemetry vector and invoke immune_observer."""
+        obs = self._pending_immune_obs.pop(identity, None)
+        if obs is None and not mem_delta:
+            return
+        if obs is not None:
+            vec12, dt_sec, clean, credential, write_bytes = obs
+        else:
+            downloaded = any(Path(exe).is_relative_to(d) for d in self.downloads)
+            volatile = _suspicious_temp(exe, allow_missing_synthetic=True) or exe.startswith("/memfd:")
+            vec12 = [
+                float(downloaded), float(volatile), float(exe.endswith(" (deleted)")),
+                adaptive.scale(areas.count, 9), float(areas.wx), float(areas.anonymous),
+                float(bool(hits)), 0.0, 0.0, 0.0, 0.0, 0.0,
+            ]
+            now_boot = time.clock_gettime(time.CLOCK_BOOTTIME)
+            prev_ts = self.last_immune_ts.get(identity)
+            dt_sec = 3.0 if prev_ts is None else max(0.05, min(600.0, now_boot - prev_ts))
+            self.last_immune_ts[identity] = now_boot
+            clean, credential, write_bytes = False, False, 0
+
+        rename_rate = entropy_shift = 0.0
+        attributed_pid = None
+        recent_startup = False
+        if self.immune_context is not None:
+            try:
+                rename_rate, entropy_shift, attributed_pid, recent_startup = self.immune_context()
+            except Exception:
+                rename_rate = entropy_shift = 0.0
+                attributed_pid = None
+                recent_startup = False
+
+        pid_int = int(pid) if pid.isdigit() else -1
+        pid_attributed = attributed_pid is not None and pid_int == attributed_pid
+        ren_ch = rename_rate if (rename_rate > 0.0 and (pid_attributed or write_bytes > 0)) else 0.0
+        ent_ch = entropy_shift if ren_ch > 0.0 else 0.0
+        persist_ch = _proc_persist_write_touch(base) if write_bytes > 0 else 0.0
+        if recent_startup and write_bytes > 0 and not clean:
+            persist_ch = max(persist_ch, 0.65)
+        cred_ch = 0.80 if credential else 0.0
+        if pid_attributed:
+            cred_ch = max(cred_ch, 0.90)
+
+        vec16 = [*vec12, ren_ch, ent_ch, persist_ch, cred_ch]
+        for key, val in (mem_delta or {}).items():
+            idx = _IMMUNE_DELTA_INDEX.get(key)
+            if idx is not None and val > vec16[idx]:
+                vec16[idx] = float(val)
+        is_clean = bool(clean and not mem_delta and ren_ch == 0.0 and persist_ch == 0.0 and cred_ch == 0.0)
+        self.immune_observer(identity, _safe_lineage_id(identity), vec16, dt_sec, is_clean)
 
     def _inspect_live_memory(self, identity, base, exe, pid):
         """Run battery-optimized 3-tier live memory inspection on the sampled process."""
         if not pid.isdigit():
-            return
+            return {}
         try:
             rep = self.mem_inspector.inspect_pid(int(pid))
         except OSError:
-            return
+            return {}
         if rep.mem_read_mode == "gone":
-            return
+            return {}
         self.stats["mem_inspected"] += 1
         if rep.skipped_quiescent:
             self.stats["mem_skipped_quiescent"] += 1
-            return
+            return {}
         if not rep.findings:
-            return
+            return {}
         seen_mem = self.mem_alerts.setdefault(identity, set())
         for finding in rep.findings:
             if finding.rule_id in seen_mem:
@@ -1019,6 +1215,7 @@ class Processes:
             seen_mem.add(finding.rule_id)
             self.stats["mem_findings"] += 1
             self._emit_process_review(base, exe, pid, finding.summary, finding.rule_id)
+        return to_immune_threat_delta(rep)
 
     def check(self):
         current = set()

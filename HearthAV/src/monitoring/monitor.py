@@ -156,6 +156,21 @@ def _home_is_readonly(home_root: Path) -> bool:
         return exc.errno == errno.EROFS
 
 
+def _bind_immune_observer(mon, active):
+    procs = getattr(mon, "processes", None)
+    if procs is None:
+        return
+    if active:
+        procs.immune_observer = mon._observe_immune_telemetry
+        procs.immune_context = mon._immune_telemetry_context
+    else:
+        procs.immune_observer = None
+        procs.immune_context = None
+        levels = getattr(mon, "_immune_ml_levels", None)
+        if isinstance(levels, dict):
+            levels.clear()
+
+
 def literal_downloads():
     """The kernel policy covers only the canonical account Downloads tree."""
     try:
@@ -1036,6 +1051,7 @@ class Monitor:
         self.immune = None
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
+        self._immune_ml_levels = {}
         self.browser = browser.Browser(self.emit, self.tasks.submit)
         self.shield = {}
         self.shield_misses = 0
@@ -1156,6 +1172,20 @@ class Monitor:
             self._dispatch_immune_major()
         return recorded
 
+    def _refresh_immune_esys(self):
+        reflex = getattr(self.immune, "reflex", None)
+        esys = getattr(self.immune, "esys_guard", None) or getattr(reflex, "esys_guard", None)
+        if esys is not None and hasattr(esys, "extra_protected_pids"):
+            esys.extra_protected_pids = frozenset(self_identity.hearthav_sibling_pids())
+
+    def _immune_telemetry_context(self):
+        now = time.monotonic()
+        burst = getattr(self, "burst", None)
+        ren_rate, ent_shift = burst.immune_activity(now) if burst is not None and hasattr(burst, "immune_activity") else (0.0, 0.0)
+        attr_pid = getattr(getattr(self, "deception", None), "last_attributed_pid", None)
+        recent_startup = (now - getattr(getattr(self, "startup", None), "last_change_at", -1e9)) <= 30.0
+        return ren_rate, ent_shift, attr_pid, recent_startup
+
     def _sync_immune(self):
         enabled = bool(self.settings.get("immune_heal") and self.settings.get("watch_processes"))
         log = getattr(self, "log", None)
@@ -1164,6 +1194,7 @@ class Monitor:
                 with suppress(Exception):
                     self.immune.close()
                 self.immune = None
+            _bind_immune_observer(self, False)
             self.immune_readonly_home = False
             self._immune_readonly_reported = False
             return
@@ -1189,10 +1220,12 @@ class Monitor:
                 "immune_heal": True,
                 "immune_mode": immune_mode,
             }
+            _bind_immune_observer(self, True)
             return
         try:
             import hearth_immune
             if not hearth_immune.available():
+                _bind_immune_observer(self, False)
                 return
             state_dir = events.STATE / "immune"
             protected = [p for p in self.bulk if p.exists()] or [home_root / "Documents"]
@@ -1220,12 +1253,16 @@ class Monitor:
             else:
                 if getattr(eng.persist, "_sign_key", None) is None:
                     key = hearth_immune._load_or_create_immune_key(state_dir, create=True)
+                    if key is not None and hasattr(eng, "set_sign_key"):
+                        eng.set_sign_key(key)
                     eng.persist.capture_baseline(label="clean", sign_key=key)
                 else:
                     eng.persist.capture_baseline(label="clean")
             self.immune = eng
+            _bind_immune_observer(self, True)
         except OSError as exc:
             self.immune = None
+            _bind_immune_observer(self, False)
             if exc.errno == errno.EROFS:
                 self.immune_readonly_home = True
                 if not getattr(self, "_immune_readonly_reported", False):
@@ -1241,43 +1278,83 @@ class Monitor:
                 log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
         except (ImportError, ValueError, RuntimeError):
             self.immune = None
+            _bind_immune_observer(self, False)
             if log is not None:
                 log.emit("error", "HearthImmune", "HearthImmune initialization failed.", rule_id="immune.error")
+
+    def _emit_immune_receipt(self, receipt, subject, pid, hearth_immune):
+        status = getattr(receipt, "status", None)
+        if status == hearth_immune.HealStatus.ESCALATED_M5:
+            self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).",
+                          rule_id="immune.escalated_m5")
+        elif status == hearth_immune.HealStatus.HEALED_VERIFIED:
+            self.log.emit("change", "HearthImmune", "HearthImmune contained and healed a verified threat.",
+                          rule_id="immune.healed")
+        elif status in (hearth_immune.HealStatus.FROZEN_M2, hearth_immune.HealStatus.CIRCUIT_BREAKER_HELD_M2):
+            self.log.emit("review", subject,
+                          f"HearthImmune paused a high-risk process in reversible stasis (M2). (PID {pid})",
+                          rule_id="immune.ml_frozen")
+        elif status == hearth_immune.HealStatus.THROTTLED_M1:
+            self.log.emit("review", subject,
+                          f"HearthImmune throttled a suspicious process (M1). (PID {pid})",
+                          rule_id="immune.ml_throttled")
+
+    def _observe_immune_telemetry(self, identity, lineage_id, vector16, dt_seconds, clean):
+        if self.immune is None or not hasattr(self.immune, "assess_telemetry"):
+            return
+        pid_str, _started, exe = identity
+        if not pid_str.isdigit():
+            return
+        pid = int(pid_str)
+        if pid <= 1 or pid == os.getpid() or self_identity.is_hearthav_process(pid):
+            return
+        levels = self._immune_ml_levels
+        if len(levels) > 512:
+            levels.clear()
+        prev_lvl = levels.get(identity, (0, ""))[0]
+        try:
+            import hearth_immune
+
+            _ass, rep = self.immune.assess_telemetry(
+                lineage_id, vector16, dt_seconds, pids=(pid,), corroborated=False, canary_tripped=False,
+                allow_adapt=bool(self.settings.get("learn") and not self.profile.paused),
+                is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}",
+                min_dispatch_level=prev_lvl + 1,
+            )
+            if rep is None:
+                return
+            lvl = int(getattr(rep, "final_response", 0))
+            if lvl <= prev_lvl:
+                return
+            levels[identity] = (lvl, getattr(rep, "incident_id", ""))
+            self._emit_immune_receipt(rep, exe, pid, hearth_immune)
+            if getattr(self, "reviews", None) is not None:
+                self.reviews.set()
+        except (ImportError, OSError, ValueError, RuntimeError):
+            self.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
+                          rule_id="immune.response_error")
 
     def _dispatch_immune_major(self):
         if self.immune is None or self.deception is None:
             return
         pid = getattr(self.deception, "last_attributed_pid", None)
-        if not isinstance(pid, int) or pid <= 1 or pid == os.getpid():
-            return
-        if self_identity.is_hearthav_process(pid):
+        if not isinstance(pid, int) or pid <= 1 or pid == os.getpid() or self_identity.is_hearthav_process(pid):
             return
         try:
             import hearth_immune
             import hi_bindings
 
             # Refresh verified sibling HearthAV PIDs so E_sys never freezes sibling components.
-            reflex = getattr(self.immune, "reflex", None)
-            esys = getattr(self.immune, "esys_guard", None) or getattr(reflex, "esys_guard", None)
-            if esys is not None and hasattr(esys, "extra_protected_pids"):
-                esys.extra_protected_pids = frozenset(self_identity.hearthav_sibling_pids())
-
+            self._refresh_immune_esys()
             sig = hi_bindings.ThreatSignal(
-                incident_id=f"live-{int(time.time())}-{pid}",
-                lineage_id=f"live-pid-{pid}",
-                pids=(pid,),
-                score=0.95,
-                corroborated=True,
-                detector_sources=("deception.major",),
-                canary_tripped=True,
+                incident_id=f"live-{int(time.time())}-{pid}", lineage_id=f"live-pid-{pid}",
+                pids=(pid,), score=0.95, corroborated=True,
+                detector_sources=("deception.major",), canary_tripped=True,
             )
-            receipt = self.immune.handle_signal(sig)
-            if getattr(receipt, "status", None) == hearth_immune.HealStatus.ESCALATED_M5:
-                self.log.emit("error", "HearthImmune", "HearthImmune escalated incident to offline recovery (M5).",
-                              rule_id="immune.escalated_m5")
+            self._emit_immune_receipt(self.immune.handle_signal(sig), "HearthImmune", pid, hearth_immune)
         except (ImportError, OSError, ValueError, RuntimeError):
             self.log.emit("error", "HearthImmune", "HearthImmune active response failed.",
-                          rule_id="immune.error")
+                          rule_id="immune.response_error")
 
     def new_path(self, path):
         # A previous review may have an exact approval. In that case obtain
@@ -1379,7 +1456,12 @@ class Monitor:
         else:
             # A file storm must neither starve periodic sampling nor cause a busy loop.
             self.extra_at = now + 10
+        if self.immune is not None:
+            self._refresh_immune_esys()
         self.process_count = self.processes.check()
+        if self._immune_ml_levels:
+            live = self.processes.seen
+            self._immune_ml_levels = {k: v for k, v in self._immune_ml_levels.items() if k in live}
         if self.deception is not None:
             self.deception.inspect_process_recon(now, economy=self.power["economy"])
 
@@ -1423,6 +1505,9 @@ class Monitor:
         except (OSError, ValueError):
             self.profile_error = True
             self.log.emit("error", "Baseline", "Could not save the local baseline.")
+        if self.immune is not None and hasattr(self.immune, "checkpoint_ml"):
+            with suppress(OSError, ValueError):
+                self.immune.checkpoint_ml()
 
     def problem(self, path, reason):
         self.watch_checked = False
@@ -1586,6 +1671,26 @@ class Monitor:
             return "kernel"
         return "ready"
 
+    def _immune_status_snapshot(self):
+        snap = {"active": self.immune is not None, "readonly_home": self.immune_readonly_home}
+        if self.immune is not None:
+            sentinel = getattr(self.immune, "ml_sentinel", None)
+            if sentinel is not None and hasattr(sentinel, "telemetry_summary"):
+                snap["ml_sentinel"] = sentinel.telemetry_summary()
+            if getattr(self.immune, "ml_checkpoint_error", False):
+                snap["ml_checkpoint_error"] = True
+        return snap
+
+    @staticmethod
+    def _status_state_key(data):
+        key = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        imm = key.get("immune")
+        if isinstance(imm, dict) and isinstance(imm.get("ml_sentinel"), dict):
+            ml = {k: v for k, v in imm["ml_sentinel"].items()
+                  if k not in ("total_ticks", "skipped_ticks", "wakeup_skip_pct")}
+            key["immune"] = {**imm, "ml_sentinel": ml}
+        return key
+
     def _build_status(self):
         _, remaining = self.tasks.load()
         counts, info, _ = self.worker.summary()
@@ -1606,19 +1711,19 @@ class Monitor:
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
                     deception=self.trap_status(),
-                    immune=dict(active=self.immune is not None, readonly_home=self.immune_readonly_home),
+                    immune=self._immune_status_snapshot(),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
 
     def publish(self):
         data = self._build_status()
         events.save("status.json", data)
-        self._published_state = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        self._published_state = self._status_state_key(data)
         self._published_at = time.monotonic()
 
     def publish_periodic(self, now, min_interval=10.0):
         data = self._build_status()
-        state_key = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        state_key = self._status_state_key(data)
         if (
             not self.stop
             and self._published_state == state_key

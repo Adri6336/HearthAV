@@ -196,11 +196,18 @@ class Audit(unittest.TestCase):
 
     def test_immune_rules_classified_without_unmapped_fallback(self):
         import alert_rules
+        import audit_records
         cases = (
             ("error", "HearthImmune escalated incident to offline recovery (M5).", "immune.escalated_m5"),
             ("change", "HearthImmune contained and healed a verified threat.", "immune.healed"),
             ("change", "HearthImmune rolled back a containment or healing action.", "immune.rollback"),
             ("review", "HearthImmune detected unexpected persistence configuration drift.", "immune.persist_drift"),
+            ("review", "HearthImmune throttled a suspicious process (M1).", "immune.ml_throttled"),
+            ("review", "HearthImmune paused a high-risk process in reversible stasis (M2).", "immune.ml_frozen"),
+            ("error", "Home directory is read-only under service confinement; active immune healing is limited to process containment.", "immune.readonly_home"),
+            ("error", "HearthImmune baseline could not be verified; persistence healing will fail closed.", "immune.baseline_error"),
+            ("error", "HearthImmune initialization failed.", "immune.error"),
+            ("error", "HearthImmune active response failed.", "immune.response_error"),
         )
         for level, text, expected_rule in cases:
             with self.subTest(rule=expected_rule):
@@ -208,6 +215,7 @@ class Audit(unittest.TestCase):
                 self.assertEqual((kind, rule, desc), ("immune", expected_rule, text))
                 kind2, rule2, desc2, _ = alert_rules.classify(level, "custom wording", rule_id=expected_rule)
                 self.assertEqual((kind2, rule2, desc2), ("immune", expected_rule, text))
+                self.assertIn(expected_rule, audit_records.RULE_GUIDANCE)
 
     def test_expanded_repeatable_decision_fingerprints(self):
         import decisions

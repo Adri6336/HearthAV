@@ -559,6 +559,19 @@
       "notes": "Extended scientific R&D (H1-H9c): 62.18% -> 99.72% across 8 live-memory & battery metrics (IMTR 100%, BTFR 0.0%, EVSR 100%, CIFA 100%, NDPS 100%, FRLA 100% at 9.92ms p99, BEEP 97.7% at 14.63 J/hr = 174.1x below brute-force M1 & 2.12x below M0 baseline) + 4-round Law 5c unconditional ACCEPT (44/44 disjoint KVM probes, RC-1..19 closed). Graduated into HearthAV/src/monitoring/{mem_inspector_rules.py, mem_inspector.py, behavior.py} and HearthAV/src/scanning/hearthprobe_binary_cpu.py."
     },
     {
+      "dir": "research/immune_ml_v2",
+      "name": "HearthImmune ML v2 Battery-Efficient Liquid Sentinel R&D (Session 4)",
+      "status": "graduated",
+      "report": "research/papers/2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md",
+      "target_subsystems": [
+        "hearth_immune",
+        "monitoring_response",
+        "audit_policy_integrity",
+        "desktop_ux"
+      ],
+      "notes": "Extended scientific R&D (H1-H7h): M10f Zero-Equilibrium Dual-Scale Exact Bateman 4-Pillar Sparse Monotone NCP Liquid Sentinel (150 UINT8 NNZ, 81.48% sparse, 804 B L1d SRAM, 99.21% KVM composite, 100% TKCR/IDTR, 0.00% corpus BTFR, 17.21 uJ/hr with 92.30% Delta-LIF quiescent skip, 67.22 us p99) + 8-round Law 5h unconditional ACCEPT (200 probes, 0 safety breaks). Graduated and wired live across hearth_immune_ml.py, hearth_immune.py, behavior.py (16-channel + HearthMem delta bridge), monitor.py, alert_rules.py, audit_records.py, hearthav CLI, and desktop.py."
+    },
+    {
       "dir": "research/scanner_v5",
       "name": "HearthAV Custom Scanner v5 Detection, Reliability & Context R&D (Session 3)",
       "status": "graduated",

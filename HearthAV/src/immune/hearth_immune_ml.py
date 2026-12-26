@@ -652,6 +652,11 @@ class LiquidImmuneSentinel:
             self._remove_latch_locked(key, st)
             self._remove_hot_locked(key, st)
 
+    def set_sign_key(self, sign_key: bytes | None) -> None:
+        """Bind or update the 32-byte HMAC key used for checkpoint authentication."""
+        with self._lock:
+            self._sign_key = bytes(sign_key) if sign_key is not None else None
+
     def freeze_calibration(self) -> None:
         """Freeze online Conformal PID adaptation during an active incident (W2-7)."""
         with self._lock:

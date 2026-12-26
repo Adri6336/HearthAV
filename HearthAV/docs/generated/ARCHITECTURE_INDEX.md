@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **145** (117,891 LOC) / **129** test suites |
+| Root Python Modules (non-test / test) | **145** (118,403 LOC) / **129** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (119,495 LOC across 194 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.3%** / **45.7%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.5%** / **45.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -67,7 +67,7 @@ flowchart LR
     desktop_ux -->|4 py imports| monitoring_response
     desktop_ux -->|2 py imports| offline_boot_rescue
     desktop_ux -->|9 py imports| scanning_engines
-    hearth_immune -->|1 py imports| audit_policy_integrity
+    hearth_immune -->|2 py imports| audit_policy_integrity
     hearth_immune -->|1 py imports| scanning_engines
     legacy_kernel_confinement -->|1 py imports| monitoring_response
     legacy_kernel_confinement -->|1 py imports| scanning_engines
@@ -93,7 +93,7 @@ Modifying signatures, invariants, or file formats in these hubs ripples across t
 | :--- | :--- | :---: | :--- | :--- |
 | Python | [`guard.py`](../../src/audit_policy/guard.py) | **29** | `audit_policy_integrity` | Independent integrity checker. No imports from the monitored application. |
 | Python | [`scanner.py`](../../src/scanning/scanner.py) | **28** | `scanning_engines` | File access, native scanner lifecycle, and local review rules. |
-| Python | [`events.py`](../../src/audit_policy/events.py) | **17** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
+| Python | [`events.py`](../../src/audit_policy/events.py) | **18** | `audit_policy_integrity` | Local user-only event history. Keep content and command lines out of the log. |
 | Python | [`hearthshell_lex.py`](../../src/hearthshell/hearthshell_lex.py) | **15** | `bash_inspector` | C11 visual-spoofing checks and display escaping for the confined worker. |
 | Python | [`hearthshell_parser.py`](../../src/hearthshell/hearthshell_parser.py) | **11** | `bash_inspector` | Bounded POSIX and Bash parser, including terminal display and hidden text checks. |
 | Python | [`voices.py`](../../src/desktop_ui/voices.py) | **11** | `desktop_ux` | Desktop and setup audio. No audio dependencies in the scanner. |
@@ -142,12 +142,12 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
+| [`monitor.py`](../../src/monitoring/monitor.py) | **1,997** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,971** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
 | [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,902** | `scanning_engines` | — |
-| [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,792** | `bash_inspector` | — |

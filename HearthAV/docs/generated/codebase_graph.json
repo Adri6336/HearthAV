@@ -1467,12 +1467,12 @@
           },
           {
             "file": "src/monitoring/monitor.py",
-            "line": 690,
+            "line": 705,
             "symbol": "monitor.should_request_response"
           },
           {
             "file": "src/monitoring/monitor.py",
-            "line": 775,
+            "line": 790,
             "symbol": "monitor.Scans.check"
           },
           {
@@ -1659,7 +1659,7 @@
         "code": [
           {
             "file": "src/audit_policy/audit_records.py",
-            "line": 947,
+            "line": 977,
             "symbol": "audit_records.snapshot"
           },
           {
@@ -1943,7 +1943,7 @@
           },
           {
             "file": "src/immune/hearth_immune.py",
-            "line": 689,
+            "line": 754,
             "symbol": "hearth_immune.ImmuneEngine.authorize_preferences"
           }
         ],
@@ -2114,7 +2114,7 @@
       },
       {
         "command": "immune",
-        "help": "inspect HearthImmune status, verify integrity, capture baselines or undo heals"
+        "help": "inspect HearthImmune status, verify integrity, capture baselines, thaw or undo heals"
       },
       {
         "command": "inspect-cmd",
@@ -2245,8 +2245,8 @@
       "mod_total": 145,
       "pub_cls_doc": 74,
       "pub_cls_total": 181,
-      "pub_fn_doc": 571,
-      "pub_fn_total": 1768
+      "pub_fn_doc": 577,
+      "pub_fn_total": 1774
     },
     "python_modules": 145,
     "python_tests": 129,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 458,
+    "root_import_pairs": 460,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2337,7 +2337,7 @@
         "inspection",
         "trap_alerts"
       ],
-      "loc": 142,
+      "loc": 148,
       "long_functions": [],
       "name": "alert_rules",
       "path": "HearthAV/src/audit_policy/alert_rules.py",
@@ -2500,7 +2500,7 @@
         "scanner",
         "trap_alerts"
       ],
-      "loc": 1015,
+      "loc": 1045,
       "long_functions": [],
       "name": "audit_records",
       "path": "HearthAV/src/audit_policy/audit_records.py",
@@ -2511,6 +2511,7 @@
       "so_targets": [],
       "summary": "Redacted audit row validation, classification, guidance and snapshot projection.",
       "tests": [
+        "tests/audit_policy/test_audit.py",
         "tests/audit_policy/test_investigation.py",
         "tests/audit_policy/test_investigation_compat.py",
         "tests/scanning/test_blue_hardening_v5.py",
@@ -2679,15 +2680,16 @@
         "events",
         "inspection",
         "mem_inspector",
+        "mem_inspector_rules",
         "scanner",
         "self_identity"
       ],
-      "loc": 1109,
+      "loc": 1306,
       "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/src/monitoring/behavior.py",
       "public_classes": 5,
-      "public_functions": 34,
+      "public_functions": 35,
       "rel": "src/monitoring/behavior.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -2697,6 +2699,7 @@
         "tests/audit_policy/test_resilience.py",
         "tests/audit_policy/test_self_identity.py",
         "tests/immune/test_audit_runtime_immune.py",
+        "tests/immune/test_hearth_immune_ml.py",
         "tests/immune/test_v2_runtime_immune.py",
         "tests/monitoring/test_behavior_contract.py",
         "tests/monitoring/test_behavior_immunity.py",
@@ -3160,7 +3163,7 @@
         "voices",
         "web_reputation"
       ],
-      "loc": 1367,
+      "loc": 1387,
       "long_functions": [],
       "name": "desktop",
       "path": "HearthAV/src/desktop_ui/desktop.py",
@@ -3350,6 +3353,7 @@
         "desktop_review",
         "desktop_settings",
         "desktop_widgets",
+        "hearth_immune",
         "intake",
         "monitor",
         "preferences",
@@ -3680,6 +3684,7 @@
         "preferences"
       ],
       "imports": [
+        "events",
         "hearth_immune_ml",
         "hearth_immune_persist",
         "hearth_immune_reflex",
@@ -3689,11 +3694,11 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1543,
+      "loc": 1670,
       "long_functions": [
         {
-          "end_line": 1203,
-          "line": 857,
+          "end_line": 1271,
+          "line": 925,
           "loc": 347,
           "name": "handle_signal"
         }
@@ -3701,7 +3706,7 @@
       "name": "hearth_immune",
       "path": "HearthAV/src/immune/hearth_immune.py",
       "public_classes": 3,
-      "public_functions": 25,
+      "public_functions": 28,
       "rel": "src/immune/hearth_immune.py",
       "runtime_paths": [],
       "so_targets": [
@@ -3726,12 +3731,12 @@
         "hearth_immune"
       ],
       "imports": [],
-      "loc": 1209,
+      "loc": 1214,
       "long_functions": [],
       "name": "hearth_immune_ml",
       "path": "HearthAV/src/immune/hearth_immune_ml.py",
       "public_classes": 3,
-      "public_functions": 14,
+      "public_functions": 15,
       "rel": "src/immune/hearth_immune_ml.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3786,12 +3791,12 @@
       "imports": [
         "hi_bindings"
       ],
-      "loc": 779,
+      "loc": 801,
       "long_functions": [],
       "name": "hearth_immune_reflex",
       "path": "HearthAV/src/immune/hearth_immune_reflex.py",
       "public_classes": 2,
-      "public_functions": 10,
+      "public_functions": 11,
       "rel": "src/immune/hearth_immune_reflex.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -5897,6 +5902,7 @@
       "ffi_mode": "none",
       "has_typed_ffi": false,
       "imported_by": [
+        "behavior",
         "mem_inspector"
       ],
       "imports": [
@@ -5914,6 +5920,7 @@
       "so_targets": [],
       "summary": "Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem.",
       "tests": [
+        "tests/immune/test_hearth_immune_ml.py",
         "tests/monitoring/test_mem_inspector.py"
       ],
       "uses_ctypes": false,
@@ -5941,7 +5948,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1892,
+      "loc": 1997,
       "long_functions": [],
       "name": "monitor",
       "path": "HearthAV/src/monitoring/monitor.py",
@@ -5964,6 +5971,7 @@
         "tests/desktop_ui/test_lifecycle_review.py",
         "tests/desktop_ui/test_localization.py",
         "tests/immune/test_audit_runtime_immune.py",
+        "tests/immune/test_hearth_immune_ml.py",
         "tests/immune/test_v2_runtime_immune.py",
         "tests/monitoring/test_adaptive_immunity.py",
         "tests/monitoring/test_adaptive_restart.py",
@@ -8481,72 +8489,72 @@
         },
         {
           "kind": "deferred",
-          "line": 448,
+          "line": 459,
           "target": "src/audit_policy/ledger.py"
         },
         {
           "kind": "deferred",
-          "line": 627,
+          "line": 638,
           "target": "src/monitoring/trap_alerts.py"
         },
         {
           "kind": "deferred",
-          "line": 733,
+          "line": 744,
           "target": "src/monitoring/intake.py"
         },
         {
           "kind": "deferred",
-          "line": 736,
+          "line": 747,
           "target": "src/monitoring/preservation.py"
         },
         {
           "kind": "deferred",
-          "line": 739,
+          "line": 750,
           "target": "src/audit_policy/audit.py"
         },
         {
           "kind": "deferred",
-          "line": 742,
+          "line": 753,
           "target": "src/audit_policy/investigation.py"
         },
         {
           "kind": "deferred",
-          "line": 746,
+          "line": 757,
           "target": "src/monitoring/deception.py"
         },
         {
           "kind": "deferred",
-          "line": 749,
+          "line": 760,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 752,
+          "line": 763,
           "target": "src/hearthshell/bash_inspector.py"
         },
         {
           "kind": "deferred",
-          "line": 799,
+          "line": 810,
           "target": "src/audit_policy/audit_mcp.py"
         },
         {
           "kind": "deferred",
-          "line": 804,
+          "line": 815,
           "target": "src/audit_policy/preferences.py"
         },
         {
           "kind": "deferred",
-          "line": 838,
+          "line": 849,
           "target": "src/monitoring/monitor.py"
         },
         {
           "kind": "deferred",
-          "line": 842,
+          "line": 853,
           "target": "src/desktop_ui/desktop.py"
         },
         {
           "kind": "deferred",
-          "line": 868,
+          "line": 879,
           "target": "src/monitoring/vault.py"
         }
       ],
@@ -8840,7 +8848,7 @@
         },
         {
           "kind": "deferred",
-          "line": 700,
+          "line": 730,
           "target": "src/monitoring/trap_alerts.py"
         }
       ],
@@ -10654,22 +10662,27 @@
         },
         {
           "kind": "deferred",
-          "line": 694,
+          "line": 759,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 696,
+          "line": 761,
           "target": "src/audit_policy/preferences_store.py"
         },
         {
           "kind": "deferred",
-          "line": 1373,
+          "line": 1458,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1450,
+          "line": 1513,
+          "target": "src/audit_policy/events.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1555,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -10826,11 +10839,16 @@
         {
           "kind": "module",
           "line": 21,
+          "target": "src/monitoring/mem_inspector_rules.py"
+        },
+        {
+          "kind": "module",
+          "line": 22,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 117,
+          "line": 160,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -11140,17 +11158,22 @@
         },
         {
           "kind": "deferred",
-          "line": 1194,
+          "line": 1226,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1256,
+          "line": 1316,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1257,
+          "line": 1344,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1345,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -12091,7 +12114,12 @@
         },
         {
           "kind": "deferred",
-          "line": 213,
+          "line": 199,
+          "target": "src/audit_policy/audit_records.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 221,
           "target": "src/audit_policy/decisions.py"
         }
       ],
@@ -13824,6 +13852,21 @@
           "kind": "module",
           "line": 18,
           "target": "src/immune/hi_bindings.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 483,
+          "target": "src/monitoring/behavior.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 484,
+          "target": "src/monitoring/mem_inspector_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 485,
+          "target": "src/monitoring/monitor.py"
         }
       ],
       "role": "test"

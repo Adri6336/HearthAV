@@ -640,6 +640,28 @@ class HomeostaticReflex:
                 pass
         return any_ok
 
+    def thaw_pids_cross_process(self, pids: Sequence[int]) -> bool:
+        """Resume non-E_sys same-UID processes recorded in AuditLedger from a separate CLI process."""
+        actionable, _skipped = self.esys_guard.filter_targets(pids)
+        any_ok = False
+        uid = os.getuid()
+        for pid in actionable:
+            pdir = self.proc_root / str(pid)
+            try:
+                if os.stat(pdir).st_uid != uid:
+                    continue
+            except OSError:
+                continue
+            info = _read_proc_stat_fields(self.proc_root, pid)
+            if info is None or info[0] in ("Z", "X", "x"):
+                continue
+            try:
+                self._core.pidfd_signal(pid, signal.SIGCONT, info[3], self.proc_root)
+                any_ok = True
+            except HIError:
+                continue
+        return any_ok
+
     def quarantine_binary(self, src_path: Path, incident_id: str) -> str | None:
         """Copy a dropped payload safely into 0700 quarantine vault as 0400."""
         p = Path(src_path)
