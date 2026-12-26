@@ -225,20 +225,24 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
     struct hw_tuple key = {};
     __u32 len;
     const __u8 *t;
-    int is_first_frag = 0;
+    int is_frag_hdr = 0;
+    int is_more_frags = 0;
     if (type == 0x0800) {
-        if (ip+20 > end) return HW_PASS;
+        if (ip+20 > end) return HW_INVALID;
         __u32 ihl = (ip[0] & 15)*4;
         len = hw_short(ip+2);
-        if ((ip[0] >> 4) != 4 || ihl < 20 || (len && ihl > len)) return HW_INVALID;
-        if (!len || ip+len > end) return HW_PASS;
+        // Reject invalid IPv4 version, bad IHL, tot_len==0, or truncated frame (`RC-20`).
+        if ((ip[0] >> 4) != 4 || ihl < 20 || len < ihl || ip+len > end) return HW_INVALID;
         __u16 frag = hw_short(ip+6) & 0x3fff;
         __u16 frag_off = frag & 0x1fff;
         // RFC 1858: IPv4 fragment offset==1 (8-byte offset) overwrites TCP flags.
         if (frag_off == 1 && ip[9] == 6) return HW_INVALID;
         // Non-first trailing fragments pass to kernel IP reassembly.
         if (frag_off > 1) return HW_PASS;
-        if (frag & 0x2000) is_first_frag = 1;
+        if (frag & 0x2000) {
+            is_frag_hdr = 1;
+            is_more_frags = 1;
+        }
         __builtin_memcpy(key.remote,ip+12,4);
         __builtin_memcpy(key.local,ip+16,4);
         key.family = 2;
@@ -246,12 +250,11 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
         len -= ihl;
         t = ip + ihl;
     } else if (type == 0x86dd) {
-        if (ip+40 > end) return HW_PASS;
+        if (ip+40 > end) return HW_INVALID;
         if ((ip[0] >> 4) != 6 || hw_mapped(ip+8) || hw_mapped(ip+24)) return HW_INVALID;
         len = hw_short(ip+4);
-        // Reject RFC 2675 payload_len==0 jumbogram evasion on standard Ethernet frames (RC-13).
-        if (!len) return HW_INVALID;
-        if (ip+40+len > end) return HW_PASS;
+        // Reject RFC 2675 payload_len==0 jumbogram or truncated frame (`RC-13`, `RC-20`).
+        if (!len || ip+40+len > end) return HW_INVALID;
         __builtin_memcpy(key.remote,ip+8,16);
         __builtin_memcpy(key.local,ip+24,16);
         key.family = 10;
@@ -261,19 +264,33 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
 #pragma clang loop unroll(disable)
         for (int i=0; i<6; i++) {
             if (key.protocol == 44) {
-                // IPv6 Fragment Header (RFC 8200 / RFC 6980 / RC-13).
+                // IPv6 Fragment Header (RFC 8200 / RFC 6980 / RC-13 / RC-20).
                 if (len < 8 || t+8 > end) return HW_INVALID;
                 __u16 foff = ((__u16)t[2] << 8) | (t[3] & 0xf8);
+                __u8 more = t[3] & 1;
                 __u8 next = t[0];
                 // Reject offset==8 (1-unit RFC 1858 TCP flag-overwrite overlap).
                 if (foff == 8) return HW_INVALID;
                 if (foff > 8) return HW_PASS;
-                // First fragment (foff == 0): advance and keep inspecting inner headers!
-                is_first_frag = 1;
+                // First fragment (foff == 0): advance and inspect inner headers.
+                // Distinguish atomic M==0 fragments (complete UDP!) from M==1 fragments (`RC-20`).
+                is_frag_hdr = 1;
+                if (more) is_more_frags = 1;
                 key.protocol = next;
                 len -= 8;
                 t += 8;
                 t_off += 8;
+                continue;
+            }
+            if (key.protocol == 51) {
+                // RFC 4302 IPv6 Authentication Header (plaintext framing, length = (hdr_len + 2) * 4 — `RC-20`).
+                if (len < 12 || t+4 > end) return HW_INVALID;
+                __u32 ext = ((__u32)t[1] + 2) * 4;
+                if (ext < 12 || ext > len) return HW_INVALID;
+                key.protocol = t[0];
+                len -= ext;
+                t += ext;
+                t_off += ext;
                 continue;
             }
             if (key.protocol != 0 && key.protocol != 43 && key.protocol != 60) break;
@@ -287,23 +304,24 @@ static __always_inline int hw_inspect(struct xdp_md *ctx, __u32 revision) {
             t_off += ext;
         }
         // More than 6 chained IPv6 extension headers remaining is evasive/invalid (V2-046).
-        if (key.protocol == 0 || key.protocol == 43 || key.protocol == 44 || key.protocol == 60)
+        if (key.protocol == 0 || key.protocol == 43 || key.protocol == 44 ||
+            key.protocol == 51 || key.protocol == 60)
             return HW_INVALID;
         if (key.protocol == 58) {
-            // RFC 7112 / RFC 6980: First fragment MUST carry the ICMPv6 header, and
-            // IPv6 Neighbor Discovery (133..137) MUST NOT be fragmented (RC-13).
-            if (is_first_frag && (len < 8 || t+1 > end ||
+            // RFC 7112 / RFC 6980: Fragmented NDP (133..137) is a neighbor-spoofing evasion
+            // and MUST return HW_CONFLICT so Autonomous+Strict both drop it (`RC-20`).
+            if (is_frag_hdr && (len < 8 || t+1 > end ||
                 (t[0] >= 133 && t[0] <= 137)))
-                return HW_INVALID;
+                return HW_CONFLICT;
             return hw_ndp(ctx, ip_off, t_off, len);
         }
     } else return HW_PASS;
     if (key.protocol != 6 && key.protocol != 17) return HW_PASS;
     if (t+8 > end || len < 8) return HW_INVALID;
     if (key.protocol == 6 && !hw_tcp_valid(t,end,len)) return HW_INVALID;
-    if (key.protocol == 17 && !is_first_frag && (hw_short(t+4) < 8 || hw_short(t+4) > len))
+    if (key.protocol == 17 && !is_more_frags && (hw_short(t+4) < 8 || hw_short(t+4) > len))
         return HW_INVALID;
-    if (is_first_frag) return HW_PASS;
+    if (is_more_frags) return HW_PASS;
     key.port = hw_short(t);
     key.local_port = hw_short(t+2);
     const struct hw_seen *seen = bpf_map_lookup_elem(&hw_outgoing,&key);

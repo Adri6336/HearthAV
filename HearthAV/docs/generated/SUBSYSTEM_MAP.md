@@ -294,7 +294,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :---: | :--- |
 | [`core.py`](../../src/unified_core/core.py) | 218 | 0 | 1 | — | 2 | Consume a private v1 sensor stream. Replay uses stdin and stdout only. |
 | [`correlation.py`](../../src/unified_core/correlation.py) | 317 | 2 | 0 | — | 2 | Advisory correlation of one UID's v1 sensor events from one boot. |
-| [`firewall_adaptive.py`](../../src/unified_core/firewall_adaptive.py) | 304 | 0 | 0 | — | 1 | HearthWall v2 adaptive firewall policy, battery-profile & plain-English telemetry bridge. |
+| [`firewall_adaptive.py`](../../src/unified_core/firewall_adaptive.py) | 323 | 0 | 0 | — | 1 | HearthWall v2 adaptive firewall policy, battery-profile & plain-English telemetry bridge. |
 | [`managed.py`](../../src/unified_core/managed.py) | 757 | 0 | 2 | `FFI` `subproc` | 3 | Administrator-only evaluation enrollment and independent boot admission checks. |
 
 ### Rust Crates & Binaries
@@ -316,7 +316,7 @@ flowchart LR
 | [`hearth-netlink`](../../core/crates/hearth-netlink) | `crate` | 6670 | `hearth-policy` | Linux firewall controller. Only an explicitly enabled daemon opens this. |
 | [`hearth-policy`](../../core/crates/hearth-policy) | `crate` | 1517 | — | A single typed policy for the desktop, simulator, BPF map projection and nft compiler. |
 | [`hearth-trust`](../../core/crates/hearth-trust) | `crate` | 201 | — | Boot-bound, domain-separated upgrade approval. The signing key stays |
-| [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 8191 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
+| [`hearth-wall`](../../core/crates/hearth-wall) | `crate` | 8514 | `hearth-abi`, `hearth-netlink` | In-memory HearthWall analysis of normalized kernel events. No socket or |
 
 ## 9. Legacy Shield, LSM Gate, AppArmor & Sandbox (`legacy_kernel_confinement`)
 

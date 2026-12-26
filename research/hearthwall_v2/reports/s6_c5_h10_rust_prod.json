@@ -1,0 +1,26 @@
+{
+  "architecture": "M6_HEARTHWALL_V2_RUST_PROD",
+  "summary": {
+    "apt_recon_detection_pct": 100.0,
+    "benign_workflow_fpr_pct": 0.0,
+    "deception_effectiveness_pct": 100.0,
+    "spoof_and_evasion_resilience_pct": 100.0,
+    "battery_energy_efficiency_pct": 100.0,
+    "fuzz_latency_resilience_pct": 100.0,
+    "pkt_p50_us": 0.044,
+    "pkt_p99_us": 0.351,
+    "privacy_safety_and_reversibility_pct": 100.0,
+    "zero_regression_pct": 100.0,
+    "overall_wall_score_pct": 100.0,
+    "total_energy_j_hr": 0.2221,
+    "energy_reduction_vs_naive": 67.15,
+    "fastpath_bypass_pct": 99.36,
+    "idle_timer_wakeups_per_hr": 0,
+    "fixed_memory_kib": 493.0,
+    "wifi_tx_bursts_hr": 4,
+    "wifi_tx_tail_j_hr": 0.1808,
+    "cpu_compute_j_hr": 0.0289,
+    "os_fp_entropy_bits": 2.507,
+    "tarpit_delay_multiplier": 18.0
+  }
+}

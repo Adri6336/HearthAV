@@ -486,3 +486,118 @@ fn h9_regression_quarantine_epoch_replay_radio_cap_and_v6_anti_amp() {
         assert!(s.inspect(&pkt).mirage.is_none(), "54B IPv6 SYN must never trigger Mirage");
     }
 }
+
+#[test]
+fn h10_regression_radio_chaining_dist_maimon_pipelining_and_benign_twins() {
+    let base = 80_000 * SECOND;
+
+    // RC-15: 180ms rotating-IP Battery tail-chaining DoS bounded to <= 8 TX & <= 13 J/hr!
+    let mut sb = make_sentinel(PowerProfile::Battery);
+    let mut tx_cnt = 0u64;
+    for i in 0..330u64 {
+        let ip = IpAddr::V6(Ipv6Addr::new(0x2001, 0x0db8, 0x7100 + i as u16, 0, 0, 0, 0, 1));
+        let t = base + i * 180_000_000;
+        for (j, &p) in [22u16, 445, 2375].iter().enumerate() {
+            let mut pkt = syn_pkt(t + (j as u64) * 500_000, ip, host_v6(), 41_000 + j as u16, p);
+            pkt.wire_len = 74;
+            if sb.inspect(&pkt).mirage.is_some() {
+                tx_cnt += 1;
+            }
+        }
+    }
+    assert!(tx_cnt <= 8, "RC-15 Battery tail-chaining cap violated: {tx_cnt} TX in 60s");
+
+    // RC-16: Distributed /24 IPv4 Maimon (FIN|ACK) sweep caught by PrefixSketch
+    let mut sm = make_sentinel(PowerProfile::Battery);
+    let mut maimon_dist_hits = 0usize;
+    for (i, &p) in [
+        21u16, 22, 23, 25, 80, 110, 139, 445, 1433, 2375, 3306, 3389, 5432, 5900,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 40 + i as u8));
+        let mut pkt = syn_pkt(base + (i as u64) * 5 * SECOND, ip, host_v4(), 42_000 + i as u16, p);
+        pkt.tcp_flags = FIN | ACK;
+        if sm.inspect(&pkt).rule == "wall.distributed_prefix_sweep" {
+            maimon_dist_hits += 1;
+        }
+    }
+    assert!(maimon_dist_hits >= 3, "Distributed Maimon /24 sweep must be detected (got {maimon_dist_hits})");
+
+    // RC-17 & RC-18: HTTP/1.1 pipelining, leading CRLF, 128-slash merge, 257B Slowloris & RFC 4253 SSH preamble
+    let mut sc = make_sentinel(PowerProfile::Battery);
+    sc.set_open_ports([80, 443, 2222], [51820]);
+    let att = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 151));
+    let slash128 = format!("GET {}/.env HTTP/1.1\r\nHost: x.example\r\n\r\n", "/".repeat(128));
+    for (i, body) in [
+        b"GET / HTTP/1.1\r\nHost: x\r\n\r\nGET /.env HTTP/1.1\r\nHost: x\r\n\r\n".as_slice(),
+        b"\r\nGET /.env HTTP/1.1\r\nHost: x\r\n\r\n".as_slice(),
+        slash128.as_bytes(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut p = syn_pkt(base + (10 + i as u64) * SECOND, att, host_v4(), 44_000 + i as u16, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = body;
+        p.payload_len = body.len() as u32;
+        assert_eq!(sc.inspect(&p).rule, "wall.service_cve_probe", "CVE #{i} missed");
+    }
+
+    // RC-19: IPv6 60B (<74B L2 Eth+IPv6+TCP) refuses Mirage
+    let mut s_v6 = make_sentinel(PowerProfile::AcPower);
+    let ip6 = IpAddr::V6("2001:db8:a505::1".parse::<Ipv6Addr>().unwrap());
+    for (i, &p) in [22u16, 445, 2375].iter().enumerate() {
+        let mut pkt = syn_pkt(base + (i as u64) * SECOND, ip6, host_v6(), 47_000 + i as u16, p);
+        pkt.wire_len = 60;
+        assert!(s_v6.inspect(&pkt).mirage.is_none(), "60B IPv6 SYN must not emit Mirage");
+    }
+
+    // RC-22: Multi-packet real ssh -p 443 (banner + KEXINIT) -> 0 FPs!
+    let ssh_peer = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 231));
+    assert_eq!(sc.inspect(&syn_pkt(base + 50 * SECOND, ssh_peer, host_v4(), 60_001, 443)).action, InboundAction::Pass);
+    let mut b1 = syn_pkt(base + 50 * SECOND + 10_000_000, ssh_peer, host_v4(), 60_001, 443);
+    b1.tcp_flags = PSH | ACK;
+    b1.established = true;
+    b1.payload_preview = b"SSH-2.0-OpenSSH_9.6p1\r\n";
+    b1.payload_len = b1.payload_preview.len() as u32;
+    assert_eq!(sc.inspect(&b1).action, InboundAction::Pass);
+    let mut b2 = syn_pkt(base + 50 * SECOND + 30_000_000, ssh_peer, host_v4(), 60_001, 443);
+    b2.tcp_flags = PSH | ACK;
+    b2.established = true;
+    b2.payload_preview = &[0x00, 0x00, 0x04, 0x14, 0x0a, 0x14, 0xde, 0xad];
+    b2.payload_len = 1048;
+    assert_eq!(sc.inspect(&b2).action, InboundAction::Pass, "Real SSH_MSG_KEXINIT on 443 must pass");
+
+    // RC-23: Browser 8 parallel 210B keep-alive requests with 128B preview -> 0 FPs!
+    let browser = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 232));
+    for i in 0..8u16 {
+        let req = format!("GET /static/app-{i}.js HTTP/1.1\r\nHost: a.example\r\nUser-Agent: Firefox/128.0 Mozilla/5.0 X11 Linux x86_64 Gecko/20100101\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n");
+        let bytes = req.as_bytes();
+        let mut p = syn_pkt(base + 60 * SECOND + u64::from(i) * 10_000_000, browser, host_v4(), 61_000 + i, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = &bytes[..128.min(bytes.len())];
+        p.payload_len = bytes.len() as u32;
+        assert_eq!(sc.inspect(&p).action, InboundAction::Pass, "Browser conn #{i} FP");
+    }
+
+    // RC-24: Deep technical docs URLs -> 0 FPs!
+    let doc_user = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 233));
+    for (i, u) in [
+        b"GET /docs/docker/containers/create/guide HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+        b"GET /wiki/phpmyadmin/installation HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut p = syn_pkt(base + (70 + i as u64) * SECOND, doc_user, host_v4(), 62_000 + i as u16, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = u;
+        p.payload_len = u.len() as u32;
+        assert_eq!(sc.inspect(&p).action, InboundAction::Pass, "Docs URL #{i} FP");
+    }
+}

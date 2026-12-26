@@ -692,16 +692,52 @@ impl InboundSentinel {
             }
         }
 
-        // 8. Maimon (`FIN|ACK`) Grace & Stealth TCP Flag / OS-Stack Fingerprinting (`RC-02`)
+        // 8. Maimon (`FIN|ACK`) Grace & Stealth TCP Flag / OS-Stack Fingerprinting (`RC-02`, `RC-16`)
         if pkt.protocol == 6
             && pkt.tcp_flags == (FIN | ACK)
             && !st.stale_fin_ack_seen
             && st.stealth_hits == 0
             && st.distinct_port_count == 0
         {
-            // Allow exactly 1 isolated stale FIN|ACK (mobile NAT timeout benign grace `B05`)
+            // Record into Tier-B PrefixSketch FIRST so distributed `/24` & `/64` Maimon sweeps
+            // cannot evade detection behind per-host mobile-roam grace (`RC-16`).
+            let p_est = self.prefix.record(
+                src_ip,
+                pkt.dst_port,
+                pkt.ts_ns,
+                if is_high_value_apt_port(pkt.dst_port) {
+                    1.5
+                } else {
+                    1.0
+                },
+            );
             st.stale_fin_ack_seen = true;
             st.stale_fin_ack_port = pkt.dst_port;
+            if p_est.is_sweep() {
+                self.stats.prefix_sweeps = self.stats.prefix_sweeps.saturating_add(1);
+                let notified = Self::coalesce_notify(&mut st, pkt.ts_ns, &mut self.stats);
+                self.store_host(src_ip, st, true);
+                return InboundVerdict {
+                    action: if self.mode == InboundMode::Shadow {
+                        InboundAction::Observe
+                    } else {
+                        InboundAction::Drop
+                    },
+                    level: if self.mode == InboundMode::Shadow {
+                        Level::Observe
+                    } else {
+                        Level::Sever
+                    },
+                    rule: "wall.distributed_prefix_sweep",
+                    score: 82,
+                    mirage: None,
+                    mirage_verified: false,
+                    fastpath_bypassed: false,
+                    userspace_notified: notified,
+                    tarpit_delay_factor: 1,
+                };
+            }
+            // Isolated single-IP stale FIN|ACK (mobile NAT timeout benign grace `B05` / `L5_BT04`)
             self.store_host(src_ip, st, in_protected || in_probation);
             return InboundVerdict::pass(false);
         }

@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: GPL-2.0-only
 //! Tier-C Exposed Public-Service Guard for HearthWall v2.
 //!
-//! Hardened against Law 4 Red-Team findings (`RC-03`, `RC-04`, `RC-05`):
-//! - **Multi-Request Keep-Alive Buffer Rotation (`RC-04`):** Resets the rolling
-//!   `128 B` buffer upon `\r\n\r\n` completion or fresh HTTP method line, and
-//!   always inspects new incoming `preview` bytes so a `128 B` benign preamble
-//!   never blinds subsequent pipelined/keep-alive attacks.
-//! - **Bounded URL-Canonicalizing Path-Boundary CVE Matching (`RC-04`, `RC-05`):**
-//!   Decodes `%XX` (up to 2 passes) and collapses `//` on the extracted HTTP
-//!   request-target path with strict segment-boundary matching—catching `/%2eenv`,
-//!   `/%2egit/config`, `/%2e%2e/etc/%70asswd`, and version-agnostic Docker
-//!   `/containers/create` while keeping legitimate docs/blog URLs (`/articles/.env-best-practices`,
-//!   `/blog/wp-login.php-hardening`, `/docs/phpmyadmin-setup-guide`,
-//!   `/linux/etc/passwd-file-format`) at **0% false positives**!
-//! - **Exact Active Slowloris Accounting (`RC-04`, `RC-05`):** Tracks concurrent
-//!   incomplete HTTP headers of any length (`1..=256 B`) across *all* open TCP
-//!   ports (not hardcoded `80|443|8080`) and **decrements `slowloris_open`** when
-//!   `\r\n\r\n` completes or `FIN`/`RST` closes the flow!
-//! - **60-Second Decaying Pre-Auth Probe Rate (`RC-05`):** Prevents periodic
-//!   10-minute TCP uptime healthchecks from falsely tripping pre-auth alarms.
-//! - **Non-Intrusive Protocol Confusion (`RC-04`, `RC-05`):** Allows normal
-//!   single-write `ssh -p 443` (`BT03`) unless port `443` is explicitly pinned
-//!   HTTPS-only, while catching multi-segment split `SSH-` smuggling (`T11`),
-//!   `SSH-` on plaintext HTTP ports (`80`/`8080`), and HTTP methods
-//!   (`GET`/`POST`/`HEAD`/`OPTIONS`/`PUT`/`DELETE`/`PATCH`) on SSH ports (`22`/`2222`).
+//! Hardened across Law 4 (`RC-03`–`RC-05`) and Law 5 (`RC-17`–`RC-19`, `RC-22`–`RC-24`):
+//! - **HTTP/1.1 Pipelining, RFC 9112 §2.2 Leading CRLF & Inline Slash-Collapse (`RC-17`):**
+//!   Scans every `\r\n\r\n`-delimited pipelined request in `filled` and `preview`, trims
+//!   leading `\r`/`\n`, collapses repeated `/`/`\` inline *during* up-to-3-pass `%XX` URL
+//!   decoding (defeating 128+ slash truncation), and inspects long path tails too.
+//! - **Anchored, Doc-Safe Path-Boundary CVE Matching (`RC-04`, `RC-05`, `RC-24`):**
+//!   Catches traversal (`..` including `;` matrix params), hidden dotfiles (`.env`, `.git`),
+//!   `/etc/passwd`/`/etc/shadow`, anchored Docker API `^/(v[0-9]+\.[0-9]+/)?containers/create$`,
+//!   and non-doc `phpmyadmin`/`wp-login.php`/`cgi-bin`, while keeping technical docs/blog/wiki
+//!   URLs (`/docs/docker/containers/create/guide`, `/wiki/phpmyadmin/installation`,
+//!   `/articles/.env-best-practices`, etc.) at **0% false positives**.
+//! - **Preview-Truncation-Safe Active Slowloris Accounting (`RC-18`, `RC-23`):**
+//!   Only counts genuinely complete-preview unterminated HTTP headers (`payload_len <= preview.len()`)
+//!   of *any* size (including `257 B+` and leading-CRLF headers) while never false-positiving on
+//!   normal browser keep-alive requests whose `\r\n\r\n` lies beyond a 128 B eBPF opening preview.
+//! - **True Multi-Packet `ssh -p 443` Safety + RFC 4253 Preamble Detection (`RC-18`, `RC-22`):**
+//!   Tracks whether `"SSH-"` itself arrived split across TCP segments (`first_seg_len < 4`) so
+//!   real multi-packet `ssh -p 443` sessions (`SSH_MSG_KEXINIT`, `KEX_ECDH_INIT`) pass cleanly
+//!   while split `"S"+"S"+"H"+"-"` smuggling on 443, RFC 4253 `Welcome\r\nSSH-2.0-...` on HTTP
+//!   ports, and leading-CRLF HTTP on SSH ports are caught.
+//! - **Monotonic Clock Guard & Fresh-SYN 5-Tuple Reset (`RC-19`):**
+//!   Rejects corrupted `ts_ns > MAX_VALID_TS_NS` without poisoning `preauth_last_ns`, and resets
+//!   per-connection state on fresh `SYN` so 5-tuple port reuse cannot blind `PreAuthProbe`.
 
 use crate::slots::Slots;
 use hearth_abi::SECOND;
@@ -31,7 +31,9 @@ use std::net::IpAddr;
 
 const FLOW_CAP: usize = 512;
 const BUF_LIMIT: usize = 128;
+const DECODE_LIMIT: usize = 256;
 const PREAUTH_TAU_S: f64 = 60.0;
+const MAX_VALID_TS_NS: u64 = u64::MAX - 600 * SECOND;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct FlowKey {
@@ -49,6 +51,8 @@ struct FlowPrefix {
     syn_seen: bool,
     data_seen: bool,
     incomplete_http: bool,
+    ssh_banner_clean: bool,
+    first_seg_len: u8,
 }
 
 impl Default for FlowPrefix {
@@ -61,6 +65,8 @@ impl Default for FlowPrefix {
             syn_seen: false,
             data_seen: false,
             incomplete_http: false,
+            ssh_banner_clean: false,
+            first_seg_len: 0,
         }
     }
 }
@@ -119,7 +125,7 @@ impl ServiceGuard {
     }
 
     /// Inspect a packet targeting a real open TCP service port (works for BOTH
-    /// `established == false` AND real Linux conntrack `established == true`!).
+    /// `established == false` AND real Linux conntrack `established == true`).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn inspect_tcp(
         &mut self,
@@ -139,7 +145,9 @@ impl ServiceGuard {
         const FIN: u8 = 0x01;
         const SYN: u8 = 0x02;
         const RST: u8 = 0x04;
+        const ACK: u8 = 0x10;
 
+        let ts_valid = ts_ns <= MAX_VALID_TS_NS;
         let key = FlowKey {
             src_ip,
             src_port,
@@ -148,10 +156,23 @@ impl ServiceGuard {
         let entry = self
             .flows
             .entry(key, &mut self.evictions, FlowPrefix::default)?;
-        entry.last_ns = entry.last_ns.max(ts_ns);
+        if ts_valid {
+            entry.last_ns = entry.last_ns.max(ts_ns);
+        }
 
-        if (tcp_flags & SYN) != 0 && (tcp_flags & (FIN | RST)) == 0 {
+        // Fresh SYN resets per-connection state cleanly so 5-tuple port reuse cannot blind
+        // PreAuthProbe or leak Slowloris accounting (`RC-19`).
+        if (tcp_flags & SYN) != 0 && (tcp_flags & (FIN | RST | ACK)) == 0 {
+            if entry.incomplete_http {
+                *slowloris_open = slowloris_open.saturating_sub(1);
+            }
+            entry.len = 0;
+            entry.segments = 0;
             entry.syn_seen = true;
+            entry.data_seen = false;
+            entry.incomplete_http = false;
+            entry.ssh_banner_clean = false;
+            entry.first_seg_len = 0;
             return None;
         }
 
@@ -161,14 +182,14 @@ impl ServiceGuard {
                 entry.incomplete_http = false;
                 *slowloris_open = slowloris_open.saturating_sub(1);
             }
-            if (tcp_flags & RST) != 0 && entry.syn_seen && !entry.data_seen {
+            if (tcp_flags & RST) != 0 && entry.syn_seen && !entry.data_seen && ts_valid {
                 if *preauth_last_ns > 0 && ts_ns > *preauth_last_ns {
                     let dt_s = (ts_ns - *preauth_last_ns) as f64 / SECOND as f64;
-                    *preauth_rate = (f64::from(*preauth_rate) * (-dt_s / PREAUTH_TAU_S).exp2()) as f32;
+                    *preauth_rate =
+                        (f64::from(*preauth_rate) * (-dt_s / PREAUTH_TAU_S).exp2()) as f32;
                 }
                 *preauth_last_ns = (*preauth_last_ns).max(ts_ns);
                 *preauth_rate += 1.0;
-                // 60s decaying rate: 10-min healthcheck stays <= 1.001; rapid SSH pre-auth burst >= 3.8!
                 if *preauth_rate >= 3.8 {
                     return Some(ServiceFinding::PreAuthProbe);
                 }
@@ -177,14 +198,24 @@ impl ServiceGuard {
         }
 
         if !preview.is_empty() {
+            let is_first_data = !entry.data_seen;
             entry.data_seen = true;
             entry.segments = entry.segments.saturating_add(1);
 
-            // Multi-request keep-alive rotation (`RC-04`): if a fresh HTTP method starts
-            // after prior data or the buffer is saturated, reset rolling buffer to new request!
+            if is_first_data {
+                entry.first_seg_len = preview.len().min(255) as u8;
+                // Real `ssh -p 443` sends a complete single-write `"SSH-2.0-...\r\n"` banner
+                // on segment 1; mark clean so subsequent `SSH_MSG_KEXINIT` packets pass (`RC-22`).
+                if dst_port == 443 && preview.len() >= 4 && preview.starts_with(b"SSH-") {
+                    entry.ssh_banner_clean = true;
+                }
+            }
+
+            let trimmed_prev = trim_leading_crlf(preview);
+            // Multi-request keep-alive buffer rotation (`RC-04`, `RC-17`)
             if entry.len > 0
-                && (starts_with_http_method(preview) || entry.len >= BUF_LIMIT)
-                && (!entry.incomplete_http || starts_with_http_method(preview))
+                && (starts_with_http_method(trimmed_prev) || entry.len >= BUF_LIMIT)
+                && (!entry.incomplete_http || starts_with_http_method(trimmed_prev))
             {
                 entry.len = 0;
                 entry.segments = 1;
@@ -203,51 +234,65 @@ impl ServiceGuard {
             }
 
             let filled = entry.buf.get(..entry.len).unwrap_or(&[]);
+            let trimmed_filled = trim_leading_crlf(filled);
 
-            // 1. Protocol-confusion checks (`RC-04`, `RC-05`):
-            // - Plaintext HTTP ports (80/8080): ANY SSH banner is protocol confusion.
-            // - Port 443: allow legitimate single-write `ssh -p 443` (`BT03`), but flag
-            //   multi-segment split `"SSH-"` smuggling (`T11` / `RT03`!).
-            // - SSH ports (22/2222): ANY HTTP method line (`GET`/`POST`/`HEAD`/`OPTIONS`/`PUT`/`DELETE`/`PATCH`).
-            if filled.starts_with(b"SSH-") {
-                let is_plaintext_http_port = matches!(dst_port, 80 | 8080);
-                let is_split_ssh_on_443 = dst_port == 443 && entry.segments >= 2;
-                if is_plaintext_http_port || is_split_ssh_on_443 {
-                    *service_anomalies = service_anomalies.saturating_add(1);
-                    return Some(ServiceFinding::ProtocolConfusionSplit);
-                }
+            // 1. Protocol-confusion checks (`RC-04`, `RC-05`, `RC-18`, `RC-22`):
+            // - Plaintext HTTP ports (80/8080/8000): ANY SSH banner or RFC 4253 preamble.
+            // - Port 443: allow clean multi-packet `ssh -p 443` (`ssh_banner_clean == true`),
+            //   flag ONLY when `"SSH-"` itself was split across segments (`first_seg_len < 4`).
+            // - SSH ports (22/2222): ANY HTTP method (including leading-CRLF RFC 9112 §2.2).
+            if matches!(dst_port, 80 | 8080 | 8000)
+                && (has_ssh_banner(filled) || has_ssh_banner(preview))
+            {
+                *service_anomalies = service_anomalies.saturating_add(1);
+                return Some(ServiceFinding::ProtocolConfusionSplit);
+            }
+            if dst_port == 443
+                && !entry.ssh_banner_clean
+                && entry.first_seg_len < 4
+                && entry.segments >= 2
+                && filled.starts_with(b"SSH-")
+            {
+                *service_anomalies = service_anomalies.saturating_add(1);
+                return Some(ServiceFinding::ProtocolConfusionSplit);
             }
             if matches!(dst_port, 22 | 2222)
-                && (starts_with_http_method(filled) || starts_with_http_method(preview))
+                && (starts_with_http_method(trimmed_filled)
+                    || starts_with_http_method(trimmed_prev))
             {
                 *service_anomalies = service_anomalies.saturating_add(1);
                 return Some(ServiceFinding::ProtocolConfusionSplit);
             }
 
-            // 2. Bounded URL-canonicalizing, segment-boundary CVE detector (`RC-04` + `RC-05`)
-            if is_cve_http_request(filled) || is_cve_http_request(preview) {
+            // 2. Pipelined, CRLF-trimmed, streaming slash-collapsed, doc-safe CVE detector
+            if scan_http_requests_for_cve(filled) || scan_http_requests_for_cve(preview) {
                 *service_anomalies = service_anomalies.saturating_add(1);
                 return Some(ServiceFinding::CvePathProbe);
             }
 
-            // 3. Exact Active Slowloris accounting across ALL open TCP ports (`RC-04` + `RC-05`)
+            // 3. Preview-truncation-safe active Slowloris accounting (`RC-18`, `RC-23`):
+            // Never flag a packet as unterminated when `payload_len > preview.len()` because
+            // `\r\n\r\n` may reside in the uncaptured tail of a normal browser request!
             let header_completed =
                 contains_bytes(filled, b"\r\n\r\n") || contains_bytes(preview, b"\r\n\r\n");
+            let preview_complete = (payload_len as usize) <= preview.len();
             if header_completed {
                 if entry.incomplete_http {
                     entry.incomplete_http = false;
                     *slowloris_open = slowloris_open.saturating_sub(1);
                 }
-                // Rotate buffer for clean next keep-alive request!
                 entry.len = 0;
                 entry.segments = 0;
-            } else {
-                let looks_partial_http = payload_len > 0
-                    && payload_len <= 256
-                    && !filled.starts_with(b"SSH-")
-                    && (starts_with_http_method(filled)
-                        || starts_with_header_line(filled)
-                        || starts_with_header_line(preview));
+            } else if preview_complete
+                && payload_len > 0
+                && !entry.ssh_banner_clean
+                && !has_ssh_banner(filled)
+                && !has_ssh_banner(preview)
+            {
+                let looks_partial_http = starts_with_http_method(trimmed_filled)
+                    || starts_with_http_method(trimmed_prev)
+                    || starts_with_header_line(trimmed_filled)
+                    || starts_with_header_line(trimmed_prev);
                 if looks_partial_http && !entry.incomplete_http {
                     entry.incomplete_http = true;
                     *slowloris_open = slowloris_open.saturating_add(1);
@@ -266,6 +311,25 @@ impl ServiceGuard {
         }
         None
     }
+}
+
+fn trim_leading_crlf(mut data: &[u8]) -> &[u8] {
+    while let Some((&b, tail)) = data.split_first() {
+        if b == b'\r' || b == b'\n' {
+            data = tail;
+        } else {
+            break;
+        }
+    }
+    data
+}
+
+fn has_ssh_banner(data: &[u8]) -> bool {
+    data.starts_with(b"SSH-")
+        || contains_bytes(data, b"\nSSH-1.")
+        || contains_bytes(data, b"\nSSH-2.")
+        || contains_bytes(data, b"\rSSH-1.")
+        || contains_bytes(data, b"\rSSH-2.")
 }
 
 fn starts_with_http_method(data: &[u8]) -> bool {
@@ -290,7 +354,6 @@ fn starts_with_http_method(data: &[u8]) -> bool {
 }
 
 fn starts_with_header_line(data: &[u8]) -> bool {
-    // Matches partial header lines like `X-Keep-Open: 1` or `User-Agent: ...` (ASCII token + ':')
     let mut saw_colon = false;
     for (i, &b) in data.iter().take(32).enumerate() {
         if b == b':' {
@@ -313,40 +376,30 @@ fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
-fn decode_url_once(input: &[u8], out: &mut [u8; BUF_LIMIT]) -> usize {
+/// Decode `%XX` while simultaneously normalizing `\` -> `/`, lowercasing ASCII,
+/// and collapsing consecutive slashes *inline* so 128+ leading slashes cannot push
+/// `.env` or `..` past the fixed stack buffer (`RC-17`).
+fn decode_and_collapse_once(input: &[u8], out: &mut [u8; DECODE_LIMIT]) -> usize {
     let mut i = 0usize;
     let mut j = 0usize;
-    while i < input.len() && j < BUF_LIMIT {
+    let mut prev_slash = false;
+    while i < input.len() && j < DECODE_LIMIT {
         let b = input.get(i).copied().unwrap_or(0);
-        if b == b'%' && i + 2 < input.len() {
+        let decoded = if b == b'%' && i + 2 < input.len() {
             let h1 = input.get(i + 1).copied().and_then(hex_val);
             let h2 = input.get(i + 2).copied().and_then(hex_val);
             if let (Some(hi), Some(lo)) = (h1, h2) {
-                if let Some(slot) = out.get_mut(j) {
-                    *slot = ((hi << 4) | lo).to_ascii_lowercase();
-                    j += 1;
-                }
                 i += 3;
-                continue;
+                ((hi << 4) | lo).to_ascii_lowercase()
+            } else {
+                i += 1;
+                b.to_ascii_lowercase()
             }
-        }
-        if let Some(slot) = out.get_mut(j) {
-            *slot = b.to_ascii_lowercase();
-            j += 1;
-        }
-        i += 1;
-    }
-    j
-}
-
-fn collapse_slashes(input: &[u8], out: &mut [u8; BUF_LIMIT]) -> usize {
-    let mut j = 0usize;
-    let mut prev_slash = false;
-    for &b in input {
-        if j >= BUF_LIMIT {
-            break;
-        }
-        let ch = if b == b'\\' { b'/' } else { b };
+        } else {
+            i += 1;
+            b.to_ascii_lowercase()
+        };
+        let ch = if decoded == b'\\' { b'/' } else { decoded };
         if ch == b'/' && prev_slash {
             continue;
         }
@@ -359,14 +412,33 @@ fn collapse_slashes(input: &[u8], out: &mut [u8; BUF_LIMIT]) -> usize {
     j
 }
 
-/// Extract HTTP request-target path, canonicalize `%XX` (up to 3 passes), absolute-form
-/// URIs, `\`/`//` slashes, and `;` matrix parameters, and evaluate strict segment-boundary
-/// CVE rules (`RC-04` + `RC-05`).
-fn is_cve_http_request(data: &[u8]) -> bool {
+/// Scan up to 8 HTTP/1.1 pipelined requests in a buffer (`RC-17`).
+fn scan_http_requests_for_cve(mut slice: &[u8]) -> bool {
+    for _ in 0..8 {
+        slice = trim_leading_crlf(slice);
+        if slice.is_empty() {
+            return false;
+        }
+        if is_cve_single_http_request(slice) {
+            return true;
+        }
+        if let Some(pos) = find_bytes(slice, b"\r\n\r\n") {
+            slice = slice.get(pos + 4..).unwrap_or(&[]);
+        } else if let Some(pos) = find_bytes(slice, b"\n\n") {
+            slice = slice.get(pos + 2..).unwrap_or(&[]);
+        } else {
+            return false;
+        }
+    }
+    false
+}
+
+/// Extract HTTP request-target path, canonicalize `%XX` (up to 3 passes) + inline slash
+/// collapse, and evaluate anchored, doc-safe CVE path rules (`RC-17`, `RC-24`).
+fn is_cve_single_http_request(data: &[u8]) -> bool {
     if !starts_with_http_method(data) {
         return false;
     }
-    // Find first space after HTTP method and skip extra whitespace
     let Some(sp1) = data.iter().position(|&b| b == b' ') else {
         return false;
     };
@@ -379,7 +451,6 @@ fn is_cve_http_request(data: &[u8]) -> bool {
         .position(|&b| matches!(b, b' ' | b'?' | b'#' | b'\r' | b'\n'))
         .unwrap_or(rest.len());
     let mut raw_path = rest.get(..end).unwrap_or(&[]);
-    // Strip absolute-form `http://host` or `https://host` prefix if present
     if raw_path.len() > 8 {
         let mut scheme = [0u8; 8];
         for (d, &s) in scheme.iter_mut().zip(raw_path.iter().take(8)) {
@@ -404,52 +475,141 @@ fn is_cve_http_request(data: &[u8]) -> bool {
         return false;
     }
 
-    let mut pass_a = [0u8; BUF_LIMIT];
-    let mut n = decode_url_once(raw_path, &mut pass_a);
-    let mut pass_b = [0u8; BUF_LIMIT];
+    let (hit_prefix, under_docs) = evaluate_raw_path_slice(raw_path, true, false);
+    if hit_prefix {
+        return true;
+    }
+    // If raw_path exceeds the 256-byte stack decode window, also evaluate the trailing tail
+    // so long benign path prefixes can never push `../` or `/.env` past the buffer (`RC-17`).
+    if raw_path.len() > 220 {
+        let tail_start = raw_path.len() - 220;
+        if raw_path
+            .get(tail_start..)
+            .is_some_and(|tail| evaluate_raw_path_slice(tail, false, under_docs).0)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn evaluate_raw_path_slice(
+    raw: &[u8],
+    is_full_prefix: bool,
+    inherited_under_docs: bool,
+) -> (bool, bool) {
+    let mut buf_a = [0u8; DECODE_LIMIT];
+    let mut n = decode_and_collapse_once(raw, &mut buf_a);
+    let mut buf_b = [0u8; DECODE_LIMIT];
     for _ in 0..2 {
-        let prev = pass_a.get(..n).unwrap_or(&[]);
+        let prev = buf_a.get(..n).unwrap_or(&[]);
         if !prev.contains(&b'%') {
             break;
         }
-        let n_next = decode_url_once(prev, &mut pass_b);
-        if n_next == n && pass_b.get(..n_next) == Some(prev) {
+        let n_next = decode_and_collapse_once(prev, &mut buf_b);
+        if n_next == n && buf_b.get(..n_next) == Some(prev) {
             break;
         }
-        pass_a = pass_b;
+        buf_a = buf_b;
         n = n_next;
     }
-    let mut norm = [0u8; BUF_LIMIT];
-    let n_norm = collapse_slashes(pass_a.get(..n).unwrap_or(&[]), &mut norm);
-    let path = norm.get(..n_norm).unwrap_or(&[]);
+    let path = buf_a.get(..n).unwrap_or(&[]);
+    let under_docs = if is_full_prefix {
+        has_doc_root_prefix(path)
+    } else {
+        inherited_under_docs
+    };
 
-    // 1. Any decoded path traversal segment `..` (including Spring/Tomcat `/..;/` matrix params)
+    // 1. Any decoded path traversal segment `..` (including Spring/Tomcat `/..;/`)
     if path_has_exact_segment(path, b"..") {
-        return true;
+        return (true, under_docs);
     }
 
-    // 2. Exact segment-boundary matches (strips `;` matrix parameters without affecting `-`
-    //    suffixes like `/articles/.env-best-practices` or `/blog/wp-login.php-hardening`!)
-    if path_has_exact_segment(path, b".env")
-        || path_has_exact_segment(path, b".git")
-        || path_has_exact_segment(path, b"cgi-bin")
-        || path_has_exact_segment(path, b"wp-login.php")
-        || path_has_exact_segment(path, b"phpmyadmin")
+    // 2. Hidden credential/repo dotfiles (exact segment only; never `.env-best-practices`)
+    if path_has_exact_segment(path, b".env") || path_has_exact_segment(path, b".git") {
+        return (true, under_docs);
+    }
+
+    // 3. Exact sensitive host files (never `/linux/etc/passwd-file-format`)
+    if path_has_exact_subpath(path, b"/etc/passwd") || path_has_exact_subpath(path, b"/etc/shadow")
     {
-        return true;
+        return (true, under_docs);
     }
 
-    // 3. Exact multi-segment paths (exact end-of-path, `/`, or `;` matrix parameter)
-    if path_has_exact_subpath(path, b"/etc/passwd")
-        || path_has_exact_subpath(path, b"/etc/shadow")
-        || path_has_exact_subpath(path, b"/actuator/env")
-        || path_has_exact_subpath(path, b"/actuator/heapdump")
-        || path_has_exact_subpath(path, b"/containers/create")
+    // 4. Anchored Docker Engine API `^/(v[0-9]+\.[0-9]+/)?containers/create(/|;|$)` (`RC-24`)
+    if is_full_prefix && is_anchored_docker_containers_create(path) {
+        return (true, under_docs);
+    }
+
+    // 5. Web-app / admin exploit endpoints — exempt legitimate documentation/editorial subtrees
+    //    (`/docs/...`, `/wiki/...`, `/blog/...`, `/articles/...`, `/guide/...`) (`RC-24`).
+    if !under_docs
+        && (path_has_exact_segment(path, b"cgi-bin")
+            || path_has_exact_segment(path, b"wp-login.php")
+            || path_has_exact_segment(path, b"phpmyadmin")
+            || path_has_exact_subpath(path, b"/actuator/env")
+            || path_has_exact_subpath(path, b"/actuator/heapdump"))
     {
-        return true;
+        return (true, under_docs);
     }
 
-    false
+    (false, under_docs)
+}
+
+fn has_doc_root_prefix(path: &[u8]) -> bool {
+    const DOC_ROOTS: &[&[u8]] = &[
+        b"docs",
+        b"doc",
+        b"wiki",
+        b"blog",
+        b"articles",
+        b"article",
+        b"guide",
+        b"guides",
+        b"help",
+        b"manual",
+        b"tutorials",
+        b"tutorial",
+        b"reference",
+    ];
+    let first = path
+        .split(|&b| b == b'/')
+        .find(|s| !s.is_empty())
+        .unwrap_or(&[]);
+    let core = first.split(|&b| b == b';').next().unwrap_or(first);
+    DOC_ROOTS.contains(&core)
+}
+
+fn is_anchored_docker_containers_create(path: &[u8]) -> bool {
+    let mut segs = path
+        .split(|&b| b == b'/')
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split(|&b| b == b';').next().unwrap_or(s));
+    let Some(s0) = segs.next() else {
+        return false;
+    };
+    let (c_seg, a_seg, tail) = if is_docker_version_segment(s0) {
+        (segs.next(), segs.next(), segs.next())
+    } else {
+        (Some(s0), segs.next(), segs.next())
+    };
+    c_seg == Some(b"containers") && a_seg == Some(b"create") && tail.is_none()
+}
+
+fn is_docker_version_segment(seg: &[u8]) -> bool {
+    // Matches `v1.41`, `v1.45`, `v2.0`, etc.
+    let Some(rest) = seg.strip_prefix(b"v") else {
+        return false;
+    };
+    let Some(dot) = rest.iter().position(|&b| b == b'.') else {
+        return false;
+    };
+    let maj = rest.get(..dot).unwrap_or(&[]);
+    let min = rest.get(dot + 1..).unwrap_or(&[]);
+    !maj.is_empty()
+        && !min.is_empty()
+        && maj.iter().all(u8::is_ascii_digit)
+        && min.iter().all(u8::is_ascii_digit)
 }
 
 fn path_has_exact_segment(path: &[u8], seg: &[u8]) -> bool {
@@ -466,9 +626,7 @@ fn path_has_exact_subpath(path: &[u8], sub: &[u8]) -> bool {
     for (idx, win) in path.windows(sub.len()).enumerate() {
         if win == sub {
             let after = idx + sub.len();
-            if after == path.len()
-                || matches!(path.get(after).copied(), Some(b'/' | b';'))
-            {
+            if after == path.len() || matches!(path.get(after).copied(), Some(b'/' | b';')) {
                 return true;
             }
         }
@@ -476,9 +634,13 @@ fn path_has_exact_subpath(path: &[u8], sub: &[u8]) -> bool {
     false
 }
 
-fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || needle.len() > haystack.len() {
-        return false;
+        return None;
     }
-    haystack.windows(needle.len()).any(|w| w == needle)
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    find_bytes(haystack, needle).is_some()
 }

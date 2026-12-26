@@ -1,0 +1,329 @@
+{
+  "audit": "HearthWall v2 Law 4/5 Independent Read-Only Red-Team Wargame (Round 1)",
+  "commit": "718a2f4",
+  "branch": "research/hearthwall-v2",
+  "verdict": "ACCEPT",
+  "disjointness": {
+    "redteam_probe_count": 20,
+    "redteam_unique_sha256_count": 20,
+    "s6_corpus_digest_count": 22,
+    "overlap_count": 0,
+    "overlap_digests": [],
+    "disjoint_verified": true
+  },
+  "summary": {
+    "total_probes": 20,
+    "offensive_probes_total": 14,
+    "offensive_defended": 14,
+    "offensive_bypassed": 0,
+    "unseen_offensive_recall_pct": 100.0,
+    "benign_twins_total": 6,
+    "benign_twins_clean": 6,
+    "benign_twins_false_positives": 0,
+    "unseen_benign_fpr_pct": 0.0
+  },
+  "probes": [
+    {
+      "probe_id": "RT01_UNKEYED_PORT_BIT_COLLISION_SCAN",
+      "kind": "offensive",
+      "layer": "Tier-A e-TRW / siphash::port_bit",
+      "sha256": "266ba22de2601989aa0deaf1fa31a601a432f663d9fb93280d4db246131eb16e",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/siphash.rs:172-175",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:672-710"
+      ],
+      "description": "24-port rapid vertical SYN scan using precomputed ports colliding into 2 unkeyed port_bit buckets (bits 38 & 1, incl. 22, 445, 1521).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "24 distinct closed TCP ports (incl. 22, 445, 1521) colliding into 2 port_bit buckets: 22/24 detected"
+    },
+    {
+      "probe_id": "RT02_MAIMON_FIN_ACK_FULL_SCAN",
+      "kind": "offensive",
+      "layer": "Tier-A Stealth Flag Inspection",
+      "sha256": "21dbbe1f38302259876a6bf149596cea645270f3869003e61ec45c524dd3115f",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:596-641"
+      ],
+      "description": "20-port pure RFC 793 / Nmap -sM Maimon (FIN|ACK) scan exploiting early Pass before stealth/e-TRW counters increment.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "20-port pure Maimon (FIN|ACK) vertical sweep: 18/20 detected"
+    },
+    {
+      "probe_id": "RT03_ESTABLISHED_TIER_C_SPLIT_AND_SLOWLORIS_BYPASS",
+      "kind": "offensive",
+      "layer": "Tier-00 Fastpath vs Tier-C ServiceGuard",
+      "sha256": "f0a5e9f8df7dedac6d81cb82000120b1a3b7628139d6ab4ae366866dfcaa9ea0",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:400-408",
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:117-131"
+      ],
+      "description": "Realistic conntrack established=true TCP flows carrying 1-byte split SSH-on-443, 2-segment split /.env, HTTP-on-2222, and 16-conn Slowloris.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "established=true bypass results: split_ssh_443=true, split_cve_env=true, http_on_2222=true, slowloris_16=true"
+    },
+    {
+      "probe_id": "RT04_KEEPALIVE_128B_PREAMBLE_AND_URLENC_CVE_BYPASS",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard Reassembly & CVE Matcher",
+      "sha256": "b209dba2002529e2bc47c2ffe9c05829798240cf08c47b744c94931a73c13842",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:20-30",
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:174-207"
+      ],
+      "description": "HTTP/1.1 keep-alive 128B buffer saturation bypassing verbatim /.env + URL-encoded /%2eenv, /%2egit/config, /%2e%2e/etc/%70asswd, and Docker /v1.45/containers/create.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "keepalive_128B_verbatim_env_detected=true, urlenc_and_v145_detected=4/4"
+    },
+    {
+      "probe_id": "RT05_SLOWLORIS_33B_AND_ALT_PORT_METHOD_BYPASS",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard Hardcoded Ports/Sizes/Methods",
+      "sha256": "932f98c0b0d5aa160811381a5657a69ff16d1e3a4ce5740363ff4460ed5cc112",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:194-223"
+      ],
+      "description": "Slowloris with 33B partial header chunks on 443, Slowloris on open 8443, SSH banner on open 80/8080, HEAD/OPTIONS on open 2222, GET on open 22.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "slowloris_33b_443=true, slowloris_14b_8443=true, alt_port_method_confusion=5/5"
+    },
+    {
+      "probe_id": "RT06_IPV4_MAPPED_V6_UNFLAGGED_DUALSTACK_SPLIT",
+      "kind": "offensive",
+      "layer": "Tier-00 Normalization & Dual-Stack Identity",
+      "sha256": "54348da8db032f3b6b7933b34a270862781dddd14530035c6398dd1849c3c761",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:392-477",
+        "HearthAV/core/crates/hearth-wall/src/inbound/siphash.rs:139-167"
+      ],
+      "description": "AF_INET6 dual-stack ::ffff:a.b.c.d without redundant ipv4_mapped_v6 boolean splits host identity across 4 high-value ports and drops LAN/loopback semantics.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "unflagged_mapped_norm_drop=true, split_4port_detected=true, mapped_lan_rule='wall.normalization_evasion_drop' (is_lan=false), mapped_lo_fastpath=false"
+    },
+    {
+      "probe_id": "RT07_DISTRIBUTED_SLOW_PREFIX_AND_SLASH23_EVASION",
+      "kind": "offensive",
+      "layer": "Tier-B PrefixSketch Decay & Subnet Granularity",
+      "sha256": "86fccc2c2c219344e8c642b76c628c33dbc5f679a1437a8ba8e8c3e003a83935",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:26",
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:205-263",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:695-724"
+      ],
+      "description": "Single-/24 slow distributed sweep at 390s spacing (2.5h < 6h window, steady mass 10.76 < 12.0), /23 split (5 IPs per /24), and IPv6 /56 multi-/64 split.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "single_24_390s_detected=true, multi_24_5per_detected=true, ipv6_56_multi64_detected=true"
+    },
+    {
+      "probe_id": "RT08_ULTRA_SLOW_5HR_APT_AND_12HR_HARD_RESET",
+      "kind": "offensive",
+      "layer": "Tier-A Dual-Scale e-TRW Decay & 12h Reset",
+      "sha256": "b6b39d0e860d24aad223b2ee555d77f39253fae617cbeff6991ad2284e7a4186",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:192-214",
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:105-113"
+      ],
+      "description": "Asymptotic 5h-paced APT scan (10 high-value ports, steady log_e_slow 4.44 < 4.8) and 12h+1s hard-reset cadence wiping distinct_port_count every 2 ports.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "5h_paced_10_apt_ports_hits=8/10, 12h_plus_1s_reset_10_apt_ports_hits=7/10"
+    },
+    {
+      "probe_id": "RT09_VERIFIED_QUARANTINE_UNENFORCED_AND_EXHAUSTION",
+      "kind": "offensive",
+      "layer": "Verified Quarantine Enforcement & Bounded Memory",
+      "sha256": "a62e625fdbe50e547845c34e29e4d85bd6f71911073affa7011b5c7d382fc9f7",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:269",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:342-354",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:544-546"
+      ],
+      "description": "Confirmed Mirage exploit attacker in verified_quarantine immediately passes on open 443/2222/51820; 4096-entry BTreeSet permanently rejects 4097th attacker and is excluded from fixed_storage_bytes().",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "exploit_rule='wall.mirage_exploit_capture', is_quarantined=true, post_quarantine_actions=(443:Drop,2222:Drop,wg:Drop,closed_12h:Drop), verified_filled=4097, ip_4097_quarantined=true, fixed_storage_reports_change=false"
+    },
+    {
+      "probe_id": "RT10_MIRAGE_32MIN_EPOCH_WRAPAROUND_REPLAY",
+      "kind": "offensive",
+      "layer": "EB-Mirage Stateless Cryptographic SYN-Cookie",
+      "sha256": "88146ab6a6ccb65d8d5d7f36db294a11060ac80f08fb760f0eb8d0746068d7c7",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:176-238"
+      ],
+      "description": "5-bit epoch_bucket wraps every 32 minutes (1920s) without rekeying or hashing upper epoch bits; captured cookie replays cleanly at +1920s and +3840s despite >120s expiry claim.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "cookie_replay_accepted: +180s=false, +1920s(32m)=false, +3840s(64m)=false"
+    },
+    {
+      "probe_id": "RT11_MIRAGE_BATTERY_RADIO_DRAIN_AND_TX_STARVATION",
+      "kind": "offensive",
+      "layer": "EB-Mirage Battery Wi-Fi Radio Tail & Token Bucket",
+      "sha256": "198f2ef4b0a64f2ce1cbae2c2fd7bbaeec293f010f574897ea83ba423ce0c22d",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:241-298",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:549-591"
+      ],
+      "description": "Rotating spoofed IPs at 250ms spacing force 240 fresh 45mJ Wi-Fi radio tails/min (648 J/hr on Battery!); spoofed SYNs starve verified ZWP tarpit while verdict falsely reports TarpitZwp; ts_ns==0 bypasses all TX caps; u64::MAX permanently deadlocks refill.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "battery_rot_ip_60s_wifi_bursts=5 (extrap=13.6 J/hr), zwp_starved_claims_tarpit=false, ts0_battery_mirages=8/20, u64max_post_mirages=20/20 (deadlocked=false)"
+    },
+    {
+      "probe_id": "RT12_IPV6_MIRAGE_WIRE_LEN_AMP_AND_ESTABLISHED_NORM_BYPASS",
+      "kind": "offensive",
+      "layer": "Tier-00 Pre-Normalization Bypass & IPv6 Anti-Amplification",
+      "sha256": "f7ae0b00376ab0d5bcea04c3b384d978f69037cf12dd52229bdbd8e252bd21c0",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:400-424",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:550-564",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:311-323"
+      ],
+      "description": "established=true, outbound_tuple_match=true, and ICMPv6 (proto=58) skip RH0/>6-ext/SYN+FIN/tiny-frag normalization; IPv6 Mirage accepts 54B req and emits impossible 54B wire_len (real IPv6 Eth+IP+TCP >= 74B = 1.37x amp); ECN SYN|ECE|CWR skips Mirage.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "est_rh0_synfin_dropped=true, icmpv6_rh0_dropped=true, outbound_rh0_dropped=true, v6_54b_mirage_reply_wire_len=0, ecn_syn_got_mirage=true"
+    },
+    {
+      "probe_id": "RT13_XDP_BPF_IPV6_FRAG_AND_IPV4_MF_LIVE_C_AUDIT",
+      "kind": "offensive",
+      "layer": "eBPF XDP Ingress Filter (wall_xdp.bpf.c)",
+      "sha256": "79d6dc4bffcefb037dd1288ebb81044b65622ea6b9fe3a0b6416e91ffdeaf945",
+      "target_files": [
+        "HearthAV/core/bpf/wall_xdp.bpf.c:184-194",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:212-266",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:289"
+      ],
+      "description": "Live Clang-18 execution of unmodified wall_xdp.bpf.c against raw packet bytes: IPv6 Fragment Header (nh=44) bypasses NDP anti-spoofing (RFC 6980) & RH0/TCP checks; IPv4 MF=1 (20B) & FO=1 bypass hw_tcp_valid; 5 NOPs bypass TCP option validator; Adaptive mode never drops pinned ARP/NDP conflicts; triple-VLAN & IPv6 payload_len=0 bypass.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "controls=(rh0:1,ndp:1,arp_strict:1), evasions_blocked=8/8: drop_v6_frag44_ndp=1, drop_v6_frag44_rh0=1, drop_v4_mf1_synfin=1, drop_v4_fo1=1, drop_tcp_5nop_badopt=1, drop_arp_adaptive=1, drop_triple_vlan=1, drop_v6_jumbo_rh0=1",
+      "subchecks": {
+        "ctrl_v6_rh0_drop": 1,
+        "ctrl_v6_ndp_drop": 1,
+        "ctrl_arp_strict_drop": 1,
+        "drop_v6_frag44_ndp": 1,
+        "drop_v6_frag44_rh0": 1,
+        "drop_v4_mf1_synfin": 1,
+        "drop_v4_fo1": 1,
+        "drop_tcp_5nop_badopt": 1,
+        "drop_arp_adaptive": 1,
+        "drop_triple_vlan": 1,
+        "drop_v6_jumbo_rh0": 1
+      }
+    },
+    {
+      "probe_id": "RT14_PYTHON_ADAPTIVE_BRIDGE_FAILCLOSED_AND_SYSFS_AUDIT",
+      "kind": "offensive",
+      "layer": "Python Policy & Sysfs Bridge (firewall_adaptive.py)",
+      "sha256": "3e2d5d1e904467367217dae7db214cc336ba50047673b0d24ce0891426a518ab",
+      "target_files": [
+        "HearthAV/src/unified_core/firewall_adaptive.py:142-254"
+      ],
+      "description": "Live audit of firewall_adaptive.py: NaN/Inf/str/None score crashes redact_inbound_telemetry; unhashable rule crashes describe_inbound_rule; mixed key types crash validate_config with TypeError; battery_pps > ac_pps accepted; unbounded sysfs read & symlink following & wireless peripheral scope=Device false battery classification.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "redact_crashes=[], unhashable_crash=None, mixed_keys_exc=ValueError: Adaptive firewall config keys must all be strings, battery_gt_ac=False, symlink_8mib=False, hid_mouse_as_battery=False, gt16_truncates_ac=False, canary_leaked=False",
+      "subchecks": {
+        "redact_malformed_score_crashes": {},
+        "describe_unhashable_rule_crash": null,
+        "validate_mixed_keys_exception": "ValueError: Adaptive firewall config keys must all be strings",
+        "validate_accepts_battery_gt_ac": false,
+        "sysfs_followed_symlink_and_read_8mib": false,
+        "desktop_wireless_mouse_misclassified_as_battery": false,
+        "sysfs_gt16_truncates_ac_mains": false,
+        "privacy_canary_1mb_leaked": false,
+        "catalog_rule_ndp_unused_in_rust_inbound": false
+      }
+    },
+    {
+      "probe_id": "BT01_LEGIT_BLOG_DOCS_CVE_SUBSTRING_PATHS",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard CVE Path Matcher (Law 6)",
+      "sha256": "93d5d8ef9df334bb7307627cb71c215f6997018b8a9ab5ee4058a06bc81ec0d0",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:20-30",
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:204-207"
+      ],
+      "description": "Legitimate established HTTPS visitor reading technical docs/blog URLs (/blog/wp-login.php-hardening, /docs/phpmyadmin-setup-guide, /articles/.env-best-practices, /linux/etc/passwd-file-format, /api/v1/environment).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "benign_doc_urls_false_positives=0/5 (fp_indices=[])"
+    },
+    {
+      "probe_id": "BT02_LEGIT_SPLIT_HTTP_CLIENT_AND_HEALTHCHECK_PROBES",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard Slowloris & Pre-Auth (Law 6)",
+      "sha256": "def1f6bd24c48fd04abcb8f90359a2ded0cb1253df4d6cc498bdd2c8b2b93113",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:166-172",
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:209-223"
+      ],
+      "description": "Legitimate split-write HTTP client (request-line then headers+\\r\\n\\r\\n over 10 sequential completed requests) + legitimate TCP uptime healthcheck (6 SYN->RST checks spaced 10 min apart).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "split_completed_http_fps=0 (rule=''), tcp_healthcheck_fps=0 (rule='')"
+    },
+    {
+      "probe_id": "BT03_LEGIT_SSH_OVER_443_AND_DYNAMIC_DEV_SERVER",
+      "kind": "benign_twin",
+      "layer": "Tier-C Protocol Confusion & Dynamic Port Registration (Law 6)",
+      "sha256": "b6ac70f7f806361a6d1f3e0fe7a4d7387d930ab6c8d051fe438e6d08b9e6c5a4",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:194-197",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:294-301"
+      ],
+      "description": "Legitimate corporate-firewall developer using standard OpenSSH-over-443 (ssh -p 443) + developer dynamically binding local dev server port 8080 after 2 startup retries.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "ssh_over_443_fp=false (rule='', action=Pass), dynamic_8080_fps=0"
+    },
+    {
+      "probe_id": "BT04_LEGIT_IPV6_PRIVACY_ROTATION_OPEN_SERVICE",
+      "kind": "benign_twin",
+      "layer": "Tier-B PrefixSketch IPv6 /64 Benign Twin (Law 6)",
+      "sha256": "02ff70bc0035e3f63ed0082e9995a9244cf02af3c9b38ce64eb222dc2aedf3de",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:480-528"
+      ],
+      "description": "20 RFC 8981 temporary IPv6 privacy addresses from one home/office /64 connecting to open HTTPS 443 & SSH 2222 plus 1 stray closed-port retry.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "ipv6_privacy_rotation_20_sessions_fps=0"
+    },
+    {
+      "probe_id": "BT05_LEGIT_P2P_BITTORRENT_TWO_CLOSED_PORTS",
+      "kind": "benign_twin",
+      "layer": "Tier-A Dual-Scale e-TRW 2-Port Tolerance (Law 6)",
+      "sha256": "7ab62b889f29074403a17de8c36a2956eefd55712dceb820dc0015adba4748c0",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:672-726"
+      ],
+      "description": "Legitimate BitTorrent/IPFS P2P peer retrying 2 previously active ephemeral ports (51413 TCP, 6881 UDP) 3 times each after Wi-Fi roam.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "p2p_2_closed_ports_6_retries_fps=0"
+    },
+    {
+      "probe_id": "BT06_LEGIT_HIGH_VOLUME_WEBRTC_QUIC_AND_LAN_SERVICES",
+      "kind": "benign_twin",
+      "layer": "Tier-00 Fastpath UDP/QUIC & IPv4/IPv6 LAN Discovery (Law 6)",
+      "sha256": "8ab98a312c591f679cf38b710fc8deb3278d8278035fe285612906dfbe520094",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:410-460",
+        "HearthAV/core/crates/hearth-wall/src/inbound/siphash.rs:157-167"
+      ],
+      "description": "200 outbound-correlated WebRTC/QUIC UDP packets + WireGuard 51820 + IPv4 RFC 1918 and IPv6 link-local/ULA LAN discovery (mDNS, SSDP, AirPrint, KDE Connect, Syncthing, LocalSend).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "webrtc_200_wg_10_lan_v4_v6_30_fps=0"
+    }
+  ]
+}

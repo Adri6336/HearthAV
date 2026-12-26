@@ -274,7 +274,7 @@
   {
     "id": "H9",
     "cycle": "S6-C4",
-    "status": "TESTING",
+    "status": "REVISED",
     "parent_hypothesis": "H8",
     "title": "Blue-Team Root-Cause Remediation of Law 4 RC-01..RC-14 Across Rust inbound, C eBPF wall_xdp.bpf.c & Python firewall_adaptive.py",
     "owner_agent": "Blue-Team Hardening Engineer",
@@ -284,8 +284,8 @@
     "null_hypothesis": "Hardening introduces benign-twin FPs (BTFR > 0%), breaches 512 KiB RAM / 0.30 J/hr energy / 2 us p99, breaks Clang 18 BPF -Wframe-larger-than=512, or leaves Law 4 / Law 5 residual bypasses.",
     "acceptance_criteria": "20/20 Law 4 Wargame PASS (14/14 offensive + 6/6 benign twins + 8/8 live C XDP + Python hardened), M6 Overall = 100.0% (<= 0.30 J/hr, p99 <= 2.0 us, RAM <= 512 KiB), cargo test/clippy/doc -D warnings PASS, Clang 18 BPF PASS, gen_docs --check EXIT 0, ready for Law 5 Unseen Generalization Audit.",
     "mechanism": "Architectural root-cause fixes across inbound/{siphash,sketch,mirage,service_guard,mod}.rs, wall_xdp.bpf.c, and firewall_adaptive.py.",
-    "updated_at": "2026-12-26 15:23:53 UTC",
-    "created_at": "2026-12-26 15:23:53 UTC",
+    "updated_at": "2026-12-26 15:42:08 UTC",
+    "created_at": "2026-12-26 15:42:08 UTC",
     "vm_evidence": {
       "apt_recon_detection_pct": 100.0,
       "benign_workflow_fpr_pct": 0.0,
@@ -309,6 +309,39 @@
       "os_fp_entropy_bits": 2.507,
       "tarpit_delay_multiplier": 18.0
     },
-    "conclusion": "All 14 Law-4 root causes (RC-01..RC-14) remediated in production Rust/eBPF/Python: S6 benchmark 100.00% (0.223 J/hr, 66.88x vs M1, p50=0.044us, p99=0.352us, 493.0 KiB), 63/63 hearth-wall tests + 23/23 Python/doc/shipment tests + 0 clippy/rustdoc/BPF warnings + 20/20 local Law-4 re-check. Entering Law 5 Independent Read-Only Unseen Generalization Audit."
+    "conclusion": "Independent Read-Only Law 5 Audit on e46bae7 confirmed 20/20 PASS on Round 1 Law 4, but returned REJECT on 12 brand-new SHA-256 disjoint unseen probes (1/8 offensive, 1/4 benign twins, 0/7 C XDP): uncovered 10 deep root causes (RC-15..RC-24), including 180ms Wi-Fi radio-tail keep-alive chaining DoS (806.1 J/hr, 99% duty), distributed Maimon /24+/64 prefix bypass, HTTP pipelining/leading-CRLF/128-slash CVE smuggling, 257B Slowloris & RFC 4253 SSH preamble, IPv6 AH(51) & Adaptive fragmented-NDP & atomic-frag UDP XDP evasions, Python BigInt OverflowError & USB-C PD misclassification, and 3 critical benign-twin regressions (multi-packet ssh -p 443 KEXINIT drop, 8-conn browser 128B-preview Slowloris FP, deep docs URLs). Superseded by H10."
+  },
+  {
+    "id": "H10",
+    "title": "Law 5 Generalization Hardening (RC-15..RC-24: Anchored Radio Window, Full RFC 4302/6980 XDP, Preview-Safe Tier-C)",
+    "null_hypothesis": "H0: Anchored 40ms Battery wake windows, distributed Maimon prefix accounting, pipelined/inline-collapsed CVE scanning, preview-complete Slowloris, clean SSH-on-443 banner tracking, AH(51)/HW_CONFLICT XDP hardening, and int-safe/USB-C-PD Python bridge still regress M6 latency/energy/FPR or fail unseen Law 5b generalization.",
+    "prediction": "Overall=100.00%, BEEP=100% (<=0.25 J/hr, >=60x vs M1), p99<=1.0us, RAM<=512 KiB, 12/12 Law 5 generalization PASS (L5_01 <= 15 J/hr), 0% unseen benign FPR, and UNCONDITIONAL ACCEPT on Law 5b second-round unseen audit.",
+    "status": "TESTING",
+    "vm_evidence": {
+      "apt_recon_detection_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "deception_effectiveness_pct": 100.0,
+      "spoof_and_evasion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "pkt_p50_us": 0.044,
+      "pkt_p99_us": 0.351,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_wall_score_pct": 100.0,
+      "total_energy_j_hr": 0.2221,
+      "energy_reduction_vs_naive": 67.15,
+      "fastpath_bypass_pct": 99.36,
+      "idle_timer_wakeups_per_hr": 0,
+      "fixed_memory_kib": 493.0,
+      "wifi_tx_bursts_hr": 4,
+      "wifi_tx_tail_j_hr": 0.1808,
+      "cpu_compute_j_hr": 0.0289,
+      "os_fp_entropy_bits": 2.507,
+      "tarpit_delay_multiplier": 18.0
+    },
+    "conclusion": "All 10 Law-5 root causes (RC-15..RC-24) remediated at architectural roots: S6 M6 100.00% (0.2221 J/hr, 67.15x vs M1, p50=0.044us, p99=0.351us, 493.0 KiB), 64/64 hearth-wall tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, and 12/12 local Law-5 re-verification (L5_01 down 102x from 806.1 J/hr to 7.9 J/hr, 1.0% duty; 7/7 C XDP; 4/4 benign twins 0% FP). Entering Law 5b Independent Read-Only Second-Round Unseen Generalization Audit.",
+    "updated_at": "2026-12-26 15:42:08 UTC",
+    "created_at": "2026-12-26 15:42:08 UTC"
   }
 ]

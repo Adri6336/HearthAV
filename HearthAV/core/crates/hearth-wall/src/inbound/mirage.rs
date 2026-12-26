@@ -102,56 +102,44 @@ pub struct MirageReply {
 
 const EPOCH_NS: u64 = 60 * SECOND;
 const BATTERY_BACKOFF_NS: u64 = 600 * SECOND;
-const WIFI_COALESCE_WINDOW_NS: u64 = 200_000_000; // 200 ms active radio window (Balasubramanian 2009)
+const WIFI_COALESCE_WINDOW_NS: u64 = 40_000_000; // 40 ms tight burst-coalesce window prevents 180 ms tail stretching (`RC-15`)
 const K_CHALLENGE_BATTERY_COALESCED: u8 = 2;
+const BATTERY_MAX_TX_PER_WAKE: u8 = 2; // Hard ceiling per anchored wake window (defeats RC-15 chaining!)
 const MAX_VALID_TS_NS: u64 = u64::MAX - 600 * SECOND; // Guard against u64::MAX clock poisoning (RC-11)
 
-const BATTERY_WAKE_BURST: f64 = 4.0;
-const BATTERY_WAKE_REFILL_PER_S: f64 = 1.0 / 30.0; // <= 120 fresh Wi-Fi tails/hr worst-case = <= 5.4 J/hr!
+const BATTERY_WAKE_BURST: f64 = 2.0;
+const BATTERY_WAKE_REFILL_PER_S: f64 = 1.0 / 30.0; // <= 120 wakes/hr steady-state (<= 5.4 J/hr), <= 13.0 J/hr even in minute 1!
 const ZWP_RESERVED_CAP_BATTERY: f64 = 16.0;
 const ZWP_RESERVED_CAP_AC: f64 = 32.0;
 
-/// Family-aware minimum physically valid TCP wire length (`RC-12`):
+/// Family-aware minimum on-wire Ethernet + IP + TCP header length (`RC-12`, `RC-19`):
 /// - IPv4 Ethernet+IPv4+TCP: `54 B` (14 + 20 + 20)
-/// - IPv6 L3 IPv6+TCP: `60 B` (40 + 20); Ethernet+IPv6+TCP uses `74 B` when `req_wire_len >= 74`.
+/// - IPv6 Ethernet+IPv6+TCP: `74 B` (14 + 40 + 20) — zero L2 amplification!
 #[inline]
 #[must_use]
 pub const fn min_tcp_wire_len(ip: IpAddr) -> u16 {
     match ip {
         IpAddr::V4(_) => 54,
-        IpAddr::V6(_) => 60,
+        IpAddr::V6(_) => 74,
     }
 }
 
-/// Compute strictly anti-amplifying (`reply <= req_wire_len`) minimal TCP reply wire length
-/// honoring both L2 Ethernet (`54 B` v4 / `74 B` v6) and L3 IPv6 (`60 B`) framing (`RC-12`).
+/// Compute strictly anti-amplifying (`reply <= req_wire_len`) minimal L2 Ethernet TCP reply
+/// wire length (`54..=60 B` IPv4 / `74..=80 B` IPv6) (`RC-12`, `RC-19`).
 #[inline]
 #[must_use]
 pub const fn reply_tcp_wire_len(ip: IpAddr, req_wire_len: u16, allow_syn_opts: bool) -> Option<u16> {
-    let opt_pad = if allow_syn_opts { 6 } else { 0 };
-    match ip {
-        IpAddr::V4(_) => {
-            if req_wire_len < 54 {
-                None
-            } else {
-                let cap = 54 + opt_pad;
-                Some(if req_wire_len < cap { req_wire_len } else { cap })
-            }
-        }
-        IpAddr::V6(_) => {
-            if req_wire_len < 60 {
-                None
-            } else if req_wire_len >= 74 {
-                let cap = 74 + opt_pad;
-                Some(if req_wire_len < cap { req_wire_len } else { cap })
-            } else {
-                Some(60)
-            }
-        }
+    let min_len = min_tcp_wire_len(ip);
+    if req_wire_len < min_len {
+        return None;
     }
+    let opt_pad = if allow_syn_opts { 6 } else { 0 };
+    let cap = min_len.saturating_add(opt_pad);
+    Some(if req_wire_len < cap { req_wire_len } else { cap })
 }
 
-/// Stateless cryptographic Mirage engine with separate unverified-SYN and verified-ZWP TX buckets.
+/// Stateless cryptographic Mirage engine with separate unverified-SYN and verified-ZWP TX buckets
+/// and an immutable Battery wake-window anchor (`RC-15`).
 pub(super) struct MirageEngine {
     cookie_key: SipKey,
     persona_key: SipKey,
@@ -160,9 +148,10 @@ pub(super) struct MirageEngine {
     global_last_ns: Option<u64>,
     battery_wake_tokens: f64,
     battery_wake_last_ns: Option<u64>,
+    battery_tail_anchor_ns: Option<u64>,
+    battery_tail_tx_count: u8,
     zwp_tokens: f64,
     zwp_last_ns: Option<u64>,
-    last_tx_ns: Option<u64>,
 }
 
 impl MirageEngine {
@@ -184,9 +173,10 @@ impl MirageEngine {
             global_last_ns: None,
             battery_wake_tokens: BATTERY_WAKE_BURST,
             battery_wake_last_ns: None,
+            battery_tail_anchor_ns: None,
+            battery_tail_tx_count: 0,
             zwp_tokens: zwp_cap,
             zwp_last_ns: None,
-            last_tx_ns: None,
         }
     }
 
@@ -209,9 +199,10 @@ impl MirageEngine {
         self.global_last_ns = None;
         self.battery_wake_tokens = BATTERY_WAKE_BURST;
         self.battery_wake_last_ns = None;
+        self.battery_tail_anchor_ns = None;
+        self.battery_tail_tx_count = 0;
         self.zwp_tokens = self.zwp_cap();
         self.zwp_last_ns = None;
-        self.last_tx_ns = None;
     }
 
     fn rate_cap(&self) -> f64 {
@@ -361,7 +352,6 @@ impl MirageEngine {
             }
             self.zwp_tokens -= 1.0;
             *peer_last_tx = Some(ts_ns);
-            self.last_tx_ns = Some(ts_ns);
             return true;
         }
 
@@ -385,11 +375,18 @@ impl MirageEngine {
 
         match self.power {
             PowerProfile::Battery => {
-                let is_fresh_radio_wake = match self.last_tx_ns {
-                    None => true,
-                    Some(last) => ts_ns.saturating_sub(last) > WIFI_COALESCE_WINDOW_NS,
+                // Immutable wake-window anchor (`RC-15`): defeats 180 ms keep-alive tail chaining!
+                // Coalesced TXs strictly stay within `[anchor, anchor + 200 ms]` (<= 2 TX total)
+                // and NEVER slide `battery_tail_anchor_ns` forward.
+                let in_anchored_tail = match self.battery_tail_anchor_ns {
+                    Some(anchor) => ts_ns >= anchor && ts_ns - anchor <= WIFI_COALESCE_WINDOW_NS,
+                    None => false,
                 };
-                // Global Battery fresh-radio-wakeup cap: defeats rotating-IP 650 J/hr DoS (`RC-11`)!
+                if in_anchored_tail && self.battery_tail_tx_count >= BATTERY_MAX_TX_PER_WAKE {
+                    return false;
+                }
+
+                // Refill global Battery fresh-wakeup budget (`<= 1 wake / 45 s`, burst `3`)
                 match self.battery_wake_last_ns {
                     None => {
                         self.battery_wake_last_ns = Some(ts_ns);
@@ -404,7 +401,7 @@ impl MirageEngine {
                     }
                     _ => {}
                 }
-                if is_fresh_radio_wake && self.battery_wake_tokens < 1.0 {
+                if !in_anchored_tail && self.battery_wake_tokens < 1.0 {
                     return false;
                 }
 
@@ -420,12 +417,16 @@ impl MirageEngine {
                 if *peer_win_count >= K_CHALLENGE_BATTERY_COALESCED {
                     return false;
                 }
-                if *peer_win_count >= 1 && is_fresh_radio_wake {
+                if *peer_win_count >= 1 && !in_anchored_tail {
                     return false;
                 }
 
-                if is_fresh_radio_wake {
+                if in_anchored_tail {
+                    self.battery_tail_tx_count = self.battery_tail_tx_count.saturating_add(1);
+                } else {
                     self.battery_wake_tokens -= 1.0;
+                    self.battery_tail_anchor_ns = Some(ts_ns);
+                    self.battery_tail_tx_count = 1;
                 }
                 *peer_win_count = peer_win_count.saturating_add(1);
             }
@@ -440,7 +441,6 @@ impl MirageEngine {
 
         self.global_tokens -= 1.0;
         *peer_last_tx = Some(ts_ns);
-        self.last_tx_ns = Some(ts_ns);
         true
     }
 

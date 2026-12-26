@@ -230,14 +230,16 @@ def _read_sysfs_attr_bounded(path: Path) -> str | None:
 def detect_linux_power_profile(*, power_supply_root: Path = Path("/sys/class/power_supply")) -> str:
     """Detect whether the Linux host is on AC mains (`ac`) or system battery (`battery`).
 
-    Reads up to 64 sysfs entries with `O_NOFOLLOW` and a 64-byte per-attribute cap,
-    and ignores peripheral wireless batteries (`scope == "device"` such as Bluetooth
-    mice/keyboards/headsets) so desktops with wireless peripherals stay on `ac` (`RC-14`).
+    Reads up to 64 sysfs entries with `O_NOFOLLOW`/`O_NONBLOCK` and a 64-byte cap,
+    ignores peripheral wireless batteries (`scope == "device"`), and recognizes both
+    barrel AC (`Mains`) and USB-C PD chargers (`USB_PD`/`USB_C`/battery `Charging`) (`RC-14`, `RC-21`).
     """
     if not power_supply_root.is_dir():
         return "ac"
     saw_system_battery = False
-    saw_mains_online = False
+    saw_battery_external_powered = False
+    saw_battery_discharging = False
+    saw_external_online = False
     try:
         entries = sorted(power_supply_root.iterdir())[:MAX_SYSFS_ENTRIES]
     except OSError:
@@ -251,13 +253,28 @@ def detect_linux_power_profile(*, power_supply_root: Path = Path("/sys/class/pow
             if scope == "device":
                 continue  # Wireless mouse / keyboard / headset peripheral battery
             saw_system_battery = True
-        elif kind == "mains":
+            status = _read_sysfs_attr_bounded(entry / "status")
+            if status in ("charging", "full", "not charging"):
+                saw_battery_external_powered = True
+            elif status == "discharging":
+                saw_battery_discharging = True
+        elif kind in ("mains", "usb_pd", "usb_c", "usb_pd_drp", "usb_dcp", "usb_cdp", "usb_aca"):
             online = _read_sysfs_attr_bounded(entry / "online")
             if online == "1":
-                saw_mains_online = True
-    if saw_mains_online:
+                saw_external_online = True
+        elif kind == "usb":
+            online = _read_sysfs_attr_bounded(entry / "online")
+            if online == "1":
+                usb_type = _read_sysfs_attr_bounded(entry / "usb_type") or ""
+                if any(tok in usb_type for tok in ("[pd]", "[pd_drp]", "[pd_pps]", "[dcp]", "[cdp]")):
+                    saw_external_online = True
+    if saw_external_online:
         return "ac"
-    return "battery" if saw_system_battery else "ac"
+    if saw_system_battery:
+        if saw_battery_external_powered and not saw_battery_discharging:
+            return "ac"
+        return "battery"
+    return "ac"
 
 
 def describe_inbound_rule(rule: Any) -> dict[str, str]:
@@ -286,7 +303,9 @@ def redact_inbound_telemetry(rule: Any, score: Any, level: Any) -> dict[str, Any
         else "wall.inbound_observation"
     )
     bounded_score = 0
-    if not isinstance(score, bool) and isinstance(score, (int, float)) and math.isfinite(score):
+    if isinstance(score, int) and not isinstance(score, bool):
+        bounded_score = max(0, min(100, score))
+    elif isinstance(score, float) and math.isfinite(score):
         bounded_score = max(0, min(100, int(score)))
     safe_level = (
         level

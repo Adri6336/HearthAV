@@ -82,6 +82,21 @@ class TestFirewallAdaptive(unittest.TestCase):
             (root / "AC" / "online").write_text("1\n", encoding="ascii")
             self.assertEqual(fa.detect_linux_power_profile(power_supply_root=root), "ac")
 
+            # Plugged-in USB-C PD laptop without legacy Mains -> ac (RC-21)
+            pd_root = root / "usbc_laptop"
+            pd_root.mkdir()
+            (pd_root / "BAT0").mkdir()
+            (pd_root / "BAT0" / "type").write_text("Battery\n", encoding="ascii")
+            (pd_root / "BAT0" / "status").write_text("Charging\n", encoding="ascii")
+            (pd_root / "ucsi-source-psy-0").mkdir()
+            (pd_root / "ucsi-source-psy-0" / "type").write_text("USB_PD\n", encoding="ascii")
+            (pd_root / "ucsi-source-psy-0" / "online").write_text("1\n", encoding="ascii")
+            self.assertEqual(fa.detect_linux_power_profile(power_supply_root=pd_root), "ac")
+            # Unplugged USB-C PD laptop discharging -> battery
+            (pd_root / "ucsi-source-psy-0" / "online").write_text("0\n", encoding="ascii")
+            (pd_root / "BAT0" / "status").write_text("Discharging\n", encoding="ascii")
+            self.assertEqual(fa.detect_linux_power_profile(power_supply_root=pd_root), "battery")
+
     def test_redact_inbound_telemetry_never_echoes_raw_canary_or_ip(self) -> None:
         canary = "192.0.2.91 HEARTH_NET_CANARY_TOKEN_7c3e9a"
         rec = fa.redact_inbound_telemetry(canary, 150, "bogus")
@@ -101,6 +116,14 @@ class TestFirewallAdaptive(unittest.TestCase):
             self.assertEqual(r["rule"], "wall.quarantined_peer_drop")
             self.assertEqual(r["score"], 0)
             self.assertEqual(r["level"], "observe")
+
+        # RC-21: Huge arbitrary-precision Python ints never raise OverflowError in math.isfinite
+        self.assertEqual(
+            fa.redact_inbound_telemetry("wall.etrw_port_scan", 10**400, "sever")["score"], 100
+        )
+        self.assertEqual(
+            fa.redact_inbound_telemetry("wall.etrw_port_scan", -(10**400), "sever")["score"], 0
+        )
 
         known = fa.redact_inbound_telemetry("wall.mirage_exploit_capture", 96, "sever")
         self.assertEqual(known["severity"], "critical")

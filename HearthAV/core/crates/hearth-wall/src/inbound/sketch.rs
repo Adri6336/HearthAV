@@ -111,11 +111,14 @@ impl ShadowSketch {
         let mut prior_hits = u16::MAX;
         let mut port_changed = true;
 
+        const MAX_VALID_TS_NS: u64 = u64::MAX - 600 * SECOND;
+        let ts_valid = ts_ns <= MAX_VALID_TS_NS;
+
         for (r_idx, col) in [(0usize, idx0), (1usize, idx1)] {
             let Some(cell) = self.rows.get_mut(r_idx).and_then(|row| row.get_mut(col)) else {
                 continue;
             };
-            if cell.last_ns > 0 && ts_ns > cell.last_ns {
+            if ts_valid && cell.last_ns > 0 && ts_ns > cell.last_ns {
                 let dt_s = (ts_ns - cell.last_ns) as f64 / SECOND as f64;
                 let factor = (-dt_s / TAU_SLOW_S).exp2();
                 cell.mass = (f64::from(cell.mass) * factor) as f32;
@@ -135,7 +138,9 @@ impl ShadowSketch {
             if cell.port_fp == pfp {
                 port_changed = false;
             }
-            cell.last_ns = cell.last_ns.max(ts_ns);
+            if ts_valid {
+                cell.last_ns = cell.last_ns.max(ts_ns);
+            }
             if cell.port_fp != pfp {
                 cell.mass = (cur_m + step).min(40.0) as f32;
                 cell.hits = cell.hits.saturating_add(1).min(63);
@@ -295,9 +300,12 @@ impl PrefixSketch {
         let mut min_ports = u32::MAX;
         let mut col = h1;
 
+        const MAX_VALID_TS_NS: u64 = u64::MAX - 600 * SECOND;
+        let ts_valid = ts_ns <= MAX_VALID_TS_NS;
+
         for row in rows.iter_mut() {
             if let Some(cell) = row.get_mut(col) {
-                if cell.last_ns > 0 && ts_ns > cell.last_ns {
+                if ts_valid && cell.last_ns > 0 && ts_ns > cell.last_ns {
                     let dt_s = (ts_ns - cell.last_ns) as f64 / SECOND as f64;
                     let factor = (-dt_s / TAU_PREFIX_SLOW_S).exp2();
                     cell.decayed_mass = (f64::from(cell.decayed_mass) * factor) as f32;
@@ -306,7 +314,9 @@ impl PrefixSketch {
                         cell.port_mask = 0;
                     }
                 }
-                cell.last_ns = cell.last_ns.max(ts_ns);
+                if ts_valid {
+                    cell.last_ns = cell.last_ns.max(ts_ns);
+                }
                 let next_mass = (f64::from(cell.decayed_mass) + weight).min(200.0);
                 cell.decayed_mass = next_mass as f32;
                 cell.src_mask |= src_bit;
