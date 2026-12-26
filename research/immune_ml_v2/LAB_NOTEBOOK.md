@@ -2,7 +2,7 @@
 
 - **Branch:** `research/immune-ml-v2`
 - **Status:** `RUNNING` — Phase 6b · H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 02:34:19 UTC
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 02:40:42 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 9)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -37,7 +37,8 @@
 | **H4b** | S4-C2 | **ACCEPTED** | `research/imm-ml/ml-architectures` | `—` | Quiescent-Margin & Early-Onset Calibrated INT8 Delta-LIF-NCP-CfC |
 | **H7b** | S4-C5b | **REVISED** | `research/immune-ml-v2` | `—` | 4-Pillar Structured Sparse Globally-Monotone NCP Liquid Sentinel (M9b) |
 | **H7c** |  | **REVISED** | `` | `—` | Smooth Cliff-Free 4-Pillar Sparse Monotone Dual-Stage NCP Liquid Sentinel (M10) |
-| **H7d** |  | **TESTING** | `` | `—` | Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b) |
+| **H7d** |  | **REVISED** | `` | `—` | Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b) |
+| **H7e** |  | **TESTING** | `` | `—` | Impulse-Bounded Active-Gated 4-Pillar Sparse Monotone NCP Liquid Sentinel (M10c) |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
 
@@ -137,7 +138,15 @@
 - **Null Hypothesis (H0):** 
 - **Acceptance Criteria:** 
 
-### H7d: Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b) [TESTING]
+### H7d: Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b) [REVISED]
+
+- **Owner:**  · **Branch:** `` · **Commit:** `pending`
+- **Problem:** 
+- **Hypothesis:** 
+- **Null Hypothesis (H0):** 
+- **Acceptance Criteria:** 
+
+### H7e: Impulse-Bounded Active-Gated 4-Pillar Sparse Monotone NCP Liquid Sentinel (M10c) [TESTING]
 
 - **Owner:**  · **Branch:** `` · **Commit:** `pending`
 - **Problem:** 

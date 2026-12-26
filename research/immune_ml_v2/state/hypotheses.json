@@ -371,10 +371,20 @@
   {
     "id": "H7d",
     "title": "Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b)",
-    "status": "TESTING",
+    "status": "REVISED",
     "prediction": "Active-gating u_conf by phi[8]*u_lat (strict idle decay + exact-tau Delta-LIF skip), lowering cred_stage floor to 0.15 with smaller c_s[10..11], smooth enc_fast starting at 0.118, family-diverse _latch_keys, and broad clean-origin multi-process encryption swarm achieves >=99% KVM score, 0 genuine regressions, 0/900 monotonicity drops, 0 safety breaks, and unconditional Law 5d ACCEPT.",
     "falsification": "Any delayed-idle FP, any CRITICAL/HIGH unseen evasion or benign FP under Law 5d audit, or any safety/monotonicity/latency break.",
-    "updated_at": "2026-12-26 02:20:56 UTC",
-    "created_at": "2026-12-26 02:20:56 UTC"
+    "updated_at": "2026-12-26 02:40:42 UTC",
+    "created_at": "2026-12-26 02:40:42 UTC",
+    "evidence": "KVM 99.11% overall (HEBG=95.38%, 17.67 uJ/hr, 91.76% skip, 60.85us p99, 858B L1d), 113/113 non-dominated regressions pass (0 genuine fails), 0/900 monotonicity drops, 0/4000 pure-idle score rises, 6/6 new single-job benign workflows M0, 0 safety breaks. Law 5d Independent Red-Team REJECT (13/20 unseen held) caught L5D-RC1 (st.u_lat idle-charging mousetrap freezing periodic 2-job daemons on Job 2) and L5D-RC2 (split-on-dash/underscore stem collision between systemd_rogue and systemd-journald). Superseded by H7e (M10c) using Theorem 2 (double-exponential bounded impulse response tau9=900s, tau_u=4500s) + strict worker-suffix family normalization."
+  },
+  {
+    "id": "H7e",
+    "title": "Impulse-Bounded Active-Gated 4-Pillar Sparse Monotone NCP Liquid Sentinel (M10c)",
+    "status": "TESTING",
+    "prediction": "Applying Theorem 2 (bounded double-exponential impulse response tau9~900s, beta9~0.95, tau_u~4500s -> sup_2job<=0.144 << 0.36-0.40 suspend trickle) + strict worker-suffix family normalization + >=8 distinct normalized-family storm guard achieves >=99% KVM score, 100% periodic 2-job benign M0 (0/900 monotonicity drops, 0/4000 pure-idle rises, 0 safety breaks), 113/113 non-dominated historical regressions, and unconditional Law 5e ACCEPT.",
+    "falsification": "Any periodic 2-job daemon FP, any CRITICAL/HIGH unseen evasion or sibling weaponization under Law 5e audit, or any safety/monotonicity break.",
+    "updated_at": "2026-12-26 02:40:42 UTC",
+    "created_at": "2026-12-26 02:40:42 UTC"
   }
 ]
