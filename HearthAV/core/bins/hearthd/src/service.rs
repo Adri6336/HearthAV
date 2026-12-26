@@ -1554,6 +1554,9 @@ pub(super) fn run() -> Result<()> {
             };
             let verified_pkg_path = hearth_abi::Event::decode(&frame)
                 .ok()
+                .filter(|ev| {
+                    ev.kind == hearth_abi::Kind::Exec && ev.reason == hearth_abi::Reason::None
+                })
                 .and_then(|ev| pipeline.package_path(ev.ts, ev.dev, ev.ino))
                 .map(str::to_owned);
             for c in cards {

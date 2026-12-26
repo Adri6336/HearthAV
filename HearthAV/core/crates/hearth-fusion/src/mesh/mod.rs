@@ -17,16 +17,16 @@ mod tests;
 
 pub use efuse::{
     BenignRole, CauseSlot, EntityState, MeshMode, Plane, PlaneEvidence, Tactic, CAUSE_RING_SLOTS,
-    HOP_ATTENUATION, PER_PLANE_LOG_CAP, PLANE_COUNT, R1_LOG_THRESH, R1_LOG_THRESH_STRICT,
-    R2_LOG_THRESH, R2_LOG_THRESH_STRICT, R3_LOG_THRESH, R3_LOG_THRESH_STRICT, R4_LOG_THRESH,
-    R4_LOG_THRESH_STRICT,
+    HOP_ATTENUATION, MAX_SLOTS_PER_PLANE, PER_PLANE_LOG_CAP, PLANE_COUNT, R1_LOG_THRESH,
+    R1_LOG_THRESH_STRICT, R2_LOG_THRESH, R2_LOG_THRESH_STRICT, R3_LOG_THRESH, R3_LOG_THRESH_STRICT,
+    R4_LOG_THRESH, R4_LOG_THRESH_STRICT,
 };
 pub use voi::{CueCommand, CueKind, MeshPower, VoiGovernor};
 
 use std::collections::{BTreeMap, VecDeque};
 
 /// Hard capacity of the cold entity tier (NODLINK 2-tier cache).
-pub const MAX_COLD_ENTITIES: usize = 224;
+pub const MAX_COLD_ENTITIES: usize = 192;
 /// Hard capacity of the priority-protected latch entity tier (immune to dummy floods).
 pub const MAX_LATCH_ENTITIES: usize = 256;
 /// Hard capacity of the `(dev, ino)` staged-artifact causal bridge (`384 cold + 128 hot`).
@@ -39,6 +39,8 @@ pub const MAX_CLIPBOARD_BRIDGES: usize = 64;
 pub const MAX_PID_INDEX_COLD: usize = 512;
 /// Hard capacity of the pinned latched `(pid, start_ns) -> entity_key` index.
 pub const MAX_PID_INDEX_LATCH: usize = 256;
+/// Maximum pinned PIDs allowed per single latched lineage (prevents fork-bomb starvation).
+pub const MAX_PIDS_PER_LATCHED_LINEAGE: usize = 16;
 /// Combined PID index capacity (`512 cold + 256 pinned latch`).
 pub const MAX_PID_INDEX: usize = MAX_PID_INDEX_COLD + MAX_PID_INDEX_LATCH;
 /// Maximum age (`24 h` in `ns`) for cross-PID staged file handoff transfer.
@@ -365,7 +367,7 @@ impl PriorityBridgeTable {
                 return;
             }
             if self.hot.len() >= self.hot_cap {
-                // Evict expired entry first, otherwise lowest e_val (oldest ts tie-break).
+                // Evict expired entry first, otherwise lowest e_val, oldest ts, smallest key.
                 let mut victim_k: Option<u64> = None;
                 let mut victim_expired = false;
                 let mut victim_e = f64::INFINITY;
@@ -376,7 +378,10 @@ impl PriorityBridgeTable {
                         true
                     } else if expired == victim_expired {
                         v.e_val < victim_e
-                            || ((v.e_val - victim_e).abs() <= 1e-12 && v.ts_ns < victim_ts)
+                            || ((v.e_val - victim_e).abs() <= 1e-12
+                                && (v.ts_ns < victim_ts
+                                    || (v.ts_ns == victim_ts
+                                        && victim_k.is_none_or(|vk| k < vk))))
                     } else {
                         false
                     };
@@ -415,11 +420,12 @@ pub struct MeshEngine {
     peer_bridge: PriorityBridgeTable,
     clipboard_bridge: PriorityBridgeTable,
     pid_index_cold: BoundedTable<(u32, u64), u64>,
-    pid_index_latch: BTreeMap<(u32, u64), u64>,
+    pid_index_latch: BTreeMap<(u32, u64), (u64, u64)>,
+    pid_latch_seq: u64,
     last_global_ts: u64,
     learning_frozen: bool,
     hard_integrity_frozen: bool,
-    loss_frozen_until_ns: u64,
+    loss_started_ns: u64,
     total_events: u64,
     fastpath_skipped: u64,
 }
@@ -443,10 +449,11 @@ impl MeshEngine {
             clipboard_bridge: PriorityBridgeTable::new(48, 16, 3.5, CLIPBOARD_BRIDGE_TTL_NS),
             pid_index_cold: BoundedTable::new(MAX_PID_INDEX_COLD),
             pid_index_latch: BTreeMap::new(),
+            pid_latch_seq: 0,
             last_global_ts: 0,
             learning_frozen: false,
             hard_integrity_frozen: false,
-            loss_frozen_until_ns: 0,
+            loss_started_ns: 0,
             total_events: 0,
             fastpath_skipped: 0,
         }
@@ -456,10 +463,12 @@ impl MeshEngine {
     pub const fn fixed_memory_bytes() -> usize {
         let ent = core::mem::size_of::<EntityState>() + 32;
         let br = core::mem::size_of::<BridgeEntry>() + 32;
-        let pid_entry = core::mem::size_of::<((u32, u64), u64)>() + 32;
+        let pid_cold = core::mem::size_of::<((u32, u64), u64)>() + 32;
+        let pid_latch = core::mem::size_of::<((u32, u64), (u64, u64))>() + 32;
         (MAX_COLD_ENTITIES + MAX_LATCH_ENTITIES) * ent
             + (MAX_INODE_BRIDGES + MAX_PEER_BRIDGES + MAX_CLIPBOARD_BRIDGES) * br
-            + (MAX_PID_INDEX_COLD + MAX_PID_INDEX_LATCH) * pid_entry
+            + MAX_PID_INDEX_COLD * pid_cold
+            + MAX_PID_INDEX_LATCH * pid_latch
             + 4096
     }
 
@@ -486,11 +495,20 @@ impl MeshEngine {
         self.hard_integrity_frozen || self.learning_frozen
     }
 
-    /// Explicitly resume learning after verified recovery window.
+    /// Resume online learning after a transient `telemetry_loss` recovery window.
+    /// Never clears a `hard_integrity` (`R5`) kernel compromise latch!
     pub fn resume_learning(&mut self) {
+        if !self.hard_integrity_frozen {
+            self.learning_frozen = false;
+            self.loss_started_ns = 0;
+        }
+    }
+
+    /// Explicit operator-authorized reset after offline recovery from an `R5` compromise.
+    pub fn force_resume_after_integrity_reset(&mut self) {
         self.learning_frozen = false;
         self.hard_integrity_frozen = false;
-        self.loss_frozen_until_ns = 0;
+        self.loss_started_ns = 0;
     }
 
     /// Snapshot bounded runtime statistics.
@@ -517,21 +535,124 @@ impl MeshEngine {
         dst.esys_protected |= src.esys_protected;
         dst.hard_integrity |= src.hard_integrity;
         dst.hard_canary |= src.hard_canary;
-        if matches!(dst.benign_role, BenignRole::None) && !matches!(src.benign_role, BenignRole::None) {
+        if matches!(dst.benign_role, BenignRole::None)
+            && !matches!(src.benign_role, BenignRole::None)
+        {
             dst.benign_role = src.benign_role;
         }
+        for idx in 0..7 {
+            if let (Some(&s_ts), Some(d_ts)) = (src.last_cue_ts.get(idx), dst.last_cue_ts.get_mut(idx)) {
+                *d_ts = (*d_ts).max(s_ts);
+            }
+        }
+        // Preserve unkeyed plane evidence + exact tactics_mask (no phantom Tactic::Execution!).
         for plane in Plane::ALL {
             if let Some(pe) = src.planes.get(plane.idx()) {
                 let ev_val = pe.effective_e(mono_ts);
                 if ev_val > 1.05 {
-                    let tac = Tactic::Execution;
-                    dst.merge_plane_evidence(plane, ev_val, mono_ts, pe.dominant_cause, tac);
-                    if let Some(dst_pe) = dst.planes.get_mut(plane.idx()) {
-                        dst_pe.tactics_mask |= pe.tactics_mask;
+                    dst.merge_plane_with_tmask(plane, ev_val, mono_ts, 0, pe.tactics_mask);
+                }
+            }
+        }
+        // Replay ALL live CauseSlots verbatim so zero causes are dropped on merge!
+        for slot in &src.cause_ring {
+            if slot.cause_key != 0 {
+                let ev_val = slot.effective_e(mono_ts);
+                if ev_val > 1.05 {
+                    if let Some(pl) = Plane::from_u8(slot.plane) {
+                        dst.merge_plane_with_tmask(
+                            pl,
+                            ev_val,
+                            mono_ts,
+                            slot.cause_key,
+                            slot.tactics_mask,
+                        );
                     }
                 }
             }
         }
+    }
+
+    /// Single canonical bounded insert into `pid_index_latch` (`<= MAX_PID_INDEX_LATCH`,
+    /// `<= MAX_PIDS_PER_LATCHED_LINEAGE` per lineage, priority-protected against low-tier churn).
+    fn pin_latched_pid(&mut self, pk: (u32, u64), entity_key: u64, owner_prio: (u8, u16)) {
+        self.pid_latch_seq = self.pid_latch_seq.saturating_add(1);
+        let seq = self.pid_latch_seq;
+        if let std::collections::btree_map::Entry::Occupied(mut e) = self.pid_index_latch.entry(pk)
+        {
+            e.insert((entity_key, seq));
+            return;
+        }
+
+        // 1. Enforce per-lineage cap (<= 16) so 1 fork-bombing lineage never fills the table.
+        let mut lin_count = 0usize;
+        let mut oldest_lin: Option<((u32, u64), u64)> = None;
+        for (&k, &(ek, s)) in &self.pid_index_latch {
+            if ek == entity_key {
+                lin_count += 1;
+                if oldest_lin.is_none_or(|(ok, os)| s < os || (s == os && k < ok)) {
+                    oldest_lin = Some((k, s));
+                }
+            }
+        }
+        if lin_count >= MAX_PIDS_PER_LATCHED_LINEAGE {
+            if let Some((ok, _)) = oldest_lin {
+                self.pid_index_latch.remove(&ok);
+            }
+        }
+
+        // 2. Enforce strict global ceiling (<= 256): prune stale entries first, then evict
+        //    strictly by lowest owner priority -> oldest seq -> smallest pk.
+        if self.pid_index_latch.len() >= MAX_PID_INDEX_LATCH {
+            let stale: Vec<(u32, u64)> = self
+                .pid_index_latch
+                .iter()
+                .filter_map(|(&k, &(ek, _))| {
+                    if ek != entity_key && !self.latch.contains_key(&ek) {
+                        Some(k)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            for sk in stale {
+                self.pid_index_latch.remove(&sk);
+            }
+        }
+
+        if self.pid_index_latch.len() >= MAX_PID_INDEX_LATCH {
+            let mut victim_k: Option<(u32, u64)> = None;
+            let mut victim_rank = (u8::MAX, u16::MAX, u64::MAX, (u32::MAX, u64::MAX));
+            for (&k, &(ek, s)) in &self.pid_index_latch {
+                let (et, ep) = if ek == entity_key {
+                    owner_prio
+                } else {
+                    self.latch
+                        .get(&ek)
+                        .map(|e| {
+                            let lp = e.latch_priority();
+                            (lp.0, lp.1)
+                        })
+                        .unwrap_or((0, 0))
+                };
+                let rank = (et, ep, s, k);
+                if rank < victim_rank {
+                    victim_rank = rank;
+                    victim_k = Some(k);
+                }
+            }
+            let can_evict = owner_prio.0 > victim_rank.0
+                || (owner_prio.0 == victim_rank.0 && owner_prio.1 >= victim_rank.1);
+            if can_evict {
+                if let Some(vk) = victim_k {
+                    self.pid_index_latch.remove(&vk);
+                }
+            } else {
+                return;
+            }
+        }
+
+        self.pid_index_latch.insert(pk, (entity_key, seq));
     }
 
     fn resolve_entity_key(&mut self, obs: &MeshObservation, mono_ts: u64) -> (u64, bool) {
@@ -541,7 +662,7 @@ impl MeshEngine {
                 let prev_key = self
                     .pid_index_latch
                     .get(&pk)
-                    .copied()
+                    .map(|&(ek, _)| ek)
                     .or_else(|| self.pid_index_cold.get(&pk).copied());
                 if let Some(old_k) = prev_key {
                     if old_k != obs.lineage_id {
@@ -552,7 +673,8 @@ impl MeshEngine {
                         if let Some(synth_ent) = old_ent {
                             if synth_ent.is_synthetic {
                                 self.pid_index_latch.remove(&pk);
-                                let mut target = self.take_or_create_entity(obs.lineage_id, mono_ts, false);
+                                let mut target =
+                                    self.take_or_create_entity(obs.lineage_id, mono_ts, false);
                                 Self::merge_entity_into(&synth_ent, &mut target, mono_ts);
                                 let (le, am, _) = target.compute_fusion(mono_ts);
                                 target.active_planes_cached = am.count_ones() as u8;
@@ -566,22 +688,22 @@ impl MeshEngine {
                                     || target.hard_canary;
                                 self.store_entity(target, promote);
                             } else {
-                                // Restore non-synthetic entity untouched.
                                 self.store_entity(synth_ent, false);
                             }
                         }
                     }
                 }
                 self.pid_index_cold.insert(pk, obs.lineage_id);
-                if self.latch.contains_key(&obs.lineage_id) {
-                    self.pid_index_latch.insert(pk, obs.lineage_id);
+                if let Some(latched_ent) = self.latch.get(&obs.lineage_id) {
+                    let lp = latched_ent.latch_priority();
+                    self.pin_latched_pid(pk, obs.lineage_id, (lp.0, lp.1));
                 }
             }
             return (obs.lineage_id, false);
         }
         if obs.pid > 0 {
             let pk = (obs.pid, obs.start_ns);
-            if let Some(&existing) = self.pid_index_latch.get(&pk) {
+            if let Some(&(existing, _)) = self.pid_index_latch.get(&pk) {
                 return (existing, false);
             }
             if let Some(&existing) = self.pid_index_cold.touch_get(&pk) {
@@ -634,7 +756,7 @@ impl MeshEngine {
                 let mut victim_prio = (u8::MAX, u16::MAX, u64::MAX);
                 for (&k, v) in &self.latch {
                     let vp = v.latch_priority();
-                    if vp < victim_prio {
+                    if vp < victim_prio || (vp == victim_prio && victim_k.is_none_or(|vk| k < vk)) {
                         victim_prio = vp;
                         victim_k = Some(k);
                     }
@@ -644,9 +766,19 @@ impl MeshEngine {
                 if can_evict {
                     if let Some(vk) = victim_k {
                         if let Some(evicted) = self.latch.remove(&vk) {
-                            if evicted.last_pid > 0 {
-                                self.pid_index_latch
-                                    .remove(&(evicted.last_pid, evicted.last_start_ns));
+                            let dead_pks: Vec<(u32, u64)> = self
+                                .pid_index_latch
+                                .iter()
+                                .filter_map(|(&pk, &(ek, _))| {
+                                    if ek == evicted.entity_key {
+                                        Some(pk)
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect();
+                            for dpk in dead_pks {
+                                self.pid_index_latch.remove(&dpk);
                             }
                         }
                     }
@@ -656,20 +788,13 @@ impl MeshEngine {
                     return;
                 }
             }
-            if ent.last_pid > 0 {
-                if self.pid_index_latch.len() >= MAX_PID_INDEX_LATCH
-                    && !self
-                        .pid_index_latch
-                        .contains_key(&(ent.last_pid, ent.last_start_ns))
-                {
-                    if let Some(&first_k) = self.pid_index_latch.keys().next() {
-                        self.pid_index_latch.remove(&first_k);
-                    }
-                }
-                self.pid_index_latch
-                    .insert((ent.last_pid, ent.last_start_ns), key);
-            }
+            let last_pid = ent.last_pid;
+            let last_start = ent.last_start_ns;
+            let lp = ent.latch_priority();
             self.latch.insert(key, ent);
+            if last_pid > 0 {
+                self.pin_latched_pid((last_pid, last_start), key, (lp.0, lp.1));
+            }
         } else {
             self.cold.insert(key, ent);
         }
@@ -730,7 +855,7 @@ impl MeshEngine {
             );
         }
 
-        // 2. Consume attenuated upstream causal edges (50ms multi-CPU skew tolerant + cause_key preserved)
+        // 2. Consume attenuated upstream causal edges (50ms skew tolerant + cause_key preserved)
         if obs.artifact_ino > 0 && matches!(obs.edge_kind, EdgeKind::FileRead) {
             if let Some(src) = self.inode_bridge.get(&obs.artifact_ino) {
                 if src.src_entity != ent.entity_key
@@ -769,26 +894,19 @@ impl MeshEngine {
             && obs.target_lineage > 0
             && obs.target_lineage != ent.entity_key
         {
-            // Pure read of parent planes: zero mutation of parent state!
-            let parent_planes = self
+            // Pure read of parent planes: preserve parent's OWN tactics_mask (never child obs.tactic!).
+            let parent_snap = self
                 .latch
                 .get(&obs.target_lineage)
                 .or_else(|| self.cold.get(&obs.target_lineage))
-                .map(|p| p.planes);
-            if let Some(p_planes) = parent_planes {
+                .copied();
+            if let Some(parent) = parent_snap {
                 for plane in Plane::ALL {
-                    if let Some(pe) = p_planes.get(plane.idx()) {
-                        let ev_val = pe.effective_e(mono_ts);
-                        if ev_val > 1.5 {
-                            let xfer = 1.0 + (ev_val - 1.0) * HOP_ATTENUATION;
-                            ent.merge_plane_evidence(
-                                plane,
-                                xfer,
-                                mono_ts,
-                                pe.dominant_cause,
-                                obs.tactic,
-                            );
-                        }
+                    let (ev_val, ptmask) = parent.plane_effective_e(plane, mono_ts);
+                    if ev_val > 1.5 {
+                        let xfer = 1.0 + (ev_val - 1.0) * HOP_ATTENUATION;
+                        let p_ck = parent.plane_dominant_cause(plane, mono_ts);
+                        ent.merge_plane_with_tmask(plane, xfer, mono_ts, p_ck, ptmask);
                     }
                 }
             }
@@ -801,7 +919,8 @@ impl MeshEngine {
         ent: &mut EntityState,
         log_e: f64,
         level: u8,
-        mono_ts: u64,
+        ent_ts: u64,
+        voi_ts: u64,
     ) -> Vec<CueCommand> {
         let mut cues = Vec::new();
         if matches!(self.mode, MeshMode::Off) {
@@ -827,7 +946,7 @@ impl MeshEngine {
                 CueKind::WallWatchIoc,
                 gain_e,
                 ent,
-                mono_ts,
+                voi_ts,
                 obs.plane,
                 obs.pid,
                 lin,
@@ -839,10 +958,8 @@ impl MeshEngine {
                 cues.push(c);
             }
         }
-        let mem_already_present = ent
-            .planes
-            .get(Plane::Memory.idx())
-            .is_some_and(PlaneEvidence::is_active);
+        // Check LIVE analytical plane evidence (> 1.15) on the entity's own clock!
+        let mem_already_present = ent.plane_effective_e(Plane::Memory, ent_ts).0 > 1.15;
         let should_cue_mem = obs.pid > 1
             && !mem_already_present
             && ((matches!(obs.plane, Plane::Static | Plane::Kernel) && log_e >= r1_thresh)
@@ -855,7 +972,7 @@ impl MeshEngine {
                 CueKind::MemInspect,
                 gain_e,
                 ent,
-                mono_ts,
+                voi_ts,
                 obs.plane,
                 obs.pid,
                 lin,
@@ -871,7 +988,7 @@ impl MeshEngine {
                     CueKind::WallEgressScrutiny,
                     gain_e,
                     ent,
-                    mono_ts,
+                    voi_ts,
                     obs.plane,
                     obs.pid,
                     lin,
@@ -889,7 +1006,7 @@ impl MeshEngine {
                 CueKind::WallEgressScrutiny,
                 gain_e,
                 ent,
-                mono_ts,
+                voi_ts,
                 obs.plane,
                 obs.pid,
                 lin,
@@ -904,7 +1021,7 @@ impl MeshEngine {
                 CueKind::ProbeScan,
                 gain_e,
                 ent,
-                mono_ts,
+                voi_ts,
                 obs.plane,
                 obs.pid,
                 lin,
@@ -916,14 +1033,8 @@ impl MeshEngine {
                 cues.push(c);
             }
         }
-        let has_static = ent
-            .planes
-            .get(Plane::Static.idx())
-            .is_some_and(PlaneEvidence::is_active);
-        let has_decep = ent
-            .planes
-            .get(Plane::Deception.idx())
-            .is_some_and(PlaneEvidence::is_active);
+        let has_static = ent.plane_effective_e(Plane::Static, ent_ts).0 > 1.15;
+        let has_decep = ent.plane_effective_e(Plane::Deception, ent_ts).0 > 1.15;
         if (has_static && has_decep && log_e >= 2.0)
             || (level >= 2 && matches!(obs.tactic, Tactic::Impact))
         {
@@ -931,7 +1042,7 @@ impl MeshEngine {
                 CueKind::ImmunePreShadow,
                 gain_e,
                 ent,
-                mono_ts,
+                voi_ts,
                 obs.plane,
                 obs.pid,
                 lin,
@@ -949,7 +1060,7 @@ impl MeshEngine {
                     CueKind::WallEgressHold,
                     gain_e,
                     ent,
-                    mono_ts,
+                    voi_ts,
                     obs.plane,
                     obs.pid,
                     lin,
@@ -966,7 +1077,7 @@ impl MeshEngine {
                     CueKind::ProbeScan,
                     gain_e,
                     ent,
-                    mono_ts,
+                    voi_ts,
                     obs.plane,
                     obs.pid,
                     lin,
@@ -1004,15 +1115,15 @@ impl MeshEngine {
         let mono_ts = raw_ts.max(self.last_global_ts).max(1);
         self.last_global_ts = mono_ts;
 
-        // Auto-recover transient telemetry_loss after 60s quiet window; NEVER auto-resume hard_integrity.
+        // Overflow-free transient loss recovery after 60s quiet window; NEVER auto-resume hard_integrity.
         if !obs.telemetry_loss
             && !self.hard_integrity_frozen
             && self.learning_frozen
-            && self.loss_frozen_until_ns > 0
-            && mono_ts >= self.loss_frozen_until_ns
+            && self.loss_started_ns > 0
+            && mono_ts.saturating_sub(self.loss_started_ns) >= TELEMETRY_LOSS_RECOVERY_NS
         {
             self.learning_frozen = false;
-            self.loss_frozen_until_ns = 0;
+            self.loss_started_ns = 0;
         }
 
         // Strict Unconditional Anti-Echo Gate (AERS-2): reject ANY non-physical echo!
@@ -1033,9 +1144,7 @@ impl MeshEngine {
             if is_hard_integrity {
                 self.hard_integrity_frozen = true;
             } else {
-                self.loss_frozen_until_ns = self
-                    .loss_frozen_until_ns
-                    .max(mono_ts.saturating_add(TELEMETRY_LOSS_RECOVERY_NS));
+                self.loss_started_ns = mono_ts;
             }
             self.learning_frozen = true;
             if let Some(c) = self.voi.try_emit_global_freeze(
@@ -1072,7 +1181,7 @@ impl MeshEngine {
             };
         }
 
-        let (ekey, is_synth) = self.resolve_entity_key(obs, mono_ts);
+        let (ekey, is_synth) = self.resolve_entity_key(obs, raw_ts);
         if ekey == 0 {
             let skipped = global_cues.is_empty();
             if skipped {
@@ -1087,7 +1196,9 @@ impl MeshEngine {
             };
         }
 
-        let mut ent = self.take_or_create_entity(ekey, mono_ts, is_synth);
+        let mut ent = self.take_or_create_entity(ekey, raw_ts, is_synth);
+        // Per-entity monotonic clock: never warped forward by an unrelated entity's future timestamp!
+        let ent_ts = raw_ts.max(ent.last_seen_ns).max(1);
         // Ephemeral generation reset for unverified bare PIDs (`start_ns == 0 && lineage == 0`).
         if obs.pid > 0
             && obs.start_ns == 0
@@ -1095,12 +1206,12 @@ impl MeshEngine {
             && ent.is_synthetic
             && ent.last_start_ns == 0
             && ent.last_seen_ns > 0
-            && mono_ts.saturating_sub(ent.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+            && ent_ts.saturating_sub(ent.last_seen_ns) > UNVERIFIED_PID_TTL_NS
         {
-            ent = EntityState::new(ekey, mono_ts);
+            ent = EntityState::new(ekey, raw_ts);
             ent.is_synthetic = true;
         }
-        ent.last_seen_ns = ent.last_seen_ns.max(mono_ts);
+        ent.last_seen_ns = ent_ts;
         if obs.pid > 0 {
             ent.last_pid = obs.pid;
             ent.last_start_ns = obs.start_ns;
@@ -1120,15 +1231,17 @@ impl MeshEngine {
         } else {
             ent.benign_role
         };
-        let (_, pre_active_mask, _) = ent.compute_fusion(mono_ts);
+        let (_, pre_active_mask, _) = ent.compute_fusion(ent_ts);
         let pre_planes = pre_active_mask.count_ones();
-        let non_jit_mem_bypass =
-            matches!(obs.plane, Plane::Memory) && e_raw >= 3.5 && !role.is_jit_role();
+        let mem_bypass = matches!(obs.plane, Plane::Memory)
+            && (e_raw >= 7.0 || (e_raw >= 3.5 && !role.is_jit_role()));
+        let third_plane_compromise = pre_planes >= 2 && e_raw >= 3.5;
         let exempt_from_discount = obs.hard_invariant
             || matches!(obs.plane, Plane::Integrity)
             || (matches!(obs.plane, Plane::Deception) && obs.verified_trap)
             || matches!(role, BenignRole::None | BenignRole::Esys)
-            || non_jit_mem_bypass;
+            || mem_bypass
+            || third_plane_compromise;
         let allow_role_discount = !exempt_from_discount && (obs_has_role || pre_planes < 2);
 
         let e_eff = if allow_role_discount {
@@ -1144,10 +1257,10 @@ impl MeshEngine {
             ent.hard_canary = true;
         }
 
-        self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, mono_ts);
-        ent.merge_plane_evidence(obs.plane, e_eff, mono_ts, obs.cause_key, obs.tactic);
+        self.apply_causal_bridges(obs, &mut ent, e_eff, raw_ts, ent_ts);
+        ent.merge_plane_evidence(obs.plane, e_eff, ent_ts, obs.cause_key, obs.tactic);
 
-        let (log_e, active_mask, tactic_count) = ent.compute_fusion(mono_ts);
+        let (log_e, active_mask, tactic_count) = ent.compute_fusion(ent_ts);
         ent.active_planes_cached = active_mask.count_ones() as u8;
         ent.peak_log_e_q = ent
             .peak_log_e_q
@@ -1159,7 +1272,7 @@ impl MeshEngine {
             || ent.hard_integrity
             || ent.hard_canary;
         let (level, rule_id) = ent.select_response(self.mode, log_e, active_mask);
-        let mut cues = self.emit_surgical_cues(obs, &mut ent, log_e, level, mono_ts);
+        let mut cues = self.emit_surgical_cues(obs, &mut ent, log_e, level, ent_ts, mono_ts);
         if !global_cues.is_empty() {
             global_cues.extend(cues);
             cues = global_cues;
@@ -1179,7 +1292,9 @@ impl MeshEngine {
     }
 
     /// Translate a `hearth-fusion::Card` emitted inside `hearthd` into a `MeshObservation`
-    /// with optional package-verified executable path provenance and ingest it cleanly.
+    /// with optional verified executing-binary path provenance and ingest it cleanly.
+    ///
+    /// Never confers benign or `E_sys` roles from target-file denial/tamper rules.
     pub fn ingest_fusion_card_with_path(
         &mut self,
         card: &crate::Card,
@@ -1220,9 +1335,21 @@ impl MeshEngine {
             ),
             _ => (Plane::Kernel, Tactic::Execution, 1.0, false, false),
         };
-        let role = verified_path
-            .map(BenignRole::from_verified_path)
-            .unwrap_or(BenignRole::None);
+        let target_file_denial = matches!(
+            card.rule,
+            "protect.denied"
+                | "protect.quarantine"
+                | "protect.self_defense"
+                | "protect.rogue_bpf"
+                | "fusion.yara"
+        );
+        let role = if target_file_denial {
+            BenignRole::None
+        } else {
+            verified_path
+                .map(BenignRole::from_verified_path)
+                .unwrap_or(BenignRole::None)
+        };
         let obs = MeshObservation {
             ts_ns: card.ts,
             plane,

@@ -1,9 +1,9 @@
 # HearthMesh v1 (Session 7) — Scientific Lab Notebook
 
 - **Branch:** `research/hearthmesh-v1`
-- **Status:** `RUNNING` — Phase 4 · Launching Independent Read-Only Red-Team Law 4 Wargame on Graduated HearthMesh v1 (H8)
-- **Started:** 2026-12-26 17:34:54 UTC · **Last Updated:** 2026-12-26 18:13:47 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 6)
+- **Status:** `RUNNING` — Phase 6 · Independent Read-Only Red-Team Law 5 Unseen Generalization Audit on H9
+- **Started:** 2026-12-26 17:34:54 UTC · **Last Updated:** 2026-12-26 18:43:54 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 7)
 
 ## Headline Cross-Subsystem Cohesion, Mutual-Cueing & Battery KPI Progression (KVM + Offline Rust Lab)
 
@@ -15,18 +15,18 @@
 | `adversarial_cohesion_resilience_pct` | `57.14` | `100.0` | `+42.86` |
 | `battery_energy_efficiency_pct` | `83.79` | `100.0` | `+16.21` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `event_p99_us` | `1.454` | `0.243` | `-1.21` |
+| `event_p99_us` | `1.454` | `0.503` | `-0.95` |
 | `privacy_safety_and_reversibility_pct` | `80.0` | `100.0` | `+20.00` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
 | `overall_mesh_score_pct` | `67.8` | `100.0` | `+32.20` |
-| `energy_j_hr` | `1.670005488` | `0.06827` | `-1.60` |
-| `energy_reduction_vs_m1` | `57.84` | `1414.7` | `+1356.86` |
+| `energy_j_hr` | `1.670005488` | `0.07109` | `-1.60` |
+| `energy_reduction_vs_m1` | `57.84` | `1358.6` | `+1300.76` |
 | `mean_ttd_ms` | `47507.21` | `2064.86` | `-45442.35` |
 | `ttd_speedup_vs_m0` | `1.0` | `23.01` | `+22.01` |
 | `idle_wakeups_hr` | `810` | `0` | `-810` |
-| `fixed_memory_kib` | `310.0` | `438.0` | `+128.00` |
-| `event_p50_us` | `—` | `0.016` | `—` |
-| `cpu_energy_j_hr` | `—` | `0.01756` | `—` |
+| `fixed_memory_kib` | `310.0` | `494.5` | `+184.50` |
+| `event_p50_us` | `—` | `0.021` | `—` |
+| `cpu_energy_j_hr` | `—` | `0.02038` | `—` |
 | `quiescent_skip_pct` | `—` | `98.5` | `—` |
 
 ## Session 7 Hypotheses Ledger (`H1`+)
@@ -41,7 +41,8 @@
 | **H6** | S7-C2 | **REVISED** | `research/hearthmesh-v1` | `—` | Dormant-Until-Cued VoI Attentional Cascade (Uncoalesced Python M5) |
 | **H7** | S7-C2 | **REVISED** | `research/hearthmesh-v1` | `—` | Coalesced Token-Bucket VoI HearthMesh (Optimized Python M5b) |
 | **H8** | S7-C3 | **REVISED** | `research/hearthmesh-v1` | `1464604` | Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell) |
-| **H9** |  | **TESTING** | `` | `—` | Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity |
+| **H9** |  | **REVISED** | `` | `36cfb0e` | Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity |
+| **H10** |  | **TESTING** | `` | `—` | Unified Exact-f64 Cause-Sourced OP-eFuse & Full Law 5 Second-Order Remediation (RC-13..RC-21) |
 
 ### H1 — Quantify Uncoupled 8-Subsystem Silo Baseline (M0) in Air-Gapped KVM VM (`ACCEPTED`)
 - **Cycle:** S7-C0 · **Owner:** Cross-Plane Corpus & Energy Scientist · **Branch:** `research/hearthmesh-v1` · **Commit:** `pending`
@@ -107,11 +108,19 @@
 - **Acceptance Criteria:** overall_mesh_score_pct >= 99.0%, CPDR=100%, BTFR=0.0%, CUEE=100%, AERS=100%, BEEP >= 98%, p99 <= 10 us (Rust), PRVS=100%, ZREG=100%, gen_docs --check EXIT 0, cargo test/clippy/doc PASS, AND subsequent Independent Read-Only Red-Team Law 4 + Law 5 unconditional ACCEPT.
 - **Conclusion:** REVISED following Law 4 Independent Read-Only Red-Team Audit (Verdict: REJECT, 4/28 probes passed, 0 SHA-256 overlap across 28 brand-new probes, 0 files touched in HearthAV/). Red-Team uncovered 12 real root causes (4 CRITICAL, 5 HIGH, 3 MEDIUM): RC-01 compound exponential erasure in decay_to()/Spawn; RC-02 backward clock token minting & 2ms TSC bridge drop; RC-03 uncapped critical=true WallEgressHold & global FreezeLearners DoS + missed initial pid=0 loss cue; RC-04 Rust f32/f64 cause_ring truncation + event_count<=1 neutralization bypass + 12/16 ring eviction; RC-05 observation_from_alert (PID N) regex spoofing & start_ns=0 PID reuse; RC-06 latch exhaustion (260 R1 dummies) & pid_index cold eviction; RC-07 anti-echo bypass (cue_nonce=0,!independent_physical) & forged nonce suppression; RC-08 hearthd Shadow dead-code / missing resume_learning / card mapping + monitor procs.pending[str]=None & lost_evidence loop; RC-09 sticky benign_role APT suppression, bridge flood eviction, & cross-PID cause_key=0 erasure; RC-10 ingest_raw 2^62 clamp collision, Python dead-key cues, & Strict/compositor parity; RC-11 Shadow R5/corroboration leak, missing catalog IDs, & sysfs power tautology; RC-12 0.35 token_cost 3600 wakes/hr battery drain, unattributed-before-lineage orphan, & non-decaying tactics. Escalating to H9 Blue-Team root-cause remediation.
 
-### H9 — Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity (`TESTING`)
-- **Cycle:** — · **Owner:** — · **Branch:** `—` · **Commit:** `pending`
+### H9 — Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity (`REVISED`)
+- **Cycle:** — · **Owner:** — · **Branch:** `—` · **Commit:** `36cfb0e`
 - **Problem:** —
 - **Hypothesis:** —
 - **Null Hypothesis (`H0`):** H0: Root-cause remediation either breaks existing M6 corpus recall/BTFR/energy SLAs, exceeds the 512 KiB Rust L2 SRAM ceiling or 2,000 LOC Python module budget, fails any of the 28 Law 4 probes, introduces Rust<->Python divergence, or fails brand-new SHA-256-disjoint Law 5 unseen adversarial/benign probes.
+- **Acceptance Criteria:** —
+- **Conclusion:** REVISED following Law 5 Independent Read-Only Red-Team Unseen Generalization Audit (Round 2, Verdict: REJECT). Round 1 Law 4 closure confirmed (28/28 PASS, 28/28 Rust<->Python EQ parity); however, 18 brand-new SHA-256-disjoint Law 5 probes (0 overlap across 54 prior digests) exposed 9 second-order root causes (RC-13..RC-21: 2 CRITICAL, 4 HIGH, 3 MEDIUM; 3/18 PASS [Strict benign twins], 15/18 FAIL): RC-13 full cause_ring fallback disabling dedup to R4; RC-14 unbounded pid_index_latch leak (>256) & smallest-PID parity split; RC-15 target-file vs exec-binary provenance Esys spoof in service.rs & dispatch_monitor_signal (+ bool pid=True); RC-16 single-backup pre_dom_* phantom plane rollback & f32 PlaneEvidence parity splits; RC-17 live obs_has_role keeping benign discounts active on compromised 3-plane dpkg & JIT Firefox; RC-18 stale is_active() blinding MemInspect & spuriously firing ImmunePreShadow after 30d decay; RC-19 resume_learning() wiping hard_integrity_frozen & u64::MAX freeze saturation parity split; RC-20 merge_entity_into phantom tactic/dropped causes, Spawn fake tactics, PriorityBridgeTable tie-break split, & behavior.py cued-PID truncation; RC-21 independent normal+emergency Battery buckets sustaining 31.3 wakes/min (>21/min ceiling). Escalating to H10 unified cause-sourced f64 architecture & full root-cause remediation.
+
+### H10 — Unified Exact-f64 Cause-Sourced OP-eFuse & Full Law 5 Second-Order Remediation (RC-13..RC-21) (`TESTING`)
+- **Cycle:** — · **Owner:** — · **Branch:** `—` · **Commit:** `pending`
+- **Problem:** —
+- **Hypothesis:** —
+- **Null Hypothesis (`H0`):** H0: H10 remediation either fails any Law 4 (28) or Law 5 (18) probe, introduces Rust<->Python divergence, regresses M6 recall/BTFR/energy/RAM (<=512 KiB) or monitor.py LOC (<=2,000), or fails brand-new SHA-256-disjoint Law 5b unseen probes.
 - **Acceptance Criteria:** —
 
 ## Recorded Benchmark Cycles
@@ -126,3 +135,5 @@
   - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 99.99, "benign_workflow_fpr_pct": 0.0, "cross_plane_apt_recall_pct": 100.0, "energy_j_hr": 0.44916333599999997, "energy_reduction_vs_m1": 215.03, "event_p99_us": 7.771, "fixed_memory_kib": 436.0, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 0, "mean_ttd_ms": 2064.86, "mutual_cueing_efficacy_pct": 100.0, "overall_mesh_score_pct": 100.0, "privacy_safety_and_reversibility_pct": 100.0, "ttd_speedup_vs_m0": 23.01, "zero_regression_pct": 100.0}`
 - **`S7_C3_M6_RUST_GRAD`** (2026-12-26 17:54:02 UTC): Graduated M6 zero-unsafe Rust hearth-fusion::mesh + hearthd + Python hearth_mesh (pre-Red-Team)
   - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_energy_j_hr": 0.01756, "cross_plane_apt_recall_pct": 100.0, "energy_j_hr": 0.06827, "energy_reduction_vs_m1": 1414.7, "event_p50_us": 0.016, "event_p99_us": 0.243, "fixed_memory_kib": 438.0, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 0, "mean_ttd_ms": 2064.86, "mutual_cueing_efficacy_pct": 100.0, "overall_mesh_score_pct": 100.0, "privacy_safety_and_reversibility_pct": 100.0, "quiescent_skip_pct": 98.5, "ttd_speedup_vs_m0": 23.01, "zero_regression_pct": 100.0}`
+- **`S7_C4_H9_REMEDIATION`** (2026-12-26 18:26:37 UTC): H9 Blue-Team root-cause remediation of all 12 Law 4 Red-Team findings (RC-01..RC-12) across Rust + Python
+  - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_energy_j_hr": 0.02038, "cross_plane_apt_recall_pct": 100.0, "energy_j_hr": 0.07109, "energy_reduction_vs_m1": 1358.6, "event_p50_us": 0.021, "event_p99_us": 0.503, "fixed_memory_kib": 494.5, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 0, "mean_ttd_ms": 2064.86, "mutual_cueing_efficacy_pct": 100.0, "overall_mesh_score_pct": 100.0, "privacy_safety_and_reversibility_pct": 100.0, "quiescent_skip_pct": 98.5, "ttd_speedup_vs_m0": 23.01, "zero_regression_pct": 100.0}`

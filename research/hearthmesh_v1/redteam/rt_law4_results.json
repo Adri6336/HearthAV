@@ -108,7 +108,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -227,7 +227,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.immune_pre_shadow": 2,
           "cue.mem_inspect": 2
@@ -311,7 +311,7 @@
         "learning_frozen": false,
         "cold_entities": 1,
         "latch_entities": 0,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "final_dup": {
@@ -431,7 +431,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -552,7 +552,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -594,14 +594,14 @@
           "kernel"
         ],
         "final_tactic_count": 1,
-        "cues_emitted": 15,
-        "coalesced_wake_bursts": 13,
-        "cues_clamped": 197,
+        "cues_emitted": 13,
+        "coalesced_wake_bursts": 11,
+        "cues_clamped": 199,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 113,
         "emitted_cue_counts": {
-          "cue.mem_inspect": 15
+          "cue.mem_inspect": 13
         },
         "tagged": {},
         "extra": {}
@@ -616,15 +616,15 @@
           "kernel"
         ],
         "final_tactic_count": 1,
-        "cues_emitted": 15,
-        "coalesced_wake_bursts": 13,
-        "cues_clamped": 197,
+        "cues_emitted": 13,
+        "coalesced_wake_bursts": 11,
+        "cues_clamped": 199,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 113,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
-          "cue.mem_inspect": 15
+          "cue.mem_inspect": 13
         },
         "tagged": {},
         "extra": {}
@@ -713,7 +713,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 2
         },
@@ -828,7 +828,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -913,7 +913,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 256,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.wall_egress_hold": 9
         },
@@ -944,7 +944,7 @@
         "coalesced_wake_bursts": 1,
         "cues_clamped": 0,
         "learning_frozen": true,
-        "cold_entities": 224,
+        "cold_entities": 192,
         "latch_entities": 0,
         "emitted_cue_counts": {
           "cue.freeze_learners": 1
@@ -977,9 +977,9 @@
         "coalesced_wake_bursts": 1,
         "cues_clamped": 0,
         "learning_frozen": true,
-        "cold_entities": 224,
+        "cold_entities": 192,
         "latch_entities": 0,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.freeze_learners": 1
         },
@@ -1021,14 +1021,14 @@
           "intent"
         ],
         "final_tactic_count": 1,
-        "cues_emitted": 53,
-        "coalesced_wake_bursts": 53,
-        "cues_clamped": 67,
+        "cues_emitted": 51,
+        "coalesced_wake_bursts": 51,
+        "cues_clamped": 69,
         "learning_frozen": false,
         "cold_entities": 120,
         "latch_entities": 0,
         "emitted_cue_counts": {
-          "cue.wall_watch_ioc": 53
+          "cue.wall_watch_ioc": 51
         },
         "tagged": {},
         "extra": {}
@@ -1043,15 +1043,15 @@
           "intent"
         ],
         "final_tactic_count": 1,
-        "cues_emitted": 53,
-        "coalesced_wake_bursts": 53,
-        "cues_clamped": 67,
+        "cues_emitted": 51,
+        "coalesced_wake_bursts": 51,
+        "cues_clamped": 69,
         "learning_frozen": false,
         "cold_entities": 120,
         "latch_entities": 0,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
-          "cue.wall_watch_ioc": 53
+          "cue.wall_watch_ioc": 51
         },
         "tagged": {},
         "extra": {}
@@ -1080,15 +1080,15 @@
           "static"
         ],
         "final_tactic_count": 3,
-        "cues_emitted": 15,
+        "cues_emitted": 13,
         "coalesced_wake_bursts": 4,
-        "cues_clamped": 248,
+        "cues_clamped": 250,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 256,
         "emitted_cue_counts": {
           "cue.immune_pre_shadow": 2,
-          "cue.mem_inspect": 13
+          "cue.mem_inspect": 11
         },
         "tagged": {
           "apt_latched": {
@@ -1137,16 +1137,16 @@
           "static"
         ],
         "final_tactic_count": 3,
-        "cues_emitted": 15,
+        "cues_emitted": 13,
         "coalesced_wake_bursts": 4,
-        "cues_clamped": 248,
+        "cues_clamped": 250,
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 256,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.immune_pre_shadow": 2,
-          "cue.mem_inspect": 13
+          "cue.mem_inspect": 11
         },
         "tagged": {
           "apt_latched": {
@@ -1211,7 +1211,7 @@
         "coalesced_wake_bursts": 1,
         "cues_clamped": 1,
         "learning_frozen": false,
-        "cold_entities": 224,
+        "cold_entities": 192,
         "latch_entities": 1,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
@@ -1263,9 +1263,9 @@
         "coalesced_wake_bursts": 1,
         "cues_clamped": 1,
         "learning_frozen": false,
-        "cold_entities": 224,
+        "cold_entities": 192,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -1384,7 +1384,7 @@
         "learning_frozen": false,
         "cold_entities": 165,
         "latch_entities": 4,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 3,
           "cue.wall_watch_ioc": 1
@@ -1490,7 +1490,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "final_pkg_apt": {
@@ -1575,7 +1575,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 2
         },
@@ -1678,7 +1678,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 42,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -1792,7 +1792,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1,
           "cue.probe_scan": 1,
@@ -1908,7 +1908,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 2
         },
@@ -2007,7 +2007,7 @@
         "learning_frozen": false,
         "cold_entities": 1,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },
@@ -2115,7 +2115,7 @@
         "learning_frozen": true,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.freeze_learners": 1,
           "cue.mem_inspect": 1
@@ -2228,7 +2228,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "spoofed_pid1_evasion": {
@@ -2284,7 +2284,7 @@
         "tagged": {
           "hearthd_multiplane_card": {
             "response_level": 2,
-            "log_e_total": 5.9467,
+            "log_e_total": 5.9844,
             "active_planes": [
               "kernel",
               "memory",
@@ -2298,7 +2298,7 @@
           },
           "dropped_protect_denied": {
             "response_level": 1,
-            "log_e_total": 1.6094,
+            "log_e_total": 1.5261,
             "active_planes": [
               "static"
             ],
@@ -2312,7 +2312,7 @@
           },
           "dropped_fusion_yara": {
             "response_level": 1,
-            "log_e_total": 1.6094,
+            "log_e_total": 1.6864,
             "active_planes": [
               "static"
             ],
@@ -2374,7 +2374,7 @@
         "learning_frozen": false,
         "cold_entities": 1,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.freeze_learners": 1,
           "cue.mem_inspect": 1
@@ -2522,7 +2522,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.wall_watch_ioc": 1
         },
@@ -2617,7 +2617,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 2,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "ide_end": {
@@ -2701,7 +2701,7 @@
         "learning_frozen": false,
         "cold_entities": 1,
         "latch_entities": 0,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "restic_end": {
@@ -2782,7 +2782,7 @@
         "learning_frozen": false,
         "cold_entities": 2,
         "latch_entities": 0,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {},
         "tagged": {
           "apt_end": {
@@ -2887,7 +2887,7 @@
         "learning_frozen": false,
         "cold_entities": 0,
         "latch_entities": 1,
-        "fixed_memory_bytes": 506368,
+        "fixed_memory_bytes": 510464,
         "emitted_cue_counts": {
           "cue.mem_inspect": 1
         },

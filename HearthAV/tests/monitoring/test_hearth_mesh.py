@@ -204,10 +204,27 @@ class TestHearthMeshProduction(unittest.TestCase):
             (ac / "online").write_text("0\n", encoding="ascii")
             self.assertEqual(rules.detect_mesh_power_profile(root), "battery")
 
-        # RC-08: verified path classifier rejects /tmp/ spoofing
+        # RC-08/15: verified path classifier rejects /tmp/ & non-canonical paths; target-file denial never grants Esys
         self.assertEqual(rules.classify_verified_benign_role("/usr/bin/dpkg"), "pkg")
         self.assertEqual(rules.classify_verified_benign_role("/tmp/dpkg"), "")
         self.assertEqual(rules.classify_verified_benign_role("/usr/bin/../tmp/dpkg"), "")
+        self.assertEqual(rules.classify_verified_benign_role("/usr/bin//dpkg"), "")
+        o_den = hearth_mesh.observation_from_alert(
+            "protect.denied", "Tamper attempt (PID 59100)", exe="/usr/lib/hearthav/monitor.py", ts_ns=300 * SEC
+        )
+        self.assertIsNotNone(o_den)
+        self.assertEqual(o_den.benign_role, "")
+
+        # RC-19: hard_integrity_frozen survives sync_learning_state(paused=False)
+        e_int = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e_int.ingest(rules.MeshObservation(
+            ts_ns=400 * SEC, plane=rules.PLANE_INTEGRITY, tactic=rules.TAC_PRIV_ESC,
+            e_value=15.0, hard_invariant=True,
+        ))
+        hearth_mesh.sync_learning_state(e_int, paused=False)
+        self.assertTrue(e_int.learning_frozen)
+        e_int.force_resume_after_integrity_reset()
+        self.assertFalse(e_int.learning_frozen)
 
 
 if __name__ == "__main__":

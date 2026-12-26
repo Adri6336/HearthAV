@@ -7,6 +7,11 @@
 //! cross-plane log-e-process accumulation and dual-scale continuous-time decay
 //! (`120 s` fast AI-speed scale, `24 h` slow-drip APT scale) requiring `0 Hz`
 //! idle maintenance timers.
+//!
+//! All keyed (`cause_key > 0`) evidence is stored directly inside the exact
+//! IEEE-754 `f64` 16-slot `CauseSlot` ledger with a per-plane slot quota
+//! (`MAX_SLOTS_PER_PLANE = 6`) and fail-closed admission, eliminating `f32`/`f64`
+//! rounding drift, phantom rollback ghosts, and full-ring dedup bypasses.
 
 /// Fast continuous-time decay horizon (`120 s`) for AI-speed APTs.
 pub const TAU_FAST_SECS: f64 = 120.0;
@@ -42,6 +47,8 @@ pub const HOP_ATTENUATION: f64 = 0.78;
 pub const PLANE_COUNT: usize = 8;
 /// Bounded per-entity cause-key deduplication slots (100% parity with Python).
 pub const CAUSE_RING_SLOTS: usize = 16;
+/// Maximum live `cause_ring` slots any single plane may occupy (prevents single-plane starvation).
+pub const MAX_SLOTS_PER_PLANE: usize = 6;
 
 /// Canonical orthogonal observation planes across HearthAV's 8 defense systems.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -83,6 +90,21 @@ impl Plane {
     /// Array index in `0..PLANE_COUNT`.
     pub const fn idx(self) -> usize {
         self as usize
+    }
+
+    /// Convert raw `u8` index back to `Plane`.
+    pub const fn from_u8(v: u8) -> Option<Self> {
+        match v {
+            0 => Some(Self::Static),
+            1 => Some(Self::Kernel),
+            2 => Some(Self::Memory),
+            3 => Some(Self::Network),
+            4 => Some(Self::Deception),
+            5 => Some(Self::Intent),
+            6 => Some(Self::Immune),
+            7 => Some(Self::Integrity),
+            _ => None,
+        }
     }
 
     /// Bitmask representation for compact plane sets.
@@ -137,8 +159,9 @@ impl Tactic {
 }
 
 /// Verified benign actor roles eligible for contextual NoDoze/CRC discounting.
-/// Never discounts verified honeyfiles, hard integrity invariants, or non-JIT
-/// RWX memory shellcode injection.
+/// Never discounts verified honeyfiles, hard integrity invariants, extreme
+/// shellcode/hollowing memory findings (`e >= 7.0`), non-JIT memory execution
+/// (`e >= 3.5`), or corroborated 3rd-plane compromises (`e >= 3.5`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum BenignRole {
@@ -193,10 +216,16 @@ impl BenignRole {
     /// Classify a canonical, package-verified system executable path into a
     /// `BenignRole` (100% parity with Python `classify_verified_benign_role`).
     ///
-    /// Rejects user-writable prefixes (`/tmp/`, `/home/`, `/var/tmp/`) and path
-    /// traversal (`..`) so attackers cannot spoof benign roles via filenames.
+    /// Strictly rejects non-canonical paths (`..`, `//`, `/./`, `\0`, trailing `/`)
+    /// and user-writable prefixes (`/tmp/`, `/home/`, `/var/tmp/`).
     pub fn from_verified_path(path: &str) -> Self {
-        if path.is_empty() || path.contains("..") {
+        if path.is_empty()
+            || path.contains("..")
+            || path.contains("//")
+            || path.contains("/./")
+            || path.contains('\0')
+            || path.ends_with('/')
+        {
             return Self::None;
         }
         let trusted_prefix = path.starts_with("/usr/bin/")
@@ -270,62 +299,57 @@ impl MeshMode {
     }
 }
 
-/// Exact `f64` cause-deduplication slot (`24 B`, zero `f32` truncation).
+/// Exact `f64` cause-deduplication and evidence slot (`32 B`, full nanosecond accuracy).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CauseSlot {
-    /// Non-zero root cause identifier.
+    /// Non-zero root cause identifier (`0` means slot is empty).
     pub cause_key: u64,
     /// Full-precision IEEE-754 `f64` peak e-value recorded for this cause.
     pub peak_e: f64,
-    /// Monotonic timestamp (`s`) used for priority expiry after `TAU_SLOW_SECS`.
-    pub last_ts_secs: u32,
+    /// Exact monotonic timestamp (`ns`) of the peak observation on this cause.
+    pub last_ts_ns: u64,
+    /// MITRE tactics contributed by this cause (moves cleanly with the cause across planes).
+    pub tactics_mask: u16,
     /// Monotonic per-entity insertion sequence for deterministic tie-breaking.
     pub seq: u16,
     /// Plane index (`0..PLANE_COUNT`) currently owning this cause.
     pub plane: u8,
-    /// Tactic index (`0..10`) associated with this cause.
-    pub tactic: u8,
 }
 
 impl CauseSlot {
-    fn decayed_peak(&self, now_secs: u32) -> f64 {
+    /// Pure non-mutating dual-scale analytical projection (`exact f64`, `0 Hz` idle).
+    pub fn effective_e(&self, now_ns: u64) -> f64 {
         if self.cause_key == 0 || self.peak_e <= 1.0 {
             return 1.0;
         }
-        let dt_s = f64::from(now_secs.saturating_sub(self.last_ts_secs));
-        if dt_s <= 0.0 {
-            return self.peak_e;
+        if self.last_ts_ns == 0 || now_ns <= self.last_ts_ns {
+            return self.peak_e.max(1.0);
         }
-        1.0 + (self.peak_e - 1.0) * (-dt_s / TAU_SLOW_SECS).exp()
+        let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
+        let af = (-dt_s / TAU_FAST_SECS).exp();
+        let asl = (-dt_s / TAU_SLOW_SECS).exp();
+        let f = 1.0 + (self.peak_e - 1.0) * af;
+        let s = 1.0 + (self.peak_e - 1.0) * asl;
+        let val = f.max(s).max(1.0);
+        if val <= 1.05 {
+            1.0
+        } else {
+            val
+        }
     }
 }
 
-/// Per-plane dual-scale continuous-time evidence accumulator (zero heap allocation).
-///
-/// Tracks `dominant_cause` alongside `pre_dom_*` backup accumulators so upgrading
-/// a shared `cause_key` to a stronger plane cleanly strips its exact contribution
-/// from the weaker plane even when `event_count >= 2`, and binds `tactics_mask`
-/// directly to the plane so tactics expire analytically with evidence decay.
+/// Exact `f64` per-plane accumulator for unkeyed (`cause_key == 0`) evidence (`32 B`).
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneEvidence {
-    /// Fast-horizon (`120 s`) e-value accumulator.
-    pub fast_e: f32,
-    /// Slow-horizon (`24 h`) e-value accumulator.
-    pub slow_e: f32,
-    /// Pre-dominant-cause fast accumulator (for exact O(1) rollback on cause move).
-    pub pre_dom_fast_e: f32,
-    /// Pre-dominant-cause slow accumulator (for exact O(1) rollback on cause move).
-    pub pre_dom_slow_e: f32,
-    /// Timestamp (`ns`) of the most recent mutation/decay on this plane.
+    /// Fast-horizon (`120 s`) e-value accumulator (`exact f64`).
+    pub fast_e: f64,
+    /// Slow-horizon (`24 h`) e-value accumulator (`exact f64`).
+    pub slow_e: f64,
+    /// Timestamp (`ns`) of the most recent mutation/decay on this plane (`0` if empty).
     pub last_ts_ns: u64,
-    /// `cause_key` responsible for the current peak envelope on this plane (`0` if unkeyed).
-    pub dominant_cause: u64,
-    /// Total accepted events currently active on this plane.
-    pub event_count: u16,
-    /// MITRE tactics contributed by active evidence on this plane (decays with plane).
+    /// MITRE tactics contributed by active unkeyed evidence on this plane.
     pub tactics_mask: u16,
-    /// Pre-dominant-cause tactics backup for exact rollback on cause move.
-    pub pre_dom_tactics: u16,
 }
 
 impl Default for PlaneEvidence {
@@ -333,67 +357,54 @@ impl Default for PlaneEvidence {
         Self {
             fast_e: 1.0,
             slow_e: 1.0,
-            pre_dom_fast_e: 1.0,
-            pre_dom_slow_e: 1.0,
             last_ts_ns: 0,
-            dominant_cause: 0,
-            event_count: 0,
             tactics_mask: 0,
-            pre_dom_tactics: 0,
         }
     }
 }
 
 impl PlaneEvidence {
-    /// Analytically decay fast, slow, and backup accumulators toward neutral `1.0`
-    /// and advance `last_ts_ns` monotonically so repeated reads NEVER compound-decay.
+    /// Analytically decay accumulators toward neutral `1.0` and advance `last_ts_ns`.
     pub fn decay_to(&mut self, now_ns: u64) {
-        if self.event_count == 0 || self.last_ts_ns == 0 || now_ns <= self.last_ts_ns {
+        if self.last_ts_ns == 0 || now_ns <= self.last_ts_ns {
             return;
         }
         let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
         if dt_s > 0.0 {
             let af = (-dt_s / TAU_FAST_SECS).exp();
             let asl = (-dt_s / TAU_SLOW_SECS).exp();
-            self.fast_e = (1.0 + (f64::from(self.fast_e) - 1.0) * af) as f32;
-            self.slow_e = (1.0 + (f64::from(self.slow_e) - 1.0) * asl) as f32;
-            self.pre_dom_fast_e = (1.0 + (f64::from(self.pre_dom_fast_e) - 1.0) * af) as f32;
-            self.pre_dom_slow_e = (1.0 + (f64::from(self.pre_dom_slow_e) - 1.0) * asl) as f32;
+            self.fast_e = 1.0 + (self.fast_e - 1.0) * af;
+            self.slow_e = 1.0 + (self.slow_e - 1.0) * asl;
             self.last_ts_ns = now_ns;
-            if f64::from(self.pre_dom_fast_e) <= 1.05 && f64::from(self.pre_dom_slow_e) <= 1.05 {
-                self.pre_dom_fast_e = 1.0;
-                self.pre_dom_slow_e = 1.0;
-                self.pre_dom_tactics = 0;
-            }
-            if f64::from(self.fast_e) <= 1.05 && f64::from(self.slow_e) <= 1.05 {
+            if self.fast_e <= 1.05 && self.slow_e <= 1.05 {
                 self.reset();
             }
         }
     }
 
-    /// Pure non-mutating analytical projection of current decayed e-value (`>= 1.0`).
-    /// Safe to invoke arbitrarily many times during fusion or `Spawn` without altering state.
+    /// Pure non-mutating analytical projection of current decayed unkeyed e-value (`>= 1.0`).
     pub fn effective_e(&self, now_ns: u64) -> f64 {
-        if self.event_count == 0 {
+        if self.last_ts_ns == 0 {
             return 1.0;
         }
-        if self.last_ts_ns == 0 || now_ns <= self.last_ts_ns {
-            return f64::from(self.fast_e).max(f64::from(self.slow_e)).max(1.0);
+        if now_ns <= self.last_ts_ns {
+            let v = self.fast_e.max(self.slow_e).max(1.0);
+            return if v <= 1.05 { 1.0 } else { v };
         }
         let dt_s = (now_ns.saturating_sub(self.last_ts_ns)) as f64 * 1e-9;
         let af = (-dt_s / TAU_FAST_SECS).exp();
         let asl = (-dt_s / TAU_SLOW_SECS).exp();
-        let f = 1.0 + (f64::from(self.fast_e) - 1.0) * af;
-        let s = 1.0 + (f64::from(self.slow_e) - 1.0) * asl;
-        f.max(s).max(1.0)
+        let f = 1.0 + (self.fast_e - 1.0) * af;
+        let s = 1.0 + (self.slow_e - 1.0) * asl;
+        let val = f.max(s).max(1.0);
+        if val <= 1.05 {
+            1.0
+        } else {
+            val
+        }
     }
 
-    /// True if this plane holds live non-zero evidence.
-    pub const fn is_active(&self) -> bool {
-        self.event_count > 0
-    }
-
-    /// Reset plane to completely neutral state.
+    /// Reset unkeyed plane slot to completely neutral state.
     pub fn reset(&mut self) {
         *self = Self::default();
     }
@@ -408,9 +419,9 @@ pub struct EntityState {
     pub last_seen_ns: u64,
     /// Most recent kernel start timestamp (`ns`) for pinned latched PID lookup.
     pub last_start_ns: u64,
-    /// Orthogonal per-plane evidence slots.
+    /// Per-plane unkeyed (`cause_key == 0`) exact `f64` evidence slots.
     pub planes: [PlaneEvidence; PLANE_COUNT],
-    /// Exact `f64` priority-protected cause-key deduplication table (`16` slots).
+    /// Unified exact `f64` keyed (`cause_key > 0`) evidence & dedup ledger (`16` slots).
     pub cause_ring: [CauseSlot; CAUSE_RING_SLOTS],
     /// Last cue emission timestamp per entity-scoped `CueKind` (`0..7`).
     pub last_cue_ts: [u64; 7],
@@ -472,14 +483,51 @@ impl EntityState {
         (tier, self.peak_log_e_q, self.last_seen_ns)
     }
 
-    /// Merge one sanitized observation onto `plane` with Vovk-Wang dependence safety.
-    ///
-    /// - Full `f64` cause-key deduplication prevents `f32` rounding bypasses.
-    /// - Priority-protected 16-slot `cause_ring` prevents low-`e` noise floods from
-    ///   evicting strong root causes.
-    /// - Exact `dominant_cause` rollback restores `pre_dom_*` when a shared cause
-    ///   upgrades to a stronger plane, even when `event_count >= 2`.
-    /// - Benign observations (`e_eff <= 1.0`) never subtract from existing evidence.
+    /// Pure non-mutating `(effective_e, live_tactics_mask)` for `plane` at `now_ns`,
+    /// combining unkeyed `planes[plane]` and all live `CauseSlot`s assigned to `plane`.
+    pub fn plane_effective_e(&self, plane: Plane, now_ns: u64) -> (f64, u16) {
+        let mut best_e = 1.0_f64;
+        let mut tmask = 0u16;
+        if let Some(pe) = self.planes.get(plane.idx()) {
+            let ev = pe.effective_e(now_ns);
+            if ev > 1.05 {
+                best_e = best_e.max(ev);
+                if ev > 1.15 {
+                    tmask |= pe.tactics_mask;
+                }
+            }
+        }
+        for slot in &self.cause_ring {
+            if slot.cause_key != 0 && slot.plane == plane as u8 {
+                let ev = slot.effective_e(now_ns);
+                if ev > 1.05 {
+                    best_e = best_e.max(ev);
+                    if ev > 1.15 {
+                        tmask |= slot.tactics_mask;
+                    }
+                }
+            }
+        }
+        (best_e, tmask)
+    }
+
+    /// Return the `cause_key` of the highest-evidence live `CauseSlot` on `plane` (`0` if none).
+    pub fn plane_dominant_cause(&self, plane: Plane, now_ns: u64) -> u64 {
+        let mut best_ck = 0u64;
+        let mut best_e = 1.05_f64;
+        for slot in &self.cause_ring {
+            if slot.cause_key != 0 && slot.plane == plane as u8 {
+                let ev = slot.effective_e(now_ns);
+                if ev > best_e {
+                    best_e = ev;
+                    best_ck = slot.cause_key;
+                }
+            }
+        }
+        best_ck
+    }
+
+    /// Merge one sanitized observation onto `plane` with a single tactic bit.
     pub fn merge_plane_evidence(
         &mut self,
         plane: Plane,
@@ -488,151 +536,221 @@ impl EntityState {
         cause_key: u64,
         tactic: Tactic,
     ) {
+        let tmask = if e_eff.is_finite() && e_eff.min(MAX_PLANE_E) >= 2.2 {
+            tactic.bit()
+        } else {
+            0
+        };
+        self.merge_plane_with_tmask(plane, e_eff, ts_ns, cause_key, tmask);
+    }
+
+    /// Merge one sanitized observation onto `plane` with an explicit tactic bitmask.
+    ///
+    /// - `cause_key > 0`: lives EXCLUSIVELY inside `self.cause_ring` (exact `f64`,
+    ///   `MAX_SLOTS_PER_PLANE = 6` quota, fail-closed admission). Moving a cause to
+    ///   a stronger plane cleanly removes 100% of its evidence & tactics from the
+    ///   old plane with zero phantom ghosts.
+    /// - `cause_key == 0`: merges onto `self.planes[plane]` in exact `f64`.
+    pub fn merge_plane_with_tmask(
+        &mut self,
+        plane: Plane,
+        e_eff: f64,
+        ts_ns: u64,
+        cause_key: u64,
+        tactics_mask: u16,
+    ) {
         if !e_eff.is_finite() || e_eff <= 1.0 {
             return;
         }
         let e_clamped = e_eff.min(MAX_PLANE_E);
-        let now_secs = (ts_ns / 1_000_000_000).min(u64::from(u32::MAX)) as u32;
+        let eff_tmask = if e_clamped >= 2.2 { tactics_mask } else { 0 };
 
-        if cause_key > 0 {
-            let mut found_idx: Option<usize> = None;
-            for (idx, slot) in self.cause_ring.iter().enumerate() {
-                if slot.cause_key == cause_key {
-                    found_idx = Some(idx);
-                    if e_clamped <= slot.peak_e {
-                        return;
-                    }
-                    if slot.plane != plane as u8 {
-                        if let Some(old_pe) = self.planes.get_mut(usize::from(slot.plane)) {
-                            if old_pe.dominant_cause == cause_key {
-                                old_pe.fast_e = old_pe.pre_dom_fast_e;
-                                old_pe.slow_e = old_pe.pre_dom_slow_e;
-                                old_pe.tactics_mask = old_pe.pre_dom_tactics;
-                                old_pe.dominant_cause = 0;
-                                old_pe.pre_dom_fast_e = 1.0;
-                                old_pe.pre_dom_slow_e = 1.0;
-                                old_pe.pre_dom_tactics = 0;
-                                old_pe.event_count = old_pe.event_count.saturating_sub(1);
-                                if f64::from(old_pe.fast_e) <= 1.0001
-                                    && f64::from(old_pe.slow_e) <= 1.0001
-                                {
-                                    old_pe.reset();
-                                }
-                            } else if old_pe.event_count <= 1 {
-                                old_pe.reset();
-                            }
-                        }
-                    }
-                    break;
+        if cause_key == 0 {
+            if let Some(pe) = self.planes.get_mut(plane.idx()) {
+                pe.decay_to(ts_ns);
+                if pe.last_ts_ns == 0 {
+                    pe.fast_e = e_clamped;
+                    pe.slow_e = e_clamped;
+                    pe.last_ts_ns = ts_ns;
+                    pe.tactics_mask = eff_tmask;
+                } else {
+                    pe.fast_e = pe.fast_e.max(e_clamped).min(MAX_PLANE_E);
+                    pe.slow_e = pe.slow_e.max(e_clamped).min(MAX_PLANE_E);
+                    pe.last_ts_ns = pe.last_ts_ns.max(ts_ns);
+                    pe.tactics_mask |= eff_tmask;
                 }
             }
+            return;
+        }
 
-            self.cause_seq = self.cause_seq.wrapping_add(1);
-            let next_seq = self.cause_seq;
-            if let Some(idx) = found_idx {
-                if let Some(slot) = self.cause_ring.get_mut(idx) {
-                    slot.peak_e = e_clamped;
-                    slot.plane = plane as u8;
-                    slot.tactic = tactic as u8;
-                    slot.last_ts_secs = now_secs;
-                    slot.seq = next_seq;
+        // 1. Check existing slot for `cause_key` across ALL planes (Vovk-Wang dedup).
+        let mut found_idx: Option<usize> = None;
+        for (idx, slot) in self.cause_ring.iter().enumerate() {
+            if slot.cause_key == cause_key {
+                found_idx = Some(idx);
+                let live_eff = slot.effective_e(ts_ns);
+                if live_eff > 1.05 && e_clamped <= slot.peak_e {
+                    return;
                 }
-            } else if let Some(empty_idx) = self.cause_ring.iter().position(|s| s.cause_key == 0) {
-                if let Some(slot) = self.cause_ring.get_mut(empty_idx) {
-                    *slot = CauseSlot {
-                        cause_key,
-                        peak_e: e_clamped,
-                        last_ts_secs: now_secs,
-                        seq: next_seq,
-                        plane: plane as u8,
-                        tactic: tactic as u8,
-                    };
+                break;
+            }
+        }
+
+        self.cause_seq = self.cause_seq.wrapping_add(1);
+        let next_seq = self.cause_seq;
+
+        if let Some(idx) = found_idx {
+            let old_plane = self.cause_ring.get(idx).map(|s| s.plane).unwrap_or(0);
+            if old_plane == plane as u8 {
+                if let Some(slot) = self.cause_ring.get_mut(idx) {
+                    let expired = slot.effective_e(ts_ns) <= 1.05;
+                    slot.peak_e = e_clamped;
+                    slot.last_ts_ns = ts_ns;
+                    slot.seq = next_seq;
+                    if expired {
+                        slot.tactics_mask = eff_tmask;
+                    } else {
+                        slot.tactics_mask |= eff_tmask;
+                    }
                 }
             } else {
-                // Priority-protected eviction: never allow low/equal-e noise to evict
-                // a live higher-or-equal-e cause from the dedup ledger.
-                let mut victim_idx = 0usize;
-                let mut victim_eff = f64::INFINITY;
-                let mut victim_ts = u32::MAX;
-                let mut victim_seq = u16::MAX;
-                for (idx, slot) in self.cause_ring.iter().enumerate() {
-                    let eff = slot.decayed_peak(now_secs);
-                    let better = eff < victim_eff
-                        || ((eff - victim_eff).abs() <= 1e-12
-                            && (slot.last_ts_secs < victim_ts
-                                || (slot.last_ts_secs == victim_ts && slot.seq < victim_seq)));
-                    if better {
-                        victim_idx = idx;
-                        victim_eff = eff;
-                        victim_ts = slot.last_ts_secs;
-                        victim_seq = slot.seq;
-                    }
+                // Moving cause to a stronger plane: update slot in place (old plane
+                // immediately drops this cause with zero phantom ghosts!).
+                if let Some(slot) = self.cause_ring.get_mut(idx) {
+                    slot.plane = plane as u8;
+                    slot.peak_e = e_clamped;
+                    slot.last_ts_ns = ts_ns;
+                    slot.tactics_mask = eff_tmask;
+                    slot.seq = next_seq;
                 }
-                if victim_eff <= 1.15 || e_clamped > victim_eff {
-                    if let Some(slot) = self.cause_ring.get_mut(victim_idx) {
-                        *slot = CauseSlot {
-                            cause_key,
-                            peak_e: e_clamped,
-                            last_ts_secs: now_secs,
-                            seq: next_seq,
-                            plane: plane as u8,
-                            tactic: tactic as u8,
-                        };
-                    }
+                // Enforce per-plane cap on destination plane if moving pushed it > MAX_SLOTS_PER_PLANE.
+                self.enforce_plane_quota(plane, idx, ts_ns);
+            }
+            return;
+        }
+
+        // 2. Brand-new `cause_key`: enforce per-plane quota (<= 6) so single-plane spam
+        //    can NEVER crowd out other planes, and fail closed if untrackable!
+        let mut plane_live = 0usize;
+        let mut plane_victim_idx: Option<usize> = None;
+        let mut plane_victim_eff = f64::INFINITY;
+        let mut plane_victim_ts = u64::MAX;
+        let mut plane_victim_seq = u16::MAX;
+        let mut empty_or_expired_idx: Option<usize> = None;
+
+        for (idx, slot) in self.cause_ring.iter().enumerate() {
+            let eff = slot.effective_e(ts_ns);
+            if slot.cause_key == 0 || eff <= 1.05 {
+                if empty_or_expired_idx.is_none() {
+                    empty_or_expired_idx = Some(idx);
+                }
+                continue;
+            }
+            if slot.plane == plane as u8 {
+                plane_live += 1;
+                let better = eff < plane_victim_eff
+                    || ((eff - plane_victim_eff).abs() <= 1e-12
+                        && (slot.last_ts_ns < plane_victim_ts
+                            || (slot.last_ts_ns == plane_victim_ts && slot.seq < plane_victim_seq)));
+                if better {
+                    plane_victim_idx = Some(idx);
+                    plane_victim_eff = eff;
+                    plane_victim_ts = slot.last_ts_ns;
+                    plane_victim_seq = slot.seq;
                 }
             }
         }
 
-        if let Some(pe) = self.planes.get_mut(plane.idx()) {
-            if pe.event_count == 0 {
-                pe.fast_e = e_clamped as f32;
-                pe.slow_e = e_clamped as f32;
-                pe.pre_dom_fast_e = 1.0;
-                pe.pre_dom_slow_e = 1.0;
-                pe.dominant_cause = cause_key;
-                pe.last_ts_ns = ts_ns;
-                pe.event_count = 1;
-                pe.pre_dom_tactics = 0;
-                pe.tactics_mask = if e_clamped >= 2.2 { tactic.bit() } else { 0 };
-            } else {
-                pe.decay_to(ts_ns);
-                let cur_f = f64::from(pe.fast_e);
-                let cur_s = f64::from(pe.slow_e);
-                let cur_max = cur_f.max(cur_s);
-                if cause_key > 0 && cause_key == pe.dominant_cause {
-                    pe.fast_e = cur_f.max(e_clamped).min(MAX_PLANE_E) as f32;
-                    pe.slow_e = cur_s.max(e_clamped).min(MAX_PLANE_E) as f32;
-                    if e_clamped >= 2.2 {
-                        pe.tactics_mask |= tactic.bit();
-                    }
-                } else if e_clamped > cur_max {
-                    pe.pre_dom_fast_e = pe.fast_e;
-                    pe.pre_dom_slow_e = pe.slow_e;
-                    pe.pre_dom_tactics = pe.tactics_mask;
-                    pe.dominant_cause = cause_key;
-                    pe.fast_e = e_clamped.min(MAX_PLANE_E) as f32;
-                    pe.slow_e = e_clamped.min(MAX_PLANE_E) as f32;
-                    if e_clamped >= 2.2 {
-                        pe.tactics_mask |= tactic.bit();
-                    }
-                } else {
-                    pe.pre_dom_fast_e =
-                        f64::from(pe.pre_dom_fast_e).max(e_clamped).min(MAX_PLANE_E) as f32;
-                    pe.pre_dom_slow_e =
-                        f64::from(pe.pre_dom_slow_e).max(e_clamped).min(MAX_PLANE_E) as f32;
-                    if e_clamped >= 2.2 {
-                        pe.tactics_mask |= tactic.bit();
-                        pe.pre_dom_tactics |= tactic.bit();
+        let new_slot = CauseSlot {
+            cause_key,
+            peak_e: e_clamped,
+            last_ts_ns: ts_ns,
+            tactics_mask: eff_tmask,
+            seq: next_seq,
+            plane: plane as u8,
+        };
+
+        if plane_live >= MAX_SLOTS_PER_PLANE {
+            if let Some(vidx) = plane_victim_idx {
+                if e_clamped > plane_victim_eff {
+                    if let Some(slot) = self.cause_ring.get_mut(vidx) {
+                        *slot = new_slot;
                     }
                 }
-                pe.last_ts_ns = pe.last_ts_ns.max(ts_ns);
-                pe.event_count = pe.event_count.saturating_add(1);
+            }
+            // Fail closed: plane already holds MAX_SLOTS_PER_PLANE stronger/equal live causes.
+            return;
+        }
+
+        if let Some(eidx) = empty_or_expired_idx {
+            if let Some(slot) = self.cause_ring.get_mut(eidx) {
+                *slot = new_slot;
+            }
+            return;
+        }
+
+        // All 16 slots occupied by live causes across >= 3 planes: priority eviction or fail closed!
+        let mut victim_idx = 0usize;
+        let mut victim_eff = f64::INFINITY;
+        let mut victim_ts = u64::MAX;
+        let mut victim_seq = u16::MAX;
+        for (idx, slot) in self.cause_ring.iter().enumerate() {
+            let eff = slot.effective_e(ts_ns);
+            let better = eff < victim_eff
+                || ((eff - victim_eff).abs() <= 1e-12
+                    && (slot.last_ts_ns < victim_ts
+                        || (slot.last_ts_ns == victim_ts && slot.seq < victim_seq)));
+            if better {
+                victim_idx = idx;
+                victim_eff = eff;
+                victim_ts = slot.last_ts_ns;
+                victim_seq = slot.seq;
+            }
+        }
+        if e_clamped > victim_eff {
+            if let Some(slot) = self.cause_ring.get_mut(victim_idx) {
+                *slot = new_slot;
+            }
+        }
+        // If `e_clamped <= victim_eff`: fail closed (do NOT merge untracked onto planes!).
+    }
+
+    fn enforce_plane_quota(&mut self, plane: Plane, keep_idx: usize, ts_ns: u64) {
+        let mut live = 0usize;
+        let mut victim_idx: Option<usize> = None;
+        let mut victim_eff = f64::INFINITY;
+        let mut victim_ts = u64::MAX;
+        let mut victim_seq = u16::MAX;
+        for (idx, slot) in self.cause_ring.iter().enumerate() {
+            if slot.cause_key != 0 && slot.plane == plane as u8 && slot.effective_e(ts_ns) > 1.05 {
+                live += 1;
+                if idx == keep_idx {
+                    continue;
+                }
+                let eff = slot.effective_e(ts_ns);
+                let better = eff < victim_eff
+                    || ((eff - victim_eff).abs() <= 1e-12
+                        && (slot.last_ts_ns < victim_ts
+                            || (slot.last_ts_ns == victim_ts && slot.seq < victim_seq)));
+                if better {
+                    victim_idx = Some(idx);
+                    victim_eff = eff;
+                    victim_ts = slot.last_ts_ns;
+                    victim_seq = slot.seq;
+                }
+            }
+        }
+        if live > MAX_SLOTS_PER_PLANE {
+            if let Some(vidx) = victim_idx {
+                if let Some(slot) = self.cause_ring.get_mut(vidx) {
+                    *slot = CauseSlot::default();
+                }
             }
         }
     }
 
     /// Compute orthogonal-plane log e-process sum, active plane mask, and live
-    /// decaying tactic count (pure `&self`, zero mutation).
+    /// decaying tactic count (pure `&self`, zero mutation, exact `f64`).
     pub fn compute_fusion(&self, ts_ns: u64) -> (f64, u8, u8) {
         let mut log_sum = 0.0_f64;
         let mut active_mask = 0u8;
@@ -640,14 +758,11 @@ impl EntityState {
         let mut live_tactics = 0u16;
 
         for plane in Plane::ALL {
-            let Some(pe) = self.planes.get(plane.idx()) else {
-                continue;
-            };
-            let ev_val = pe.effective_e(ts_ns);
+            let (ev_val, ptmask) = self.plane_effective_e(plane, ts_ns);
             if ev_val <= 1.15 {
                 continue;
             }
-            live_tactics |= pe.tactics_mask;
+            live_tactics |= ptmask;
             let mut lp = ev_val.ln();
             let uncapped = matches!(plane, Plane::Integrity)
                 || (matches!(plane, Plane::Deception) && self.hard_canary);

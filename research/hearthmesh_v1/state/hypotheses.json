@@ -285,7 +285,7 @@
   {
     "id": "H9",
     "title": "Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity",
-    "status": "TESTING",
+    "status": "REVISED",
     "statement": "Replacing mutating decay reads with pure analytical projections, monotonic VoI/decay clocks with 50ms bridge skew tolerance, bounded emergency reserve + wakeup-metered token buckets with host-global FreezeLearners emission, exact f64 16-slot priority-protected cause ledgers with dominant-cause rollback and plane-bound decaying tactics, priority-tiered NODLINK latch & pinned latched pid_index, hot/cold cause-preserving bridges, unconditional !independent_physical rejection + issued-nonce ring, strict Shadow/Esys/catalog/power/u64 parity + real Strict mode, verified-path benign_role classification, anchored anti-spoofing alert parsing with (pid,start_ns) isolation, and fixed hearthd/monitor production wiring will pass 28/28 Law 4 probes with 100% Rust<->Python parity, keep fixed Rust RAM <= 512 KiB, preserve 100.00% on M6 corpus benchmarks, and pass an independent Law 5 unseen generalization Red-Team audit.",
     "null_hypothesis": "H0: Root-cause remediation either breaks existing M6 corpus recall/BTFR/energy SLAs, exceeds the 512 KiB Rust L2 SRAM ceiling or 2,000 LOC Python module budget, fails any of the 28 Law 4 probes, introduces Rust<->Python divergence, or fails brand-new SHA-256-disjoint Law 5 unseen adversarial/benign probes.",
     "metrics_targeted": [
@@ -298,7 +298,57 @@
       "PRVS",
       "ZREG"
     ],
-    "updated_at": "2026-12-26 18:13:47 UTC",
-    "created_at": "2026-12-26 18:13:47 UTC"
+    "updated_at": "2026-12-26 18:43:53 UTC",
+    "created_at": "2026-12-26 18:43:53 UTC",
+    "commit_sha": "36cfb0e",
+    "vm_evidence": {
+      "cross_plane_apt_recall_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 100.0,
+      "adversarial_cohesion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p50_us": 0.021,
+      "event_p99_us": 0.503,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 100.0,
+      "energy_j_hr": 0.07109,
+      "cpu_energy_j_hr": 0.02038,
+      "energy_reduction_vs_m1": 1358.6,
+      "quiescent_skip_pct": 98.5,
+      "idle_wakeups_hr": 0,
+      "fixed_memory_kib": 494.5,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01
+    },
+    "conclusion": "REVISED following Law 5 Independent Read-Only Red-Team Unseen Generalization Audit (Round 2, Verdict: REJECT). Round 1 Law 4 closure confirmed (28/28 PASS, 28/28 Rust<->Python EQ parity); however, 18 brand-new SHA-256-disjoint Law 5 probes (0 overlap across 54 prior digests) exposed 9 second-order root causes (RC-13..RC-21: 2 CRITICAL, 4 HIGH, 3 MEDIUM; 3/18 PASS [Strict benign twins], 15/18 FAIL): RC-13 full cause_ring fallback disabling dedup to R4; RC-14 unbounded pid_index_latch leak (>256) & smallest-PID parity split; RC-15 target-file vs exec-binary provenance Esys spoof in service.rs & dispatch_monitor_signal (+ bool pid=True); RC-16 single-backup pre_dom_* phantom plane rollback & f32 PlaneEvidence parity splits; RC-17 live obs_has_role keeping benign discounts active on compromised 3-plane dpkg & JIT Firefox; RC-18 stale is_active() blinding MemInspect & spuriously firing ImmunePreShadow after 30d decay; RC-19 resume_learning() wiping hard_integrity_frozen & u64::MAX freeze saturation parity split; RC-20 merge_entity_into phantom tactic/dropped causes, Spawn fake tactics, PriorityBridgeTable tie-break split, & behavior.py cued-PID truncation; RC-21 independent normal+emergency Battery buckets sustaining 31.3 wakes/min (>21/min ceiling). Escalating to H10 unified cause-sourced f64 architecture & full root-cause remediation.",
+    "redteam_round2": {
+      "verdict": "REJECT",
+      "law4_confirmed": "28/28 PASS (28/28 EQ)",
+      "law5_passed": 3,
+      "law5_total": 18,
+      "sha256_overlap": 0,
+      "root_causes": 9
+    }
+  },
+  {
+    "id": "H10",
+    "title": "Unified Exact-f64 Cause-Sourced OP-eFuse & Full Law 5 Second-Order Remediation (RC-13..RC-21)",
+    "status": "TESTING",
+    "statement": "Unifying keyed evidence directly inside the exact-f64 16-slot CauseSlot ledger with a per-plane slot quota (<=6) and fail-closed admission (eliminating single-backup pre_dom_* ghosts, f32/f64 drift, and full-ring dedup bypass), replacing stale event_count checks with live analytical plane_effective_e(now_ns) > 1.15, enforcing a single bounded priority-ordered pid_index_latch (<=256, <=16/lineage), guarding verified_pkg_path strictly to Kind::Exec and process-scoped subjects (rejecting bool PIDs), breaking benign-role discounts on 3-plane e>=3.5 compromises and extreme e>=7.0 memory findings, protecting hard_integrity_frozen inside resume_learning() with overflow-free loss_started_ns, preserving exact tactics/causes in merge_entity_into/Spawn + deterministic key tie-breaking + truncation-safe behavior.cue_pid, and unifying Battery normal+emergency wakeup metering under a single 0.35/s (21/min) pool with emergency floor will pass 28/28 Law 4 probes, 18/18 Law 5 probes, 100.00% M6 benchmarks, <=512 KiB fixed Rust RAM, 100% Rust<->Python parity, and pass an independent Law 5b unseen generalization audit with UNCONDITIONAL ACCEPT.",
+    "null_hypothesis": "H0: H10 remediation either fails any Law 4 (28) or Law 5 (18) probe, introduces Rust<->Python divergence, regresses M6 recall/BTFR/energy/RAM (<=512 KiB) or monitor.py LOC (<=2,000), or fails brand-new SHA-256-disjoint Law 5b unseen probes.",
+    "metrics_targeted": [
+      "CPDR",
+      "BTFR",
+      "CUEE",
+      "AERS",
+      "BEEP",
+      "FRLA",
+      "PRVS",
+      "ZREG"
+    ],
+    "updated_at": "2026-12-26 18:43:54 UTC",
+    "created_at": "2026-12-26 18:43:54 UTC"
   }
 ]

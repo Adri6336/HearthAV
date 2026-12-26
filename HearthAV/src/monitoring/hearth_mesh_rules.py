@@ -168,6 +168,7 @@ TAU_SLOW_SECS: float = 86_400.0
 PER_PLANE_LOG_CAP: float = 2.15
 MAX_PLANE_E: float = 50.0
 CAUSE_RING_SLOTS: int = 16
+MAX_SLOTS_PER_PLANE: int = 6
 R1_LOG_THRESH: float = 1.35
 R2_LOG_THRESH: float = 2.45
 R3_LOG_THRESH: float = 3.65
@@ -189,8 +190,10 @@ AC_BUCKET_CAP: float = 32.0
 AC_REFILL_PER_SEC: float = 1.50
 EMERGENCY_BUCKET_CAP_BATTERY: float = 6.0
 EMERGENCY_REFILL_BATTERY: float = 0.15
+EMERGENCY_RESERVE_FLOOR_BATTERY: float = 2.0
 EMERGENCY_BUCKET_CAP_AC: float = 16.0
 EMERGENCY_REFILL_AC: float = 0.50
+EMERGENCY_RESERVE_FLOOR_AC: float = 6.0
 ISSUED_NONCE_RING_SIZE: int = 64
 MAX_U64: int = (1 << 64) - 1
 _SYSFS_MAX_BYTES: int = 64
@@ -270,9 +273,18 @@ def mode_thresholds(mode: str) -> tuple[float, float, float, float]:
 def classify_verified_benign_role(exe_path: str) -> str:
     """Classify a canonical system binary path into a verified benign role (100% parity with Rust).
 
-    Strictly rejects user-writable prefixes (`/tmp/`, `/home/`, `/var/tmp/`) and `..` traversal.
+    Strictly rejects user-writable prefixes (`/tmp/`, `/home/`, `/var/tmp/`) and non-canonical
+    paths (`..`, `//`, `/./`, NUL bytes, or trailing `/`).
     """
-    if not isinstance(exe_path, str) or not exe_path or ".." in exe_path:
+    if (
+        not isinstance(exe_path, str)
+        or not exe_path
+        or ".." in exe_path
+        or "//" in exe_path
+        or "/./" in exe_path
+        or "\x00" in exe_path
+        or exe_path.endswith("/")
+    ):
         return ""
     if not exe_path.startswith(_TRUSTED_BIN_PREFIXES):
         return ""

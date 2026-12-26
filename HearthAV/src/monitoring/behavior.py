@@ -1164,11 +1164,12 @@ class Processes:
         first = next((i for i, entry in enumerate(pids) if int(entry[0]) > self.cursor), 0)
         # First sample HearthMesh-cued and newly observed, higher-risk origins.
         cued = [p for p in pids if p[0].isdigit() and int(p[0]) in self.cued_pids]
-        for p in cued:
-            self.cued_pids.pop(int(p[0]), None)
         urgent = cued + [p for p in pids if p not in cued and p not in self.seen and (
             p in self.flagged_launches or risky_origin(p[2], self.downloads))]
         urgent = urgent[:self.batch // 2]
+        for p in urgent:
+            if p[0].isdigit():
+                self.cued_pids.pop(int(p[0]), None)
         # Revisit primed processes while the evidence is still fresh. Limit
         # these probes to spare priority slots and keep normal rotation intact.
         room = min(self.batch // 4, self.batch // 2 - len(urgent))

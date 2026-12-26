@@ -6,8 +6,9 @@
 //! Viola & Jones (IJCV 2004), and Le Sueur & Heiser (USENIX ATC 2011).
 //! Keeps deep sensors (`HearthMem`, `HearthProbe`, `HearthImmune` shadow prep)
 //! dormant at `0 Hz` idle polling, waking only the highest-VoI targeted sensor
-//! within a `25 ms` coalesced micro-burst subject to strictly monotonic,
-//! wakeup-metered battery-aware DoS token buckets and an emergency reserve.
+//! within a `25 ms` coalesced micro-burst governed by a unified strictly
+//! monotonic wakeup-metered pool (`<= 21 wakes/min` combined normal + emergency
+//! on Battery) with a protected emergency reserve floor.
 
 use super::efuse::{EntityState, Plane};
 
@@ -17,21 +18,25 @@ pub const COALESCE_WINDOW_NS: u64 = 25_000_000;
 pub const ENTITY_CUE_COOLDOWN_NS: u64 = 10_000_000_000;
 /// `60 s` host-global cooldown for `FreezeLearners` cues (`ns`).
 pub const GLOBAL_FREEZE_COOLDOWN_NS: u64 = 60_000_000_000;
-/// Battery-mode token bucket burst capacity (caps cue-storm DoS cleanly).
+/// Battery-mode shared token bucket burst capacity (`21 / min` combined ceiling).
 pub const BATTERY_BUCKET_CAP: f64 = 12.0;
-/// Battery-mode token refill rate (`0.35 / s` = `21 / min` sustained wakeup ceiling).
+/// Battery-mode shared token refill rate (`0.35 / s` = `21 / min` combined normal+emergency ceiling).
 pub const BATTERY_REFILL_PER_SEC: f64 = 0.35;
-/// AC-power token bucket burst capacity.
+/// Emergency floor protected inside the shared Battery pool so normal storms never starve crises.
+pub const EMERGENCY_RESERVE_FLOOR_BATTERY: f64 = 2.0;
+/// AC-power shared token bucket burst capacity.
 pub const AC_BUCKET_CAP: f64 = 32.0;
-/// AC-power token refill rate (`1.50 / s`).
+/// AC-power shared token refill rate (`1.50 / s`).
 pub const AC_REFILL_PER_SEC: f64 = 1.50;
-/// Bounded emergency reserve capacity for `critical=true` cues on Battery.
+/// Emergency floor protected inside the shared AC pool.
+pub const EMERGENCY_RESERVE_FLOOR_AC: f64 = 6.0;
+/// Bounded emergency sub-bucket capacity capping pure `critical=true` storms on Battery.
 pub const EMERGENCY_BUCKET_CAP_BATTERY: f64 = 6.0;
-/// Bounded emergency reserve refill rate on Battery (`0.15 / s` = `9 / min`).
+/// Bounded emergency sub-bucket refill rate on Battery (`0.15 / s` = `9 / min`).
 pub const EMERGENCY_REFILL_BATTERY: f64 = 0.15;
-/// Bounded emergency reserve capacity for `critical=true` cues on AC.
+/// Bounded emergency sub-bucket capacity on AC.
 pub const EMERGENCY_BUCKET_CAP_AC: f64 = 16.0;
-/// Bounded emergency reserve refill rate on AC (`0.50 / s`).
+/// Bounded emergency sub-bucket refill rate on AC (`0.50 / s`).
 pub const EMERGENCY_REFILL_AC: f64 = 0.50;
 /// Size of the issued-nonce verification ring preventing forged `cue_nonce` suppression.
 pub const ISSUED_NONCE_RING_SIZE: usize = 64;
@@ -267,11 +272,12 @@ impl VoiGovernor {
             && (ts_ns <= self.last_wake_burst_ns
                 || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
         let ecost = if coalesced { 0.5 } else { 1.0 };
-        if self.emergency_tokens < ecost {
+        if self.emergency_tokens < ecost || self.tokens < ecost {
             self.cues_clamped = self.cues_clamped.saturating_add(1);
             return None;
         }
         self.emergency_tokens -= ecost;
+        self.tokens -= ecost;
         self.last_global_freeze_ts = self.last_global_freeze_ts.max(ts_ns);
         if !coalesced {
             self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
@@ -335,13 +341,14 @@ impl VoiGovernor {
                 || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
 
         if critical {
-            // Bounded emergency reserve: prevents uncapped battery DoS while admitting genuine crises.
+            // Bounded by BOTH the emergency sub-cap AND the shared global wakeup ceiling!
             let ecost = if coalesced { 0.5 } else { 1.0 };
-            if self.emergency_tokens < ecost {
+            if self.emergency_tokens < ecost || self.tokens < ecost {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }
             self.emergency_tokens -= ecost;
+            self.tokens -= ecost;
         } else {
             let lambda = match (self.power, strict_mode) {
                 (MeshPower::Battery, false) => 0.55,
@@ -354,13 +361,17 @@ impl VoiGovernor {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }
-            // Wakeup-aware C-state metering: starting a new wake burst always debits >= 1.0 token.
+            // Wakeup-aware C-state metering + protected emergency reserve floor.
             let tcost = if coalesced {
                 kind.token_cost()
             } else {
                 kind.token_cost().max(1.0)
             };
-            if self.tokens < tcost {
+            let floor = match self.power {
+                MeshPower::Battery => EMERGENCY_RESERVE_FLOOR_BATTERY,
+                MeshPower::AcPower => EMERGENCY_RESERVE_FLOOR_AC,
+            };
+            if self.tokens < tcost + floor {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }

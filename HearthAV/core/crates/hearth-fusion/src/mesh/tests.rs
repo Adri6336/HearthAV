@@ -598,4 +598,130 @@ fn h9_redteam_rc01_to_rc12_regressions() {
     assert_eq!(BenignRole::from_verified_path("/usr/bin/gnome-shell"), BenignRole::Esys);
     assert_eq!(BenignRole::from_verified_path("/tmp/dpkg"), BenignRole::None);
     assert_eq!(BenignRole::from_verified_path("/usr/bin/../tmp/dpkg"), BenignRole::None);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin//dpkg"), BenignRole::None);
+}
+
+#[test]
+fn h10_law5_rc13_to_rc21_regressions() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 10_000 * SECOND;
+
+    // RC-13: 16 single-plane Network(5.0) spam events MUST NOT disable dedup for e=3.5 across 4 planes
+    for i in 0..16u64 {
+        eng.ingest(&MeshObservation {
+            ts_ns: t0 + i * MS,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.0,
+            pid: 6100,
+            start_ns: 61,
+            lineage_id: 6100,
+            cause_key: 61000 + i,
+            ..Default::default()
+        });
+    }
+    let mut last_v = MeshVerdict::default();
+    for (idx, pl) in [Plane::Static, Plane::Memory, Plane::Deception, Plane::Immune]
+        .iter()
+        .enumerate()
+    {
+        last_v = eng.ingest(&MeshObservation {
+            ts_ns: t0 + SECOND + (idx as u64) * MS,
+            plane: *pl,
+            tactic: Tactic::Impact,
+            e_value: 3.5,
+            pid: 6100,
+            start_ns: 61,
+            lineage_id: 6100,
+            cause_key: 519999,
+            ..Default::default()
+        });
+    }
+    assert!(last_v.response_level <= 2);
+    assert!(last_v.active_planes_mask.count_ones() <= 2);
+
+    // RC-16: 3-cause sequential rollback leaves ZERO phantom Kernel ghost
+    eng.ingest(&MeshObservation {
+        ts_ns: t0 + 10 * SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Recon,
+        e_value: 3.5,
+        pid: 6200,
+        start_ns: 62,
+        lineage_id: 6200,
+        cause_key: 62001,
+        ..Default::default()
+    });
+    eng.ingest(&MeshObservation {
+        ts_ns: t0 + 11 * SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 3.4,
+        pid: 6200,
+        start_ns: 62,
+        lineage_id: 6200,
+        cause_key: 62002,
+        ..Default::default()
+    });
+    eng.ingest(&MeshObservation {
+        ts_ns: t0 + 12 * SECOND,
+        plane: Plane::Immune,
+        tactic: Tactic::Impact,
+        e_value: 3.6,
+        pid: 6200,
+        start_ns: 62,
+        lineage_id: 6200,
+        cause_key: 62002,
+        ..Default::default()
+    });
+    let mv = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 13 * SECOND,
+        plane: Plane::Deception,
+        tactic: Tactic::Credential,
+        e_value: 3.7,
+        pid: 6200,
+        start_ns: 62,
+        lineage_id: 6200,
+        cause_key: 62001,
+        ..Default::default()
+    });
+    assert_eq!(mv.active_planes_mask & Plane::Kernel.bit(), 0);
+    assert!(mv.response_level <= 2);
+
+    // RC-19: hard_integrity_frozen survives automated resume_learning() and u64::MAX loss stays frozen
+    let mut e_int = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e_int.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Integrity,
+        tactic: Tactic::PrivEsc,
+        e_value: 15.0,
+        hard_invariant: true,
+        ..Default::default()
+    });
+    e_int.resume_learning();
+    assert!(e_int.learning_frozen());
+    e_int.force_resume_after_integrity_reset();
+    assert!(!e_int.learning_frozen());
+
+    let mut e_u64 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e_u64.ingest(&MeshObservation {
+        ts_ns: u64::MAX - 1000,
+        plane: Plane::Kernel,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 1.0,
+        telemetry_loss: true,
+        ..Default::default()
+    });
+    let v_max = e_u64.ingest(&MeshObservation {
+        ts_ns: u64::MAX,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 3.8,
+        pid: 6300,
+        start_ns: 63,
+        lineage_id: 6300,
+        cause_key: 63001,
+        ..Default::default()
+    });
+    assert!(v_max.learning_frozen);
 }
