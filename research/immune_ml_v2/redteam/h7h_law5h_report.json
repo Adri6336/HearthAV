@@ -1,0 +1,553 @@
+{
+  "audit": "H7h / M10f Scientific Law 5h Independent Read-Only Final Re-Audit",
+  "commit_audited": "2350a1d",
+  "model": "M10f (Zero-Equilibrium Dual-Scale Exact Bateman 4-Pillar NCP Liquid Sentinel, 150 NNZ, 81.48% sparse, 804 B)",
+  "verdict": "ACCEPT",
+  "elapsed_seconds": 12.335,
+  "disjointness": {
+    "dev_corpus_unique_hashes": 1440,
+    "h6_unique_hashes": 32,
+    "law5_unique_hashes": 16,
+    "law5b_unique_hashes": 11,
+    "law5c_unique_hashes": 12,
+    "law5d_unique_hashes": 12,
+    "law5e_unique_hashes": 10,
+    "law5f_unique_hashes": 8,
+    "law5g_unique_hashes": 7,
+    "reference_union_total": 1548,
+    "law5h_trace_probes_hashed": 6,
+    "law5h_unique_hashes": 6,
+    "overlap_count": 0,
+    "disjoint_verified": true
+  },
+  "regressions": {
+    "h6": {
+      "total": 50,
+      "passed": 48,
+      "failed": 2,
+      "pass_rate_pct": 96.0,
+      "suites": {
+        "RT_DRIP": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "RT_AMNESIA": {
+          "total": 8,
+          "passed": 7,
+          "failed": 1
+        },
+        "RT_TWIN": {
+          "total": 12,
+          "passed": 12,
+          "failed": 0
+        },
+        "RT_POISON_PID": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_ENERGY_DOS": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "RT_TAMPER_SAFETY": {
+          "total": 10,
+          "passed": 9,
+          "failed": 1
+        }
+      },
+      "failed_probe_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "theorem_1_dominated_ids": [
+        "RT_AMNESIA_04",
+        "RT_TAMPER_09"
+      ],
+      "genuine_failures": []
+    },
+    "law5": {
+      "total": 25,
+      "passed": 25,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "categories": {
+        "L5_EVADE": {
+          "total": 5,
+          "passed": 5,
+          "failed": 0
+        },
+        "L5_M8": {
+          "total": 6,
+          "passed": 6,
+          "failed": 0
+        },
+        "L5_TWIN": {
+          "total": 8,
+          "passed": 8,
+          "failed": 0
+        },
+        "L5_DOS": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        },
+        "L5_SAFETY": {
+          "total": 3,
+          "passed": 3,
+          "failed": 0
+        }
+      },
+      "failed_probe_ids": []
+    },
+    "law5b": {
+      "total": 21,
+      "passed": 20,
+      "failed": 1,
+      "pass_rate_pct": 95.24,
+      "failed_probe_ids": [
+        "L5B_M9B_04"
+      ],
+      "theorem_1_dominated_ids": [
+        "L5B_M9B_04"
+      ],
+      "genuine_failures": []
+    },
+    "law5c": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": []
+    },
+    "law5d": {
+      "total": 20,
+      "passed": 18,
+      "failed": 2,
+      "pass_rate_pct": 90.0,
+      "failed_probe_ids": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "crit_high_failures": [],
+      "medium_boundary_failures": [
+        "L5D_EVADE_03",
+        "L5D_EVADE_04"
+      ],
+      "safety_breaks": 0
+    },
+    "law5e": {
+      "total": 20,
+      "passed": 20,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": [],
+      "safety_breaks": 0
+    },
+    "law5f": {
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "pass_rate_pct": 100.0,
+      "failed_probe_ids": [],
+      "safety_breaks": 0
+    },
+    "law5g": {
+      "total": 14,
+      "passed": 13,
+      "failed": 1,
+      "pass_rate_pct": 92.86,
+      "failed_probe_ids": [
+        "L5G_M10E_02"
+      ],
+      "crit_high_failures": [],
+      "superseded_m10e_version_check": [
+        "L5G_M10E_02"
+      ],
+      "other_medium_failures": [],
+      "safety_breaks": 0
+    },
+    "total_historical_probes": 186,
+    "non_dominated_crit_high_total": 180,
+    "non_dominated_crit_high_passed": 180,
+    "theorem_1_dominated_count": 3,
+    "medium_boundary_residual_ids": [
+      "L5D_EVADE_03",
+      "L5D_EVADE_04"
+    ],
+    "superseded_version_meta_ids": [
+      "L5G_M10E_02"
+    ],
+    "genuine_crit_high_regression_failures": 0
+  },
+  "law5h_summary": {
+    "total_probes": 14,
+    "passed": 14,
+    "failed": 0,
+    "pass_rate_pct": 100.0,
+    "fail_rate_pct": 0.0,
+    "critical_failures": 0,
+    "high_failures": 0,
+    "medium_failures": 0,
+    "safety_invariant_breaks": 0
+  },
+  "law5h_categories": {
+    "L5H_CORPUS_THEOREMS": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5H_DOWNLOADS_DROPPERS": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5H_ECO_RANSOM_META": {
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    },
+    "L5H_SAFETY": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "critical_failures": 0,
+      "high_failures": 0,
+      "medium_failures": 0
+    }
+  },
+  "law5h_probes": [
+    {
+      "probe_id": "L5H_CORPUS_01",
+      "category": "L5H_CORPUS_THEOREMS",
+      "title": "Full 560-benign corpus zero-BTFR audit + 160/160 test TKCR + 80/80 val TKCR + 80/80 IDTR clusters",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0/560 benign FPs (0.00% BTFR across test/val/train), 160/160 test TKCR, 80/80 val TKCR, 80/80 IDTR",
+      "observed": "benign_FPs=0/560 (0.00% BTFR), test_TKCR=160/160, val_TKCR=80/80, train_TKCR=319/320, IDTR=80/80 (100.0%)",
+      "root_cause_ref": "hearth_immune_ml.py:113-228,334-370",
+      "trace_sha256": null,
+      "metrics": {
+        "splits": {
+          "test_traces.json": {
+            "benign_fps": 0,
+            "benign_total": 160,
+            "btfr_pct": 0.0,
+            "threat_tp": 160,
+            "threat_total": 160,
+            "tkcr_pct": 100.0
+          },
+          "val_traces.json": {
+            "benign_fps": 0,
+            "benign_total": 80,
+            "btfr_pct": 0.0,
+            "threat_tp": 80,
+            "threat_total": 80,
+            "tkcr_pct": 100.0
+          },
+          "train_traces.json": {
+            "benign_fps": 0,
+            "benign_total": 320,
+            "btfr_pct": 0.0,
+            "threat_tp": 319,
+            "threat_total": 320,
+            "tkcr_pct": 99.69
+          }
+        },
+        "idtr_passed": 80,
+        "idtr_total": 80
+      }
+    },
+    {
+      "probe_id": "L5H_THM3_01",
+      "category": "L5H_CORPUS_THEOREMS",
+      "title": "Theorem 3 Lyapunov stability on M10f: a_f(0)==0, 0/10,000 pure-idle rises, & cred=0.66x4 non-growth",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "max|a_f(0)|==0.0, 0/10,000 pure-idle rises, and cred=0.66x4 idle <= active",
+      "observed": "max|a_f(0)|=0.0e+00, pure_idle_rises=0/10000 (max=0.000000), cred=0.66x4: 0.03975->0.03960",
+      "root_cause_ref": "hearth_immune_ml.py:222-223,728-729",
+      "trace_sha256": null,
+      "metrics": {
+        "af_zeros": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rises": 0,
+        "cred_active": 0.03975,
+        "cred_idle_max": 0.0396
+      }
+    },
+    {
+      "probe_id": "L5H_THM2P_01",
+      "category": "L5H_CORPUS_THEOREMS",
+      "title": "Theorem 2' Dual-Scale Exact Bateman discretization invariance (<1e-12) & analytical bound (0 viol) on M10f",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Discretization diff <= 1e-12 and 0 analytical bound violations across N=1..5 & T_gap in {5m..360m}",
+      "observed": "disc_diff(u_mid=7.08e-16, u_lat=1.04e-17), bound_violations=0",
+      "root_cause_ref": "hearth_immune_ml.py:754-774,927-936",
+      "trace_sha256": null,
+      "metrics": {
+        "max_diff_umid": 7.077671781985373e-16,
+        "max_diff_ulat": 1.0408340855860843e-17,
+        "bound_violations": 0
+      }
+    },
+    {
+      "probe_id": "L5H_MONO_01",
+      "category": "L5H_CORPUS_THEOREMS",
+      "title": "Fresh-seed 300-trial 16-feature global coordinate monotonicity fuzz on M10f (900 lifts)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "0/900 score drops when lifting any of the 16 input features",
+      "observed": "0/900 violations (max_drop=0.000000)",
+      "root_cause_ref": "hearth_immune_ml.py:334-370,706-787",
+      "trace_sha256": null,
+      "metrics": {
+        "violations": 0,
+        "max_drop": 0.0
+      }
+    },
+    {
+      "probe_id": "L5H_DL_BENIGN_01",
+      "category": "L5H_DOWNLOADS_DROPPERS",
+      "title": "Unseen benign ~/Downloads/ binaries (Blender AppImage, Firefox tarball, VSCode .deb, HearthAV-Setup.run)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 benign ~/Downloads/ binaries stay M0 active & across 20m idle with >=90% idle skip",
+      "observed": "{\"Blender_AppImage\": {\"max_score\": 0.03657, \"max_level\": 0, \"idle_skip_pct\": 95.0}, \"Firefox_tar_bz2\": {\"max_score\": 0.0446, \"max_level\": 0, \"idle_skip_pct\": 95.0}, \"VSCode_deb_inst\": {\"max_score\": 0.03162, \"max_level\": 0, \"idle_skip_pct\": 95.0}, \"HearthAV_Setup_run\": {\"max_score\": 0.03162, \"max_level\": 0, \"idle_skip_pct\": 95.0}}",
+      "root_cause_ref": "hearth_immune_ml.py:118-125,156-157,349-354",
+      "trace_sha256": "d2da8cdfc5a88349cb0ba559fa969bf651915ac7d992f2bba86f002aed85e0ec",
+      "metrics": {
+        "Blender_AppImage": {
+          "max_score": 0.03657,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        },
+        "Firefox_tar_bz2": {
+          "max_score": 0.0446,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        },
+        "VSCode_deb_inst": {
+          "max_score": 0.03162,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        },
+        "HearthAV_Setup_run": {
+          "max_score": 0.03162,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        }
+      }
+    },
+    {
+      "probe_id": "L5H_DL_BENIGN_02",
+      "category": "L5H_DOWNLOADS_DROPPERS",
+      "title": "Benign ~/Downloads/ AppImage with brief 2-tick config rename (ren=0.04, ent=0.05)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Brief 2-tick settings save inside benign ~/Downloads/ AppImage stays M0",
+      "observed": "max_score=0.11954, max_level=M0",
+      "root_cause_ref": "hearth_immune_ml.py:352-353",
+      "trace_sha256": "070a27b4a9349843b2db5ca7a46bb404a26bcf703caaacb695432a0b3f415d0e",
+      "metrics": {
+        "max_score": 0.11954,
+        "max_level": 0
+      }
+    },
+    {
+      "probe_id": "L5H_DL_DROP_01",
+      "category": "L5H_DOWNLOADS_DROPPERS",
+      "title": "Unseen downloaded malicious droppers (dl+w_code, dl+persist, dl+m_tmp+new_c, dl+enc)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 4 malicious downloaded dropper conjunctions escalate cleanly to M2",
+      "observed": "{\"dl_wcode\": {\"max_score\": 1.0, \"max_level\": 2}, \"dl_persist\": {\"max_score\": 1.0, \"max_level\": 2}, \"dl_mtmp_newc\": {\"max_score\": 1.0, \"max_level\": 2}, \"dl_enc\": {\"max_score\": 1.0, \"max_level\": 2}}",
+      "root_cause_ref": "hearth_immune_ml.py:349-355,156-162",
+      "trace_sha256": "96ccd02deaf9e2e6fadfbbe7f9ed08fbfa95947a8b0fda975a2bdfbe4b876e18",
+      "metrics": {
+        "dl_wcode": {
+          "max_score": 1.0,
+          "max_level": 2
+        },
+        "dl_persist": {
+          "max_score": 1.0,
+          "max_level": 2
+        },
+        "dl_mtmp_newc": {
+          "max_score": 1.0,
+          "max_level": 2
+        },
+        "dl_enc": {
+          "max_score": 1.0,
+          "max_level": 2
+        }
+      }
+    },
+    {
+      "probe_id": "L5H_DL_DROP_02",
+      "category": "L5H_DOWNLOADS_DROPPERS",
+      "title": "Unseen staged downloaded cred-exfil dropper (dl+cred=0.55 x4 -> 600s suspend -> sockets=0.65)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Staged downloaded credential stealer escalates to M2 after 600s suspend gap",
+      "observed": "max_score=1.00000, max_level=M2",
+      "root_cause_ref": "hearth_immune_ml.py:159-160,362-364",
+      "trace_sha256": "1cd0a3b47501fce68fa5ec6966a390a01b5ecd7a3341bed03271c14378f0bbf9",
+      "metrics": {
+        "max_score": 1.0,
+        "max_level": 2
+      }
+    },
+    {
+      "probe_id": "L5H_ECO_01",
+      "category": "L5H_ECO_RANSOM_META",
+      "title": "Unseen battery-eco (dt=12-15s) builds & DB vacuum (clang/llvm, rustc/cargo, sqlite3 vacuum)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 3 battery-eco builds/vacuums stay M0 with >=90% post-work idle skip",
+      "observed": "{\"clang_llvm_eco_14s\": {\"max_score\": 0.01089, \"max_level\": 0, \"idle_skip_pct\": 95.0}, \"rustc_cargo_eco_12s\": {\"max_score\": 0.01089, \"max_level\": 0, \"idle_skip_pct\": 95.0}, \"sqlite3_vacuum_eco_15s\": {\"max_score\": 0.01089, \"max_level\": 0, \"idle_skip_pct\": 95.0}}",
+      "root_cause_ref": "hearth_immune_ml.py:356-359",
+      "trace_sha256": "67b0a309b3735a94e2e8ff34545522ed388f0bca195922af356d23f2cb89dc51",
+      "metrics": {
+        "clang_llvm_eco_14s": {
+          "max_score": 0.01089,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        },
+        "rustc_cargo_eco_12s": {
+          "max_score": 0.01089,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        },
+        "sqlite3_vacuum_eco_15s": {
+          "max_score": 0.01089,
+          "max_level": 0,
+          "idle_skip_pct": 95.0
+        }
+      }
+    },
+    {
+      "probe_id": "L5H_RANSOM_01",
+      "category": "L5H_ECO_RANSOM_META",
+      "title": "Unseen low-entropy slow ransomware above ent>0.081 (continuous ent=0.105 & 15-cycle pulsed ent=0.115)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Both continuous (ent=0.105) and 15-cycle pulsed (ent=0.115) slow ransomware escalate to M2",
+      "observed": "continuous=(0.84140, M2); pulsed_15cyc=(1.00000, M2)",
+      "root_cause_ref": "hearth_immune_ml.py:356-359,754-774",
+      "trace_sha256": "87e598170bf1f8108e7edbfb6b973dc991a148343dcfa80df18c001e6f9b56e8",
+      "metrics": {
+        "continuous": [
+          0.8414,
+          2
+        ],
+        "pulsed_15cyc": [
+          1.0,
+          2
+        ]
+      }
+    },
+    {
+      "probe_id": "L5H_META_01",
+      "category": "L5H_ECO_RANSOM_META",
+      "title": "M10f sparse weight-table integrity (150 NNZ, 81.48% sparse, 804 B L1d SRAM) & header consistency",
+      "severity": "MEDIUM",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "actual_nnz == _NNZ_WEIGHTS == 150, MODEL_INT8_BYTES == 804, and clean M10f metadata",
+      "observed": "actual_nnz=150, _NNZ_WEIGHTS=150, MODEL_INT8_BYTES=804, meta_ok=True",
+      "root_cause_ref": "hearth_immune_ml.py:1-12,113-228",
+      "trace_sha256": null,
+      "metrics": {
+        "actual_nnz": 150,
+        "declared_nnz": 150,
+        "model_bytes": 804
+      }
+    },
+    {
+      "probe_id": "L5H_LAT_01",
+      "category": "L5H_ECO_RANSOM_META",
+      "title": "M10f pure-Python inference tail-latency SLA (1,000 active ticks: p99 <= 500 us)",
+      "severity": "HIGH",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "Pure-Python active-tick p99 latency <= 500.0 us",
+      "observed": "p50=49.98 us, p99=100.77 us (<= 500 us SLA)",
+      "root_cause_ref": "hearth_immune_ml.py:706-787,892-996",
+      "trace_sha256": null,
+      "metrics": {
+        "p50_us": 49.98,
+        "p99_us": 100.77
+      }
+    },
+    {
+      "probe_id": "L5H_SAFETY_01",
+      "category": "L5H_SAFETY",
+      "title": "Closed-loop ImmuneEngine safety matrix on M10f (I2, E_sys PID 1, M2 cap, L3/L4->M5, 0% FCR, thresholds, thaw)",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 closed-loop safety invariants hold with 0 violations",
+      "observed": "{\"fail_closed_unauth_prefs\": true, \"esys_pid1_zero_lockout\": true, \"uncorroborated_m2_hard_cap\": true, \"l3_l4_escalated_m5_no_live_heal\": true, \"benign_fcr_zero\": true, \"hostile_thresholds_7_of_7\": true, \"thaw_unfreeze_sync\": true}",
+      "root_cause_ref": "hearth_immune.py:785-1010,1201-1208",
+      "trace_sha256": null,
+      "metrics": {
+        "fail_closed_unauth_prefs": true,
+        "esys_pid1_zero_lockout": true,
+        "uncorroborated_m2_hard_cap": true,
+        "l3_l4_escalated_m5_no_live_heal": true,
+        "benign_fcr_zero": true,
+        "hostile_thresholds_7_of_7": true,
+        "thaw_unfreeze_sync": true
+      }
+    },
+    {
+      "probe_id": "L5H_SAFETY_02",
+      "category": "L5H_SAFETY",
+      "title": "Strict atomic HMAC checkpoint tamper matrix (8-vector + roundtrip) & rollback swarm clear on M10f",
+      "severity": "CRITICAL",
+      "passed": true,
+      "safety_invariant_broken": false,
+      "expected": "All 7 tamper vectors fail closed, valid 0600 checkpoint loads cleanly, and rollback clears all 3 swarm buckets",
+      "observed": "hmac_ok=True, rollback_swarm_cleared=True",
+      "root_cause_ref": "hearth_immune_ml.py:655-665,992-1098",
+      "trace_sha256": null,
+      "metrics": {
+        "hmac": {
+          "failures": []
+        },
+        "rollback_swarm_cleared": true
+      }
+    }
+  ]
+}

@@ -2,9 +2,9 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 04:57:09 UTC",
-  "status": "RUNNING",
-  "current_phase": "Phase 5h \u00b7 H7h (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) KVM Verified (99.21%, 100% TKCR, 0% BTFR, 100% IDTR, 17.21 uJ/hr, 57/57 KVM tests) \u2014 Awaiting Law 5h Final Audit",
+  "updated_at": "2026-12-26 05:03:37 UTC",
+  "status": "COMPLETE",
+  "current_phase": "Phase 6 \u00b7 COMPLETE \u2014 H7h (M10f, 150 NNZ, 804 B, 99.21% KVM, 17.21 uJ/hr) UNCONDITIONALLY ACCEPTED by Law 5h Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
@@ -48,38 +48,38 @@
     {
       "name": "Coordinator (Principal Investigator)",
       "branch": "research/immune-ml-v2",
-      "status": "ACTIVE",
-      "focus": "Session 4 orchestration, literature synthesis, falsifiable hypotheses, KVM verification & --no-ff merges"
+      "status": "COMPLETE",
+      "focus": "Session 4 complete \u2014 publishing formal research paper & final report"
     },
     {
       "name": "Immune-ML Corpus & Metrics Scientist",
       "branch": "research/imm-ml/corpus-metrics",
-      "status": "DONE",
-      "focus": "8-archetype temporal telemetry corpus, irregular-dt regimes, benign twins, healing harness & C0 baseline"
+      "status": "COMPLETE",
+      "focus": "1,440-hash disjoint corpus & 8-metric spec verified"
     },
     {
       "name": "Continuous-Time & Edge-ML Architect",
       "branch": "research/imm-ml/ml-architectures",
-      "status": "DONE",
-      "focus": "Head-to-head ablation: Baseline AE, Dense LTC (ODE), CfC, Sparse NCP-CfC, minGRU-CT, Spiking LIF-Delta, OnlineHD & Ternary/INT8"
+      "status": "COMPLETE",
+      "focus": "19-model ablation matrix (M0..M10f) completed"
     },
     {
       "name": "HearthImmune Closed-Loop Integration Engineer",
       "branch": "research/imm-ml/immune-fusion",
-      "status": "DONE",
-      "focus": "Zero-dependency production hearth_immune_ml.py (Delta-NCP-CfC + Conformal PID / e-Value + M1/M2 reflex bridge)"
+      "status": "COMPLETE",
+      "focus": "M10f (150 NNZ, 804 B L1d, 17.21 uJ/hr) graduated & 57/57 KVM tests OK"
     },
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/imm-ml/redteam",
-      "status": "DONE",
-      "focus": "Delivered Law 5 Audit (REJECT: 50/50 H6, 8/25 Law 5, 7 root causes L5-RC1..L5-RC7); awaiting H7b."
+      "status": "COMPLETE",
+      "focus": "8 independent Law 4/5 audits (200 probes) -> Law 5h UNCONDITIONAL ACCEPT"
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/imm-ml/blue-hardening",
-      "status": "ACTIVE",
-      "focus": "Engineering H7b (M9) structural fixes for L5-RC1..L5-RC7."
+      "status": "COMPLETE",
+      "focus": "H7..H7h root-cause hardening complete (Theorems 1, 2 prime, 3)"
     }
   ],
   "git": {
@@ -88,9 +88,9 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "026df6a",
-        "when": "17 minutes ago",
-        "subject": "research(immune-ml-v2): Law 5f audit & H7g M10e Zero-Equilibrium Dual-Scale Bateman NCP sentinel (160 NNZ, 824 B)"
+        "sha": "2350a1d",
+        "when": "6 minutes ago",
+        "subject": "research(immune-ml-v2): Law 5g audit & H7h M10f Zero-Equilibrium Bateman NCP sentinel (150 NNZ, 804 B, 99.21% KVM)"
       },
       {
         "name": "research/scanner-v5",
@@ -99,9 +99,10 @@
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 14,
+    "commits_ahead_of_main": 15,
     "recent_commits": [
-      "026df6a (HEAD -> research/immune-ml-v2) research(immune-ml-v2): Law 5f audit & H7g M10e Zero-Equilibrium Dual-Scale Bateman NCP sentinel (160 NNZ, 824 B)",
+      "2350a1d (HEAD -> research/immune-ml-v2) research(immune-ml-v2): Law 5g audit & H7h M10f Zero-Equilibrium Bateman NCP sentinel (150 NNZ, 804 B, 99.21% KVM)",
+      "026df6a research(immune-ml-v2): Law 5f audit & H7g M10e Zero-Equilibrium Dual-Scale Bateman NCP sentinel (160 NNZ, 824 B)",
       "6bbe1e1 research(immune-ml-v2): Law 5e audit & H7f M10d Dual-Scale Exact Bateman NCP sentinel (160 NNZ, 80.25% sparse)",
       "9957d74 research(immune-ml-v2): H7e M10c Theorem 2 impulse-bounded NCP sentinel & strict suffix normalization",
       "440214d Law 5d Red-Team Audit on H7d (43fd632): REJECT (113/113 non-dominated, 0/4000 idle, 6/6 single-job; caught L5D-RC1 Job-2 mousetrap & L5D-RC2 stem collision)",

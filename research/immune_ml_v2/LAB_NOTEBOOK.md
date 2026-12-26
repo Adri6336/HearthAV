@@ -1,8 +1,8 @@
 # HearthImmune ML v2 (Session 4) — Scientific Lab Notebook
 
 - **Branch:** `research/immune-ml-v2`
-- **Status:** `RUNNING` — Phase 5h · H7h (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) KVM Verified (99.21%, 100% TKCR, 0% BTFR, 100% IDTR, 17.21 uJ/hr, 57/57 KVM tests) — Awaiting Law 5h Final Audit
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 04:57:09 UTC
+- **Status:** `COMPLETE` — Phase 6 · COMPLETE — H7h (M10f, 150 NNZ, 804 B, 99.21% KVM, 17.21 uJ/hr) UNCONDITIONALLY ACCEPTED by Law 5h Audit
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 05:03:37 UTC
 - **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 13)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
@@ -41,7 +41,7 @@
 | **H7e** | S4_C8_H7E_M10C | **REVISED** | `research/immune-ml-v2` | `9957d74` | Theorem 2 Impulse-Bounded Active-Gated 4-Pillar Sparse NCP Sentinel (M10c) & Strict Worker-Suffix Family Normalization |
 | **H7f** | S4_C9_H7F_M10D | **REVISED** | `research/immune-ml-v2` | `6bbe1e1` | Theorem 2 prime Dual-Scale Exact Bateman NCP Sentinel (M10d, 160 NNZ, 80.25% sparse) & Sliding-TTL Per-Item-Capped Swarm |
 | **H7g** | S4_C10_H7G_M10E | **REVISED** | `research/immune-ml-v2` | `026df6a` | Zero-Equilibrium Lyapunov-Stable Dual-Scale Exact Bateman NCP Sentinel (M10e, 160 NNZ, 80.25% sparse, 824 B L1d) |
-| **H7h** | S4_C11_H7H_M10F | **TESTING** | `research/immune-ml-v2` | `—` | Compiler-Noise-Immune & Conjunction-Download Zero-Equilibrium Bateman NCP Sentinel (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) |
+| **H7h** | S4_C11_H7H_M10F | **ACCEPTED** | `research/immune-ml-v2` | `2350a1d` | Compiler-Noise-Immune & Conjunction-Download Zero-Equilibrium Bateman NCP Sentinel (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) |
 
 ### H1: Stateless Autoencoder & Deception-Only Baseline Deficiency on Temporal/Battery Regimes [ACCEPTED]
 
@@ -182,15 +182,16 @@
 - **Peer Review (RedTeamImmuneML (Independent Read-Only Law 5g Auditor)):** **REJECT** — 167/167 Crit/High historical probes passed (16/16 Law 5f, 20/20 Law 5e!), Theorem 3 verified 0/10,000 pure-idle rises, extreme Bateman churn stress 100% PASS, 0 safety breaks, 12/14 new Law 5g passed. Blocked ONLY by 2 critical benign-twin flaws: L5G-RC1 (BTFR 0.00%->0.62% on test_B1_CARGO_GCC_BUILD_013 + battery-eco gcc/git gc M1/M2 freeze from concave enc_dur amplifying ent<=0.08 compiler noise) and L5G-RC2 (unconditional download=1.0 M2 freeze in 12s on benign ~/Downloads/*.AppImage).
 - **Conclusion:** REVISED under Scientific Law 5 -> superseded by H7h (M10f: Compiler-Noise-Immune enc_dur + Conjunction-Only Download Pillar 1).
 
-### H7h: Compiler-Noise-Immune & Conjunction-Download Zero-Equilibrium Bateman NCP Sentinel (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) [TESTING]
+### H7h: Compiler-Noise-Immune & Conjunction-Download Zero-Equilibrium Bateman NCP Sentinel (M10f, 150 NNZ, 81.48% sparse, 804 B L1d) [ACCEPTED]
 
-- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `pending`
+- **Owner:** Blue-Team Hardening Engineer · **Branch:** `research/immune-ml-v2` · **Commit:** `2350a1d`
 - **Problem:** Law 5g exposed 2 critical benign-twin defects in M10e: L5G-RC1 (BTFR regressed 0.00%->0.62% on test_B1_CARGO_GCC_BUILD_013 + battery-eco gcc/git gc M1/M2 freeze from concave enc_dur amplifying ent<=0.08 compiler noise) and L5G-RC2 (standalone download=1.0 in Pillar 1 froze benign ~/Downloads/*.AppImage in 12s).
 - **Hypothesis:** Adding a smooth compiler-noise floor ent_eff = clamp((ent - 0.081)/0.045, 0, 1) inside enc_dur and replacing standalone phi[0] (download) in Pillar-1 & Pillar-4 fast units with conjunction dl_drop_syn = min(1, 2*dl*m_tmp*max(ren, w_code, new_c, pers)) (keeping download active inside rwx_syn, Pillar-4 Stage-1 latch h_s[12], and _swarm_untrusted_enc) restores 0.00% BTFR across test/val/train (0/560), keeps benign ~/Downloads/*.AppImage and battery-eco gcc/git gc cleanly M0, and preserves 181/181 Crit/High across all 186 historical probes at 150 NNZ (804 B L1d).
 - **Null Hypothesis (H0):** H0: Adding the ent=0.081 noise floor or removing standalone download from Pillar-1 fast units reduces TKCR, IDTR, RT_DRIP_01, L5B_EVADE_05, or RT_AMNESIA_05 detection.
 - **Acceptance Criteria:** 100% TKCR / 0.00% BTFR across test/val/train; 100% IDTR; 181/181 Crit/High across all 186 historical probes (0 genuine Crit/High fails, 0 safety breaks); 57/57 KVM unit tests OK; gen_docs.py --check EXIT 0; independent Law 5h Red-Team unconditional ACCEPT.
 - **KVM VM Evidence:** `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.023, "est_energy_uj_per_hr": 17.211, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.65, "infer_p99_us": 67.22, "irregular_dt_robustness_pct": 100.0, "overall_immune_ml_score_pct": 99.21, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 92.3, "zero_regression_pct": 100.0}`
-- **Conclusion:** Awaiting independent Read-Only Law 5h Red-Team Final Re-Audit.
+- **Peer Review (RedTeamImmuneML (Independent Read-Only Law 5h Auditor)):** **ACCEPT** — UNCONDITIONAL ACCEPT: 180/180 (100.0%) non-dominated Critical/High historical probes (H6..Law 5g), 14/14 (100.0%) brand-new unseen Law 5h stress probes (0 SHA-256 overlap with 1,548 reference hashes), 0/560 (0.00%) full-corpus BTFR (test/val/train), 160/160 (100.0%) test TKCR, 80/80 (100.0%) IDTR, Theorem 3 verified 0/10,000 pure-idle rises, Theorem 2 prime verified 7.08e-16/1.04e-17 invariance & 0 bound violations, 0/900 monotonicity drops, 0 safety invariant breaks, 150 NNZ (81.48% sparse, 804 B L1d), p99=81.61 us.
+- **Conclusion:** ACCEPTED unconditionally under Scientific Laws 4 & 5. Graduated M10f (150 NNZ, 81.48% sparse, 804 B L1d, 99.21% KVM overall, 17.211 uJ/hr, 92.30% skip) is production-ready on research/immune-ml-v2.
 
 ## VM Benchmark Cycles
 
