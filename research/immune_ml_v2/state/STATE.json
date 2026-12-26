@@ -2,15 +2,15 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 01:50:12 UTC",
+  "updated_at": "2026-12-26 02:14:14 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 6b \u00b7 H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
     "kernel": "Linux 6.8.0-163-generic",
-    "runs_completed": 7,
-    "last_run_at": "2026-12-26 01:43:44 UTC"
+    "runs_completed": 8,
+    "last_run_at": "2026-12-26 02:14:14 UTC"
   },
   "kpis": {
     "baseline": {
@@ -31,17 +31,17 @@
     "current": {
       "temporal_killchain_recall_pct": 100.0,
       "benign_twin_fpr_pct": 0.0,
-      "irregular_dt_robustness_pct": 100.0,
-      "healing_blast_reduction_pct": 90.19,
+      "irregular_dt_robustness_pct": 98.75,
+      "healing_blast_reduction_pct": 95.38,
       "battery_energy_efficiency_pct": 100.0,
       "anti_poisoning_drift_resilience_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "infer_p99_us": 52.59,
-      "est_energy_uj_per_hr": 18.659,
-      "wakeup_skip_pct": 90.56,
-      "cpu_duty_pct": 0.0205,
+      "infer_p99_us": 63.51,
+      "est_energy_uj_per_hr": 18.608,
+      "wakeup_skip_pct": 90.48,
+      "cpu_duty_pct": 0.0208,
       "zero_regression_pct": 100.0,
-      "overall_immune_ml_score_pct": 98.77
+      "overall_immune_ml_score_pct": 99.27
     }
   },
   "agents": [
@@ -88,20 +88,21 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "62f8b19",
-        "when": "6 minutes ago",
-        "subject": "H7b: M9b 4-pillar sparse globally-monotone NCP liquid sentinel (75/75 H6+Law5, KVM 98.77%, 52.6us p99)"
+        "sha": "bd0f6f0",
+        "when": "24 minutes ago",
+        "subject": "Law 5b Red-Team Audit on H7b (62f8b19): REJECT (75/75 H6+Law5 pass, 9/21 unseen; L5B-RC1..RC5)"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "2 hours ago",
+        "when": "3 hours ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 6,
+    "commits_ahead_of_main": 7,
     "recent_commits": [
-      "62f8b19 (HEAD -> research/immune-ml-v2) H7b: M9b 4-pillar sparse globally-monotone NCP liquid sentinel (75/75 H6+Law5, KVM 98.77%, 52.6us p99)",
+      "bd0f6f0 (HEAD -> research/immune-ml-v2) Law 5b Red-Team Audit on H7b (62f8b19): REJECT (75/75 H6+Law5 pass, 9/21 unseen; L5B-RC1..RC5)",
+      "62f8b19 H7b: M9b 4-pillar sparse globally-monotone NCP liquid sentinel (75/75 H6+Law5, KVM 98.77%, 52.6us p99)",
       "6a5e726 research(immune-ml-v2): record H7 Law 5 unseen generalization REJECT audit (50/50 H6, 8/25 Law 5)",
       "4698844 feat(immune-ml): H7 dual-timescale monotone liquid sentinel (M8) fixing RC-1..RC-10",
       "8725737 research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)",
@@ -109,5 +110,5 @@
       "c82a48c chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
     ]
   },
-  "phase": "Phase 7c: H7c (M10) Smooth Cliff-Free Architectural Hardening"
+  "phase": "Phase 7c: Law 5c Unseen Generalization Re-Audit"
 }

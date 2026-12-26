@@ -307,8 +307,51 @@ class TestHearthImmuneML(unittest.TestCase):
                 )
                 self.assertEqual(rep.final_response, hi_bindings.ResponseLevel.M1)
                 self.assertEqual(rep.status, hi_bindings.HealStatus.THROTTLED_M1)
+                # m1=0.60, m2=NaN -> m2 default MUST clamp to >= m1 + 0.20 = 0.80 so score=0.72 -> M1
+                sig2 = hearth_immune.ThreatSignal(
+                    incident_id="nan-thr-2",
+                    score=0.72,
+                    corroborated=False,
+                    detector_sources=("liquid_sentinel",),
+                    pids=(),
+                    lineage_id="nan-thr-test-2",
+                )
+                rep2 = eng.handle_signal(sig2, m1_threshold=0.60, m2_threshold=float("nan"))
+                self.assertEqual(rep2.final_response, hi_bindings.ResponseLevel.M1)
             finally:
                 eng.close()
+
+    def test_law5b_cliff_free_partial_enc_3tier_cache_and_scoped_swarm(self) -> None:
+        # L5B-RC5: 70 KiB lineage IDs differing at byte 35,000 must NOT collide
+        z = "Z" * 70_000
+        self.assertNotEqual(
+            iml._canonical_lineage_id(z[:35000] + "A" + z[35001:]),
+            iml._canonical_lineage_id(z[:35000] + "B" + z[35001:]),
+        )
+
+        # L5B-RC4: 520 distinct non-hex hot families must NOT evict dormant Stage-1 cred latch
+        s_mf = iml.LiquidImmuneSentinel()
+        v_s1 = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.65]
+        s_mf.observe("stage1_target", v_s1, 3.0)
+        v_hot = [1.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.40, 0.0, 0.0, 0.50, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        letters = "ghijklmnopqrstuvwxyz"
+        for i in range(520):
+            fam = f"fam_{letters[(i // 400) % 20]}{letters[(i // 20) % 20]}{letters[i % 20]}"
+            s_mf.observe(fam, v_hot, 3.0)
+        self.assertIn("stage1_target", s_mf._lineages)
+
+        # L5B-RC3: Scoped encryption swarm never weaponizes unrelated single-tick journald
+        s_sw = iml.LiquidImmuneSentinel()
+        v_atk = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.35, 0.35, 0.0, 0.14, 0.0, 0.40, 0.60, 0.0, 0.0]
+        for i in range(4):
+            s_sw.observe(f"ransom_w_{i}", v_atk, 3.0)
+        v_jour = [0.0, 0.0, 0.0, 0.22, 0.0, 0.0, 0.0, 0.38, 0.48, 0.0, 0.14, 0.0, 0.24, 0.44, 0.0, 0.0]
+        self.assertEqual(s_sw.observe("innocent_journald", v_jour, 3.0).recommended_level, 0)
+
+        # L5B-RC1: LockBit partial-file encryption (ren=0.45, ent=0.37) triggers >=M1
+        s_lb = iml.LiquidImmuneSentinel()
+        v_lb = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.40, 0.45, 0.0, 0.14, 0.0, 0.45, 0.37, 0.0, 0.0]
+        self.assertGreaterEqual(max(s_lb.observe("lb", v_lb, 3.0).recommended_level for _ in range(15)), 1)
 
 
 if __name__ == "__main__":

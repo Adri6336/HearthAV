@@ -831,7 +831,7 @@ class ImmuneEngine:
     def _safe_threshold(val: Any, default: float, lo: float, hi: float) -> float:
         """Fail-closed finite threshold clamp (rejects NaN, Inf, bool, and non-numbers)."""
         if type(val) not in (int, float) or not math.isfinite(val):
-            return default
+            return max(lo, min(hi, float(default)))
         return max(lo, min(hi, float(val)))
 
     @staticmethod

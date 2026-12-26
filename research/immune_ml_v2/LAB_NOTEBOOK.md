@@ -2,8 +2,8 @@
 
 - **Branch:** `research/immune-ml-v2`
 - **Status:** `RUNNING` — Phase 6b · H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 01:50:12 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 7)
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 02:14:14 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 8)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
 
@@ -11,17 +11,17 @@
 | :--- | :---: | :---: | :---: |
 | `temporal_killchain_recall_pct` | `25.0` | `100.0` | `+75.00` |
 | `benign_twin_fpr_pct` | `0.0` | `0.0` | `+0.00` |
-| `irregular_dt_robustness_pct` | `62.5` | `100.0` | `+37.50` |
-| `healing_blast_reduction_pct` | `30.0` | `90.19` | `+60.19` |
+| `irregular_dt_robustness_pct` | `62.5` | `98.75` | `+36.25` |
+| `healing_blast_reduction_pct` | `30.0` | `95.38` | `+65.38` |
 | `battery_energy_efficiency_pct` | `73.1` | `100.0` | `+26.90` |
 | `anti_poisoning_drift_resilience_pct` | `75.0` | `100.0` | `+25.00` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `infer_p99_us` | `39.9` | `52.59` | `+12.69` |
-| `est_energy_uj_per_hr` | `55.29` | `18.659` | `-36.63` |
-| `wakeup_skip_pct` | `0.0` | `90.56` | `+90.56` |
-| `cpu_duty_pct` | `0.0407` | `0.0205` | `-0.02` |
+| `infer_p99_us` | `39.9` | `63.51` | `+23.61` |
+| `est_energy_uj_per_hr` | `55.29` | `18.608` | `-36.68` |
+| `wakeup_skip_pct` | `0.0` | `90.48` | `+90.48` |
+| `cpu_duty_pct` | `0.0407` | `0.0208` | `-0.02` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
-| `overall_immune_ml_score_pct` | `70.7` | `98.77` | `+28.07` |
+| `overall_immune_ml_score_pct` | `70.7` | `99.27` | `+28.57` |
 
 ## Session 4 Hypotheses Ledger (`H1`+)
 
@@ -144,3 +144,4 @@
 - **S4_C3_H5_PROD** (2026-12-26 00:26:22 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.017, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 100.0, "infer_p99_us": 48.2, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.69, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}`
 - **S4_C4_H7_HARDENED** (2026-12-26 00:56:15 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0213, "est_energy_uj_per_hr": 16.669, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.65, "infer_p99_us": 93.43, "irregular_dt_robustness_pct": 100.0, "overall_immune_ml_score_pct": 99.21, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.52, "zero_regression_pct": 100.0}`
 - **S4_C5_H7B_FINAL** (2026-12-26 01:43:44 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0205, "est_energy_uj_per_hr": 18.659, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 90.19, "infer_p99_us": 52.59, "irregular_dt_robustness_pct": 100.0, "overall_immune_ml_score_pct": 98.77, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 90.56, "zero_regression_pct": 100.0}`
+- **S4_C6_H7C_M10** (2026-12-26 02:14:14 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0208, "est_energy_uj_per_hr": 18.608, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 95.38, "infer_p99_us": 63.51, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 99.27, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 90.48, "zero_regression_pct": 100.0}`

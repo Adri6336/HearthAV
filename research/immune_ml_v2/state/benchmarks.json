@@ -429,6 +429,79 @@
       },
       "notes": "KVM VM (Linux 6.8.0-163-generic) verified 98.77% overall, 52.59us p99 (1.78x faster than M8), 18.66 uJ/hr, 924B L1d (210 sparse UINT8 weights, 74.1% sparse), 51/51 KVM immune tests OK, 75/75 adversarial probes (50/50 H6 + 25/25 Law 5, 0 safety breaks). Ready for Law 5b Independent Red-Team Re-Audit.",
       "recorded_at": "2026-12-26 01:43:44 UTC"
+    },
+    {
+      "cycle_id": "S4_C6_H7C_M10",
+      "hypothesis_id": "H7c",
+      "model": "M10_H7C_SMOOTH_DUAL_STAGE_NCP_LIQUID",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 98.75,
+        "healing_blast_reduction_pct": 95.38,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 63.51,
+        "est_energy_uj_per_hr": 18.608,
+        "wakeup_skip_pct": 90.48,
+        "cpu_duty_pct": 0.0208,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 99.27
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 79,
+          "total": 80,
+          "score_pct": 98.75,
+          "notes": "mean regime score drift=0.0079"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 95,
+          "total": 100,
+          "score_pct": 95.38,
+          "notes": "blast reduction=89.74% (8/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "18.608 uJ/hr, skip=90.48%, CPU=0.0208%, mem=1114B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=32.33us, p99=63.51us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "notes": "KVM VM (Linux 6.8.0-163-generic) verified 99.27% overall (HEBG=95.38%, TKCR=100%, BTFR=0%, IDTR=98.75%, BEEP=100% at 18.61 uJ/hr & 858B L1d / 177 sparse UINT8 synapses, p99=63.51us), 52/52 KVM tests OK, 28/28 unseen benign workflows at M0 (max 0.0522), 0/900 global monotonicity drops, 0 safety breaks. Ready for Law 5c Independent Red-Team Re-Audit.",
+      "recorded_at": "2026-12-26 02:14:14 UTC"
     }
   ]
 }
