@@ -51,3 +51,13 @@ accessibility compliance.
 Every cycle retains its measurements. Any failed gate requires a recorded revision
 and a new check that extends the failing case. Host-side self-review and VM evidence
 cannot substitute for an independent review or a human participant study.
+
+## Amendment after first design review · H1b
+
+The stakeholder found the vector studies too cartoon-like. Retire the draft
+illustrations before coding the switcher. Use hand-authored Blender scenes for
+six ray-traced stills. Check at least one large crop and one gallery view per
+scene, alongside the original H1 criteria. Check the original material and
+lighting source into the repository. No renderer, procedural scene code or 3D
+library may be needed on the user's machine. A working implementation can
+satisfy technical gates while aesthetic approval remains with the stakeholder.

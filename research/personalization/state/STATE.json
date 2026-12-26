@@ -1,19 +1,19 @@
 {
   "program": "Session 8 · Desktop appearance and sound",
   "started_at": "2026-12-26T20:49:24+00:00",
-  "status": "RUNNING",
+  "status": "COMPLETE",
   "agents": [
     "Desktop investigator"
   ],
   "vm_lab": {
-    "runs_completed": 3,
+    "runs_completed": 6,
     "kernel": "6.8.0-163-generic"
   },
-  "current_phase": "Designing six styles and a separate desktop Appearance page.",
+  "current_phase": "Engineering complete. Stakeholder assessment, independent review and the proposed human study remain open.",
   "branch": "codex/hearth-personalization-research",
-  "updated_at": "2026-12-26T20:56:57+00:00",
+  "updated_at": "2026-12-26T22:36:32+00:00",
   "git": {
-    "head_at_measurement": "c6c4292",
+    "head_at_measurement": "25b5606",
     "base": "023b56d6023aeaad4e0ea4ffa012eed2fdca7713"
   },
   "kpis": {
@@ -27,10 +27,10 @@
     },
     "current": {
       "banks": 7,
-      "combinations": 7,
+      "combinations": 42,
       "cues": 21,
       "invalid": 0,
-      "themes": 1,
+      "themes": 6,
       "unique_wavs": 147
     }
   }

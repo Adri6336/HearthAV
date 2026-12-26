@@ -6,11 +6,29 @@
     "hypothesis": "A scoped theme class and original artwork will enable six live styles without changing protection controls or warning meaning.",
     "null_hypothesis": "At least one style cannot be restored, masks a warning or changes a protection setting.",
     "acceptance_criteria": "6/6 live switches and reopens, zero GTK CSS errors, zero protection draft changes. Check text and focus targets, a smaller viewport and larger text.",
-    "status": "TESTING",
+    "status": "REVISED",
     "branch": "codex/hearth-personalization-research",
     "cycle": "C0",
     "owner_agent": "Desktop investigator",
-    "peer_review": "Pending"
+    "peer_review": "Pending",
+    "conclusion": "The stakeholder rejected the illustration style at design review. Retired the three vector drafts before integration. Keep the accessibility and isolation gates.",
+    "commit_sha": "8c12950"
+  },
+  {
+    "id": "H1b",
+    "title": "Physically modelled surfaces",
+    "problem": "The first hand-drawn samples looked cartoon-like to the stakeholder.",
+    "hypothesis": "Original 3D stills and matching GTK materials can give all six choices a distinct identity while preserving the desktop controls.",
+    "null_hypothesis": "The revised designs miss a functional gate or are still perceived as too cartoon-like.",
+    "acceptance_criteria": "Keep all H1 checks. Ray trace 6/6 scenes from hand-written Blender code, verify each in the real desktop and in shipping inventories. Leave subjective approval to the stakeholder.",
+    "status": "TESTING",
+    "branch": "codex/hearth-personalization-research",
+    "cycle": "C2",
+    "owner_agent": "Desktop investigator",
+    "peer_review": "Pending",
+    "parent_hypothesis": "H1",
+    "conclusion": "Technical criteria met in five layouts, including 600 background measurements. Independent visual review and the stakeholder judgment of the new materials remain open.",
+    "commit_sha": "25b5606"
   },
   {
     "id": "H2",
@@ -34,11 +52,13 @@
     "hypothesis": "Each theme can be used with every bank, with a per-event override that respects global mute, alert level and alert priority.",
     "null_hypothesis": "An override bypasses suppression, changes policy, or accepts data beyond the closed set.",
     "acceptance_criteria": "At least 42 audible theme and bank combinations, zero unexpected playbacks or policy writes in the test matrix. Exercise unsafe files and unavailable playback.",
-    "status": "TESTING",
+    "status": "ACCEPTED",
     "branch": "codex/hearth-personalization-research",
     "cycle": "C0",
     "owner_agent": "Desktop investigator",
-    "peer_review": "Pending"
+    "peer_review": "Pending",
+    "conclusion": "All 42 audible pairings and six silent cases worked in GTK. No unexpected dispatch in 756 mock decisions or changes to protection drafts. Priority was verified within one process.",
+    "commit_sha": "25b5606"
   },
   {
     "id": "H4",

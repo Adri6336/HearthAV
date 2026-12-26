@@ -10,7 +10,8 @@ Welcome to HearthAV's unified research repository. Every scientific investigatio
 | :--- | :--- |
 | **How to do the science, use every tool, & run future research** | [`SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md`](SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md) |
 | **Formal dated research papers (human-first monographs)** | [`papers/`](papers/) |
-| **Latest HearthMesh v1 (Session 7) — Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense** | [`hearthmesh_v1/`](hearthmesh_v1/) ([`FINAL_REPORT.md`](hearthmesh_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthmesh_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthmesh_v1/LITERATURE_REVIEW.md)) |
+| **Desktop appearance and sound (Session 8)** | [Results](personalization/FINAL_REPORT.md) · [Evidence](personalization/LITERATURE_REVIEW.md) · [Proposed participant study](personalization/STUDY_PROTOCOL.md) · [Try it](../HearthAV/docs/guides/APPEARANCE.md) |
+| **HearthMesh v1 (Session 7) — Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense** | [`hearthmesh_v1/`](hearthmesh_v1/) ([`FINAL_REPORT.md`](hearthmesh_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthmesh_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthmesh_v1/LITERATURE_REVIEW.md)) |
 | **HearthWall v2 (Session 6) — Adaptive, Stateful, Battery-Optimized & Deceptive Firewall** | [`hearthwall_v2/`](hearthwall_v2/) ([`FINAL_REPORT.md`](hearthwall_v2/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](hearthwall_v2/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](hearthwall_v2/LITERATURE_REVIEW.md)) |
 | **HearthMem v1 (Session 5) — Battery-Optimized Live Process Memory Inspection** | [`memory_inspector_v1/`](memory_inspector_v1/) ([`FINAL_REPORT.md`](memory_inspector_v1/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](memory_inspector_v1/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](memory_inspector_v1/LITERATURE_REVIEW.md)) |
 | **HearthImmune ML v2 (Session 4) — Battery-Efficient Liquid ML & Active Healing** | [`immune_ml_v2/`](immune_ml_v2/) ([`FINAL_REPORT.md`](immune_ml_v2/FINAL_REPORT.md), [`DEFENSE_METRICS_SPEC.md`](immune_ml_v2/DEFENSE_METRICS_SPEC.md), [`LITERATURE_REVIEW.md`](immune_ml_v2/LITERATURE_REVIEW.md)) |
@@ -30,6 +31,7 @@ research/
 ├── SCIENTIFIC_METHODOLOGY_AND_TOOLKIT_GUIDE.md      # Complete methodology & tool handbook for future sessions
 │
 ├── papers/                                          # Formal dated technical monographs
+│   ├── 2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md
 │   ├── 2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md
 │   ├── 2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md
 │   ├── 2026-12-25_HEARTHAV_CUSTOM_SCANNER_V5_RESEARCH_PAPER.md
@@ -37,6 +39,17 @@ research/
 │   ├── 2026-12-25_HEARTHIMMUNE_ML_V2_LIQUID_BATTERY_PAPER.md
 │   ├── 2026-12-25_HEARTHSHELL_V3_BASH_INSPECTOR_RESEARCH_PAPER.md
 │   └── 2026-12-25_HEARTHSHELL_V4_MOVED_GOALPOST_DEFENSE_PAPER.md
+│
+├── personalization/                                 # Session 8 · Desktop themes, earcons and warning legibility
+│   ├── DEFENSE_METRICS_SPEC.md                       #   Engineering criteria and H1b design amendment
+│   ├── LITERATURE_REVIEW.md                         #   Peer-reviewed evidence and contrary findings
+│   ├── FINAL_REPORT.md                              #   Measurements, design reviews and reproduction
+│   ├── STUDY_PROTOCOL.md                            #   Proposed paired study, no participant data
+│   ├── LAB_NOTEBOOK.md                              #   Chronological record
+│   ├── gui/                                         #   Research viewer and temporary profile preview
+│   ├── reports/                                     #   GTK checks, example screens and listening sample
+│   ├── scripts/                                     #   Measurement, tracker, audio and paired analysis
+│   └── state/                                       #   KVM cycles, hypothesis cards and events
 │
 ├── hearthmesh_v1/                                   # Session 7: Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Orchestration (H1–H13★)
 │   ├── LITERATURE_REVIEW.md                         #   26-citation survey (HOLMES, POIROT, NoDoze, RapSheet, NODLINK, Goyal NDSS, Vovk-Wang AoS, Ramdas, Angelopoulos, Krause-Guestrin, Horowitz, Le Sueur)
@@ -132,6 +145,7 @@ research/
 
 | Date | Program | Release Target | Headline Verified Outcome (Air-Gapped KVM VM) | Paper |
 | :---: | :--- | :---: | :--- | :--- |
+| **2026-12-26** | **Desktop appearance and sound (Session 8)** | Branch candidate | KVM verified 6 looks, 7 banks, 147 distinct clips. Host GTK checks covered 42 audible pairings and six silent choices. Human study pending. | [Read paper](papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md) |
 | **2026-12-26** | **HearthMesh v1 (Session 7)** | `4.1.0~rc2~dev6.4.9` | 8 cross-subsystem cohesion & battery metrics (`M0→M6 / H13★`, zero-unsafe Rust `hearth-fusion::mesh` + `hearthd` + bit-exact `hearth_mesh.py`/`monitor.py`): `67.80% → 100.00%`, `CPDR 21.4% → 100.0%`, `BTFR 0.00%`, `CUEE 0% → 100%` (`23.0×` faster TTD), `AERS 57.1% → 100%`, energy `1.670 → 0.07346 J/hr` (**22.7×** below `M0` silos, **1,314.9×** below `M1` eager EDR, `0` idle wakes/hr, `502.5 KiB <= 512 KiB`, `0.890 µs` p99), `100`-probe 6-round Law 5e `ACCEPT` (`100/100 EQ` parity, `RC-01..36` closed) | [Read Paper](papers/2026-12-26_HEARTHMESH_V1_COHESIVE_APT_DEFENSE_PAPER.md) |
 | **2026-12-26** | **HearthWall v2 (Session 6)** | `4.1.0~rc2~dev6.4.8` | 8 firewall, deception & battery metrics (`M0→M6 / H11★`, zero-unsafe Rust `hearth-wall::inbound` + Clang 18 `wall_xdp.bpf.c` + `firewall_adaptive.py`): `64.15% → 100.00%`, `APDR 25.0% → 100.0%`, `BTFR 0.00%`, `DCPE 0% → 100%` (`2.507 b` MTD, `18.0×` tarpit), `SPOF 16.7% → 100%`, energy `5.924 → 0.2246 J/hr` (**26.4×** vs `M0`, **66.4×** vs `M1`, **266.7×** vs `M2`, `0` idle wakes, `493.0 KiB`, `0.349 µs` p99), `52`-probe 4-round Law 5c `ACCEPT` (`RC-01..27` closed) | [Read Paper](papers/2026-12-26_HEARTHWALL_V2_ADAPTIVE_DECEPTIVE_FIREWALL_PAPER.md) |
 | **2026-12-25** | **HearthMem v1 (Session 5)** | `4.1.0~rc2~dev6.4.7` | 8 live-memory & battery metrics (`M0→H9c★`, zero-`smaps` binary PTE + Tier-00 `schedstat`, zero `SIGSTOP`, zero swap-ins): `62.18% → 99.72%`, `IMTR 27.3% → 100%`, `BTFR 0.00%`, `EVSR 50% → 100%`, `CIFA 0% → 100%`, energy `30.95 → 14.63 J/hr` (**2.12×** below baseline `M0`, **174.1×** below brute-force `M1`, `100%` skip, `0.113%` CPU, `9.92 ms` p99), `44/44` 4-round Law 5c `ACCEPT` (`RC-1..19` closed) | [Read Paper](papers/2026-12-25_HEARTHAV_MEMORY_INSPECTOR_V1_RESEARCH_PAPER.md) |
@@ -149,6 +163,10 @@ research/
 ```sh
 # 1. Verify the reusable air-gapped KVM VM lab (~5 s)
 python3 HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py smoke
+
+# Launch the Session 8 viewer or try the controls in a temporary profile
+python3 -IB research/personalization/gui/viewer.py
+python3 -IB research/personalization/gui/preview.py --theme aero
 
 # 2. Launch the Session 7 (HearthMesh v1) Live GTK 3 Scientific Research Viewer
 python3 research/hearthmesh_v1/gui/research_viewer_mesh.py

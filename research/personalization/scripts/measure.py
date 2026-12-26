@@ -60,7 +60,14 @@ def measure():
                     fail.append([bank, cue, *row])
         metrics[bank] = {key: [min(xs), max(xs)] for key, xs in
                          zip(("ms", "peak_dbfs", "mono_rms_dbfs", "edge"), zip(*rows))}
+    system = UI.parents[1] / "system"
+    media = {}
+    for pattern in ("scene-*.jpg", "voices*.zip"):
+        for path in sorted(system.glob(pattern)):
+            payload = path.read_bytes()
+            media[path.name] = {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
     return {
+        "desktop_files": media,
         "vm_kernel": platform.release(), "python": platform.python_version(),
         "summary": {"themes": len(themes), "banks": len(banks), "cues": len(voices.CUES),
                     "unique_wavs": len(seen), "combinations": len(themes) * len(banks),

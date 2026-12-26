@@ -1,0 +1,147 @@
+# Personalizing a Linux security console without obscuring its warnings
+
+**HearthAV desktop research · Session 8 · 26 December 2026**
+
+*Engineering study and design review. The independent review and participant
+study remain open.* [Technical report](../personalization/FINAL_REPORT.md) ·
+[Try the controls](../../HearthAV/docs/guides/APPEARANCE.md) ·
+[Prototype and measurement log](../personalization/LAB_NOTEBOOK.md)
+
+## Abstract
+
+Can the same security console evoke an early desktop, a portable music player
+or a sunlit landscape while keeping protection decisions in familiar places?
+We implemented six visual themes, independent artwork and seven sound banks
+in HearthAV's GTK 3 console. We compared the original desktop with the new
+implementation in an isolated Linux guest and tested actual widgets on a
+separate virtual display. All 42 theme and sound pairings worked in the panel.
+An extended review found two cases where decorative surfaces obscured text.
+After revision, the lowest contrast across 600 sampled label backgrounds was
+5.05 to 1. The methods measure software behavior and signal properties. Whether
+the choices improve appeal, comprehension or long-term use remains unknown.
+
+## Why offer a choice?
+
+One reason to personalize is a practical tension in the design brief. The same
+person who wants to recognize a familiar machine at a glance also needs to
+recognize a change in its protection state. A warm first impression can be a
+liability if the program looks reassuring when monitoring is off.
+
+Two often conflated outcomes are how usable software *seems* and how well a
+person can complete a task with it. In simulated ATM use, aesthetics affected
+usability ratings [Tractinsky, Katz and Ikar, 2000](https://www.sciencedirect.com/science/article/pii/S095354380000031X).
+The relationship differed in an online shop experiment
+[Tuch et al., 2012](https://www.sciencedirect.com/science/article/pii/S0747563212000908).
+In a web experiment the same content appeared more credible under more
+polished presentation [Robins and Holmes, 2008](https://www.sciencedirect.com/science/article/abs/pii/S0306457307000568).
+None of these studies tested endpoint security. They motivate measuring appeal
+and correct responses separately, including a specific question about false
+reassurance in manual mode.
+
+The evidence for personalization also has limits. A control-room experiment
+examined changes to layout and configuration in a student population
+[Burkolter et al., 2014](https://pubmed.ncbi.nlm.nih.gov/23684120/).
+Work on historic automobile designs found variation in nostalgic preference
+[Schindler and Holbrook, 2003](https://onlinelibrary.wiley.com/doi/abs/10.1002/mar.10074).
+Our design inference is modest. Let the owner choose what feels familiar.
+Avoid guessing a preferred decade from a person's age or system details.
+
+## The first review changed the visual method
+
+The first illustrated samples read as cartoon-like to the stakeholder.
+We recorded H1 as revised, retired the drafts and retained its functional
+criteria. H1b used hand-built geometry, material shaders and studio lighting.
+Each scene uses an object with recognizable physical details.
+The Home key has a shaped cap. The portable
+discs have stamped metal shutters and a transparent hub. The desktop logo
+has a beveled rim and enamel inlay. Frutiger Aero uses refraction through
+droplets on a ribbed blade. TikTok Y2K uses a chrome knot whose reflections
+carry the two accent colors. The receiver uses a milled dial and a lit meter.
+
+An individual can keep the object and change the rest of the interface.
+This matters because remembering a device fondly need not imply a preference
+for lower contrast, noisy backgrounds, animation or sounds. Each image can
+be confined to the status display or replaced by the old shield. No wallpaper
+is changed outside HearthAV. The app starts with Hearth Classic.
+
+![Gallery of six materials and subjects in the live GTK panel](../../HearthAV/docs/images/HearthAV-Appearance.png)
+
+## What must remain recognizable?
+
+Routine notifications can affect attention to security warnings with similar
+visual characteristics [Vance et al., SOUPS 2019](https://www.usenix.org/conference/soups2019/presentation/vance).
+We kept status words, symbols, warning counts and actions in their existing
+locations. Critical status reduces the prominence of the illustration. A red
+edge and a rose panel distinguish the warning even from orange controls.
+The preview plays sounds only on request and never presents a simulated
+malware dialog. We did not measure habituation.
+
+The following captures use **simulated test states**. They say nothing about
+protection on the reader's machine.
+
+| A familiar object can look reassuring when monitoring is off | A warm theme still needs an unmistakable failure state |
+| --- | --- |
+| [![Manual scans only in Midnight Hi-Fi](../personalization/reports/hifi-manual.png)](../personalization/reports/hifi-manual.png) | [![Critical protection check failure in Tangerine](../personalization/reports/tangerine-critical.png)](../personalization/reports/tangerine-critical.png) |
+
+For sound, we varied the instrument while keeping each new event's attack
+pattern fixed. Changing the main bank leaves individual overrides intact.
+A possible threat has two short attacks and a separated final attack across
+the five new banks. This choice follows evidence that both spectral and
+temporal features influence perceived urgency
+[Edworthy, Loxley and Dennis, 1991](https://pubmed.ncbi.nlm.nih.gov/1860703/).
+A competing approach deserves testing. In mobile notifications, familiar
+auditory icons performed better on several measures than abstract tones
+[Garzonis et al., CHI 2009](https://researchportal.bath.ac.uk/en/publications/auditory-icon-and-earcon-mobile-service-notifications-intuitivene/).
+A listener might enjoy a chime and misidentify it. We propose a confusion
+matrix before instruction and again after a delay. The
+[listening sample](../personalization/reports/scan-finished.wav) compares a
+single routine event across instruments. It contains no critical warning.
+
+## What failed, and how we tested the revisions
+
+The [original protocol](../personalization/DEFENSE_METRICS_SPEC.md) separated
+choice counts, signal measurements, storage behavior and human outcomes.
+The baseline was one stylesheet, 21 events and 42 clips. The final catalogue
+has 147 distinct decoded files, including 105 new sounds. All new cues met the
+duration, peak, mono power and endpoint limits. Equal timing across banks
+survived a mono pulse check on the three critical events. A digest distinguishes
+files. Only a listener can establish whether they are distinguishable by ear.
+
+Several findings changed the implementation.
+
+1. A wide table on a hidden page forced controls outside the small window.
+   GTK now sizes the visible page independently. We tested the switcher and
+   status actions down to 800 × 600, and larger type in two larger layouts.
+2. Static swatches missed a bright region under the Classic critical signal.
+   Its contrast fell as low as 3.235 to 1. Restricting the copper reflection
+   to the portrait restored contrast. A wider page review also found a cream
+   recovery card with near-white text in dark themes. We added checks of both
+   selected and unselected backgrounds. We used the W3C's
+   [contrast method](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum)
+   as a design target. Coverage is limited to the sampled widgets.
+3. A single archive of all effects exceeded the existing integrity limit.
+   We restored the byte-identical original archive, split new banks and verified
+   each shipped file. The complete Debian package has a separate 12 MiB bound.
+4. A live theme change while editing protection could have confused the meaning
+   of Save and Discard. Appearance now persists immediately to separate local
+   files. We exercised unsaved drafts, denied writes, muted events, the player
+   priority rule and keyboard-only navigation.
+
+## The unresolved question
+
+H4 asks whether offering a choice improves mean appeal by at least half a
+point on a seven-point scale while retaining correct critical responses to
+within five percentage points. The [prospective study](../personalization/STUDY_PROTOCOL.md)
+specifies the order of tasks, consent, analysis, uncertainty and missing data.
+No participants have been recruited. Its numeric gates cannot certify safety.
+Even a relative pass with low accuracy in both conditions warrants redesign.
+
+We recommend testing manual-mode comprehension and untrained sound recognition
+first in a formative study. Both are plausible failure modes that would be
+missed by counting options or asking only which screenshot looks best.
+Nothing in this work estimates protection against new malware, adoption, or
+attack detection. Independent review is still needed before research graduation.
+
+[Evidence review and limitations](../personalization/LITERATURE_REVIEW.md) ·
+[Reproduction and validation](../personalization/FINAL_REPORT.md) ·
+[Machine-readable measurements](../personalization/state/benchmarks.json)

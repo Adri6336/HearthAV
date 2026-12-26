@@ -564,6 +564,16 @@
   ],
   "research_programs": [
     {
+      "dir": "research/personalization",
+      "name": "Desktop appearance, event sounds and warning legibility (Session 8)",
+      "status": "candidate",
+      "report": "research/papers/2026-12-26_HEARTHAV_DESKTOP_PERSONALIZATION.md",
+      "target_subsystems": [
+        "desktop_ux"
+      ],
+      "notes": "Six GTK styles and 147 desktop cues. KVM checks covered media and local choices. Host GTK checks covered 42 audible pairings, silent settings and 600 label backgrounds. Independent review and participant outcomes remain open."
+    },
+    {
       "dir": "research/hearthmesh_v1",
       "name": "HearthMesh v1 Cross-Subsystem Causal Cohesion, OP-eFuse & VoI Battery-Optimal APT Defense R&D (Session 7)",
       "status": "graduated",

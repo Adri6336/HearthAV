@@ -21,6 +21,14 @@ gender or installed software. Even work on preferences for historic car designs
 found substantial variation in nostalgic attachment.
 [Schindler and Holbrook, 2003, Psychology & Marketing](https://onlinelibrary.wiley.com/doi/abs/10.1002/mar.10074).
 
+Presentation can also change how much users believe a message. In an experiment
+on web pages, ratings of content credibility rose when the same content received
+more polished treatment.
+[Robins and Holmes, 2008, Information Processing & Management](https://www.sciencedirect.com/science/article/abs/pii/S0306457307000568).
+There is a risk of overconfidence if this carries over to desktop security.
+That is why the preview contains no green “all clear” statement. Include a
+manual-only state in the task battery and ask whether files are being watched.
+
 ## What needs to stand apart
 
 Vance and colleagues found that habituation to routine notifications could carry
@@ -37,9 +45,18 @@ We therefore vary timbre independently from event timing, keep important pulses
 recognizable across banks and use repeated attacks for urgent events. Increasing
 peak amplitude is an unreliable way to convey severity across playback devices.
 Audition is explicit and optional. Visible status remains available in silence.
-A separate [peer-reviewed method for evaluating auditory warnings](https://pubmed.ncbi.nlm.nih.gov/7498187/)
+A separate [peer-reviewed method for evaluating auditory warnings](https://doi.org/10.1080/00140139508925267)
 informs our proposed confusion, recognition and urgency tasks. A distinct PCM
 digest cannot establish that a listener can tell two cues apart.
+
+There is evidence against relying on the abstract tones we chose. In mobile
+notification tasks, sounds with familiar real-world associations outperformed
+abstract earcons on recognition-related measures and preference.
+[Garzonis et al., CHI 2009](https://researchportal.bath.ac.uk/en/publications/auditory-icon-and-earcon-mobile-service-notifications-intuitivene/).
+We retained short synthesized sounds to support a consistent rhythmic family
+across five timbres. The panel always names the event and its severity.
+Test untrained recognition before teaching the mapping, then repeat after a
+delay. Consider more literal sounds if users cannot reliably recognize urgency.
 
 ## Engineering criteria
 
