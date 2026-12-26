@@ -116,10 +116,12 @@ def classify(level, reason, *, details=False, rule_id=None):
         kind = ("immune" if rule.startswith("immune.") else
                 "coverage" if level in ("limit", "error") or rule.startswith("coverage.") else
                 "browser" if rule.startswith("browser.") else
-                "kernel_policy" if rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.",
-                                                     "wall.", "gate.")) else
+                "kernel_policy" if (rule.startswith(("shield.", "protect.", "fw.", "agent.", "app.", "deception.",
+                                                     "wall.", "gate."))
+                                    or rule in ("mesh.r3_corroborated_stasis", "mesh.r4_corroborated_heal",
+                                                "mesh.r5_crossview_offline")) else
                 "file_heuristic" if rule == "fusion.yara" else
-                "process" if rule.startswith(("sensor.", "fusion.", "journal.")) else
+                "process" if rule.startswith(("sensor.", "fusion.", "journal.", "mesh.")) else
                 "process" if pid is not None else "startup" if level == "change" else
                 "bulk_activity" if rule.startswith("activity.") else "file_heuristic")
         return kind, rule, reason, pid

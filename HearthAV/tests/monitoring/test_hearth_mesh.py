@@ -370,6 +370,32 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertNotIn(rules.PLANE_MEMORY, recycled.active_planes)
         self.assertNotIn(rules.PLANE_NETWORK, recycled.active_planes)
 
+    def test_live_plugin_wiring_config_status_and_alert_rules(self) -> None:
+        import alert_rules
+
+        eng = hearth_mesh.HearthMeshEngine(mode="shadow", power="battery")
+        hearth_mesh.configure_monitor_mesh(eng, {"sensitivity": "balanced"}, verifier=False, economy=False)
+        self.assertEqual(eng.mode, "adaptive")
+        hearth_mesh.configure_monitor_mesh(eng, {"sensitivity": "high"}, verifier=False, economy=True)
+        self.assertEqual(eng.mode, "strict")
+        self.assertEqual(eng.power, "battery")
+        hearth_mesh.configure_monitor_mesh(eng, {"sensitivity": "high"}, verifier=True, economy=True)
+        self.assertEqual(eng.mode, "shadow")
+
+        snap = hearth_mesh.status_snapshot(eng)
+        self.assertTrue(snap["active"])
+        self.assertEqual(snap["mode"], "shadow")
+        stripped = hearth_mesh.strip_volatile_status({"mesh": snap})
+        self.assertNotIn("total_events", stripped["mesh"])
+        self.assertEqual(stripped["mesh"]["mode"], "shadow")
+
+        kind_r3, rule_r3, _, _ = alert_rules.classify("review", "HearthMesh corroborated a multi-plane threat", rule_id="mesh.r3_corroborated_stasis")
+        self.assertEqual(kind_r3, "kernel_policy")
+        self.assertEqual(rule_r3, "mesh.r3_corroborated_stasis")
+        kind_r1, rule_r1, _, _ = alert_rules.classify("review", "HearthMesh silently cued", rule_id="mesh.r1_silent_cue")
+        self.assertEqual(kind_r1, "process")
+        self.assertEqual(rule_r1, "mesh.r1_silent_cue")
+
 
 if __name__ == "__main__":
     unittest.main()

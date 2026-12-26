@@ -1614,6 +1614,9 @@ pub(super) fn run() -> Result<()> {
                                 "tactics": mesh_verdict.tactic_count
                             }),
                         );
+                        if let Some(client) = host.clients.get_mut(&c.uid) {
+                            client.push(mesh_verdict.rule_id, c.pid);
+                        }
                     }
                 }
                 let app_rule = host

@@ -2276,8 +2276,8 @@
       "mod_total": 148,
       "pub_cls_doc": 79,
       "pub_cls_total": 186,
-      "pub_fn_doc": 619,
-      "pub_fn_total": 1837
+      "pub_fn_doc": 621,
+      "pub_fn_total": 1839
     },
     "python_modules": 148,
     "python_tests": 130,
@@ -2285,7 +2285,7 @@
       "pub_doc": 912,
       "pub_total": 1850,
       "rs_files": 198,
-      "rs_loc": 125611,
+      "rs_loc": 125614,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2368,7 +2368,7 @@
         "inspection",
         "trap_alerts"
       ],
-      "loc": 148,
+      "loc": 150,
       "long_functions": [],
       "name": "alert_rules",
       "path": "HearthAV/src/audit_policy/alert_rules.py",
@@ -2383,6 +2383,7 @@
         "tests/monitoring/test_deception.py",
         "tests/monitoring/test_deception_calibration.py",
         "tests/monitoring/test_decoy_safety.py",
+        "tests/monitoring/test_hearth_mesh.py",
         "tests/scanning/test_blue_hardening_v5.py",
         "tests/scanning/test_hearthprobe.py",
         "tests/scanning/test_hearthprobe_explain_v5.py",
@@ -3943,12 +3944,12 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1693,
+      "loc": 1739,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 29,
+      "public_functions": 31,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -14606,6 +14607,11 @@
           "kind": "module",
           "line": 18,
           "target": "src/monitoring/hearth_mesh_rules.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 374,
+          "target": "src/audit_policy/alert_rules.py"
         }
       ],
       "role": "test"
@@ -18365,7 +18371,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1906,
+          "loc": 1909,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18394,7 +18400,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10101,
+      "loc": 10104,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

@@ -1615,6 +1615,34 @@ def sync_learning_state(mesh: HearthMeshEngine | None, paused: bool) -> bool:
     return bool(paused or mesh.learning_frozen)
 
 
+def configure_monitor_mesh(
+    mesh: HearthMeshEngine | None,
+    settings: dict[str, Any] | None,
+    *,
+    verifier: bool = False,
+    economy: bool = False,
+) -> None:
+    """Sync live HearthMesh mode and battery/AC power profile with monitor preferences."""
+    if mesh is None:
+        return
+    sens = str(settings.get("sensitivity", "") if isinstance(settings, dict) else "").lower()
+    mode = "shadow" if verifier else ("strict" if sens == "high" else "adaptive")
+    mesh.set_mode(mode)
+    mesh.set_power("battery" if economy else detect_mesh_power_profile())
+
+
+def strip_volatile_status(status_key: dict[str, Any]) -> dict[str, Any]:
+    """Strip high-frequency mesh counters from monitor status deduplication keys."""
+    mesh_snap = status_key.get("mesh")
+    if isinstance(mesh_snap, dict):
+        status_key["mesh"] = {
+            k: v
+            for k, v in mesh_snap.items()
+            if k not in ("total_events", "fastpath_skipped", "cues_emitted", "coalesced_wake_bursts", "cues_clamped")
+        }
+    return status_key
+
+
 def dispatch_monitor_signal(
     monitor: Any,
     level: str,
@@ -1659,10 +1687,26 @@ def dispatch_monitor_signal(
             procs = getattr(monitor, "processes", None)
             if procs is not None and hasattr(procs, "cue_pid"):
                 procs.cue_pid(cue.target_pid)
+        elif cue.cue_kind == CUE_PROBE_SCAN and cue.target_pid > 1:
+            tasks = getattr(monitor, "tasks", None)
+            if tasks is not None and hasattr(tasks, "submit"):
+                proc_exe = _read_proc_exe(cue.target_pid)
+                if proc_exe and os.path.isfile(proc_exe):
+                    try:
+                        tasks.submit(Path(proc_exe))
+                    except (OSError, ValueError, RuntimeError):
+                        pass
         elif cue.cue_kind == CUE_IMMUNE_PRE_SHADOW:
             if hasattr(monitor, "_preserve_bulk_dir_clean"):
                 for bdir in getattr(monitor, "bulk", ())[:2]:
                     monitor._preserve_bulk_dir_clean(bdir)
+        elif cue.cue_kind == CUE_DECEPTION_ARM_LURE:
+            decep = getattr(monitor, "deception", None)
+            if decep is not None and hasattr(decep, "poll"):
+                try:
+                    decep.poll(time.monotonic())
+                except (OSError, ValueError, RuntimeError):
+                    pass
     return verdict
 
 
@@ -1687,6 +1731,8 @@ __all__ = [
     "parse_proc_start",
     "observation_from_alert",
     "sync_learning_state",
+    "configure_monitor_mesh",
+    "strip_volatile_status",
     "dispatch_monitor_signal",
     "status_snapshot",
     "redact_mesh_summary",

@@ -1405,8 +1405,8 @@ class Monitor:
         self.worker.configure(p, self.power["economy"])
         self.burst.threshold = p["burst_count"]
         self.startup.developer = p["developer_watch"] and self.startup.roots == bh.STARTUP
-        if self.deception is not None:
-            self.deception.set_sensitivity(p["sensitivity"])
+        if self.deception is not None: self.deception.set_sensitivity(p["sensitivity"])
+        hearth_mesh.configure_monitor_mesh(self.mesh, p, verifier=bool(self.verifier), economy=bool(self.power["economy"]))
         self._sync_immune()
         if self.watch_profile:
             if guard.LSM:
@@ -1679,7 +1679,7 @@ class Monitor:
 
     @staticmethod
     def _status_state_key(data):
-        key = {k: v for k, v in data.items() if k not in ("updated", "monotonic")}
+        key = hearth_mesh.strip_volatile_status({k: v for k, v in data.items() if k not in ("updated", "monotonic")})
         imm = key.get("immune")
         if isinstance(imm, dict) and isinstance(imm.get("ml_sentinel"), dict):
             ml = {k: v for k, v in imm["ml_sentinel"].items()
@@ -1706,8 +1706,8 @@ class Monitor:
                     scanner_state=self.scanner_state(info) if self.managed_identity else None,
                     learning_paused=self.settings["learn"] and self.profile.paused,
                     baseline=self.profile.summary(), power=self.power, browser=self.browser.status, shield=self.shield,
-                    deception=self.trap_status(),
-                    immune=self._immune_status_snapshot(),
+                    deception=self.trap_status(), immune=self._immune_status_snapshot(),
+                    mesh=hearth_mesh.status_snapshot(self.mesh),
                     request_id=self.worker.request_id, protections=self.settings, config_error=self.config_error,
                     profile_error=self.profile_error, xdg_changed=self.xdg_changed, lsm_scope=self.lsm_scope, **info)
 
