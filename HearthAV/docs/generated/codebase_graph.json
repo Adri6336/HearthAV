@@ -1659,7 +1659,7 @@
         "code": [
           {
             "file": "src/audit_policy/audit_records.py",
-            "line": 941,
+            "line": 947,
             "symbol": "audit_records.snapshot"
           },
           {
@@ -2251,10 +2251,10 @@
     "python_modules": 145,
     "python_tests": 129,
     "rust_docstrings": {
-      "pub_doc": 767,
-      "pub_total": 1688,
+      "pub_doc": 775,
+      "pub_total": 1696,
       "rs_files": 194,
-      "rs_loc": 118996,
+      "rs_loc": 119495,
       "rs_mod_doc": 174
     },
     "rust_members": 24,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 457,
+    "root_import_pairs": 458,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2500,7 +2500,7 @@
         "scanner",
         "trap_alerts"
       ],
-      "loc": 1009,
+      "loc": 1015,
       "long_functions": [],
       "name": "audit_records",
       "path": "HearthAV/src/audit_policy/audit_records.py",
@@ -2898,9 +2898,10 @@
         "setup_plan"
       ],
       "imports": [
-        "correlation"
+        "correlation",
+        "firewall_adaptive"
       ],
-      "loc": 634,
+      "loc": 636,
       "long_functions": [],
       "name": "core_alerts",
       "path": "HearthAV/src/audit_policy/core_alerts.py",
@@ -3432,7 +3433,9 @@
     "firewall_adaptive": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
-      "imported_by": [],
+      "imported_by": [
+        "core_alerts"
+      ],
       "imports": [],
       "loc": 323,
       "long_functions": [],
@@ -8837,7 +8840,7 @@
         },
         {
           "kind": "deferred",
-          "line": 694,
+          "line": 700,
           "target": "src/monitoring/trap_alerts.py"
         }
       ],
@@ -8850,6 +8853,11 @@
           "kind": "module",
           "line": 11,
           "target": "src/unified_core/correlation.py"
+        },
+        {
+          "kind": "module",
+          "line": 12,
+          "target": "src/unified_core/firewall_adaptive.py"
         }
       ],
       "role": "runtime"
@@ -17900,11 +17908,11 @@
           "path": "HearthAV/core/crates/hearth-wall/src/identity.rs"
         },
         {
-          "loc": 473,
+          "loc": 479,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs"
         },
         {
-          "loc": 1001,
+          "loc": 1197,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs"
         },
         {
@@ -17920,7 +17928,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
         },
         {
-          "loc": 666,
+          "loc": 729,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
@@ -17969,7 +17977,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 8647,
+      "loc": 8912,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"
@@ -18098,15 +18106,15 @@
           "path": "HearthAV/core/bins/hearthd/src/wall/responses.rs"
         },
         {
-          "loc": 342,
+          "loc": 422,
           "path": "HearthAV/core/bins/hearthd/src/wall/tests.rs"
         },
         {
-          "loc": 851,
+          "loc": 953,
           "path": "HearthAV/core/bins/hearthd/src/wall.rs"
         },
         {
-          "loc": 140,
+          "loc": 192,
           "path": "HearthAV/core/bins/hearthd/src/wall_replay.rs"
         },
         {
@@ -18115,7 +18123,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 9268,
+      "loc": 9502,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

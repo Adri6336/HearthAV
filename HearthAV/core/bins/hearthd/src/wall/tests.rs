@@ -340,3 +340,83 @@ fn rv_b_11_self_induced_uid_degrade_never_suppresses_tainted_actors() {
     assert!(!wall.uid_enforcement_suppressed_at(&mk(DOWNLOAD, 0), t0));
     assert!(!wall.uid_enforcement_suppressed_at(&mk(0, 5), t0));
 }
+
+#[test]
+fn hearthwall_v2_inbound_sentinel_plugs_into_hearthd_and_power_detection() -> Result<()> {
+    use hearth_wall::inbound::detect_linux_power_profile_at;
+    use std::net::Ipv4Addr;
+
+    // 1. Power profile detection mirrors RC-14/RC-21 without extra dev-dependencies
+    let dir = std::env::temp_dir().join(format!("hearthd-wall-v2-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir)?;
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+    let hid = dir.join("hidpp_battery_0");
+    fs::create_dir(&hid)?;
+    fs::write(hid.join("type"), "Battery\n")?;
+    fs::write(hid.join("scope"), "Device\n")?;
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+
+    let bat = dir.join("BAT0");
+    fs::create_dir(&bat)?;
+    fs::write(bat.join("type"), "Battery\n")?;
+    fs::write(bat.join("status"), "Discharging\n")?;
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::Battery);
+
+    let pd = dir.join("ucsi-source-psy-0");
+    fs::create_dir(&pd)?;
+    fs::write(pd.join("type"), "USB_PD\n")?;
+    fs::write(pd.join("online"), "1\n")?;
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+    let _ = fs::remove_dir_all(&dir);
+
+    // 2. Live ingress WallSample routes into InboundSentinel & produces redacted Decision
+    let mut sentinel =
+        InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, boot_sip_key(1));
+    let cve = WallSample {
+        ts: 10 * SECOND,
+        start: 3,
+        cgroup: 4,
+        cookie: 42,
+        lineage: 99,
+        ino: 5,
+        dev: 7,
+        generation: 0,
+        uid: 1000,
+        pid: 77,
+        taint_flags: 0,
+        zone_id: 0,
+        remote: Ipv4Addr::new(192, 0, 2, 91).into(),
+        local: Ipv4Addr::new(10, 200, 0, 10).into(),
+        port: 55_555,
+        local_port: 443,
+        protocol: 6,
+        ingress: true,
+        tcp_flags: 0x18, // PSH|ACK established
+        seq: 1,
+        payload_len: 52,
+        payload: b"GET /.env?token=HEARTH_NET_CANARY HTTP/1.1\r\nHost: x\r\n\r\n".to_vec(),
+    };
+    let dec = inspect_wall_sample(&mut sentinel, &cve)
+        .ok_or("expected InboundSentinel CVE decision")?;
+    assert_eq!(dec.rule, "wall.service_cve_probe");
+    assert_eq!(dec.level, Level::Sever);
+    assert!(!dec.rule.contains("HEARTH_NET_CANARY"));
+    assert_eq!(sentinel.stats().service_guard_drops, 1);
+
+    // 3. Wall::summary includes aggregate inbound stats with zero UID/IP/canary disclosure
+    let wall = Wall {
+        requested: WallMode::Autonomous,
+        effective: WallMode::Autonomous,
+        loaded: true,
+        engine: Some(Engine::new(Mode::Autonomous)),
+        inbound: Some(sentinel),
+        ..Default::default()
+    };
+    let summary_text = wall.summary(WallStats::default(), 0)?;
+    assert!(summary_text.contains("\"inbound\""));
+    assert!(summary_text.contains("\"service_guard_drops\":1"));
+    assert!(!summary_text.contains("192.0.2.91"));
+    assert!(!summary_text.contains("HEARTH_NET_CANARY"));
+    Ok(())
+}

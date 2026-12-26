@@ -9,6 +9,7 @@ import struct
 import time
 
 from correlation import SUMMARIES
+from firewall_adaptive import INBOUND_RULE_CATALOG as _WALL_INBOUND_RULES
 
 SHIELD = {
     "shield.blocked": "Direct execution from Downloads denied by kernel policy",
@@ -271,6 +272,7 @@ UNIFIED = {
     "coverage.fast_scan": "The fast file check was unavailable. Signature scanning continues.",
     "coverage.unified_history": "Some protection events are over a minute old. Ask an administrator to review the service history.",
 }
+UNIFIED.update({rule: meta["summary"] for rule, meta in _WALL_INBOUND_RULES.items()})
 PROFILES = ("off", "balanced", "public", "server", "lockdown", "strict", "shadow")
 MODES = ("lsm", "cgroup", "firewall", "safe")
 

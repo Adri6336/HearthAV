@@ -41,14 +41,16 @@ pub use mirage::{
 };
 pub use siphash::{siphash24, PrefixKey, SipKey};
 
-use crate::{slots::Slots, Level};
-use hearth_abi::SECOND;
+use crate::{slots::Slots, Decision, Level};
+use hearth_abi::{WallSample, SECOND};
 use mirage::MirageEngine;
 use service_guard::ServiceGuard;
 use siphash::{canonical_ip, is_ipv4_mapped_v6, is_lan_private, keyed_port_bit};
 use sketch::{PrefixSketch, ShadowSketch};
 use std::collections::BTreeSet;
+use std::io::Read as _;
 use std::net::IpAddr;
+use std::path::Path;
 
 const FIN: u8 = 0x01;
 const SYN: u8 = 0x02;
@@ -251,6 +253,171 @@ impl HostState {
     }
 }
 
+/// Derive a per-boot 128-bit secret [`SipKey`] from `/dev/urandom` (with monotonic/PID
+/// fallback when running inside restricted sandboxes).
+#[must_use]
+pub fn boot_sip_key(seed_ns: u64) -> SipKey {
+    let mut raw = [0u8; 16];
+    let ok = std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut raw))
+        .is_ok();
+    if ok {
+        let [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15] = raw;
+        let k0 = u64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7]);
+        let k1 = u64::from_le_bytes([b8, b9, b10, b11, b12, b13, b14, b15]);
+        if k0 != 0 || k1 != 0 {
+            return SipKey::new(k0, k1);
+        }
+    }
+    let mix = seed_ns ^ (u64::from(std::process::id()) << 32);
+    SipKey::new(
+        mix ^ 0x9e37_79b9_7f4a_7c15,
+        mix.rotate_left(29) ^ 0xbf58_476d_1ce4_e5b9,
+    )
+}
+
+fn read_sysfs_attr_bounded(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() {
+        return None;
+    }
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut buf = [0u8; 64];
+    let n = f.read(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(buf.get(..n)?);
+    Some(text.trim().to_ascii_lowercase())
+}
+
+/// Detect Linux AC mains vs. system battery from a sysfs power-supply root without following
+/// symlinks, ignoring peripheral wireless batteries (`scope == "device"`) and recognizing
+/// barrel `Mains`, `USB_PD`/`USB_C`, and charging battery states (`RC-14`, `RC-21`).
+#[must_use]
+pub fn detect_linux_power_profile_at(root: &Path) -> PowerProfile {
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return PowerProfile::AcPower;
+    };
+    let mut saw_system_battery = false;
+    let mut saw_battery_external = false;
+    let mut saw_battery_discharging = false;
+    let mut saw_external_online = false;
+    let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for entry in entries.into_iter().take(64) {
+        let Some(kind) = read_sysfs_attr_bounded(&entry.join("type")) else {
+            continue;
+        };
+        if kind == "battery" {
+            if read_sysfs_attr_bounded(&entry.join("scope")).as_deref() == Some("device") {
+                continue;
+            }
+            saw_system_battery = true;
+            match read_sysfs_attr_bounded(&entry.join("status")).as_deref() {
+                Some("charging" | "full" | "not charging") => saw_battery_external = true,
+                Some("discharging") => saw_battery_discharging = true,
+                _ => {}
+            }
+        } else if matches!(
+            kind.as_str(),
+            "mains" | "usb_pd" | "usb_c" | "usb_pd_drp" | "usb_dcp" | "usb_cdp" | "usb_aca"
+        ) {
+            if read_sysfs_attr_bounded(&entry.join("online")).as_deref() == Some("1") {
+                saw_external_online = true;
+            }
+        } else if kind == "usb"
+            && read_sysfs_attr_bounded(&entry.join("online")).as_deref() == Some("1")
+        {
+            if let Some(usb_type) = read_sysfs_attr_bounded(&entry.join("usb_type")) {
+                if ["[pd]", "[pd_drp]", "[pd_pps]", "[dcp]", "[cdp]"]
+                    .iter()
+                    .any(|tok| usb_type.contains(tok))
+                {
+                    saw_external_online = true;
+                }
+            }
+        }
+    }
+    if saw_external_online {
+        return PowerProfile::AcPower;
+    }
+    if saw_system_battery {
+        if saw_battery_external && !saw_battery_discharging {
+            return PowerProfile::AcPower;
+        }
+        return PowerProfile::Battery;
+    }
+    PowerProfile::AcPower
+}
+
+/// Detect the active Linux host power profile from `/sys/class/power_supply`.
+#[must_use]
+pub fn detect_linux_power_profile() -> PowerProfile {
+    detect_linux_power_profile_at(Path::new("/sys/class/power_supply"))
+}
+
+/// Inspect a live attributed ingress [`WallSample`] through [`InboundSentinel`], returning a
+/// privacy-redacted [`Decision`] whenever a finding meets `Level::Observe` or higher.
+#[must_use]
+pub fn inspect_wall_sample(sentinel: &mut InboundSentinel, s: &WallSample) -> Option<Decision> {
+    if !s.ingress || !matches!(s.protocol, 6 | 17) || s.ts == 0 {
+        return None;
+    }
+    sentinel.register_open_port(s.protocol, s.local_port);
+    let base_hdr: u16 = if s.remote.is_ipv6() { 74 } else { 54 };
+    let wire_len = base_hdr.saturating_add(s.payload_len.min(60_000) as u16);
+    let pkt = InboundPacket {
+        ts_ns: s.ts,
+        src_ip: s.remote,
+        dst_ip: s.local,
+        src_port: s.port,
+        dst_port: s.local_port,
+        protocol: s.protocol,
+        tcp_flags: s.tcp_flags,
+        tcp_ack: 0,
+        payload_len: s.payload_len,
+        wire_len,
+        established: s.protocol == 6 && (s.tcp_flags & SYN) == 0,
+        outbound_tuple_match: false,
+        is_loopback: s.remote.is_loopback() || s.local.is_loopback(),
+        is_container_bridge: false,
+        ipv6_ext_headers: 0,
+        ipv6_rh0: false,
+        ipv4_mapped_v6: false,
+        tiny_fragment: false,
+        tcp_options_anom: false,
+        neighbor_conflict: false,
+        ja4_scanner: false,
+        payload_preview: &s.payload,
+    };
+    let verdict = sentinel.inspect(&pkt);
+    if verdict.level < Level::Observe || verdict.rule.is_empty() {
+        return None;
+    }
+    let proposed = if verdict.score >= 82 {
+        Level::Sever
+    } else if verdict.score >= 70 {
+        Level::Throttle
+    } else {
+        Level::Observe
+    };
+    Some(Decision {
+        uid: s.uid,
+        pid: s.pid,
+        start: s.start,
+        ts: s.ts,
+        cgroup: s.cgroup,
+        lineage: s.lineage,
+        zone_id: s.zone_id,
+        taint_flags: s.taint_flags,
+        cookie: s.cookie,
+        target: Some(s.target()),
+        level: verdict.level,
+        proposed,
+        rule: verdict.rule,
+        factors: vec![verdict.rule],
+        score: verdict.score,
+    })
+}
+
 /// High-value APT / lateral-movement ports (SPICE rarity weighting, Staniford 2002).
 #[must_use]
 pub const fn is_high_value_apt_port(port: u16) -> bool {
@@ -337,6 +504,35 @@ impl InboundSentinel {
     ) {
         self.open_tcp = tcp_ports.into_iter().collect();
         self.open_udp = udp_ports.into_iter().collect();
+    }
+
+    /// Register a single dynamically observed local listening port (bounded to 1,024 per protocol).
+    pub fn register_open_port(&mut self, protocol: u8, port: u16) {
+        const MAX_OPEN_PORTS: usize = 1024;
+        if port == 0 {
+            return;
+        }
+        match protocol {
+            6 if self.open_tcp.len() < MAX_OPEN_PORTS => {
+                self.open_tcp.insert(port);
+            }
+            17 if self.open_udp.len() < MAX_OPEN_PORTS => {
+                self.open_udp.insert(port);
+            }
+            _ => {}
+        }
+    }
+
+    /// Return current inbound sentinel operating mode.
+    #[must_use]
+    pub const fn mode(&self) -> InboundMode {
+        self.mode
+    }
+
+    /// Return current power profile (`Battery` or `AcPower`).
+    #[must_use]
+    pub const fn power_profile(&self) -> PowerProfile {
+        self.mirage.power_profile()
     }
 
     /// Register protected infrastructure peers (gateway, DNS resolver, NTP) immune from auto-banning.

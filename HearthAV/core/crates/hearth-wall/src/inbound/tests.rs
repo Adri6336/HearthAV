@@ -664,3 +664,66 @@ fn h10_regression_radio_chaining_dist_maimon_pipelining_and_benign_twins() {
         assert_eq!(sc.inspect(&body).action, InboundAction::Pass, "POST YAML body #{i} FP");
     }
 }
+
+#[test]
+fn hearthd_bridge_power_detection_and_wall_sample_ingress() {
+    use hearth_abi::WallSample;
+
+    // 1. Live sysfs power detection (desktop, peripheral mouse ignore, battery, USB-C PD)
+    let dir = std::env::temp_dir().join(format!("hearth-wall-pwr-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+
+    let hid = dir.join("hidpp_battery_0");
+    std::fs::create_dir(&hid).unwrap();
+    std::fs::write(hid.join("type"), "Battery\n").unwrap();
+    std::fs::write(hid.join("scope"), "Device\n").unwrap();
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+
+    let bat = dir.join("BAT0");
+    std::fs::create_dir(&bat).unwrap();
+    std::fs::write(bat.join("type"), "Battery\n").unwrap();
+    std::fs::write(bat.join("status"), "Discharging\n").unwrap();
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::Battery);
+
+    let pd = dir.join("ucsi-source-psy-0");
+    std::fs::create_dir(&pd).unwrap();
+    std::fs::write(pd.join("type"), "USB_PD\n").unwrap();
+    std::fs::write(pd.join("online"), "1\n").unwrap();
+    assert_eq!(detect_linux_power_profile_at(&dir), PowerProfile::AcPower);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // 2. Live WallSample ingress adapter -> redacted Decision with zero canary leakage
+    let mut sentinel =
+        InboundSentinel::new(InboundMode::Adaptive, PowerProfile::Battery, boot_sip_key(42));
+    let sample = WallSample {
+        ts: 10 * SECOND,
+        start: 3,
+        cgroup: 4,
+        cookie: 77,
+        lineage: 99,
+        ino: 5,
+        dev: 7,
+        generation: 0,
+        uid: 1000,
+        pid: 88,
+        taint_flags: 0,
+        zone_id: 0,
+        remote: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 91)),
+        local: IpAddr::V4(Ipv4Addr::new(10, 200, 0, 10)),
+        port: 55_555,
+        local_port: 443,
+        protocol: 6,
+        ingress: true,
+        tcp_flags: PSH | ACK,
+        seq: 1,
+        payload_len: 55,
+        payload: b"GET /.env?token=HEARTH_NET_CANARY HTTP/1.1\r\nHost: x\r\n\r\n".to_vec(),
+    };
+    let dec = inspect_wall_sample(&mut sentinel, &sample).expect("CVE WallSample must trigger");
+    assert_eq!(dec.rule, "wall.service_cve_probe");
+    assert_eq!(dec.level, Level::Sever);
+    assert!(!dec.rule.contains("HEARTH_NET_CANARY"));
+    assert_eq!(sentinel.stats().service_guard_drops, 1);
+}

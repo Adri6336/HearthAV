@@ -193,6 +193,12 @@ impl MirageEngine {
         }
     }
 
+    /// Return the active power profile governing Mirage radio-tail pacing.
+    #[must_use]
+    pub(super) const fn power_profile(&self) -> PowerProfile {
+        self.power
+    }
+
     /// Reset transient pacing state on mode transitions.
     pub(super) fn clear(&mut self) {
         self.global_tokens = self.rate_cap();

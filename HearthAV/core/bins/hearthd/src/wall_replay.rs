@@ -13,6 +13,11 @@ pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Resu
         _ => return Err("expected v2 or stream".into()),
     };
     let mut engine = hearth_wall::Engine::default();
+    let mut inbound = hearth_wall::inbound::InboundSentinel::new(
+        hearth_wall::inbound::InboundMode::Shadow,
+        hearth_wall::inbound::PowerProfile::Battery,
+        hearth_wall::inbound::SipKey::new(0x0706_0504_0302_0100, 0x0f0e_0d0c_0b0a_0908),
+    );
     let mut buffer = [0_u8; WALL_HEADER + WALL_CAPTURE];
     loop {
         let mut lead = [0];
@@ -44,7 +49,20 @@ pub(super) fn run(mut src: impl Read, mut dst: impl Write, format: &str) -> Resu
                     engine.event(&event);
                 }
             }
-            _ => engine.sample(&WallSample::decode(record)?),
+            _ => {
+                let sample = WallSample::decode(record)?;
+                engine.sample(&sample);
+                if let Some(d) = hearth_wall::inbound::inspect_wall_sample(&mut inbound, &sample) {
+                    writeln!(
+                        dst,
+                        "{}",
+                        json!({
+                            "uid":d.uid, "pid":d.pid, "ts":d.ts, "rule":d.rule, "score":d.score,
+                            "factors":d.factors, "proposed":d.proposed as u8, "level":d.level as u8
+                        })
+                    )?;
+                }
+            }
         }
         while let Some(d) = engine.pop() {
             writeln!(
@@ -135,6 +153,40 @@ mod tests {
         run(&stream[..], &mut output, "stream")?;
         let text = String::from_utf8(output)?;
         assert!(text.contains("wall.cloud_metadata") && !text.contains("secret"));
+        Ok(())
+    }
+
+    #[test]
+    fn ingress_sample_replay_triggers_hearthwall_v2_without_disclosing_payload() -> Result<()> {
+        let payload = b"GET /.env?k=SECRET_REPLAY_CANARY HTTP/1.1\r\nHost: a\r\n\r\n";
+        let mut bytes = [0; WALL_HEADER];
+        for i in [0, 8, 16, 24, 60] {
+            bytes[i] = 23;
+        }
+        bytes[56..60].copy_from_slice(&1000_u32.to_le_bytes());
+        bytes[72..76].copy_from_slice(&[192, 0, 2, 91]);
+        bytes[88..92].copy_from_slice(&[10, 200, 0, 10]);
+        bytes[104..106].copy_from_slice(&55_555_u16.to_le_bytes());
+        bytes[106..108].copy_from_slice(&443_u16.to_le_bytes());
+        bytes[108] = 6; // TCP
+        bytes[109] = 1; // ingress = true
+        bytes[110] = 0x18; // PSH|ACK
+        bytes[111] = 2; // AF_INET
+        bytes[116..120].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+        bytes[120..122].copy_from_slice(&(payload.len() as u16).to_le_bytes());
+        bytes[122] = 1;
+        let total = (WALL_HEADER + payload.len()) as u16;
+        let mut stream = Vec::new();
+        stream.push(1);
+        stream.extend_from_slice(&total.to_le_bytes());
+        stream.extend_from_slice(&bytes);
+        stream.extend_from_slice(payload);
+        let mut output = Vec::new();
+        run(&stream[..], &mut output, "stream")?;
+        let text = String::from_utf8(output)?;
+        assert!(text.contains("wall.service_cve_probe"));
+        assert!(!text.contains("SECRET_REPLAY_CANARY"));
+        assert!(!text.contains("192.0.2.91"));
         Ok(())
     }
 }

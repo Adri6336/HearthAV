@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **145** (117,883 LOC) / **129** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (118,996 LOC across 194 `.rs` files) |
+| Root Python Modules (non-test / test) | **145** (117,891 LOC) / **129** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (119,495 LOC across 194 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.3%** / **45.4%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **145/145** (100%) / **32.3%** / **45.7%** |
 
 ## 3. Subsystem Context Graph
 
@@ -50,7 +50,7 @@ flowchart LR
     audit_policy_integrity -->|1 py imports| hearth_immune
     audit_policy_integrity -->|4 py imports| monitoring_response
     audit_policy_integrity -->|9 py imports| scanning_engines
-    audit_policy_integrity -->|1 py imports| unified_core_bpf
+    audit_policy_integrity -->|2 py imports| unified_core_bpf
     bash_inspector -->|5 py imports| audit_policy_integrity
     bash_inspector -->|1 py imports| desktop_ux
     bash_inspector -->|1 py imports| monitoring_response

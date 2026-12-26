@@ -632,6 +632,12 @@ def kernel_guidance(rule):
                 "before trying again. A launch check does not move files to quarantine.")
     if rule == "wall.isolated":
         return "Check the task and its network activity with your administrator before releasing its isolation."
+    if rule in ("wall.mirage_handshake_verified", "wall.mirage_exploit_capture", "wall.quarantined_peer_drop"):
+        return ("HearthWall v2 verified a non-spoofed external probe against a closed port and contained it "
+                "automatically. Your legitimate apps and services were not interrupted.")
+    if rule in ("wall.neighbor_conflict", "wall.ndp_neighbor_conflict"):
+        return ("A device on your local network sent conflicting ARP or IPv6 Neighbor Discovery hardware "
+                "addresses. Check your router or Wi-Fi network before signing into sensitive accounts.")
     if rule.startswith("wall."):
         return ("Review the program and any related launch warnings. A network pattern alone cannot confirm "
                 "infection. Temporary connection limits expire automatically.")

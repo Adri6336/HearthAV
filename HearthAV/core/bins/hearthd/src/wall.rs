@@ -7,6 +7,10 @@ use super::*;
 use hearth_abi::{Event, Kind, WallSample, SECOND};
 use hearth_bpf::{WallAction, WallMode, WallStats};
 use hearth_netlink::neighbors::{self, Roster};
+use hearth_wall::inbound::{
+    boot_sip_key, detect_linux_power_profile, inspect_wall_sample, InboundMode, InboundSentinel,
+    PowerProfile,
+};
 use hearth_wall::{Decision, Engine, Hints, Level, Mode};
 
 #[path = "wall/correlation.rs"]
@@ -53,6 +57,32 @@ struct Account {
 }
 
 const WALL_RECOVERY_WINDOW: Duration = Duration::from_secs(120);
+const POWER_REFRESH_WINDOW: Duration = Duration::from_secs(60);
+
+fn inbound_mode_for(mode: WallMode) -> InboundMode {
+    match mode {
+        WallMode::Off => InboundMode::Off,
+        WallMode::Shadow => InboundMode::Shadow,
+        WallMode::Autonomous => InboundMode::Adaptive,
+        WallMode::Strict => InboundMode::Strict,
+    }
+}
+
+fn inbound_mode_name(mode: InboundMode) -> &'static str {
+    match mode {
+        InboundMode::Off => "off",
+        InboundMode::Shadow => "shadow",
+        InboundMode::Adaptive => "adaptive",
+        InboundMode::Strict => "strict",
+    }
+}
+
+fn power_profile_name(power: PowerProfile) -> &'static str {
+    match power {
+        PowerProfile::Battery => "battery",
+        PowerProfile::AcPower => "ac",
+    }
+}
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct DropCounters {
@@ -117,6 +147,8 @@ pub(super) struct Wall {
     fault: Option<&'static str>,
     warned: bool,
     engine: Option<Engine>,
+    inbound: Option<InboundSentinel>,
+    inbound_power_checked: Option<Instant>,
     accounts: BTreeMap<u32, Account>,
     correlation: Correlation,
     responses: Responses,
@@ -191,6 +223,12 @@ impl Wall {
                     self.loaded = true;
                     self.effective = WallMode::Shadow;
                     self.engine = Some(Engine::new(Mode::Shadow));
+                    let power = detect_linux_power_profile();
+                    let mut sentinel =
+                        InboundSentinel::new(InboundMode::Shadow, power, boot_sip_key(now()));
+                    sentinel.set_protected_infrastructure(self.pins.iter().map(|p| p.1));
+                    self.inbound = Some(sentinel);
+                    self.inbound_power_checked = Some(Instant::now());
                     return Ok(plane);
                 }
                 Err(error) => {
@@ -228,6 +266,9 @@ impl Wall {
         if self.pins != pins {
             if plane.replace_wall_neighbors(&pins).is_ok() {
                 self.pins = pins;
+                if let Some(inbound) = self.inbound.as_mut() {
+                    inbound.set_protected_infrastructure(self.pins.iter().map(|p| p.1));
+                }
             } else {
                 self.fault.get_or_insert("neighbors");
             }
@@ -281,6 +322,8 @@ impl Wall {
         self.correlation = Correlation::default();
         if next == WallMode::Off {
             self.engine = None;
+            self.inbound = None;
+            self.inbound_power_checked = None;
             self.refreshed = None;
         } else {
             let mode = match next {
@@ -291,6 +334,19 @@ impl Wall {
             self.engine
                 .get_or_insert_with(|| Engine::new(mode))
                 .set_mode(mode);
+            let in_mode = inbound_mode_for(next);
+            let pins = &self.pins;
+            let sentinel = self.inbound.get_or_insert_with(|| {
+                let mut s = InboundSentinel::new(
+                    in_mode,
+                    detect_linux_power_profile(),
+                    boot_sip_key(now()),
+                );
+                s.set_protected_infrastructure(pins.iter().map(|p| p.1));
+                s
+            });
+            sentinel.set_mode(in_mode);
+            self.inbound_power_checked = Some(Instant::now());
         }
         Ok(())
     }
@@ -306,6 +362,9 @@ impl Wall {
                 self.correlation = Correlation::default();
                 if let Some(engine) = &mut self.engine {
                     engine.telemetry_lost();
+                }
+                if let Some(inbound) = &mut self.inbound {
+                    inbound.set_mode(InboundMode::Shadow);
                 }
             }
             if self.fault == Some("telemetry") {
@@ -450,10 +509,32 @@ impl Wall {
             "xdp_dropped":k.xdp_dropped, "neighbor_conflicts":k.neighbor_conflicts, "xdp_replies":k.xdp_replies,
             "active":k.active
         });
+        let inbound = if let Some(s) = self.inbound.as_ref() {
+            let st = s.stats();
+            json!({
+                "active": true,
+                "mode": inbound_mode_name(s.mode()),
+                "power": power_profile_name(s.power_profile()),
+                "packets": st.packets,
+                "fastpath_bypassed": st.fastpath_bypassed,
+                "slow_apt_detections": st.slow_apt_detections,
+                "prefix_sweeps": st.prefix_sweeps,
+                "mirage_tx": st.mirage_tx,
+                "mirage_verified": st.mirage_verified,
+                "mirage_budget_suppressed": st.mirage_budget_suppressed,
+                "normalization_drops": st.normalization_drops,
+                "neighbor_conflicts": st.neighbor_conflicts,
+                "quarantine_drops": st.quarantine_drops,
+                "service_guard_drops": st.service_guard_drops,
+                "fixed_memory_bytes": s.fixed_storage_bytes()
+            })
+        } else {
+            json!({"active": false, "mode": "off"})
+        };
         Ok(json!({
             "configured":self.configured(), "active":self.engine.is_some(), "healthy":self.problem().is_none(),
             "fault":self.problem().unwrap_or("none"), "mode":name(self.effective), "requested":name(self.requested),
-            "analysis":analysis, "kernel":kernel, "installed":self.installed, "released":self.released,
+            "analysis":analysis, "inbound":inbound, "kernel":kernel, "installed":self.installed, "released":self.released,
             "declined":self.declined, "restrictions":rows, "more":more,
         }).to_string())
     }
@@ -651,6 +732,16 @@ impl Host {
             if let Some(engine) = self.wall.engine.as_mut() {
                 engine.expire(ts);
             }
+            if self
+                .wall
+                .inbound_power_checked
+                .is_none_or(|t| t.elapsed() >= POWER_REFRESH_WINDOW)
+            {
+                if let Some(inbound) = self.wall.inbound.as_mut() {
+                    inbound.set_power_profile(detect_linux_power_profile());
+                }
+                self.wall.inbound_power_checked = Some(Instant::now());
+            }
             self.wall.correlation.checkpoint(ts);
             self.wall.responses.expire(zones::boot_time()?);
             if let Some(plane) = self.plane.as_ref() {
@@ -830,16 +921,27 @@ impl Host {
         if self.degraded || self.wall.problem().is_some() {
             self.sync_wall()?;
         }
+        let mut inbound_decisions: Vec<Decision> = Vec::new();
         if let Some(engine) = &mut self.wall.engine {
             for s in samples {
                 if s.ts >= self.wall.since && self.clients.contains_key(&s.uid) {
                     self.wall.correlation.packet(&s);
                     engine.sample(&s);
+                    if s.ingress {
+                        if let Some(inbound) = self.wall.inbound.as_mut() {
+                            if let Some(d) = inspect_wall_sample(inbound, &s) {
+                                inbound_decisions.push(d);
+                            }
+                        }
+                    }
                 }
             }
         }
         let mut dirty = false;
         while let Some(d) = self.wall.engine.as_mut().and_then(Engine::pop) {
+            dirty |= self.publish_wall(d, limiter)?;
+        }
+        for d in inbound_decisions {
             dirty |= self.publish_wall(d, limiter)?;
         }
         Ok(dirty)
