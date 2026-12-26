@@ -128,7 +128,7 @@ flowchart LR
 | [`hearthprobe_archive_formats.py`](../../src/scanning/hearthprobe_archive_formats.py) | 1193 | 2 | 1 | — | 0 | Stage 0 bounded archive format parsers: ZIP, TAR, AR (.deb), and CPIO. |
 | [`hearthprobe_binary.py`](../../src/scanning/hearthprobe_binary.py) | 259 | 3 | 4 | — | 4 | Stage 3: Deep Zero-Symbol Binary, Disassembly, Entropy & Bytecode Analyzer. |
 | [`hearthprobe_binary_bytecode.py`](../../src/scanning/hearthprobe_binary_bytecode.py) | 623 | 1 | 2 | — | 0 | Safe zero-execution bytecode analyzers (.pyc, .wasm, JVM .class, Lua bytecode). |
-| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1892 | 4 | 1 | — | 1 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
+| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | 1902 | 4 | 1 | — | 1 | Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery. |
 | [`hearthprobe_binary_defs.py`](../../src/scanning/hearthprobe_binary_defs.py) | 415 | 5 | 0 | — | 0 | Stage 3 binary & bytecode analyzer constants, ELF definitions, and XOR crib tables. |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | 1802 | 1 | 3 | — | 0 | Stage 3 ELF & eBPF structural, dynamic-linker, packer, syscall, and runtime analyzer. |
 | [`hearthprobe_container_common.py`](../../src/scanning/hearthprobe_container_common.py) | 625 | 5 | 0 | — | 0 | Shared bounds, magic validators, member classifiers, and scan state for Stage 0 containers. |
@@ -170,8 +170,8 @@ flowchart LR
 | [`deception_evidence.py`](../../src/monitoring/deception_evidence.py) | 449 | 2 | 1 | — | 0 | Pure statistical and heuristic evidence scoring engine for intrusion traps. |
 | [`intake.py`](../../src/monitoring/intake.py) | 91 | 0 | 6 | — | 1 | Explicit file staging. Never execute, extract, or grant kernel permissions. |
 | [`intake_policy.py`](../../src/monitoring/intake_policy.py) | 159 | 2 | 3 | — | 1 | Managed intake origin vocabulary, held-file classification and release assessment. |
-| [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 899 | 1 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
-| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 537 | 1 | 2 | — | 1 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
+| [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | 1117 | 1 | 2 | `FFI` | 1 | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
+| [`mem_inspector_rules.py`](../../src/monitoring/mem_inspector_rules.py) | 643 | 1 | 2 | — | 1 | Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem. |
 | [`monitor.py`](../../src/monitoring/monitor.py) | 1892 | 0 | 16 | `subproc` | 30 | Unprivileged session monitor. Live file events take priority over scheduled scans. |
 | [`mountpolicy.py`](../../src/monitoring/mountpolicy.py) | 129 | 3 | 1 | — | 1 | Verify an optional, administrator-provisioned mount. Never mount or remount. |
 | [`preservation.py`](../../src/monitoring/preservation.py) | 394 | 4 | 2 | — | 5 | Create, verify or recover a detached Documents snapshot into a fresh review directory. |

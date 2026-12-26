@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector.
 
-Graduated from Session 5 (HearthMem v1, H1-H8):
+Graduated from Session 5 (HearthMem v1, H1-H9) and hardened against Law 4/5 Red-Team RC-1..RC-12:
   - Tier 00: Nanosecond /proc/<pid>/schedstat + /proc/<pid>/stat single-thread zero-
     execution pre-gate (with periodic 1-in-8 anti-external-injection maps sweep).
-  - Tier 0:  Zero-smaps binary /proc/<pid>/pagemap pread() CoW-scar oracle (bit-63
-    present && bit-62 !swapped && bit-61 file==0 on file-backed r-xp VMAs, immune to
-    tmpfs Private_Dirty false positives), cached untruncated /proc/<pid>/exe & rogue
-    .so HearthProbe Stage 3 scanning (covering deleted & memfd: binaries even under
-    yama/ptrace_scope=1!), and temporal r-xp <-> rw-p sleep-obfuscation tracking.
+  - Tier 0:  Zero-smaps contiguous binary /proc/<pid>/pagemap pread() CoW-scar oracle
+    (up to 16 MiB per executable/shared library, immune to tmpfs Private_Dirty FPs),
+    untruncated & large-ELF section-aware cached /proc/<pid>/exe & rogue .so HearthProbe
+    scanning, mountinfo-verified FUSE /tmp/.mount_ provenance, and interval-tracked
+    vma_merge-safe sleep-obfuscation tracking (covering rw-p, ---p PROT_NONE, r--p).
   - Tier 1:  Zero-SIGSTOP resident-only batched process_vm_readv() scatter-gather with
-    pre/post (pid, starttime, exe) TOCTOU verification and graceful Yama degradation.
+    multi-region sampling past page 16, pre/post TOCTOU pinning, and zero-FP Plane-A
+    degradation under yama/ptrace_scope=1.
   - Tier 2:  Disk-vs-memory .text byte-diff, live GOT/PLT pointer provenance audit,
     anti-masquerade JIT/libffi-vs-shellcode discriminator, and privacy-safe AI-APT
-    interpreter memory inspection.
+    interpreter memory inspection (supporting up to 4 MiB rw-p/pymalloc arenas).
 
 Pure Python 3.10+ stdlib + libc ctypes only. Never mutates target memory, never sends
 SIGSTOP, never reads swapped-out pages, and never logs raw memory bytes or secrets.
@@ -35,12 +36,13 @@ from typing import Any
 
 from hearthprobe_binary import analyze_binary_and_bytecode
 from mem_inspector_rules import (
-    BENIGN_TMP_PREFIXES,
+    BENIGN_TMP_BUILD_PREFIXES,
     INTERPRETER_NAMES,
     MAP_LIMIT,
     MAX_BATCH_PAGES,
     MAX_PROC_READ_BYTES,
     PAGE_SIZE,
+    PF_X,
     SYS_LIB_PREFIXES,
     EnergyStats,
     InspectionReport,
@@ -48,18 +50,23 @@ from mem_inspector_rules import (
     VmaEntry,
     analyze_anon_exec_bytes,
     analyze_interpreter_memory_privacy_safe,
+    analyze_large_elf_slices,
     compute_exec_projection_digest,
     extract_exec_projection,
     parse_elf_dynamic_info,
+    parse_elf_dynamic_table,
     parse_stat_fields,
 )
 
 _MAX_FULL_ELF_SCAN_BYTES = 12 * 1024 * 1024
 _SYS_FAST_HDR_THRESHOLD = 4 * 1024 * 1024
-_PADDED_SECTION_CAP = 512 * 1024
+_COW_MAX_PAGES_PER_VMA = 4096  # 16 MiB contiguous binary pagemap coverage (0 blind gaps)
 _MAX_EPOCHS = 512
 _MAX_CACHE = 256
 _SWEEP_PERIOD = 8
+_TEMP_PREFIXES = ("/tmp/", "/var/tmp/", "/dev/shm/")
+_SHT_PROGBITS = 1
+_SHF_EXECINSTR = 0x4
 
 
 class _IOVec(ctypes.Structure):
@@ -79,6 +86,14 @@ _LIBC.process_vm_readv.restype = ctypes.c_ssize_t
 
 
 @dataclass
+class _TrackedAnonExec:
+    start: int
+    end: int
+    last_perms: str
+    currently_exec: bool
+
+
+@dataclass
 class _PidEpoch:
     starttime: str
     exe: str
@@ -90,8 +105,9 @@ class _PidEpoch:
     exec_proj_digest: bytes
     suspicious: bool
     has_rwx: bool
-    ever_exec_starts: set[int]
-    vma_perms: dict[int, tuple[int, str, int, bool]]
+    rwx_vmas: list[tuple[int, int]]
+    rwx_digest: bytes
+    tracked_anon_exec: list[_TrackedAnonExec]
     file_exec_vmas: list[tuple[int, int]]
     has_textrel: bool
     tick_count: int
@@ -150,55 +166,89 @@ def _query_pagemap_fd(
     return out
 
 
-def _query_pagemap_strided(
-    pm_fd: int, start_va: int, total_pages: int, counters: EnergyStats, *, cap: int = 256
-) -> list[tuple[int, bool, bool, bool, bool]]:
-    """Cover contiguous first `cap` pages, plus strided windows for >1 MiB segments."""
-    if total_pages <= cap:
-        return _query_pagemap_fd(pm_fd, start_va, total_pages, counters)
-    out = _query_pagemap_fd(pm_fd, start_va, cap, counters)
-    # Sample 4 evenly-spaced 16-page windows across the tail of large .text segments
-    tail_pages = total_pages - cap
-    step = max(16, tail_pages // 4)
-    for idx in range(4):
-        off_pages = cap + idx * step
-        if off_pages >= total_pages:
+def _scan_pagemap_cow_contiguous(
+    pm_fd: int, start_va: int, total_pages: int, counters: EnergyStats, *, max_pages: int = _COW_MAX_PAGES_PER_VMA
+) -> list[int]:
+    """Contiguous zero-gap binary pagemap scan for CoW-scarred pages (present=1 && !swapped && file=0)."""
+    if pm_fd < 0 or total_pages <= 0:
+        return []
+    scarred: list[int] = []
+    limit = min(total_pages, max_pages)
+    off_pages = 0
+    while off_pages < limit:
+        chunk = min(512, limit - off_pages)
+        va_base = start_va + off_pages * PAGE_SIZE
+        try:
+            raw = os.pread(pm_fd, chunk * 8, (va_base // PAGE_SIZE) * 8)
+            counters.syscalls += 1
+            counters.sram_meta_bytes += len(raw)
+        except OSError:
             break
-        out.extend(_query_pagemap_fd(pm_fd, start_va + off_pages * PAGE_SIZE, min(16, total_pages - off_pages), counters))
-    return out
+        n_read = len(raw) // 8
+        if n_read == 0:
+            break
+        for i in range(n_read):
+            ent = struct.unpack_from("<Q", raw, i * 8)[0]
+            # present (bit 63) == 1, swapped (bit 62) == 0, file-or-shared (bit 61) == 0
+            if (ent & 0xE000000000000000) == 0x8000000000000000:
+                scarred.append(va_base + i * PAGE_SIZE)
+        off_pages += n_read
+        if n_read < chunk:
+            break
+    return scarred
+
+
+def _select_anon_exec_pages(pm_fd: int, start_va: int, total_pages: int, counters: EnergyStats) -> list[int]:
+    """Locate resident non-swapped pages across up to 512 pages, selecting head+mid+tail windows."""
+    res_pages: list[int] = []
+    limit = min(total_pages, 512)
+    for off in range(0, limit, 512):
+        entries = _query_pagemap_fd(pm_fd, start_va + off * PAGE_SIZE, min(512, limit - off), counters)
+        for va, pres, swp, _, _ in entries:
+            if pres and not swp:
+                res_pages.append(va)
+    if len(res_pages) <= 32:
+        return res_pages
+    head = res_pages[:12]
+    tail = res_pages[-12:]
+    mid_pool = res_pages[12:-12]
+    step = max(1, len(mid_pool) // 8)
+    mid = [mid_pool[i] for i in range(0, len(mid_pool), step)][:8]
+    return head + mid + tail
 
 
 def _vm_readv_pages(
     pid: int, page_addrs: list[int], counters: EnergyStats
 ) -> tuple[dict[int, bytes], int]:
-    """Single-syscall zero-SIGSTOP batched process_vm_readv over verified resident pages."""
+    """Batched zero-SIGSTOP process_vm_readv over verified resident pages (chunks of MAX_BATCH_PAGES)."""
     if not page_addrs:
         return {}, 0
-    addrs = page_addrs[:MAX_BATCH_PAGES]
-    n = len(addrs)
-    bufs = [ctypes.create_string_buffer(PAGE_SIZE) for _ in range(n)]
-    local_arr = (_IOVec * n)()
-    remote_arr = (_IOVec * n)()
-    for i, va in enumerate(addrs):
-        local_arr[i].iov_base = ctypes.addressof(bufs[i])
-        local_arr[i].iov_len = PAGE_SIZE
-        remote_arr[i].iov_base = va
-        remote_arr[i].iov_len = PAGE_SIZE
-    ctypes.set_errno(0)
-    ret = _LIBC.process_vm_readv(pid, local_arr, n, remote_arr, n, 0)
-    err = ctypes.get_errno()
-    counters.syscalls += 1
-    if ret <= 0:
-        return {}, err if err else errno.EPERM
-    counters.dram_bytes_read += int(ret)
     result: dict[int, bytes] = {}
-    remaining = int(ret)
-    for i, va in enumerate(addrs):
-        if remaining <= 0:
-            break
-        take = min(PAGE_SIZE, remaining)
-        result[va] = bufs[i].raw[:take]
-        remaining -= take
+    for start in range(0, min(len(page_addrs), 64), MAX_BATCH_PAGES):
+        addrs = page_addrs[start : start + MAX_BATCH_PAGES]
+        n = len(addrs)
+        bufs = [ctypes.create_string_buffer(PAGE_SIZE) for _ in range(n)]
+        local_arr = (_IOVec * n)()
+        remote_arr = (_IOVec * n)()
+        for i, va in enumerate(addrs):
+            local_arr[i].iov_base = ctypes.addressof(bufs[i])
+            local_arr[i].iov_len = PAGE_SIZE
+            remote_arr[i].iov_base = va
+            remote_arr[i].iov_len = PAGE_SIZE
+        ctypes.set_errno(0)
+        ret = _LIBC.process_vm_readv(pid, local_arr, n, remote_arr, n, 0)
+        err = ctypes.get_errno()
+        counters.syscalls += 1
+        if ret <= 0:
+            return result, err if err else errno.EPERM
+        counters.dram_bytes_read += int(ret)
+        remaining = int(ret)
+        for i, va in enumerate(addrs):
+            if remaining <= 0:
+                break
+            take = min(PAGE_SIZE, remaining)
+            result[va] = bufs[i].raw[:take]
+            remaining -= take
     return result, 0
 
 
@@ -210,6 +260,11 @@ class LiveMemoryInspector:
         self._epochs: OrderedDict[int, _PidEpoch] = OrderedDict()
         self._exe_cache: OrderedDict[tuple[Any, ...], tuple[list[MemFinding], dict[str, Any]]] = OrderedDict()
         self._ebpf_wake_pids: set[int] = set()
+        self._mountinfo_cache: tuple[float, list[tuple[str, str, bool]]] = (0.0, [])
+        try:
+            self._tmp_dev: int | None = os.stat("/tmp").st_dev
+        except OSError:
+            self._tmp_dev = None
 
     def notify_kernel_event(self, pid: int, _event_kind: str = "mprotect") -> None:
         """Event-driven wakeup hook from hearthd eBPF LSM (mmap_file/mprotect/ptrace/exec)."""
@@ -226,32 +281,125 @@ class LiveMemoryInspector:
                 del self._epochs[pid]
         self._ebpf_wake_pids.intersection_update(active_pids)
 
-    def _scan_padded_large_elf(self, fd: int, display_path: str, dyn_info: dict[str, Any]) -> list[MemFinding]:
-        """Bounded section-level scan for >12 MiB non-system/volatile padded ELFs."""
-        findings: list[MemFinding] = []
-        if dyn_info.get("has_rwx_load") or dyn_info.get("has_execstack"):
-            findings.append(MemFinding(
-                rule_id="mem.running_exe_hearthprobe",
-                mitre="T1027",
-                severity="high",
-                summary="Large running ELF declares RWX load segment or executable stack",
-                evidence={"rwx_load": bool(dyn_info.get("has_rwx_load")), "execstack": bool(dyn_info.get("has_execstack"))},
-            ))
-        sampled = bytearray()
-        for p_flags, p_off, p_filesz in dyn_info.get("load_segments", [])[:4]:
-            if p_filesz <= 0 or len(sampled) >= _PADDED_SECTION_CAP:
-                continue
-            take = min(int(p_filesz), _PADDED_SECTION_CAP - len(sampled))
+    def _ro_fuse_mounts(self) -> list[tuple[str, str, bool]]:
+        """Read-only FUSE mountpoints cached briefly from /proc/self/mountinfo (defeats /tmp/.mount_ spoofing)."""
+        now = time.monotonic()
+        if now - self._mountinfo_cache[0] < 5.0:
+            return self._mountinfo_cache[1]
+        mounts: list[tuple[str, str, bool]] = []
+        try:
+            raw = Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace")
+            for line in raw.splitlines():
+                sep = line.find(" - ")
+                if sep < 0:
+                    continue
+                left = line[:sep].split()
+                right = line[sep + 3 :].split()
+                if len(left) < 6 or len(right) < 1:
+                    continue
+                mp = left[4].replace("\\040", " ")
+                opts = set(left[5].split(","))
+                fstype = right[0]
+                if mp.startswith("/tmp/.mount_") and fstype.startswith("fuse") and ("ro" in opts):
+                    mounts.append((mp, fstype, True))
+        except OSError:
+            pass
+        self._mountinfo_cache = (now, mounts)
+        return mounts
+
+    def _is_suspicious_temp_path(self, path: str) -> bool:
+        """Return True for temp paths unless verified as a genuine read-only FUSE mount or build dir."""
+        if not path.startswith(_TEMP_PREFIXES):
+            return False
+        if path.startswith(BENIGN_TMP_BUILD_PREFIXES):
+            return False
+        if path.startswith("/tmp/.mount_"):
+            # Must genuinely live on a separate read-only FUSE filesystem (RC-8 fix!)
             try:
-                chunk = os.pread(fd, take, int(p_off))
-                self.counters.syscalls += 1
-                self.counters.dram_bytes_read += len(chunk)
-                sampled.extend(chunk)
+                st = os.stat(path)
+                if self._tmp_dev is not None and st.st_dev == self._tmp_dev:
+                    return True
             except OSError:
-                continue
-        if sampled:
-            findings.extend(analyze_anon_exec_bytes(bytes(sampled), [], is_rwx=False))
-        return findings
+                return True
+            for mp, _fstype, is_ro in self._ro_fuse_mounts():
+                if is_ro and (path == mp or path.startswith(mp + "/")):
+                    return False
+            return True
+        return True
+
+    def _complete_large_elf_dynamic(self, fd: int, dyn_info: dict[str, Any]) -> None:
+        """Read PT_DYNAMIC via pread when dyn_off > 65536 (RC-1 GOT/PLT completeness fix)."""
+        dyn_off = int(dyn_info.get("dyn_off") or 0)
+        dyn_sz = int(dyn_info.get("dyn_sz") or 0)
+        if dyn_off >= 65536 and dyn_sz >= 16 and not dyn_info.get("dt_pltgot"):
+            try:
+                dbuf = os.pread(fd, min(dyn_sz, 65536), dyn_off)
+                self.counters.syscalls += 1
+                self.counters.dram_bytes_read += len(dbuf)
+                parse_elf_dynamic_table(dbuf, dyn_info)
+            except OSError:
+                pass
+
+    def _scan_padded_large_elf(self, fd: int, file_size: int, dyn_info: dict[str, Any]) -> list[MemFinding]:
+        """Section-aware bounded scan for >12 MiB non-system ELFs (RC-1 fix: 0% benign FP, catches padded payloads)."""
+        exec_chunks: list[bytes] = []
+        data_chunks: list[bytes] = []
+        e_shoff = int(dyn_info.get("e_shoff") or 0)
+        e_shentsize = int(dyn_info.get("e_shentsize") or 0)
+        e_shnum = int(dyn_info.get("e_shnum") or 0)
+
+        # Prefer ELF64 section headers to jump directly past megabytes of zero/NOP padding!
+        if e_shoff > 0 and e_shentsize >= 64 and 0 < e_shnum <= 256 and e_shoff < file_size:
+            try:
+                sh_raw = os.pread(fd, min(e_shnum * e_shentsize, 32768), e_shoff)
+                self.counters.syscalls += 1
+                self.counters.dram_bytes_read += len(sh_raw)
+                n_sec = len(sh_raw) // e_shentsize
+                for i in range(n_sec):
+                    base_s = i * e_shentsize
+                    _sh_name, sh_type, sh_flags, _sh_addr, sh_off, sh_sz = struct.unpack_from(
+                        "<IIQQQQ", sh_raw, base_s
+                    )
+                    if sh_type != _SHT_PROGBITS or sh_sz < 16 or sh_off >= file_size:
+                        continue
+                    if sh_flags & _SHF_EXECINSTR:
+                        # Sample head + tail of executable section (defeats leading zero/NOP padding!)
+                        take = min(int(sh_sz), 131072)
+                        exec_chunks.append(os.pread(fd, take, int(sh_off)))
+                        self.counters.syscalls += 1
+                        if sh_sz > 131072:
+                            tail_off = int(sh_off + sh_sz - 65536)
+                            exec_chunks.append(os.pread(fd, 65536, tail_off))
+                            self.counters.syscalls += 1
+                    elif len(data_chunks) < 4 and sh_sz >= 32:
+                        take = min(int(sh_sz), 131072)
+                        data_chunks.append(os.pread(fd, take, int(sh_off)))
+                        self.counters.syscalls += 1
+                        if sh_sz > 131072:
+                            data_chunks.append(os.pread(fd, 65536, int(sh_off + sh_sz - 65536)))
+                            self.counters.syscalls += 1
+            except OSError:
+                pass
+
+        # Fallback if stripped of section headers: sample head+mid+tail of PF_X & data PT_LOAD segments
+        if not exec_chunks:
+            for p_flags, p_off, p_filesz in dyn_info.get("load_segments", [])[:6]:
+                if p_filesz <= 64:
+                    continue
+                is_exec_seg = bool(p_flags & PF_X)
+                target_list = exec_chunks if is_exec_seg else data_chunks
+                for sample_off in (int(p_off), int(p_off + p_filesz // 2), max(int(p_off), int(p_off + p_filesz - 65536))):
+                    if sample_off < file_size:
+                        try:
+                            ch = os.pread(fd, min(65536, file_size - sample_off), sample_off)
+                            self.counters.syscalls += 1
+                            self.counters.dram_bytes_read += len(ch)
+                            target_list.append(ch)
+                        except OSError:
+                            pass
+        for ch in exec_chunks + data_chunks:
+            self.counters.dram_bytes_read += len(ch)
+        return analyze_large_elf_slices(exec_chunks, data_chunks, dyn_info)
 
     def _scan_elf_fd_cached(
         self, fd_path: str, display_path: str, *, is_volatile_image: bool
@@ -288,6 +436,7 @@ class LiveMemoryInspector:
                 self.counters.syscalls += 1
                 self.counters.dram_bytes_read += len(hdr_raw)
                 dyn_info = parse_elf_dynamic_info(hdr_raw)
+                self._complete_large_elf_dynamic(fd, dyn_info)
                 if cache_key is not None:
                     _cache_put(self._exe_cache, cache_key, ([], dict(dyn_info)), _MAX_CACHE)
                 return [], dyn_info
@@ -297,7 +446,8 @@ class LiveMemoryInspector:
                 self.counters.syscalls += 1
                 self.counters.dram_bytes_read += len(hdr_raw)
                 dyn_info = parse_elf_dynamic_info(hdr_raw)
-                findings = self._scan_padded_large_elf(fd, display_path, dyn_info) if not is_immutable_sys else []
+                self._complete_large_elf_dynamic(fd, dyn_info)
+                findings = self._scan_padded_large_elf(fd, st.st_size, dyn_info) if not is_immutable_sys else []
                 if cache_key is not None:
                     _cache_put(self._exe_cache, cache_key, (list(findings), dict(dyn_info)), _MAX_CACHE)
                 return findings, dyn_info
@@ -340,43 +490,59 @@ class LiveMemoryInspector:
         finally:
             os.close(fd)
 
+    def _compute_rwx_content_digest(self, pid: int, pm_fd: int, rwx_vmas: list[tuple[int, int]]) -> bytes | None:
+        """Lightweight 1-syscall content digest of verified RWX pages when CPU executed (RC-2 fix)."""
+        if not rwx_vmas or pm_fd < 0:
+            return None
+        pages: list[int] = []
+        for start, end in rwx_vmas[:4]:
+            pages.extend(_select_anon_exec_pages(pm_fd, start, (end - start) // PAGE_SIZE, self.counters)[:8])
+        if not pages:
+            return b""
+        pdata, err = _vm_readv_pages(pid, pages[:8], self.counters)
+        if err != 0:
+            return None
+        h = hashlib.blake2b(digest_size=16)
+        for va in sorted(pdata):
+            h.update(pdata[va])
+        return h.digest()
+
     def _try_fast_skip(
         self, pid: int, base: str, prev: _PidEpoch, sys_before: int, t0: float
     ) -> InspectionReport | None:
-        """Tier-00 Nanosecond schedstat pre-gate + Tier-0 executable-projection skip."""
+        """Tier-00 Nanosecond schedstat zero-execution pre-gate (supports RWX too when CPU==0!)."""
         if prev.suspicious or (pid in self._ebpf_wake_pids):
             return None
-
-        # Tier-00: single-threaded zero-nanosecond execution pre-gate (1-in-8 anti-injection sweep)
-        if not prev.has_rwx and (prev.tick_count % _SWEEP_PERIOD != 0):
-            st_full = _read_stat_full(base)
+        if prev.tick_count % _SWEEP_PERIOD == 0:
+            return None
+        st_full = _read_stat_full(base)
+        self.counters.syscalls += 2
+        if st_full is None:
+            self.counters.cpu_seconds += time.process_time() - t0
+            return InspectionReport(pid, "", "gone")
+        starttime, minflt, majflt, num_threads, vsize, rss = st_full
+        if (
+            num_threads == 1
+            and starttime == prev.starttime
+            and minflt == prev.minflt
+            and majflt == prev.majflt
+            and vsize == prev.vsize
+            and rss == prev.rss
+        ):
+            ss = _read_schedstat(base)
             self.counters.syscalls += 2
-            if st_full is None:
+            if ss is not None and ss == prev.schedstat:
+                prev.tick_count += 1
+                self._epochs.move_to_end(pid)
+                self.counters.quiescent_skipped_ticks += 1
+                self.counters.sram_meta_bytes += 96
                 self.counters.cpu_seconds += time.process_time() - t0
-                return InspectionReport(pid, "", "gone")
-            starttime, minflt, majflt, num_threads, vsize, rss = st_full
-            if (
-                num_threads == 1
-                and starttime == prev.starttime
-                and minflt == prev.minflt
-                and majflt == prev.majflt
-                and vsize == prev.vsize
-                and rss == prev.rss
-            ):
-                ss = _read_schedstat(base)
-                self.counters.syscalls += 2
-                if ss is not None and ss == prev.schedstat:
-                    prev.tick_count += 1
-                    self._epochs.move_to_end(pid)
-                    self.counters.quiescent_skipped_ticks += 1
-                    self.counters.sram_meta_bytes += 96
-                    self.counters.cpu_seconds += time.process_time() - t0
-                    return InspectionReport(
-                        pid, prev.exe, "skipped_quiescent",
-                        findings=list(prev.last_findings),
-                        skipped_quiescent=True,
-                        syscalls=self.counters.syscalls - sys_before,
-                    )
+                return InspectionReport(
+                    pid, prev.exe, "skipped_quiescent",
+                    findings=list(prev.last_findings),
+                    skipped_quiescent=True,
+                    syscalls=self.counters.syscalls - sys_before,
+                )
         return None
 
     def _try_maps_projection_skip(
@@ -387,40 +553,49 @@ class LiveMemoryInspector:
         starttime: str,
         exe: str,
         minflt: int,
+        ss_now: bytes,
         maps_raw: bytes,
         sys_before: int,
         t0: float,
     ) -> tuple[InspectionReport | None, int]:
-        """Tier-0 executable-projection skip + 1-pread .text pagemap CoW check on minflt delta."""
+        """Tier-0 executable-projection skip + full .so/exe CoW check + active-RWX content verify."""
         if prev.suspicious or (pid in self._ebpf_wake_pids):
             return None, -1
         if prev.starttime != starttime or prev.exe != exe:
             return None, -1
-        # Verified-clean RWX processes (e.g. libffi) re-verify content periodically (every 8th tick)
-        if prev.has_rwx and (prev.tick_count % _SWEEP_PERIOD == 0):
-            return None, -1
-        proj_digest = compute_exec_projection_digest(maps_raw, prev.ever_exec_starts)
+        tracked_iv = tuple((t.start, t.end) for t in prev.tracked_anon_exec)
+        proj_digest = compute_exec_projection_digest(maps_raw, tracked_iv)
         if proj_digest != prev.exec_proj_digest:
             return None, -1
+
         pm_fd = -1
-        cow_clean = True
-        if minflt != prev.minflt and not prev.has_textrel and prev.file_exec_vmas:
+        # RC-2 fix: if process has RWX VMAs and executed CPU time (or periodic sweep), verify RWX content now!
+        if prev.has_rwx and (ss_now != prev.schedstat or prev.tick_count % _SWEEP_PERIOD == 0):
             try:
                 pm_fd = os.open(base + "/pagemap", os.O_RDONLY | os.O_CLOEXEC)
                 self.counters.syscalls += 1
-                for f_start, f_pages in prev.file_exec_vmas[:2]:
-                    entries = _query_pagemap_strided(pm_fd, f_start, f_pages, self.counters, cap=64)
-                    if any(pres and not swp and not is_file for _, pres, swp, is_file, _ in entries):
-                        cow_clean = False
-                        break
+                cur_rwx_dig = self._compute_rwx_content_digest(pid, pm_fd, prev.rwx_vmas)
+                if cur_rwx_dig is None or cur_rwx_dig != prev.rwx_digest:
+                    return None, pm_fd
+            except OSError:
+                return None, pm_fd
+
+        # RC-6 + RC-7 fix: on ANY minflt delta, check ALL file-backed exec VMAs (main exe + all .so libs!)
+        if minflt != prev.minflt and not prev.has_textrel and prev.file_exec_vmas:
+            try:
+                if pm_fd < 0:
+                    pm_fd = os.open(base + "/pagemap", os.O_RDONLY | os.O_CLOEXEC)
+                    self.counters.syscalls += 1
+                for f_start, f_pages in prev.file_exec_vmas:
+                    if _scan_pagemap_cow_contiguous(pm_fd, f_start, f_pages, self.counters):
+                        return None, pm_fd
             except OSError:
                 pass
-        if not cow_clean:
-            return None, pm_fd
+
         if pm_fd >= 0:
             os.close(pm_fd)
-            pm_fd = -1
         prev.minflt = minflt
+        prev.schedstat = ss_now
         prev.tick_count += 1
         self._epochs.move_to_end(pid)
         self.counters.quiescent_skipped_ticks += 1
@@ -432,6 +607,61 @@ class LiveMemoryInspector:
             syscalls=self.counters.syscalls - sys_before,
         ), -1
 
+    def _track_sleep_transitions(
+        self,
+        vmas: list[VmaEntry],
+        prev_tracked: list[_TrackedAnonExec],
+        pm_fd: int,
+    ) -> tuple[list[MemFinding], list[_TrackedAnonExec]]:
+        """Tier-0C interval-based sleep-obfuscation tracker (RC-3 PROT_NONE & RC-4 vma_merge safe)."""
+        findings: list[MemFinding] = []
+        cur_anon_exec = [v for v in vmas if v.is_anonymous and v.is_exec]
+        cur_anon_nonexec = [v for v in vmas if v.is_anonymous and not v.is_exec]
+        updated: list[_TrackedAnonExec] = []
+
+        # 1. Check every previously tracked anonymous executable interval against current layout
+        for tr in prev_tracked[:64]:
+            exec_match = next((v for v in cur_anon_exec if v.start < tr.end and tr.start < v.end), None)
+            if exec_match is not None:
+                if not tr.currently_exec:
+                    # Wake-back transition (rw-p / ---p / r--p -> r-xp / rwxp)!
+                    findings.append(MemFinding(
+                        rule_id="mem.sleep_obfuscation_flip",
+                        mitre="T1027+T1497",
+                        severity="high",
+                        summary="Resident anonymous memory flipped back to executable (sleep obfuscation wake cycle)",
+                        evidence={"transition": f"{tr.last_perms}->{exec_match.perms}"},
+                    ))
+                updated.append(_TrackedAnonExec(exec_match.start, exec_match.end, exec_match.perms, True))
+                continue
+
+            # No longer executable -> check if contained/overlapping a non-exec VMA (handles vma_merge & PROT_NONE!)
+            nonexec_match = next((v for v in cur_anon_nonexec if v.start < tr.end and tr.start < v.end), None)
+            if nonexec_match is not None:
+                ov_start = max(tr.start, nonexec_match.start)
+                ov_end = min(tr.end, nonexec_match.end)
+                ov_pages = max(1, (ov_end - ov_start) // PAGE_SIZE)
+                pm_chk = _query_pagemap_fd(pm_fd, ov_start, min(8, ov_pages), self.counters)
+                res_cnt = sum(1 for _, pres, _, _, _ in pm_chk if pres)
+                if tr.currently_exec and res_cnt > 0:
+                    findings.append(MemFinding(
+                        rule_id="mem.sleep_obfuscation_flip",
+                        mitre="T1027+T1497",
+                        severity="high",
+                        summary=f"Anonymous executable memory stripped to {nonexec_match.perms} while resident (sleep obfuscation)",
+                        evidence={"transition": f"{tr.last_perms}->{nonexec_match.perms}", "resident_pages": res_cnt},
+                    ))
+                if res_cnt > 0:
+                    # Preserve exact sub-region interval even if Linux vma_merge() coalesced it!
+                    updated.append(_TrackedAnonExec(ov_start, ov_end, nonexec_match.perms, False))
+
+        # 2. Add any newly observed anonymous executable VMAs not already covered
+        for v in cur_anon_exec:
+            if not any(t.start < v.end and v.start < t.end for t in updated):
+                if len(updated) < 64:
+                    updated.append(_TrackedAnonExec(v.start, v.end, v.perms, True))
+        return findings, updated
+
     def _inspect_cow_text_vmas(
         self,
         pid: int,
@@ -441,7 +671,7 @@ class LiveMemoryInspector:
         pm_fd: int,
         has_textrel: bool,
     ) -> tuple[list[MemFinding], list[int], int, list[tuple[int, int]], bool]:
-        """Tier-0D/1/2: Zero-smaps binary pagemap bit-61 CoW-scar detection & disk byte-diff."""
+        """Tier-0D/1/2: Contiguous zero-gap binary pagemap bit-61 CoW-scar detection & disk byte-diff."""
         findings: list[MemFinding] = []
         cow_pages_all: list[int] = []
         diff_total = 0
@@ -458,10 +688,9 @@ class LiveMemoryInspector:
             is_main = v.path.removesuffix(" (deleted)") == exe_clean
             if is_main:
                 file_exec_meta.insert(0, (v.start, n_pages))
-            elif len(file_exec_meta) < 8:
+            elif len(file_exec_meta) < 128:
                 file_exec_meta.append((v.start, n_pages))
-            pm_entries = _query_pagemap_strided(pm_fd, v.start, n_pages, self.counters, cap=256 if is_main else 64)
-            scarred = [va for va, pres, swp, is_file, _ in pm_entries if pres and not swp and not is_file]
+            scarred = _scan_pagemap_cow_contiguous(pm_fd, v.start, n_pages, self.counters)
             if not scarred:
                 continue
             cow_pages_all.extend(scarred)
@@ -532,7 +761,7 @@ class LiveMemoryInspector:
             for v in vmas
             if v.is_exec and v.is_file_backed
             and not v.path.endswith(" (deleted)")
-            and not (v.path.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) and not v.path.startswith(BENIGN_TMP_PREFIXES))
+            and not self._is_suspicious_temp_path(v.path)
         ]
         hijacked = 0
         slot_cap = min(64, max(0, (len(raw_page) - off) // 8))
@@ -545,7 +774,7 @@ class LiveMemoryInspector:
                     if (
                         v.is_anonymous
                         or v.path.startswith("/memfd:")
-                        or (v.path.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) and not v.path.startswith(BENIGN_TMP_PREFIXES))
+                        or self._is_suspicious_temp_path(v.path)
                         or v.path.endswith(" (deleted)")
                     ):
                         hijacked += 1
@@ -563,12 +792,11 @@ class LiveMemoryInspector:
     def _inspect_interpreter_ram(
         self, pid: int, base: str, exe: str, vmas: list[VmaEntry], pm_fd: int
     ) -> tuple[list[MemFinding], bool]:
-        """Privacy-safe Tier-2 fileless/AI-APT inspector for script interpreters."""
+        """Privacy-safe Tier-2 fileless/AI-APT inspector covering memfd, piped, and file scripts up to 4 MiB rw-p."""
         prog_name = os.path.basename(exe.removesuffix(" (deleted)"))
         if not (prog_name in INTERPRETER_NAMES or prog_name.startswith("python3.")):
             return [], False
         memfd_paths: list[str] = []
-        piped_stdin = False
         try:
             with os.scandir(base + "/fd") as it:
                 for idx, dent in enumerate(it):
@@ -578,8 +806,6 @@ class LiveMemoryInspector:
                         tgt = os.readlink(dent.path)
                     except OSError:
                         continue
-                    if dent.name == "0" and tgt.startswith(("pipe:[", "/memfd:")):
-                        piped_stdin = True
                     if tgt.startswith("/memfd:"):
                         memfd_paths.append(dent.path)
             self.counters.syscalls += 2
@@ -588,37 +814,45 @@ class LiveMemoryInspector:
 
         findings: list[MemFinding] = []
         used_readv = False
-        # Inspect ALL memfd descriptors (4-byte magic + bounded slice -> defeats "wayland" name spoofing!)
-        suspicious_trigger = piped_stdin
         for mfd_path in memfd_paths[:4]:
             try:
                 with open(mfd_path, "rb") as mfh:
                     mraw = mfh.read(65536)
                 self.counters.syscalls += 2
                 self.counters.dram_bytes_read += len(mraw)
-                if mraw[:4] == b"\x7fELF":
-                    suspicious_trigger = True
                 ai_f = analyze_interpreter_memory_privacy_safe(mraw)
                 if ai_f:
                     findings.extend(ai_f)
-                    suspicious_trigger = True
             except OSError:
                 continue
 
-        if suspicious_trigger and not findings and pm_fd >= 0:
-            small_rw = [
+        # RC-9 fix: bounded resident sampling of anonymous rw VMAs (4 KiB..4 MiB, incl. MAP_SHARED /dev/zero & pymalloc!)
+        if not findings and pm_fd >= 0:
+            cand_rw = [
                 v for v in vmas
-                if v.is_anonymous and v.is_read and v.is_write and not v.is_exec
-                and PAGE_SIZE <= (v.end - v.start) <= 65536
+                if (v.is_anonymous or v.path == "[heap]")
+                and v.is_read and v.is_write and not v.is_exec
+                and PAGE_SIZE <= (v.end - v.start) <= 4 * 1024 * 1024
             ]
-            for sv in small_rw[:4]:
-                pm_e = _query_pagemap_fd(pm_fd, sv.start, min(4, (sv.end - sv.start) // PAGE_SIZE), self.counters)
-                rpages = [va for va, pres, swp, _, _ in pm_e if pres and not swp]
+            # Prioritize shared-anon (/dev/zero deleted) and medium payload arenas (8 KiB..512 KiB) over tiny TLS slots
+            cand_rw.sort(
+                key=lambda v: (
+                    0 if v.path == "/dev/zero (deleted)" else (1 if 8192 <= (v.end - v.start) <= 524288 else 2),
+                    v.end - v.start,
+                )
+            )
+            pages_budget = 48  # <= 192 KiB total DRAM read per non-quiescent interpreter inspection
+            for sv in cand_rw[:16]:
+                if pages_budget <= 0:
+                    break
+                n_pages = (sv.end - sv.start) // PAGE_SIZE
+                rpages = _select_anon_exec_pages(pm_fd, sv.start, min(n_pages, 64), self.counters)[: min(6, pages_budget)]
                 if not rpages:
                     continue
                 pdata, err = _vm_readv_pages(pid, rpages, self.counters)
                 if err == 0 and pdata:
                     used_readv = True
+                    pages_budget -= len(pdata)
                     blob = b"".join(pdata[va] for va in sorted(pdata))
                     ai_f = analyze_interpreter_memory_privacy_safe(blob)
                     if ai_f:
@@ -654,6 +888,7 @@ class LiveMemoryInspector:
             if st_pre is None:
                 return InspectionReport(pid, "", "gone")
             starttime, minflt, majflt, _nthreads, vsize, rss = st_pre
+            ss_now = _read_schedstat(base) or b""
             try:
                 exe = os.readlink(base + "/exe")
                 with open(base + "/maps", "rb") as fh:
@@ -665,14 +900,15 @@ class LiveMemoryInspector:
 
             if prev is not None:
                 skip_rep, pm_fd = self._try_maps_projection_skip(
-                    pid, base, prev, starttime, exe, minflt, maps_raw, sys_before, t0
+                    pid, base, prev, starttime, exe, minflt, ss_now, maps_raw, sys_before, t0
                 )
                 if skip_rep is not None:
                     return skip_rep
 
             self._ebpf_wake_pids.discard(pid)
-            tracked_starts = prev.ever_exec_starts if (prev and prev.starttime == starttime) else set()
-            exec_proj_digest, vmas = extract_exec_projection(maps_raw, tracked_starts)
+            prev_tracked = prev.tracked_anon_exec if (prev and prev.starttime == starttime) else []
+            tracked_iv = tuple((t.start, t.end) for t in prev_tracked)
+            exec_proj_digest, vmas = extract_exec_projection(maps_raw, tracked_iv)
             if pm_fd < 0:
                 try:
                     pm_fd = os.open(base + "/pagemap", os.O_RDONLY | os.O_CLOEXEC)
@@ -711,7 +947,7 @@ class LiveMemoryInspector:
                 suspicious = True
                 findings.extend(exe_f)
 
-            # Tier 0B: Rogue shared object (.so) mappings
+            # Tier 0B: Rogue shared object (.so) mappings (mountinfo-verified /tmp/.mount_!)
             seen_so: set[str] = set()
             has_rogue_so = False
             exe_clean = exe.removesuffix(" (deleted)")
@@ -722,8 +958,8 @@ class LiveMemoryInspector:
                 if not p_clean or p_clean == exe_clean or p_clean in seen_so or p_clean.startswith(SYS_LIB_PREFIXES):
                     continue
                 seen_so.add(p_clean)
-                in_tmp = p_clean.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) and not p_clean.startswith(BENIGN_TMP_PREFIXES)
-                if in_tmp or v.path.endswith(" (deleted)"):
+                in_susp_tmp = self._is_suspicious_temp_path(p_clean)
+                if in_susp_tmp or v.path.endswith(" (deleted)"):
                     suspicious = True
                     has_rogue_so = True
                     findings.append(MemFinding(
@@ -731,50 +967,19 @@ class LiveMemoryInspector:
                         mitre="T1574.006",
                         severity="high",
                         summary="Executable shared library mapped from temporary or unlinked path",
-                        evidence={"deleted": v.path.endswith(" (deleted)"), "temp_dir": in_tmp},
+                        evidence={"deleted": v.path.endswith(" (deleted)"), "temp_dir": in_susp_tmp},
                     ))
                     if os.path.isfile(p_clean):
                         so_f, _ = self._scan_elf_fd_cached(p_clean, p_clean, is_volatile_image=False)
                         findings.extend(so_f)
 
-            # Tier 0C: Temporal VMA permission-flip & sleep-obfuscation tracking
-            prev_vmas = prev.vma_perms if (prev and prev.starttime == starttime) else {}
-            cur_vmas: dict[int, tuple[int, str, int, bool]] = {}
-            new_ever_exec = set(tracked_starts)
-            for v in vmas:
-                if v.is_special:
-                    continue
-                pe = prev_vmas.get(v.start)
-                ever_exec = v.is_exec or (pe[3] if pe else False)
-                if ever_exec:
-                    new_ever_exec.add(v.start)
-                if v.is_exec or ever_exec:
-                    cur_vmas[v.start] = (v.end, v.perms, v.inode, ever_exec)
-                if v.is_anonymous and pe is not None and pe[2] == 0:
-                    old_perms, old_ever_exec = pe[1], pe[3]
-                    if ("x" in old_perms) and ("x" not in v.perms) and ("w" in v.perms):
-                        pm_chk = _query_pagemap_fd(pm_fd, v.start, min(4, (v.end - v.start) // PAGE_SIZE), self.counters)
-                        res_cnt = sum(1 for _, pres, _, _, _ in pm_chk if pres)
-                        if res_cnt > 0:
-                            suspicious = True
-                            findings.append(MemFinding(
-                                rule_id="mem.sleep_obfuscation_flip",
-                                mitre="T1027+T1497",
-                                severity="high",
-                                summary="Anonymous executable memory stripped to RW while resident (sleep obfuscation pattern)",
-                                evidence={"transition": f"{old_perms}->{v.perms}", "resident_pages": res_cnt},
-                            ))
-                    elif ("x" not in old_perms) and ("x" in v.perms) and old_ever_exec:
-                        suspicious = True
-                        findings.append(MemFinding(
-                            rule_id="mem.sleep_obfuscation_flip",
-                            mitre="T1027+T1497",
-                            severity="high",
-                            summary="Resident anonymous memory flipped RW back to RX (sleep obfuscation wake cycle)",
-                            evidence={"transition": f"{old_perms}->{v.perms}"},
-                        ))
+            # Tier 0C: Interval-tracked sleep-obfuscation detector (RC-3 PROT_NONE & RC-4 vma_merge!)
+            sleep_f, new_tracked = self._track_sleep_transitions(vmas, prev_tracked, pm_fd)
+            if sleep_f:
+                suspicious = True
+                findings.extend(sleep_f)
 
-            # Tier 0D + Tier 1/2: Zero-smaps binary PTE CoW-scar detection
+            # Tier 0D + Tier 1/2: Contiguous zero-gap binary PTE CoW-scar detection (RC-6 & RC-7!)
             has_textrel = bool(dyn_info.get("has_textrel", False))
             cow_f, cow_pages, text_diff, file_exec_meta, cow_readv = self._inspect_cow_text_vmas(
                 pid, base, exe, vmas, pm_fd, has_textrel
@@ -785,37 +990,48 @@ class LiveMemoryInspector:
                 suspicious = True
                 findings.extend(cow_f)
 
-            # Tier 1/2: Anonymous executable memory (W^X & RWX) semantic analysis
+            # Tier 1/2: Anonymous executable memory (W^X & RWX) with multi-window page sampling (RC-5 & RC-11!)
             file_exec_ranges = [(v.start, v.end) for v in vmas if v.is_file_backed and v.is_exec]
             proc_budget = MAX_PROC_READ_BYTES
             has_anon_exec_res = False
+            rwx_vmas: list[tuple[int, int]] = []
+            rwx_hasher = hashlib.blake2b(digest_size=16)
+            rwx_read_ok = False
             for v in vmas:
                 if not (v.is_anonymous and v.is_exec) or proc_budget <= 0:
                     continue
-                n_pages = min((v.end - v.start) // PAGE_SIZE, MAX_BATCH_PAGES)
-                pm_e = _query_pagemap_fd(pm_fd, v.start, n_pages, self.counters)
-                res_pages = [va for va, pres, swp, _, _ in pm_e if pres and not swp]
+                if v.is_write:
+                    rwx_vmas.append((v.start, v.end))
+                total_pages = (v.end - v.start) // PAGE_SIZE
+                res_pages = _select_anon_exec_pages(pm_fd, v.start, total_pages, self.counters)
                 if not res_pages:
                     continue
                 has_anon_exec_res = True
                 pdata, err = _vm_readv_pages(pid, res_pages, self.counters)
                 if err == 0 and pdata:
                     mode = "tier1_vm_readv"
+                    if v.is_write:
+                        rwx_read_ok = True
+                        for va in sorted(pdata)[:8]:
+                            rwx_hasher.update(pdata[va])
                     blob = b"".join(pdata[va] for va in sorted(pdata))
                     proc_budget -= len(blob)
                     af = analyze_anon_exec_bytes(blob, file_exec_ranges, is_rwx=v.is_write)
                     if af:
                         suspicious = True
                         findings.extend(af)
-                elif err == errno.EPERM and len(res_pages) >= 4 and not any("libffi" in fv.path for fv in vmas):
-                    suspicious = True
-                    findings.append(MemFinding(
-                        rule_id="mem.anon_exec_unprivileged_suspicious",
-                        mitre="T1055",
-                        severity="medium",
-                        summary="Large anonymous executable mapping observed in unprivileged tier-0 mode",
-                        evidence={"resident_pages": len(res_pages), "perms": v.perms},
-                    ))
+                elif err == errno.EPERM:
+                    # RC-11 fix: under Plane-A EPERM, never FP on benign W^X (r-xp) JITs;
+                    # require RWX (>=16 KiB without libffi) OR independent Tier-0 corroboration!
+                    if v.is_write and len(res_pages) >= 4 and not any("libffi" in fv.path for fv in vmas):
+                        suspicious = True
+                        findings.append(MemFinding(
+                            rule_id="mem.anon_exec_unprivileged_suspicious",
+                            mitre="T1055",
+                            severity="medium",
+                            summary="Large anonymous RWX mapping observed in unprivileged tier-0 mode",
+                            evidence={"resident_pages": len(res_pages), "perms": v.perms},
+                        ))
 
             # Tier 2: Live GOT/PLT pointer provenance audit
             got_hijacked = 0
@@ -853,7 +1069,8 @@ class LiveMemoryInspector:
                     dedup.append(f)
 
             ss_post = _read_schedstat(base) or b""
-            has_rwx = any("wx" in p[1] for p in cur_vmas.values())
+            new_tracked_iv = tuple((t.start, t.end) for t in new_tracked)
+            final_proj_digest = compute_exec_projection_digest(maps_raw, new_tracked_iv)
             _cache_put(
                 self._epochs,
                 pid,
@@ -865,11 +1082,12 @@ class LiveMemoryInspector:
                     vsize=st_post[4],
                     rss=st_post[5],
                     schedstat=ss_post,
-                    exec_proj_digest=exec_proj_digest,
+                    exec_proj_digest=final_proj_digest,
                     suspicious=suspicious,
-                    has_rwx=has_rwx,
-                    ever_exec_starts=new_ever_exec,
-                    vma_perms=cur_vmas,
+                    has_rwx=bool(rwx_vmas),
+                    rwx_vmas=rwx_vmas,
+                    rwx_digest=rwx_hasher.digest() if rwx_read_ok else b"",
+                    tracked_anon_exec=new_tracked,
                     file_exec_vmas=file_exec_meta,
                     has_textrel=has_textrel,
                     tick_count=(prev.tick_count + 1) if prev else 1,

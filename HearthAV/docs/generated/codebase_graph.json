@@ -2245,8 +2245,8 @@
       "mod_total": 144,
       "pub_cls_doc": 73,
       "pub_cls_total": 180,
-      "pub_fn_doc": 563,
-      "pub_fn_total": 1760
+      "pub_fn_doc": 565,
+      "pub_fn_total": 1762
     },
     "python_modules": 144,
     "python_tests": 128,
@@ -4034,7 +4034,7 @@
       "imports": [
         "hearthprobe_binary_defs"
       ],
-      "loc": 1892,
+      "loc": 1902,
       "long_functions": [],
       "name": "hearthprobe_binary_cpu",
       "path": "HearthAV/src/scanning/hearthprobe_binary_cpu.py",
@@ -5853,7 +5853,7 @@
         "hearthprobe_binary",
         "mem_inspector_rules"
       ],
-      "loc": 899,
+      "loc": 1117,
       "long_functions": [],
       "name": "mem_inspector",
       "path": "HearthAV/src/monitoring/mem_inspector.py",
@@ -5879,12 +5879,12 @@
         "hearthprobe_binary_cpu",
         "hearthprobe_binary_defs"
       ],
-      "loc": 537,
+      "loc": 643,
       "long_functions": [],
       "name": "mem_inspector_rules",
       "path": "HearthAV/src/monitoring/mem_inspector_rules.py",
       "public_classes": 4,
-      "public_functions": 17,
+      "public_functions": 19,
       "rel": "src/monitoring/mem_inspector_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -11004,12 +11004,12 @@
       "references": [
         {
           "kind": "module",
-          "line": 36,
+          "line": 37,
           "target": "src/scanning/hearthprobe_binary.py"
         },
         {
           "kind": "module",
-          "line": 37,
+          "line": 38,
           "target": "src/monitoring/mem_inspector_rules.py"
         }
       ],

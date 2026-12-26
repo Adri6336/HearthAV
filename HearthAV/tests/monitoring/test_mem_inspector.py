@@ -114,6 +114,34 @@ class TestMemInspectorRulesPure(unittest.TestCase):
         self.assertEqual(delta.get("writable_code"), 1.0)
         self.assertEqual(delta.get("new_code"), 1.0)
 
+    def test_law4_rc1_rc5_rc10_rc12_and_dev_zero_shared_anon_regressions(self):
+        # RC-1: Large benign ELF slice must NEVER emit mem.reflective_elf
+        benign_elf_hdr = b"\x7fELF\x02\x01\x01" + b"\x00" * 57 + b"\x90" * 128
+        self.assertEqual(rules.analyze_large_elf_slices([benign_elf_hdr], [b"hello world" * 10], {}), [])
+
+        # RC-5: Embedded ELF at offset 4096 (> 2048) inside anon exec RAM must be detected
+        buf_off4096 = b"\x90" * 4096 + b"\x7fELF\x02\x01\x01" + b"\x00" * 57
+        f_elf = rules.analyze_anon_exec_bytes(buf_off4096, [], is_rwx=False)
+        self.assertTrue(any(f.rule_id == "mem.reflective_elf" for f in f_elf))
+
+        # RC-10: 3,000 data VMAs must NOT truncate executable VMA at line 3,012
+        lines = [f"{0x10000000 + i * 0x2000:x}-{0x10001000 + i * 0x2000:x} rw-p 00000000 00:00 0\n".encode() for i in range(3015)]
+        lines[3012] = b"7f0000000000-7f0000004000 r-xp 00000000 00:00 0\n"
+        _dig, vmas = rules.extract_exec_projection(b"".join(lines), ())
+        self.assertTrue(any(v.start == 0x7F0000000000 and v.is_exec for v in vmas))
+
+        # RC-12: mov al, 59; movzx eax, al; syscall AND standalone ptrace (101)
+        movzx_execve = b"\xb0\x3b\x0f\xb6\xc0\x0f\x05\xc3"
+        single_ptrace = b"\xb8\x65\x00\x00\x00\x0f\x05\xc3"
+        self.assertTrue(any(f.rule_id == "mem.anon_exec_raw_syscalls" for f in rules.analyze_anon_exec_bytes(movzx_execve, [], is_rwx=False)))
+        self.assertTrue(any(f.rule_id == "mem.anon_exec_raw_syscalls" for f in rules.analyze_anon_exec_bytes(single_ptrace, [], is_rwx=False)))
+
+        # MAP_SHARED|MAP_ANONYMOUS (/dev/zero (deleted) with nonzero inode) must be anonymous, NOT file-backed
+        sh_vmas = rules.parse_maps_bytes(b"7f1000000000-7f1000020000 rw-s 00000000 00:01 9999 /dev/zero (deleted)\n")
+        self.assertEqual(len(sh_vmas), 1)
+        self.assertTrue(sh_vmas[0].is_anonymous)
+        self.assertFalse(sh_vmas[0].is_file_backed)
+
 
 class TestLiveMemoryInspectorRuntime(unittest.TestCase):
     """Live Linux /proc runtime tests for LiveMemoryInspector and behavior.py integration."""

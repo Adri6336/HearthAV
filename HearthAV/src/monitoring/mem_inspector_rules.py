@@ -28,7 +28,7 @@ from hearthprobe_binary_defs import (
 )
 
 PAGE_SIZE: int = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
-MAP_LIMIT: int = 512 * 1024
+MAP_LIMIT: int = 2 * 1024 * 1024
 MAX_VMA_COUNT: int = 2048
 MAX_BATCH_PAGES: int = 16
 MAX_PROC_READ_BYTES: int = 256 * 1024
@@ -43,8 +43,7 @@ SYS_LIB_PREFIXES: tuple[str, ...] = (
     "/sbin/",
     "/usr/sbin/",
 )
-BENIGN_TMP_PREFIXES: tuple[str, ...] = (
-    "/tmp/.mount_",
+BENIGN_TMP_BUILD_PREFIXES: tuple[str, ...] = (
     "/tmp/go-build",
     "/tmp/pip-build-env-",
     "/tmp/pytest-of-",
@@ -59,6 +58,10 @@ OFFENSIVE_SYSCALL_NAMES: frozenset[str] = frozenset({
     "execve", "execveat", "memfd_create", "socket", "connect", "accept",
     "bind", "listen", "ptrace", "process_vm_writev", "process_vm_readv",
     "fork", "vfork", "clone", "clone3", "init_module", "finit_module", "bpf",
+})
+SINGLE_TRIGGER_SYSCALLS: frozenset[str] = frozenset({
+    "execve", "execveat", "memfd_create", "ptrace", "process_vm_writev",
+    "bpf", "init_module", "finit_module",
 })
 
 # Privacy-safe multi-pillar AI-APT / fileless script capability markers (never logged raw)
@@ -145,11 +148,16 @@ class VmaEntry:
 
     @property
     def is_file_backed(self) -> bool:
-        return self.inode != 0 and not self.is_special and not self.path.startswith("/memfd:")
+        return (
+            self.inode != 0
+            and not self.is_special
+            and not self.path.startswith("/memfd:")
+            and self.path != "/dev/zero (deleted)"
+        )
 
     @property
     def is_anonymous(self) -> bool:
-        return self.inode == 0 and not self.is_special
+        return (self.inode == 0 and not self.is_special) or self.path == "/dev/zero (deleted)"
 
 
 @dataclass
@@ -199,13 +207,15 @@ class EnergyStats:
 
 
 def parse_maps_bytes(data: bytes) -> list[VmaEntry]:
-    """Bounded, crash-safe parser for /proc/<pid>/maps."""
+    """Bounded, crash-safe parser for /proc/<pid>/maps (never drops executable VMAs)."""
     vmas: list[VmaEntry] = []
+    non_exec_count = 0
     for raw_line in data.splitlines():
-        if len(vmas) >= MAX_VMA_COUNT:
-            break
         parts = raw_line.split(None, 5)
         if len(parts) < 5:
+            continue
+        is_x = b"x" in parts[1]
+        if not is_x and non_exec_count >= MAX_VMA_COUNT:
             continue
         rng = parts[0].split(b"-", 1)
         if len(rng) != 2:
@@ -223,6 +233,8 @@ def parse_maps_bytes(data: bytes) -> list[VmaEntry]:
         dev = parts[3].decode("ascii", errors="ignore")[:16]
         path = os.fsdecode(parts[5].strip()) if len(parts) == 6 else ""
         vmas.append(VmaEntry(start, end, perms, pgoff, dev, inode, path))
+        if not is_x:
+            non_exec_count += 1
     return vmas
 
 
@@ -246,8 +258,17 @@ def parse_stat_fields(raw: bytes) -> tuple[str, int, int, int, int, int] | None:
         return None
 
 
-def compute_exec_projection_digest(maps_raw: bytes, tracked_starts: set[int]) -> bytes:
-    """Fast O(lines) digest over ONLY executable and tracked-start VMA lines (zero VmaEntry alloc)."""
+def _overlaps_intervals(start: int, end: int, intervals: tuple[tuple[int, int], ...]) -> bool:
+    for lo, hi in intervals:
+        if start < hi and lo < end:
+            return True
+    return False
+
+
+def compute_exec_projection_digest(
+    maps_raw: bytes, tracked_intervals: tuple[tuple[int, int], ...]
+) -> bytes:
+    """Fast O(lines) digest over executable AND tracked-interval VMA lines (survives vma_merge)."""
     proj_lines: list[bytes] = []
     for raw_line in maps_raw.splitlines():
         sp1 = raw_line.find(b" ")
@@ -256,24 +277,27 @@ def compute_exec_projection_digest(maps_raw: bytes, tracked_starts: set[int]) ->
         perms_b = raw_line[sp1 + 1 : sp1 + 5]
         if b"x" in perms_b:
             proj_lines.append(raw_line)
-        elif tracked_starts:
+        elif tracked_intervals:
             dash = raw_line.find(b"-", 0, sp1)
             if dash > 0:
                 try:
-                    if int(raw_line[:dash], 16) in tracked_starts:
+                    start = int(raw_line[:dash], 16)
+                    end = int(raw_line[dash + 1 : sp1], 16)
+                    if _overlaps_intervals(start, end, tracked_intervals):
                         proj_lines.append(raw_line)
                 except ValueError:
                     pass
     return hashlib.blake2b(b"\n".join(proj_lines), digest_size=16).digest()
 
 
-def extract_exec_projection(maps_raw: bytes, tracked_starts: set[int]) -> tuple[bytes, list[VmaEntry]]:
-    """Parse maps into bounded VmaEntry list and compute executable-projection digest."""
+def extract_exec_projection(
+    maps_raw: bytes, tracked_intervals: tuple[tuple[int, int], ...]
+) -> tuple[bytes, list[VmaEntry]]:
+    """Parse maps retaining 100% of executable & tracked-interval VMAs (never truncated by data spray)."""
     proj_lines: list[bytes] = []
     vmas: list[VmaEntry] = []
+    non_exec_count = 0
     for raw_line in maps_raw.splitlines():
-        if len(vmas) >= MAX_VMA_COUNT:
-            break
         parts = raw_line.split(None, 5)
         if len(parts) < 5:
             continue
@@ -291,24 +315,49 @@ def extract_exec_projection(maps_raw: bytes, tracked_starts: set[int]) -> tuple[
             continue
         if end <= start:
             continue
-        if is_x or (start in tracked_starts):
+        is_tracked = is_x or (bool(tracked_intervals) and _overlaps_intervals(start, end, tracked_intervals))
+        if is_tracked:
             proj_lines.append(raw_line)
+        elif non_exec_count >= MAX_VMA_COUNT:
+            continue
         perms = perms_b.decode("ascii", errors="ignore")[:8]
         dev = parts[3].decode("ascii", errors="ignore")[:16]
         path = os.fsdecode(parts[5].strip()) if len(parts) == 6 else ""
         vmas.append(VmaEntry(start, end, perms, pgoff, dev, inode, path))
+        if not is_tracked:
+            non_exec_count += 1
     return hashlib.blake2b(b"\n".join(proj_lines), digest_size=16).digest(), vmas
 
 
+def parse_elf_dynamic_table(dyn_bytes: bytes, info: dict[str, Any]) -> None:
+    """Parse PT_DYNAMIC entries from a raw byte buffer into `info`."""
+    end = min(len(dyn_bytes), 65536)
+    for pos in range(0, end - 15, 16):
+        d_tag, d_val = struct.unpack_from("<qQ", dyn_bytes, pos)
+        if d_tag == DT_NULL:
+            break
+        if d_tag == DT_TEXTREL or (d_tag == DT_FLAGS and (d_val & DF_TEXTREL)):
+            info["has_textrel"] = True
+        elif d_tag == DT_PLTGOT:
+            info["dt_pltgot"] = d_val
+        elif d_tag == DT_PLTRELSZ:
+            info["dt_pltrelsz"] = d_val
+
+
 def parse_elf_dynamic_info(elf_bytes: bytes) -> dict[str, Any]:
-    """Pure, bounded ELF64 header & PT_DYNAMIC parser for DT_TEXTREL, DT_PLTGOT, and execstack."""
+    """Pure, bounded ELF64 header, PT_LOAD & PT_DYNAMIC parser for DT_TEXTREL, DT_PLTGOT, and execstack."""
     info: dict[str, Any] = {
         "valid_elf": False,
         "has_textrel": False,
         "dt_pltgot": 0,
         "dt_pltrelsz": 0,
+        "dyn_off": 0,
+        "dyn_sz": 0,
         "min_load_vaddr": None,
         "e_type": 0,
+        "e_shoff": 0,
+        "e_shentsize": 0,
+        "e_shnum": 0,
         "has_execstack": False,
         "has_rwx_load": False,
         "load_segments": [],
@@ -320,12 +369,16 @@ def parse_elf_dynamic_info(elf_bytes: bytes) -> dict[str, Any]:
     if ei_class != 2 or ei_data != 1:
         return info
     try:
-        e_type, _e_machine, _e_ver, _e_entry, e_phoff, _e_shoff, _flags, _ehsz, e_phentsize, e_phnum = struct.unpack_from(
-            "<HHIQQQIHHH", elf_bytes, 16
-        )
+        (
+            e_type, _e_machine, _e_ver, _e_entry, e_phoff, e_shoff,
+            _flags, _ehsz, e_phentsize, e_phnum, e_shentsize, e_shnum,
+        ) = struct.unpack_from("<HHIQQQIHHHHH", elf_bytes, 16)
     except struct.error:
         return info
     info["e_type"] = e_type
+    info["e_shoff"] = e_shoff
+    info["e_shentsize"] = e_shentsize
+    info["e_shnum"] = e_shnum
     if e_phentsize < 56 or e_phnum > 128:
         return info
     dyn_off = dyn_sz = 0
@@ -344,41 +397,52 @@ def parse_elf_dynamic_info(elf_bytes: bytes) -> dict[str, Any]:
             info["load_segments"].append((p_flags, p_offset, p_filesz))
         elif p_type == PT_DYNAMIC:
             dyn_off, dyn_sz = p_offset, p_filesz
+            info["dyn_off"] = dyn_off
+            info["dyn_sz"] = dyn_sz
         elif p_type == PT_GNU_STACK and (p_flags & PF_X):
             info["has_execstack"] = True
     if dyn_off and dyn_sz and dyn_off + 16 <= len(elf_bytes):
-        end = min(len(elf_bytes), dyn_off + min(dyn_sz, 65536))
-        for pos in range(dyn_off, end - 15, 16):
-            d_tag, d_val = struct.unpack_from("<qQ", elf_bytes, pos)
-            if d_tag == DT_NULL:
-                break
-            if d_tag == DT_TEXTREL or (d_tag == DT_FLAGS and (d_val & DF_TEXTREL)):
-                info["has_textrel"] = True
-            elif d_tag == DT_PLTGOT:
-                info["dt_pltgot"] = d_val
-            elif d_tag == DT_PLTRELSZ:
-                info["dt_pltrelsz"] = d_val
+        parse_elf_dynamic_table(elf_bytes[dyn_off : min(len(elf_bytes), dyn_off + min(dyn_sz, 65536))], info)
     return info
+
+
+def _has_valid_elf_magic_anywhere(buf: bytes) -> bool:
+    """Locate a valid ELF32/ELF64 header anywhere inside an anonymous executable buffer."""
+    start = 0
+    while True:
+        pos = buf.find(b"\x7fELF", start)
+        if pos < 0 or pos + 20 > len(buf):
+            return False
+        ei_class = buf[pos + 4]
+        ei_data = buf[pos + 5]
+        ei_ver = buf[pos + 6]
+        if ei_class in (1, 2) and ei_data in (1, 2) and ei_ver == 1:
+            return True
+        start = pos + 4
 
 
 def has_headerless_elf_morphology(buf: bytes) -> bool:
     """Detect reflective ELF / SHELF images even when the 64-byte \\x7fELF header is erased."""
     if len(buf) < 256:
         return False
-    if buf[:4] == b"\x7fELF":
+    if _has_valid_elf_magic_anywhere(buf):
         return True
-    if buf[:16] == b"\x00" * 16 and len(buf) >= 0x40 + 56 * 3:
-        pt_types: set[int] = set()
-        valid_ph = 0
-        for i in range(min(12, (len(buf) - 0x40) // 56)):
-            p_type, _p_flags, _p_off, _p_vaddr, _p_paddr, p_filesz, p_memsz, _p_align = struct.unpack_from(
-                "<IIQQQQQQ", buf, 0x40 + i * 56
-            )
-            if p_type in (1, 2, 3, 4, 6, 0x6474E550, 0x6474E551, 0x6474E552) and p_memsz >= p_filesz:
-                pt_types.add(p_type)
-                valid_ph += 1
-        if valid_ph >= 2 and (PT_LOAD in pt_types):
-            return True
+    # Check page-aligned windows (handles zero/NOP sleds before a headerless reflective ELF)
+    for base in range(0, min(len(buf), 131072), PAGE_SIZE):
+        if base + 0x40 + 56 * 3 > len(buf):
+            break
+        if buf[base : base + 16] == b"\x00" * 16:
+            pt_types: set[int] = set()
+            valid_ph = 0
+            for i in range(min(12, (len(buf) - base - 0x40) // 56)):
+                p_type, _p_flags, _p_off, _p_vaddr, _p_paddr, p_filesz, p_memsz, _p_align = struct.unpack_from(
+                    "<IIQQQQQQ", buf, base + 0x40 + i * 56
+                )
+                if p_type in (1, 2, 3, 4, 6, 0x6474E550, 0x6474E551, 0x6474E552) and p_memsz >= p_filesz:
+                    pt_types.add(p_type)
+                    valid_ph += 1
+            if valid_ph >= 2 and (PT_LOAD in pt_types):
+                return True
     markers = sum(
         1 for tok in (b"/lib64/ld-linux", b"__libc_start_main", b".dynsym", b".dynstr", b".rela.plt", b".got.plt")
         if tok in buf
@@ -406,9 +470,67 @@ def looks_like_benign_jit_or_ffi_trampoline(buf: bytes, file_exec_ranges: list[t
     )
 
 
-def _count_raw_syscall_opcodes(buf: bytes) -> int:
-    """Count raw x86-64 syscall (0f 05) or IA32 int 0x80 (cd 80) instructions in anonymous code."""
-    return buf.count(b"\x0f\x05") + buf.count(b"\xcd\x80")
+def _extract_offensive_syscalls(chunks: list[bytes]) -> list[str]:
+    sc_names: set[str] = set()
+    for n in slice_x64_syscalls(chunks):
+        name = _X64_SYSCALL_NAMES.get(n, "")
+        if name in OFFENSIVE_SYSCALL_NAMES:
+            sc_names.add(name)
+    for n in slice_ia32_syscalls(chunks):
+        name = _IA32_SYSCALL_NAMES.get(n, "")
+        if name in OFFENSIVE_SYSCALL_NAMES:
+            sc_names.add(name)
+    for n in slice_arm64_syscalls(chunks):
+        name = _ARM64_SYSCALL_NAMES.get(n, "")
+        if name in OFFENSIVE_SYSCALL_NAMES:
+            sc_names.add(name)
+    return sorted(sc_names)
+
+
+def analyze_large_elf_slices(
+    exec_chunks: list[bytes], data_chunks: list[bytes], dyn_info: dict[str, Any]
+) -> list[MemFinding]:
+    """Bounded on-disk large-ELF analyzer (>12 MiB) — never emits reflective_elf FPs."""
+    findings: list[MemFinding] = []
+    if dyn_info.get("has_rwx_load") or dyn_info.get("has_execstack"):
+        findings.append(MemFinding(
+            rule_id="mem.running_exe_hearthprobe",
+            mitre="T1027",
+            severity="high",
+            summary="Large running ELF declares RWX load segment or executable stack",
+            evidence={"rwx_load": bool(dyn_info.get("has_rwx_load")), "execstack": bool(dyn_info.get("has_execstack"))},
+        ))
+    if exec_chunks:
+        offensive_sc = _extract_offensive_syscalls(exec_chunks)
+        if len(offensive_sc) >= 2 or (set(offensive_sc) & {"execve", "execveat", "memfd_create"}):
+            findings.append(MemFinding(
+                rule_id="mem.running_exe_hearthprobe",
+                mitre="T1027",
+                severity="high",
+                summary=f"Large running ELF contains direct offensive Linux syscalls ({', '.join(offensive_sc[:5])})",
+                evidence={"syscalls": offensive_sc[:8]},
+            ))
+    for chunk in data_chunks:
+        if len(chunk) < 16:
+            continue
+        xor_tag, xor_matches, _ = _recover_xor_rodata(chunk[:131072], ".rodata")
+        if xor_tag is not None and xor_matches:
+            findings.append(MemFinding(
+                rule_id="mem.running_exe_hearthprobe",
+                mitre="T1027",
+                severity="high",
+                summary=f"Large running ELF contains XOR-encoded IOC markers ({xor_tag})",
+                evidence={"xor_mode": xor_tag, "hit_count": len(xor_matches)},
+            ))
+            break
+    if exec_chunks and _detect_rc4_ksa_sbox(exec_chunks):
+        findings.append(MemFinding(
+            rule_id="mem.running_exe_hearthprobe",
+            mitre="T1027",
+            severity="high",
+            summary="Large running ELF executable segment contains RC4 KSA S-box loop",
+        ))
+    return findings
 
 
 def analyze_anon_exec_bytes(
@@ -422,28 +544,12 @@ def analyze_anon_exec_bytes(
     if not buf:
         return findings
 
-    # 1. Multi-arch direct raw syscall slicing (x86-64, IA32, ARM64)
-    sc_names: set[str] = set()
-    for n in slice_x64_syscalls([buf]):
-        name = _X64_SYSCALL_NAMES.get(n, "")
-        if name in OFFENSIVE_SYSCALL_NAMES:
-            sc_names.add(name)
-    for n in slice_ia32_syscalls([buf]):
-        name = _IA32_SYSCALL_NAMES.get(n, "")
-        if name in OFFENSIVE_SYSCALL_NAMES:
-            sc_names.add(name)
-    for n in slice_arm64_syscalls([buf]):
-        name = _ARM64_SYSCALL_NAMES.get(n, "")
-        if name in OFFENSIVE_SYSCALL_NAMES:
-            sc_names.add(name)
-
-    offensive_sc = sorted(sc_names)
-    raw_sc_cnt = _count_raw_syscall_opcodes(buf[:16384])
+    # 1. Multi-arch direct raw syscall slicing across full sampled buffer
+    offensive_sc = _extract_offensive_syscalls([buf])
+    raw_sc_cnt = buf.count(b"\x0f\x05") + buf.count(b"\xcd\x80")
     if (
         len(offensive_sc) >= 2
-        or ("execve" in offensive_sc)
-        or ("execveat" in offensive_sc)
-        or ("memfd_create" in offensive_sc)
+        or bool(set(offensive_sc) & SINGLE_TRIGGER_SYSCALLS)
         or (raw_sc_cnt >= 3 and not looks_like_benign_jit_or_ffi_trampoline(buf, file_exec_ranges))
     ):
         findings.append(MemFinding(
@@ -457,8 +563,8 @@ def analyze_anon_exec_bytes(
             evidence={"syscalls": offensive_sc[:8], "raw_syscall_opcodes": raw_sc_cnt, "rwx": is_rwx},
         ))
 
-    # 2. Embedded or headerless reflective ELF (SHELF)
-    has_elf_magic = b"\x7fELF" in buf[:2048]
+    # 2. Embedded or headerless reflective ELF anywhere in sampled pages
+    has_elf_magic = _has_valid_elf_magic_anywhere(buf)
     has_headerless = has_headerless_elf_morphology(buf)
     if has_elf_magic or has_headerless:
         findings.append(MemFinding(
@@ -469,11 +575,11 @@ def analyze_anon_exec_bytes(
             evidence={"headerless": bool(has_headerless and not has_elf_magic), "rwx": is_rwx},
         ))
 
-    # 3. Obfuscated/decrypted payloads (XOR/RC4/C2/cred markers)
+    # 3. Obfuscated/decrypted payloads (XOR/RC4/C2/cred markers) across sampled buffer
     low = buf.lower()
     marker_hits = sum(1 for m in _RAW_EXEC_IOC_MARKERS if m in low)
-    xor_tag, xor_matches, _ = _recover_xor_rodata(buf[:32768], "mem")
-    rc4_hits = _detect_rc4_ksa_sbox([buf[:32768]])
+    xor_tag, xor_matches, _ = _recover_xor_rodata(buf[:131072], "mem")
+    rc4_hits = _detect_rc4_ksa_sbox([buf[:131072]])
     if marker_hits >= 1 or (xor_tag is not None and xor_matches) or rc4_hits:
         findings.append(MemFinding(
             rule_id="mem.anon_exec_obfuscated_payload",

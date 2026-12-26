@@ -237,6 +237,7 @@ class _X64SliceState:
     is_64bit: bool
     word_sz: int
     regs: list[int | None] = field(default_factory=lambda: [None] * 16)
+    low8_regs: list[int | None] = field(default_factory=lambda: [None] * 16)
     stack: list[int | None] = field(default_factory=list)
     stack_slots: dict[tuple[str, int], int | None] = field(default_factory=dict)
     insns: int = 0
@@ -261,6 +262,7 @@ class _X64SliceState:
 
     def reset_all(self) -> None:
         self.regs = [None] * 16
+        self.low8_regs = [None] * 16
         self.stack.clear()
         self.stack_slots.clear()
 
@@ -411,6 +413,7 @@ def _step_x64_flow_stack_imm(
         else:
             dst = raw_r | rex_b
             cur = st.regs[dst]
+            st.low8_regs[dst] = imm
             if cur is not None:
                 st.regs[dst] = (cur & ~0xFF) | imm
             else:
@@ -880,19 +883,26 @@ def _step_x64_two_byte_and_misc(
             v_src: int | None = None
             if mod == 3:
                 v_src = st.regs[rm]
+                if v_src is None and op2 in (0xB6, 0xBE):
+                    v_src = st.low8_regs[rm]
             elif slot is not None:
                 v_src = st.stack_slots.get(slot)
             if v_src is not None:
                 if op2 == 0xB6:
                     st.regs[reg] = v_src & 0xFF
+                    st.low8_regs[reg] = v_src & 0xFF
                 elif op2 == 0xB7:
                     st.regs[reg] = v_src & 0xFFFF
+                    st.low8_regs[reg] = v_src & 0xFF
                 elif op2 == 0xBE:
                     st.regs[reg] = _sign_ext8(v_src & 0xFF) & mask
+                    st.low8_regs[reg] = v_src & 0xFF
                 else:
                     st.regs[reg] = _sign_ext16(v_src & 0xFFFF) & mask
+                    st.low8_regs[reg] = v_src & 0xFF
             else:
                 st.regs[reg] = None
+                st.low8_regs[reg] = None
             return True
         if 0x40 <= op2 <= 0x4F:
             mlen = _modrm_extra_len(win, st.pos)
