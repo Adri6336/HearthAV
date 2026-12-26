@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **142** (115,448 LOC) / **127** test suites |
+| Root Python Modules (non-test / test) | **144** (116,917 LOC) / **128** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,588 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |
-| Python `ctypes` FFI Bridges | **14** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **142/142** (100%) / **31.6%** / **43.3%** |
+| Python `ctypes` FFI Bridges | **15** modules |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **144/144** (100%) / **32.0%** / **43.3%** |
 
 ## 3. Subsystem Context Graph
 
@@ -74,7 +74,7 @@ flowchart LR
     monitoring_response -->|31 py imports| audit_policy_integrity
     monitoring_response -->|2 py imports| desktop_ux
     monitoring_response -->|2 py imports| hearth_immune
-    monitoring_response -->|15 py imports| scanning_engines
+    monitoring_response -->|18 py imports| scanning_engines
     offline_boot_rescue -->|1 py imports| build_release_qa
     offline_boot_rescue -->|2 py imports| scanning_engines
     scanning_engines -->|3 py imports| audit_policy_integrity
@@ -118,6 +118,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v3` | `allowlisted` | Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v4` | `allowlisted` | Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/immune_ml_v2` | `allowlisted` | Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces. |
+| `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/memory_inspector_v1` | `allowlisted` | Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/scanner_v5` | `allowlisted` | Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/packaging/check-source.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Cross-view interoperability test suite imports the reference snapshot reader during offline verification. |
 | `HearthAV/src/offline_rescue/crossview_snap.py` | `research/old/offline_boot/blue/hearthboot_crossview.py` | `allowlisted` | Module docstring cites the cross-view reference verifier specification (not imported at runtime). |
@@ -134,7 +135,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
   - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`142/142`)
+  - Python module docstrings: **100% required** (`144/144`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
@@ -144,8 +145,8 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,971** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
+| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,892** | `scanning_engines` | — |
 | [`monitor.py`](../../src/monitoring/monitor.py) | **1,892** | `monitoring_response` | — |
-| [`hearthprobe_binary_cpu.py`](../../src/scanning/hearthprobe_binary_cpu.py) | **1,890** | `scanning_engines` | — |
 | [`hearthshell_translate.py`](../../src/hearthshell/hearthshell_translate.py) | **1,861** | `bash_inspector` | — |
 | [`hearthprobe_binary_elf.py`](../../src/scanning/hearthprobe_binary_elf.py) | **1,802** | `scanning_engines` | — |
 | [`hearthshell_polyglot_rt.py`](../../src/hearthshell/hearthshell_polyglot_rt.py) | **1,792** | `bash_inspector` | — |

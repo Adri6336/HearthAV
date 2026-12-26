@@ -1849,8 +1849,10 @@ def _recover_xor_rodata(
                 if len(set(sample[pos : pos + clen])) < 5:
                     continue
                 ks = [sample[pos + j] ^ crib[j] for j in range(period)]
-                # Reject plaintext (all zeros) or single-byte static XOR (all equal)
-                if len(set(ks)) < 2:
+                # Reject plaintext (all zeros), single-byte static XOR (all equal),
+                # or trivial ASCII case-flip keys (all bytes in {0x00, 0x20}, e.g.,
+                # uppercase "MEMFD_CREATE" in Ubuntu 24.04 /usr/bin/python3.12 .rodata).
+                if len(set(ks)) < 2 or all(b in (0x00, 0x20) for b in ks):
                     continue
                 # Verify exact repeating key across entire crib
                 ok = True

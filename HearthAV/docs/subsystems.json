@@ -149,6 +149,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/immune_ml_v2",
       "reason": "Reusable KVM VM lab packs Session 4 HearthImmune ML & battery-efficient healing corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/memory_inspector_v1",
+      "reason": "Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -246,6 +251,8 @@
         "deception_evidence",
         "intake",
         "intake_policy",
+        "mem_inspector",
+        "mem_inspector_rules",
         "monitor",
         "mountpolicy",
         "preservation",

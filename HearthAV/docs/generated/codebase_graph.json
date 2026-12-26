@@ -2241,15 +2241,15 @@
     "abi_static_asserts": 34,
     "bpf_hooks": 107,
     "python_docstrings": {
-      "mod_doc": 142,
-      "mod_total": 142,
-      "pub_cls_doc": 68,
-      "pub_cls_total": 175,
-      "pub_fn_doc": 550,
-      "pub_fn_total": 1740
+      "mod_doc": 144,
+      "mod_total": 144,
+      "pub_cls_doc": 73,
+      "pub_cls_total": 180,
+      "pub_fn_doc": 563,
+      "pub_fn_total": 1760
     },
-    "python_modules": 142,
-    "python_tests": 127,
+    "python_modules": 144,
+    "python_tests": 128,
     "rust_docstrings": {
       "pub_doc": 701,
       "pub_total": 1620,
@@ -2263,7 +2263,7 @@
   },
   "python_dependency_summary": {
     "root_cycles": [],
-    "root_import_pairs": 452,
+    "root_import_pairs": 457,
     "runtime_cycles": [],
     "scanner_reachable_root_modules": [
       "guard",
@@ -2678,10 +2678,11 @@
         "decisions",
         "events",
         "inspection",
+        "mem_inspector",
         "scanner",
         "self_identity"
       ],
-      "loc": 1009,
+      "loc": 1040,
       "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/src/monitoring/behavior.py",
@@ -2700,6 +2701,7 @@
         "tests/monitoring/test_behavior_contract.py",
         "tests/monitoring/test_behavior_immunity.py",
         "tests/monitoring/test_fast_processes.py",
+        "tests/monitoring/test_mem_inspector.py",
         "tests/scanning/test_filename_portability.py",
         "tests/scanning/test_inspection.py",
         "tests/scanning/tests.py"
@@ -3968,7 +3970,8 @@
       "has_typed_ffi": false,
       "imported_by": [
         "hearthprobe",
-        "hearthshell_binary_explain"
+        "hearthshell_binary_explain",
+        "mem_inspector"
       ],
       "imports": [
         "hearthprobe_binary_bytecode",
@@ -4025,12 +4028,13 @@
       "imported_by": [
         "hearthprobe_binary",
         "hearthprobe_binary_bytecode",
-        "hearthprobe_binary_elf"
+        "hearthprobe_binary_elf",
+        "mem_inspector_rules"
       ],
       "imports": [
         "hearthprobe_binary_defs"
       ],
-      "loc": 1890,
+      "loc": 1892,
       "long_functions": [],
       "name": "hearthprobe_binary_cpu",
       "path": "HearthAV/src/scanning/hearthprobe_binary_cpu.py",
@@ -4040,7 +4044,9 @@
       "runtime_paths": [],
       "so_targets": [],
       "summary": "Stage 3 entropy estimators, multi-arch syscall slicers, crypto/PyInstaller & XOR recovery.",
-      "tests": [],
+      "tests": [
+        "tests/monitoring/test_mem_inspector.py"
+      ],
       "uses_ctypes": false,
       "uses_subprocess": false
     },
@@ -4051,7 +4057,8 @@
         "hearthprobe_binary",
         "hearthprobe_binary_bytecode",
         "hearthprobe_binary_cpu",
-        "hearthprobe_binary_elf"
+        "hearthprobe_binary_elf",
+        "mem_inspector_rules"
       ],
       "imports": [],
       "loc": 415,
@@ -5836,6 +5843,58 @@
       "uses_ctypes": true,
       "uses_subprocess": true
     },
+    "mem_inspector": {
+      "ffi_mode": "typed",
+      "has_typed_ffi": true,
+      "imported_by": [
+        "behavior"
+      ],
+      "imports": [
+        "hearthprobe_binary",
+        "mem_inspector_rules"
+      ],
+      "loc": 899,
+      "long_functions": [],
+      "name": "mem_inspector",
+      "path": "HearthAV/src/monitoring/mem_inspector.py",
+      "public_classes": 1,
+      "public_functions": 3,
+      "rel": "src/monitoring/mem_inspector.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector.",
+      "tests": [
+        "tests/monitoring/test_mem_inspector.py"
+      ],
+      "uses_ctypes": true,
+      "uses_subprocess": false
+    },
+    "mem_inspector_rules": {
+      "ffi_mode": "none",
+      "has_typed_ffi": false,
+      "imported_by": [
+        "mem_inspector"
+      ],
+      "imports": [
+        "hearthprobe_binary_cpu",
+        "hearthprobe_binary_defs"
+      ],
+      "loc": 537,
+      "long_functions": [],
+      "name": "mem_inspector_rules",
+      "path": "HearthAV/src/monitoring/mem_inspector_rules.py",
+      "public_classes": 4,
+      "public_functions": 17,
+      "rel": "src/monitoring/mem_inspector_rules.py",
+      "runtime_paths": [],
+      "so_targets": [],
+      "summary": "Pure Layer-1 rules, bounded procfs/ELF parsers, and privacy-safe memory analyzers for HearthMem.",
+      "tests": [
+        "tests/monitoring/test_mem_inspector.py"
+      ],
+      "uses_ctypes": false,
+      "uses_subprocess": false
+    },
     "monitor": {
       "ffi_mode": "none",
       "has_typed_ffi": false,
@@ -7578,6 +7637,16 @@
       "desktop": "/usr/lib/hearthav/intake_policy.py",
       "portable": "intake_policy.py",
       "setup": "intake_policy.py"
+    },
+    "src/monitoring/mem_inspector.py": {
+      "desktop": "/usr/lib/hearthav/mem_inspector.py",
+      "portable": "mem_inspector.py",
+      "setup": "mem_inspector.py"
+    },
+    "src/monitoring/mem_inspector_rules.py": {
+      "desktop": "/usr/lib/hearthav/mem_inspector_rules.py",
+      "portable": "mem_inspector_rules.py",
+      "setup": "mem_inspector_rules.py"
     },
     "src/monitoring/monitor.py": {
       "desktop": "/usr/lib/hearthav/monitor.py",
@@ -10718,11 +10787,16 @@
         {
           "kind": "module",
           "line": 20,
+          "target": "src/monitoring/mem_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
           "target": "src/audit_policy/self_identity.py"
         },
         {
           "kind": "deferred",
-          "line": 116,
+          "line": 117,
           "target": "src/scanning/scanner.py"
         }
       ],
@@ -10921,6 +10995,38 @@
           "kind": "module",
           "line": 11,
           "target": "src/scanning/scanner.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/mem_inspector.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 36,
+          "target": "src/scanning/hearthprobe_binary.py"
+        },
+        {
+          "kind": "module",
+          "line": 37,
+          "target": "src/monitoring/mem_inspector_rules.py"
+        }
+      ],
+      "role": "runtime"
+    },
+    "src/monitoring/mem_inspector_rules.py": {
+      "owner": "monitoring_response",
+      "references": [
+        {
+          "kind": "module",
+          "line": 17,
+          "target": "src/scanning/hearthprobe_binary_cpu.py"
+        },
+        {
+          "kind": "module",
+          "line": 24,
+          "target": "src/scanning/hearthprobe_binary_defs.py"
         }
       ],
       "role": "runtime"
@@ -14293,6 +14399,32 @@
       ],
       "role": "test"
     },
+    "tests/monitoring/test_mem_inspector.py": {
+      "owner": null,
+      "references": [
+        {
+          "kind": "module",
+          "line": 18,
+          "target": "src/monitoring/behavior.py"
+        },
+        {
+          "kind": "module",
+          "line": 19,
+          "target": "src/scanning/hearthprobe_binary_cpu.py"
+        },
+        {
+          "kind": "module",
+          "line": 20,
+          "target": "src/monitoring/mem_inspector.py"
+        },
+        {
+          "kind": "module",
+          "line": 21,
+          "target": "src/monitoring/mem_inspector_rules.py"
+        }
+      ],
+      "role": "test"
+    },
     "tests/monitoring/test_monitor_audit.py": {
       "owner": null,
       "references": [
@@ -16753,6 +16885,12 @@
       "target": "research/immune_ml_v2"
     },
     {
+      "reason": "Reusable KVM VM lab packs Session 5 HearthMem live process memory inspection corpus & benchmarks into ephemeral read-only guest workspaces.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/memory_inspector_v1"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
@@ -18031,6 +18169,8 @@
         "deception_evidence",
         "intake",
         "intake_policy",
+        "mem_inspector",
+        "mem_inspector_rules",
         "monitor",
         "mountpolicy",
         "preservation",

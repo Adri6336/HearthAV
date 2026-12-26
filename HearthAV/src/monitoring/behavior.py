@@ -17,6 +17,7 @@ import time
 from scanner import HOME, STARTUP, DOC, SECRETS, digest, regular, rules, stamp, walk
 from events import save, load
 from decisions import fingerprint
+import mem_inspector
 import self_identity
 
 
@@ -644,7 +645,10 @@ class Processes:
         self.stats = {"inspected": 0, "unavailable": 0, "partial": 0,
                       "tcp_checks": 0, "tcp_partial": 0, "fd_partial": 0, "tcp_correlated": 0,
                       "followups": 0, "credential_then_tcp": 0, "mapping_then_tcp": 0,
-                      "rapid_checks": 0, "rapid_probed": 0, "rapid_alerts": 0, "rapid_partial": 0}
+                      "rapid_checks": 0, "rapid_probed": 0, "rapid_alerts": 0, "rapid_partial": 0,
+                      "mem_inspected": 0, "mem_skipped_quiescent": 0, "mem_findings": 0}
+        self.mem_inspector = mem_inspector.LiveMemoryInspector()
+        self.mem_alerts = {}
         self.tcp = None
         self.tcp_incomplete = False
         self.network_alerts = {}
@@ -863,6 +867,8 @@ class Processes:
         self.tcp = None
         self.tcp_incomplete = False
         self.network_alerts = {k:v for k,v in self.network_alerts.items() if k in current}
+        self.mem_alerts = {k: v for k, v in self.mem_alerts.items() if k in current}
+        self.mem_inspector.prune_exited({int(k[0]) for k in current if k[0].isdigit()})
         self.flagged_launches.intersection_update(current)
         self.previous_io = {k:v for k,v in self.previous_io.items() if k in current}
         self.mapped = {key: value for key, value in self.mapped.items() if key in current}
@@ -918,7 +924,32 @@ class Processes:
             for reason in sorted(hits - previous):
                 self._emit_process_review(base, exe, pid, reason, _PROCESS_RULE_IDS.get(reason))
             self.mapped[identity] = hits | previous if partial else hits
+            self._inspect_live_memory(identity, base, exe, pid)
         self.tcp = None
+
+    def _inspect_live_memory(self, identity, base, exe, pid):
+        """Run battery-optimized 3-tier live memory inspection on the sampled process."""
+        if not pid.isdigit():
+            return
+        try:
+            rep = self.mem_inspector.inspect_pid(int(pid))
+        except OSError:
+            return
+        if rep.mem_read_mode == "gone":
+            return
+        self.stats["mem_inspected"] += 1
+        if rep.skipped_quiescent:
+            self.stats["mem_skipped_quiescent"] += 1
+            return
+        if not rep.findings:
+            return
+        seen_mem = self.mem_alerts.setdefault(identity, set())
+        for finding in rep.findings:
+            if finding.rule_id in seen_mem:
+                continue
+            seen_mem.add(finding.rule_id)
+            self.stats["mem_findings"] += 1
+            self._emit_process_review(base, exe, pid, finding.summary, finding.rule_id)
 
     def check(self):
         current = set()

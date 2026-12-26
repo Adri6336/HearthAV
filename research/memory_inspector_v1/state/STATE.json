@@ -1,0 +1,115 @@
+{
+  "program": "HearthMem v1 (Session 5) \u2014 Novel, Effective, Battery-Optimized Live Process Memory Inspection R&D",
+  "branch": "research/memory-inspector-v1",
+  "started_at": "2026-12-26 05:40:30 UTC",
+  "updated_at": "2026-12-26 05:56:55 UTC",
+  "status": "RUNNING",
+  "current_phase": "Cycle 5 \u00b7 Law 4 Independent Read-Only Red-Team Wargame on Graduated HearthMem v1",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
+    "kernel": "6.8.0-163-generic",
+    "runs_completed": 8,
+    "last_run_at": "2026-12-26 05:56:55 UTC"
+  },
+  "kpis": {
+    "baseline": {
+      "in_memory_threat_recall_pct": 27.27,
+      "benign_twin_fpr_pct": 11.11,
+      "evasion_stealth_resilience_pct": 50.0,
+      "code_integrity_fidelity_pct": 0.0,
+      "battery_energy_efficiency_pct": 59.25,
+      "non_disruption_privacy_safety_pct": 100.0,
+      "fuzz_latency_resilience_pct": 60.0,
+      "scan_p50_ms": 0.077,
+      "scan_p99_ms": 0.46,
+      "dram_skip_pct": 0.0,
+      "est_energy_mj_per_hr": 36673.78,
+      "cpu_duty_pct": 0.2873,
+      "energy_reduction_vs_bruteforce": 68.66,
+      "zero_regression_pct": 100.0,
+      "overall_mem_score_pct": 60.68
+    },
+    "current": {
+      "in_memory_threat_recall_pct": 100.0,
+      "benign_twin_fpr_pct": 0.0,
+      "evasion_stealth_resilience_pct": 100.0,
+      "code_integrity_fidelity_pct": 100.0,
+      "battery_energy_efficiency_pct": 96.47,
+      "non_disruption_privacy_safety_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "scan_p50_ms": 0.619,
+      "scan_p99_ms": 4.439,
+      "dram_skip_pct": 98.44,
+      "est_energy_mj_per_hr": 22751.764,
+      "cpu_duty_pct": 0.1767,
+      "energy_reduction_vs_bruteforce": 113.11,
+      "zero_regression_pct": 100.0,
+      "overall_mem_score_pct": 99.56
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/memory-inspector-v1",
+      "status": "ACTIVE",
+      "focus": "Session 5 orchestration, peer-reviewed synthesis, falsifiable hypotheses, KVM verification & graduation"
+    },
+    {
+      "name": "Live-Process Corpus & Energy Scientist",
+      "branch": "research/memory-inspector-v1",
+      "status": "PENDING",
+      "focus": "Real compiled C/ELF + Python live-process KVM benchmark (10 threats, 8 benign twins, 100-proc battery workload) & C0 baseline"
+    },
+    {
+      "name": "Memory-Introspection Systems Architect",
+      "branch": "research/memory-inspector-v1",
+      "status": "PENDING",
+      "focus": "Controlled ablation M0..M4 (Brute-force vs RWX-only vs HearthMem 3-Tier Dual-Plane vs Soft-Dirty clear_refs)"
+    },
+    {
+      "name": "HearthAV Production Integration Engineer",
+      "branch": "research/memory-inspector-v1",
+      "status": "DONE",
+      "focus": "Flat zero-dep mem_inspector_rules.py + mem_inspector.py, behavior.py/monitor.py/HearthProbe/Immune wiring & docs gate"
+    },
+    {
+      "name": "Independent Red-Team Reviewer (Read-Only)",
+      "branch": "research/mem-v1/redteam",
+      "status": "ACTIVE",
+      "focus": "Law 4 & Law 5 SHA-256 disjoint live-process memory evasion, CoW/JIT-masquerade, sleep-flip, privacy & DoS wargame"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/memory-inspector-v1",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+    }
+  ],
+  "git": {
+    "current_branch": "research/memory-inspector-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/immune-ml-v2",
+        "sha": "ae2a431",
+        "when": "32 minutes ago",
+        "subject": "docs(readme): document HearthImmune ML v2 battery-efficient liquid sentinel & paper"
+      },
+      {
+        "name": "research/memory-inspector-v1",
+        "sha": "ae2a431",
+        "when": "32 minutes ago",
+        "subject": "docs(readme): document HearthImmune ML v2 battery-efficient liquid sentinel & paper"
+      },
+      {
+        "name": "research/scanner-v5",
+        "sha": "a5186bf",
+        "when": "6 hours ago",
+        "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

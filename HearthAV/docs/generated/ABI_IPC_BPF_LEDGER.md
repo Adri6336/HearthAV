@@ -273,6 +273,7 @@ Library names are source string hints. `yes` records assignments to both `argtyp
 | [`hearthshell_sandbox_worker.py`](../../src/hearthshell/hearthshell_sandbox_worker.py) | `bash_inspector` | `libhs_confinement.so` | yes | HearthShell Pillar E — Kernel-Confined Sandbox Worker (H9, RS-11..RS-14). |
 | [`hi_bindings.py`](../../src/immune/hi_bindings.py) | `hearth_immune` | `libhi_core.so` | yes | Strict typed ctypes ABI wrapper for libhi_core.so (HI-ABI-001) and shared types. |
 | [`managed.py`](../../src/unified_core/managed.py) | `unified_core_bpf` | process / dynamic | yes | Administrator-only evaluation enrollment and independent boot admission checks. |
+| [`mem_inspector.py`](../../src/monitoring/mem_inspector.py) | `monitoring_response` | process / dynamic | yes | HearthMem v1: Battery-optimized 3-tier dual-plane live process memory inspector. |
 | [`notify.py`](../../src/desktop_ui/notify.py) | `desktop_ux` | process / dynamic | yes | Desktop relay. Independent of scanner modules and its decision API. |
 | [`portable.py`](../../packaging/portable.py) | `build_release_qa` | process / dynamic | yes | Build an unprivileged Linux directory for the current distro. No installer or startup edits. |
 | [`recovery.py`](../../src/offline_rescue/recovery.py) | `offline_boot_rescue` | process / dynamic | yes | Scan offline ext4 volumes from a trusted recovery system. Run as an ordinary user. |

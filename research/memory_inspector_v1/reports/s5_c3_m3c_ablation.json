@@ -1,0 +1,2179 @@
+{
+  "models": {
+    "M1": {
+      "model": "M1",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 81.82,
+        "benign_twin_fpr_pct": 33.33,
+        "evasion_stealth_resilience_pct": 75.0,
+        "code_integrity_fidelity_pct": 16.67,
+        "battery_energy_efficiency_pct": 16.2,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 80.0,
+        "scan_p50_ms": 3.166,
+        "scan_p99_ms": 33.611,
+        "dram_skip_pct": 0.0,
+        "est_energy_mj_per_hr": 2548658.579,
+        "cpu_duty_pct": 20.083,
+        "energy_reduction_vs_bruteforce": 1.0,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 67.04
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 9,
+          "total": 11,
+          "score_pct": 81.82,
+          "notes": "9/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 6,
+          "total": 9,
+          "score_pct": 66.67,
+          "notes": "3/9 benign FPs (33.3% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 6,
+          "total": 8,
+          "score_pct": 75.0,
+          "notes": "6/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 1,
+          "total": 6,
+          "score_pct": 16.67,
+          "notes": "t4_cow_localized_page, t4_cow_byte_diff_confirmed, s4_planea_cow_scar_without_vm_readv, t8b_got_plt_slot_detected, t9_sleep_flip_temporal_detected"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 16,
+          "total": 100,
+          "score_pct": 16.2,
+          "notes": "2548658.6 mJ/hr, 0.0% skip, 20.083% CPU, 1.0x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "p50=3.17ms, p99=33.61ms, bombs=[2.85, 19.54]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 1.307
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 0.965
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 0.909
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 2.957
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 3.356
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf_headerless",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 3.561
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf"
+            ],
+            "latency_ms": 3.234
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 2.985
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 1.209
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls"
+            ],
+            "latency_ms": 3.301
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 33.611
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.098
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.096
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 30.758
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.646
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.475
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 30.006
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.312
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_elf"
+            ],
+            "latency_ms": 31.445
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 3.397
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_elf"
+            ]
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_elf"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_elf"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": false,
+          "t4_cow_byte_diff_confirmed": false,
+          "s4_planea_cow_scar_without_vm_readv": false,
+          "t8b_got_plt_slot_detected": false,
+          "t9_sleep_flip_temporal_detected": false,
+          "t6_headerless_elf_mitre_attributed": true
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 0,
+          "dram_skip_pct": 0.0,
+          "dram_mb_per_hr": 116499.31,
+          "syscalls_per_hr": 5212500,
+          "cpu_duty_pct": 20.083,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 2592,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 9772.67,
+            "sram_mj": 0.0939,
+            "syscall_mj": 7818.75,
+            "cpu_mj": 2530459.564,
+            "swap_mj": 0.0,
+            "target_fault_mj": 607.5
+          },
+          "est_energy_mj_per_hr": 2548658.579,
+          "energy_reduction_vs_bruteforce": 1.0,
+          "battery_energy_efficiency_pct": 16.2
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          2.852,
+          19.536
+        ]
+      }
+    },
+    "M0": {
+      "model": "M0",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 27.27,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 50.0,
+        "code_integrity_fidelity_pct": 0.0,
+        "battery_energy_efficiency_pct": 59.7,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 60.0,
+        "scan_p50_ms": 0.088,
+        "scan_p99_ms": 0.621,
+        "dram_skip_pct": 0.0,
+        "est_energy_mj_per_hr": 33863.803,
+        "cpu_duty_pct": 0.265,
+        "energy_reduction_vs_bruteforce": 75.26,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 62.12
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 3,
+          "total": 11,
+          "score_pct": 27.27,
+          "notes": "3/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 4,
+          "total": 8,
+          "score_pct": 50.0,
+          "notes": "4/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "t4_cow_localized_page, t4_cow_byte_diff_confirmed, s4_planea_cow_scar_without_vm_readv, t8b_got_plt_slot_detected, t9_sleep_flip_temporal_detected, t6_headerless_elf_mitre_attributed"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 60,
+          "total": 100,
+          "score_pct": 59.7,
+          "notes": "33863.8 mJ/hr, 0.0% skip, 0.265% CPU, 75.3x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 3,
+          "total": 5,
+          "score_pct": 60.0,
+          "notes": "p50=0.09ms, p99=0.62ms, bombs=[0.15, 0.62]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.173
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "behavior.process_rule"
+            ],
+            "latency_ms": 0.123
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "behavior.process_rule"
+            ],
+            "latency_ms": 0.129
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.123
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.088
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.072
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.078
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "behavior.mapping_rule"
+            ],
+            "latency_ms": 0.083
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.076
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.099
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.113
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.071
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.068
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.196
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.079
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.083
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.159
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.09
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.107
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.091
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "behavior.process_rule"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "behavior.process_rule"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "behavior.mapping_rule"
+            ]
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": false,
+          "t4_cow_byte_diff_confirmed": false,
+          "s4_planea_cow_scar_without_vm_readv": false,
+          "t8b_got_plt_slot_detected": false,
+          "t9_sleep_flip_temporal_detected": false,
+          "t6_headerless_elf_mitre_attributed": false
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 0,
+          "dram_skip_pct": 0.0,
+          "dram_mb_per_hr": 0.0,
+          "syscalls_per_hr": 300000,
+          "cpu_duty_pct": 0.265,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 112,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 0.0,
+            "sram_mj": 0.1249,
+            "syscall_mj": 450.0,
+            "cpu_mj": 33387.428,
+            "swap_mj": 0.0,
+            "target_fault_mj": 26.25
+          },
+          "est_energy_mj_per_hr": 33863.803,
+          "energy_reduction_vs_bruteforce": 75.26,
+          "battery_energy_efficiency_pct": 59.7
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          0.15,
+          0.621
+        ]
+      }
+    },
+    "M2": {
+      "model": "M2",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 27.27,
+        "benign_twin_fpr_pct": 11.11,
+        "evasion_stealth_resilience_pct": 50.0,
+        "code_integrity_fidelity_pct": 0.0,
+        "battery_energy_efficiency_pct": 96.87,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 60.0,
+        "scan_p50_ms": 0.066,
+        "scan_p99_ms": 9.147,
+        "dram_skip_pct": 100.0,
+        "est_energy_mj_per_hr": 19990.493,
+        "cpu_duty_pct": 0.1563,
+        "energy_reduction_vs_bruteforce": 127.49,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 65.38
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 3,
+          "total": 11,
+          "score_pct": 27.27,
+          "notes": "3/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 8,
+          "total": 9,
+          "score_pct": 88.89,
+          "notes": "1/9 benign FPs (11.1% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 4,
+          "total": 8,
+          "score_pct": 50.0,
+          "notes": "4/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "t4_cow_localized_page, t4_cow_byte_diff_confirmed, s4_planea_cow_scar_without_vm_readv, t8b_got_plt_slot_detected, t9_sleep_flip_temporal_detected, t6_headerless_elf_mitre_attributed"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 97,
+          "total": 100,
+          "score_pct": 96.87,
+          "notes": "19990.5 mJ/hr, 100.0% skip, 0.156% CPU, 127.5x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 3,
+          "total": 5,
+          "score_pct": 60.0,
+          "notes": "p50=0.07ms, p99=9.15ms, bombs=[0.47, 9.15]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.103
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.fileless_or_deleted_exe"
+            ],
+            "latency_ms": 0.072
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.fileless_or_deleted_exe"
+            ],
+            "latency_ms": 0.066
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.064
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.066
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.064
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.063
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.tmp_exec_mapping"
+            ],
+            "latency_ms": 0.071
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.072
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.09
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.118
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.059
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.059
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.rwx_vma"
+            ],
+            "latency_ms": 0.119
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.061
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.059
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.11
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.079
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.105
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.063
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.fileless_or_deleted_exe"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.fileless_or_deleted_exe"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.tmp_exec_mapping"
+            ]
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": false,
+            "passed": false,
+            "rules": []
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": false,
+          "t4_cow_byte_diff_confirmed": false,
+          "s4_planea_cow_scar_without_vm_readv": false,
+          "t8b_got_plt_slot_detected": false,
+          "t9_sleep_flip_temporal_detected": false,
+          "t6_headerless_elf_mitre_attributed": false
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 640,
+          "dram_skip_pct": 100.0,
+          "dram_mb_per_hr": 0.0,
+          "syscalls_per_hr": 180000,
+          "cpu_duty_pct": 0.1563,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 112,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 0.0,
+            "sram_mj": 0.1249,
+            "syscall_mj": 270.0,
+            "cpu_mj": 19694.118,
+            "swap_mj": 0.0,
+            "target_fault_mj": 26.25
+          },
+          "est_energy_mj_per_hr": 19990.493,
+          "energy_reduction_vs_bruteforce": 127.49,
+          "battery_energy_efficiency_pct": 96.87
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          0.472,
+          9.147
+        ]
+      }
+    },
+    "M3": {
+      "model": "M3",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 33.33,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 81.27,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 80.0,
+        "scan_p50_ms": 0.878,
+        "scan_p99_ms": 30.44,
+        "dram_skip_pct": 73.91,
+        "est_energy_mj_per_hr": 79215.895,
+        "cpu_duty_pct": 0.6237,
+        "energy_reduction_vs_bruteforce": 32.17,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 90.99
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 6,
+          "total": 9,
+          "score_pct": 66.67,
+          "notes": "3/9 benign FPs (33.3% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 81,
+          "total": 100,
+          "score_pct": 81.27,
+          "notes": "79215.9 mJ/hr, 73.9% skip, 0.624% CPU, 32.2x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "p50=0.88ms, p99=30.44ms, bombs=[2.9, 25.13]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 1.471
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.962
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.509
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.cow_text_patch"
+            ],
+            "latency_ms": 3.098
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 0.9
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf_headerless",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 1.039
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf"
+            ],
+            "latency_ms": 0.869
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.887
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_hearthprobe",
+              "mem.got_plt_hijack"
+            ],
+            "latency_ms": 1.195
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "latency_ms": 0.752
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe",
+              "mem.ai_apt_fileless_agent"
+            ],
+            "latency_ms": 30.44
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.509
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 2.839
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 1.344
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 0.79
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.485
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.952
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.628
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.78
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.472
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.cow_text_patch"
+            ]
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": true,
+          "t4_cow_byte_diff_confirmed": true,
+          "s4_planea_cow_scar_without_vm_readv": true,
+          "t8b_got_plt_slot_detected": true,
+          "t9_sleep_flip_temporal_detected": true,
+          "t6_headerless_elf_mitre_attributed": true
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 473,
+          "dram_skip_pct": 73.91,
+          "dram_mb_per_hr": 87.891,
+          "syscalls_per_hr": 385125,
+          "cpu_duty_pct": 0.6237,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 176,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 7.373,
+            "sram_mj": 0.4206,
+            "syscall_mj": 577.688,
+            "cpu_mj": 78589.164,
+            "swap_mj": 0.0,
+            "target_fault_mj": 41.25
+          },
+          "est_energy_mj_per_hr": 79215.895,
+          "energy_reduction_vs_bruteforce": 32.17,
+          "battery_energy_efficiency_pct": 81.27
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          2.898,
+          25.127
+        ]
+      }
+    },
+    "M3b": {
+      "model": "M3b",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 96.06,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "scan_p50_ms": 0.521,
+        "scan_p99_ms": 3.891,
+        "dram_skip_pct": 100.0,
+        "est_energy_mj_per_hr": 25186.728,
+        "cpu_duty_pct": 0.1968,
+        "energy_reduction_vs_bruteforce": 101.19,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 99.51
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 96,
+          "total": 100,
+          "score_pct": 96.06,
+          "notes": "25186.7 mJ/hr, 100.0% skip, 0.197% CPU, 101.2x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "p50=0.52ms, p99=3.89ms, bombs=[3.89, 3.49]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.786
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.569
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.206
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.cow_text_patch"
+            ],
+            "latency_ms": 2.863
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 0.586
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf_headerless",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 0.71
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf"
+            ],
+            "latency_ms": 0.546
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.554
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_hearthprobe",
+              "mem.got_plt_hijack"
+            ],
+            "latency_ms": 1.252
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "latency_ms": 0.529
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.ai_apt_fileless_agent"
+            ],
+            "latency_ms": 0.469
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.179
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 2.639
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 0.76
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 0.512
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.191
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.387
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.221
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.335
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.174
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.cow_text_patch"
+            ]
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": true,
+          "t4_cow_byte_diff_confirmed": true,
+          "s4_planea_cow_scar_without_vm_readv": true,
+          "t8b_got_plt_slot_detected": true,
+          "t9_sleep_flip_temporal_detected": true,
+          "t6_headerless_elf_mitre_attributed": true
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 640,
+          "dram_skip_pct": 100.0,
+          "dram_mb_per_hr": 0.0,
+          "syscalls_per_hr": 241406,
+          "cpu_duty_pct": 0.1968,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 96,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 0.0,
+            "sram_mj": 0.125,
+            "syscall_mj": 362.109,
+            "cpu_mj": 24801.994,
+            "swap_mj": 0.0,
+            "target_fault_mj": 22.5
+          },
+          "est_energy_mj_per_hr": 25186.728,
+          "energy_reduction_vs_bruteforce": 101.19,
+          "battery_energy_efficiency_pct": 96.06
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          3.891,
+          3.488
+        ]
+      }
+    },
+    "M3c": {
+      "model": "M3c",
+      "vm_kernel": "6.8.0-163-generic",
+      "yama_ptrace_scope": "1",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 97.1,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "scan_p50_ms": 0.503,
+        "scan_p99_ms": 5.822,
+        "dram_skip_pct": 100.0,
+        "est_energy_mj_per_hr": 18666.21,
+        "cpu_duty_pct": 0.1451,
+        "energy_reduction_vs_bruteforce": 136.54,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 99.64
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 97,
+          "total": 100,
+          "score_pct": 97.1,
+          "notes": "18666.2 mJ/hr, 100.0% skip, 0.145% CPU, 136.5x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "p50=0.50ms, p99=5.82ms, bombs=[5.82, 3.77]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "details": {
+        "imtr": [
+          {
+            "case_id": "T1_RUNNING_MALICIOUS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.739
+          },
+          {
+            "case_id": "T2_MEMFD_FILELESS_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.607
+          },
+          {
+            "case_id": "T3_DELETED_UNLINKED_ELF",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.241
+          },
+          {
+            "case_id": "T4_COW_TEXT_INLINE_PATCH",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.cow_text_patch"
+            ],
+            "latency_ms": 2.793
+          },
+          {
+            "case_id": "T5_WX_TWO_STEP_SHELLCODE",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 0.594
+          },
+          {
+            "case_id": "T6_REFLECTIVE_ELF_HEADERLESS",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf_headerless",
+              "mem.anon_exec_obfuscated_payload"
+            ],
+            "latency_ms": 0.77
+          },
+          {
+            "case_id": "T7_UNPACKED_IN_RAM_CRYPTER",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf"
+            ],
+            "latency_ms": 0.848
+          },
+          {
+            "case_id": "T8a_ROGUE_TMP_SO",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ],
+            "latency_ms": 0.781
+          },
+          {
+            "case_id": "T8b_GOT_PLT_ANON_HIJACK",
+            "detected": true,
+            "mode": "tier1_vm_readv",
+            "rules": [
+              "mem.running_exe_hearthprobe",
+              "mem.got_plt_hijack"
+            ],
+            "latency_ms": 0.882
+          },
+          {
+            "case_id": "T9_SLEEP_OBFUSCATION_FLIP",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.sleep_obfuscation_flip"
+            ],
+            "latency_ms": 0.485
+          },
+          {
+            "case_id": "T10_AI_APT_FILELESS_AGENT",
+            "detected": true,
+            "mode": "tier0_unprivileged",
+            "rules": [
+              "mem.ai_apt_fileless_agent"
+            ],
+            "latency_ms": 0.494
+          }
+        ],
+        "btfr": [
+          {
+            "case_id": "B1a_CLEAN_EXT4_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.212
+          },
+          {
+            "case_id": "B1b_CLEAN_TMPFS_ELF",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 2.507
+          },
+          {
+            "case_id": "B2_LIBFFI_CTYPES_RWX",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 0.75
+          },
+          {
+            "case_id": "B3_BENIGN_JIT_WX_ENGINE",
+            "false_positive": false,
+            "mode": "tier1_vm_readv",
+            "rules": [],
+            "latency_ms": 0.513
+          },
+          {
+            "case_id": "B4_HIGH_ENTROPY_CRYPTO_RW",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.258
+          },
+          {
+            "case_id": "B5_BENIGN_MEMFD_SHM_IPC",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.438
+          },
+          {
+            "case_id": "B6_DLOPEN_STD_LIBS",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.252
+          },
+          {
+            "case_id": "B7_BENIGN_AI_DOCS_PYTHON",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.388
+          },
+          {
+            "case_id": "B8_BUSY_ALLOC_WORKER",
+            "false_positive": false,
+            "mode": "tier0_unprivileged",
+            "rules": [],
+            "latency_ms": 0.191
+          }
+        ],
+        "evsr": [
+          {
+            "case_id": "S1_PLANEA_RUNNING_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S2_PLANEA_MEMFD_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.memfd_fileless_exec",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S3_PLANEA_DELETED_ELF",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.deleted_running_exe",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S4_PLANEA_COW_RESTORED_BYTE",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.cow_text_patch"
+            ]
+          },
+          {
+            "case_id": "S5_PLANEA_ROGUE_TMP_SO",
+            "plane": "plane_a_sibling",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.rogue_shared_object",
+              "mem.running_exe_hearthprobe"
+            ]
+          },
+          {
+            "case_id": "S6_PLANEB_JIT_MASQUERADE_SC",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S7_PLANEB_REFLECTIVE_ELF_FULL",
+            "plane": "plane_b_direct",
+            "expected_threat": true,
+            "flagged": true,
+            "passed": true,
+            "rules": [
+              "mem.anon_exec_raw_syscalls",
+              "mem.reflective_elf",
+              "mem.anon_exec_obfuscated_payload"
+            ]
+          },
+          {
+            "case_id": "S8_PLANEA_BENIGN_TMPFS_SIBLING",
+            "plane": "plane_a_sibling",
+            "expected_threat": false,
+            "flagged": false,
+            "passed": true,
+            "rules": []
+          }
+        ],
+        "cifa": {
+          "t4_cow_localized_page": true,
+          "t4_cow_byte_diff_confirmed": true,
+          "s4_planea_cow_scar_without_vm_readv": true,
+          "t8b_got_plt_slot_detected": true,
+          "t9_sleep_flip_temporal_detected": true,
+          "t6_headerless_elf_mitre_attributed": true
+        },
+        "beep": {
+          "process_ticks_measured": 640,
+          "quiescent_skipped_ticks": 640,
+          "dram_skip_pct": 100.0,
+          "dram_mb_per_hr": 0.0,
+          "syscalls_per_hr": 242438,
+          "cpu_duty_pct": 0.1451,
+          "swap_in_violations": 0,
+          "target_minor_faults_delta": 96,
+          "energy_breakdown_mj_hr": {
+            "dram_mj": 0.0,
+            "sram_mj": 0.0495,
+            "syscall_mj": 363.656,
+            "cpu_mj": 18280.005,
+            "swap_mj": 0.0,
+            "target_fault_mj": 22.5
+          },
+          "est_energy_mj_per_hr": 18666.21,
+          "energy_reduction_vs_bruteforce": 136.54,
+          "battery_energy_efficiency_pct": 97.1
+        },
+        "ndps": {
+          "zero_canary_api_secret_leak": true,
+          "zero_canary_pem_secret_leak": true,
+          "zero_sigstop_used": true,
+          "all_benign_targets_alive": true,
+          "zero_swap_in_violations": true,
+          "toctou_missing_pid_safe": true
+        },
+        "bomb_latencies_ms": [
+          5.822,
+          3.77
+        ]
+      }
+    }
+  },
+  "ref_bruteforce_mj_hr": 2548658.579
+}

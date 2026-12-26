@@ -1,0 +1,369 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "S5_C0_BASELINE",
+      "description": "Unmodified production HearthAV (behavior.py metadata-only, no live executable/RAM scan) in Linux 6.8 KVM",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "in_memory_threat_recall_pct": 27.27,
+        "benign_twin_fpr_pct": 11.11,
+        "evasion_stealth_resilience_pct": 50.0,
+        "code_integrity_fidelity_pct": 0.0,
+        "battery_energy_efficiency_pct": 59.25,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 60.0,
+        "scan_p50_ms": 0.077,
+        "scan_p99_ms": 0.46,
+        "dram_skip_pct": 0.0,
+        "est_energy_mj_per_hr": 36673.78,
+        "cpu_duty_pct": 0.2873,
+        "energy_reduction_vs_bruteforce": 68.66,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 60.68
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 3,
+          "total": 11,
+          "score_pct": 27.27,
+          "notes": "3/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 8,
+          "total": 9,
+          "score_pct": 88.89,
+          "notes": "1/9 benign FPs (11.1% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 4,
+          "total": 8,
+          "score_pct": 50.0,
+          "notes": "4/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 0,
+          "total": 6,
+          "score_pct": 0.0,
+          "notes": "t4_cow_localized_page, t4_cow_byte_diff_confirmed, s4_planea_cow_scar_without_vm_readv, t8b_got_plt_slot_detected, t9_sleep_flip_temporal_detected, t6_headerless_elf_mitre_attributed"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 59,
+          "total": 100,
+          "score_pct": 59.25,
+          "notes": "36673.8 mJ/hr, 0.0% skip, 0.287% CPU, 68.7x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 3,
+          "total": 5,
+          "score_pct": 60.0,
+          "notes": "p50=0.08ms, p99=0.46ms, bombs=[0.11, 0.46]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "recorded_at": "2026-12-26 05:50:52 UTC"
+    },
+    {
+      "cycle_id": "S5_C1_M3_INITIAL",
+      "description": "Initial 3-Tier smaps HearthMem (M3) ablation vs M1 (Brute-Force), M2 (RWX-only), M4a/M4b (clear_refs soft-dirty)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 33.33,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 80.76,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 80.0,
+        "scan_p50_ms": 0.889,
+        "scan_p99_ms": 30.666,
+        "dram_skip_pct": 74.06,
+        "est_energy_mj_per_hr": 82800.152,
+        "cpu_duty_pct": 0.6522,
+        "energy_reduction_vs_bruteforce": 30.41,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 90.93
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 6,
+          "total": 9,
+          "score_pct": 66.67,
+          "notes": "3/9 benign FPs (33.3% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 81,
+          "total": 100,
+          "score_pct": 80.76,
+          "notes": "82800.2 mJ/hr, 74.1% skip, 0.652% CPU, 30.4x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "p50=0.89ms, p99=30.67ms, bombs=[2.95, 25.25]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "recorded_at": "2026-12-26 05:50:52 UTC"
+    },
+    {
+      "cycle_id": "S5_C2_H6_M3B",
+      "description": "H6 Zero-smaps Binary PTE + Executable-Projection Epoch Gate + HearthProbe 0x20 Case-Flip Fix (M3b)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 94.79,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "scan_p50_ms": 0.499,
+        "scan_p99_ms": 6.314,
+        "dram_skip_pct": 100.0,
+        "est_energy_mj_per_hr": 33228.84,
+        "cpu_duty_pct": 0.2606,
+        "energy_reduction_vs_bruteforce": 75.4,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 99.35
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 95,
+          "total": 100,
+          "score_pct": 94.79,
+          "notes": "33228.8 mJ/hr, 100.0% skip, 0.261% CPU, 75.4x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "p50=0.50ms, p99=6.31ms, bombs=[6.31, 3.74]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "recorded_at": "2026-12-26 05:52:37 UTC"
+    },
+    {
+      "cycle_id": "S5_C3_H7_M3C",
+      "description": "H7 Nanosecond schedstat Single-Thread Zero-Exec Pre-Gate + Zero-smaps Binary PTE (M3c)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 97.1,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "scan_p50_ms": 0.503,
+        "scan_p99_ms": 5.822,
+        "dram_skip_pct": 100.0,
+        "est_energy_mj_per_hr": 18666.21,
+        "cpu_duty_pct": 0.1451,
+        "energy_reduction_vs_bruteforce": 136.54,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 99.64
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 97,
+          "total": 100,
+          "score_pct": 97.1,
+          "notes": "18666.2 mJ/hr, 100.0% skip, 0.145% CPU, 136.5x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "p50=0.50ms, p99=5.82ms, bombs=[5.82, 3.77]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "recorded_at": "2026-12-26 05:53:17 UTC"
+    },
+    {
+      "cycle_id": "S5_C4_H8_PROD",
+      "description": "Graduated production HearthAV/src/monitoring/mem_inspector.py (H8 pre-Red-Team) in Linux 6.8 KVM",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "in_memory_threat_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "evasion_stealth_resilience_pct": 100.0,
+        "code_integrity_fidelity_pct": 100.0,
+        "battery_energy_efficiency_pct": 96.47,
+        "non_disruption_privacy_safety_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "scan_p50_ms": 0.619,
+        "scan_p99_ms": 4.439,
+        "dram_skip_pct": 98.44,
+        "est_energy_mj_per_hr": 22751.764,
+        "cpu_duty_pct": 0.1767,
+        "energy_reduction_vs_bruteforce": 113.11,
+        "zero_regression_pct": 100.0,
+        "overall_mem_score_pct": 99.56
+      },
+      "categories": {
+        "1. IMTR Live In-Memory Threat Recall": {
+          "passed": 11,
+          "total": 11,
+          "score_pct": 100.0,
+          "notes": "11/11 live Linux threats caught"
+        },
+        "2. BTFR Minimal-Pair Benign Twins (100-FPR)": {
+          "passed": 9,
+          "total": 9,
+          "score_pct": 100.0,
+          "notes": "0/9 benign FPs (0.0% FPR)"
+        },
+        "3. EVSR Dual-Plane Stealth & Evasion": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "8/8 Plane-A/B stealth checks"
+        },
+        "4. CIFA Code Integrity & Attribution": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "All CoW/diff/GOT/sleep/MITRE verified"
+        },
+        "5. BEEP Battery & Horowitz Energy": {
+          "passed": 96,
+          "total": 100,
+          "score_pct": 96.47,
+          "notes": "22751.8 mJ/hr, 98.4% skip, 0.177% CPU, 113.1x vs M1"
+        },
+        "6. NDPS Privacy, Zero-Stop & TOCTOU": {
+          "passed": 6,
+          "total": 6,
+          "score_pct": 100.0,
+          "notes": "0 canary leaks, 0 SIGSTOP, 0 swap-ins"
+        },
+        "7. FRLA Memory-Bomb Fuzz & p99 SLA": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "p50=0.62ms, p99=4.44ms, bombs=[4.44, 3.21]ms"
+        },
+        "8. ZREG Engineering & Doc Gate": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Zero-dep stdlib contract"
+        }
+      },
+      "recorded_at": "2026-12-26 05:56:55 UTC"
+    }
+  ]
+}
