@@ -17208,6 +17208,12 @@
       "target": "research/memory_inspector_v1"
     },
     {
+      "reason": "Session 8 measures theme coverage, cue integrity and preference isolation in the offline test guest.",
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "status": "allowlisted",
+      "target": "research/personalization"
+    },
+    {
       "reason": "Reusable KVM VM lab packs Session 3 Custom Scanner v5 adversarial corpus & benchmarks into ephemeral read-only guest workspaces.",
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "status": "allowlisted",
