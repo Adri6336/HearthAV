@@ -52,6 +52,7 @@ struct FlowPrefix {
     data_seen: bool,
     incomplete_http: bool,
     ssh_banner_clean: bool,
+    in_http_body: bool,
     first_seg_len: u8,
 }
 
@@ -66,6 +67,7 @@ impl Default for FlowPrefix {
             data_seen: false,
             incomplete_http: false,
             ssh_banner_clean: false,
+            in_http_body: false,
             first_seg_len: 0,
         }
     }
@@ -172,6 +174,7 @@ impl ServiceGuard {
             entry.data_seen = false;
             entry.incomplete_http = false;
             entry.ssh_banner_clean = false;
+            entry.in_http_body = false;
             entry.first_seg_len = 0;
             return None;
         }
@@ -212,10 +215,15 @@ impl ServiceGuard {
             }
 
             let trimmed_prev = trim_leading_crlf(preview);
+            let starts_new_req = starts_with_http_method(trimmed_prev);
+            if starts_new_req {
+                // New keep-alive HTTP request exits any previous request's body phase (`RC-27`).
+                entry.in_http_body = false;
+            }
             // Multi-request keep-alive buffer rotation (`RC-04`, `RC-17`)
             if entry.len > 0
-                && (starts_with_http_method(trimmed_prev) || entry.len >= BUF_LIMIT)
-                && (!entry.incomplete_http || starts_with_http_method(trimmed_prev))
+                && (starts_new_req || entry.len >= BUF_LIMIT)
+                && (!entry.incomplete_http || starts_new_req)
             {
                 entry.len = 0;
                 entry.segments = 1;
@@ -270,9 +278,11 @@ impl ServiceGuard {
                 return Some(ServiceFinding::CvePathProbe);
             }
 
-            // 3. Preview-truncation-safe active Slowloris accounting (`RC-18`, `RC-23`):
+            // 3. Preview-truncation-safe active Slowloris accounting (`RC-18`, `RC-23`, `RC-27`):
             // Never flag a packet as unterminated when `payload_len > preview.len()` because
-            // `\r\n\r\n` may reside in the uncaptured tail of a normal browser request!
+            // `\r\n\r\n` may reside in the uncaptured tail of a normal browser request, and never
+            // misclassify post-`\r\n\r\n` HTTP request body chunks (e.g. YAML/key-value POST bodies)
+            // as partial Slowloris headers.
             let header_completed =
                 contains_bytes(filled, b"\r\n\r\n") || contains_bytes(preview, b"\r\n\r\n");
             let preview_complete = (payload_len as usize) <= preview.len();
@@ -281,10 +291,15 @@ impl ServiceGuard {
                     entry.incomplete_http = false;
                     *slowloris_open = slowloris_open.saturating_sub(1);
                 }
+                entry.in_http_body = true;
                 entry.len = 0;
                 entry.segments = 0;
+            } else if !preview_complete && starts_new_req {
+                // Truncated opening preview (>128 B) of a valid request may carry body in seg 2+.
+                entry.in_http_body = true;
             } else if preview_complete
                 && payload_len > 0
+                && !entry.in_http_body
                 && !entry.ssh_banner_clean
                 && !has_ssh_banner(filled)
                 && !has_ssh_banner(preview)
@@ -513,7 +528,10 @@ fn evaluate_raw_path_slice(
         buf_a = buf_b;
         n = n_next;
     }
-    let path = buf_a.get(..n).unwrap_or(&[]);
+    let raw_decoded = buf_a.get(..n).unwrap_or(&[]);
+    let mut clean_buf = [0u8; DECODE_LIMIT];
+    let n_clean = strip_dot_segments(raw_decoded, &mut clean_buf);
+    let path = clean_buf.get(..n_clean).unwrap_or(&[]);
     let under_docs = if is_full_prefix {
         has_doc_root_prefix(path)
     } else {
@@ -554,6 +572,43 @@ fn evaluate_raw_path_slice(
     }
 
     (false, under_docs)
+}
+
+/// Strip RFC 3986 §5.2.4 single-dot (`"."`) path segments uniformly (preserving `".."`
+/// for Rule 1 traversal detection) so `/./v1.45/./containers/create`, `/%2e/containers/create`,
+/// and `/etc/./passwd` all normalize identically (`RC-25`).
+fn strip_dot_segments(input: &[u8], out: &mut [u8; DECODE_LIMIT]) -> usize {
+    let mut j = 0usize;
+    let leading_slash = input.starts_with(b"/");
+    for seg in input.split(|&b| b == b'/') {
+        if seg.is_empty() {
+            continue;
+        }
+        let core = seg.split(|&b| b == b';').next().unwrap_or(seg);
+        if core == b"." {
+            continue;
+        }
+        if (leading_slash || j > 0) && j < DECODE_LIMIT {
+            if let Some(slot) = out.get_mut(j) {
+                *slot = b'/';
+                j += 1;
+            }
+        }
+        let take = seg.len().min(DECODE_LIMIT.saturating_sub(j));
+        if take > 0 {
+            if let (Some(dst), Some(src)) = (out.get_mut(j..j + take), seg.get(..take)) {
+                dst.copy_from_slice(src);
+                j += take;
+            }
+        }
+    }
+    if j == 0 && leading_slash {
+        if let Some(slot) = out.get_mut(0) {
+            *slot = b'/';
+            j = 1;
+        }
+    }
+    j
 }
 
 fn has_doc_root_prefix(path: &[u8]) -> bool {

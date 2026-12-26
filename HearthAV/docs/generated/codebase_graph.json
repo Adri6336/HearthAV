@@ -2254,7 +2254,7 @@
       "pub_doc": 767,
       "pub_total": 1688,
       "rs_files": 194,
-      "rs_loc": 118863,
+      "rs_loc": 118996,
       "rs_mod_doc": 174
     },
     "rust_members": 24,
@@ -17904,11 +17904,11 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs"
         },
         {
-          "loc": 986,
+          "loc": 1001,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs"
         },
         {
-          "loc": 646,
+          "loc": 701,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs"
         },
         {
@@ -17920,7 +17920,7 @@
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs"
         },
         {
-          "loc": 603,
+          "loc": 666,
           "path": "HearthAV/core/crates/hearth-wall/src/inbound/tests.rs"
         },
         {
@@ -17969,7 +17969,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 8514,
+      "loc": 8647,
       "name": "hearth-wall",
       "path": "HearthAV/core/crates/hearth-wall",
       "summary": "In-memory HearthWall analysis of normalized kernel events. No socket or"

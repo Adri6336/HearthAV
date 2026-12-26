@@ -692,27 +692,37 @@ impl InboundSentinel {
             }
         }
 
-        // 8. Maimon (`FIN|ACK`) Grace & Stealth TCP Flag / OS-Stack Fingerprinting (`RC-02`, `RC-16`)
+        // 8. Maimon (`FIN|ACK`) Grace & Stealth TCP Flag / OS-Stack Fingerprinting (`RC-02`, `RC-16`, `RC-26`)
+        let is_high_value = is_high_value_apt_port(pkt.dst_port);
+        let mut step = if is_high_value {
+            1.95
+        } else if pkt.protocol == 6 {
+            1.45
+        } else {
+            1.35
+        };
+        if is_lan && is_high_value {
+            step += 0.35;
+        }
+
+        let mut cached_shadow_prior: Option<sketch::ShadowPrior> = None;
         if pkt.protocol == 6
             && pkt.tcp_flags == (FIN | ACK)
             && !st.stale_fin_ack_seen
             && st.stealth_hits == 0
             && st.distinct_port_count == 0
         {
-            // Record into Tier-B PrefixSketch FIRST so distributed `/24` & `/64` Maimon sweeps
-            // cannot evade detection behind per-host mobile-roam grace (`RC-16`).
+            // Query Tier-A0 ShadowSketch FIRST (`RC-26`) so an eviction flood cannot reset
+            // per-host Maimon grace across multiple distinct closed ports!
+            let sp = self
+                .shadow
+                .query_and_update(src_ip, pkt.dst_port, pkt.ts_ns, step);
             let p_est = self.prefix.record(
                 src_ip,
                 pkt.dst_port,
                 pkt.ts_ns,
-                if is_high_value_apt_port(pkt.dst_port) {
-                    1.5
-                } else {
-                    1.0
-                },
+                if is_high_value { 1.5 } else { 1.0 },
             );
-            st.stale_fin_ack_seen = true;
-            st.stale_fin_ack_port = pkt.dst_port;
             if p_est.is_sweep() {
                 self.stats.prefix_sweeps = self.stats.prefix_sweeps.saturating_add(1);
                 let notified = Self::coalesce_notify(&mut st, pkt.ts_ns, &mut self.stats);
@@ -737,9 +747,23 @@ impl InboundSentinel {
                     tarpit_delay_factor: 1,
                 };
             }
-            // Isolated single-IP stale FIN|ACK (mobile NAT timeout benign grace `B05` / `L5_BT04`)
-            self.store_host(src_ip, st, in_protected || in_probation);
-            return InboundVerdict::pass(false);
+            if sp.hits == 0 || !sp.port_changed {
+                // Isolated first-time stale FIN|ACK (mobile NAT timeout benign grace `B05`/`L5_BT04`)
+                st.stale_fin_ack_seen = true;
+                st.stale_fin_ack_port = pkt.dst_port;
+                self.store_host(src_ip, st, in_protected || in_probation);
+                return InboundVerdict::pass(false);
+            }
+            // ShadowSketch proves this peer ALREADY probed another closed port even after
+            // Probation LRU eviction — promote and fall through to stealth/e-TRW detection!
+            st.stale_fin_ack_seen = true;
+            st.stale_fin_ack_port = 0;
+            st.log_e_slow = st.log_e_slow.max(sp.mass as f32);
+            st.distinct_port_count = st.distinct_port_count.max(sp.hits);
+            if is_high_value {
+                st.high_value_port_count = st.high_value_port_count.max(1);
+            }
+            cached_shadow_prior = Some(sp);
         }
 
         let maimon_repeat = pkt.protocol == 6
@@ -783,22 +807,13 @@ impl InboundSentinel {
             }
         }
 
-        // 9. Tier-A0 Pre-SLRU Shadow Sketch + Dual-Scale 24h Anytime-Valid e-TRW (`RC-01`, `RC-08`)
-        let is_high_value = is_high_value_apt_port(pkt.dst_port);
-        let mut step = if is_high_value {
-            1.95
-        } else if pkt.protocol == 6 {
-            1.45
-        } else {
-            1.35
+        // 9. Tier-A0 Pre-SLRU Shadow Sketch + Dual-Scale 24h Anytime-Valid e-TRW (`RC-01`, `RC-08`, `RC-26`)
+        let shadow_prior = match cached_shadow_prior {
+            Some(sp) => sp,
+            None => self
+                .shadow
+                .query_and_update(src_ip, pkt.dst_port, pkt.ts_ns, step),
         };
-        if is_lan && is_high_value {
-            step += 0.35;
-        }
-
-        let shadow_prior = self
-            .shadow
-            .query_and_update(src_ip, pkt.dst_port, pkt.ts_ns, step);
         let mut promote = in_protected || in_probation;
         if !in_protected
             && !in_probation

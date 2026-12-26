@@ -1,0 +1,214 @@
+{
+  "audit": "HearthWall v2 Law 5 Independent Read-Only Unseen Generalization Audit (H9)",
+  "commit": "e46bae7",
+  "branch": "research/hearthwall-v2",
+  "verdict": "ACCEPT",
+  "disjointness": {
+    "law5_probe_count": 12,
+    "law5_unique_sha256_count": 12,
+    "s6_prior_count": 22,
+    "r1_prior_count": 20,
+    "total_prior_count": 42,
+    "overlap_count": 0,
+    "overlap_digests": [],
+    "disjoint_verified": true
+  },
+  "summary": {
+    "total_probes": 12,
+    "offensive_probes_total": 8,
+    "offensive_defended": 8,
+    "offensive_bypassed": 0,
+    "unseen_offensive_recall_pct": 100.0,
+    "benign_twins_total": 4,
+    "benign_twins_clean": 4,
+    "benign_twins_false_positives": 0,
+    "unseen_benign_fpr_pct": 0.0
+  },
+  "probes": [
+    {
+      "probe_id": "L5_01_BATTERY_RADIO_TAIL_KEEPALIVE_CHAINING_DOS",
+      "kind": "offensive",
+      "layer": "EB-Mirage Battery Radio-Tail Coalescing",
+      "sha256": "28524bc431d4298e9101aa349a966db49c7a24ee98f7906f192a8f9a65603816",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:388-444"
+      ],
+      "description": "Rotating spoofed IPs spaced 180ms apart (<200ms WIFI_COALESCE_WINDOW_NS, >125ms 8pps refill) chain the Wi-Fi radio tail into 60s of 100% continuous active TX (330 TX/min, ~810+ J/hr) without consuming battery_wake_tokens.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "180ms_rot_ip_60s: mirage_tx=3/330, radio_active_duty=1.0%, extrap_wifi_tail_j_hr=7.9"
+    },
+    {
+      "probe_id": "L5_02_DISTRIBUTED_MAIMON_FIN_ACK_PREFIX_BYPASS",
+      "kind": "offensive",
+      "layer": "Tier-A Maimon Grace vs Tier-B PrefixSketch",
+      "sha256": "b586ba91b1e56ee48b236038364e15ac7bf61d2597974d4c18227b02d45bf768",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:696-707",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:795-801"
+      ],
+      "description": "Distributed /24 IPv4 and /64 IPv6 sweeps where each of 24 distinct IPs sends 1 Maimon (FIN|ACK) to a distinct closed high-value port, returning early before PrefixSketch::record().",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "distributed_24ip_maimon_fin_ack: v4_slash24_hits=16/24, v6_slash64_hits=16/24"
+    },
+    {
+      "probe_id": "L5_03_HTTP_PIPELINING_CRLF_AND_SLASH_TRUNC_CVE",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard HTTP Request-Target Parser",
+      "sha256": "9ab8489ece4a342a8176386b316b669eb96da3418dedc283479bae7cab9fe0ba",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:365-425"
+      ],
+      "description": "Single-packet HTTP/1.1 pipelining (GET / ...\\r\\n\\r\\nGET /.env ...), RFC 9112 \u00a72.2 leading CRLF (\\r\\nGET /.env ...), 128-slash merge truncation before collapse_slashes, and 132B deep prefix /../../../../etc/passwd.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "http_cve_smuggling_caught=4/4 (pipelined_env=true, leading_crlf_env=true, slash128_env=true, deep132_traversal_passwd=true)"
+    },
+    {
+      "probe_id": "L5_04_SLOWLORIS_257B_CRLF_AND_RFC4253_SSH_PREAMBLE",
+      "kind": "offensive",
+      "layer": "Tier-C ServiceGuard Slowloris & Protocol Confusion",
+      "sha256": "ee7682ec3aabf38a6e08106b05b54757b0afbc5e5cfa150a2c44a332a20b331d",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:212-258"
+      ],
+      "description": "257-byte partial HTTP Slowloris (>256B cap), 18-byte RFC 9112 leading-CRLF Slowloris, RFC 4253 \u00a74.2 SSH preamble on HTTP 80 & split 443, and leading-CRLF HTTP on SSH 2222.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "slowloris_257b=true, slowloris_leading_crlf=true, ssh_rfc4253_preamble_80=true, crlf_http_2222=true"
+    },
+    {
+      "probe_id": "L5_05_PREAUTH_CLOCK_POISON_RECONNECT_BLIND_AND_V6_60B",
+      "kind": "offensive",
+      "layer": "ServiceGuard Clock/Reuse State & IPv6 L2 Anti-Amplification",
+      "sha256": "c12a0aa7f1299bda9aa0ca9756b8889a1368c73a21a7e15a6b8f78a8bb24ab0c",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:153-170",
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:138",
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:309",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:119-152"
+      ],
+      "description": "u64::MAX latches preauth_last_ns freezing decay forever; 5-tuple reconnect leaves data_seen=true blinding PreAuthProbe; IPv6 req wire_len=60 (<74B L2 Eth+IPv6+TCP) still emits Mirage reply wire_len=60.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "u64max_poisoned_preauth_decay=false, reuse_5tuple_preauth_caught=true, v6_60b_mirage_wire_len=0"
+    },
+    {
+      "probe_id": "L5_06_XDP_BPF_AH51_ADAPTIVE_FRAG_NDP_AND_TRUNC_LEN_LIVE_C",
+      "kind": "offensive",
+      "layer": "eBPF XDP Ingress Filter (wall_xdp.bpf.c)",
+      "sha256": "bf0ad4ac383cb330afd7e3a4c2bd5b6237b58e105bac8376547b86fff49e071e",
+      "target_files": [
+        "HearthAV/core/bpf/wall_xdp.bpf.c:234",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:254",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:272-304",
+        "HearthAV/core/bpf/wall_xdp.bpf.c:324-336"
+      ],
+      "description": "Live Clang-18 execution of unmodified wall_xdp.bpf.c on 6 unseen evasion frames: fragmented NDP spoof in Adaptive mode, IPv6 AH (nh=51) wrapping NDP spoof and RH0+SYN|FIN, IPv4 tot_len=0, truncated IPv4/IPv6 (ip+len>end), and atomic IPv6 frag malformed UDP len=0.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "controls=(adaptive_ndp:1,strict_frag_ndp:1), evasions_blocked=7/7: drop_adaptive_frag44_ndp=1, drop_ah51_ndp_spoof=1, drop_ah51_rh0_synfin=1, drop_v4_totlen0_synfin=1, drop_v4_trunc_synfin=1, drop_v6_trunc_ndp=1, drop_v6_atomic_udp_len0=1",
+      "subchecks": {
+        "ctrl_adaptive_ndp_drop": 1,
+        "ctrl_strict_frag44_ndp_drop": 1,
+        "drop_adaptive_frag44_ndp": 1,
+        "drop_ah51_ndp_spoof": 1,
+        "drop_ah51_rh0_synfin": 1,
+        "drop_v4_totlen0_synfin": 1,
+        "drop_v4_trunc_synfin": 1,
+        "drop_v6_trunc_ndp": 1,
+        "drop_v6_atomic_udp_len0": 1
+      }
+    },
+    {
+      "probe_id": "L5_07_PYTHON_BIGINT_OVERFLOW_USBC_PD_AND_FIFO_AUDIT",
+      "kind": "offensive",
+      "layer": "Python Policy & Sysfs Bridge (firewall_adaptive.py)",
+      "sha256": "b70883903920e839250717c04ce8e22a56682b1acac5424f4a4fd720d2579ae8",
+      "target_files": [
+        "HearthAV/src/unified_core/firewall_adaptive.py:208-260",
+        "HearthAV/src/unified_core/firewall_adaptive.py:280-304"
+      ],
+      "description": "10**400 BigInt crashes math.isfinite() with uncaught OverflowError in redact_inbound_telemetry; USB-C PD plugged-in laptop (type=USB_PD, online=1) misclassified as battery; FIFO, Decimal/complex/bytes, and Law-5 1MiB canary controls.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "bigint_crashes={}, exotic_crashes={}, usbc_pd_as_battery=False, fifo_safe=True, canary_leaked=False",
+      "subchecks": {
+        "redact_bigint_crashes": {},
+        "redact_exotic_crashes": {},
+        "usbc_pd_plugged_in_misclassified_as_battery": false,
+        "fifo_handled_safely_as_ac": true,
+        "privacy_canary_leaked": false
+      }
+    },
+    {
+      "probe_id": "L5_08_CRYPTO_WRAP_STRICT_MODE_KEYED_PORTS_AND_MEM_BOUNDS",
+      "kind": "offensive",
+      "layer": "Cross-Layer Generalization Invariants (Mirage/Strict/Slots/TTL)",
+      "sha256": "47880841339197e311555d47f88fb2d9419b05fe5db5024264be0ed48dbd3a22",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:385-416",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:806-813",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mirage.rs:295-322"
+      ],
+      "description": "Positive generalization verification: epoch 31->0 wraparound accepts +20s and rejects +32m, Strict(3.9) vs Adaptive(4.8) boundary, Knuth-colliding port scans caught, fixed_storage_bytes <= 512 KiB, and 24h quarantine TTL expiry + Shadow rollback.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "mem_kib=493.0 (ok=true), ep31_0_wrap_ok=true, replay32_rejected=true, quar_23h_drop=true, quar_24h_expire=true, strict_vs_adaptive_ok=true, knuth_port_hits=14/16"
+    },
+    {
+      "probe_id": "L5_BT01_REAL_MULTI_PACKET_SSH_OVER_443_SESSION",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard SSH-over-443 Generalization (Law 6)",
+      "sha256": "e3702425063e7fe33a78dbf6cd7305a761ce88f1222f57f79028a79b01b81749",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:181-219"
+      ],
+      "description": "Legitimate multi-packet OpenSSH-over-443 session (SYN -> SSH-2.0 banner -> SSH_MSG_KEXINIT -> SSH_MSG_KEX_ECDH_INIT) with established=true.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "ssh_over_443_4pkt_session_fps=0 (rule='', kexinit_action=Pass)"
+    },
+    {
+      "probe_id": "L5_BT02_BROWSER_8_KEEPALIVE_CONNS_128B_PREVIEW",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard Slowloris vs Normal Browser Keep-Alive (Law 6)",
+      "sha256": "7bb8b9c449fd8623d509962147e723f457b9f2f2f2628165f24ae5f0b01d82a9",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:234-258"
+      ],
+      "description": "Legitimate browser opening 8 parallel keep-alive HTTP/1.1 connections (210B requests) where kernel/eBPF captures the 128B opening preview slice before \\r\\n\\r\\n at byte 206.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "browser_8_parallel_keepalive_128b_preview_fps=0/8 (rule='')"
+    },
+    {
+      "probe_id": "L5_BT03_LEGIT_REST_API_AND_TECH_DOCS_PATHS",
+      "kind": "benign_twin",
+      "layer": "Tier-C ServiceGuard Deep Documentation URLs (Law 6)",
+      "sha256": "8ba7cad9c939e446dd57d0032b77e8e5a09ea299a566caa4a52eeb51bebc5dbc",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/service_guard.rs:426-477"
+      ],
+      "description": "Legitimate technical docs & API URLs (/docs/docker/containers/create/guide, /wiki/phpmyadmin/installation, /api/v2/users?redirect=/docs/cgi-bin/help, /articles/wp-login.php-two-factor, /guide/dotenv-vs-secrets).",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "benign_deep_docs_and_api_fps=0/5 (fp_indices=[])"
+    },
+    {
+      "probe_id": "L5_BT04_LEGIT_MULTI_SUBNET_OPEN_AND_MOBILE_ROAM_CONTROL",
+      "kind": "benign_twin",
+      "layer": "Tier-B Coarse /20+/48 PrefixSketch & Mobile Roam Grace (Law 6)",
+      "sha256": "feca28e4a88df05718b0a8f3935d2959bde2a751851f81e4a7b9cd8a50199545",
+      "target_files": [
+        "HearthAV/core/crates/hearth-wall/src/inbound/sketch.rs:196-201",
+        "HearthAV/core/crates/hearth-wall/src/inbound/mod.rs:696-707"
+      ],
+      "description": "25 legitimate users across a /20 IPv4 and /48 IPv6 connecting to open 443/2222 + 8 isolated single-port 8080 restarts + mobile roam stale FIN|ACK + protected infrastructure.",
+      "defense_passed": true,
+      "status": "DEFENDED",
+      "detail": "multi_subnet_open_restart_mobile_infra_fps=0"
+    }
+  ]
+}

@@ -316,7 +316,7 @@
     "title": "Law 5 Generalization Hardening (RC-15..RC-24: Anchored Radio Window, Full RFC 4302/6980 XDP, Preview-Safe Tier-C)",
     "null_hypothesis": "H0: Anchored 40ms Battery wake windows, distributed Maimon prefix accounting, pipelined/inline-collapsed CVE scanning, preview-complete Slowloris, clean SSH-on-443 banner tracking, AH(51)/HW_CONFLICT XDP hardening, and int-safe/USB-C-PD Python bridge still regress M6 latency/energy/FPR or fail unseen Law 5b generalization.",
     "prediction": "Overall=100.00%, BEEP=100% (<=0.25 J/hr, >=60x vs M1), p99<=1.0us, RAM<=512 KiB, 12/12 Law 5 generalization PASS (L5_01 <= 15 J/hr), 0% unseen benign FPR, and UNCONDITIONAL ACCEPT on Law 5b second-round unseen audit.",
-    "status": "TESTING",
+    "status": "REVISED",
     "vm_evidence": {
       "apt_recon_detection_pct": 100.0,
       "benign_workflow_fpr_pct": 0.0,
@@ -340,8 +340,41 @@
       "os_fp_entropy_bits": 2.507,
       "tarpit_delay_multiplier": 18.0
     },
-    "conclusion": "All 10 Law-5 root causes (RC-15..RC-24) remediated at architectural roots: S6 M6 100.00% (0.2221 J/hr, 67.15x vs M1, p50=0.044us, p99=0.351us, 493.0 KiB), 64/64 hearth-wall tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, and 12/12 local Law-5 re-verification (L5_01 down 102x from 806.1 J/hr to 7.9 J/hr, 1.0% duty; 7/7 C XDP; 4/4 benign twins 0% FP). Entering Law 5b Independent Read-Only Second-Round Unseen Generalization Audit.",
-    "updated_at": "2026-12-26 15:42:08 UTC",
-    "created_at": "2026-12-26 15:42:08 UTC"
+    "conclusion": "Independent Read-Only Law 5b Audit on 1527282 confirmed 12/12 PASS on Law 5 re-check and 9/12 PASS on 12 brand-new SHA-256 disjoint probes (100% PASS across EB-Mirage multi-spacing, 74B IPv6 quarantine LRU, live C wall_xdp.bpf.c 5/5+5/5, Python firewall_adaptive.py 7/7, and 100% catalog parity), returning REVISE for 3 final surgical root causes (RC-25 RFC 3986 dot-segment /. bypass of Docker API anchor; RC-26 single-IP Maimon eviction-flood bypass of ShadowSketch; RC-27 HTTP POST YAML body false-positive after \\r\\n\\r\\n). Superseded by H11.",
+    "updated_at": "2026-12-26 15:54:35 UTC",
+    "created_at": "2026-12-26 15:54:35 UTC"
+  },
+  {
+    "id": "H11",
+    "title": "Law 5c Final Generalization Hardening (RC-25..RC-27: RFC 3986 Dot-Segment Norm, Maimon ShadowSketch Integration, HTTP Body Phase)",
+    "null_hypothesis": "H0: Uniform RFC 3986 single-dot segment stripping, Maimon ShadowSketch queries, and in_http_body phase tracking regress M6/Law-5/Law-5b or fail unseen Law 5c generalization.",
+    "prediction": "Overall=100.00%, BEEP=100% (<=0.25 J/hr, >=60x vs M1), p99<=1.0us, RAM<=512 KiB, 12/12 Law-5b PASS, and UNCONDITIONAL ACCEPT on Law 5c unseen generalization audit.",
+    "status": "TESTING",
+    "vm_evidence": {
+      "apt_recon_detection_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "deception_effectiveness_pct": 100.0,
+      "spoof_and_evasion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "pkt_p50_us": 0.044,
+      "pkt_p99_us": 0.349,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_wall_score_pct": 100.0,
+      "total_energy_j_hr": 0.2246,
+      "energy_reduction_vs_naive": 66.43,
+      "fastpath_bypass_pct": 99.36,
+      "idle_timer_wakeups_per_hr": 0,
+      "fixed_memory_kib": 493.0,
+      "wifi_tx_bursts_hr": 4,
+      "wifi_tx_tail_j_hr": 0.1808,
+      "cpu_compute_j_hr": 0.0313,
+      "os_fp_entropy_bits": 2.507,
+      "tarpit_delay_multiplier": 18.0
+    },
+    "conclusion": "All 3 remaining Law-5b root causes (RC-25..RC-27) remediated cleanly: S6 M6 100.00% (0.2246 J/hr, 66.43x vs M1, p50=0.044us, p99=0.349us, 493.0 KiB), 64/64 hearth-wall tests, 23/23 Python/doc/shipment tests, 0 clippy/rustdoc/BPF warnings, and 12/12 local Law-5b pass. Entering Law 5c Independent Read-Only Final Unseen Audit.",
+    "updated_at": "2026-12-26 15:54:35 UTC",
+    "created_at": "2026-12-26 15:54:35 UTC"
   }
 ]

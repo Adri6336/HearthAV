@@ -600,4 +600,67 @@ fn h10_regression_radio_chaining_dist_maimon_pipelining_and_benign_twins() {
         p.payload_len = u.len() as u32;
         assert_eq!(sc.inspect(&p).action, InboundAction::Pass, "Docs URL #{i} FP");
     }
+
+    // RC-25: RFC 3986 dot-segment normalization catches /./v1.45/containers/create, /%2e/containers/create, /etc/./passwd
+    for (i, u) in [
+        b"POST /./v1.45/containers/create HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+        b"POST /%2e/containers/create HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+        b"POST /v1.45/./containers/create HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+        b"GET /etc/./passwd HTTP/1.1\r\nHost: d\r\n\r\n".as_slice(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut p = syn_pkt(base + (80 + i as u64) * SECOND, att, host_v4(), 62_200 + i as u16, 443);
+        p.tcp_flags = PSH | ACK;
+        p.established = true;
+        p.payload_preview = u;
+        p.payload_len = u.len() as u32;
+        assert_eq!(sc.inspect(&p).rule, "wall.service_cve_probe", "Dot-segment CVE #{i} missed");
+    }
+
+    // RC-26: Single-IP Maimon FIN|ACK scan under Probation LRU eviction flood caught via ShadowSketch
+    let mut s_ev = make_sentinel(PowerProfile::Battery);
+    let maimon_att = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 177));
+    let mut ev_hits = 0usize;
+    let mut ts_ev = base + 100 * SECOND;
+    for (idx, &port) in [23u16, 445, 2375, 3389, 5432, 5900, 6379, 6443].iter().enumerate() {
+        let mut mp = syn_pkt(ts_ev, maimon_att, host_v4(), 45_000 + idx as u16, port);
+        mp.tcp_flags = FIN | ACK;
+        if s_ev.inspect(&mp).level >= Level::Throttle {
+            ev_hits += 1;
+        }
+        // Evict probation LRU with 1,200 spoofed SYN IPs between probes
+        for k in 0..1_200u32 {
+            let f_ip = IpAddr::V4(Ipv4Addr::new(
+                203,
+                0,
+                ((idx as u32 * 1_200 + k) / 250) as u8,
+                ((idx as u32 * 1_200 + k) % 250) as u8 + 1,
+            ));
+            s_ev.inspect(&syn_pkt(ts_ev + u64::from(k) * 10_000, f_ip, host_v4(), 31_000, 9999));
+        }
+        ts_ev += 15 * SECOND;
+    }
+    assert!(ev_hits >= 5, "Maimon FIN|ACK under eviction flood must be caught (got {ev_hits}/8)");
+
+    // RC-27: 8 parallel POST /api/manifests with complete headers + YAML body chunk -> 0 FPs!
+    let k8s_client = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 238));
+    for i in 0..8u16 {
+        let t = base + 300 * SECOND + u64::from(i) * 50_000_000;
+        let sp = 63_000 + i;
+        assert_eq!(sc.inspect(&syn_pkt(t, k8s_client, host_v4(), sp, 443)).action, InboundAction::Pass);
+        let mut h = syn_pkt(t + 5_000_000, k8s_client, host_v4(), sp, 443);
+        h.tcp_flags = PSH | ACK;
+        h.established = true;
+        h.payload_preview = b"POST /api/manifests HTTP/1.1\r\nHost: k8s.example\r\nContent-Length: 31\r\n\r\n";
+        h.payload_len = h.payload_preview.len() as u32;
+        assert_eq!(sc.inspect(&h).action, InboundAction::Pass);
+        let mut body = syn_pkt(t + 10_000_000, k8s_client, host_v4(), sp, 443);
+        body.tcp_flags = PSH | ACK;
+        body.established = true;
+        body.payload_preview = b"apiVersion: v1\nkind: ConfigMap\n";
+        body.payload_len = body.payload_preview.len() as u32;
+        assert_eq!(sc.inspect(&body).action, InboundAction::Pass, "POST YAML body #{i} FP");
+    }
 }
