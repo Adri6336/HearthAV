@@ -1,0 +1,2 @@
+{"ts": "2026-12-26 00:08:06 UTC", "kind": "PROGRAM_INIT", "actor": "Coordinator", "message": "Initialized HearthImmune ML v2 (Session 4) on research/immune-ml-v2 with 8 defense, healing, and battery-efficiency metrics (TKCR, BTFR, IDTR, HEBG, BEEP, APDR, FRLA, ZREG).", "details": {}}
+{"ts": "2026-12-26 00:09:04 UTC", "kind": "HYPOTHESES_REGISTERED", "actor": "Coordinator", "message": "Registered 7 falsifiable Session 4 hypotheses (H1..H7) with explicit H0 null hypotheses per Law 1.", "details": {}}
