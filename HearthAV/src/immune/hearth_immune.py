@@ -791,12 +791,11 @@ class ImmuneEngine:
         )
         if assessment.recommended_level <= 0 and not corroborated and not canary_tripped:
             return assessment, None
-        self.ml_sentinel.freeze_calibration()
-        inc = incident_id or f"ml-{lineage_id}-{int(time.time())}"
+        inc = incident_id or f"ml-{assessment.lineage_id}-{int(time.time())}"
         sources = ("immune_ml.liquid_ct", *assessment.top_factors[:2])
         sig = ThreatSignal(
             incident_id=inc,
-            lineage_id=lineage_id,
+            lineage_id=assessment.lineage_id,
             pids=tuple(int(p) for p in pids),
             score=assessment.score,
             corroborated=bool(corroborated),
@@ -805,7 +804,14 @@ class ImmuneEngine:
             tainted_paths=tuple(tainted_paths),
             canary_tripped=bool(canary_tripped),
         )
-        return assessment, self.handle_signal(sig)
+        rep = self.handle_signal(
+            sig,
+            m1_threshold=assessment.threshold_m1,
+            m2_threshold=assessment.threshold_m2,
+        )
+        if int(rep.final_response) >= int(ResponseLevel.M1):
+            self.ml_sentinel.freeze_calibration()
+        return assessment, rep
 
     # ------------------------------------------------------------------
     # Monotonic Trust Latch Helper
@@ -820,10 +826,33 @@ class ImmuneEngine:
     # ------------------------------------------------------------------
     # Closed-Loop Signal Handler (M0 -> M1 -> M2 -> M3 -> M4 -> Verify -> M5)
     # ------------------------------------------------------------------
+    @staticmethod
+    def _make_m0_report(
+        inc_id: str,
+        trust: TrustLevel,
+        t0: float,
+        containment: ContainmentRecord | None = None,
+    ) -> HealIncidentReport:
+        return HealIncidentReport(
+            incident_id=inc_id,
+            status=HealStatus.ALLOWED_M0,
+            trust_level=trust,
+            final_response=ResponseLevel.M0,
+            containment=containment,
+            rollback=None,
+            persist_heal=None,
+            verification=None,
+            proof_ids=(),
+            total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
+        )
+
     def handle_signal(
         self,
         signal: ThreatSignal,
         verify_overrides: dict[str, Any] | None = None,
+        *,
+        m1_threshold: float = 0.35,
+        m2_threshold: float = 0.70,
     ) -> HealIncidentReport:
         t0 = time.perf_counter()
         inc_id = signal.incident_id
@@ -867,18 +896,7 @@ class ImmuneEngine:
                 skipped_esys_pids=tuple(skipped_esys),
                 cgroup_path=str(signal.cgroup_path) if signal.cgroup_path else None,
             )
-            return HealIncidentReport(
-                incident_id=inc_id,
-                status=HealStatus.ALLOWED_M0,
-                trust_level=self._latch_trust(inc_id, TrustLevel.L0),
-                final_response=ResponseLevel.M0,
-                containment=blocked_rec,
-                rollback=None,
-                persist_heal=None,
-                verification=None,
-                proof_ids=(),
-                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
-            )
+            return self._make_m0_report(inc_id, self._latch_trust(inc_id, TrustLevel.L0), t0, blocked_rec)
 
         # 3. Monotonic Trust Boundary Check (Invariant I3: L3/L4 NEVER live-healed!)
         trust = self._latch_trust(inc_id, signal.trust_hint)
@@ -917,37 +935,17 @@ class ImmuneEngine:
 
         # 4. Fail-Closed Preference Authorization (Invariant I2)
         if not self.authorize_preferences(self.preferences):
-            return HealIncidentReport(
-                incident_id=inc_id,
-                status=HealStatus.ALLOWED_M0,
-                trust_level=trust,
-                final_response=ResponseLevel.M0,
-                containment=None,
-                rollback=None,
-                persist_heal=None,
-                verification=None,
-                proof_ids=(),
-                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
-            )
+            return self._make_m0_report(inc_id, trust, t0)
 
         immune_mode = (self.preferences or {}).get("immune_mode", "graduated")
 
-        # 5. Graduated M0 -> M1 -> M2 Decision
-        if signal.score < 0.35 and not signal.corroborated and not signal.canary_tripped:
-            return HealIncidentReport(
-                incident_id=inc_id,
-                status=HealStatus.ALLOWED_M0,
-                trust_level=trust,
-                final_response=ResponseLevel.M0,
-                containment=None,
-                rollback=None,
-                persist_heal=None,
-                verification=None,
-                proof_ids=(),
-                total_elapsed_ms=(time.perf_counter() - t0) * 1000.0,
-            )
+        # 5. Graduated M0 -> M1 -> M2 Decision (synchronized with adaptive ML thresholds)
+        m1_thr = max(0.20, min(0.60, float(m1_threshold)))
+        m2_thr = max(m1_thr + 0.20, min(0.90, float(m2_threshold)))
+        if signal.score < m1_thr and not signal.corroborated and not signal.canary_tripped:
+            return self._make_m0_report(inc_id, trust, t0)
 
-        if signal.score < 0.70 and not signal.corroborated and not signal.canary_tripped:
+        if signal.score < m2_thr and not signal.corroborated and not signal.canary_tripped:
             self._baseline_learning_frozen = True
             cont = self.reflex.throttle_m1(inc_id, actionable_pids, cgroup_path=signal.cgroup_path)
             self.ledger.add(
@@ -1203,6 +1201,7 @@ class ImmuneEngine:
         unthrottled = self.reflex.unthrottle_m1(incident_id)
         thawed = self.reflex.thaw_m2(incident_id)
         self._baseline_learning_frozen = False
+        self.ml_sentinel.unfreeze_calibration()
         self.ledger.add(
             "immune_thawed",
             "user",

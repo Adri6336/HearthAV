@@ -283,6 +283,79 @@
         }
       },
       "recorded_at": "2026-12-26 00:26:22 UTC"
+    },
+    {
+      "cycle_id": "S4_C4_H7_HARDENED",
+      "hypothesis_id": "H7",
+      "model": "M8_H7_DUAL_MONOTONE_LIQUID_CT",
+      "vm_kernel": "Linux 6.8.0-163-generic",
+      "summary": {
+        "temporal_killchain_recall_pct": 100.0,
+        "benign_twin_fpr_pct": 0.0,
+        "irregular_dt_robustness_pct": 100.0,
+        "healing_blast_reduction_pct": 93.65,
+        "battery_energy_efficiency_pct": 100.0,
+        "anti_poisoning_drift_resilience_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "infer_p99_us": 93.43,
+        "est_energy_uj_per_hr": 16.669,
+        "wakeup_skip_pct": 91.52,
+        "cpu_duty_pct": 0.0213,
+        "zero_regression_pct": 100.0,
+        "overall_immune_ml_score_pct": 99.21
+      },
+      "categories": {
+        "1. Kill-Chain Recall (TKCR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "median TTFR=0.0 ticks across T1..T8"
+        },
+        "2. Benign-Twin Clearance (100-BTFR)": {
+          "passed": 160,
+          "total": 160,
+          "score_pct": 100.0,
+          "notes": "FPR=0.0% (0/160 FPs on B1..B8)"
+        },
+        "3. Irregular-dt Invariance (IDTR)": {
+          "passed": 80,
+          "total": 80,
+          "score_pct": 100.0,
+          "notes": "mean regime score drift=0.0011"
+        },
+        "4. Closed-Loop Healing (HEBG)": {
+          "passed": 94,
+          "total": 100,
+          "score_pct": 93.65,
+          "notes": "blast reduction=85.9% (11/78 files), FCR=0.0%, persist=100.0%"
+        },
+        "5. Battery Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "16.669 uJ/hr, skip=91.52%, CPU=0.0213%, mem=1356B"
+        },
+        "6. Anti-Poisoning & Drift (APDR)": {
+          "passed": 16,
+          "total": 16,
+          "score_pct": 100.0,
+          "notes": "{\"boiling_frog\": \"4/4\", \"variance_inflation\": \"4/4\", \"w2_7_freeze_rollback\": \"4/4\", \"benign_regime_shift\": \"4/4\"}"
+        },
+        "7. Fuzz & Tail-Latency (FRLA)": {
+          "passed": 200,
+          "total": 200,
+          "score_pct": 100.0,
+          "notes": "p50=39.72us, p99=93.43us, det=True"
+        },
+        "8. Production Zero-Reg (ZREG)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "gen_docs.py --check + immune/monitoring test suites"
+        }
+      },
+      "notes": "KVM VM verified H7 M8 Dual-Timescale Strictly-Monotone Liquid-CT: 99.21% overall (TKCR=100%, BTFR=0%, IDTR=100% [80/80, drift=0.0011], HEBG=93.65%, BEEP=100% [16.67 uJ/hr, 91.52% skip, 1356B L1d], APDR=100%, FRLA=100% [p99=93.4us]), 48/48 KVM immune tests, 50/50 H6 Wargame held. Submitting to Independent Red-Team for Law 5 Unseen Generalization Audit.",
+      "recorded_at": "2026-12-26 00:56:15 UTC"
     }
   ]
 }

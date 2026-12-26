@@ -100,7 +100,7 @@
     "require_py_module_docstrings": true,
     "legacy_py_module_caps": {},
     "legacy_py_function_caps": {
-      "hearth_immune.py:handle_signal": 375,
+      "hearth_immune.py:handle_signal": 347,
       "hearth_immune_persist.py:heal": 314,
       "hearth_immune_verify.py:verify": 443,
       "hearthshell_binary_explain.py:_inspect_elf_deep": 323,

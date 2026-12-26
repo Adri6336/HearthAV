@@ -1,9 +1,9 @@
 # HearthImmune ML v2 (Session 4) — Scientific Lab Notebook
 
 - **Branch:** `research/immune-ml-v2`
-- **Status:** `RUNNING` — Phase 4 · H6 Independent Read-Only Red-Team Adversarial Wargame (Law 4)
-- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 00:39:17 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 5)
+- **Status:** `RUNNING` — Phase 5 · H7 Blue-Team Structural Remediation (RC-1..RC-10) & Law 5 Prep
+- **Started:** 2026-12-26 00:08:06 UTC · **Last Updated:** 2026-12-26 00:56:15 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none), runs: 6)
 
 ## Headline HearthImmune ML & Battery Efficiency KPI Progression (KVM VM Measured)
 
@@ -11,17 +11,17 @@
 | :--- | :---: | :---: | :---: |
 | `temporal_killchain_recall_pct` | `25.0` | `100.0` | `+75.00` |
 | `benign_twin_fpr_pct` | `0.0` | `0.0` | `+0.00` |
-| `irregular_dt_robustness_pct` | `62.5` | `97.5` | `+35.00` |
-| `healing_blast_reduction_pct` | `30.0` | `100.0` | `+70.00` |
+| `irregular_dt_robustness_pct` | `62.5` | `100.0` | `+37.50` |
+| `healing_blast_reduction_pct` | `30.0` | `93.65` | `+63.65` |
 | `battery_energy_efficiency_pct` | `73.1` | `100.0` | `+26.90` |
 | `anti_poisoning_drift_resilience_pct` | `75.0` | `100.0` | `+25.00` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `infer_p99_us` | `39.9` | `48.2` | `+8.30` |
-| `est_energy_uj_per_hr` | `55.29` | `14.288` | `-41.00` |
-| `wakeup_skip_pct` | `0.0` | `91.56` | `+91.56` |
-| `cpu_duty_pct` | `0.0407` | `0.017` | `-0.02` |
+| `infer_p99_us` | `39.9` | `93.43` | `+53.53` |
+| `est_energy_uj_per_hr` | `55.29` | `16.669` | `-38.62` |
+| `wakeup_skip_pct` | `0.0` | `91.52` | `+91.52` |
+| `cpu_duty_pct` | `0.0407` | `0.0213` | `-0.02` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
-| `overall_immune_ml_score_pct` | `70.7` | `99.69` | `+28.99` |
+| `overall_immune_ml_score_pct` | `70.7` | `99.21` | `+28.51` |
 
 ## Session 4 Hypotheses Ledger (`H1`+)
 
@@ -122,3 +122,4 @@
 - **S4_C1_ABLATION** (2026-12-26 00:21:18 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 69.35, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0687, "est_energy_uj_per_hr": 83.659, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.08, "infer_p99_us": 66.11, "irregular_dt_robustness_pct": 98.75, "overall_immune_ml_score_pct": 95.15, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 0.22, "zero_regression_pct": 100.0}`
 - **S4_C2_H4B** (2026-12-26 00:23:21 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0208, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 99.42, "infer_p99_us": 96.64, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.62, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}`
 - **S4_C3_H5_PROD** (2026-12-26 00:26:22 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.017, "est_energy_uj_per_hr": 14.288, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 100.0, "infer_p99_us": 48.2, "irregular_dt_robustness_pct": 97.5, "overall_immune_ml_score_pct": 99.69, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.56, "zero_regression_pct": 100.0}`
+- **S4_C4_H7_HARDENED** (2026-12-26 00:56:15 UTC): `{"anti_poisoning_drift_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_twin_fpr_pct": 0.0, "cpu_duty_pct": 0.0213, "est_energy_uj_per_hr": 16.669, "fuzz_latency_resilience_pct": 100.0, "healing_blast_reduction_pct": 93.65, "infer_p99_us": 93.43, "irregular_dt_robustness_pct": 100.0, "overall_immune_ml_score_pct": 99.21, "temporal_killchain_recall_pct": 100.0, "wakeup_skip_pct": 91.52, "zero_regression_pct": 100.0}`

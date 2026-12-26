@@ -2245,8 +2245,8 @@
       "mod_total": 142,
       "pub_cls_doc": 68,
       "pub_cls_total": 175,
-      "pub_fn_doc": 549,
-      "pub_fn_total": 1739
+      "pub_fn_doc": 550,
+      "pub_fn_total": 1740
     },
     "python_modules": 142,
     "python_tests": 127,
@@ -3663,12 +3663,12 @@
         "preferences_store",
         "scanner"
       ],
-      "loc": 1536,
+      "loc": 1535,
       "long_functions": [
         {
-          "end_line": 1197,
-          "line": 823,
-          "loc": 375,
+          "end_line": 1195,
+          "line": 849,
+          "loc": 347,
           "name": "handle_signal"
         }
       ],
@@ -3700,16 +3700,16 @@
         "hearth_immune"
       ],
       "imports": [],
-      "loc": 634,
+      "loc": 942,
       "long_functions": [],
       "name": "hearth_immune_ml",
       "path": "HearthAV/src/immune/hearth_immune_ml.py",
       "public_classes": 3,
-      "public_functions": 13,
+      "public_functions": 14,
       "rel": "src/immune/hearth_immune_ml.py",
       "runtime_paths": [],
       "so_targets": [],
-      "summary": "Battery-efficient continuous-time liquid ML sentinel for HearthImmune.",
+      "summary": "Battery-efficient dual-timescale monotone liquid ML sentinel for HearthImmune.",
       "tests": [
         "tests/immune/test_hearth_immune_ml.py"
       ],
@@ -10561,12 +10561,12 @@
         },
         {
           "kind": "deferred",
-          "line": 1366,
+          "line": 1365,
           "target": "src/scanning/scanner.py"
         },
         {
           "kind": "deferred",
-          "line": 1443,
+          "line": 1442,
           "target": "src/audit_policy/preferences_store.py"
         }
       ],
@@ -17916,7 +17916,7 @@
     "largest_py_module_loc": 1997,
     "largest_rust_file_loc": 2431,
     "legacy_py_function_caps": {
-      "hearth_immune.py:handle_signal": 375,
+      "hearth_immune.py:handle_signal": 347,
       "hearth_immune_persist.py:heal": 314,
       "hearth_immune_verify.py:verify": 443,
       "hearthshell_binary_explain.py:_inspect_elf_deep": 323,

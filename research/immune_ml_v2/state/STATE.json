@@ -2,15 +2,15 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 00:39:17 UTC",
+  "updated_at": "2026-12-26 00:56:15 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 5 \u00b7 H7 Blue-Team Structural Remediation (RC-1..RC-10) & Law 5 Prep",
+  "current_phase": "Phase 6 \u00b7 Law 5 Independent Red-Team Unseen Generalization Audit (H7)",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none)",
     "kernel": "Linux 6.8.0-163-generic",
-    "runs_completed": 5,
-    "last_run_at": "2026-12-26 00:26:22 UTC"
+    "runs_completed": 6,
+    "last_run_at": "2026-12-26 00:56:15 UTC"
   },
   "kpis": {
     "baseline": {
@@ -31,17 +31,17 @@
     "current": {
       "temporal_killchain_recall_pct": 100.0,
       "benign_twin_fpr_pct": 0.0,
-      "irregular_dt_robustness_pct": 97.5,
-      "healing_blast_reduction_pct": 100.0,
+      "irregular_dt_robustness_pct": 100.0,
+      "healing_blast_reduction_pct": 93.65,
       "battery_energy_efficiency_pct": 100.0,
       "anti_poisoning_drift_resilience_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "infer_p99_us": 48.2,
-      "est_energy_uj_per_hr": 14.288,
-      "wakeup_skip_pct": 91.56,
-      "cpu_duty_pct": 0.017,
+      "infer_p99_us": 93.43,
+      "est_energy_uj_per_hr": 16.669,
+      "wakeup_skip_pct": 91.52,
+      "cpu_duty_pct": 0.0213,
       "zero_regression_pct": 100.0,
-      "overall_immune_ml_score_pct": 99.69
+      "overall_immune_ml_score_pct": 99.21
     }
   },
   "agents": [
@@ -72,14 +72,14 @@
     {
       "name": "Independent Red-Team Reviewer",
       "branch": "research/imm-ml/redteam",
-      "status": "DONE",
-      "focus": "Completed Law 4 Wargame (H6): honest REJECT verdict (13/50 held, 10 root causes RC-1..RC-10); standing by for Law 5 re-audit."
+      "status": "ACTIVE",
+      "focus": "Running Law 5 Unseen Generalization Audit (H6 re-verify + >=12 brand-new unseen adversarial probes)."
     },
     {
       "name": "Blue-Team Hardening Engineer",
       "branch": "research/imm-ml/blue-hardening",
-      "status": "ACTIVE",
-      "focus": "Engineering structural H7 architecture & engine fixes for RC-1..RC-10 without overfitting."
+      "status": "DONE",
+      "focus": "Delivered structural H7 (M8) fixes for RC-1..RC-10; 99.21% KVM 8-metric & 50/50 H6 Wargame."
     }
   ],
   "git": {
@@ -88,20 +88,21 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "e0c7760",
-        "when": "13 minutes ago",
-        "subject": "feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)"
+        "sha": "8725737",
+        "when": "17 minutes ago",
+        "subject": "research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "56 minutes ago",
+        "when": "73 minutes ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 2,
+    "commits_ahead_of_main": 3,
     "recent_commits": [
-      "e0c7760 (HEAD -> research/immune-ml-v2) feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)",
+      "8725737 (HEAD -> research/immune-ml-v2) research(immune-ml-v2): record H6 Law 4 Red-Team REJECT audit (13/50 held, RC-1..RC-10)",
+      "e0c7760 feat(immune-ml-v2): H1-H5 ablation & production Delta-LIF INT8 Liquid-CT HearthImmune sentinel (99.69% KVM)",
       "c82a48c chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
     ]
   }

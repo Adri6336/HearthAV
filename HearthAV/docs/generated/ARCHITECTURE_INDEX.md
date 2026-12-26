@@ -24,7 +24,7 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **142** (114,866 LOC) / **127** test suites |
+| Root Python Modules (non-test / test) | **142** (115,173 LOC) / **127** test suites |
 | Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (115,588 LOC across 188 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **34** ABI static asserts |

@@ -131,8 +131,94 @@ class TestHearthImmuneML(unittest.TestCase):
                 self.assertIsNotNone(rep_esys)
                 assert rep_esys is not None
                 self.assertEqual(rep_esys.status, hi_bindings.HealStatus.ALLOWED_M0)
+
+                # 3. thaw_incident() MUST unfreeze ml_sentinel calibration
+                self.assertTrue(eng.ml_sentinel.telemetry_summary()["frozen"])
+                eng.thaw_incident(rep.incident_id, mark_false_positive=False)
+                self.assertFalse(eng.ml_sentinel.telemetry_summary()["frozen"])
             finally:
                 eng.close()
+
+    def test_monotone_anti_camouflage_and_suspend_gap_retention(self) -> None:
+        # Benign padding (threads, reads, JIT) MUST NOT reduce active ransomware score
+        base_atk = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.30, 0.65, 0.0, 0.14, 0.0, 0.40, 0.70, 0.0, 0.0]
+        padded_atk = [0.0, 0.0, 0.0, 0.70, 1.0, 0.80, 0.0, 0.92, 0.65, 0.0, 0.95, 0.0, 0.40, 0.70, 0.0, 0.0]
+        s_a, s_b = iml.LiquidImmuneSentinel(), iml.LiquidImmuneSentinel()
+        for _ in range(10):
+            ra = s_a.observe("a", base_atk, 3.0)
+            rb = s_b.observe("b", padded_atk, 3.0)
+        self.assertGreaterEqual(rb.score, ra.score - 1e-5)
+        self.assertGreaterEqual(rb.recommended_level, 1)
+
+        # Stage-1 credential harvest survives a 599s suspend gap + 15 idle ticks
+        s_gap = iml.LiquidImmuneSentinel()
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        cred = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.30, 0.0, 0.0, 0.12, 0.0, 0.0, 0.0, 0.0, 0.78]
+        exfil = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.40, 0.10, 0.65, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0]
+        for _ in range(3):
+            s_gap.observe("gap", idle, 3.0)
+        for _ in range(2):
+            s_gap.observe("gap", cred, 3.0)
+        s_gap.observe("gap", idle, 599.0)
+        for _ in range(15):
+            s_gap.observe("gap", idle, 15.0)
+        peak_s2 = max(s_gap.observe("gap", exfil, 3.0).recommended_level for _ in range(6))
+        self.assertGreaterEqual(peak_s2, 1)
+
+    def test_risk_priority_cache_long_cgroup_isolation_and_strict_checkpoint(self) -> None:
+        s = iml.LiquidImmuneSentinel(max_lineages=32)
+        idle = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        atk = [1.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.70, 0.30, 0.35, 0.50, 0.15, 0.0, 0.45, 0.70, 0.0, 0.0]
+        for _ in range(5):
+            s.observe("hot-target", atk, 3.0)
+        for i in range(60):
+            s.observe(f"cold-decoy-{i}", idle, 3.0)
+        self.assertEqual(s.telemetry_summary()["active_lineages"], 32)
+        self.assertGreater(s.observe("hot-target", idle, 3.0).e_value, 10.0)
+
+        # Long (>128 char) sibling cgroup paths MUST NOT collide and emitted lineage_id stays <= 96 chars
+        prefix = "/sys/fs/cgroup/user.slice/" + ("x" * 130)
+        ra = s.observe(prefix + "_attacker", atk, 3.0)
+        rb = s.observe(prefix + "_benign", idle, 3.0)
+        self.assertLessEqual(len(ra.lineage_id), 96)
+        self.assertNotEqual(ra.lineage_id, rb.lineage_id)
+        self.assertEqual(rb.recommended_level, 0)
+        self.assertAlmostEqual(rb.e_value, 1.0, places=4)
+
+        # Strict atomic load_state rejects bool/str-nan/missing-key without mutating live state
+        with tempfile.TemporaryDirectory() as tmp:
+            key = secrets.token_bytes(32)
+            s_ck = iml.LiquidImmuneSentinel(state_dir=Path(tmp), sign_key=key)
+            q_before = s_ck.telemetry_summary()["threshold_m1"]
+            bad_payloads = [
+                {"version": True, "state": {"anchor_sha256": s_ck._anchor_sha256, "q_m1": 0.39}},
+                {
+                    "version": 1,
+                    "state": {
+                        "anchor_m1": s_ck._anchor_m1, "anchor_m2": s_ck._anchor_m2,
+                        "q_m1": 0.38, "pid_integral": "nan", "pid_prev_err": 0.0,
+                        "frozen": False, "quarantined_adapt": 0, "anchor_sha256": s_ck._anchor_sha256,
+                    },
+                },
+                {"version": 1, "state": {"anchor_sha256": s_ck._anchor_sha256, "q_m1": 0.399}},
+            ]
+            p = Path(tmp) / iml.CHECKPOINT_NAME
+            for env in bad_payloads:
+                env["mac"] = iml._sign_payload(env["state"], key)
+                p.write_text(json.dumps(env), encoding="ascii")
+                os.chmod(p, 0o600)
+                with self.assertRaises(ValueError):
+                    s_ck.load_state()
+                self.assertEqual(s_ck.telemetry_summary()["threshold_m1"], q_before)
+
+    def test_deep_eco_and_benign_jitter_skip_preservation(self) -> None:
+        s = iml.LiquidImmuneSentinel()
+        base = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.02, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        alt = [0.0, 0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 0.115, 0.0, 0.0, 0.10, 0.0, 0.0, 0.0, 0.0, 0.0]
+        for t in range(100):
+            s.observe("eco-daemon", base, 35.0)
+            s.observe("jitter-daemon", base if t % 2 == 0 else alt, 6.0)
+        self.assertGreaterEqual(s.telemetry_summary()["wakeup_skip_pct"], 85.0)
 
 
 if __name__ == "__main__":

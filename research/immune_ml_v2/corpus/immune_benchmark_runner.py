@@ -625,7 +625,7 @@ def main() -> int:
         def _factory_prod() -> Any:
             return hearth_immune_ml.LiquidImmuneAdapter()
 
-        report = evaluate_model("M7_PROD_DELTA_NCP_CFC_PID", _factory_prod, run_healing=not args.no_healing)
+        report = evaluate_model(hearth_immune_ml.LiquidImmuneAdapter.name, _factory_prod, run_healing=not args.no_healing)
     else:
         raise ValueError(f"Unsupported model: {args.model}")
 
