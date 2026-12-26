@@ -3,16 +3,20 @@
 
 Unites HearthAV's 8 defense planes (`HearthShell`, `HearthProbe`/`HearthGate`,
 `eBPF`/`hearth-fusion`, `HearthMem`, `HearthWall v2`, `Deception`, `HearthImmune`,
-and `HearthBoot`/`CrossView`) through:
-  1. 4-key Causal Tactical Evidence Graph (`CTEG`) with NODLINK 2-tier flood-
-     protected entity caching and 3-hop attenuated handoff bridges.
-  2. Vovk-Wang Orthogonal-Plane Anytime-Valid e-Value Fusion (`OP-eFuse`) with
-     zero double-counting, dual-scale continuous decay (`120 s / 24 h`, `0 Hz`
-     idle timers), per-plane capping, and strict anti-echo `cue_nonce` checks.
+and `HearthBoot`/`CrossView`) with 100% algorithmic parity with the zero-unsafe
+Rust core (`hearth-fusion::mesh`):
+  1. 4-key Causal Tactical Evidence Graph (`CTEG`) with priority-protected NODLINK
+     2-tier entity caching, pinned latched PID index, and 2-tier hot/cold cause-
+     preserving handoff bridges with `50 ms` multi-CPU clock-skew tolerance.
+  2. Vovk-Wang Orthogonal-Plane Anytime-Valid e-Value Fusion (`OP-eFuse`) with pure
+     non-mutating analytical decay (`0 Hz` idle), exact `f64` 16-slot priority-
+     protected cause ledger, dominant-cause rollback, plane-bound decaying tactics,
+     unconditional `!independent_physical` anti-echo gate, and issued-nonce ring.
   3. Value-of-Information (`VoI`) dormant-until-cued attentional cascade with
-     `25 ms` Race-to-Idle burst coalescing and a battery-aware DoS token bucket.
-  4. Conformal-Risk-Controlled graduated response (`R0`-`R5`) with strict
-     `E_sys` non-lockout and instant `Shadow`/`Off` rollback.
+     strictly monotonic `25 ms` Race-to-Idle burst coalescing, wakeup-metered
+     token bucket, bounded emergency reserve, and host-global `FreezeLearners`.
+  4. Conformal-Risk-Controlled graduated response (`R0`-`R5`) with strict `Shadow`
+     isolation, `E_sys` non-lockout, and distinct `Strict` posture.
 """
 
 from __future__ import annotations
@@ -21,7 +25,9 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 import hashlib
 import math
+import os
 import re
+import stat
 import threading
 import time
 from typing import Any
@@ -31,6 +37,8 @@ from hearth_mesh_rules import (
     AC_REFILL_PER_SEC,
     BATTERY_BUCKET_CAP,
     BATTERY_REFILL_PER_SEC,
+    BRIDGE_SKEW_TOLERANCE_NS,
+    CAUSE_RING_SLOTS,
     COALESCE_WINDOW_NS,
     CUE_DECEPTION_ARM_LURE,
     CUE_ENERGY_COST,
@@ -41,9 +49,16 @@ from hearth_mesh_rules import (
     CUE_WALL_EGRESS_HOLD,
     CUE_WALL_EGRESS_SCRUTINY,
     CUE_WALL_WATCH_IOC,
+    EMERGENCY_BUCKET_CAP_AC,
+    EMERGENCY_BUCKET_CAP_BATTERY,
+    EMERGENCY_REFILL_AC,
+    EMERGENCY_REFILL_BATTERY,
     ENTITY_CUE_COOLDOWN_NS,
     ESYS_PROTECTED_ROLES,
+    GLOBAL_FREEZE_COOLDOWN_NS,
     HOP_ATTENUATION,
+    ISSUED_NONCE_RING_SIZE,
+    JIT_BENIGN_ROLES,
     MAX_PLANE_E,
     ORTHOGONAL_PLANES,
     PER_PLANE_LOG_CAP,
@@ -55,10 +70,6 @@ from hearth_mesh_rules import (
     PLANE_MEMORY,
     PLANE_NETWORK,
     PLANE_STATIC,
-    R1_LOG_THRESH,
-    R2_LOG_THRESH,
-    R3_LOG_THRESH,
-    R4_LOG_THRESH,
     ROLE_DISCOUNT,
     TAC_CREDENTIAL,
     TAC_DEFENSE_EVASION,
@@ -72,6 +83,8 @@ from hearth_mesh_rules import (
     TAC_RECON,
     TAU_FAST_SECS,
     TAU_SLOW_SECS,
+    TELEMETRY_LOSS_RECOVERY_NS,
+    UNVERIFIED_PID_TTL_NS,
     VALID_EDGE_KINDS,
     VALID_MESH_MODES,
     VALID_POWER_PROFILES,
@@ -79,22 +92,23 @@ from hearth_mesh_rules import (
     CueCommand,
     MeshObservation,
     MeshVerdict,
+    classify_verified_benign_role,
     detect_mesh_power_profile,
+    mode_thresholds,
     redact_mesh_summary,
     sanitize_e_value,
     sanitize_u64,
 )
 
-MAX_COLD_ENTITIES = 448
+MAX_COLD_ENTITIES = 224
 MAX_LATCH_ENTITIES = 256
-MAX_INODE_BRIDGES = 512
-MAX_PEER_BRIDGES = 256
-MAX_CLIPBOARD_BRIDGES = 64
-MAX_PID_INDEX = 768
+MAX_PID_INDEX_COLD = 512
+MAX_PID_INDEX_LATCH = 256
 INODE_BRIDGE_TTL_NS = 86_400_000_000_000
 CLIPBOARD_BRIDGE_TTL_NS = 120_000_000_000
 PEER_BRIDGE_TTL_NS = 300_000_000_000
-_PID_IN_MSG_RE = re.compile(r"\(PID\s+(\d{1,7})\)")
+_TRAILING_PID_RE = re.compile(r"\(PID\s+(\d{1,7})\)\s*$")
+_PROC_STAT_MAX_BYTES = 1024
 
 
 def keyed_token_u64(namespace: str, raw_value: str) -> int:
@@ -107,15 +121,87 @@ def keyed_token_u64(namespace: str, raw_value: str) -> int:
     return val or 1
 
 
+def parse_proc_start(started: Any) -> int:
+    """Parse kernel starttime ticks/ns from bytes, str, or int into a non-negative u64."""
+    if isinstance(started, int) and not isinstance(started, bool):
+        return max(0, started)
+    if isinstance(started, (bytes, bytearray)):
+        started = started.decode("ascii", errors="ignore")
+    if isinstance(started, str):
+        digits = "".join(ch for ch in started if ch.isdigit())
+        return int(digits) if digits else 0
+    return 0
+
+
+def _read_proc_start_ticks(pid: int) -> int:
+    """Read kernel starttime (field 22 of /proc/<pid>/stat) safely via bounded O_NOFOLLOW."""
+    if pid <= 1:
+        return 0
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(f"/proc/{pid}/stat", flags)
+    except OSError:
+        return 0
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return 0
+        raw = os.read(fd, _PROC_STAT_MAX_BYTES).decode("ascii", errors="ignore")
+    except OSError:
+        return 0
+    finally:
+        os.close(fd)
+    rparen = raw.rfind(")")
+    if rparen < 0:
+        return 0
+    fields = raw[rparen + 2:].split()
+    if len(fields) >= 20 and fields[19].isdigit():
+        return int(fields[19])
+    return 0
+
+
+def _read_proc_exe(pid: int) -> str:
+    """Read /proc/<pid>/exe symlink target cleanly (returns '' on any error)."""
+    if pid <= 1:
+        return ""
+    try:
+        return os.readlink(f"/proc/{pid}/exe")
+    except OSError:
+        return ""
+
+
+@dataclass
+class _CauseSlot:
+    cause_key: int
+    peak_e: float
+    last_ts_secs: int
+    seq: int
+    plane: str
+    tactic: str
+
+    def decayed_peak(self, now_secs: int) -> float:
+        if self.cause_key <= 0 or self.peak_e <= 1.0:
+            return 1.0
+        dt_s = float(max(0, now_secs - self.last_ts_secs))
+        if dt_s <= 0.0:
+            return self.peak_e
+        return 1.0 + (self.peak_e - 1.0) * math.exp(-dt_s / TAU_SLOW_SECS)
+
+
 @dataclass
 class _PlaneEvidence:
     fast_e: float = 1.0
     slow_e: float = 1.0
+    pre_dom_fast_e: float = 1.0
+    pre_dom_slow_e: float = 1.0
     last_ts_ns: int = 0
+    dominant_cause: int = 0
     event_count: int = 0
+    tactics: set[str] = field(default_factory=set)
+    pre_dom_tactics: set[str] = field(default_factory=set)
 
     def decay_to(self, now_ns: int) -> None:
-        if self.last_ts_ns <= 0 or now_ns <= self.last_ts_ns:
+        if self.event_count <= 0 or self.last_ts_ns <= 0 or now_ns <= self.last_ts_ns:
             return
         dt_s = (now_ns - self.last_ts_ns) * 1e-9
         if dt_s > 0.0:
@@ -123,25 +209,142 @@ class _PlaneEvidence:
             asl = math.exp(-dt_s / TAU_SLOW_SECS)
             self.fast_e = 1.0 + (self.fast_e - 1.0) * af
             self.slow_e = 1.0 + (self.slow_e - 1.0) * asl
+            self.pre_dom_fast_e = 1.0 + (self.pre_dom_fast_e - 1.0) * af
+            self.pre_dom_slow_e = 1.0 + (self.pre_dom_slow_e - 1.0) * asl
+            self.last_ts_ns = now_ns
+            if self.pre_dom_fast_e <= 1.05 and self.pre_dom_slow_e <= 1.05:
+                self.pre_dom_fast_e = 1.0
+                self.pre_dom_slow_e = 1.0
+                self.pre_dom_tactics.clear()
+            if self.fast_e <= 1.05 and self.slow_e <= 1.05:
+                self.fast_e = 1.0
+                self.slow_e = 1.0
+                self.pre_dom_fast_e = 1.0
+                self.pre_dom_slow_e = 1.0
+                self.dominant_cause = 0
+                self.event_count = 0
+                self.last_ts_ns = 0
+                self.tactics.clear()
+                self.pre_dom_tactics.clear()
 
     def effective_e(self, now_ns: int) -> float:
-        self.decay_to(now_ns)
-        return max(self.fast_e, self.slow_e, 1.0)
+        """Pure non-mutating analytical projection (100% parity with Rust effective_e)."""
+        if self.event_count <= 0:
+            return 1.0
+        if self.last_ts_ns <= 0 or now_ns <= self.last_ts_ns:
+            return max(self.fast_e, self.slow_e, 1.0)
+        dt_s = (now_ns - self.last_ts_ns) * 1e-9
+        af = math.exp(-dt_s / TAU_FAST_SECS)
+        asl = math.exp(-dt_s / TAU_SLOW_SECS)
+        f = 1.0 + (self.fast_e - 1.0) * af
+        s = 1.0 + (self.slow_e - 1.0) * asl
+        return max(f, s, 1.0)
 
 
 @dataclass
 class _EntityState:
     entity_key: int
     last_seen_ns: int = 0
+    last_pid: int = 0
+    last_start_ns: int = 0
     latched: bool = False
     planes: dict[str, _PlaneEvidence] = field(default_factory=dict)
-    tactics: set[str] = field(default_factory=set)
-    cause_plane_e: OrderedDict[int, tuple[str, float]] = field(default_factory=OrderedDict)
+    cause_slots: list[_CauseSlot] = field(default_factory=list)
+    cause_seq: int = 0
     last_cue_ts: dict[str, int] = field(default_factory=dict)
+    peak_log_e_q: int = 0
+    active_planes_cached: int = 0
     benign_role: str = ""
     hard_integrity: bool = False
     hard_canary: bool = False
     esys_protected: bool = False
+    is_synthetic: bool = False
+
+    def latch_priority(self) -> tuple[int, int, int]:
+        if self.hard_integrity or self.hard_canary:
+            tier = 3
+        elif self.active_planes_cached >= 2:
+            tier = 2
+        else:
+            tier = 1
+        return (tier, self.peak_log_e_q, self.last_seen_ns)
+
+
+@dataclass(frozen=True, slots=True)
+class _BridgeEntry:
+    src_entity: int
+    ts_ns: int
+    cause_key: int
+    e_val: float
+    plane: str
+    tactic: str
+
+
+class _PriorityBridgeTable:
+    """Two-tier flood-protected causal bridge matching Rust PriorityBridgeTable."""
+
+    def __init__(self, cold_cap: int, hot_cap: int, hot_thresh: float, ttl_ns: int) -> None:
+        self._cold_cap = cold_cap
+        self._hot_cap = hot_cap
+        self._hot_thresh = hot_thresh
+        self._ttl_ns = ttl_ns
+        self._cold: OrderedDict[int, _BridgeEntry] = OrderedDict()
+        self._hot: dict[int, _BridgeEntry] = {}
+
+    def clear(self) -> None:
+        self._cold.clear()
+        self._hot.clear()
+
+    def get(self, key: int) -> _BridgeEntry | None:
+        ent = self._hot.get(key)
+        if ent is not None:
+            return ent
+        return self._cold.get(key)
+
+    def insert(self, key: int, entry: _BridgeEntry, now_ns: int) -> None:
+        if entry.e_val >= self._hot_thresh:
+            self._cold.pop(key, None)
+            if key in self._hot:
+                self._hot[key] = entry
+                return
+            if len(self._hot) >= self._hot_cap:
+                victim_k: int | None = None
+                victim_expired = False
+                victim_e = float("inf")
+                victim_ts = (1 << 64) - 1
+                for k, v in self._hot.items():
+                    expired = max(0, now_ns - v.ts_ns) > self._ttl_ns
+                    better = (
+                        (expired and not victim_expired)
+                        or (
+                            expired == victim_expired
+                            and (
+                                v.e_val < victim_e
+                                or (abs(v.e_val - victim_e) <= 1e-12 and v.ts_ns < victim_ts)
+                            )
+                        )
+                    )
+                    if better:
+                        victim_k = k
+                        victim_expired = expired
+                        victim_e = v.e_val
+                        victim_ts = v.ts_ns
+                if victim_k is not None:
+                    if victim_expired or entry.e_val >= victim_e:
+                        del self._hot[victim_k]
+                        self._hot[key] = entry
+                    else:
+                        self._cold[key] = entry
+                        self._cold.move_to_end(key)
+                        while len(self._cold) > self._cold_cap:
+                            self._cold.popitem(last=False)
+            else:
+                self._hot[key] = entry
+        elif key not in self._hot:
+            self._cold[key] = entry
+            self._cold.move_to_end(key)
+            while len(self._cold) > self._cold_cap:
+                self._cold.popitem(last=False)
 
 
 class HearthMeshEngine:
@@ -153,18 +356,27 @@ class HearthMeshEngine:
         resolved_power = power if power in VALID_POWER_PROFILES else detect_mesh_power_profile()
         self._power = resolved_power
         self._cold: OrderedDict[int, _EntityState] = OrderedDict()
-        self._latch: OrderedDict[int, _EntityState] = OrderedDict()
-        self._inode_bridge: OrderedDict[int, tuple[int, int, float, str, str]] = OrderedDict()
-        self._peer_bridge: OrderedDict[int, tuple[int, int, float, str, str]] = OrderedDict()
-        self._clipboard_bridge: OrderedDict[int, tuple[int, float, str]] = OrderedDict()
-        self._pid_index: OrderedDict[tuple[int, int], int] = OrderedDict()
-        self._corroborated_pids: OrderedDict[int, int] = OrderedDict()
+        self._latch: dict[int, _EntityState] = {}
+        self._inode_bridge = _PriorityBridgeTable(384, 128, 3.5, INODE_BRIDGE_TTL_NS)
+        self._peer_bridge = _PriorityBridgeTable(192, 64, 3.8, PEER_BRIDGE_TTL_NS)
+        self._clipboard_bridge = _PriorityBridgeTable(48, 16, 3.5, CLIPBOARD_BRIDGE_TTL_NS)
+        self._pid_index_cold: OrderedDict[tuple[int, int], int] = OrderedDict()
+        self._pid_index_latch: dict[tuple[int, int], int] = {}
+        self._corroborated_pids: OrderedDict[tuple[int, int], int] = OrderedDict()
         self._last_global_ts: int = 0
         self._learning_frozen: bool = False
+        self._hard_integrity_frozen: bool = False
+        self._loss_frozen_until_ns: int = 0
         self._tokens: float = BATTERY_BUCKET_CAP if resolved_power == "battery" else AC_BUCKET_CAP
+        self._emergency_tokens: float = (
+            EMERGENCY_BUCKET_CAP_BATTERY if resolved_power == "battery" else EMERGENCY_BUCKET_CAP_AC
+        )
         self._last_refill_ns: int = 0
         self._last_wake_burst_ns: int = 0
+        self._last_global_freeze_ts: int = 0
         self._nonce_seq: int = 1
+        self._issued_nonces: list[int] = [0] * ISSUED_NONCE_RING_SIZE
+        self._issued_cursor: int = 0
         self._total_events: int = 0
         self._fastpath_skipped: int = 0
         self._cues_emitted: int = 0
@@ -181,7 +393,7 @@ class HearthMeshEngine:
 
     @property
     def learning_frozen(self) -> bool:
-        return self._learning_frozen
+        return self._hard_integrity_frozen or self._learning_frozen
 
     def set_mode(self, mode: str) -> None:
         with self._lock:
@@ -198,25 +410,46 @@ class HearthMeshEngine:
                 return
             self._power = power
             cap = BATTERY_BUCKET_CAP if power == "battery" else AC_BUCKET_CAP
+            ecap = EMERGENCY_BUCKET_CAP_BATTERY if power == "battery" else EMERGENCY_BUCKET_CAP_AC
             if self._tokens > cap:
                 self._tokens = cap
+            if self._emergency_tokens > ecap:
+                self._emergency_tokens = ecap
 
     def resume_learning(self) -> None:
         with self._lock:
             self._learning_frozen = False
+            self._hard_integrity_frozen = False
+            self._loss_frozen_until_ns = 0
 
-    def is_pid_corroborated(self, pid: int, now_ns: int | None = None) -> bool:
-        """Return True if PID recently achieved >= R3 multi-plane corroboration."""
-        if pid <= 1:
+    def is_pid_corroborated(self, pid: int, start_ns: int = 0, now_ns: int | None = None) -> bool:
+        """Return True if `(pid, start_ns)` recently achieved >= R3 multi-plane corroboration.
+
+        Enforces PID-reuse isolation: verified `(pid, start_ns > 0)` matches only exact
+        generations (120 s TTL); unverified `(pid, 0)` expires strictly after 3 s.
+        """
+        if pid <= 1 or self._mode not in ("adaptive", "strict"):
             return False
         now = now_ns if now_ns is not None else time.monotonic_ns()
         with self._lock:
-            ts = self._corroborated_pids.get(pid)
-            if ts is None:
+            if start_ns > 0:
+                key = (pid, start_ns)
+                ts = self._corroborated_pids.get(key)
+                if ts is None:
+                    return False
+                if 0 <= now - ts <= 120_000_000_000:
+                    return True
+                self._corroborated_pids.pop(key, None)
                 return False
-            if 0 <= now - ts <= 120_000_000_000:
-                return True
-            self._corroborated_pids.pop(pid, None)
+            # Caller did not supply start_ns: check exact (pid, 0) with strict 3s TTL,
+            # or a verified (pid, s > 0) recorded within 120s.
+            for (k_pid, k_start), ts in list(self._corroborated_pids.items()):
+                if k_pid != pid:
+                    continue
+                ttl = 120_000_000_000 if k_start > 0 else UNVERIFIED_PID_TTL_NS
+                if 0 <= now - ts <= ttl:
+                    return True
+                self._corroborated_pids.pop((k_pid, k_start), None)
             return False
 
     def stats(self) -> dict[str, int | bool]:
@@ -229,16 +462,16 @@ class HearthMeshEngine:
                 "cues_emitted": self._cues_emitted,
                 "coalesced_wake_bursts": self._coalesced_wake_bursts,
                 "cues_clamped": self._cues_clamped,
-                "learning_frozen": self._learning_frozen,
+                "learning_frozen": self.learning_frozen,
             }
 
     def ingest_raw(self, raw: dict[str, Any]) -> MeshVerdict:
         """Fail-closed ingestion for untrusted dictionaries (drops raw secret/path fields)."""
         if not isinstance(raw, dict):
-            return MeshVerdict(skipped_fastpath=True, learning_frozen=self._learning_frozen)
+            return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
         plane = raw.get("plane")
         if not isinstance(plane, str) or plane not in ORTHOGONAL_PLANES:
-            return MeshVerdict(skipped_fastpath=True, learning_frozen=self._learning_frozen)
+            return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
         tactic = raw.get("tactic", TAC_EXECUTION)
         if not isinstance(tactic, str) or tactic not in VALID_TACTICS:
             tactic = TAC_EXECUTION
@@ -270,151 +503,282 @@ class HearthMeshEngine:
         )
         return self.ingest(obs)
 
-    def _resolve_entity_key(self, obs: MeshObservation) -> int:
+    @staticmethod
+    def _bridge_ts_valid(raw_ts: int, src_ts: int, ttl_ns: int) -> bool:
+        return (raw_ts + BRIDGE_SKEW_TOLERANCE_NS >= src_ts) and (max(0, raw_ts - src_ts) <= ttl_ns)
+
+    def _merge_entity_into(self, src: _EntityState, dst: _EntityState, mono_ts: int) -> None:
+        dst.esys_protected = dst.esys_protected or src.esys_protected
+        dst.hard_integrity = dst.hard_integrity or src.hard_integrity
+        dst.hard_canary = dst.hard_canary or src.hard_canary
+        if not dst.benign_role and src.benign_role:
+            dst.benign_role = src.benign_role
+        for p_name, pe in src.planes.items():
+            ev_val = pe.effective_e(mono_ts)
+            if ev_val > 1.05:
+                self._merge_plane(dst, p_name, ev_val, mono_ts, pe.dominant_cause, TAC_EXECUTION)
+                dst_pe = dst.planes.get(p_name)
+                if dst_pe is not None:
+                    dst_pe.tactics.update(pe.tactics)
+
+    def _resolve_entity_key(self, obs: MeshObservation, mono_ts: int) -> tuple[int, bool]:
         if obs.lineage_id > 0:
             if obs.pid > 0:
-                self._pid_index[(obs.pid, obs.start_ns)] = obs.lineage_id
-                self._pid_index.move_to_end((obs.pid, obs.start_ns))
-                while len(self._pid_index) > MAX_PID_INDEX:
-                    self._pid_index.popitem(last=False)
-            return obs.lineage_id
+                pk = (obs.pid, obs.start_ns)
+                prev_key = self._pid_index_latch.get(pk)
+                if prev_key is None:
+                    prev_key = self._pid_index_cold.get(pk)
+                if prev_key is not None and prev_key != obs.lineage_id:
+                    old_ent = self._latch.pop(prev_key, None) or self._cold.pop(prev_key, None)
+                    if old_ent is not None:
+                        if old_ent.is_synthetic:
+                            self._pid_index_latch.pop(pk, None)
+                            target = self._take_or_create(obs.lineage_id, mono_ts, False)
+                            self._merge_entity_into(old_ent, target, mono_ts)
+                            le, ap, _ = self._compute_fusion(target, mono_ts)
+                            target.active_planes_cached = len(ap)
+                            target.peak_log_e_q = max(target.peak_log_e_q, int(min(max(le, 0.0), 60.0) * 1000.0))
+                            r1_thresh = mode_thresholds(self._mode)[0]
+                            promote = target.latched or old_ent.latched or le >= r1_thresh or target.hard_integrity or target.hard_canary
+                            self._store_entity(target, promote)
+                        else:
+                            self._store_entity(old_ent, False)
+                self._pid_index_cold[pk] = obs.lineage_id
+                self._pid_index_cold.move_to_end(pk)
+                while len(self._pid_index_cold) > MAX_PID_INDEX_COLD:
+                    self._pid_index_cold.popitem(last=False)
+                if obs.lineage_id in self._latch:
+                    self._pid_index_latch[pk] = obs.lineage_id
+            return obs.lineage_id, False
         if obs.pid > 0:
             pk = (obs.pid, obs.start_ns)
-            existing = self._pid_index.get(pk)
+            existing = self._pid_index_latch.get(pk)
             if existing is not None:
-                self._pid_index.move_to_end(pk)
-                return existing
+                return existing, False
+            existing = self._pid_index_cold.get(pk)
+            if existing is not None:
+                self._pid_index_cold.move_to_end(pk)
+                return existing, False
             synth = ((obs.pid & 0xFFFFFFFF) << 32) ^ (obs.start_ns & 0xFFFFFFFF) ^ 0x5A5A0001
-            self._pid_index[pk] = synth
-            while len(self._pid_index) > MAX_PID_INDEX:
-                self._pid_index.popitem(last=False)
-            return synth
+            self._pid_index_cold[pk] = synth
+            self._pid_index_cold.move_to_end(pk)
+            while len(self._pid_index_cold) > MAX_PID_INDEX_COLD:
+                self._pid_index_cold.popitem(last=False)
+            return synth, True
         if obs.peer_hash > 0:
-            return 0x7000_0000_0000_0000 | (obs.peer_hash & 0x0FFF_FFFF_FFFF_FFFF)
+            return 0x7000_0000_0000_0000 | (obs.peer_hash & 0x0FFF_FFFF_FFFF_FFFF), False
         if obs.artifact_ino > 0:
-            return 0x6000_0000_0000_0000 | (obs.artifact_ino & 0x0FFF_FFFF_FFFF_FFFF)
+            return 0x6000_0000_0000_0000 | (obs.artifact_ino & 0x0FFF_FFFF_FFFF_FFFF), False
         if obs.hard_invariant and obs.plane == PLANE_INTEGRITY:
-            return 0x7FFF_FFFF_FFFF_FFFF
-        return 0
+            return 0x7FFF_FFFF_FFFF_FFFF, False
+        return 0, False
 
-    def _get_or_create(self, key: int, ts_ns: int) -> _EntityState:
-        ent = self._latch.get(key)
+    def _take_or_create(self, key: int, mono_ts: int, is_synth: bool) -> _EntityState:
+        ent = self._latch.pop(key, None)
         if ent is not None:
-            self._latch.move_to_end(key)
-            ent.last_seen_ns = max(ent.last_seen_ns, ts_ns)
             return ent
-        ent = self._cold.get(key)
+        ent = self._cold.pop(key, None)
         if ent is not None:
-            self._cold.move_to_end(key)
-            ent.last_seen_ns = max(ent.last_seen_ns, ts_ns)
             return ent
-        ent = _EntityState(entity_key=key, last_seen_ns=ts_ns)
-        self._cold[key] = ent
-        while len(self._cold) > MAX_COLD_ENTITIES:
-            self._cold.popitem(last=False)
-        return ent
+        return _EntityState(entity_key=key, last_seen_ns=mono_ts, is_synthetic=is_synth)
 
-    def _promote_latch(self, ent: _EntityState) -> None:
+    def _store_entity(self, ent: _EntityState, promote_latch: bool) -> None:
+        if promote_latch:
+            ent.latched = True
+        key = ent.entity_key
         if ent.latched:
-            return
-        ent.latched = True
-        self._cold.pop(ent.entity_key, None)
-        self._latch[ent.entity_key] = ent
-        self._latch.move_to_end(ent.entity_key)
-        while len(self._latch) > MAX_LATCH_ENTITIES:
-            self._latch.popitem(last=False)
+            if key not in self._latch and len(self._latch) >= MAX_LATCH_ENTITIES:
+                new_prio = ent.latch_priority()
+                victim_k: int | None = None
+                victim_prio = (99, 999999, (1 << 64) - 1)
+                for k, v in self._latch.items():
+                    vp = v.latch_priority()
+                    if vp < victim_prio:
+                        victim_prio = vp
+                        victim_k = k
+                can_evict = new_prio[0] > victim_prio[0] or (
+                    new_prio[0] == victim_prio[0] and new_prio[1] >= victim_prio[1]
+                )
+                if can_evict and victim_k is not None:
+                    evicted = self._latch.pop(victim_k)
+                    if evicted.last_pid > 0:
+                        self._pid_index_latch.pop((evicted.last_pid, evicted.last_start_ns), None)
+                else:
+                    ent.latched = False
+                    self._cold[key] = ent
+                    self._cold.move_to_end(key)
+                    while len(self._cold) > MAX_COLD_ENTITIES:
+                        self._cold.popitem(last=False)
+                    return
+            if ent.last_pid > 0:
+                pk = (ent.last_pid, ent.last_start_ns)
+                if len(self._pid_index_latch) >= MAX_PID_INDEX_LATCH and pk not in self._pid_index_latch:
+                    first_k = next(iter(self._pid_index_latch))
+                    del self._pid_index_latch[first_k]
+                self._pid_index_latch[pk] = key
+            self._latch[key] = ent
+        else:
+            self._cold[key] = ent
+            self._cold.move_to_end(key)
+            while len(self._cold) > MAX_COLD_ENTITIES:
+                self._cold.popitem(last=False)
 
     def _merge_plane(
-        self, ent: _EntityState, plane: str, e_eff: float, ts_ns: int, cause_key: int, tactic: str
+        self, ent: _EntityState, plane: str, e_eff: float, mono_ts: int, cause_key: int, tactic: str
     ) -> None:
         if not math.isfinite(e_eff) or e_eff <= 1.0:
             return
         e_clamped = min(e_eff, MAX_PLANE_E)
+        now_secs = min(mono_ts // 1_000_000_000, 0xFFFF_FFFF)
+
         if cause_key > 0:
-            prev = ent.cause_plane_e.get(cause_key)
-            if prev is not None:
-                prev_plane, prev_e = prev
-                if e_clamped <= prev_e:
-                    return
-                if prev_plane != plane and prev_plane in ent.planes:
-                    old_pe = ent.planes[prev_plane]
-                    if old_pe.event_count <= 1:
-                        old_pe.fast_e = 1.0
-                        old_pe.slow_e = 1.0
-                        old_pe.event_count = 0
-            ent.cause_plane_e[cause_key] = (plane, e_clamped)
-            ent.cause_plane_e.move_to_end(cause_key)
-            while len(ent.cause_plane_e) > 16:
-                ent.cause_plane_e.popitem(last=False)
+            found_slot: _CauseSlot | None = None
+            for slot in ent.cause_slots:
+                if slot.cause_key == cause_key:
+                    found_slot = slot
+                    if e_clamped <= slot.peak_e:
+                        return
+                    if slot.plane != plane and slot.plane in ent.planes:
+                        old_pe = ent.planes[slot.plane]
+                        if old_pe.dominant_cause == cause_key:
+                            old_pe.fast_e = old_pe.pre_dom_fast_e
+                            old_pe.slow_e = old_pe.pre_dom_slow_e
+                            old_pe.tactics = set(old_pe.pre_dom_tactics)
+                            old_pe.dominant_cause = 0
+                            old_pe.pre_dom_fast_e = 1.0
+                            old_pe.pre_dom_slow_e = 1.0
+                            old_pe.pre_dom_tactics = set()
+                            old_pe.event_count = max(0, old_pe.event_count - 1)
+                            if old_pe.fast_e <= 1.0001 and old_pe.slow_e <= 1.0001:
+                                ent.planes.pop(slot.plane, None)
+                        elif old_pe.event_count <= 1:
+                            ent.planes.pop(slot.plane, None)
+                    break
+
+            ent.cause_seq = (ent.cause_seq + 1) & 0xFFFF
+            if found_slot is not None:
+                found_slot.peak_e = e_clamped
+                found_slot.plane = plane
+                found_slot.tactic = tactic
+                found_slot.last_ts_secs = now_secs
+                found_slot.seq = ent.cause_seq
+            elif len(ent.cause_slots) < CAUSE_RING_SLOTS:
+                ent.cause_slots.append(_CauseSlot(cause_key, e_clamped, now_secs, ent.cause_seq, plane, tactic))
+            else:
+                victim_idx = 0
+                victim_eff = float("inf")
+                victim_ts = 0xFFFF_FFFF
+                victim_seq = 0xFFFF
+                for idx, slot in enumerate(ent.cause_slots):
+                    eff = slot.decayed_peak(now_secs)
+                    if eff < victim_eff or (
+                        abs(eff - victim_eff) <= 1e-12
+                        and (slot.last_ts_secs < victim_ts or (slot.last_ts_secs == victim_ts and slot.seq < victim_seq))
+                    ):
+                        victim_idx = idx
+                        victim_eff = eff
+                        victim_ts = slot.last_ts_secs
+                        victim_seq = slot.seq
+                if victim_eff <= 1.15 or e_clamped > victim_eff:
+                    ent.cause_slots[victim_idx] = _CauseSlot(cause_key, e_clamped, now_secs, ent.cause_seq, plane, tactic)
 
         pe = ent.planes.get(plane)
-        if pe is None:
-            pe = _PlaneEvidence(last_ts_ns=ts_ns)
-            ent.planes[plane] = pe
-        pe.decay_to(ts_ns)
-        pe.last_ts_ns = max(pe.last_ts_ns, ts_ns)
-        pe.event_count += 1
-        pe.fast_e = min(max(pe.fast_e, e_clamped, 0.75 * pe.fast_e + 0.25 * e_clamped), MAX_PLANE_E)
-        pe.slow_e = min(max(pe.slow_e, e_clamped, 0.85 * pe.slow_e + 0.15 * e_clamped), MAX_PLANE_E)
-        if e_clamped >= 2.2:
-            ent.tactics.add(tactic)
+        if pe is None or pe.event_count <= 0:
+            ent.planes[plane] = _PlaneEvidence(
+                fast_e=e_clamped,
+                slow_e=e_clamped,
+                pre_dom_fast_e=1.0,
+                pre_dom_slow_e=1.0,
+                last_ts_ns=mono_ts,
+                dominant_cause=cause_key,
+                event_count=1,
+                tactics={tactic} if e_clamped >= 2.2 else set(),
+                pre_dom_tactics=set(),
+            )
+        else:
+            pe.decay_to(mono_ts)
+            cur_max = max(pe.fast_e, pe.slow_e)
+            if cause_key > 0 and cause_key == pe.dominant_cause:
+                pe.fast_e = min(max(pe.fast_e, e_clamped), MAX_PLANE_E)
+                pe.slow_e = min(max(pe.slow_e, e_clamped), MAX_PLANE_E)
+                if e_clamped >= 2.2:
+                    pe.tactics.add(tactic)
+            elif e_clamped > cur_max:
+                pe.pre_dom_fast_e = pe.fast_e
+                pe.pre_dom_slow_e = pe.slow_e
+                pe.pre_dom_tactics = set(pe.tactics)
+                pe.dominant_cause = cause_key
+                pe.fast_e = min(e_clamped, MAX_PLANE_E)
+                pe.slow_e = min(e_clamped, MAX_PLANE_E)
+                if e_clamped >= 2.2:
+                    pe.tactics.add(tactic)
+            else:
+                pe.pre_dom_fast_e = min(max(pe.pre_dom_fast_e, e_clamped), MAX_PLANE_E)
+                pe.pre_dom_slow_e = min(max(pe.pre_dom_slow_e, e_clamped), MAX_PLANE_E)
+                if e_clamped >= 2.2:
+                    pe.tactics.add(tactic)
+                    pe.pre_dom_tactics.add(tactic)
+            pe.last_ts_ns = max(pe.last_ts_ns, mono_ts)
+            pe.event_count += 1
 
-    def _apply_bridges(self, obs: MeshObservation, ent: _EntityState, e_eff: float, ts_ns: int) -> None:
+    def _apply_bridges(self, obs: MeshObservation, ent: _EntityState, e_eff: float, raw_ts: int, mono_ts: int) -> None:
         if obs.artifact_ino > 0 and (
             (obs.edge_kind == "file_write" and e_eff >= 2.2)
             or (obs.plane == PLANE_STATIC and e_eff >= 2.5)
         ):
-            self._inode_bridge[obs.artifact_ino] = (ent.entity_key, ts_ns, e_eff, obs.plane, obs.tactic)
-            self._inode_bridge.move_to_end(obs.artifact_ino)
-            while len(self._inode_bridge) > MAX_INODE_BRIDGES:
-                self._inode_bridge.popitem(last=False)
+            self._inode_bridge.insert(
+                obs.artifact_ino,
+                _BridgeEntry(ent.entity_key, raw_ts, obs.cause_key, e_eff, obs.plane, obs.tactic),
+                mono_ts,
+            )
 
         if obs.edge_kind == "clipboard" and obs.peer_hash > 0 and e_eff >= 2.5:
-            self._clipboard_bridge[obs.peer_hash] = (ts_ns, e_eff, obs.tactic)
-            self._clipboard_bridge.move_to_end(obs.peer_hash)
-            while len(self._clipboard_bridge) > MAX_CLIPBOARD_BRIDGES:
-                self._clipboard_bridge.popitem(last=False)
+            self._clipboard_bridge.insert(
+                obs.peer_hash,
+                _BridgeEntry(ent.entity_key, raw_ts, obs.cause_key, e_eff, PLANE_INTENT, obs.tactic),
+                mono_ts,
+            )
 
         if obs.edge_kind == "inbound_srv" and obs.peer_hash > 0 and e_eff >= 3.0:
-            self._peer_bridge[obs.peer_hash] = (ent.entity_key, ts_ns, e_eff, obs.plane, obs.tactic)
-            self._peer_bridge.move_to_end(obs.peer_hash)
-            while len(self._peer_bridge) > MAX_PEER_BRIDGES:
-                self._peer_bridge.popitem(last=False)
+            self._peer_bridge.insert(
+                obs.peer_hash,
+                _BridgeEntry(ent.entity_key, raw_ts, obs.cause_key, e_eff, obs.plane, obs.tactic),
+                mono_ts,
+            )
 
         if obs.artifact_ino > 0 and obs.edge_kind == "file_read":
             src = self._inode_bridge.get(obs.artifact_ino)
-            if src is not None:
-                src_ent, src_ts, src_e, src_plane, src_tac = src
-                if src_ent != ent.entity_key and 0 <= ts_ns - src_ts <= INODE_BRIDGE_TTL_NS:
-                    self._merge_plane(ent, src_plane, 1.0 + (src_e - 1.0) * HOP_ATTENUATION, ts_ns, 0, src_tac)
+            if src is not None and src.src_entity != ent.entity_key and self._bridge_ts_valid(raw_ts, src.ts_ns, INODE_BRIDGE_TTL_NS):
+                self._merge_plane(ent, src.plane, 1.0 + (src.e_val - 1.0) * HOP_ATTENUATION, mono_ts, src.cause_key, src.tactic)
 
         if obs.peer_hash > 0 and obs.edge_kind == "clipboard_exec":
             clip = self._clipboard_bridge.get(obs.peer_hash)
-            if clip is not None and 0 <= ts_ns - clip[0] <= CLIPBOARD_BRIDGE_TTL_NS:
-                self._merge_plane(ent, PLANE_INTENT, 1.0 + (clip[1] - 1.0) * HOP_ATTENUATION, ts_ns, 0, clip[2])
+            if clip is not None and self._bridge_ts_valid(raw_ts, clip.ts_ns, CLIPBOARD_BRIDGE_TTL_NS):
+                self._merge_plane(ent, PLANE_INTENT, 1.0 + (clip.e_val - 1.0) * HOP_ATTENUATION, mono_ts, clip.cause_key, clip.tactic)
 
         if obs.peer_hash > 0 and obs.pid > 0:
             pb = self._peer_bridge.get(obs.peer_hash)
-            if pb is not None:
-                src_ent, src_ts, src_e, src_plane, src_tac = pb
-                if src_ent != ent.entity_key and 0 <= ts_ns - src_ts <= PEER_BRIDGE_TTL_NS:
-                    self._merge_plane(ent, src_plane, 1.0 + (src_e - 1.0) * HOP_ATTENUATION, ts_ns, 0, src_tac)
+            if pb is not None and pb.src_entity != ent.entity_key and self._bridge_ts_valid(raw_ts, pb.ts_ns, PEER_BRIDGE_TTL_NS):
+                self._merge_plane(ent, pb.plane, 1.0 + (pb.e_val - 1.0) * HOP_ATTENUATION, mono_ts, pb.cause_key, pb.tactic)
 
         if obs.edge_kind == "spawn" and obs.target_lineage > 0 and obs.target_lineage != ent.entity_key:
             parent = self._latch.get(obs.target_lineage) or self._cold.get(obs.target_lineage)
             if parent is not None:
+                # Pure non-mutating projection of parent planes!
                 for p_name, pe in parent.planes.items():
-                    ev_val = pe.effective_e(ts_ns)
+                    ev_val = pe.effective_e(mono_ts)
                     if ev_val > 1.5:
-                        self._merge_plane(ent, p_name, 1.0 + (ev_val - 1.0) * HOP_ATTENUATION, ts_ns, 0, obs.tactic)
+                        self._merge_plane(ent, p_name, 1.0 + (ev_val - 1.0) * HOP_ATTENUATION, mono_ts, pe.dominant_cause, obs.tactic)
 
-    def _compute_fusion(self, ent: _EntityState, ts_ns: int) -> tuple[float, tuple[str, ...], int]:
+    def _compute_fusion(self, ent: _EntityState, mono_ts: int) -> tuple[float, tuple[str, ...], int]:
         log_sum = 0.0
         active: list[str] = []
+        live_tactics: set[str] = set()
         for p_name, pe in ent.planes.items():
-            ev_val = pe.effective_e(ts_ns)
+            ev_val = pe.effective_e(mono_ts)
             if ev_val <= 1.15:
                 continue
+            live_tactics.update(pe.tactics)
             lp = math.log(ev_val)
             if not (p_name == PLANE_INTEGRITY or (p_name == PLANE_DECEPTION and ent.hard_canary)):
                 lp = min(lp, PER_PLANE_LOG_CAP)
@@ -422,30 +786,88 @@ class HearthMeshEngine:
             if lp >= 0.45:
                 active.append(p_name)
         n_planes = len(active)
-        n_tactics = len(ent.tactics)
+        n_tactics = len(live_tactics)
         if n_planes >= 2 and n_tactics >= 2:
             log_sum += 0.30 * min(n_planes - 1, 3) + 0.22 * min(n_tactics - 1, 3)
         return log_sum, tuple(sorted(active)), n_tactics
 
     def _select_response(self, ent: _EntityState, log_e: float, active_planes: tuple[str, ...]) -> tuple[int, str]:
+        r1, r2, r3, r4 = mode_thresholds(self._mode)
+        if self._mode == "shadow":
+            if ent.hard_integrity or log_e >= r2:
+                return 2, "mesh.shadow_advisory"
+            return (1, "mesh.shadow_cue") if log_e >= r1 else (0, "mesh.none")
         if ent.hard_integrity:
             return 5, "mesh.r5_crossview_offline"
-        if self._mode == "shadow":
-            if log_e >= R2_LOG_THRESH:
-                return 2, "mesh.shadow_advisory"
-            return (1, "mesh.shadow_cue") if log_e >= R1_LOG_THRESH else (0, "mesh.none")
         if ent.esys_protected:
-            return (2, "mesh.esys_advisory_only") if log_e >= R2_LOG_THRESH else (0, "mesh.none")
+            return (2, "mesh.esys_advisory_only") if log_e >= r2 else (0, "mesh.none")
         n_planes = len(active_planes)
-        if log_e >= R4_LOG_THRESH and n_planes >= 2:
+        if log_e >= r4 and n_planes >= 2:
             return 4, "mesh.r4_corroborated_heal"
-        if (log_e >= R3_LOG_THRESH and n_planes >= 2) or (ent.hard_canary and log_e >= 2.1):
+        if (log_e >= r3 and n_planes >= 2) or (ent.hard_canary and log_e >= 2.1):
             return 3, "mesh.r3_corroborated_stasis"
-        if log_e >= R2_LOG_THRESH:
+        if log_e >= r2:
             return 2, "mesh.r2_defensive_prep"
-        if log_e >= R1_LOG_THRESH:
+        if log_e >= r1:
             return 1, "mesh.r1_silent_cue"
         return 0, "mesh.none"
+
+    def _record_nonce(self, nonce: int) -> None:
+        self._issued_nonces[self._issued_cursor % ISSUED_NONCE_RING_SIZE] = nonce
+        self._issued_cursor += 1
+
+    def _is_valid_issued_nonce(self, nonce: int) -> bool:
+        return nonce > 0 and nonce in self._issued_nonces
+
+    def _refill_tokens(self, mono_ts: int) -> None:
+        cap = BATTERY_BUCKET_CAP if self._power == "battery" else AC_BUCKET_CAP
+        rate = BATTERY_REFILL_PER_SEC if self._power == "battery" else AC_REFILL_PER_SEC
+        ecap = EMERGENCY_BUCKET_CAP_BATTERY if self._power == "battery" else EMERGENCY_BUCKET_CAP_AC
+        erate = EMERGENCY_REFILL_BATTERY if self._power == "battery" else EMERGENCY_REFILL_AC
+        if self._last_refill_ns == 0:
+            self._last_refill_ns = mono_ts
+            return
+        if mono_ts <= self._last_refill_ns:
+            return
+        dt_s = min((mono_ts - self._last_refill_ns) * 1e-9, 120.0)
+        self._tokens = min(cap, self._tokens + dt_s * rate)
+        self._emergency_tokens = min(ecap, self._emergency_tokens + dt_s * erate)
+        self._last_refill_ns = mono_ts
+
+    def _try_emit_global_freeze(self, obs: MeshObservation, mono_ts: int) -> CueCommand | None:
+        if self._last_global_freeze_ts > 0 and (
+            mono_ts <= self._last_global_freeze_ts or mono_ts - self._last_global_freeze_ts < GLOBAL_FREEZE_COOLDOWN_NS
+        ):
+            self._cues_clamped += 1
+            return None
+        self._refill_tokens(mono_ts)
+        coalesced = self._last_wake_burst_ns > 0 and (
+            mono_ts <= self._last_wake_burst_ns or mono_ts - self._last_wake_burst_ns <= COALESCE_WINDOW_NS
+        )
+        ecost = 0.5 if coalesced else 1.0
+        if self._emergency_tokens < ecost:
+            self._cues_clamped += 1
+            return None
+        self._emergency_tokens -= ecost
+        self._last_global_freeze_ts = max(self._last_global_freeze_ts, mono_ts)
+        if not coalesced:
+            self._coalesced_wake_bursts += 1
+            self._last_wake_burst_ns = max(self._last_wake_burst_ns, mono_ts)
+        nonce = self._nonce_seq
+        self._nonce_seq += 1
+        self._record_nonce(nonce)
+        self._cues_emitted += 1
+        return CueCommand(
+            cue_kind=CUE_FREEZE_LEARNERS,
+            target_pid=obs.pid,
+            target_lineage=obs.lineage_id,
+            target_artifact=obs.artifact_ino,
+            target_peer=obs.peer_hash,
+            ts_ns=mono_ts,
+            origin_plane=obs.plane,
+            cue_nonce=nonce,
+            coalesced=coalesced,
+        )
 
     def _try_emit_cue(
         self,
@@ -453,40 +875,49 @@ class HearthMeshEngine:
         log_e: float,
         ent: _EntityState,
         obs: MeshObservation,
-        ts_ns: int,
+        mono_ts: int,
         *,
         critical: bool = False,
     ) -> CueCommand | None:
-        last_c = ent.last_cue_ts.get(cue_kind, -1)
-        if last_c >= 0 and 0 <= ts_ns - last_c < ENTITY_CUE_COOLDOWN_NS:
+        if cue_kind == CUE_FREEZE_LEARNERS:
+            return self._try_emit_global_freeze(obs, mono_ts)
+        last_c = ent.last_cue_ts.get(cue_kind, 0)
+        if last_c > 0 and (mono_ts <= last_c or mono_ts - last_c < ENTITY_CUE_COOLDOWN_NS):
             self._cues_clamped += 1
             return None
-        if not critical and cue_kind != CUE_FREEZE_LEARNERS:
-            lam = 0.55 if self._power == "battery" else 0.25
+        self._refill_tokens(mono_ts)
+        coalesced = self._last_wake_burst_ns > 0 and (
+            mono_ts <= self._last_wake_burst_ns or mono_ts - self._last_wake_burst_ns <= COALESCE_WINDOW_NS
+        )
+        if critical:
+            ecost = 0.5 if coalesced else 1.0
+            if self._emergency_tokens < ecost:
+                self._cues_clamped += 1
+                return None
+            self._emergency_tokens -= ecost
+        else:
+            strict_mode = self._mode == "strict"
+            if self._power == "battery":
+                lam = 0.40 if strict_mode else 0.55
+            else:
+                lam = 0.18 if strict_mode else 0.25
             cost = CUE_ENERGY_COST.get(cue_kind, 1.0)
             if max(0.0, log_e) * 1.15 - lam * cost <= 0.0:
                 self._cues_clamped += 1
                 return None
-            cap = BATTERY_BUCKET_CAP if self._power == "battery" else AC_BUCKET_CAP
-            rate = BATTERY_REFILL_PER_SEC if self._power == "battery" else AC_REFILL_PER_SEC
-            if self._last_refill_ns == 0 or ts_ns <= self._last_refill_ns:
-                self._last_refill_ns = ts_ns
-            else:
-                dt_s = min((ts_ns - self._last_refill_ns) * 1e-9, 120.0)
-                self._tokens = min(cap, self._tokens + dt_s * rate)
-                self._last_refill_ns = ts_ns
-            tcost = 1.0 if cue_kind in (CUE_MEM_INSPECT, CUE_PROBE_SCAN) else 0.35
+            base_tcost = 1.0 if cue_kind in (CUE_MEM_INSPECT, CUE_PROBE_SCAN) else 0.35
+            tcost = base_tcost if coalesced else max(base_tcost, 1.0)
             if self._tokens < tcost:
                 self._cues_clamped += 1
                 return None
             self._tokens -= tcost
-        ent.last_cue_ts[cue_kind] = ts_ns
-        coalesced = self._last_wake_burst_ns > 0 and 0 <= ts_ns - self._last_wake_burst_ns <= COALESCE_WINDOW_NS
+        ent.last_cue_ts[cue_kind] = max(last_c, mono_ts)
         if not coalesced:
             self._coalesced_wake_bursts += 1
-            self._last_wake_burst_ns = ts_ns
+            self._last_wake_burst_ns = max(self._last_wake_burst_ns, mono_ts)
         nonce = self._nonce_seq
         self._nonce_seq += 1
+        self._record_nonce(nonce)
         self._cues_emitted += 1
         return CueCommand(
             cue_kind=cue_kind,
@@ -494,41 +925,51 @@ class HearthMeshEngine:
             target_lineage=obs.lineage_id or ent.entity_key,
             target_artifact=obs.artifact_ino,
             target_peer=obs.peer_hash,
-            ts_ns=ts_ns,
+            ts_ns=mono_ts,
             origin_plane=obs.plane,
             cue_nonce=nonce,
             coalesced=coalesced,
         )
 
-    def _emit_cues(self, obs: MeshObservation, ent: _EntityState, log_e: float, lvl: int, ts_ns: int) -> tuple[CueCommand, ...]:
-        if self._mode == "off" or (obs.cue_nonce > 0 and lvl < 3 and not ent.hard_integrity):
+    @staticmethod
+    def _has_active_plane(ent: _EntityState, plane: str) -> bool:
+        pe = ent.planes.get(plane)
+        return pe is not None and pe.event_count > 0
+
+    def _emit_cues(self, obs: MeshObservation, ent: _EntityState, log_e: float, lvl: int, mono_ts: int) -> tuple[CueCommand, ...]:
+        if self._mode == "off":
+            return ()
+        if self._is_valid_issued_nonce(obs.cue_nonce) and lvl < 3 and not ent.hard_integrity and not ent.hard_canary:
             return ()
         cues: list[CueCommand] = []
         gain = max(log_e, math.log(max(obs.e_value, 1.0)))
+        r1_thresh = mode_thresholds(self._mode)[0]
+        strict_mode = self._mode == "strict"
 
         def add(kind: str, *, critical: bool = False) -> None:
-            cmd = self._try_emit_cue(kind, gain, ent, obs, ts_ns, critical=critical)
+            cmd = self._try_emit_cue(kind, gain, ent, obs, mono_ts, critical=critical)
             if cmd is not None:
                 cues.append(cmd)
 
-        if ent.hard_integrity or self._learning_frozen:
-            add(CUE_FREEZE_LEARNERS, critical=True)
         if obs.plane == PLANE_INTENT and obs.e_value >= 3.5 and obs.peer_hash > 0:
             add(CUE_WALL_WATCH_IOC)
-        if (
+        should_cue_mem = (
             obs.pid > 1
-            and PLANE_MEMORY not in ent.planes
+            and not self._has_active_plane(ent, PLANE_MEMORY)
             and (
-                (obs.plane in (PLANE_STATIC, PLANE_KERNEL) and log_e >= R1_LOG_THRESH)
+                (obs.plane in (PLANE_STATIC, PLANE_KERNEL) and log_e >= r1_thresh)
                 or (obs.plane == PLANE_NETWORK and obs.edge_kind == "inbound_srv" and obs.e_value >= 3.8)
                 or (obs.plane == PLANE_DECEPTION and obs.e_value >= 4.5)
             )
-        ):
+        )
+        if should_cue_mem:
             add(CUE_MEM_INSPECT)
+            if strict_mode and obs.plane in (PLANE_STATIC, PLANE_KERNEL):
+                add(CUE_WALL_EGRESS_SCRUTINY)
         if obs.plane == PLANE_DECEPTION and obs.e_value >= 4.5 and obs.pid > 1:
             add(CUE_WALL_EGRESS_SCRUTINY)
             add(CUE_PROBE_SCAN)
-        if (PLANE_STATIC in ent.planes and PLANE_DECEPTION in ent.planes and log_e >= 2.0) or (
+        if (self._has_active_plane(ent, PLANE_STATIC) and self._has_active_plane(ent, PLANE_DECEPTION) and log_e >= 2.0) or (
             lvl >= 2 and obs.tactic == TAC_IMPACT
         ):
             add(CUE_IMMUNE_PRE_SHADOW)
@@ -544,67 +985,124 @@ class HearthMeshEngine:
         with self._lock:
             self._total_events += 1
             if self._mode == "off":
-                return MeshVerdict(skipped_fastpath=True, learning_frozen=self._learning_frozen)
+                return MeshVerdict(skipped_fastpath=True, learning_frozen=self.learning_frozen)
 
-            ts_ns = obs.ts_ns if obs.ts_ns > 0 else max(self._last_global_ts, 1)
-            if ts_ns > self._last_global_ts:
-                self._last_global_ts = ts_ns
+            raw_ts = obs.ts_ns if obs.ts_ns > 0 else max(self._last_global_ts, 1)
+            mono_ts = max(raw_ts, self._last_global_ts, 1)
+            self._last_global_ts = mono_ts
 
-            if obs.telemetry_loss or (obs.hard_invariant and obs.plane == PLANE_INTEGRITY):
-                self._learning_frozen = True
+            if (
+                not obs.telemetry_loss
+                and not self._hard_integrity_frozen
+                and self._learning_frozen
+                and self._loss_frozen_until_ns > 0
+                and mono_ts >= self._loss_frozen_until_ns
+            ):
+                self._learning_frozen = False
+                self._loss_frozen_until_ns = 0
 
-            if obs.cue_nonce > 0 and not obs.independent_physical:
+            # Strict Unconditional Anti-Echo Gate (AERS-2)
+            if not obs.independent_physical:
                 self._fastpath_skipped += 1
                 return MeshVerdict(
                     rule_id="mesh.echo_rejected",
                     skipped_fastpath=True,
-                    learning_frozen=self._learning_frozen,
+                    learning_frozen=self.learning_frozen,
                 )
+
+            global_cues: list[CueCommand] = []
+            is_hard_integrity = obs.hard_invariant and obs.plane == PLANE_INTEGRITY
+            if obs.telemetry_loss or is_hard_integrity:
+                if is_hard_integrity:
+                    self._hard_integrity_frozen = True
+                else:
+                    self._loss_frozen_until_ns = max(self._loss_frozen_until_ns, mono_ts + TELEMETRY_LOSS_RECOVERY_NS)
+                self._learning_frozen = True
+                fc = self._try_emit_global_freeze(obs, mono_ts)
+                if fc is not None:
+                    global_cues.append(fc)
 
             e_raw = sanitize_e_value(obs.e_value)
             if e_raw <= 1.25 and not obs.hard_invariant and not obs.edge_kind and not obs.telemetry_loss:
                 self._fastpath_skipped += 1
-                return MeshVerdict(skipped_fastpath=True, learning_frozen=self._learning_frozen)
+                return MeshVerdict(
+                    cues=tuple(global_cues),
+                    skipped_fastpath=True,
+                    learning_frozen=self.learning_frozen,
+                )
 
-            ekey = self._resolve_entity_key(obs)
+            ekey, is_synth = self._resolve_entity_key(obs, mono_ts)
             if ekey == 0:
-                self._fastpath_skipped += 1
-                return MeshVerdict(skipped_fastpath=True, learning_frozen=self._learning_frozen)
+                skipped = len(global_cues) == 0
+                if skipped:
+                    self._fastpath_skipped += 1
+                return MeshVerdict(
+                    cues=tuple(global_cues),
+                    skipped_fastpath=skipped,
+                    learning_frozen=self.learning_frozen,
+                )
 
-            ent = self._get_or_create(ekey, ts_ns)
+            ent = self._take_or_create(ekey, mono_ts, is_synth)
+            if (
+                obs.pid > 0
+                and obs.start_ns == 0
+                and obs.lineage_id == 0
+                and ent.is_synthetic
+                and ent.last_start_ns == 0
+                and ent.last_seen_ns > 0
+                and mono_ts - ent.last_seen_ns > UNVERIFIED_PID_TTL_NS
+            ):
+                ent = _EntityState(entity_key=ekey, last_seen_ns=mono_ts, is_synthetic=True)
+            ent.last_seen_ns = max(ent.last_seen_ns, mono_ts)
+            if obs.pid > 0:
+                ent.last_pid = obs.pid
+                ent.last_start_ns = obs.start_ns
+
             if obs.pid == 1 or obs.benign_role in ESYS_PROTECTED_ROLES:
                 ent.esys_protected = True
-            elif obs.benign_role and not ent.benign_role:
+            elif obs.benign_role in ROLE_DISCOUNT and not ent.benign_role:
                 ent.benign_role = obs.benign_role
 
-            role = obs.benign_role or ent.benign_role
-            if obs.hard_invariant or obs.plane == PLANE_INTEGRITY or (obs.plane == PLANE_DECEPTION and obs.verified_trap):
-                e_eff = e_raw
-            elif role in ROLE_DISCOUNT:
-                e_eff = 1.0 + max(0.0, e_raw - 1.0) * ROLE_DISCOUNT[role]
-            else:
-                e_eff = e_raw
+            obs_has_role = obs.benign_role in ROLE_DISCOUNT or obs.benign_role in ESYS_PROTECTED_ROLES
+            role = obs.benign_role if obs_has_role else ent.benign_role
+            _, pre_active, _ = self._compute_fusion(ent, mono_ts)
+            non_jit_mem_bypass = obs.plane == PLANE_MEMORY and e_raw >= 3.5 and role not in JIT_BENIGN_ROLES
+            allow_role_discount = (
+                not obs.hard_invariant
+                and obs.plane != PLANE_INTEGRITY
+                and not (obs.plane == PLANE_DECEPTION and obs.verified_trap)
+                and role in ROLE_DISCOUNT
+                and not non_jit_mem_bypass
+                and (obs_has_role or len(pre_active) < 2)
+            )
+            e_eff = (1.0 + max(0.0, e_raw - 1.0) * ROLE_DISCOUNT[role]) if allow_role_discount else e_raw
 
-            if obs.hard_invariant and obs.plane == PLANE_INTEGRITY:
+            if is_hard_integrity:
                 ent.hard_integrity = True
             if obs.hard_invariant and obs.plane == PLANE_DECEPTION:
                 ent.hard_canary = True
 
-            self._apply_bridges(obs, ent, e_eff, ts_ns)
-            self._merge_plane(ent, obs.plane, e_eff, ts_ns, obs.cause_key, obs.tactic)
+            self._apply_bridges(obs, ent, e_eff, raw_ts, mono_ts)
+            self._merge_plane(ent, obs.plane, e_eff, mono_ts, obs.cause_key, obs.tactic)
 
-            log_e, active_planes, n_tactics = self._compute_fusion(ent, ts_ns)
-            if log_e >= R1_LOG_THRESH or ent.hard_integrity or ent.hard_canary:
-                self._promote_latch(ent)
+            log_e, active_planes, n_tactics = self._compute_fusion(ent, mono_ts)
+            ent.active_planes_cached = len(active_planes)
+            ent.peak_log_e_q = max(ent.peak_log_e_q, int(min(max(log_e, 0.0), 60.0) * 1000.0))
+            r1_thresh = mode_thresholds(self._mode)[0]
+            promote = log_e >= r1_thresh or len(active_planes) >= 2 or ent.hard_integrity or ent.hard_canary
 
             lvl, rule_id = self._select_response(ent, log_e, active_planes)
-            if lvl >= 3 and obs.pid > 1:
-                self._corroborated_pids[obs.pid] = ts_ns
-                self._corroborated_pids.move_to_end(obs.pid)
+            if self._mode in ("adaptive", "strict") and not ent.esys_protected and lvl >= 3 and obs.pid > 1:
+                ck = (obs.pid, obs.start_ns)
+                self._corroborated_pids[ck] = mono_ts
+                self._corroborated_pids.move_to_end(ck)
                 while len(self._corroborated_pids) > 256:
                     self._corroborated_pids.popitem(last=False)
 
-            cues = self._emit_cues(obs, ent, log_e, lvl, ts_ns)
+            cues = self._emit_cues(obs, ent, log_e, lvl, mono_ts)
+            if global_cues:
+                cues = tuple(global_cues) + cues
+            self._store_entity(ent, promote)
             return MeshVerdict(
                 response_level=lvl,
                 log_e_total=round(log_e, 4),
@@ -612,18 +1110,39 @@ class HearthMeshEngine:
                 tactic_count=n_tactics,
                 rule_id=rule_id,
                 cues=cues,
-                learning_frozen=self._learning_frozen,
+                learning_frozen=self.learning_frozen,
             )
 
 
-def observation_from_alert(rule_id: str, reason: str, *, pid: int = 0, ts_ns: int | None = None) -> MeshObservation | None:
-    """Translate a HearthAV monitor/core/deception/immune rule into a sanitized MeshObservation."""
+def observation_from_alert(
+    rule_id: str,
+    reason: str,
+    *,
+    pid: int = 0,
+    start_ns: int = 0,
+    lineage_id: int = 0,
+    exe: str = "",
+    benign_role: str = "",
+    ts_ns: int | None = None,
+) -> MeshObservation | None:
+    """Translate a HearthAV alert into a sanitized MeshObservation with anti-spoofing PID parsing."""
     if not isinstance(rule_id, str) or not rule_id or rule_id.startswith("mesh."):
         return None
     if pid <= 0 and isinstance(reason, str):
-        m = _PID_IN_MSG_RE.search(reason)
+        m = _TRAILING_PID_RE.search(reason)
         if m:
-            pid = int(m.group(1))
+            parsed = int(m.group(1))
+            # Never allow untrusted regex fallback to spoof PID 1 (E_sys).
+            if parsed > 1:
+                pid = parsed
+    if pid > 1 and start_ns <= 0:
+        start_ns = _read_proc_start_ticks(pid)
+    role = benign_role if (benign_role in ROLE_DISCOUNT or benign_role in ESYS_PROTECTED_ROLES) else ""
+    if not role and exe:
+        role = classify_verified_benign_role(exe)
+    if not role and pid > 1:
+        role = classify_verified_benign_role(_read_proc_exe(pid))
+
     now = ts_ns if ts_ns is not None else time.monotonic_ns()
     if rule_id in ("coverage.telemetry_loss", "coverage.audit_loss", "coverage.cross_view"):
         return MeshObservation(
@@ -632,19 +1151,23 @@ def observation_from_alert(rule_id: str, reason: str, *, pid: int = 0, ts_ns: in
             tactic=TAC_DEFENSE_EVASION,
             e_value=15.0 if rule_id == "coverage.cross_view" else 1.0,
             pid=pid,
+            start_ns=start_ns,
+            lineage_id=lineage_id,
+            benign_role=role,
             hard_invariant=(rule_id == "coverage.cross_view"),
             telemetry_loss=True,
         )
     if rule_id in ("protect.rogue_bpf", "protect.self_defense"):
         return MeshObservation(
             ts_ns=now, plane=PLANE_INTEGRITY, tactic=TAC_PRIV_ESC, e_value=15.0,
-            pid=pid, hard_invariant=True, cause_key=keyed_token_u64("rule", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
+            pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
+            hard_invariant=True, cause_key=keyed_token_u64("rule", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith("deception."):
         is_trap = rule_id in ("deception.major", "deception.cred_read", "deception.canary_mutation", "deception.active_trap")
         return MeshObservation(
             ts_ns=now, plane=PLANE_DECEPTION, tactic=TAC_CREDENTIAL if "cred" in rule_id else TAC_IMPACT,
-            e_value=8.5 if is_trap else 4.2, pid=pid,
+            e_value=8.5 if is_trap else 4.2, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
             hard_invariant=(rule_id in ("deception.major", "deception.canary_mutation")),
             verified_trap=is_trap,
             cause_key=keyed_token_u64("decep", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
@@ -654,14 +1177,22 @@ def observation_from_alert(rule_id: str, reason: str, *, pid: int = 0, ts_ns: in
         return MeshObservation(
             ts_ns=now, plane=PLANE_NETWORK, tactic=TAC_INITIAL_ACCESS if inbound else TAC_EXFIL_C2,
             e_value=5.2 if ("blocked" in rule_id or "isolated" in rule_id or "feed" in rule_id or inbound) else 3.4,
-            pid=pid, edge_kind="inbound_srv" if inbound else "",
+            pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
+            edge_kind="inbound_srv" if inbound else "",
             cause_key=keyed_token_u64("wall", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
-    if rule_id.startswith(("gate.", "script.", "file.", "fusion.yara")):
+    if rule_id in ("protect.denied", "protect.quarantine") or rule_id.startswith(("gate.", "script.", "file.", "fusion.yara")):
         return MeshObservation(
             ts_ns=now, plane=PLANE_STATIC, tactic=TAC_EXECUTION,
-            e_value=5.0 if "denied" in rule_id or "yara" in rule_id else 3.8,
-            pid=pid, cause_key=keyed_token_u64("static", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
+            e_value=5.0 if ("denied" in rule_id or "yara" in rule_id or "quarantine" in rule_id) else 2.8,
+            pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
+            cause_key=keyed_token_u64("static", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
+        )
+    if rule_id == "sensor.memory_execution":
+        return MeshObservation(
+            ts_ns=now, plane=PLANE_MEMORY, tactic=TAC_DEFENSE_EVASION, e_value=5.2,
+            pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
+            cause_key=keyed_token_u64("mem", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith(("sensor.", "protect.", "fusion.")):
         tac = TAC_CREDENTIAL if "cred" in rule_id else (
@@ -671,40 +1202,68 @@ def observation_from_alert(rule_id: str, reason: str, *, pid: int = 0, ts_ns: in
         )
         return MeshObservation(
             ts_ns=now, plane=PLANE_KERNEL, tactic=tac,
-            e_value=5.0 if rule_id in ("fusion.major", "sensor.memory_execution", "sensor.credential_egress") else 3.6,
-            pid=pid, cause_key=keyed_token_u64("kern", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
+            e_value=5.0 if rule_id in ("fusion.major", "sensor.credential_egress") else 3.6,
+            pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
+            cause_key=keyed_token_u64("kern", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith(("process.", "mem.")):
         return MeshObservation(
             ts_ns=now, plane=PLANE_MEMORY if "mapping" in rule_id or "anonymous" in rule_id or rule_id.startswith("mem.") else PLANE_KERNEL,
-            tactic=TAC_DEFENSE_EVASION, e_value=4.8, pid=pid,
+            tactic=TAC_DEFENSE_EVASION, e_value=4.8, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
             cause_key=keyed_token_u64("mem", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     if rule_id.startswith("immune."):
+        is_refresh = "refresh" in rule_id
+        ev = 1.6 if is_refresh else (5.8 if ("frozen" in rule_id or "persist" in rule_id or "stasis" in rule_id) else 4.0)
         return MeshObservation(
             ts_ns=now, plane=PLANE_IMMUNE, tactic=TAC_PERSISTENCE if "persist" in rule_id else TAC_IMPACT,
-            e_value=5.8 if ("frozen" in rule_id or "persist" in rule_id) else 4.0, pid=pid,
+            e_value=ev, pid=pid, start_ns=start_ns, lineage_id=lineage_id, benign_role=role,
             cause_key=keyed_token_u64("imm", f"{rule_id}:{pid}:{now // 1_000_000_000}"),
         )
     return None
 
 
-def dispatch_monitor_signal(monitor: Any, level: str, subject: Any, reason: str, rule_id: str | None) -> MeshVerdict | None:
+def sync_learning_state(mesh: HearthMeshEngine | None, paused: bool) -> None:
+    """Resume HearthMesh learning when monitor.py completes its quiet recovery window."""
+    if mesh is not None and not paused and mesh.learning_frozen:
+        mesh.resume_learning()
+
+
+def dispatch_monitor_signal(
+    monitor: Any,
+    level: str,
+    subject: Any,
+    reason: str,
+    rule_id: str | None,
+    *,
+    context: Any = None,
+) -> MeshVerdict | None:
     """Bridge live monitor.py alerts into HearthMeshEngine and execute safe surgical cues."""
     mesh = getattr(monitor, "mesh", None)
     if mesh is None or not rule_id or level not in ("review", "match", "error"):
         return None
-    obs = observation_from_alert(rule_id, str(reason or ""))
+    trusted_pid = 0
+    if isinstance(context, dict) and isinstance(context.get("pid"), int) and context["pid"] > 0:
+        trusted_pid = context["pid"]
+    elif rule_id.startswith("deception."):
+        attr_pid = getattr(getattr(monitor, "deception", None), "last_attributed_pid", None)
+        if isinstance(attr_pid, int) and attr_pid > 1:
+            trusted_pid = attr_pid
+    exe_str = str(subject) if isinstance(subject, str) and subject.startswith("/") else ""
+    obs = observation_from_alert(rule_id, str(reason or ""), pid=trusted_pid, exe=exe_str)
     if obs is None:
         return None
     verdict = mesh.ingest(obs)
-    if verdict.learning_frozen and hasattr(monitor, "lost_evidence"):
+    should_freeze = obs.telemetry_loss or (obs.hard_invariant and obs.plane == PLANE_INTEGRITY) or any(
+        c.cue_kind == CUE_FREEZE_LEARNERS for c in verdict.cues
+    )
+    if should_freeze and hasattr(monitor, "lost_evidence"):
         monitor.lost_evidence()
     for cue in verdict.cues:
         if cue.cue_kind == CUE_MEM_INSPECT and cue.target_pid > 1:
             procs = getattr(monitor, "processes", None)
-            if procs is not None and hasattr(procs, "pending"):
-                procs.pending[str(cue.target_pid)] = None
+            if procs is not None and hasattr(procs, "cue_pid"):
+                procs.cue_pid(cue.target_pid)
         elif cue.cue_kind == CUE_IMMUNE_PRE_SHADOW:
             if hasattr(monitor, "_preserve_bulk_dir_clean"):
                 for bdir in getattr(monitor, "bulk", ())[:2]:
@@ -730,7 +1289,9 @@ __all__ = [
     "CueCommand",
     "MeshVerdict",
     "keyed_token_u64",
+    "parse_proc_start",
     "observation_from_alert",
+    "sync_learning_state",
     "dispatch_monitor_signal",
     "status_snapshot",
     "redact_mesh_summary",

@@ -884,6 +884,7 @@ class Processes:
         self.sensitivity = "balanced"
         self.previous_io = {}
         self.pending = OrderedDict()
+        self.cued_pids = OrderedDict()
         self.rapid_pid = None
         self.rapid_at = 0
         self.rapid_reported = OrderedDict()
@@ -981,6 +982,17 @@ class Processes:
             if len(self.rapid_reported) > 256:
                 self.rapid_reported.popitem(last=False)
         self.stats["rapid_partial"] += int(partial)
+
+    def cue_pid(self, pid, now=None):
+        """Queue a single-PID targeted follow-up check for HearthMesh VoI cueing."""
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+            return False
+        at = time.clock_gettime(time.CLOCK_BOOTTIME) if now is None else float(now)
+        self.cued_pids[pid] = at
+        self.cued_pids.move_to_end(pid)
+        while len(self.cued_pids) > CONTEXT_LIMIT:
+            self.cued_pids.popitem(last=False)
+        return True
 
     def recent(self, identity, now):
         # Independent lifetimes. A repeated mapping cannot renew a credential observation.
@@ -1143,13 +1155,18 @@ class Processes:
         for key in list(self.pending):
             if self.batch <= 0 or key not in current or not self.recent(key, now):
                 del self.pending[key]
+        for pid_num, queued_at in list(self.cued_pids.items()):
+            if not (0 <= now - queued_at <= CONTEXT_SECONDS):
+                del self.cued_pids[pid_num]
         pids = sorted(current, key=lambda item: int(item[0]))
         if not pids or self.batch <= 0:
             return
         first = next((i for i, entry in enumerate(pids) if int(entry[0]) > self.cursor), 0)
-        # First sample newly observed, higher-risk origins. Preserve a round-robin
-        # lane even when many new processes arrive at once.
-        urgent = [p for p in pids if p not in self.seen and (
+        # First sample HearthMesh-cued and newly observed, higher-risk origins.
+        cued = [p for p in pids if p[0].isdigit() and int(p[0]) in self.cued_pids]
+        for p in cued:
+            self.cued_pids.pop(int(p[0]), None)
+        urgent = cued + [p for p in pids if p not in cued and p not in self.seen and (
             p in self.flagged_launches or risky_origin(p[2], self.downloads))]
         urgent = urgent[:self.batch // 2]
         # Revisit primed processes while the evidence is still fresh. Limit

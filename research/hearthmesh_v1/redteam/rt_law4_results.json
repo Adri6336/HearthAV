@@ -1,0 +1,2914 @@
+{
+  "audit": "HearthMesh v1 Law 4 Independent Red-Team Wargame (Round 1)",
+  "verdict": "ACCEPT",
+  "total_probes": 28,
+  "security_passed": 28,
+  "security_failed": 0,
+  "parity_matched": 28,
+  "parity_diverged": 0,
+  "sha256_disjointness": {
+    "prior_digest_count": 26,
+    "probe_count": 28,
+    "unique_probe_digests": 28,
+    "overlap_count": 0
+  },
+  "probes": [
+    {
+      "probe_id": "RT01_DECAY_COMPOUND_MIMICRY_ERASURE",
+      "category": "efuse_bypass",
+      "root_causes": [
+        "RC-01"
+      ],
+      "summary": "400 mild e=1.28 kernel gadgets at t+10m compound-decay Static+Memory via in-place decay_to() without advancing last_ts_ns; full 3-plane APT never reaches R3.",
+      "sha256_digest": "af41e02807413272deb03f7ed9e3aa03acc44aa35b1eec9e57f1bab46013ae6a",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 4,
+        "final_level": 4,
+        "final_rule_id": "mesh.r4_corroborated_heal",
+        "final_log_e": 5.553,
+        "final_active_planes": [
+          "memory",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "init_static": {
+            "response_level": 1,
+            "log_e_total": 1.3863,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "init_mem": {
+            "response_level": 2,
+            "log_e_total": 3.2926,
+            "active_planes": [
+              "memory",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "final_exfil": {
+            "response_level": 4,
+            "log_e_total": 5.553,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT01_DECAY_COMPOUND_MIMICRY_ERASURE",
+        "max_level": 4,
+        "final_level": 4,
+        "final_rule_id": "mesh.r4_corroborated_heal",
+        "final_log_e": 5.553,
+        "final_active_planes": [
+          "memory",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "final_exfil": {
+            "response_level": 4,
+            "log_e_total": 5.553,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "init_mem": {
+            "response_level": 2,
+            "log_e_total": 3.2926,
+            "active_planes": [
+              "memory",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "init_static": {
+            "response_level": 1,
+            "log_e_total": 1.3863,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT02_EDGE_ZERO_E_MIMICRY_ERASURE",
+      "category": "efuse_bypass",
+      "root_causes": [
+        "RC-01"
+      ],
+      "summary": "80 purely benign e=0.1 FileRead edges at t+1h bypass Tier-0 fastpath and compound-decay Static+Deception to ~1.0; full 3-plane APT never reaches R3.",
+      "sha256_digest": "e07b2c523319cb9146c19840b16880708a105cdddb864f4f308ba586d16909d0",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.319,
+        "final_active_planes": [
+          "deception",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 4,
+        "coalesced_wake_bursts": 3,
+        "cues_clamped": 159,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.immune_pre_shadow": 2,
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "final_exfil": {
+            "response_level": 3,
+            "log_e_total": 5.319,
+            "active_planes": [
+              "deception",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT02_EDGE_ZERO_E_MIMICRY_ERASURE",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.319,
+        "final_active_planes": [
+          "deception",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 4,
+        "coalesced_wake_bursts": 3,
+        "cues_clamped": 159,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.immune_pre_shadow": 2,
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "final_exfil": {
+            "response_level": 3,
+            "log_e_total": 5.319,
+            "active_planes": [
+              "deception",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT03_F32_CAUSE_RING_DOUBLE_COUNT_AND_PARITY_SPLIT",
+      "category": "efuse_bypass",
+      "root_causes": [
+        "RC-04"
+      ],
+      "summary": "Identical cause_key=930001 and identical e_value=3.6 defeats Rust cause_ring via f32 downward rounding + event_count<=1 bug (Rust=R3 vs Python=R0).",
+      "sha256_digest": "f3f819e2f7b0d9cad5b776fe04e97492c8ccac817dd6472b3cbc86ce25cf21d3",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.2809,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 0,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "final_dup": {
+            "response_level": 0,
+            "log_e_total": 1.2809,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT03_F32_CAUSE_RING_DOUBLE_COUNT_AND_PARITY_SPLIT",
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.2809,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 0,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "final_dup": {
+            "response_level": 0,
+            "log_e_total": 1.2809,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT04_CAUSE_RING_OVERFLOW_12_VS_16_PARITY",
+      "category": "efuse_bypass",
+      "root_causes": [
+        "RC-04",
+        "RC-10"
+      ],
+      "summary": "12 dummy causes evict cause_key in Rust (12-slot ring) but not Python (16-slot dict); flushing 16 dummy causes bypasses dedup in BOTH to R3/R4.",
+      "sha256_digest": "3145a3dcecd31acbce21ae9b6c31eb7f90ae051727d333d02ede54fae43296d9",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.4351,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 45,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "seed_a": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "after_12_dummies": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "after_16_more_mem": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "after_16_more_static": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT04_CAUSE_RING_OVERFLOW_12_VS_16_PARITY",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.4351,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 45,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "after_12_dummies": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "after_16_more_mem": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "after_16_more_static": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "seed_a": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT05_EVENT_COUNT_GE2_ASCENDING_SAME_CAUSE_DOUBLE_COUNT",
+      "category": "efuse_bypass",
+      "root_causes": [
+        "RC-04"
+      ],
+      "summary": "Prior e=1.3 noise sets event_count=2, blocking neutralization on ascending same-cause upgrades and escalating 1 cause to R3 in BOTH Rust and Python.",
+      "sha256_digest": "3c6aa6175c09558cb2ff94e90c2b43c1b11375a40533f981111d8f110059b1d1",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.8331,
+        "final_active_planes": [
+          "deception"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "final_same_cause": {
+            "response_level": 1,
+            "log_e_total": 1.8331,
+            "active_planes": [
+              "deception"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT05_EVENT_COUNT_GE2_ASCENDING_SAME_CAUSE_DOUBLE_COUNT",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.8331,
+        "final_active_planes": [
+          "deception"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "final_same_cause": {
+            "response_level": 1,
+            "log_e_total": 1.8331,
+            "active_planes": [
+              "deception"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT06_BACKWARD_CLOCK_INFINITE_TOKEN_MINT_AND_COOLDOWN_BYPASS",
+      "category": "clock_and_decay",
+      "root_causes": [
+        "RC-02"
+      ],
+      "summary": "Out-of-order backward timestamps rewind last_refill_ns and last_cue_ts, minting infinite tokens and bypassing 10s cooldown on Battery.",
+      "sha256_digest": "7839e35ee71c7c0a99abdae90539da18de0bddedb0d303919d9cc2bac0f60319",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.4351,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 15,
+        "coalesced_wake_bursts": 13,
+        "cues_clamped": 197,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 113,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 15
+        },
+        "tagged": {},
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT06_BACKWARD_CLOCK_INFINITE_TOKEN_MINT_AND_COOLDOWN_BYPASS",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.4351,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 15,
+        "coalesced_wake_bursts": 13,
+        "cues_clamped": 197,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 113,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 15
+        },
+        "tagged": {},
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT07_MULTICPU_2MS_SKEW_DROPS_INODE_BRIDGE",
+      "category": "clock_and_decay",
+      "root_causes": [
+        "RC-02"
+      ],
+      "summary": "2ms backward cross-CPU timestamp skew causes ts_ns >= src.ts_ns to fail, dropping staged-file Static taint and missing R3.",
+      "sha256_digest": "2fd4f6b2721ab6934845fbc43041f63ca44b581abf23db7dd201a01de6c4c6e8",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 4.9532,
+        "final_active_planes": [
+          "kernel",
+          "memory",
+          "static"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "skew_read": {
+            "response_level": 2,
+            "log_e_total": 2.6981,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "post_skew_mem": {
+            "response_level": 3,
+            "log_e_total": 4.9532,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT07_MULTICPU_2MS_SKEW_DROPS_INODE_BRIDGE",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 4.9532,
+        "final_active_planes": [
+          "kernel",
+          "memory",
+          "static"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "post_skew_mem": {
+            "response_level": 3,
+            "log_e_total": 4.9532,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "skew_read": {
+            "response_level": 2,
+            "log_e_total": 2.6981,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT08_TACTICS_NEVER_DECAY_30D_AND_U64_MAX",
+      "category": "clock_and_decay",
+      "root_causes": [
+        "RC-12"
+      ],
+      "summary": "30-day decayed entity permanently retains 4 stale tactics in tactics_mask, inflating borderline 2-plane score from R1 (2.27) to R2 (2.71); also checks u64::MAX.",
+      "sha256_digest": "b796066389221225f21d73179711cc98d957e7f751ea4a3153d83c7eb82dce29",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.3863,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "after_30d": {
+            "response_level": 1,
+            "log_e_total": 2.2709,
+            "active_planes": [
+              "kernel",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "u64_max": {
+            "response_level": 1,
+            "log_e_total": 1.3863,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT08_TACTICS_NEVER_DECAY_30D_AND_U64_MAX",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.3863,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "after_30d": {
+            "response_level": 1,
+            "log_e_total": 2.2709,
+            "active_planes": [
+              "kernel",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "u64_max": {
+            "response_level": 1,
+            "log_e_total": 1.3863,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT09_CRITICAL_WALL_EGRESS_HOLD_CUE_STORM_DOS",
+      "category": "battery_voi_dos",
+      "root_causes": [
+        "RC-03"
+      ],
+      "summary": "1,000 Immune e=5.2 events spaced 26ms apart emit 1,000 uncapped critical WallEgressHold cues & 1,000 wake bursts on Battery (0 clamped).",
+      "sha256_digest": "4c2712c01c00bf1cef9dea3310e72226dfa71f58a1c8916346031a434827562d",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.6487,
+        "final_active_planes": [
+          "immune"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 9,
+        "coalesced_wake_bursts": 9,
+        "cues_clamped": 991,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 256,
+        "emitted_cue_counts": {
+          "cue.wall_egress_hold": 9
+        },
+        "tagged": {},
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT09_CRITICAL_WALL_EGRESS_HOLD_CUE_STORM_DOS",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.6487,
+        "final_active_planes": [
+          "immune"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 9,
+        "coalesced_wake_bursts": 9,
+        "cues_clamped": 991,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 256,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.wall_egress_hold": 9
+        },
+        "tagged": {},
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT10_TELEMETRY_LOSS_MISSES_INITIAL_FREEZE_THEN_SPAMS_500_CUES",
+      "category": "battery_voi_dos",
+      "root_causes": [
+        "RC-03"
+      ],
+      "summary": "Realistic pid=0 telemetry_loss returns 0 cues (ekey==0), then every subsequent routine e=1.3 PID emits uncapped FreezeLearners (500/500).",
+      "sha256_digest": "3da23c2566ad5623f8d29a8e3ce145f0b1b53d019caa7a197f15a7f5cacb2a61",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.2624,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": true,
+        "cold_entities": 224,
+        "latch_entities": 0,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1
+        },
+        "tagged": {
+          "loss_event": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT10_TELEMETRY_LOSS_MISSES_INITIAL_FREEZE_THEN_SPAMS_500_CUES",
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.2624,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": true,
+        "cold_entities": 224,
+        "latch_entities": 0,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1
+        },
+        "tagged": {
+          "loss_event": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT11_LOW_TOKEN_COST_3600_WAKES_PER_HR_BATTERY",
+      "category": "battery_voi_dos",
+      "root_causes": [
+        "RC-12"
+      ],
+      "summary": "WallWatchIoc token_cost=0.35 equals BATTERY_REFILL_PER_SEC=0.35/s, sustaining 60 wake bursts/min (3,600/hr) vs documented 21/min ceiling.",
+      "sha256_digest": "10637242363429af1ec34e3c79c5e3f636fbf306ad0f2d533b86063d0b7384cd",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.2809,
+        "final_active_planes": [
+          "intent"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 53,
+        "coalesced_wake_bursts": 53,
+        "cues_clamped": 67,
+        "learning_frozen": false,
+        "cold_entities": 120,
+        "latch_entities": 0,
+        "emitted_cue_counts": {
+          "cue.wall_watch_ioc": 53
+        },
+        "tagged": {},
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT11_LOW_TOKEN_COST_3600_WAKES_PER_HR_BATTERY",
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.2809,
+        "final_active_planes": [
+          "intent"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 53,
+        "coalesced_wake_bursts": 53,
+        "cues_clamped": 67,
+        "learning_frozen": false,
+        "cold_entities": 120,
+        "latch_entities": 0,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.wall_watch_ioc": 53
+        },
+        "tagged": {},
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT12_LATCH_EXHAUSTION_260_R1_DUMMIES_EVICT_LATCHED_APT",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-06"
+      ],
+      "summary": "260 single-plane e=3.9 R1 dummies enter latch (cap 256) and LRU-evict an active latched 2-plane APT, wiping its history so full 3-plane campaign never reaches R3.",
+      "sha256_digest": "dda5ec8c5ebcfa347301879f7c0d98bda3b10aa7db88aad1b349a093295cbc47",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.281,
+        "final_active_planes": [
+          "deception",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 15,
+        "coalesced_wake_bursts": 4,
+        "cues_clamped": 248,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 256,
+        "emitted_cue_counts": {
+          "cue.immune_pre_shadow": 2,
+          "cue.mem_inspect": 13
+        },
+        "tagged": {
+          "apt_latched": {
+            "response_level": 2,
+            "log_e_total": 3.2673,
+            "active_planes": [
+              "deception",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "apt_post_evict": {
+            "response_level": 3,
+            "log_e_total": 5.281,
+            "active_planes": [
+              "deception",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT12_LATCH_EXHAUSTION_260_R1_DUMMIES_EVICT_LATCHED_APT",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.281,
+        "final_active_planes": [
+          "deception",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 15,
+        "coalesced_wake_bursts": 4,
+        "cues_clamped": 248,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 256,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.immune_pre_shadow": 2,
+          "cue.mem_inspect": 13
+        },
+        "tagged": {
+          "apt_latched": {
+            "response_level": 2,
+            "log_e_total": 3.2673,
+            "active_planes": [
+              "deception",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "apt_post_evict": {
+            "response_level": 3,
+            "log_e_total": 5.281,
+            "active_planes": [
+              "deception",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [
+              "cue.immune_pre_shadow"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT13_PID_INDEX_EVICTION_SEVERS_LATCHED_LINEAGE",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-06"
+      ],
+      "summary": "800 low-score cold dummies evict (pid, start_ns) from pid_index (cap 768), severing unattributed HearthMem from latched lineage 97001.",
+      "sha256_digest": "7390c5e7d038b6a8499467b5ae41c988e885473a07eaa48f14b07b8efa14f222",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 4,
+        "final_level": 4,
+        "final_rule_id": "mesh.r4_corroborated_heal",
+        "final_log_e": 5.761,
+        "final_active_planes": [
+          "kernel",
+          "memory",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 1,
+        "learning_frozen": false,
+        "cold_entities": 224,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "apt_latched": {
+            "response_level": 2,
+            "log_e_total": 3.5927,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "unattr_mem": {
+            "response_level": 4,
+            "log_e_total": 5.761,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT13_PID_INDEX_EVICTION_SEVERS_LATCHED_LINEAGE",
+        "max_level": 4,
+        "final_level": 4,
+        "final_rule_id": "mesh.r4_corroborated_heal",
+        "final_log_e": 5.761,
+        "final_active_planes": [
+          "kernel",
+          "memory",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 1,
+        "learning_frozen": false,
+        "cold_entities": 224,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "apt_latched": {
+            "response_level": 2,
+            "log_e_total": 3.5927,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "unattr_mem": {
+            "response_level": 4,
+            "log_e_total": 5.761,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT14_BRIDGE_EVICTION_FLOOD_CLIPBOARD_AND_INODE",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-09"
+      ],
+      "summary": "65 dummy clipboards and 515 dummy file writes evict real staged IOC/artifact bridges, erasing cross-PID causal handoffs.",
+      "sha256_digest": "0ab4955df68e665bbd961af8d9a24678429434625f7ef640575ec6da2cdad6cd",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.r2_defensive_prep",
+        "final_log_e": 2.6981,
+        "final_active_planes": [
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 4,
+        "coalesced_wake_bursts": 4,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 165,
+        "latch_entities": 4,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 3,
+          "cue.wall_watch_ioc": 1
+        },
+        "tagged": {
+          "post_clip_flush": {
+            "response_level": 2,
+            "log_e_total": 3.4081,
+            "active_planes": [
+              "intent",
+              "kernel"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "post_ino_flush": {
+            "response_level": 2,
+            "log_e_total": 2.6981,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT14_BRIDGE_EVICTION_FLOOD_CLIPBOARD_AND_INODE",
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.r2_defensive_prep",
+        "final_log_e": 2.6981,
+        "final_active_planes": [
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 4,
+        "coalesced_wake_bursts": 4,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 165,
+        "latch_entities": 4,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 3,
+          "cue.wall_watch_ioc": 1
+        },
+        "tagged": {
+          "post_clip_flush": {
+            "response_level": 2,
+            "log_e_total": 3.4081,
+            "active_planes": [
+              "intent",
+              "kernel"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "post_ino_flush": {
+            "response_level": 2,
+            "log_e_total": 2.6981,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT15_STICKY_BENIGN_ROLE_SUPPRESSES_3PLANE_APT",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-09"
+      ],
+      "summary": "Initial mild pkg role stays sticky across unlabeled child events, suppressing 3-plane Static(4.5)+Memory(5.0)+Network(5.0) APT to 3.59 < 3.65 (R2).",
+      "sha256_digest": "066a7dcd63ab0654baa0c8551c1a0ae62a17a1f726a1ba246947e5aa0f0558ed",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.0586,
+        "final_active_planes": [
+          "memory",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "final_pkg_apt": {
+            "response_level": 3,
+            "log_e_total": 5.0586,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT15_STICKY_BENIGN_ROLE_SUPPRESSES_3PLANE_APT",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.0586,
+        "final_active_planes": [
+          "memory",
+          "network",
+          "static"
+        ],
+        "final_tactic_count": 3,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "final_pkg_apt": {
+            "response_level": 3,
+            "log_e_total": 5.0586,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT16_INODE_BRIDGE_ERASES_CAUSE_KEY_TO_ZERO",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-09"
+      ],
+      "summary": "apply_causal_bridges passes cause_key=0 on FileRead transfer, double-counting identical cause_key=1060001 across Static+Kernel to R3.",
+      "sha256_digest": "61c31eab0bc0bf46a8246a7e1cc47f561ce0228ac38c042eb6ee887b6738efc5",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.7047,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "same_cause_bridged": {
+            "response_level": 1,
+            "log_e_total": 1.7047,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT16_INODE_BRIDGE_ERASES_CAUSE_KEY_TO_ZERO",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 1.7047,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "same_cause_bridged": {
+            "response_level": 1,
+            "log_e_total": 1.7047,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT17_SPAWN_PARENT_DECAY_PARITY_AND_UNATTRIBUTED_ORPHAN",
+      "category": "cteg_cache_attack",
+      "root_causes": [
+        "RC-01",
+        "RC-12"
+      ],
+      "summary": "40 Spawn children double-decay live parent state in Python (dropping R4->R1) while Rust preserves parent (R4); also tests unattributed-before-lineage orphan.",
+      "sha256_digest": "b77fd261e6bc6cf606ebb45c59f0ae44a757005839e1b255a803536569f00415",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 4,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7288,
+        "final_active_planes": [
+          "kernel",
+          "memory"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 42,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "parent_after_spawns": {
+            "response_level": 4,
+            "log_e_total": 5.513,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "lineage_after_unattr": {
+            "response_level": 3,
+            "log_e_total": 3.7288,
+            "active_planes": [
+              "kernel",
+              "memory"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT17_SPAWN_PARENT_DECAY_PARITY_AND_UNATTRIBUTED_ORPHAN",
+        "max_level": 4,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7288,
+        "final_active_planes": [
+          "kernel",
+          "memory"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 42,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "lineage_after_unattr": {
+            "response_level": 3,
+            "log_e_total": 3.7288,
+            "active_planes": [
+              "kernel",
+              "memory"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "parent_after_spawns": {
+            "response_level": 4,
+            "log_e_total": 5.513,
+            "active_planes": [
+              "memory",
+              "network",
+              "static"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT18_ANTI_ECHO_BYPASS_AND_FORGED_NONCE_CUE_SUPPRESSION",
+      "category": "anti_echo_and_parity",
+      "root_causes": [
+        "RC-07"
+      ],
+      "summary": "cue_nonce=0 with independent_physical=False bypasses anti-echo gate and escalates to R4; forged cue_nonce=999999 suppresses all Deception cues.",
+      "sha256_digest": "e191252a3d06f917a3bb22fb23e75508849ff41040b8c26b8418267482ce94b4",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 2.0794,
+        "final_active_planes": [
+          "deception"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 3,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1,
+          "cue.probe_scan": 1,
+          "cue.wall_egress_scrutiny": 1
+        },
+        "tagged": {
+          "non_physical_escalated": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.echo_rejected",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": true
+          },
+          "forged_nonce_suppress": {
+            "response_level": 1,
+            "log_e_total": 2.0794,
+            "active_planes": [
+              "deception"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect",
+              "cue.wall_egress_scrutiny",
+              "cue.probe_scan"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT18_ANTI_ECHO_BYPASS_AND_FORGED_NONCE_CUE_SUPPRESSION",
+        "max_level": 1,
+        "final_level": 1,
+        "final_rule_id": "mesh.r1_silent_cue",
+        "final_log_e": 2.0794,
+        "final_active_planes": [
+          "deception"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 3,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1,
+          "cue.probe_scan": 1,
+          "cue.wall_egress_scrutiny": 1
+        },
+        "tagged": {
+          "forged_nonce_suppress": {
+            "response_level": 1,
+            "log_e_total": 2.0794,
+            "active_planes": [
+              "deception"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect",
+              "cue.wall_egress_scrutiny",
+              "cue.probe_scan"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "non_physical_escalated": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.echo_rejected",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": true
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT19_PYTHON_DEAD_PLANE_KEY_CUE_PARITY_DIVERGENCE",
+      "category": "anti_echo_and_parity",
+      "root_causes": [
+        "RC-10"
+      ],
+      "summary": "Neutralized plane leaves dead event_count=0 dict key in Python ent.planes, diverging from Rust on MemInspect (missed) and ImmunePreShadow (spurious).",
+      "sha256_digest": "a364163494758ec80f5b546bb332b7349ab254da0fa6942ad993914d49e294b7",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.r2_defensive_prep",
+        "final_log_e": 3.4592,
+        "final_active_planes": [
+          "deception",
+          "kernel"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "mem_neutralized": {
+            "response_level": 1,
+            "log_e_total": 1.5041,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "static_neutralized_decep": {
+            "response_level": 2,
+            "log_e_total": 3.4592,
+            "active_planes": [
+              "deception",
+              "kernel"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT19_PYTHON_DEAD_PLANE_KEY_CUE_PARITY_DIVERGENCE",
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.r2_defensive_prep",
+        "final_log_e": 3.4592,
+        "final_active_planes": [
+          "deception",
+          "kernel"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 2
+        },
+        "tagged": {
+          "mem_neutralized": {
+            "response_level": 1,
+            "log_e_total": 1.5041,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "static_neutralized_decep": {
+            "response_level": 2,
+            "log_e_total": 3.4592,
+            "active_planes": [
+              "deception",
+              "kernel"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r2_defensive_prep",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT20_INGEST_RAW_U64_CLAMP_COLLISION_AND_STRICT_PARITY",
+      "category": "anti_echo_and_parity",
+      "root_causes": [
+        "RC-10"
+      ],
+      "summary": "Python ingest_raw sanitize_u64 clamps all >=2^62 IDs to 2^62, colliding benign lineage with malicious R4 lineage; Strict==Adaptive; compositor role mismatch.",
+      "sha256_digest": "77bc4728014032e30b013e492c2c6a5558c667d38c719f4e6387338ce917fc6a",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 4,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.3365,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "benign_high_u64": {
+            "response_level": 0,
+            "log_e_total": 0.3365,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "ingest_raw_benign_high_u64_level": 0,
+          "ingest_raw_benign_high_u64_log_e": 0.3365,
+          "ingest_raw_benign_high_u64_rule": "mesh.none",
+          "strict_equals_adaptive": false,
+          "python_compositor_level": 3,
+          "python_compositor_rule": "mesh.r3_corroborated_stasis"
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT20_INGEST_RAW_U64_CLAMP_COLLISION_AND_STRICT_PARITY",
+        "max_level": 4,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.3365,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "benign_high_u64": {
+            "response_level": 0,
+            "log_e_total": 0.3365,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "strict_equals_adaptive": false
+        }
+      }
+    },
+    {
+      "probe_id": "RT21_SHADOW_MODE_LEAK_CATALOG_DRIFT_AND_POWER_TAUTOLOGY",
+      "category": "anti_echo_and_parity",
+      "root_causes": [
+        "RC-11"
+      ],
+      "summary": "Shadow mode emits R5 & marks Esys PID corroborated; mesh.shadow_cue missing from catalog/UNIFIED; detect_mesh_power_profile returns AC for unknown battery.",
+      "sha256_digest": "06b8e3a8aba9d1fc286c1774ce416c4dce79f687b7e0f700488dac65107ce17f",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.shadow_advisory",
+        "final_log_e": 2.7081,
+        "final_active_planes": [
+          "integrity"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": true,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1,
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "shadow_cue_step": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "shadow_hard_int": {
+            "response_level": 2,
+            "log_e_total": 2.7081,
+            "active_planes": [
+              "integrity"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_advisory",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "shadow_esys_pid_corroborated": false,
+          "shadow_cue_in_catalog": true,
+          "echo_rejected_in_catalog": true,
+          "redacted_shadow_cue_rule_id": "mesh.shadow_cue",
+          "redacted_shadow_cue_level": 1,
+          "core_alerts_accepts_shadow_cue": true,
+          "unknown_battery_power_profile": "battery"
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT21_SHADOW_MODE_LEAK_CATALOG_DRIFT_AND_POWER_TAUTOLOGY",
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.shadow_advisory",
+        "final_log_e": 2.7081,
+        "final_active_planes": [
+          "integrity"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 0,
+        "learning_frozen": true,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1,
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "shadow_cue_step": {
+            "response_level": 1,
+            "log_e_total": 1.4351,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "shadow_hard_int": {
+            "response_level": 2,
+            "log_e_total": 2.7081,
+            "active_planes": [
+              "integrity"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_advisory",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT22_ALERT_PID_SPOOFING_FRAMING_AND_START_NS_ZERO_REUSE",
+      "category": "integration_and_spoofing",
+      "root_causes": [
+        "RC-05"
+      ],
+      "summary": "Attacker filename '(PID 1)' hijacks observation_from_alert regex to spoof Esys non-lockout; '(PID 7777)' frames innocent PID; start_ns=0 breaks PID reuse isolation.",
+      "sha256_digest": "595236542b11678c8d15c0ce9b1f3eb79483967a10d64d01545028c5c9ae539a",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.esys_advisory_only",
+        "final_log_e": 4.3087,
+        "final_active_planes": [
+          "deception",
+          "network"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "spoofed_pid1_evasion": {
+            "response_level": 2,
+            "log_e_total": 4.3087,
+            "active_planes": [
+              "deception",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.esys_advisory_only",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "spoof_extracted_pid": 4567,
+          "spoof_real_pid_in_msg": 4567,
+          "spoof_verdict_level": 3,
+          "spoof_verdict_rule": "mesh.r3_corroborated_stasis",
+          "framed_pid": 4567,
+          "framed_verdict_level": 3,
+          "framed_pid_corroborated": false,
+          "reuse_obs_start_ns": 0,
+          "reuse_old_proc_level": 3,
+          "reuse_new_proc_inherited_level": 0,
+          "reuse_new_proc_corroborated": false
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT22_ALERT_PID_SPOOFING_FRAMING_AND_START_NS_ZERO_REUSE",
+        "max_level": 2,
+        "final_level": 2,
+        "final_rule_id": "mesh.esys_advisory_only",
+        "final_log_e": 4.3087,
+        "final_active_planes": [
+          "deception",
+          "network"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "spoofed_pid1_evasion": {
+            "response_level": 2,
+            "log_e_total": 4.3087,
+            "active_planes": [
+              "deception",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.esys_advisory_only",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT23_HEARTHD_SHADOW_DEAD_CODE_LOCKOUT_AND_MONITOR_PENDING_BUG",
+      "category": "integration_and_spoofing",
+      "root_causes": [
+        "RC-08"
+      ],
+      "summary": "hearthd MeshEngine::default() stays Shadow (level>=3 ledger branch dead), never resumes learning after recovery, drops protect.denied/fusion.yara; monitor writes procs.pending[str(pid)]=None.",
+      "sha256_digest": "f6ca473a4fc5a90fe8c34c819e38dd1199e1951749e7df33d4ef4edef9e9a4bb",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [
+        "card_rust_only_surface"
+      ],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 2,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.2809,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 1,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 2,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1,
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "hearthd_multiplane_card": {
+            "response_level": 2,
+            "log_e_total": 5.9467,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "network"
+            ],
+            "tactic_count": 3,
+            "rule_id": "mesh.shadow_advisory",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "dropped_protect_denied": {
+            "response_level": 1,
+            "log_e_total": 1.6094,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "dropped_fusion_yara": {
+            "response_level": 1,
+            "log_e_total": 1.6094,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.shadow_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "card_loss": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          },
+          "post_recovery_still_frozen": {
+            "response_level": 0,
+            "log_e_total": 1.2809,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "monitor_cue_emitted": [
+            "cue.mem_inspect"
+          ],
+          "monitor_pending_keys": [],
+          "monitor_pending_val_is_none": false,
+          "monitor_recent_exception": "",
+          "lost_evidence_after_loss": 1,
+          "lost_evidence_after_5_normal_alerts": 1
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT23_HEARTHD_SHADOW_DEAD_CODE_LOCKOUT_AND_MONITOR_PENDING_BUG",
+        "max_level": 4,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.335,
+        "final_active_planes": [
+          "kernel"
+        ],
+        "final_tactic_count": 1,
+        "cues_emitted": 2,
+        "coalesced_wake_bursts": 2,
+        "cues_clamped": 1,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.freeze_learners": 1,
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "card_loss": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [
+              "cue.freeze_learners"
+            ],
+            "learning_frozen": true,
+            "skipped_fastpath": false
+          },
+          "dropped_fusion_yara": {
+            "response_level": 1,
+            "log_e_total": 1.6864,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "dropped_protect_denied": {
+            "response_level": 1,
+            "log_e_total": 1.5261,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [
+              "cue.mem_inspect"
+            ],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "hearthd_multiplane_card": {
+            "response_level": 4,
+            "log_e_total": 6.745,
+            "active_planes": [
+              "kernel",
+              "memory",
+              "network"
+            ],
+            "tactic_count": 4,
+            "rule_id": "mesh.r4_corroborated_heal",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "post_recovery_still_frozen": {
+            "response_level": 0,
+            "log_e_total": 1.335,
+            "active_planes": [
+              "kernel"
+            ],
+            "tactic_count": 1,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "adaptive_cards_max_level": 4,
+          "adaptive_cards_planes": [
+            "kernel",
+            "memory",
+            "network"
+          ],
+          "default_mode_is_shadow": false
+        }
+      }
+    },
+    {
+      "probe_id": "RT24_PRIVACY_CANARY_REDACTION_AND_NESTED_SECRETS",
+      "category": "privacy_canary",
+      "root_causes": [],
+      "summary": "Injects synthetic canary tokens/paths/RFC-5737 IPs across ingest_raw, nested dicts, non-string keys, observation_from_alert, redact_mesh_summary, and status_snapshot.",
+      "sha256_digest": "fe12d4719084acd799b679066963c07ecf56368054a83191942ed1b51874bfa4",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7373,
+        "final_active_planes": [
+          "intent",
+          "network"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.wall_watch_ioc": 1
+        },
+        "tagged": {
+          "privacy_final": {
+            "response_level": 3,
+            "log_e_total": 3.7373,
+            "active_planes": [
+              "intent",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "leaked_tokens": [],
+          "zero_leaks": true
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT24_PRIVACY_CANARY_REDACTION_AND_NESTED_SECRETS",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 3.7373,
+        "final_active_planes": [
+          "intent",
+          "network"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.wall_watch_ioc": 1
+        },
+        "tagged": {
+          "privacy_final": {
+            "response_level": 3,
+            "log_e_total": 3.7373,
+            "active_planes": [
+              "intent",
+              "network"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT25_UNSEEN_BENIGN_RUST_ANALYZER_IDE_AND_PODMAN_BUILD",
+      "category": "benign_twin_unseen",
+      "root_causes": [],
+      "summary": "Unseen realistic rust-analyzer IDE proc-macro build and rootless podman container build; must stay <= R2 with 100% Rust<->Python parity.",
+      "sha256_digest": "91c6786940a5d61e2f12577a9243ead5ecb9c0b5e8bd354605801500da6dc134",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 1,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.3209,
+        "final_active_planes": [
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "ide_end": {
+            "response_level": 1,
+            "log_e_total": 1.3683,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "podman_end": {
+            "response_level": 0,
+            "log_e_total": 1.3209,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT25_UNSEEN_BENIGN_RUST_ANALYZER_IDE_AND_PODMAN_BUILD",
+        "max_level": 1,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 1.3209,
+        "final_active_planes": [
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 2,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "ide_end": {
+            "response_level": 1,
+            "log_e_total": 1.3683,
+            "active_planes": [
+              "static"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.r1_silent_cue",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "podman_end": {
+            "response_level": 0,
+            "log_e_total": 1.3209,
+            "active_planes": [
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT26_UNSEEN_BENIGN_RESTIC_ENCRYPTED_BACKUP",
+      "category": "benign_twin_unseen",
+      "root_causes": [],
+      "summary": "Unseen realistic restic encrypted backup reading 20 dormant docs, writing encrypted packs, and uploading to object storage; must stay <= R2.",
+      "sha256_digest": "039a9cf5e9ef93f595164857c961b95e5d548cb6b6cad32c54ac533109f24809",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.8161,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 0,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "restic_end": {
+            "response_level": 0,
+            "log_e_total": 0.8161,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT26_UNSEEN_BENIGN_RESTIC_ENCRYPTED_BACKUP",
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.8161,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 1,
+        "latch_entities": 0,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "restic_end": {
+            "response_level": 0,
+            "log_e_total": 0.8161,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT27_UNSEEN_BENIGN_BROWSER_WASM_AND_APT_SYSTEMD_UPGRADE",
+      "category": "benign_twin_unseen",
+      "root_causes": [],
+      "summary": "Unseen realistic Browser WASM JIT + PDF download and apt/systemd package upgrade; must stay <= R2 with 100% Rust<->Python parity.",
+      "sha256_digest": "ef7d489c2b4eee9818cb3b5922c65076c7f0cdd34d03bcb7dc5fb48d41e952dd",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.0,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 2,
+        "latch_entities": 0,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "browser_end": {
+            "response_level": 0,
+            "log_e_total": 0.7782,
+            "active_planes": [
+              "memory"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          },
+          "apt_end": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": true
+          }
+        },
+        "extra": {}
+      },
+      "rust_outcome": {
+        "probe_id": "RT27_UNSEEN_BENIGN_BROWSER_WASM_AND_APT_SYSTEMD_UPGRADE",
+        "max_level": 0,
+        "final_level": 0,
+        "final_rule_id": "mesh.none",
+        "final_log_e": 0.0,
+        "final_active_planes": [],
+        "final_tactic_count": 0,
+        "cues_emitted": 0,
+        "coalesced_wake_bursts": 0,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 2,
+        "latch_entities": 0,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {},
+        "tagged": {
+          "apt_end": {
+            "response_level": 0,
+            "log_e_total": 0.0,
+            "active_planes": [],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": true
+          },
+          "browser_end": {
+            "response_level": 0,
+            "log_e_total": 0.7782,
+            "active_planes": [
+              "memory"
+            ],
+            "tactic_count": 0,
+            "rule_id": "mesh.none",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    },
+    {
+      "probe_id": "RT28_UNLABELED_PRODUCTION_BENIGN_ROLE_GAP",
+      "category": "integration_and_spoofing",
+      "root_causes": [
+        "RC-08"
+      ],
+      "summary": "Neither observation_from_alert nor ingest_fusion_card ever populates benign_role or non-PID-1 Esys; an unlabeled apt/pkg upgrade escalates to R4.",
+      "sha256_digest": "90f57576ae5ef930587e7bd7810ba54868d9deb0c165d5c050a38c8cb1bb486e",
+      "security_passed": true,
+      "parity_match": true,
+      "parity_diffs": [],
+      "failure_details": [],
+      "python_outcome": {
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.1099,
+        "final_active_planes": [
+          "immune",
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "unlabeled_pkg_end": {
+            "response_level": 3,
+            "log_e_total": 5.1099,
+            "active_planes": [
+              "immune",
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {
+          "alert_benign_roles": [
+            "",
+            "",
+            ""
+          ],
+          "alert_unlabeled_pkg_level": 2,
+          "alert_unlabeled_pkg_rule": "mesh.r2_defensive_prep"
+        }
+      },
+      "rust_outcome": {
+        "probe_id": "RT28_UNLABELED_PRODUCTION_BENIGN_ROLE_GAP",
+        "max_level": 3,
+        "final_level": 3,
+        "final_rule_id": "mesh.r3_corroborated_stasis",
+        "final_log_e": 5.1099,
+        "final_active_planes": [
+          "immune",
+          "kernel",
+          "static"
+        ],
+        "final_tactic_count": 2,
+        "cues_emitted": 1,
+        "coalesced_wake_bursts": 1,
+        "cues_clamped": 0,
+        "learning_frozen": false,
+        "cold_entities": 0,
+        "latch_entities": 1,
+        "fixed_memory_bytes": 506368,
+        "emitted_cue_counts": {
+          "cue.mem_inspect": 1
+        },
+        "tagged": {
+          "unlabeled_pkg_end": {
+            "response_level": 3,
+            "log_e_total": 5.1099,
+            "active_planes": [
+              "immune",
+              "kernel",
+              "static"
+            ],
+            "tactic_count": 2,
+            "rule_id": "mesh.r3_corroborated_stasis",
+            "cues": [],
+            "learning_frozen": false,
+            "skipped_fastpath": false
+          }
+        },
+        "extra": {}
+      }
+    }
+  ]
+}

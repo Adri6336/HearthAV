@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Pure Layer-1 rules, catalogs, config validator, and privacy redactor for HearthMesh v1.
 
-Zero GTK, zero network I/O, zero reverse imports. Maintains 100% rule and cue
-catalog parity with the zero-unsafe Rust core (`hearth-fusion::mesh`).
+Zero GTK, zero network I/O, zero reverse imports. Maintains 100% rule, cue,
+role, and threshold catalog parity with the zero-unsafe Rust core (`hearth-fusion::mesh`).
 """
 
 from __future__ import annotations
@@ -103,6 +103,10 @@ MESH_RULE_CATALOG: dict[str, dict[str, str]] = {
         "level": "R5",
         "summary": "HearthMesh detected kernel/cross-view integrity divergence; offline HearthBoot recovery is advised.",
     },
+    "mesh.shadow_cue": {
+        "level": "R1",
+        "summary": "HearthMesh (observe-only) noted borderline activity eligible for silent cueing.",
+    },
     "mesh.shadow_advisory": {
         "level": "R2",
         "summary": "HearthMesh (observe-only) noted corroborated multi-plane activity for review.",
@@ -110,6 +114,10 @@ MESH_RULE_CATALOG: dict[str, dict[str, str]] = {
     "mesh.esys_advisory_only": {
         "level": "R2",
         "summary": "HearthMesh observed corroborated activity on a protected system component; containment withheld for safety.",
+    },
+    "mesh.echo_rejected": {
+        "level": "R0",
+        "summary": "HearthMesh rejected a non-physical derived observation to preserve anti-echo independence.",
     },
 }
 
@@ -126,7 +134,7 @@ VALID_EDGE_KINDS: frozenset[str] = frozenset({
 })
 
 # Contextual benign-role discounting (NoDoze / Conformal Risk Control)
-# NEVER discounts verified honeyfiles or hard integrity invariants.
+# NEVER discounts verified honeyfiles, hard integrity invariants, or non-JIT memory shellcode.
 ROLE_DISCOUNT: dict[str, float] = {
     "build": 0.45,
     "browser": 0.42,
@@ -139,7 +147,9 @@ ROLE_DISCOUNT: dict[str, float] = {
     "container": 0.45,
 }
 
-ESYS_PROTECTED_ROLES: frozenset[str] = frozenset({"esys", "compositor", "init", "hearthav"})
+# Exact canonical E_sys role matching Rust BenignRole::Esys (100% parity).
+ESYS_PROTECTED_ROLES: frozenset[str] = frozenset({"esys"})
+JIT_BENIGN_ROLES: frozenset[str] = frozenset({"browser", "gaming", "ide"})
 
 CUE_ENERGY_COST: dict[str, float] = {
     CUE_FREEZE_LEARNERS: 0.05,
@@ -152,25 +162,124 @@ CUE_ENERGY_COST: dict[str, float] = {
     CUE_PROBE_SCAN: 2.20,
 }
 
-# Constants shared with Rust hearth-fusion::mesh
+# Constants shared 1:1 with Rust hearth-fusion::mesh
 TAU_FAST_SECS: float = 120.0
 TAU_SLOW_SECS: float = 86_400.0
 PER_PLANE_LOG_CAP: float = 2.15
 MAX_PLANE_E: float = 50.0
+CAUSE_RING_SLOTS: int = 16
 R1_LOG_THRESH: float = 1.35
 R2_LOG_THRESH: float = 2.45
 R3_LOG_THRESH: float = 3.65
 R4_LOG_THRESH: float = 5.40
+R1_LOG_THRESH_STRICT: float = 1.15
+R2_LOG_THRESH_STRICT: float = 2.10
+R3_LOG_THRESH_STRICT: float = 3.15
+R4_LOG_THRESH_STRICT: float = 4.80
 HOP_ATTENUATION: float = 0.78
 COALESCE_WINDOW_NS: int = 25_000_000
 ENTITY_CUE_COOLDOWN_NS: int = 10_000_000_000
+GLOBAL_FREEZE_COOLDOWN_NS: int = 60_000_000_000
+TELEMETRY_LOSS_RECOVERY_NS: int = 60_000_000_000
+BRIDGE_SKEW_TOLERANCE_NS: int = 50_000_000
+UNVERIFIED_PID_TTL_NS: int = 3_000_000_000
 BATTERY_BUCKET_CAP: float = 12.0
 BATTERY_REFILL_PER_SEC: float = 0.35
 AC_BUCKET_CAP: float = 32.0
 AC_REFILL_PER_SEC: float = 1.50
+EMERGENCY_BUCKET_CAP_BATTERY: float = 6.0
+EMERGENCY_REFILL_BATTERY: float = 0.15
+EMERGENCY_BUCKET_CAP_AC: float = 16.0
+EMERGENCY_REFILL_AC: float = 0.50
+ISSUED_NONCE_RING_SIZE: int = 64
 MAX_U64: int = (1 << 64) - 1
 _SYSFS_MAX_BYTES: int = 64
 _AC_TYPES: frozenset[str] = frozenset({"mains", "usb", "usb_pd", "usb_c", "usb_dcp", "usb_cdp"})
+_TRUSTED_BIN_PREFIXES: tuple[str, ...] = (
+    "/usr/bin/",
+    "/usr/sbin/",
+    "/usr/libexec/",
+    "/usr/lib/",
+    "/bin/",
+    "/sbin/",
+    "/lib/systemd/",
+)
+_VERIFIED_BASENAME_ROLES: dict[str, str] = {
+    "systemd": "esys",
+    "gnome-shell": "esys",
+    "kwin_wayland": "esys",
+    "kwin_x11": "esys",
+    "sway": "esys",
+    "Xorg": "esys",
+    "pipewire": "esys",
+    "wireplumber": "esys",
+    "dbus-daemon": "esys",
+    "dbus-broker": "esys",
+    "hearthd": "esys",
+    "apt": "pkg",
+    "apt-get": "pkg",
+    "dpkg": "pkg",
+    "flatpak": "pkg",
+    "dnf": "pkg",
+    "pacman": "pkg",
+    "zypper": "pkg",
+    "rpm": "pkg",
+    "cargo": "build",
+    "rustc": "build",
+    "gcc": "build",
+    "g++": "build",
+    "clang": "build",
+    "clang++": "build",
+    "cc": "build",
+    "ld": "build",
+    "make": "build",
+    "ninja": "build",
+    "git": "build",
+    "cmake": "build",
+    "firefox": "browser",
+    "firefox-esr": "browser",
+    "chromium": "browser",
+    "chromium-browser": "browser",
+    "google-chrome": "browser",
+    "borg": "backup",
+    "restic": "backup",
+    "rsync": "backup",
+    "timeshift": "backup",
+    "podman": "container",
+    "docker": "container",
+    "dockerd": "container",
+    "containerd": "container",
+    "rust-analyzer": "ide",
+    "clangd": "ide",
+    "code": "ide",
+    "keepassxc": "pwdmgr",
+    "gpg": "pwdmgr",
+    "gpg-agent": "pwdmgr",
+    "steam": "gaming",
+    "gamescope": "gaming",
+}
+
+
+def mode_thresholds(mode: str) -> tuple[float, float, float, float]:
+    """Return `(r1, r2, r3, r4)` log-e thresholds matching Rust `MeshMode::thresholds`."""
+    if mode == "strict":
+        return (R1_LOG_THRESH_STRICT, R2_LOG_THRESH_STRICT, R3_LOG_THRESH_STRICT, R4_LOG_THRESH_STRICT)
+    return (R1_LOG_THRESH, R2_LOG_THRESH, R3_LOG_THRESH, R4_LOG_THRESH)
+
+
+def classify_verified_benign_role(exe_path: str) -> str:
+    """Classify a canonical system binary path into a verified benign role (100% parity with Rust).
+
+    Strictly rejects user-writable prefixes (`/tmp/`, `/home/`, `/var/tmp/`) and `..` traversal.
+    """
+    if not isinstance(exe_path, str) or not exe_path or ".." in exe_path:
+        return ""
+    if not exe_path.startswith(_TRUSTED_BIN_PREFIXES):
+        return ""
+    if exe_path.startswith("/usr/lib/hearthav/") or exe_path == "/usr/sbin/hearthd":
+        return "esys"
+    base = exe_path.rsplit("/", 1)[-1]
+    return _VERIFIED_BASENAME_ROLES.get(base, "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,8 +344,8 @@ def sanitize_e_value(value: Any) -> float:
     return min(float(value), 1000.0)
 
 
-def sanitize_u64(value: Any, *, maximum: int = (1 << 62)) -> int:
-    """Fail-closed bounded non-negative integer conversion."""
+def sanitize_u64(value: Any, *, maximum: int = MAX_U64) -> int:
+    """Fail-closed bounded non-negative 64-bit integer conversion (full Rust u64 parity)."""
     if isinstance(value, bool) or not isinstance(value, int):
         return 0
     if value < 0:
@@ -309,7 +418,11 @@ def _read_sysfs_bounded(path: Path) -> str:
 
 
 def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
-    """Detect AC vs Battery posture safely (supports USB-C PD, dual batteries, ignores HID devices)."""
+    """Detect AC vs Battery posture safely (supports USB-C PD, dual batteries, ignores HID devices).
+
+    Fails safe to `"battery"` when a system battery is present without an online AC adapter
+    or explicit `"charging"` status (including `"unknown"` or `"not charging"` battery states).
+    """
     root = power_supply_root if power_supply_root is not None else Path("/sys/class/power_supply")
     try:
         entries = sorted(os.scandir(root), key=lambda e: e.name)
@@ -317,6 +430,7 @@ def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
         return "battery"
     saw_system_battery = False
     any_discharging = False
+    any_charging = False
     for entry in entries[:32]:
         base = root / entry.name
         scope = _read_sysfs_bounded(base / "scope")
@@ -327,8 +441,13 @@ def detect_mesh_power_profile(power_supply_root: Path | None = None) -> str:
             return "ac"
         if ptype == "battery":
             saw_system_battery = True
-            if _read_sysfs_bounded(base / "status") == "discharging":
+            bstatus = _read_sysfs_bounded(base / "status")
+            if bstatus == "discharging":
                 any_discharging = True
-    if saw_system_battery and any_discharging:
-        return "battery"
-    return "ac" if not saw_system_battery else "ac"
+            elif bstatus == "charging":
+                any_charging = True
+    if not saw_system_battery:
+        return "ac"
+    if any_charging and not any_discharging:
+        return "ac"
+    return "battery"

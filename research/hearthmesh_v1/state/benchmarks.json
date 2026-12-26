@@ -295,6 +295,83 @@
         }
       },
       "recorded_at": "2026-12-26 17:42:29 UTC"
+    },
+    {
+      "cycle_id": "S7_C3_M6_RUST_GRAD",
+      "description": "Graduated M6 zero-unsafe Rust hearth-fusion::mesh + hearthd + Python hearth_mesh (pre-Red-Team)",
+      "vm_kernel": "Linux 6.8 KVM + Offline Rust 1.95.0 (hearthav-lab:phase3)",
+      "summary": {
+        "cross_plane_apt_recall_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 100.0,
+        "adversarial_cohesion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 100.0,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p50_us": 0.016,
+        "event_p99_us": 0.243,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 100.0,
+        "energy_j_hr": 0.06827,
+        "cpu_energy_j_hr": 0.01756,
+        "energy_reduction_vs_m1": 1414.7,
+        "quiescent_skip_pct": 98.5,
+        "idle_wakeups_hr": 0,
+        "fixed_memory_kib": 438.0,
+        "mean_ttd_ms": 2064.86,
+        "ttd_speedup_vs_m0": 23.01
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "TTD=2064.86ms (23.01x vs M0)"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "0/12 benign twin disruptions"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "All 7 physical intercepts + 23.0x TTD speedup"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 7,
+          "total": 7,
+          "score_pct": 100.0,
+          "notes": "All 7 cohesion resilience checks passed"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 100.0,
+          "notes": "E=0.06827 J/hr (1414.7x vs M1, cpu=0.01756 J/hr, 0 idle wakes, 438.0 KiB)"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.016us, p99=0.243us"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "Zero PII/canary leak, E_sys non-lockout, shadow/off safe"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "cargo test/clippy/doc PASS, gen_docs --check EXIT 0, 100% Rust<->Python catalog parity"
+        }
+      },
+      "recorded_at": "2026-12-26 17:54:02 UTC"
     }
   ]
 }

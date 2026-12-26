@@ -240,7 +240,7 @@
   {
     "id": "H8",
     "cycle": "S7-C3",
-    "status": "PROPOSED",
+    "status": "REVISED",
     "owner_agent": "Rust Core & Python Mesh Engineer",
     "branch": "research/hearthmesh-v1",
     "title": "Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell)",
@@ -249,7 +249,56 @@
     "null_hypothesis": "H0: Graduating into production introduces Rust clippy/rustdoc failures, import cycles, gen_docs drift, Rust<->Python parity mismatches, or unseen bypasses discovered by Independent Read-Only Red-Team (Law 4 & Law 5).",
     "acceptance_criteria": "overall_mesh_score_pct >= 99.0%, CPDR=100%, BTFR=0.0%, CUEE=100%, AERS=100%, BEEP >= 98%, p99 <= 10 us (Rust), PRVS=100%, ZREG=100%, gen_docs --check EXIT 0, cargo test/clippy/doc PASS, AND subsequent Independent Read-Only Red-Team Law 4 + Law 5 unconditional ACCEPT.",
     "mechanism": "Zero-unsafe Rust hearth-fusion::mesh + hearthd live wire + flat Python hearth_mesh_rules/hearth_mesh + monitor/immune/shell integration.",
-    "updated_at": "2026-12-26 17:34:55 UTC",
-    "created_at": "2026-12-26 17:34:55 UTC"
+    "updated_at": "2026-12-26 18:13:47 UTC",
+    "created_at": "2026-12-26 18:13:47 UTC",
+    "commit_sha": "1464604",
+    "vm_evidence": {
+      "cross_plane_apt_recall_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 100.0,
+      "adversarial_cohesion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 100.0,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p50_us": 0.016,
+      "event_p99_us": 0.243,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 100.0,
+      "energy_j_hr": 0.06827,
+      "cpu_energy_j_hr": 0.01756,
+      "energy_reduction_vs_m1": 1414.7,
+      "quiescent_skip_pct": 98.5,
+      "idle_wakeups_hr": 0,
+      "fixed_memory_kib": 438.0,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01
+    },
+    "conclusion": "REVISED following Law 4 Independent Read-Only Red-Team Audit (Verdict: REJECT, 4/28 probes passed, 0 SHA-256 overlap across 28 brand-new probes, 0 files touched in HearthAV/). Red-Team uncovered 12 real root causes (4 CRITICAL, 5 HIGH, 3 MEDIUM): RC-01 compound exponential erasure in decay_to()/Spawn; RC-02 backward clock token minting & 2ms TSC bridge drop; RC-03 uncapped critical=true WallEgressHold & global FreezeLearners DoS + missed initial pid=0 loss cue; RC-04 Rust f32/f64 cause_ring truncation + event_count<=1 neutralization bypass + 12/16 ring eviction; RC-05 observation_from_alert (PID N) regex spoofing & start_ns=0 PID reuse; RC-06 latch exhaustion (260 R1 dummies) & pid_index cold eviction; RC-07 anti-echo bypass (cue_nonce=0,!independent_physical) & forged nonce suppression; RC-08 hearthd Shadow dead-code / missing resume_learning / card mapping + monitor procs.pending[str]=None & lost_evidence loop; RC-09 sticky benign_role APT suppression, bridge flood eviction, & cross-PID cause_key=0 erasure; RC-10 ingest_raw 2^62 clamp collision, Python dead-key cues, & Strict/compositor parity; RC-11 Shadow R5/corroboration leak, missing catalog IDs, & sysfs power tautology; RC-12 0.35 token_cost 3600 wakes/hr battery drain, unattributed-before-lineage orphan, & non-decaying tactics. Escalating to H9 Blue-Team root-cause remediation.",
+    "redteam_round1": {
+      "verdict": "REJECT",
+      "probes_passed": 4,
+      "probes_total": 28,
+      "sha256_overlap": 0,
+      "root_causes": 12
+    }
+  },
+  {
+    "id": "H9",
+    "title": "Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity",
+    "status": "TESTING",
+    "statement": "Replacing mutating decay reads with pure analytical projections, monotonic VoI/decay clocks with 50ms bridge skew tolerance, bounded emergency reserve + wakeup-metered token buckets with host-global FreezeLearners emission, exact f64 16-slot priority-protected cause ledgers with dominant-cause rollback and plane-bound decaying tactics, priority-tiered NODLINK latch & pinned latched pid_index, hot/cold cause-preserving bridges, unconditional !independent_physical rejection + issued-nonce ring, strict Shadow/Esys/catalog/power/u64 parity + real Strict mode, verified-path benign_role classification, anchored anti-spoofing alert parsing with (pid,start_ns) isolation, and fixed hearthd/monitor production wiring will pass 28/28 Law 4 probes with 100% Rust<->Python parity, keep fixed Rust RAM <= 512 KiB, preserve 100.00% on M6 corpus benchmarks, and pass an independent Law 5 unseen generalization Red-Team audit.",
+    "null_hypothesis": "H0: Root-cause remediation either breaks existing M6 corpus recall/BTFR/energy SLAs, exceeds the 512 KiB Rust L2 SRAM ceiling or 2,000 LOC Python module budget, fails any of the 28 Law 4 probes, introduces Rust<->Python divergence, or fails brand-new SHA-256-disjoint Law 5 unseen adversarial/benign probes.",
+    "metrics_targeted": [
+      "CPDR",
+      "BTFR",
+      "CUEE",
+      "AERS",
+      "BEEP",
+      "FRLA",
+      "PRVS",
+      "ZREG"
+    ],
+    "updated_at": "2026-12-26 18:13:47 UTC",
+    "created_at": "2026-12-26 18:13:47 UTC"
   }
 ]

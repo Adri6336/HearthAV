@@ -492,7 +492,11 @@ impl Host {
         self.degraded_at = Some(Instant::now());
         self.signal_gate_health();
     }
-    fn maybe_recover_degraded(&mut self, pipeline: &mut Pipeline) -> Result<()> {
+    fn maybe_recover_degraded(
+        &mut self,
+        pipeline: &mut Pipeline,
+        mesh: &mut hearth_fusion::mesh::MeshEngine,
+    ) -> Result<()> {
         if !self.degraded {
             return Ok(());
         }
@@ -512,6 +516,7 @@ impl Host {
         self.degraded = false;
         self.degraded_at = None;
         pipeline.resume_learning();
+        mesh.resume_learning();
         self.signal_gate_health();
         self.sync_wall()?;
         Ok(())
@@ -1244,7 +1249,15 @@ pub(super) fn run() -> Result<()> {
     let mut ledger_limiter = LedgerLimiter::new();
     let mut behavior = BehaviorTracker::default();
     let mut pipeline = Pipeline::default();
-    let mut mesh = hearth_fusion::mesh::MeshEngine::default();
+    let mesh_mode = if safe {
+        hearth_fusion::mesh::MeshMode::Shadow
+    } else {
+        hearth_fusion::mesh::MeshMode::Adaptive
+    };
+    let mut mesh = hearth_fusion::mesh::MeshEngine::new(
+        mesh_mode,
+        hearth_fusion::mesh::MeshPower::Battery,
+    );
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
@@ -1338,7 +1351,7 @@ pub(super) fn run() -> Result<()> {
             Err(_) => host.degrade_ledger(),
         }
         if checkpoint.elapsed() >= Duration::from_secs(2) {
-            host.maybe_recover_degraded(&mut pipeline)?;
+            host.maybe_recover_degraded(&mut pipeline, &mut mesh)?;
             host.checkpoint_wall()?;
             // Use the existing checkpoint instead of polling between events.
             // The counters are cumulative, so report at most once per generation.
@@ -1539,11 +1552,16 @@ pub(super) fn run() -> Result<()> {
                 }
                 continue;
             };
+            let verified_pkg_path = hearth_abi::Event::decode(&frame)
+                .ok()
+                .and_then(|ev| pipeline.package_path(ev.ts, ev.dev, ev.ino))
+                .map(str::to_owned);
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();
                 }
-                let mesh_verdict = mesh.ingest_fusion_card(&c);
+                let mesh_verdict =
+                    mesh.ingest_fusion_card_with_path(&c, verified_pkg_path.as_deref());
                 if mesh_verdict.learning_frozen {
                     pipeline.suspend_learning();
                 }

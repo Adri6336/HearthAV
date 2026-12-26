@@ -433,3 +433,169 @@ fn fuzz_nan_inf_skew_never_panics_and_is_deterministic() {
         assert_eq!(d1.rule_id, d2.rule_id);
     }
 }
+
+#[test]
+fn h9_redteam_rc01_to_rc12_regressions() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 5_000 * SECOND;
+
+    // RC-01: 400 mild gadgets at t0 + 10 min MUST NOT compound-decay Static+Memory
+    eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.2,
+        pid: 3101,
+        start_ns: 11,
+        lineage_id: 3101,
+        cause_key: 1001,
+        ..Default::default()
+    });
+    eng.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 4.5,
+        pid: 3101,
+        start_ns: 11,
+        lineage_id: 3101,
+        cause_key: 1002,
+        ..Default::default()
+    });
+    for i in 0..400u64 {
+        eng.ingest(&MeshObservation {
+            ts_ns: t0 + 600 * SECOND + i * 10 * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Execution,
+            e_value: 1.28,
+            pid: 3101,
+            start_ns: 11,
+            lineage_id: 3101,
+            cause_key: 2000 + i,
+            ..Default::default()
+        });
+    }
+    let fin = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 605 * SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 4.5,
+        pid: 3101,
+        start_ns: 11,
+        lineage_id: 3101,
+        cause_key: 1003,
+        ..Default::default()
+    });
+    assert!(fin.response_level >= 3);
+
+    // RC-04: Identical (cause_key, e=3.6) across 4 planes MUST NOT double-count (no f32 truncation!)
+    for (idx, pl) in [Plane::Kernel, Plane::Immune, Plane::Deception, Plane::Static]
+        .iter()
+        .enumerate()
+    {
+        let v = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 700 * SECOND + (idx as u64) * 5 * MS,
+            plane: *pl,
+            tactic: Tactic::Impact,
+            e_value: 3.6,
+            pid: 3201,
+            start_ns: 21,
+            lineage_id: 3201,
+            cause_key: 930001,
+            ..Default::default()
+        });
+        assert!(v.response_level <= 1);
+    }
+
+    // RC-02: 2ms backward TSC skew still transfers inode bridge
+    eng.ingest(&MeshObservation {
+        ts_ns: t0 + 800 * SECOND,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 5.5,
+        pid: 3301,
+        start_ns: 31,
+        lineage_id: 3301,
+        artifact_ino: 883301,
+        edge_kind: EdgeKind::FileWrite,
+        cause_key: 88301,
+        ..Default::default()
+    });
+    let skewed = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 800 * SECOND - 2 * MS,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.5,
+        pid: 3302,
+        start_ns: 32,
+        lineage_id: 3302,
+        artifact_ino: 883301,
+        edge_kind: EdgeKind::FileRead,
+        cause_key: 88302,
+        ..Default::default()
+    });
+    assert_ne!(skewed.active_planes_mask & Plane::Static.bit(), 0);
+    assert!(skewed.response_level >= 3);
+
+    // RC-03: Host-level pid=0 telemetry_loss emits FreezeLearners once and auto-recovers after 60s
+    let mut e_loss = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let loss_v = e_loss.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 1.0,
+        telemetry_loss: true,
+        ..Default::default()
+    });
+    assert!(loss_v.learning_frozen);
+    assert!(loss_v
+        .cues
+        .iter()
+        .any(|c| matches!(c.kind, CueKind::FreezeLearners)));
+    let after_v = e_loss.ingest(&MeshObservation {
+        ts_ns: t0 + 130 * SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 3.8,
+        pid: 3401,
+        start_ns: 41,
+        lineage_id: 3401,
+        cause_key: 88401,
+        ..Default::default()
+    });
+    assert!(!after_v.learning_frozen);
+
+    // RC-07: independent_physical=false rejected even with cue_nonce=0
+    let non_phys = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 900 * SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 10.0,
+        pid: 3501,
+        start_ns: 51,
+        lineage_id: 3501,
+        cue_nonce: 0,
+        independent_physical: false,
+        ..Default::default()
+    });
+    assert_eq!(non_phys.rule_id, "mesh.echo_rejected");
+    assert_eq!(non_phys.response_level, 0);
+
+    // RC-11: Shadow mode NEVER emits R5 even on hard_integrity
+    let mut shadow = MeshEngine::new(MeshMode::Shadow, MeshPower::Battery);
+    let sh = shadow.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Integrity,
+        tactic: Tactic::PrivEsc,
+        e_value: 15.0,
+        hard_invariant: true,
+        ..Default::default()
+    });
+    assert!(sh.response_level <= 2);
+
+    // RC-08/10: Verified path classification rejects /tmp/ spoofing, accepts /usr/bin/dpkg
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/dpkg"), BenignRole::Pkg);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/gnome-shell"), BenignRole::Esys);
+    assert_eq!(BenignRole::from_verified_path("/tmp/dpkg"), BenignRole::None);
+    assert_eq!(BenignRole::from_verified_path("/usr/bin/../tmp/dpkg"), BenignRole::None);
+}

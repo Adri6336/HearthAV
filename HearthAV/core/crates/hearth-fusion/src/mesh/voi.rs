@@ -6,7 +6,8 @@
 //! Viola & Jones (IJCV 2004), and Le Sueur & Heiser (USENIX ATC 2011).
 //! Keeps deep sensors (`HearthMem`, `HearthProbe`, `HearthImmune` shadow prep)
 //! dormant at `0 Hz` idle polling, waking only the highest-VoI targeted sensor
-//! within a `25 ms` coalesced micro-burst subject to a battery-aware DoS token bucket.
+//! within a `25 ms` coalesced micro-burst subject to strictly monotonic,
+//! wakeup-metered battery-aware DoS token buckets and an emergency reserve.
 
 use super::efuse::{EntityState, Plane};
 
@@ -14,16 +15,28 @@ use super::efuse::{EntityState, Plane};
 pub const COALESCE_WINDOW_NS: u64 = 25_000_000;
 /// `10 s` per-entity per-cue deduplication cooldown (`ns`).
 pub const ENTITY_CUE_COOLDOWN_NS: u64 = 10_000_000_000;
+/// `60 s` host-global cooldown for `FreezeLearners` cues (`ns`).
+pub const GLOBAL_FREEZE_COOLDOWN_NS: u64 = 60_000_000_000;
 /// Battery-mode token bucket burst capacity (caps cue-storm DoS cleanly).
 pub const BATTERY_BUCKET_CAP: f64 = 12.0;
-/// Battery-mode token refill rate (`0.35 / s` = `21 / min` sustained ceiling).
+/// Battery-mode token refill rate (`0.35 / s` = `21 / min` sustained wakeup ceiling).
 pub const BATTERY_REFILL_PER_SEC: f64 = 0.35;
 /// AC-power token bucket burst capacity.
 pub const AC_BUCKET_CAP: f64 = 32.0;
 /// AC-power token refill rate (`1.50 / s`).
 pub const AC_REFILL_PER_SEC: f64 = 1.50;
+/// Bounded emergency reserve capacity for `critical=true` cues on Battery.
+pub const EMERGENCY_BUCKET_CAP_BATTERY: f64 = 6.0;
+/// Bounded emergency reserve refill rate on Battery (`0.15 / s` = `9 / min`).
+pub const EMERGENCY_REFILL_BATTERY: f64 = 0.15;
+/// Bounded emergency reserve capacity for `critical=true` cues on AC.
+pub const EMERGENCY_BUCKET_CAP_AC: f64 = 16.0;
+/// Bounded emergency reserve refill rate on AC (`0.50 / s`).
+pub const EMERGENCY_REFILL_AC: f64 = 0.50;
+/// Size of the issued-nonce verification ring preventing forged `cue_nonce` suppression.
+pub const ISSUED_NONCE_RING_SIZE: usize = 64;
 
-/// Power posture controlling the VoI energy price `lambda(power)` and token bucket.
+/// Power posture controlling the VoI energy price `lambda(power)` and token buckets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MeshPower {
     /// Laptop discharging on battery: prioritizes deep C10 residency and low wake rate.
@@ -88,7 +101,7 @@ impl CueKind {
         }
     }
 
-    /// Token-bucket debit for global DoS protection.
+    /// Coalesced intra-burst token debit; uncoalesced CPU wake bursts always debit `>= 1.0`.
     pub const fn token_cost(self) -> f64 {
         match self {
             Self::MemInspect | Self::ProbeScan => 1.0,
@@ -125,9 +138,13 @@ pub struct CueCommand {
 pub struct VoiGovernor {
     power: MeshPower,
     tokens: f64,
+    emergency_tokens: f64,
     last_refill_ns: u64,
     last_wake_burst_ns: u64,
+    last_global_freeze_ts: u64,
     nonce_seq: u64,
+    issued_nonces: [u64; ISSUED_NONCE_RING_SIZE],
+    issued_cursor: usize,
     /// Total cues admitted across all kinds.
     pub cues_emitted: u64,
     /// Total `MemInspect` cues admitted.
@@ -143,16 +160,20 @@ pub struct VoiGovernor {
 impl VoiGovernor {
     /// Construct a fresh governor for the given power posture.
     pub fn new(power: MeshPower) -> Self {
-        let cap = match power {
-            MeshPower::Battery => BATTERY_BUCKET_CAP,
-            MeshPower::AcPower => AC_BUCKET_CAP,
+        let (cap, ecap) = match power {
+            MeshPower::Battery => (BATTERY_BUCKET_CAP, EMERGENCY_BUCKET_CAP_BATTERY),
+            MeshPower::AcPower => (AC_BUCKET_CAP, EMERGENCY_BUCKET_CAP_AC),
         };
         Self {
             power,
             tokens: cap,
+            emergency_tokens: ecap,
             last_refill_ns: 0,
             last_wake_burst_ns: 0,
+            last_global_freeze_ts: 0,
             nonce_seq: 1,
+            issued_nonces: [0; ISSUED_NONCE_RING_SIZE],
+            issued_cursor: 0,
             cues_emitted: 0,
             mem_cues_emitted: 0,
             probe_cues_emitted: 0,
@@ -164,12 +185,15 @@ impl VoiGovernor {
     /// Update active power posture without losing existing burst accounting.
     pub fn set_power(&mut self, power: MeshPower) {
         self.power = power;
-        let cap = match power {
-            MeshPower::Battery => BATTERY_BUCKET_CAP,
-            MeshPower::AcPower => AC_BUCKET_CAP,
+        let (cap, ecap) = match power {
+            MeshPower::Battery => (BATTERY_BUCKET_CAP, EMERGENCY_BUCKET_CAP_BATTERY),
+            MeshPower::AcPower => (AC_BUCKET_CAP, EMERGENCY_BUCKET_CAP_AC),
         };
         if self.tokens > cap {
             self.tokens = cap;
+        }
+        if self.emergency_tokens > ecap {
+            self.emergency_tokens = ecap;
         }
     }
 
@@ -178,18 +202,96 @@ impl VoiGovernor {
         self.power
     }
 
+    /// True ONLY if `nonce` was genuinely issued by this governor (defeats forged nonces).
+    pub fn is_valid_issued_nonce(&self, nonce: u64) -> bool {
+        nonce > 0 && self.issued_nonces.contains(&nonce)
+    }
+
+    fn record_nonce(&mut self, nonce: u64) {
+        let slot_idx = self.issued_cursor % ISSUED_NONCE_RING_SIZE;
+        if let Some(slot) = self.issued_nonces.get_mut(slot_idx) {
+            *slot = nonce;
+        }
+        self.issued_cursor = self.issued_cursor.wrapping_add(1);
+    }
+
     fn refill(&mut self, ts_ns: u64) {
-        let (cap, rate) = match self.power {
-            MeshPower::Battery => (BATTERY_BUCKET_CAP, BATTERY_REFILL_PER_SEC),
-            MeshPower::AcPower => (AC_BUCKET_CAP, AC_REFILL_PER_SEC),
+        let (cap, rate, ecap, erate) = match self.power {
+            MeshPower::Battery => (
+                BATTERY_BUCKET_CAP,
+                BATTERY_REFILL_PER_SEC,
+                EMERGENCY_BUCKET_CAP_BATTERY,
+                EMERGENCY_REFILL_BATTERY,
+            ),
+            MeshPower::AcPower => (
+                AC_BUCKET_CAP,
+                AC_REFILL_PER_SEC,
+                EMERGENCY_BUCKET_CAP_AC,
+                EMERGENCY_REFILL_AC,
+            ),
         };
-        if self.last_refill_ns == 0 || ts_ns <= self.last_refill_ns {
+        if self.last_refill_ns == 0 {
             self.last_refill_ns = ts_ns;
+            return;
+        }
+        // Strictly monotonic: backward timestamps NEVER rewind `last_refill_ns`!
+        if ts_ns <= self.last_refill_ns {
             return;
         }
         let dt_s = ((ts_ns.saturating_sub(self.last_refill_ns)) as f64 * 1e-9).min(120.0);
         self.tokens = (self.tokens + dt_s * rate).min(cap);
+        self.emergency_tokens = (self.emergency_tokens + dt_s * erate).min(ecap);
         self.last_refill_ns = ts_ns;
+    }
+
+    /// Host-global deduplicated `FreezeLearners` cue emitted immediately on
+    /// `telemetry_loss` or `Integrity` hard invariant (even when `ekey == 0`).
+    pub fn try_emit_global_freeze(
+        &mut self,
+        ts_ns: u64,
+        origin_plane: Plane,
+        target_pid: u32,
+        target_lineage: u64,
+        target_artifact: u64,
+        target_peer: u64,
+    ) -> Option<CueCommand> {
+        if self.last_global_freeze_ts > 0
+            && (ts_ns <= self.last_global_freeze_ts
+                || ts_ns.saturating_sub(self.last_global_freeze_ts) < GLOBAL_FREEZE_COOLDOWN_NS)
+        {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+        self.refill(ts_ns);
+        let coalesced = self.last_wake_burst_ns > 0
+            && (ts_ns <= self.last_wake_burst_ns
+                || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
+        let ecost = if coalesced { 0.5 } else { 1.0 };
+        if self.emergency_tokens < ecost {
+            self.cues_clamped = self.cues_clamped.saturating_add(1);
+            return None;
+        }
+        self.emergency_tokens -= ecost;
+        self.last_global_freeze_ts = self.last_global_freeze_ts.max(ts_ns);
+        if !coalesced {
+            self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
+            self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
+        }
+        let nonce = self.nonce_seq;
+        self.nonce_seq = self.nonce_seq.saturating_add(1);
+        self.record_nonce(nonce);
+        self.cues_emitted = self.cues_emitted.saturating_add(1);
+        Some(CueCommand {
+            kind: CueKind::FreezeLearners,
+            target_pid,
+            target_lineage,
+            target_artifact,
+            target_peer,
+            ts_ns,
+            origin_plane,
+            cue_nonce: nonce,
+            coalesced,
+        })
     }
 
     /// Attempt to admit and construct a coalesced `CueCommand` for `ent`.
@@ -206,25 +308,58 @@ impl VoiGovernor {
         target_artifact: u64,
         target_peer: u64,
         critical: bool,
+        strict_mode: bool,
     ) -> Option<CueCommand> {
+        if matches!(kind, CueKind::FreezeLearners) {
+            return self.try_emit_global_freeze(
+                ts_ns,
+                origin_plane,
+                target_pid,
+                target_lineage,
+                target_artifact,
+                target_peer,
+            );
+        }
+
         let last_c = ent.last_cue_ts.get(kind.idx()).copied().unwrap_or(0);
-        if last_c > 0 && ts_ns >= last_c && ts_ns.saturating_sub(last_c) < ENTITY_CUE_COOLDOWN_NS {
+        // Strictly monotonic cooldown: backward or within-window timestamps are clamped.
+        if last_c > 0 && (ts_ns <= last_c || ts_ns.saturating_sub(last_c) < ENTITY_CUE_COOLDOWN_NS)
+        {
             self.cues_clamped = self.cues_clamped.saturating_add(1);
             return None;
         }
 
-        if !critical && !matches!(kind, CueKind::FreezeLearners) {
-            let lambda = match self.power {
-                MeshPower::Battery => 0.55,
-                MeshPower::AcPower => 0.25,
+        self.refill(ts_ns);
+        let coalesced = self.last_wake_burst_ns > 0
+            && (ts_ns <= self.last_wake_burst_ns
+                || ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS);
+
+        if critical {
+            // Bounded emergency reserve: prevents uncapped battery DoS while admitting genuine crises.
+            let ecost = if coalesced { 0.5 } else { 1.0 };
+            if self.emergency_tokens < ecost {
+                self.cues_clamped = self.cues_clamped.saturating_add(1);
+                return None;
+            }
+            self.emergency_tokens -= ecost;
+        } else {
+            let lambda = match (self.power, strict_mode) {
+                (MeshPower::Battery, false) => 0.55,
+                (MeshPower::Battery, true) => 0.40,
+                (MeshPower::AcPower, false) => 0.25,
+                (MeshPower::AcPower, true) => 0.18,
             };
             let expected_gain = log_e.max(0.0) * 1.15;
             if expected_gain - lambda * kind.energy_cost() <= 0.0 {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
             }
-            self.refill(ts_ns);
-            let tcost = kind.token_cost();
+            // Wakeup-aware C-state metering: starting a new wake burst always debits >= 1.0 token.
+            let tcost = if coalesced {
+                kind.token_cost()
+            } else {
+                kind.token_cost().max(1.0)
+            };
             if self.tokens < tcost {
                 self.cues_clamped = self.cues_clamped.saturating_add(1);
                 return None;
@@ -233,19 +368,17 @@ impl VoiGovernor {
         }
 
         if let Some(slot) = ent.last_cue_ts.get_mut(kind.idx()) {
-            *slot = ts_ns;
+            *slot = (*slot).max(ts_ns);
         }
 
-        let coalesced = self.last_wake_burst_ns > 0
-            && ts_ns >= self.last_wake_burst_ns
-            && ts_ns.saturating_sub(self.last_wake_burst_ns) <= COALESCE_WINDOW_NS;
         if !coalesced {
             self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
-            self.last_wake_burst_ns = ts_ns;
+            self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
         }
 
         let nonce = self.nonce_seq;
         self.nonce_seq = self.nonce_seq.saturating_add(1);
+        self.record_nonce(nonce);
         self.cues_emitted = self.cues_emitted.saturating_add(1);
         match kind {
             CueKind::MemInspect => self.mem_cues_emitted = self.mem_cues_emitted.saturating_add(1),

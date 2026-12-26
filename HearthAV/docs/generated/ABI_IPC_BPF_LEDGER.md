@@ -257,11 +257,11 @@ Named `hearth-ipc` listeners and `ipc::connect` call sites in workspace sources,
 | Endpoint | Listener | Rust clients |
 | :--- | :--- | :--- |
 | `alerts` | [hearth-ipc L75](../../core/crates/hearth-ipc/src/lib.rs#L75) | [hearth-ctl L128](../../core/bins/hearth-ctl/src/main.rs#L128) |
-| `alerts-v2` | [hearthd L1034](../../core/bins/hearthd/src/service.rs#L1034) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
-| `alerts-v3` | [hearthd L1035](../../core/bins/hearthd/src/service.rs#L1035) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
-| `apps` | [hearthd L1037](../../core/bins/hearthd/src/service.rs#L1037) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
-| `control` | [hearthd L1234](../../core/bins/hearthd/src/service.rs#L1234) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
-| `feed` | [hearthd L1243](../../core/bins/hearthd/src/service.rs#L1243) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
+| `alerts-v2` | [hearthd L1039](../../core/bins/hearthd/src/service.rs#L1039) | [hearth-ctl L125](../../core/bins/hearth-ctl/src/main.rs#L125) |
+| `alerts-v3` | [hearthd L1040](../../core/bins/hearthd/src/service.rs#L1040) | [hearth-ctl L118](../../core/bins/hearth-ctl/src/main.rs#L118) |
+| `apps` | [hearthd L1042](../../core/bins/hearthd/src/service.rs#L1042) | [hearth-ctl L204](../../core/bins/hearth-ctl/src/main.rs#L204) |
+| `control` | [hearthd L1239](../../core/bins/hearthd/src/service.rs#L1239) | [hearth-ctl L50](../../core/bins/hearth-ctl/src/main.rs#L50), [hearth-contain L213](../../core/crates/hearth-contain/src/job.rs#L213) |
+| `feed` | [hearthd L1248](../../core/bins/hearthd/src/service.rs#L1248) | [hearth-feedd L49](../../core/bins/hearth-feedd/src/main.rs#L49) |
 | `gate` | [hearthd L257](../../core/bins/hearthd/src/gate.rs#L257) | [hearthd L602](../../core/bins/hearthd/src/gate.rs#L602) |
 
 ## 5. Python `ctypes` / `CDLL` Native FFI Bridges

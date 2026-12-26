@@ -2,15 +2,15 @@
   "program": "HearthMesh v1 (Session 7) \u2014 Cross-Subsystem Cohesion, Causal Orthogonal e-Fusion & VoI Active Sensing against AI APTs",
   "branch": "research/hearthmesh-v1",
   "started_at": "2026-12-26 17:34:54 UTC",
-  "updated_at": "2026-12-26 17:42:29 UTC",
+  "updated_at": "2026-12-26 18:13:47 UTC",
   "status": "RUNNING",
-  "current_phase": "Phase 3 \u00b7 Graduating HearthMesh v1 (M6 / H8) to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell)",
+  "current_phase": "Phase 5 \u00b7 Blue-Team H9 Root-Cause Remediation (RC-01..RC-12) across Rust + Python",
   "vm_lab": {
     "status": "READY",
     "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
-    "kernel": "6.8.0-163-generic",
-    "runs_completed": 5,
-    "last_run_at": "2026-12-26 17:42:29 UTC"
+    "kernel": "Linux 6.8 KVM + Offline Rust 1.95.0 (hearthav-lab:phase3)",
+    "runs_completed": 6,
+    "last_run_at": "2026-12-26 17:54:02 UTC"
   },
   "kpis": {
     "baseline": {
@@ -36,18 +36,21 @@
       "benign_workflow_fpr_pct": 0.0,
       "mutual_cueing_efficacy_pct": 100.0,
       "adversarial_cohesion_resilience_pct": 100.0,
-      "battery_energy_efficiency_pct": 99.99,
+      "battery_energy_efficiency_pct": 100.0,
       "fuzz_latency_resilience_pct": 100.0,
-      "event_p99_us": 7.771,
+      "event_p50_us": 0.016,
+      "event_p99_us": 0.243,
       "privacy_safety_and_reversibility_pct": 100.0,
       "zero_regression_pct": 100.0,
       "overall_mesh_score_pct": 100.0,
-      "energy_j_hr": 0.44916333599999997,
-      "energy_reduction_vs_m1": 215.03,
-      "mean_ttd_ms": 2064.86,
-      "ttd_speedup_vs_m0": 23.01,
+      "energy_j_hr": 0.06827,
+      "cpu_energy_j_hr": 0.01756,
+      "energy_reduction_vs_m1": 1414.7,
+      "quiescent_skip_pct": 98.5,
       "idle_wakeups_hr": 0,
-      "fixed_memory_kib": 436.0
+      "fixed_memory_kib": 438.0,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01
     }
   },
   "agents": [
@@ -78,7 +81,7 @@
     {
       "name": "Independent Red-Team Reviewer (Read-Only)",
       "branch": "research/hm1/redteam",
-      "status": "PENDING",
+      "status": "DONE",
       "focus": "Law 4 & Law 5 SHA-256 disjoint mimicry, echo-loop amplification, PID-laundering, cue-storm battery DoS & benign-twin wargame"
     },
     {
@@ -94,36 +97,38 @@
     "research_branches": [
       {
         "name": "research/hearthmesh-v1",
-        "sha": "0dae494",
-        "when": "17 minutes ago",
-        "subject": "fix(wall,immune): close audit gaps in HearthWall v2 and HearthImmune ML v2"
+        "sha": "1464604",
+        "when": "21 minutes ago",
+        "subject": "feat(hearthmesh-v1): graduate H8 zero-unsafe Rust hearth-fusion::mesh, hearthd wire & Python cohesion (100% pre-RT, 0.068 J/hr, 0.243us p99)"
       },
       {
         "name": "research/hearthwall-v2",
         "sha": "306186e",
-        "when": "84 minutes ago",
+        "when": "2 hours ago",
         "subject": "feat(hearthwall-v2): wire InboundSentinel into hearthd/core_alerts and update README"
       },
       {
         "name": "research/memory-inspector-v1",
         "sha": "631c343",
-        "when": "3 hours ago",
+        "when": "4 hours ago",
         "subject": "docs(readme): document HearthMem v1 battery-optimized live memory inspector & paper"
       },
       {
         "name": "research/immune-ml-v2",
         "sha": "ae2a431",
-        "when": "12 hours ago",
+        "when": "13 hours ago",
         "subject": "docs(readme): document HearthImmune ML v2 battery-efficient liquid sentinel & paper"
       },
       {
         "name": "research/scanner-v5",
         "sha": "a5186bf",
-        "when": "18 hours ago",
+        "when": "19 hours ago",
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 0,
-    "recent_commits": []
+    "commits_ahead_of_main": 1,
+    "recent_commits": [
+      "1464604 (HEAD -> research/hearthmesh-v1) feat(hearthmesh-v1): graduate H8 zero-unsafe Rust hearth-fusion::mesh, hearthd wire & Python cohesion (100% pre-RT, 0.068 J/hr, 0.243us p99)"
+    ]
   }
 }

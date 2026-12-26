@@ -1,9 +1,9 @@
 # HearthMesh v1 (Session 7) — Scientific Lab Notebook
 
 - **Branch:** `research/hearthmesh-v1`
-- **Status:** `RUNNING` — Phase 0 · Booted Scientific Toolkit, Verified KVM + Offline Rust Lab & 26-Citation Literature Survey
-- **Started:** 2026-12-26 17:34:54 UTC · **Last Updated:** 2026-12-26 17:42:29 UTC
-- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 5)
+- **Status:** `RUNNING` — Phase 4 · Launching Independent Read-Only Red-Team Law 4 Wargame on Graduated HearthMesh v1 (H8)
+- **Started:** 2026-12-26 17:34:54 UTC · **Last Updated:** 2026-12-26 18:13:47 UTC
+- **Secure VM Lab:** `READY` (Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3), runs: 6)
 
 ## Headline Cross-Subsystem Cohesion, Mutual-Cueing & Battery KPI Progression (KVM + Offline Rust Lab)
 
@@ -13,18 +13,21 @@
 | `benign_workflow_fpr_pct` | `0.0` | `0.0` | `+0.00` |
 | `mutual_cueing_efficacy_pct` | `0.0` | `100.0` | `+100.00` |
 | `adversarial_cohesion_resilience_pct` | `57.14` | `100.0` | `+42.86` |
-| `battery_energy_efficiency_pct` | `83.79` | `99.99` | `+16.20` |
+| `battery_energy_efficiency_pct` | `83.79` | `100.0` | `+16.21` |
 | `fuzz_latency_resilience_pct` | `100.0` | `100.0` | `+0.00` |
-| `event_p99_us` | `1.454` | `7.771` | `+6.32` |
+| `event_p99_us` | `1.454` | `0.243` | `-1.21` |
 | `privacy_safety_and_reversibility_pct` | `80.0` | `100.0` | `+20.00` |
 | `zero_regression_pct` | `100.0` | `100.0` | `+0.00` |
 | `overall_mesh_score_pct` | `67.8` | `100.0` | `+32.20` |
-| `energy_j_hr` | `1.670005488` | `0.44916333599999997` | `-1.22` |
-| `energy_reduction_vs_m1` | `57.84` | `215.03` | `+157.19` |
+| `energy_j_hr` | `1.670005488` | `0.06827` | `-1.60` |
+| `energy_reduction_vs_m1` | `57.84` | `1414.7` | `+1356.86` |
 | `mean_ttd_ms` | `47507.21` | `2064.86` | `-45442.35` |
 | `ttd_speedup_vs_m0` | `1.0` | `23.01` | `+22.01` |
 | `idle_wakeups_hr` | `810` | `0` | `-810` |
-| `fixed_memory_kib` | `310.0` | `436.0` | `+126.00` |
+| `fixed_memory_kib` | `310.0` | `438.0` | `+128.00` |
+| `event_p50_us` | `—` | `0.016` | `—` |
+| `cpu_energy_j_hr` | `—` | `0.01756` | `—` |
+| `quiescent_skip_pct` | `—` | `98.5` | `—` |
 
 ## Session 7 Hypotheses Ledger (`H1`+)
 
@@ -37,7 +40,8 @@
 | **H5** | S7-C2 | **REVISED** | `research/hearthmesh-v1` | `—` | Uncued Orthogonal-Plane e-Fusion (OP-eFuse) + 3-Hop CTEG + CRC-Mesh (M4) |
 | **H6** | S7-C2 | **REVISED** | `research/hearthmesh-v1` | `—` | Dormant-Until-Cued VoI Attentional Cascade (Uncoalesced Python M5) |
 | **H7** | S7-C2 | **REVISED** | `research/hearthmesh-v1` | `—` | Coalesced Token-Bucket VoI HearthMesh (Optimized Python M5b) |
-| **H8** | S7-C3 | **PROPOSED** | `research/hearthmesh-v1` | `—` | Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell) |
+| **H8** | S7-C3 | **REVISED** | `research/hearthmesh-v1` | `1464604` | Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell) |
+| **H9** |  | **TESTING** | `` | `—` | Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity |
 
 ### H1 — Quantify Uncoupled 8-Subsystem Silo Baseline (M0) in Air-Gapped KVM VM (`ACCEPTED`)
 - **Cycle:** S7-C0 · **Owner:** Cross-Plane Corpus & Energy Scientist · **Branch:** `research/hearthmesh-v1` · **Commit:** `pending`
@@ -95,12 +99,20 @@
 - **Acceptance Criteria:** CPDR=100%, BTFR=0%, CUEE=100%, AERS=100%, PRVS=100%, event_p99_us <= 50 us, BEEP >= 94%.
 - **Conclusion:** VALIDATED IN PYTHON -> MOTIVATES RUST M6 (H8): Adding 25ms Race-to-Idle coalescing + battery-aware VoI token bucket (M5b) achieved 100.00% across CPDR/CUEE/AERS/PRVS with 0.00% BTFR and 0.4492 J/hr (215x vs M1, 3.7x below M0 silos, 187.8x lower sensor energy). Crucially, 88.0% of M5b's remaining energy (0.3952 J/hr; p99=7.77us) is CPython CPU overhead — proving zero-unsafe Rust graduation (H8) can slash total energy ~10x further (~0.07 J/hr) and p99 below 1.0us!
 
-### H8 — Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell) (`PROPOSED`)
-- **Cycle:** S7-C3 · **Owner:** Rust Core & Python Mesh Engineer · **Branch:** `research/hearthmesh-v1` · **Commit:** `pending`
+### H8 — Graduate HearthMesh v1 to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell) (`REVISED`)
+- **Cycle:** S7-C3 · **Owner:** Rust Core & Python Mesh Engineer · **Branch:** `research/hearthmesh-v1` · **Commit:** `1464604`
 - **Problem:** Production HearthAV needs sub-10us zero-unsafe Rust core cohesion in hearthd paired with fail-closed Python session cohesion.
 - **Hypothesis:** Graduating M6 into `#![forbid(unsafe_code)]` Rust (`HearthAV/core/crates/hearth-fusion/src/mesh/` + `hearthd` wiring) and flat-runtime Python (`HearthAV/src/monitoring/{hearth_mesh_rules.py,hearth_mesh.py}` + live wiring in `monitor.py`, `core_alerts.py`, `behavior.py`, `hearth_immune.py`, `bash_inspector.py` safe signal bridge) will achieve overall_mesh_score_pct >= 99.0%, CPDR=100%, BTFR=0.0%, CUEE=100%, AERS=100%, BEEP >= 98% (>= 40x vs M1 & < M0), native Rust p99 <= 10 us, PRVS=100%, ZREG=100%, and 100% Rust<->Python catalog parity.
 - **Null Hypothesis (`H0`):** H0: Graduating into production introduces Rust clippy/rustdoc failures, import cycles, gen_docs drift, Rust<->Python parity mismatches, or unseen bypasses discovered by Independent Read-Only Red-Team (Law 4 & Law 5).
 - **Acceptance Criteria:** overall_mesh_score_pct >= 99.0%, CPDR=100%, BTFR=0.0%, CUEE=100%, AERS=100%, BEEP >= 98%, p99 <= 10 us (Rust), PRVS=100%, ZREG=100%, gen_docs --check EXIT 0, cargo test/clippy/doc PASS, AND subsequent Independent Read-Only Red-Team Law 4 + Law 5 unconditional ACCEPT.
+- **Conclusion:** REVISED following Law 4 Independent Read-Only Red-Team Audit (Verdict: REJECT, 4/28 probes passed, 0 SHA-256 overlap across 28 brand-new probes, 0 files touched in HearthAV/). Red-Team uncovered 12 real root causes (4 CRITICAL, 5 HIGH, 3 MEDIUM): RC-01 compound exponential erasure in decay_to()/Spawn; RC-02 backward clock token minting & 2ms TSC bridge drop; RC-03 uncapped critical=true WallEgressHold & global FreezeLearners DoS + missed initial pid=0 loss cue; RC-04 Rust f32/f64 cause_ring truncation + event_count<=1 neutralization bypass + 12/16 ring eviction; RC-05 observation_from_alert (PID N) regex spoofing & start_ns=0 PID reuse; RC-06 latch exhaustion (260 R1 dummies) & pid_index cold eviction; RC-07 anti-echo bypass (cue_nonce=0,!independent_physical) & forged nonce suppression; RC-08 hearthd Shadow dead-code / missing resume_learning / card mapping + monitor procs.pending[str]=None & lost_evidence loop; RC-09 sticky benign_role APT suppression, bridge flood eviction, & cross-PID cause_key=0 erasure; RC-10 ingest_raw 2^62 clamp collision, Python dead-key cues, & Strict/compositor parity; RC-11 Shadow R5/corroboration leak, missing catalog IDs, & sysfs power tautology; RC-12 0.35 token_cost 3600 wakes/hr battery drain, unattributed-before-lineage orphan, & non-decaying tactics. Escalating to H9 Blue-Team root-cause remediation.
+
+### H9 — Blue-Team Root-Cause Remediation of Law 4 Findings (RC-01..RC-12) with 100% Rust<->Python Parity (`TESTING`)
+- **Cycle:** — · **Owner:** — · **Branch:** `—` · **Commit:** `pending`
+- **Problem:** —
+- **Hypothesis:** —
+- **Null Hypothesis (`H0`):** H0: Root-cause remediation either breaks existing M6 corpus recall/BTFR/energy SLAs, exceeds the 512 KiB Rust L2 SRAM ceiling or 2,000 LOC Python module budget, fails any of the 28 Law 4 probes, introduces Rust<->Python divergence, or fails brand-new SHA-256-disjoint Law 5 unseen adversarial/benign probes.
+- **Acceptance Criteria:** —
 
 ## Recorded Benchmark Cycles
 
@@ -112,3 +124,5 @@
   - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 89.19, "benign_workflow_fpr_pct": 0.0, "cross_plane_apt_recall_pct": 92.86, "energy_j_hr": 1.4270097359999998, "energy_reduction_vs_m1": 67.68, "event_p99_us": 7.278, "fixed_memory_kib": 384.0, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 540, "mean_ttd_ms": 6375.07, "mutual_cueing_efficacy_pct": 12.5, "overall_mesh_score_pct": 86.82, "privacy_safety_and_reversibility_pct": 100.0, "ttd_speedup_vs_m0": 7.45, "zero_regression_pct": 100.0}`
 - **`S7_C2_M5B_PYTHON`** (2026-12-26 17:42:29 UTC): M5b Coalesced Token-Bucket VoI HearthMesh (Python) in KVM (100% score, 0.4492 J/hr, 88% CPython CPU)
   - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 99.99, "benign_workflow_fpr_pct": 0.0, "cross_plane_apt_recall_pct": 100.0, "energy_j_hr": 0.44916333599999997, "energy_reduction_vs_m1": 215.03, "event_p99_us": 7.771, "fixed_memory_kib": 436.0, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 0, "mean_ttd_ms": 2064.86, "mutual_cueing_efficacy_pct": 100.0, "overall_mesh_score_pct": 100.0, "privacy_safety_and_reversibility_pct": 100.0, "ttd_speedup_vs_m0": 23.01, "zero_regression_pct": 100.0}`
+- **`S7_C3_M6_RUST_GRAD`** (2026-12-26 17:54:02 UTC): Graduated M6 zero-unsafe Rust hearth-fusion::mesh + hearthd + Python hearth_mesh (pre-Red-Team)
+  - Summary: `{"adversarial_cohesion_resilience_pct": 100.0, "battery_energy_efficiency_pct": 100.0, "benign_workflow_fpr_pct": 0.0, "cpu_energy_j_hr": 0.01756, "cross_plane_apt_recall_pct": 100.0, "energy_j_hr": 0.06827, "energy_reduction_vs_m1": 1414.7, "event_p50_us": 0.016, "event_p99_us": 0.243, "fixed_memory_kib": 438.0, "fuzz_latency_resilience_pct": 100.0, "idle_wakeups_hr": 0, "mean_ttd_ms": 2064.86, "mutual_cueing_efficacy_pct": 100.0, "overall_mesh_score_pct": 100.0, "privacy_safety_and_reversibility_pct": 100.0, "quiescent_skip_pct": 98.5, "ttd_speedup_vs_m0": 23.01, "zero_regression_pct": 100.0}`

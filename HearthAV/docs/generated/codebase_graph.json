@@ -1230,27 +1230,27 @@
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1034,
+          "line": 1039,
           "name": "alerts-v2"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1035,
+          "line": 1040,
           "name": "alerts-v3"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1037,
+          "line": 1042,
           "name": "apps"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1234,
+          "line": 1239,
           "name": "control"
         },
         {
           "file": "HearthAV/core/bins/hearthd/src/service.rs",
-          "line": 1243,
+          "line": 1248,
           "name": "feed"
         },
         {
@@ -2276,16 +2276,16 @@
       "mod_total": 148,
       "pub_cls_doc": 79,
       "pub_cls_total": 186,
-      "pub_fn_doc": 608,
-      "pub_fn_total": 1822
+      "pub_fn_doc": 614,
+      "pub_fn_total": 1832
     },
     "python_modules": 148,
     "python_tests": 130,
     "rust_docstrings": {
-      "pub_doc": 872,
-      "pub_total": 1810,
+      "pub_doc": 897,
+      "pub_total": 1835,
       "rs_files": 198,
-      "rs_loc": 123515,
+      "rs_loc": 124481,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -2715,12 +2715,12 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1365,
+      "loc": 1382,
       "long_functions": [],
       "name": "behavior",
       "path": "HearthAV/src/monitoring/behavior.py",
       "public_classes": 5,
-      "public_functions": 37,
+      "public_functions": 38,
       "rel": "src/monitoring/behavior.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3943,12 +3943,12 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 737,
+      "loc": 1298,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
       "public_classes": 1,
-      "public_functions": 17,
+      "public_functions": 24,
       "rel": "src/monitoring/hearth_mesh.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -3967,12 +3967,12 @@
         "hearth_mesh"
       ],
       "imports": [],
-      "loc": 334,
+      "loc": 453,
       "long_functions": [],
       "name": "hearth_mesh_rules",
       "path": "HearthAV/src/monitoring/hearth_mesh_rules.py",
       "public_classes": 3,
-      "public_functions": 5,
+      "public_functions": 7,
       "rel": "src/monitoring/hearth_mesh_rules.py",
       "runtime_paths": [],
       "so_targets": [],
@@ -6056,7 +6056,7 @@
         "scanner",
         "self_identity"
       ],
-      "loc": 1998,
+      "loc": 1999,
       "long_functions": [],
       "name": "monitor",
       "path": "HearthAV/src/monitoring/monitor.py",
@@ -11153,7 +11153,7 @@
       "references": [
         {
           "kind": "module",
-          "line": 29,
+          "line": 35,
           "target": "src/monitoring/hearth_mesh_rules.py"
         }
       ],
@@ -11333,22 +11333,22 @@
         },
         {
           "kind": "deferred",
-          "line": 1254,
+          "line": 1255,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
-          "line": 1307,
-          "target": "src/immune/hearth_immune.py"
-        },
-        {
-          "kind": "deferred",
-          "line": 1331,
+          "line": 1308,
           "target": "src/immune/hearth_immune.py"
         },
         {
           "kind": "deferred",
           "line": 1332,
+          "target": "src/immune/hearth_immune.py"
+        },
+        {
+          "kind": "deferred",
+          "line": 1333,
           "target": "src/immune/hi_bindings.py"
         }
       ],
@@ -17578,19 +17578,19 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/lib.rs"
         },
         {
-          "loc": 428,
+          "loc": 709,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 880,
+          "loc": 1248,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 435,
+          "loc": 601,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
-          "loc": 270,
+          "loc": 403,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/voi.rs"
         },
         {
@@ -17639,7 +17639,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 9654,
+      "loc": 10602,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -18365,7 +18365,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1852,
+          "loc": 1870,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18394,7 +18394,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10047,
+      "loc": 10065,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."
@@ -18402,7 +18402,7 @@
   },
   "schema_version": 1,
   "size_budgets": {
-    "largest_py_module_loc": 1998,
+    "largest_py_module_loc": 1999,
     "largest_rust_file_loc": 2431,
     "legacy_py_function_caps": {
       "hearth_immune.py:handle_signal": 347,

@@ -29,8 +29,8 @@ class TestHearthMeshProduction(unittest.TestCase):
         src = rust_mod.read_text(encoding="utf-8")
         rust_rules = set(re.findall(r'"(mesh\.[a-z0-9_]+)"', src))
         rust_cues = set(re.findall(r'"(cue\.[a-z0-9_]+)"', src))
-        # Filter out non-catalog internal rule IDs
-        rust_rules -= {"mesh.none", "mesh.echo_rejected", "mesh.shadow_cue"}
+        # Filter out non-alert internal sentinel
+        rust_rules -= {"mesh.none"}
         self.assertEqual(rust_rules, set(rules.MESH_RULE_CATALOG.keys()))
         self.assertEqual(rust_cues, set(rules.MESH_CUE_CATALOG))
         for rid in rules.MESH_RULE_CATALOG:
@@ -140,25 +140,74 @@ class TestHearthMeshProduction(unittest.TestCase):
 
     def test_monitor_dispatch_bridge_queues_mem_cue_and_freezes_on_crossview(self):
         frozen_called = []
-        pending_pids = {}
+        cued_pids = []
         mon = SimpleNamespace(
             mesh=hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery"),
-            processes=SimpleNamespace(pending=pending_pids),
+            processes=SimpleNamespace(cue_pid=lambda pid: cued_pids.append(pid)),
             bulk=(),
             lost_evidence=lambda: frozen_called.append(True),
         )
         v1 = hearth_mesh.dispatch_monitor_signal(
-            mon, "review", "Kernel sensor", "Memory execution observed (PID 4242)", "sensor.memory_execution"
+            mon, "review", "Gate", "Launch denied (PID 4242)", "gate.denied"
         )
         self.assertIsNotNone(v1)
-        self.assertIn("4242", pending_pids)
+        self.assertIn(4242, cued_pids)
 
         v2 = hearth_mesh.dispatch_monitor_signal(
             mon, "error", "HearthAV", "Repeated process checks disagreed", "coverage.cross_view"
         )
         self.assertIsNotNone(v2)
         self.assertEqual(v2.response_level, 5)
-        self.assertTrue(frozen_called)
+        self.assertEqual(len(frozen_called), 1)
+        # Routine follow-up alert must NOT repeatedly loop lost_evidence()
+        hearth_mesh.dispatch_monitor_signal(mon, "review", "Gate", "Normal review (PID 4300)", "gate.review")
+        self.assertEqual(len(frozen_called), 1)
+
+    def test_h9_redteam_anti_spoofing_power_shadow_and_u64_regressions(self):
+        # RC-05: filename '(PID 1)' must NOT spoof PID 1 or frame PID 7777
+        o1 = hearth_mesh.observation_from_alert(
+            "deception.cred_read", "Blocked '/tmp/invoice (PID 1).txt' by dropper (PID 4567)", ts_ns=100 * SEC
+        )
+        self.assertIsNotNone(o1)
+        self.assertEqual(o1.pid, 4567)
+        o2 = hearth_mesh.observation_from_alert(
+            "deception.major", "Canary hit on '/tmp/notes (PID 7777).docx'", ts_ns=101 * SEC
+        )
+        self.assertIsNotNone(o2)
+        self.assertEqual(o2.pid, 0)
+
+        # RC-10: full u64 range above 2^62 must NOT collide in ingest_raw
+        eng = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for idx, pl in enumerate((rules.PLANE_STATIC, rules.PLANE_MEMORY, rules.PLANE_NETWORK)):
+            eng.ingest_raw({
+                "ts_ns": 200 * SEC + idx * SEC, "plane": pl, "tactic": rules.TAC_EXFIL_C2,
+                "e_value": 5.0, "pid": 5101, "start_ns": 1, "lineage_id": 0xA000_0000_0000_0002,
+                "cause_key": 700 + idx,
+            })
+        benign = eng.ingest_raw({
+            "ts_ns": 205 * SEC, "plane": rules.PLANE_KERNEL, "tactic": rules.TAC_EXECUTION,
+            "e_value": 1.4, "pid": 5102, "start_ns": 2, "lineage_id": 0x9000_0000_0000_0001,
+            "cause_key": 799,
+        })
+        self.assertEqual(benign.response_level, 0)
+
+        # RC-11: unknown battery status with offline AC fails safe to 'battery'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bat = root / "BAT0"
+            bat.mkdir()
+            (bat / "type").write_text("Battery\n", encoding="ascii")
+            (bat / "status").write_text("Unknown\n", encoding="ascii")
+            ac = root / "ACAD"
+            ac.mkdir()
+            (ac / "type").write_text("Mains\n", encoding="ascii")
+            (ac / "online").write_text("0\n", encoding="ascii")
+            self.assertEqual(rules.detect_mesh_power_profile(root), "battery")
+
+        # RC-08: verified path classifier rejects /tmp/ spoofing
+        self.assertEqual(rules.classify_verified_benign_role("/usr/bin/dpkg"), "pkg")
+        self.assertEqual(rules.classify_verified_benign_role("/tmp/dpkg"), "")
+        self.assertEqual(rules.classify_verified_benign_role("/usr/bin/../tmp/dpkg"), "")
 
 
 if __name__ == "__main__":
