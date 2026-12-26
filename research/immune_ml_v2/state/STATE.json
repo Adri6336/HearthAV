@@ -2,7 +2,7 @@
   "program": "HearthImmune ML v2 (Session 4) \u2014 Battery-Efficient Liquid/Event-Driven ML & Closed-Loop Active Healing R&D",
   "branch": "research/immune-ml-v2",
   "started_at": "2026-12-26 00:08:06 UTC",
-  "updated_at": "2026-12-26 02:14:14 UTC",
+  "updated_at": "2026-12-26 02:20:56 UTC",
   "status": "RUNNING",
   "current_phase": "Phase 6b \u00b7 H7b Structural Hardening (L5-RC1..L5-RC7) & Law 5b Re-Audit",
   "vm_lab": {
@@ -88,9 +88,9 @@
     "research_branches": [
       {
         "name": "research/immune-ml-v2",
-        "sha": "bd0f6f0",
-        "when": "24 minutes ago",
-        "subject": "Law 5b Red-Team Audit on H7b (62f8b19): REJECT (75/75 H6+Law5 pass, 9/21 unseen; L5B-RC1..RC5)"
+        "sha": "f13a162",
+        "when": "6 minutes ago",
+        "subject": "H7c: M10 smooth cliff-free 4-pillar dual-stage NCP liquid sentinel (KVM 99.27%, HEBG 95.38%, 858B L1d, 28/28 benign M0)"
       },
       {
         "name": "research/scanner-v5",
@@ -99,9 +99,10 @@
         "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
       }
     ],
-    "commits_ahead_of_main": 7,
+    "commits_ahead_of_main": 8,
     "recent_commits": [
-      "bd0f6f0 (HEAD -> research/immune-ml-v2) Law 5b Red-Team Audit on H7b (62f8b19): REJECT (75/75 H6+Law5 pass, 9/21 unseen; L5B-RC1..RC5)",
+      "f13a162 (HEAD -> research/immune-ml-v2) H7c: M10 smooth cliff-free 4-pillar dual-stage NCP liquid sentinel (KVM 99.27%, HEBG 95.38%, 858B L1d, 28/28 benign M0)",
+      "bd0f6f0 Law 5b Red-Team Audit on H7b (62f8b19): REJECT (75/75 H6+Law5 pass, 9/21 unseen; L5B-RC1..RC5)",
       "62f8b19 H7b: M9b 4-pillar sparse globally-monotone NCP liquid sentinel (75/75 H6+Law5, KVM 98.77%, 52.6us p99)",
       "6a5e726 research(immune-ml-v2): record H7 Law 5 unseen generalization REJECT audit (50/50 H6, 8/25 Law 5)",
       "4698844 feat(immune-ml): H7 dual-timescale monotone liquid sentinel (M8) fixing RC-1..RC-10",
@@ -110,5 +111,5 @@
       "c82a48c chore(immune-ml-v2): boot Session 4 scientific toolkit, literature review, 8-metric spec & H1-H7"
     ]
   },
-  "phase": "Phase 7c: Law 5c Unseen Generalization Re-Audit"
+  "phase": "Phase 7d: H7d (M10b) Active-Gated Cascade & Final Hardening"
 }

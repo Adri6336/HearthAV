@@ -360,11 +360,21 @@
   },
   {
     "id": "H7c",
-    "title": "Smooth Cliff-Free 4-Pillar Sparse Globally-Monotone NCP Liquid Sentinel (M10)",
-    "status": "TESTING",
+    "title": "Smooth Cliff-Free 4-Pillar Sparse Monotone Dual-Stage NCP Liquid Sentinel (M10)",
+    "status": "REVISED",
     "prediction": "Replacing razor-sharp _project_phi() step cliffs with smooth monotone power/product ramps, restoring smooth Stage-1 cred->Stage-2 socket conjunction, scoping enc-swarm by lineage family or untrusted origin, adding top-slow_norm eviction quota + full-string streaming SHA-256 + clamped _safe_threshold default achieves >=98% KVM score, 100% H6+Law5+Law5b regression (96/96), and unconditional Law 5c ACCEPT.",
     "falsification": "Any CRITICAL/HIGH evasion or unseen benign FP under independent Law 5c audit, or any safety/monotonicity/latency regression.",
-    "updated_at": "2026-12-26 01:50:12 UTC",
-    "created_at": "2026-12-26 01:50:12 UTC"
+    "updated_at": "2026-12-26 02:20:56 UTC",
+    "created_at": "2026-12-26 02:20:56 UTC",
+    "evidence": "KVM 99.27% overall (HEBG 95.38%, 858B L1d, 177 NNZ), 0 genuine H6/Law5/Law5b regressions (Theorem 1 independently verified True), 0/900 monotonicity drops, 0 safety breaks. Law 5c Independent Red-Team REJECT (8/20 unseen held) caught critical production bug L5C-RC1: unconditional idle pumping of h_s[9] into u_enc caused delayed-idle M2 detonation (4-15m after work) and 0/20 idle skips on benign daemons, plus L5C-RC2 (cred=0.45 dead-zone), L5C-RC3 (flatpak repair active M1 / 0.40*0.32 burst / clean-origin multi-family fork worm), and L5C-RC4 (_latch_keys per-family diversity). Superseded by H7d (M10b)."
+  },
+  {
+    "id": "H7d",
+    "title": "Active-Gated Dual-Stage Smooth Monotone 4-Pillar NCP Liquid Sentinel (M10b)",
+    "status": "TESTING",
+    "prediction": "Active-gating u_conf by phi[8]*u_lat (strict idle decay + exact-tau Delta-LIF skip), lowering cred_stage floor to 0.15 with smaller c_s[10..11], smooth enc_fast starting at 0.118, family-diverse _latch_keys, and broad clean-origin multi-process encryption swarm achieves >=99% KVM score, 0 genuine regressions, 0/900 monotonicity drops, 0 safety breaks, and unconditional Law 5d ACCEPT.",
+    "falsification": "Any delayed-idle FP, any CRITICAL/HIGH unseen evasion or benign FP under Law 5d audit, or any safety/monotonicity/latency break.",
+    "updated_at": "2026-12-26 02:20:56 UTC",
+    "created_at": "2026-12-26 02:20:56 UTC"
   }
 ]
