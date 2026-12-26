@@ -215,16 +215,30 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertIsNotNone(o_den)
         self.assertEqual(o_den.benign_role, "")
 
-        # RC-19: hard_integrity_frozen survives sync_learning_state(paused=False)
+        # RC-19/26: hard_integrity_frozen survives sync_learning_state(paused=False) and returns paused=True
         e_int = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
         e_int.ingest(rules.MeshObservation(
             ts_ns=400 * SEC, plane=rules.PLANE_INTEGRITY, tactic=rules.TAC_PRIV_ESC,
             e_value=15.0, hard_invariant=True,
         ))
-        hearth_mesh.sync_learning_state(e_int, paused=False)
+        self.assertTrue(hearth_mesh.sync_learning_state(e_int, paused=False))
         self.assertTrue(e_int.learning_frozen)
         e_int.force_resume_after_integrity_reset()
+        self.assertFalse(hearth_mesh.sync_learning_state(e_int, paused=False))
         self.assertFalse(e_int.learning_frozen)
+
+        # RC-25: 2-plane benign firefox repeat MUST NOT break benign discount to R3
+        e_ff = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        for r in range(2):
+            e_ff.ingest(rules.MeshObservation(
+                ts_ns=(500 + r) * SEC, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+                e_value=4.8, pid=7500, start_ns=75, lineage_id=7500, benign_role="browser", cause_key=75000 + r * 2,
+            ))
+            v_ff = e_ff.ingest(rules.MeshObservation(
+                ts_ns=(500 + r) * SEC + 50 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+                e_value=4.8, pid=7500, start_ns=75, lineage_id=7500, benign_role="browser", cause_key=75001 + r * 2,
+            ))
+            self.assertLessEqual(v_ff.response_level, 2)
 
 
 if __name__ == "__main__":

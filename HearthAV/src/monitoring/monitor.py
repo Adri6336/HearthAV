@@ -1163,8 +1163,8 @@ class Monitor:
                                                 or self.sweeps or self.tasks.load()[1])
             if not recovering:
                 self.resume_after = 0.
-            self.profile.pause(bool(unhealthy or recovering))
             hearth_mesh.sync_learning_state(self.mesh, bool(unhealthy or recovering))
+            self.profile.pause(bool(unhealthy or recovering or self.mesh.learning_frozen))
 
     def emit(self, level, *args, **kwargs):
         if level == "error":
@@ -1309,7 +1309,7 @@ class Monitor:
             _ass, rep = self.immune.assess_telemetry(
                 lineage_id, vector16, dt_seconds, pids=(pid,),
                 corroborated=bool(getattr(self, "mesh", None) and self.mesh.is_pid_corroborated(pid, hearth_mesh.parse_proc_start(_started))), canary_tripped=False,
-                allow_adapt=bool(self.settings.get("learn") and not self.profile.paused),
+                allow_adapt=bool(self.settings.get("learn") and not self.profile.paused and not (getattr(self, "mesh", None) and self.mesh.learning_frozen)),
                 is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}", min_dispatch_level=prev_lvl + 1,
             )
             lvl = int(getattr(rep, "final_response", 0)) if rep is not None else 0

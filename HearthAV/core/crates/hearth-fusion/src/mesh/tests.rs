@@ -725,3 +725,142 @@ fn h10_law5_rc13_to_rc21_regressions() {
     });
     assert!(v_max.learning_frozen);
 }
+
+#[test]
+fn h11_law5b_rc22_to_rc27_regressions() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 20_000 * SECOND;
+
+    // RC-22: expired-slot revival cannot exceed MAX_SLOTS_PER_PLANE (6), leaving room for 4-plane APT
+    for i in 0..16u64 {
+        let pl = if i < 6 {
+            Plane::Static
+        } else if i < 10 {
+            Plane::Kernel
+        } else {
+            Plane::Network
+        };
+        eng.ingest(&MeshObservation {
+            ts_ns: t0 + i * MS,
+            plane: pl,
+            tactic: Tactic::Recon,
+            e_value: 1.4,
+            pid: 7100,
+            start_ns: 71,
+            lineage_id: 7100,
+            cause_key: 71000 + i,
+            ..Default::default()
+        });
+    }
+    let t1 = t0 + 160_000 * SECOND;
+    for i in 0..16u64 {
+        eng.ingest(&MeshObservation {
+            ts_ns: t1 + i * MS,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 10.0,
+            pid: 7100,
+            start_ns: 71,
+            lineage_id: 7100,
+            cause_key: 71000 + i,
+            ..Default::default()
+        });
+    }
+    let apt = eng.ingest(&MeshObservation {
+        ts_ns: t1 + SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 8.0,
+        pid: 7100,
+        start_ns: 71,
+        lineage_id: 7100,
+        cause_key: 71999,
+        ..Default::default()
+    });
+    assert!(apt.response_level >= 3);
+
+    // RC-23: register_exec_role caches verified gnome-shell Esys provenance across non-Exec cards
+    let mut e_exec = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e_exec.register_exec_role(2100, 99001, "/usr/bin/gnome-shell");
+    let c1 = crate::Card {
+        pid: 2100,
+        start: 99001,
+        ts: t0,
+        lineage: 21001,
+        rule: "sensor.memory_execution",
+        score: 5.2,
+        ..crate::Card::default()
+    };
+    let c2 = crate::Card {
+        pid: 2100,
+        start: 99001,
+        ts: t0 + SECOND,
+        lineage: 21001,
+        rule: "fw.feed",
+        score: 5.4,
+        ..crate::Card::default()
+    };
+    e_exec.ingest_fusion_card(&c1);
+    let v_esys = e_exec.ingest_fusion_card(&c2);
+    assert_eq!(v_esys.response_level, 2);
+    assert_eq!(v_esys.rule_id, "mesh.esys_advisory_only");
+
+    // RC-24: 64-bit start_ns differing by 2^32 ns (4.295 s) MUST NOT collide
+    let mut e_pid = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let s1 = 10 * SECOND;
+    let s2 = s1 + (1u64 << 32);
+    e_pid.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 6.0,
+        pid: 61403,
+        start_ns: s1,
+        lineage_id: 0,
+        cause_key: 74001,
+        ..Default::default()
+    });
+    let no_col = e_pid.ingest(&MeshObservation {
+        ts_ns: t0 + 5 * SECOND,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 5.4,
+        pid: 61403,
+        start_ns: s2,
+        lineage_id: 0,
+        cause_key: 74002,
+        ..Default::default()
+    });
+    assert!(no_col.response_level <= 1);
+    assert_eq!(no_col.active_planes_mask & Plane::Memory.bit(), 0);
+
+    // RC-25: Repeat observations on same 2 benign planes MUST NOT trigger third_plane_compromise
+    let mut e_ff = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    for r in 0..2u64 {
+        e_ff.ingest(&MeshObservation {
+            ts_ns: t0 + r * SECOND,
+            plane: Plane::Memory,
+            tactic: Tactic::DefenseEvasion,
+            e_value: 4.8,
+            pid: 7500,
+            start_ns: 75,
+            lineage_id: 7500,
+            benign_role: BenignRole::Browser,
+            cause_key: 75000 + r * 2,
+            ..Default::default()
+        });
+        let v_ff = e_ff.ingest(&MeshObservation {
+            ts_ns: t0 + r * SECOND + 50 * MS,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 4.8,
+            pid: 7500,
+            start_ns: 75,
+            lineage_id: 7500,
+            benign_role: BenignRole::Browser,
+            cause_key: 75001 + r * 2,
+            ..Default::default()
+        });
+        assert!(v_ff.response_level <= 2);
+    }
+}

@@ -515,8 +515,10 @@ impl Host {
         }
         self.degraded = false;
         self.degraded_at = None;
-        pipeline.resume_learning();
         mesh.resume_learning();
+        if !mesh.learning_frozen() {
+            pipeline.resume_learning();
+        }
         self.signal_gate_health();
         self.sync_wall()?;
         Ok(())
@@ -1557,8 +1559,11 @@ pub(super) fn run() -> Result<()> {
                 .filter(|ev| {
                     ev.kind == hearth_abi::Kind::Exec && ev.reason == hearth_abi::Reason::None
                 })
-                .and_then(|ev| pipeline.package_path(ev.ts, ev.dev, ev.ino))
-                .map(str::to_owned);
+                .and_then(|ev| {
+                    let path = pipeline.package_path(ev.ts, ev.dev, ev.ino).map(str::to_owned);
+                    mesh.register_exec_role(ev.pid, ev.start, path.as_deref().unwrap_or(""));
+                    path
+                });
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();

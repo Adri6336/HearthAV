@@ -26,9 +26,11 @@ pub use voi::{CueCommand, CueKind, MeshPower, VoiGovernor};
 use std::collections::{BTreeMap, VecDeque};
 
 /// Hard capacity of the cold entity tier (NODLINK 2-tier cache).
-pub const MAX_COLD_ENTITIES: usize = 192;
+pub const MAX_COLD_ENTITIES: usize = 176;
 /// Hard capacity of the priority-protected latch entity tier (immune to dummy floods).
 pub const MAX_LATCH_ENTITIES: usize = 256;
+/// Hard capacity of the verified `Kind::Exec` provenance cache `(pid, start_ns) -> BenignRole`.
+pub const MAX_EXEC_PROVENANCE: usize = 256;
 /// Hard capacity of the `(dev, ino)` staged-artifact causal bridge (`384 cold + 128 hot`).
 pub const MAX_INODE_BRIDGES: usize = 512;
 /// Hard capacity of the remote-peer / Mirage causal bridge (`192 cold + 64 hot`).
@@ -419,8 +421,9 @@ pub struct MeshEngine {
     inode_bridge: PriorityBridgeTable,
     peer_bridge: PriorityBridgeTable,
     clipboard_bridge: PriorityBridgeTable,
-    pid_index_cold: BoundedTable<(u32, u64), u64>,
+    pid_index_cold: BoundedTable<(u32, u64), (u64, bool)>,
     pid_index_latch: BTreeMap<(u32, u64), (u64, u64)>,
+    exec_roles: BoundedTable<(u32, u64), BenignRole>,
     pid_latch_seq: u64,
     last_global_ts: u64,
     learning_frozen: bool,
@@ -449,6 +452,7 @@ impl MeshEngine {
             clipboard_bridge: PriorityBridgeTable::new(48, 16, 3.5, CLIPBOARD_BRIDGE_TTL_NS),
             pid_index_cold: BoundedTable::new(MAX_PID_INDEX_COLD),
             pid_index_latch: BTreeMap::new(),
+            exec_roles: BoundedTable::new(MAX_EXEC_PROVENANCE),
             pid_latch_seq: 0,
             last_global_ts: 0,
             learning_frozen: false,
@@ -463,13 +467,30 @@ impl MeshEngine {
     pub const fn fixed_memory_bytes() -> usize {
         let ent = core::mem::size_of::<EntityState>() + 32;
         let br = core::mem::size_of::<BridgeEntry>() + 32;
-        let pid_cold = core::mem::size_of::<((u32, u64), u64)>() + 32;
+        let pid_cold = core::mem::size_of::<((u32, u64), (u64, bool))>() + 32;
         let pid_latch = core::mem::size_of::<((u32, u64), (u64, u64))>() + 32;
+        let exec_entry = core::mem::size_of::<((u32, u64), BenignRole)>() + 32;
         (MAX_COLD_ENTITIES + MAX_LATCH_ENTITIES) * ent
             + (MAX_INODE_BRIDGES + MAX_PEER_BRIDGES + MAX_CLIPBOARD_BRIDGES) * br
             + MAX_PID_INDEX_COLD * pid_cold
             + MAX_PID_INDEX_LATCH * pid_latch
+            + MAX_EXEC_PROVENANCE * exec_entry
             + 4096
+    }
+
+    /// Register verified executing-binary provenance from a `Kind::Exec && Reason::None`
+    /// kernel event so subsequent non-`Exec` cards retain verified `E_sys`/`BenignRole`
+    /// classification even when the `Exec` frame emitted zero cards.
+    pub fn register_exec_role(&mut self, pid: u32, start_ns: u64, verified_path: &str) {
+        if pid == 0 {
+            return;
+        }
+        let role = BenignRole::from_verified_path(verified_path);
+        if matches!(role, BenignRole::None) {
+            self.exec_roles.remove(&(pid, start_ns));
+        } else {
+            self.exec_roles.insert((pid, start_ns), role);
+        }
     }
 
     /// Current operating mode.
@@ -531,7 +552,19 @@ impl MeshEngine {
             && raw_ts.saturating_sub(src_ts) <= ttl_ns
     }
 
-    fn merge_entity_into(src: &EntityState, dst: &mut EntityState, mono_ts: u64) {
+    fn synthetic_pid_key(pid: u32, start_ns: u64) -> u64 {
+        let mut h = u64::from(pid)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            ^ start_ns.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        h = (h ^ (h >> 30)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        h ^= h >> 31;
+        0x5000_0000_0000_0000 | (h & 0x0FFF_FFFF_FFFF_FFFF)
+    }
+
+    fn merge_entity_into(src: &EntityState, dst: &mut EntityState, raw_ts: u64) -> u64 {
+        // Strictly monotonic merge clock: never resurrect expired synthetic evidence on backward ts!
+        let merge_ts = raw_ts.max(src.last_seen_ns).max(dst.last_seen_ns).max(1);
+        dst.last_seen_ns = merge_ts;
         dst.esys_protected |= src.esys_protected;
         dst.hard_integrity |= src.hard_integrity;
         dst.hard_canary |= src.hard_canary;
@@ -548,22 +581,22 @@ impl MeshEngine {
         // Preserve unkeyed plane evidence + exact tactics_mask (no phantom Tactic::Execution!).
         for plane in Plane::ALL {
             if let Some(pe) = src.planes.get(plane.idx()) {
-                let ev_val = pe.effective_e(mono_ts);
+                let ev_val = pe.effective_e(merge_ts);
                 if ev_val > 1.05 {
-                    dst.merge_plane_with_tmask(plane, ev_val, mono_ts, 0, pe.tactics_mask);
+                    dst.merge_plane_with_tmask(plane, ev_val, merge_ts, 0, pe.tactics_mask);
                 }
             }
         }
         // Replay ALL live CauseSlots verbatim so zero causes are dropped on merge!
         for slot in &src.cause_ring {
             if slot.cause_key != 0 {
-                let ev_val = slot.effective_e(mono_ts);
+                let ev_val = slot.effective_e(merge_ts);
                 if ev_val > 1.05 {
                     if let Some(pl) = Plane::from_u8(slot.plane) {
                         dst.merge_plane_with_tmask(
                             pl,
                             ev_val,
-                            mono_ts,
+                            merge_ts,
                             slot.cause_key,
                             slot.tactics_mask,
                         );
@@ -571,6 +604,7 @@ impl MeshEngine {
                 }
             }
         }
+        merge_ts
     }
 
     /// Single canonical bounded insert into `pid_index_latch` (`<= MAX_PID_INDEX_LATCH`,
@@ -655,7 +689,7 @@ impl MeshEngine {
         self.pid_index_latch.insert(pk, (entity_key, seq));
     }
 
-    fn resolve_entity_key(&mut self, obs: &MeshObservation, mono_ts: u64) -> (u64, bool) {
+    fn resolve_entity_key(&mut self, obs: &MeshObservation, raw_ts: u64) -> (u64, bool) {
         if obs.lineage_id > 0 {
             if obs.pid > 0 {
                 let pk = (obs.pid, obs.start_ns);
@@ -663,7 +697,7 @@ impl MeshEngine {
                     .pid_index_latch
                     .get(&pk)
                     .map(|&(ek, _)| ek)
-                    .or_else(|| self.pid_index_cold.get(&pk).copied());
+                    .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
                 if let Some(old_k) = prev_key {
                     if old_k != obs.lineage_id {
                         let old_ent = self
@@ -674,9 +708,10 @@ impl MeshEngine {
                             if synth_ent.is_synthetic {
                                 self.pid_index_latch.remove(&pk);
                                 let mut target =
-                                    self.take_or_create_entity(obs.lineage_id, mono_ts, false);
-                                Self::merge_entity_into(&synth_ent, &mut target, mono_ts);
-                                let (le, am, _) = target.compute_fusion(mono_ts);
+                                    self.take_or_create_entity(obs.lineage_id, raw_ts, false);
+                                let merge_ts =
+                                    Self::merge_entity_into(&synth_ent, &mut target, raw_ts);
+                                let (le, am, _) = target.compute_fusion(merge_ts);
                                 target.active_planes_cached = am.count_ones() as u8;
                                 target.peak_log_e_q = target
                                     .peak_log_e_q
@@ -693,7 +728,7 @@ impl MeshEngine {
                         }
                     }
                 }
-                self.pid_index_cold.insert(pk, obs.lineage_id);
+                self.pid_index_cold.insert(pk, (obs.lineage_id, false));
                 if let Some(latched_ent) = self.latch.get(&obs.lineage_id) {
                     let lp = latched_ent.latch_priority();
                     self.pin_latched_pid(pk, obs.lineage_id, (lp.0, lp.1));
@@ -704,14 +739,18 @@ impl MeshEngine {
         if obs.pid > 0 {
             let pk = (obs.pid, obs.start_ns);
             if let Some(&(existing, _)) = self.pid_index_latch.get(&pk) {
-                return (existing, false);
+                let was_synth = self
+                    .latch
+                    .get(&existing)
+                    .map(|e| e.is_synthetic)
+                    .unwrap_or(false);
+                return (existing, was_synth);
             }
-            if let Some(&existing) = self.pid_index_cold.touch_get(&pk) {
-                return (existing, false);
+            if let Some(&(existing, was_synth)) = self.pid_index_cold.touch_get(&pk) {
+                return (existing, was_synth);
             }
-            let synth =
-                (u64::from(obs.pid) << 32) ^ (obs.start_ns & 0xFFFF_FFFF) ^ 0x5A5A_0001;
-            self.pid_index_cold.insert(pk, synth);
+            let synth = Self::synthetic_pid_key(obs.pid, obs.start_ns);
+            self.pid_index_cold.insert(pk, (synth, true));
             return (synth, true);
         }
         if obs.peer_hash > 0 {
@@ -1208,6 +1247,7 @@ impl MeshEngine {
             && ent.last_seen_ns > 0
             && ent_ts.saturating_sub(ent.last_seen_ns) > UNVERIFIED_PID_TTL_NS
         {
+            self.pid_index_latch.remove(&(obs.pid, 0));
             ent = EntityState::new(ekey, raw_ts);
             ent.is_synthetic = true;
         }
@@ -1233,9 +1273,10 @@ impl MeshEngine {
         };
         let (_, pre_active_mask, _) = ent.compute_fusion(ent_ts);
         let pre_planes = pre_active_mask.count_ones();
+        let is_new_plane = (pre_active_mask & obs.plane.bit()) == 0;
         let mem_bypass = matches!(obs.plane, Plane::Memory)
             && (e_raw >= 7.0 || (e_raw >= 3.5 && !role.is_jit_role()));
-        let third_plane_compromise = pre_planes >= 2 && e_raw >= 3.5;
+        let third_plane_compromise = is_new_plane && pre_planes >= 2 && e_raw >= 3.5;
         let exempt_from_discount = obs.hard_invariant
             || matches!(obs.plane, Plane::Integrity)
             || (matches!(obs.plane, Plane::Deception) && obs.verified_trap)
@@ -1343,12 +1384,26 @@ impl MeshEngine {
                 | "protect.rogue_bpf"
                 | "fusion.yara"
         );
-        let role = if target_file_denial {
-            BenignRole::None
-        } else {
-            verified_path
-                .map(BenignRole::from_verified_path)
+        let cached_exec_role = if card.pid > 0 {
+            self.exec_roles
+                .get(&(card.pid, card.start))
+                .copied()
                 .unwrap_or(BenignRole::None)
+        } else {
+            BenignRole::None
+        };
+        let role = if target_file_denial {
+            // Never confer a role from a target-file denial path; only allow verified Kind::Exec provenance.
+            cached_exec_role
+        } else {
+            let inline_role = verified_path
+                .map(BenignRole::from_verified_path)
+                .unwrap_or(BenignRole::None);
+            if !matches!(inline_role, BenignRole::None) {
+                inline_role
+            } else {
+                cached_exec_role
+            }
         };
         let obs = MeshObservation {
             ts_ns: card.ts,

@@ -587,11 +587,17 @@ impl EntityState {
         let mut found_idx: Option<usize> = None;
         for (idx, slot) in self.cause_ring.iter().enumerate() {
             if slot.cause_key == cause_key {
-                found_idx = Some(idx);
-                let live_eff = slot.effective_e(ts_ns);
-                if live_eff > 1.05 && e_clamped <= slot.peak_e {
+                if slot.effective_e(ts_ns) <= 1.05 {
+                    // Expired slot: clear first and route through canonical quota-enforced path!
+                    if let Some(dead) = self.cause_ring.get_mut(idx) {
+                        *dead = CauseSlot::default();
+                    }
+                    break;
+                }
+                if e_clamped <= slot.peak_e {
                     return;
                 }
+                found_idx = Some(idx);
                 break;
             }
         }
@@ -603,28 +609,63 @@ impl EntityState {
             let old_plane = self.cause_ring.get(idx).map(|s| s.plane).unwrap_or(0);
             if old_plane == plane as u8 {
                 if let Some(slot) = self.cause_ring.get_mut(idx) {
-                    let expired = slot.effective_e(ts_ns) <= 1.05;
                     slot.peak_e = e_clamped;
                     slot.last_ts_ns = ts_ns;
                     slot.seq = next_seq;
-                    if expired {
-                        slot.tactics_mask = eff_tmask;
-                    } else {
-                        slot.tactics_mask |= eff_tmask;
-                    }
+                    slot.tactics_mask |= eff_tmask;
                 }
             } else {
-                // Moving cause to a stronger plane: update slot in place (old plane
-                // immediately drops this cause with zero phantom ghosts!).
-                if let Some(slot) = self.cause_ring.get_mut(idx) {
+                // Cross-plane upgrade: check destination plane quota BEFORE evicting anything!
+                let mut dest_live = 0usize;
+                let mut dest_victim_idx: Option<usize> = None;
+                let mut dest_victim_eff = f64::INFINITY;
+                let mut dest_victim_ts = u64::MAX;
+                let mut dest_victim_seq = u16::MAX;
+                for (didx, dslot) in self.cause_ring.iter().enumerate() {
+                    if dslot.cause_key != 0 && dslot.plane == plane as u8 {
+                        let eff = dslot.effective_e(ts_ns);
+                        if eff > 1.05 {
+                            dest_live += 1;
+                            let better = eff < dest_victim_eff
+                                || ((eff - dest_victim_eff).abs() <= 1e-12
+                                    && (dslot.last_ts_ns < dest_victim_ts
+                                        || (dslot.last_ts_ns == dest_victim_ts
+                                            && dslot.seq < dest_victim_seq)));
+                            if better {
+                                dest_victim_idx = Some(didx);
+                                dest_victim_eff = eff;
+                                dest_victim_ts = dslot.last_ts_ns;
+                                dest_victim_seq = dslot.seq;
+                            }
+                        }
+                    }
+                }
+                if dest_live >= MAX_SLOTS_PER_PLANE {
+                    if e_clamped > dest_victim_eff {
+                        if let Some(vidx) = dest_victim_idx {
+                            if let Some(vslot) = self.cause_ring.get_mut(vidx) {
+                                *vslot = CauseSlot::default();
+                            }
+                        }
+                        if let Some(slot) = self.cause_ring.get_mut(idx) {
+                            slot.plane = plane as u8;
+                            slot.peak_e = e_clamped;
+                            slot.last_ts_ns = ts_ns;
+                            slot.tactics_mask = eff_tmask;
+                            slot.seq = next_seq;
+                        }
+                    } else if let Some(slot) = self.cause_ring.get_mut(idx) {
+                        // Fail closed: weaker move removes old-plane contribution without
+                        // evicting stronger live evidence on the destination plane!
+                        *slot = CauseSlot::default();
+                    }
+                } else if let Some(slot) = self.cause_ring.get_mut(idx) {
                     slot.plane = plane as u8;
                     slot.peak_e = e_clamped;
                     slot.last_ts_ns = ts_ns;
                     slot.tactics_mask = eff_tmask;
                     slot.seq = next_seq;
                 }
-                // Enforce per-plane cap on destination plane if moving pushed it > MAX_SLOTS_PER_PLANE.
-                self.enforce_plane_quota(plane, idx, ts_ns);
             }
             return;
         }
@@ -713,40 +754,6 @@ impl EntityState {
             }
         }
         // If `e_clamped <= victim_eff`: fail closed (do NOT merge untracked onto planes!).
-    }
-
-    fn enforce_plane_quota(&mut self, plane: Plane, keep_idx: usize, ts_ns: u64) {
-        let mut live = 0usize;
-        let mut victim_idx: Option<usize> = None;
-        let mut victim_eff = f64::INFINITY;
-        let mut victim_ts = u64::MAX;
-        let mut victim_seq = u16::MAX;
-        for (idx, slot) in self.cause_ring.iter().enumerate() {
-            if slot.cause_key != 0 && slot.plane == plane as u8 && slot.effective_e(ts_ns) > 1.05 {
-                live += 1;
-                if idx == keep_idx {
-                    continue;
-                }
-                let eff = slot.effective_e(ts_ns);
-                let better = eff < victim_eff
-                    || ((eff - victim_eff).abs() <= 1e-12
-                        && (slot.last_ts_ns < victim_ts
-                            || (slot.last_ts_ns == victim_ts && slot.seq < victim_seq)));
-                if better {
-                    victim_idx = Some(idx);
-                    victim_eff = eff;
-                    victim_ts = slot.last_ts_ns;
-                    victim_seq = slot.seq;
-                }
-            }
-        }
-        if live > MAX_SLOTS_PER_PLANE {
-            if let Some(vidx) = victim_idx {
-                if let Some(slot) = self.cause_ring.get_mut(vidx) {
-                    *slot = CauseSlot::default();
-                }
-            }
-        }
     }
 
     /// Compute orthogonal-plane log e-process sum, active plane mask, and live
