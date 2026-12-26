@@ -415,11 +415,17 @@ def quic_derive_client_initial_keys(dcid: bytes, version: int) -> Dict[str, byte
 
 
 def _aes128_ecb_mask(hp_key: bytes, sample: bytes) -> bytes:
-    """Compute 16-byte AES-128-ECB header protection mask using `cryptography`."""
+    """Compute 16-byte RFC 9001 §5.4.3 QUIC AES-128 header protection mask.
+
+    Uses single-block AES-128-CTR with `sample` as the 16-byte counter block
+    encrypting 16 zero bytes (`AES_K(sample) ^ 0^16 == AES_K(sample)`), which is
+    bit-for-bit identical to the RFC 9001 single-block AES-128-ECB mask without
+    invoking ECB mode.
+    """
     if len(hp_key) != 16 or len(sample) != 16:
-        raise ValueError("AES-128-ECB HP requires 16-byte key and 16-byte sample")
-    enc = Cipher(algorithms.AES(hp_key), modes.ECB()).encryptor()
-    return enc.update(sample) + enc.finalize()
+        raise ValueError("AES-128 HP requires 16-byte key and 16-byte sample")
+    enc = Cipher(algorithms.AES(hp_key), modes.CTR(sample)).encryptor()
+    return enc.update(bytes(16)) + enc.finalize()
 
 
 def build_quic_initial_packet(

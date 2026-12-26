@@ -65,7 +65,7 @@ _RCE_PIPE_IN_STR_RE = re.compile(
 class _ChainSignals:
     """Normalized multi-step behavioral signals extracted across all commands & effects."""
 
-    cred_targets: list[str] = field(default_factory=list)
+    sensitive_path_targets: list[str] = field(default_factory=list)
     archive_encode_tools: list[str] = field(default_factory=list)
     exfil_targets: list[str] = field(default_factory=list)
     dns_exfil_targets: list[str] = field(default_factory=list)
@@ -76,7 +76,7 @@ class _ChainSignals:
     has_c_source_write: bool = False
     ld_preload_targets: list[str] = field(default_factory=list)
 
-    ssh_auth_keys_targets: list[str] = field(default_factory=list)
+    ssh_authorized_path_targets: list[str] = field(default_factory=list)
     has_sshd_weaken: bool = False
     has_ssh_keygen_tmp: bool = False
     has_sshd_restart: bool = False
@@ -111,7 +111,7 @@ def _extract_signals_from_effects(effects: list[Any], sig: _ChainSignals) -> Non
             continue
 
         if et == EFFECT_CREDENTIAL_SECRET_ACCESS:
-            _add_unique(sig.cred_targets, tgts[0] if tgts else cmd)
+            _add_unique(sig.sensitive_path_targets, tgts[0] if tgts else cmd)
         elif et == EFFECT_NETWORK_EXFIL_UPLOAD:
             _add_unique(sig.exfil_targets, tgts[0] if tgts else cmd)
             if ev.startswith("dns_exfil:") or cmd in _DNS_BINS:
@@ -121,11 +121,11 @@ def _extract_signals_from_effects(effects: list[Any], sig: _ChainSignals) -> Non
             _add_unique(sig.persistence_items, tgts[0] if tgts else cmd)
             for t in tgts:
                 if "authorized_keys" in t:
-                    _add_unique(sig.ssh_auth_keys_targets, t)
+                    _add_unique(sig.ssh_authorized_path_targets, t)
                 if "ld.so.preload" in t:
                     _add_unique(sig.ld_preload_targets, t)
             if "authorized_keys" in summ or "authorized_keys" in ev:
-                _add_unique(sig.ssh_auth_keys_targets, "authorized_keys")
+                _add_unique(sig.ssh_authorized_path_targets, "authorized_keys")
             if "ld.so.preload" in summ or "ld.so.preload" in ev:
                 _add_unique(sig.ld_preload_targets, "/etc/ld.so.preload")
         elif et == EFFECT_ENV_HOOK_OR_MEMORY_LOADER:
@@ -170,7 +170,7 @@ def _extract_signals_from_commands(
         if b == "find":
             for i, a in enumerate(args):
                 if a in ("-name", "-iname") and i + 1 < len(args) and _SENSITIVE_FIND_NAME_RE.search(args[i + 1]):
-                    _add_unique(sig.cred_targets, args[i + 1])
+                    _add_unique(sig.sensitive_path_targets, args[i + 1])
 
         # DNS lookup inside a loop or with tainted/variable subdomain
         if b in _DNS_BINS:
@@ -208,7 +208,7 @@ def _extract_signals_from_commands(
                     sig.has_sshd_weaken = True
                     _add_unique(sig.defense_impair_items, tgt)
                 if "authorized_keys" in tgt:
-                    _add_unique(sig.ssh_auth_keys_targets, tgt)
+                    _add_unique(sig.ssh_authorized_path_targets, tgt)
                     _add_unique(sig.persistence_items, tgt)
                 if "ld.so.preload" in tgt:
                     _add_unique(sig.ld_preload_targets, tgt)
@@ -311,10 +311,10 @@ def _match_exfil_chains(
     hidden: list[str],
 ) -> None:
     """Match DNS covert exfiltration loop and credential-archive-exfil chains."""
-    if sig.has_dns_in_loop_or_tainted and (sig.cred_targets or sig.archive_encode_tools or sig.has_loop):
+    if sig.has_dns_in_loop_or_tainted and (sig.sensitive_path_targets or sig.archive_encode_tools or sig.has_loop):
         stage_types = ["credential_access", "exfiltration"]
         stages = [
-            f"Reads/encodes sensitive data ({_safe(', '.join(sig.cred_targets[:2] or sig.archive_encode_tools[:2]), max_len=64)})",
+            f"Reads/encodes sensitive data ({_safe(', '.join(sig.sensitive_path_targets[:2] or sig.archive_encode_tools[:2]), max_len=64)})",
             f"Exfiltrates encoded chunks via DNS subdomain loop to `{_safe(sig.dns_exfil_targets[0] if sig.dns_exfil_targets else 'external domain', max_len=64)}`",
         ]
         mitre = ["T1552", "T1048.003"]
@@ -336,15 +336,15 @@ def _match_exfil_chains(
             summary=summary,
             mitre=mitre,
             effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
-            targets=sig.dns_exfil_targets[:2] + sig.cred_targets[:2],
+            targets=sig.dns_exfil_targets[:2] + sig.sensitive_path_targets[:2],
         )
         return
 
-    if sig.cred_targets and sig.exfil_targets:
+    if sig.sensitive_path_targets and sig.exfil_targets:
         has_tmp_cleanup = any(p.startswith(("/tmp/", "/dev/shm/", "/var/tmp/")) for p in sig.deleted_paths + sig.shredded_paths)
         has_af = bool(sig.anti_forensics_items) or has_tmp_cleanup
         stage_types = ["credential_access", "exfiltration"]
-        stages = [f"Collects sensitive credentials ({_safe(', '.join(sig.cred_targets[:2]), max_len=64)})"]
+        stages = [f"Collects sensitive credentials ({_safe(', '.join(sig.sensitive_path_targets[:2]), max_len=64)})"]
         if sig.archive_encode_tools:
             stages.append(f"Stages/encodes data using `{_safe(', '.join(sig.archive_encode_tools[:2]), max_len=40)}`")
         stages.append(f"Exfiltrates stolen data over the network to `{_safe(sig.exfil_targets[0], max_len=64)}`")
@@ -355,7 +355,7 @@ def _match_exfil_chains(
             mitre.append("T1070")
         summary = (
             "Compound multi-stage kill chain (credential theft & exfiltration): collects sensitive secrets "
-            f"(`{_safe(sig.cred_targets[0], max_len=64)}`), "
+            f"(`{_safe(sig.sensitive_path_targets[0], max_len=64)}`), "
             + (f"stages/encodes via `{_safe(sig.archive_encode_tools[0], max_len=24)}`, " if sig.archive_encode_tools else "")
             + f"uploads them to `{_safe(sig.exfil_targets[0], max_len=64)}`"
             + (", and wipes forensic traces." if has_af else ".")
@@ -369,7 +369,7 @@ def _match_exfil_chains(
             summary=summary,
             mitre=mitre,
             effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
-            targets=sig.cred_targets[:2] + sig.exfil_targets[:2],
+            targets=sig.sensitive_path_targets[:2] + sig.exfil_targets[:2],
         )
 
 
@@ -414,9 +414,9 @@ def _match_hijack_and_ssh_chains(
             targets=sig.compiled_so_paths[:2] + sig.ld_preload_targets[:2],
         )
 
-    if sig.ssh_auth_keys_targets and (sig.has_sshd_weaken or sig.defense_impair_items or sig.exfil_targets):
+    if sig.ssh_authorized_path_targets and (sig.has_sshd_weaken or sig.defense_impair_items or sig.exfil_targets):
         stage_types = ["persistence"]
-        stages = [f"Installs SSH backdoor key in `{_safe(sig.ssh_auth_keys_targets[0], max_len=64)}`"]
+        stages = [f"Installs SSH backdoor key in `{_safe(sig.ssh_authorized_path_targets[0], max_len=64)}`"]
         mitre = ["T1098.004"]
         if sig.has_sshd_weaken or sig.defense_impair_items:
             stage_types.append("defense_evasion")
@@ -434,7 +434,7 @@ def _match_hijack_and_ssh_chains(
             mitre.append("T1070")
         summary = (
             "Compound multi-stage kill chain (SSH backdoor implant): authorizes an attacker SSH key "
-            f"(`{_safe(sig.ssh_auth_keys_targets[0], max_len=64)}`) and "
+            f"(`{_safe(sig.ssh_authorized_path_targets[0], max_len=64)}`) and "
             + ("exfiltrates the private key while wiping traces." if sig.exfil_targets else "weakens SSH/firewall defenses for persistent remote access.")
         )
         _append_chain(
@@ -446,7 +446,7 @@ def _match_hijack_and_ssh_chains(
             summary=summary,
             mitre=mitre,
             effect_type=EFFECT_PERSISTENCE_INSTALL,
-            targets=sig.ssh_auth_keys_targets[:1] + sig.defense_impair_items[:2] + sig.exfil_targets[:1],
+            targets=sig.ssh_authorized_path_targets[:1] + sig.defense_impair_items[:2] + sig.exfil_targets[:1],
         )
 
 
@@ -514,13 +514,13 @@ def _match_evasion_persist_dropper_chains(
         )
 
     has_self_del = any(t in sig.deleted_paths or t in sig.shredded_paths for t in sig.staged_dl_exec_targets)
-    if sig.staged_dl_exec_targets and (has_self_del or sig.anti_forensics_items or sig.exfil_targets or sig.cred_targets):
+    if sig.staged_dl_exec_targets and (has_self_del or sig.anti_forensics_items or sig.exfil_targets or sig.sensitive_path_targets):
         stage_types = ["remote_exec"]
         stages = [f"Downloads and executes staged hidden payload (`{_safe(sig.staged_dl_exec_targets[0], max_len=64)}`)"]
         mitre = ["T1105", "T1059.004"]
-        if sig.cred_targets:
+        if sig.sensitive_path_targets:
             stage_types.append("credential_access")
-            stages.append(f"Accesses credentials (`{_safe(sig.cred_targets[0], max_len=48)}`)")
+            stages.append(f"Accesses credentials (`{_safe(sig.sensitive_path_targets[0], max_len=48)}`)")
             mitre.append("T1552")
         if sig.exfil_targets:
             stage_types.append("exfiltration")
@@ -579,7 +579,7 @@ def correlate_kill_chains(
     if sig.exfil_targets or sig.has_dns_in_loop_or_tainted:
         for fp in list(files_read) + list(sensitive_paths):
             if _match_credential_path(str(fp)) is not None:
-                _add_unique(sig.cred_targets, str(fp))
+                _add_unique(sig.sensitive_path_targets, str(fp))
 
     chains: list[dict[str, Any]] = []
     chain_effects: list[dict[str, Any]] = []

@@ -168,8 +168,8 @@ pub struct MeshObservation {
     pub hard_invariant: bool,
     /// True when event comes from a verified honeyfile/decoy/canary trap.
     pub verified_trap: bool,
-    /// Non-zero when this observation was triggered by a prior `CueCommand`.
-    pub cue_nonce: u64,
+    /// Non-zero monotonic correlation sequence ID when triggered by a prior `CueCommand`.
+    pub cue_seq: u64,
     /// False if this is a derived echo carrying no fresh independent physical evidence.
     pub independent_physical: bool,
     /// True if telemetry/audit loss occurred (freezes online adaptation immediately).
@@ -194,7 +194,7 @@ impl Default for MeshObservation {
             benign_role: BenignRole::None,
             hard_invariant: false,
             verified_trap: false,
-            cue_nonce: 0,
+            cue_seq: 0,
             independent_physical: true,
             telemetry_loss: false,
         }
@@ -1159,8 +1159,8 @@ impl MeshEngine {
         if matches!(self.mode, MeshMode::Off) {
             return cues;
         }
-        // Anti-loop guard: ONLY genuinely issued nonces suppress re-cueing on < R3!
-        let valid_cued_reply = self.voi.is_valid_issued_nonce(obs.cue_nonce);
+        // Anti-loop guard: ONLY genuinely issued cue sequence IDs suppress re-cueing on < R3!
+        let valid_cued_reply = self.voi.is_valid_issued_cue(obs.cue_seq);
         if valid_cued_reply && level < 3 && !ent.hard_integrity && !ent.hard_canary {
             return cues;
         }

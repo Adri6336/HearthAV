@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import posixpath
 import re
+import shutil
 import stat
 from typing import Any, Callable
 
@@ -254,6 +255,18 @@ def _dir_is_world_writable_unsticky(d: Path) -> bool:
         return False
 
 
+def _path_has_dot_before(target_parent: str | None) -> bool:
+    """Return True if `$PATH` places `.` or an empty entry ahead of `target_parent`/system dirs."""
+    for entry in os.environ.get("PATH", "").split(":"):
+        if entry in ("", "."):
+            return True
+        if target_parent is not None and entry == target_parent:
+            return False
+        if entry in TRUSTED_SYSTEM_BIN_DIRS:
+            return False
+    return False
+
+
 def resolve_command_path(
     cmd: str,
     *,
@@ -295,9 +308,8 @@ def resolve_command_path(
                 "hijacked": False,
                 "warnings": [],
             }
-    else:
-        raw_path = os.environ.get("PATH", "/usr/bin:/bin") if path_env is None else path_env
-        for entry in raw_path.split(":"):
+    elif path_env is not None:
+        for entry in path_env.split(":"):
             if entry in ("", "."):
                 cand_dir = work_dir
                 if name in CORE_SYSTEM_COMMANDS:
@@ -314,6 +326,31 @@ def resolve_command_path(
                 if _dir_is_world_writable_unsticky(cand_dir):
                     warnings.append(f"Executable directory `{_safe(str(cand_dir), 80)}` is world-writable without sticky bit.")
                 break
+    else:
+        found_str = shutil.which(name)
+        found_parent = str(Path(found_str).parent) if found_str else None
+        if _path_has_dot_before(found_parent):
+            if name in CORE_SYSTEM_COMMANDS:
+                warnings.append("Current working directory ('.') appears in $PATH ahead of system directories.")
+            cwd_cand = work_dir / name
+            try:
+                cwd_st = cwd_cand.stat()
+            except OSError:
+                cwd_st = None
+            if cwd_st is not None and stat.S_ISREG(cwd_st.st_mode) and os.access(cwd_cand, os.X_OK):
+                target_path = cwd_cand
+        if target_path is None and found_str:
+            cand = Path(found_str)
+            try:
+                st = cand.stat()
+            except OSError:
+                st = None
+            if st is not None and stat.S_ISREG(st.st_mode) and os.access(cand, os.X_OK):
+                target_path = cand
+        if target_path is not None and _dir_is_world_writable_unsticky(target_path.parent):
+            warnings.append(
+                f"Executable directory `{_safe(str(target_path.parent), 80)}` is world-writable without sticky bit."
+            )
 
     if target_path is None:
         return {
@@ -530,8 +567,8 @@ def _extract_invoked_local_targets(
     binaries: list[tuple[str, Path]] = []
     seen: set[str] = set()
 
-    def _resolve_candidate(token: str) -> Path | None:
-        t = token.strip().strip("'\"")
+    def _resolve_candidate(arg: str) -> Path | None:
+        t = arg.strip().strip("'\"")
         if not t or t.startswith("-") or "://" in t or "$" in t or "`" in t:
             return None
         p = Path(os.path.expanduser(t))

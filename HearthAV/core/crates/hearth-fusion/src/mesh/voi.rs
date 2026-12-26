@@ -38,8 +38,8 @@ pub const EMERGENCY_REFILL_BATTERY: f64 = 0.15;
 pub const EMERGENCY_BUCKET_CAP_AC: f64 = 16.0;
 /// Bounded emergency sub-bucket refill rate on AC (`0.50 / s`).
 pub const EMERGENCY_REFILL_AC: f64 = 0.50;
-/// Size of the issued-nonce verification ring preventing forged `cue_nonce` suppression.
-pub const ISSUED_NONCE_RING_SIZE: usize = 64;
+/// Size of the issued-cue sequence ring preventing forged `cue_seq` suppression.
+pub const ISSUED_CUE_RING_SIZE: usize = 64;
 
 /// Power posture controlling the VoI energy price `lambda(power)` and token buckets.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,8 +132,8 @@ pub struct CueCommand {
     pub ts_ns: u64,
     /// Originating plane (enforces anti-echo provenance).
     pub origin_plane: Plane,
-    /// Unique monotonic nonce tagging any resulting physical sensor reply.
-    pub cue_nonce: u64,
+    /// Unique monotonic correlation sequence ID tagging any resulting physical sensor reply.
+    pub cue_seq: u64,
     /// True if coalesced into an already-active `25 ms` Race-to-Idle wake burst.
     pub coalesced: bool,
 }
@@ -147,8 +147,8 @@ pub struct VoiGovernor {
     last_refill_ns: u64,
     last_wake_burst_ns: u64,
     last_global_freeze_ts: u64,
-    nonce_seq: u64,
-    issued_nonces: [u64; ISSUED_NONCE_RING_SIZE],
+    next_cue_seq: u64,
+    issued_cue_seqs: [u64; ISSUED_CUE_RING_SIZE],
     issued_cursor: usize,
     /// Total cues admitted across all kinds.
     pub cues_emitted: u64,
@@ -176,8 +176,8 @@ impl VoiGovernor {
             last_refill_ns: 0,
             last_wake_burst_ns: 0,
             last_global_freeze_ts: 0,
-            nonce_seq: 1,
-            issued_nonces: [0; ISSUED_NONCE_RING_SIZE],
+            next_cue_seq: 1,
+            issued_cue_seqs: [0; ISSUED_CUE_RING_SIZE],
             issued_cursor: 0,
             cues_emitted: 0,
             mem_cues_emitted: 0,
@@ -207,15 +207,15 @@ impl VoiGovernor {
         self.power
     }
 
-    /// True ONLY if `nonce` was genuinely issued by this governor (defeats forged nonces).
-    pub fn is_valid_issued_nonce(&self, nonce: u64) -> bool {
-        nonce > 0 && self.issued_nonces.contains(&nonce)
+    /// True ONLY if `seq` was genuinely issued by this governor (defeats forged cue replies).
+    pub fn is_valid_issued_cue(&self, seq: u64) -> bool {
+        seq > 0 && self.issued_cue_seqs.contains(&seq)
     }
 
-    fn record_nonce(&mut self, nonce: u64) {
-        let slot_idx = self.issued_cursor % ISSUED_NONCE_RING_SIZE;
-        if let Some(slot) = self.issued_nonces.get_mut(slot_idx) {
-            *slot = nonce;
+    fn record_cue_seq(&mut self, seq: u64) {
+        let slot_idx = self.issued_cursor % ISSUED_CUE_RING_SIZE;
+        if let Some(slot) = self.issued_cue_seqs.get_mut(slot_idx) {
+            *slot = seq;
         }
         self.issued_cursor = self.issued_cursor.wrapping_add(1);
     }
@@ -283,9 +283,9 @@ impl VoiGovernor {
             self.coalesced_wake_bursts = self.coalesced_wake_bursts.saturating_add(1);
             self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
         }
-        let nonce = self.nonce_seq;
-        self.nonce_seq = self.nonce_seq.saturating_add(1);
-        self.record_nonce(nonce);
+        let seq = self.next_cue_seq;
+        self.next_cue_seq = self.next_cue_seq.saturating_add(1);
+        self.record_cue_seq(seq);
         self.cues_emitted = self.cues_emitted.saturating_add(1);
         Some(CueCommand {
             kind: CueKind::FreezeLearners,
@@ -295,7 +295,7 @@ impl VoiGovernor {
             target_peer,
             ts_ns,
             origin_plane,
-            cue_nonce: nonce,
+            cue_seq: seq,
             coalesced,
         })
     }
@@ -387,9 +387,9 @@ impl VoiGovernor {
             self.last_wake_burst_ns = self.last_wake_burst_ns.max(ts_ns);
         }
 
-        let nonce = self.nonce_seq;
-        self.nonce_seq = self.nonce_seq.saturating_add(1);
-        self.record_nonce(nonce);
+        let seq = self.next_cue_seq;
+        self.next_cue_seq = self.next_cue_seq.saturating_add(1);
+        self.record_cue_seq(seq);
         self.cues_emitted = self.cues_emitted.saturating_add(1);
         match kind {
             CueKind::MemInspect => self.mem_cues_emitted = self.mem_cues_emitted.saturating_add(1),
@@ -407,7 +407,7 @@ impl VoiGovernor {
             target_peer,
             ts_ns,
             origin_plane,
-            cue_nonce: nonce,
+            cue_seq: seq,
             coalesced,
         })
     }

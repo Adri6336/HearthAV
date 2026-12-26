@@ -166,73 +166,73 @@ def _scan_curl_and_axel_segments(
     tls_disabled = False
     weak_tls = False
     for seg in _SEGMENT_SPLIT_RE.split(command_text):
-        tokens = [t.strip("'\"") for t in seg.strip().split() if t.strip("'\"")]
-        if not tokens:
+        words = [w.strip("'\"") for w in seg.strip().split() if w.strip("'\"")]
+        if not words:
             continue
         # Skip leading env assignments and sudo/env/command wrappers
         idx = 0
-        while idx < len(tokens) and (
-            "=" in tokens[idx] and not tokens[idx].startswith("-")
-            or tokens[idx] in ("sudo", "env", "command", "nohup", "timeout", "time")
+        while idx < len(words) and (
+            "=" in words[idx] and not words[idx].startswith("-")
+            or words[idx] in ("sudo", "env", "command", "nohup", "timeout", "time")
         ):
             idx += 1
-        if idx >= len(tokens):
+        if idx >= len(words):
             continue
-        cmd = tokens[idx].rsplit("/", 1)[-1].lower()
+        cmd = words[idx].rsplit("/", 1)[-1].lower()
         if cmd not in ("curl", "axel"):
             continue
         i = idx + 1
-        while i < len(tokens):
-            tok = tokens[i]
-            if tok == "--":
+        while i < len(words):
+            word = words[i]
+            if word == "--":
                 break
-            if cmd == "curl" and tok in _CURL_VAL_FLAGS:
-                if tok == "--tls-max" and i + 1 < len(tokens) and tokens[i + 1] in ("1.0", "1.1"):
+            if cmd == "curl" and word in _CURL_VAL_FLAGS:
+                if word == "--tls-max" and i + 1 < len(words) and words[i + 1] in ("1.0", "1.1"):
                     weak_tls = True
                     add_finding(
                         "weak_tls_protocol",
                         "MEDIUM",
-                        f"Forces deprecated weak TLS protocol (`curl --tls-max {tokens[i + 1]}`).",
-                        f"curl --tls-max {tokens[i + 1]}",
+                        f"Forces deprecated weak TLS protocol (`curl --tls-max {words[i + 1]}`).",
+                        f"curl --tls-max {words[i + 1]}",
                     )
                 i += 2
                 continue
-            if tok in ("-k", "--insecure", "--proxy-insecure", "--ssl-no-revoke"):
+            if word in ("-k", "--insecure", "--proxy-insecure", "--ssl-no-revoke"):
                 tls_disabled = True
                 add_finding(
                     "tls_verify_disabled",
                     "HIGH",
-                    f"`{cmd} {tok}` disables TLS certificate verification (vulnerable to MITM attacks).",
-                    f"{cmd} {tok}",
+                    f"`{cmd} {word}` disables TLS certificate verification (vulnerable to MITM attacks).",
+                    f"{cmd} {word}",
                 )
-            elif tok.startswith("-") and not tok.startswith("--") and len(tok) > 1:
-                short_body = tok[1:]
+            elif word.startswith("-") and not word.startswith("--") and len(word) > 1:
+                short_body = word[1:]
                 if short_body.isalnum() and "k" in short_body:
                     tls_disabled = True
                     add_finding(
                         "tls_verify_disabled",
                         "HIGH",
-                        f"`{cmd} {tok}` includes `-k`, which disables TLS certificate verification (vulnerable to MITM attacks).",
-                        f"{cmd} {tok}",
+                        f"`{cmd} {word}` includes `-k`, which disables TLS certificate verification (vulnerable to MITM attacks).",
+                        f"{cmd} {word}",
                     )
                 if cmd == "curl" and short_body in ("2", "3"):
                     weak_tls = True
                     add_finding(
                         "weak_tls_protocol",
                         "MEDIUM",
-                        f"`curl {tok}` forces deprecated SSLv{short_body} protocol.",
-                        f"curl {tok}",
+                        f"`curl {word}` forces deprecated SSLv{short_body} protocol.",
+                        f"curl {word}",
                     )
             elif cmd == "curl" and (
-                tok in ("--tlsv1.0", "--tlsv1.1", "--sslv2", "--sslv3")
-                or tok in ("--tls-max=1.0", "--tls-max=1.1")
+                word in ("--tlsv1.0", "--tlsv1.1", "--sslv2", "--sslv3")
+                or word in ("--tls-max=1.0", "--tls-max=1.1")
             ):
                 weak_tls = True
                 add_finding(
                     "weak_tls_protocol",
                     "MEDIUM",
-                    f"`curl {tok}` permits or forces deprecated weak TLS/SSL protocol.",
-                    f"curl {tok}",
+                    f"`curl {word}` permits or forces deprecated weak TLS/SSL protocol.",
+                    f"curl {word}",
                 )
             i += 1
     return tls_disabled, weak_tls
@@ -379,6 +379,7 @@ def analyze_command_tls_posture(
         scheme = (parsed.scheme or "").lower()
         host = (parsed.hostname or "").lower().rstrip(".")
         port = parsed.port
+        display_u = _safe(hs_url_policy.redact_url_for_display(u), 120)
         if scheme in ("http", "ftp", "tftp"):
             plaintext_transport = True
             if host not in _LOOPBACK_HOSTS:
@@ -387,7 +388,7 @@ def analyze_command_tls_posture(
                 "plaintext_transport",
                 "HIGH" if host not in _LOOPBACK_HOSTS else "LOW",
                 f"Uses unencrypted plaintext `{scheme.upper()}` transport to `{_safe(host, 80)}` (no TLS authentication or encryption).",
-                _safe(u, 120),
+                display_u,
             )
         if uc.get("tier") == "P0" and scheme == "https":
             p0_url_issues = True
@@ -395,7 +396,7 @@ def analyze_command_tls_posture(
                 "untrusted_url_origin",
                 "HIGH",
                 str(uc.get("reason", "URL failed offline provenance checks (P0).")),
-                _safe(u, 120),
+                display_u,
             )
         if scheme == "https" and port is not None and port not in (443, 8443):
             _add(
@@ -672,16 +673,16 @@ def parse_x509_der_openssl(der_bytes: bytes) -> dict[str, Any]:
     m_pk_alg = re.search(r"Public Key Algorithm:\s*(\S+)", text)
     pk_alg_raw = m_pk_alg.group(1).lower() if m_pk_alg else ""
     m_bits = re.search(r"Public-Key:\s*\((\d+)\s+bit\)", text)
-    key_bits = int(m_bits.group(1)) if m_bits else None
+    modulus_bits = int(m_bits.group(1)) if m_bits else None
     if "rsa" in pk_alg_raw:
         base["key_algorithm"] = "RSA"
-        base["key_bits"] = key_bits
-        if key_bits is not None and key_bits < 2048:
+        base["key_bits"] = modulus_bits
+        if modulus_bits is not None and modulus_bits < 2048:
             base["weak_key"] = True
     elif "ecpublickey" in pk_alg_raw or "ecdsa" in pk_alg_raw:
         base["key_algorithm"] = "ECDSA"
-        base["key_bits"] = key_bits
-        if key_bits is not None and key_bits < 256:
+        base["key_bits"] = modulus_bits
+        if modulus_bits is not None and modulus_bits < 256:
             base["weak_key"] = True
     elif "ed25519" in pk_alg_raw:
         base["key_algorithm"] = "Ed25519"
@@ -691,8 +692,8 @@ def parse_x509_der_openssl(der_bytes: bytes) -> dict[str, Any]:
         base["key_bits"] = 448
     elif "dsa" in pk_alg_raw:
         base["key_algorithm"] = "DSA"
-        base["key_bits"] = key_bits
-        if key_bits is not None and key_bits < 2048:
+        base["key_bits"] = modulus_bits
+        if modulus_bits is not None and modulus_bits < 2048:
             base["weak_key"] = True
 
     # Signature algorithm

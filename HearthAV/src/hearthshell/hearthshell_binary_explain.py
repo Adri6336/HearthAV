@@ -501,7 +501,7 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
     # Extract embedded endpoints & sensitive path strings (bounded)
     sample_scan = data[: min(len(data), 4 * 1024 * 1024)]
     emb_urls = sorted({m.group(0).decode("ascii", errors="ignore") for m in _URL_BYTES_RE.finditer(sample_scan)})[:12]
-    emb_creds = sorted({m.group(0).decode("ascii", errors="ignore") for m in _CRED_PATH_BYTES_RE.finditer(sample_scan)})[:8]
+    emb_sensitive_paths = sorted({m.group(0).decode("ascii", errors="ignore") for m in _CRED_PATH_BYTES_RE.finditer(sample_scan)})[:8]
     emb_persist = sorted({m.group(0).decode("ascii", errors="ignore") for m in _PERSIST_PATH_BYTES_RE.finditer(sample_scan)})[:8]
 
     # Toolchain label
@@ -524,9 +524,9 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
     payload_level = 0
     high_hp = [s for s in hp_signals if float(s.get("severity", 0.0)) >= 7.0]
     med_hp = [s for s in hp_signals if 3.5 <= float(s.get("severity", 0.0)) < 7.0]
-    if high_hp or dt_audit or (max_cap_risk >= 4 and (emb_creds or "network" in caps_by_domain)):
+    if high_hp or dt_audit or (max_cap_risk >= 4 and (emb_sensitive_paths or "network" in caps_by_domain)):
         payload_level = 4
-    elif med_hp or max_cap_risk >= 4 or (emb_creds and "network" in caps_by_domain) or not nx_enabled:
+    elif med_hp or max_cap_risk >= 4 or (emb_sensitive_paths and "network" in caps_by_domain) or not nx_enabled:
         payload_level = 3
     elif relro == "none" or dt_runpath or (emb_persist and not fdo_meta):
         payload_level = 2
@@ -566,8 +566,8 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
     if emb_urls:
         safe_u = ", ".join(f"`{_safe(u, 72)}`" for u in emb_urls[:3])
         sentences.append(f"Embedded URLs/endpoints referenced: {safe_u}.")
-    if emb_creds:
-        safe_c = ", ".join(f"`{_safe(c, 64)}`" for c in emb_creds[:3])
+    if emb_sensitive_paths:
+        safe_c = ", ".join(f"`{_safe(c, 64)}`" for c in emb_sensitive_paths[:3])
         sentences.append(f"References sensitive credential paths: {safe_c}.")
     if emb_persist:
         safe_p = ", ".join(f"`{_safe(p, 64)}`" for p in emb_persist[:3])
@@ -610,7 +610,7 @@ def _inspect_elf_deep(data: bytes, filename: str, atlas: hs_atlas.HearthShellAtl
         },
         "capabilities": caps_by_domain,
         "embedded_urls": emb_urls,
-        "embedded_credential_paths": emb_creds,
+        "embedded_credential_paths": emb_sensitive_paths,
         "embedded_persistence_paths": emb_persist,
         "hearthprobe_signals": hp_signals[:16],
         "mitre_techniques": sorted(mitre_tags),

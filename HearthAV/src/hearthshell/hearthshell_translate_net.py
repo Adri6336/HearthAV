@@ -104,8 +104,8 @@ class _NetAndDestructiveMixin:
         if not cfg_text:
             return False
         cfg_hosts = self._scan_text_for_iocs(cfg_text)
-        cfg_creds = _find_inline_credential_paths(cfg_text)
-        for cpath, cdesc in cfg_creds:
+        cfg_sensitive_paths = _find_inline_credential_paths(cfg_text)
+        for cpath, cdesc in cfg_sensitive_paths:
             self.files_read.add(cpath)
             self.sensitive_paths.add(cpath)
             self._add_effect(
@@ -120,16 +120,16 @@ class _NetAndDestructiveMixin:
             )
         has_cfg_upload = bool(_CURL_CONFIG_UPLOAD_RE.search(cfg_text))
         has_at_file = bool(re.search(r"@(?:/|~/|\$HOME/)", cfg_text))
-        if has_cfg_upload or cfg_creds or has_at_file:
+        if has_cfg_upload or cfg_sensitive_paths or has_at_file:
             tgt = _safe(cfg_hosts[0], max_len=96) if cfg_hosts else "a remote server"
             self._add_effect(
                 effect_type=EFFECT_NETWORK_EXFIL_UPLOAD,
-                severity="CRITICAL" if (cfg_creds or has_at_file) else "HIGH",
+                severity="CRITICAL" if (cfg_sensitive_paths or has_at_file) else "HIGH",
                 is_threat=True,
                 layer_id=lid,
                 command="curl -K -",
                 summary=f"Uses `curl -K -` (config from stdin) to upload local credential/data to `{tgt}`.",
-                targets=cfg_hosts + [p for p, _ in cfg_creds] or ["curl -K -"],
+                targets=cfg_hosts + [p for p, _ in cfg_sensitive_paths] or ["curl -K -"],
                 evidence=evidence,
             )
             if cmd_obj is not None:
@@ -783,8 +783,8 @@ class _NetAndDestructiveMixin:
                     evidence=f"dd_persistence:{of_tgt}",
                 )
                 return
-            cred = _match_credential_path(of_tgt)
-            if cred is not None:
+            path_desc = _match_credential_path(of_tgt)
+            if path_desc is not None:
                 self.sensitive_paths.add(of_tgt)
                 self._add_effect(
                     effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
@@ -792,7 +792,7 @@ class _NetAndDestructiveMixin:
                     is_threat=True,
                     layer_id=lid,
                     command="dd",
-                    summary=f"Writes to sensitive {cred} (`{_safe(of_tgt)}`) using `dd`.",
+                    summary=f"Writes to sensitive {path_desc} (`{_safe(of_tgt)}`) using `dd`.",
                     targets=[of_tgt],
                     evidence=f"dd_cred_write:{of_tgt}",
                 )

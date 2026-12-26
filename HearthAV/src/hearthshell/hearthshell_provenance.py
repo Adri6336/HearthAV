@@ -52,6 +52,7 @@ from hearthshell_url_policy import (
     _safe,
     check_web_reputation_blocklist as _check_web_reputation_blocklist,
     classify_url_offline,
+    redact_url_for_display,
     summarize_url_provenance,
 )
 
@@ -666,8 +667,8 @@ def inspect_remote_url(
     result["fetched"] = True
     result["sha256"] = sha
     result["size_bytes"] = len(raw_bytes)
-    result["final_url"] = _safe(str(fetched.get("final_url", url)), 200)
-    result["redirect_chain"] = [_safe(u, 200) for u in fetched.get("redirect_chain", [])]
+    result["final_url"] = _safe(redact_url_for_display(str(fetched.get("final_url", url))), 200)
+    result["redirect_chain"] = [_safe(redact_url_for_display(u), 200) for u in fetched.get("redirect_chain", [])]
     result["tls_cert"] = fetched.get("cert", {})
 
     # Re-classify final redirect destination if domain changed

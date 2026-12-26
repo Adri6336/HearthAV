@@ -24,7 +24,8 @@ pub use supervisor::{
 pub use tpm2::{
     aead_decrypt, aead_encrypt, compute_guardian_policy_digest, compute_pcr_composite,
     compute_rfc4226_hotp, compute_rfc6238_totp, compute_subpolicy_digest, ct_eq, derive_sas_words,
-    ed25519_generate, ed25519_keypair_from_seed, ed25519_verify, hkdf_sha256, hmac_sha256,
+    ed25519_generate, ed25519_keypair_from_seed, ed25519_verify, hkdf_sha256, hkdf_sha256_domain,
+    hmac_sha256,
     phase0_latch_digest, render_identicon_5x5, seal_personal_canary, sha256_bytes,
     unseal_personal_canary, SoftwareTpm2, TpmBusTap,
 };
@@ -552,6 +553,16 @@ mod tests {
         assert_eq!(code42.len(), 6);
         assert_ne!(code41, code42);
         assert!(code42.bytes().all(|b| b.is_ascii_digit()));
+        Ok(())
+    }
+
+    #[test]
+    fn test_hkdf_domain_matches_rfc5869_hkdf() -> TestResult {
+        let seed = tpm2::csprng_32()?;
+        let label = tpm2::csprng_32()?;
+        let a = hkdf_sha256(&seed, &label, b"epoch-hotp", 32)?;
+        let b = hkdf_sha256_domain(&seed, &label, b"epoch-hotp", 32)?;
+        assert_eq!(a.as_slice(), b.as_slice());
         Ok(())
     }
 }

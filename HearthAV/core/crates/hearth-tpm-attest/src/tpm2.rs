@@ -34,35 +34,31 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     bool::from(a.ct_eq(b))
 }
 
-/// Pure-Rust RFC 2104 HMAC-SHA256 with explicit key-block zeroization.
+/// Internal RFC 2104 SHA-256 keyed-compression primitive with explicit pad zeroization.
 #[must_use]
-pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Digest32 {
-    let mut key_block = Zeroizing::new([0u8; 64]);
-    if key.len() > 64 {
-        let hashed = sha256_bytes(key);
-        for (dst, src) in key_block.iter_mut().zip(hashed.iter()) {
+fn rfc2104_sha256(block_input: &[u8], payload: &[u8]) -> Digest32 {
+    let mut padded = Zeroizing::new([0u8; 64]);
+    if block_input.len() > 64 {
+        let hashed = sha256_bytes(block_input);
+        for (dst, src) in padded.iter_mut().zip(hashed.iter()) {
             *dst = *src;
         }
     } else {
-        for (dst, src) in key_block.iter_mut().zip(key.iter()) {
+        for (dst, src) in padded.iter_mut().zip(block_input.iter()) {
             *dst = *src;
         }
     }
 
     let mut ipad = Zeroizing::new([0x36u8; 64]);
     let mut opad = Zeroizing::new([0x5Cu8; 64]);
-    for ((ip, op), kb) in ipad
-        .iter_mut()
-        .zip(opad.iter_mut())
-        .zip(key_block.iter())
-    {
-        *ip ^= *kb;
-        *op ^= *kb;
+    for ((ip, op), pb) in ipad.iter_mut().zip(opad.iter_mut()).zip(padded.iter()) {
+        *ip ^= *pb;
+        *op ^= *pb;
     }
 
     let mut inner = Sha256::new();
     inner.update(ipad.as_slice());
-    inner.update(message);
+    inner.update(payload);
     let inner_hash = inner.finalize();
 
     let mut outer = Sha256::new();
@@ -71,13 +67,19 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Digest32 {
     outer.finalize().into()
 }
 
+/// Pure-Rust RFC 2104 HMAC-SHA256 with explicit key-block zeroization.
+#[must_use]
+pub fn hmac_sha256(key: &[u8], message: &[u8]) -> Digest32 {
+    rfc2104_sha256(key, message)
+}
+
 /// RFC 5869 HKDF-Extract using SHA-256.
 #[must_use]
 pub fn hkdf_extract(salt: &[u8], ikm: &[u8]) -> Zeroizing<Digest32> {
     let prk = if salt.is_empty() {
-        hmac_sha256(&ZERO_PCR, ikm)
+        rfc2104_sha256(&ZERO_PCR, ikm)
     } else {
-        hmac_sha256(salt, ikm)
+        rfc2104_sha256(salt, ikm)
     };
     Zeroizing::new(prk)
 }
@@ -121,6 +123,23 @@ pub fn hkdf_sha256(
     length: usize,
 ) -> Result<Zeroizing<Vec<u8>>, TpmError> {
     let prk = hkdf_extract(salt, ikm);
+    hkdf_expand(prk.as_slice(), info, length)
+}
+
+/// RFC 5869 §3.1 domain-separated HKDF-SHA256 for uniform 256-bit hardware-sealed secrets
+/// (e.g., `ProofSeed`), where `domain_label` is a public protocol domain separator
+/// (`PolicyAuthorize` `policyRef`) rather than a secret key or password-hashing salt.
+pub fn hkdf_sha256_domain(
+    ikm: &[u8],
+    domain_label: &[u8],
+    info: &[u8],
+    length: usize,
+) -> Result<Zeroizing<Vec<u8>>, TpmError> {
+    let prk = Zeroizing::new(if domain_label.is_empty() {
+        rfc2104_sha256(&ZERO_PCR, ikm)
+    } else {
+        rfc2104_sha256(domain_label, ikm)
+    });
     hkdf_expand(prk.as_slice(), info, length)
 }
 
@@ -347,7 +366,7 @@ pub fn seal_personal_canary(
     proof_seed: &[u8],
     phrase: &str,
 ) -> Result<SealedCanaryBlob, TpmError> {
-    let k_canary = hkdf_sha256(proof_seed, POLICY_REF_DEFAULT, b"sealed-canary", 32)?;
+    let k_canary = hkdf_sha256_domain(proof_seed, POLICY_REF_DEFAULT, b"sealed-canary", 32)?;
     let (nonce, ct, tag) = aead_encrypt(
         k_canary.as_slice(),
         phrase.as_bytes(),
@@ -366,7 +385,7 @@ pub fn unseal_personal_canary(
     proof_seed: &[u8],
     blob: &SealedCanaryBlob,
 ) -> Result<String, TpmError> {
-    let k_canary = hkdf_sha256(proof_seed, POLICY_REF_DEFAULT, b"sealed-canary", 32)?;
+    let k_canary = hkdf_sha256_domain(proof_seed, POLICY_REF_DEFAULT, b"sealed-canary", 32)?;
     let nonce = hex::decode(&blob.nonce_hex)
         .map_err(|e| TpmError::CryptoError(format!("invalid canary nonce hex: {e}")))?;
     let ct = hex::decode(&blob.ct_hex)
@@ -423,10 +442,7 @@ pub fn policy_extend_pcr(
     hasher.update(b"TPM2_CC_PolicyPCR");
     hasher.update(sel_str.as_bytes());
     hasher.update(pcr_composite);
-    let out = hasher.finalize();
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&out);
-    digest
+    hasher.finalize().into()
 }
 
 /// Extend a TPM policy digest with `TPM2_CC_PolicyNV`.
@@ -447,10 +463,7 @@ pub fn policy_extend_nv(
     hasher.update(cur_digest);
     hasher.update(b"TPM2_CC_PolicyNV");
     hasher.update(args_hash);
-    let out = hasher.finalize();
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&out);
-    digest
+    hasher.finalize().into()
 }
 
 /// TPM 2.0 Part 3 §23.16 `PolicyAuthorize` invariant digest replacement:
@@ -467,10 +480,7 @@ pub fn policy_authorize_digest(key_sign_pub: &[u8], policy_ref: &[u8]) -> Digest
     let mut h2 = Sha256::new();
     h2.update(d1);
     h2.update(policy_ref);
-    let out = h2.finalize();
-    let mut digest = [0u8; 32];
-    digest.copy_from_slice(&out);
-    digest
+    h2.finalize().into()
 }
 
 /// Compute canonical per-release `SubPolicy_V = PolicyPCR({4, 11}) || PolicyNV(NV_MIN_VER <= UKI_SVN)`.

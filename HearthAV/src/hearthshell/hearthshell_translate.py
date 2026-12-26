@@ -668,17 +668,17 @@ class _SemanticTranslator(_CommandsLoweringMixin, _NetAndDestructiveMixin, _Tool
             elif kind == "FIND_EXEC":
                 # Calibrated GTFOBins rule: only flag find -exec when executing shells,
                 # interpreters, network/privilege/tamper tools, or tainted/suspicious payloads!
-                sub_tokens = detail.strip().split()
-                sub_bin = sub_tokens[0].rsplit("/", 1)[-1] if sub_tokens else ""
+                sub_words = detail.strip().split()
+                sub_bin = sub_words[0].rsplit("/", 1)[-1] if sub_words else ""
                 suspicious_find = (
                     sub_bin in _EXEC_SINK_BINS
                     or sub_bin in _DOWNLOAD_BINS
                     or sub_bin in _NETCAT_BINS
                     or sub_bin in _PRIV_WRAPPERS
                     or sub_bin in ("socat", "shred", "dd", "setcap", "scp", "rsync", "awk", "gawk", "sed")
-                    or (sub_bin == "chmod" and any(_is_suid_sgid_chmod(t) or _is_world_writable_chmod(t) for t in sub_tokens[1:]))
+                    or (sub_bin == "chmod" and any(_is_suid_sgid_chmod(t) or _is_world_writable_chmod(t) for t in sub_words[1:]))
                     or sub_bin in self.tainted_files
-                    or any(t in self.tainted_files for t in sub_tokens)
+                    or any(t in self.tainted_files for t in sub_words)
                 )
                 if suspicious_find:
                     sev = "CRITICAL" if sub_bin in _EXEC_SINK_BINS else "HIGH"

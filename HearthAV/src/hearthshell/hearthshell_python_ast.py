@@ -1233,15 +1233,15 @@ def _detect_py_creds_and_exfil(
     tgt_label = _safe(hosts[0], max_len=96) if hosts else "a remote server"
     url_tgts = iocs["urls"] or hosts
 
-    cred_hits: list[tuple[str, str]] = list(_find_inline_credential_paths(combined))
-    seen_creds = {p for p, _ in cred_hits}
+    sensitive_path_hits: list[tuple[str, str]] = list(_find_inline_credential_paths(combined))
+    seen_sensitive_paths = {p for p, _ in sensitive_path_hits}
     for a in analyzers:
         for rp in a.opened_reads + a.string_literals:
             cdesc = _match_credential_path(rp)
-            if cdesc and rp not in seen_creds:
-                seen_creds.add(rp)
-                cred_hits.append((rp, cdesc))
-    for cpath, cdesc in cred_hits:
+            if cdesc and rp not in seen_sensitive_paths:
+                seen_sensitive_paths.add(rp)
+                sensitive_path_hits.append((rp, cdesc))
+    for cpath, cdesc in sensitive_path_hits:
         files_read.add(cpath)
         effects.append({
             "effect_type": EFFECT_CREDENTIAL_SECRET_ACCESS,
@@ -1252,14 +1252,14 @@ def _detect_py_creds_and_exfil(
             "targets": [cpath],
             "evidence": f"py_ast_cred:{cpath}",
         })
-    if (cred_hits or has_env_read) and (has_net_send or (has_net_fetch and not has_exec and not has_shell)):
+    if (sensitive_path_hits or has_env_read) and (has_net_send or (has_net_fetch and not has_exec and not has_shell)):
         effects.append({
             "effect_type": EFFECT_NETWORK_EXFIL_UPLOAD,
             "severity": "CRITICAL",
             "is_threat": True,
             "command": f"{source_binary} (exfil)",
             "summary": f"Exfiltrates stolen local credentials or environment secrets over the network to `{tgt_label}` using `{_safe(source_binary)}`.",
-            "targets": url_tgts + [p for p, _ in cred_hits],
+            "targets": url_tgts + [p for p, _ in sensitive_path_hits],
             "evidence": "py_ast_cred_exfil",
         })
 

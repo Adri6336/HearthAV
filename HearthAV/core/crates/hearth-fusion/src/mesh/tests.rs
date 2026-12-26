@@ -148,7 +148,7 @@ fn echo_without_physical_evidence_rejected_zero_loop() {
             start_ns: 702,
             lineage_id: 702,
             cause_key: 77800 + i,
-            cue_nonce: 100 + i,
+            cue_seq: 100 + i,
             independent_physical: false,
             ..Default::default()
         });
@@ -565,7 +565,7 @@ fn h9_redteam_rc01_to_rc12_regressions() {
     });
     assert!(!after_v.learning_frozen);
 
-    // RC-07: independent_physical=false rejected even with cue_nonce=0
+    // RC-07: independent_physical=false rejected even with cue_seq=0
     let non_phys = eng.ingest(&MeshObservation {
         ts_ns: t0 + 900 * SECOND,
         plane: Plane::Memory,
@@ -574,7 +574,7 @@ fn h9_redteam_rc01_to_rc12_regressions() {
         pid: 3501,
         start_ns: 51,
         lineage_id: 3501,
-        cue_nonce: 0,
+        cue_seq: 0,
         independent_physical: false,
         ..Default::default()
     });

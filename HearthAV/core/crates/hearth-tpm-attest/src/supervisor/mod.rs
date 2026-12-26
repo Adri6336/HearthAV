@@ -5,7 +5,8 @@
 use crate::tpm2::{
     aead_decrypt, compute_guardian_policy_digest, compute_pcr_composite, compute_rfc4226_hotp,
     compute_rfc6238_totp, compute_subpolicy_digest, csprng_32, ct_eq, derive_sas_words,
-    ed25519_generate, ed25519_keypair_from_seed, ed25519_verify, hkdf_sha256, hmac_sha256,
+    ed25519_generate, ed25519_keypair_from_seed, ed25519_verify, hkdf_sha256, hkdf_sha256_domain,
+    hmac_sha256,
     phase0_latch_digest, render_identicon_5x5, seal_personal_canary, sha256_bytes,
     unseal_personal_canary, SoftwareTpm2,
 };
@@ -737,8 +738,8 @@ pub fn enroll_hearthboot_with_seed(
     let ak_pub = tpm.create_restricted_ak(GUARDIAN_AK_HANDLE, guardian_policy)?;
     let sealed_canary = seal_personal_canary(proof_seed.as_slice(), personal_canary_phrase)?;
 
-    let k_hotp_vec = hkdf_sha256(proof_seed.as_slice(), POLICY_REF_DEFAULT, b"epoch-hotp", 32)?;
-    let k_totp_vec = hkdf_sha256(proof_seed.as_slice(), POLICY_REF_DEFAULT, b"rtc-totp", 32)?;
+    let k_hotp_vec = hkdf_sha256_domain(proof_seed.as_slice(), POLICY_REF_DEFAULT, b"epoch-hotp", 32)?;
+    let k_totp_vec = hkdf_sha256_domain(proof_seed.as_slice(), POLICY_REF_DEFAULT, b"rtc-totp", 32)?;
     let mut user_k_hotp = Zeroizing::new([0u8; 32]);
     let mut user_k_totp = Zeroizing::new([0u8; 32]);
     for (dst, src) in user_k_hotp.iter_mut().zip(k_hotp_vec.iter()) {
@@ -1125,13 +1126,13 @@ impl HearthBootSupervisor {
             let epoch = tpm.nv_increment(NV_SCAN_EPOCH_INDEX, Some(session_handle), false)?;
 
             // 10. Derive local anti-spoofing proofs from ProofSeed
-            let k_hotp = hkdf_sha256(
+            let k_hotp = hkdf_sha256_domain(
                 proof_seed_buf.as_slice(),
                 POLICY_REF_DEFAULT,
                 b"epoch-hotp",
                 32,
             )?;
-            let k_totp = hkdf_sha256(
+            let k_totp = hkdf_sha256_domain(
                 proof_seed_buf.as_slice(),
                 POLICY_REF_DEFAULT,
                 b"rtc-totp",

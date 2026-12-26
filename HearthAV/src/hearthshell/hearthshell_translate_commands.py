@@ -843,15 +843,15 @@ class _CommandsLoweringMixin:
             # 3. Input redirection `<`
             elif op == "<":
                 self.files_read.add(tgt)
-                cred = _match_credential_path(tgt)
-                if cred is not None:
+                path_desc = _match_credential_path(tgt)
+                if path_desc is not None:
                     self._add_effect(
                         effect_type=EFFECT_CREDENTIAL_SECRET_ACCESS,
                         severity="HIGH",
                         is_threat=True,
                         layer_id=lid,
                         command=f"{b} < {tgt}",
-                        summary=f"Reads sensitive {cred} from `{_safe(tgt)}`.",
+                        summary=f"Reads sensitive {path_desc} from `{_safe(tgt)}`.",
                         targets=[tgt],
                         evidence=f"redir_cred_read:{tgt}",
                     )
@@ -921,13 +921,13 @@ class _CommandsLoweringMixin:
                 cand_path = cand_path.split("=", 1)[1]
             if cand_path.startswith("@"):
                 cand_path = cand_path[1:]
-            cred_desc = _match_credential_path(cand_path)
+            path_desc = _match_credential_path(cand_path)
             is_chmod_hardening = False
-            if b == "chmod" and cred_desc is not None:
+            if b == "chmod" and path_desc is not None:
                 chmod_pos = [x for x in args if not x.startswith("-")]
                 if chmod_pos and _is_restrictive_permission_hardening(chmod_pos[0]):
                     is_chmod_hardening = True
-            if cred_desc is not None and not is_chmod_hardening and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
+            if path_desc is not None and not is_chmod_hardening and b not in ("ssh", "ssh-add", "ssh-keygen", "gpg", "gpg2", "ls", "cd"):
                 self.files_read.add(cand_path)
                 self.sensitive_paths.add(cand_path)
                 self._add_effect(
@@ -936,7 +936,7 @@ class _CommandsLoweringMixin:
                     is_threat=True,
                     layer_id=lid,
                     command=b,
-                    summary=f"Accesses sensitive {cred_desc} at `{_safe(cand_path)}` using `{_safe(b)}`.",
+                    summary=f"Accesses sensitive {path_desc} at `{_safe(cand_path)}` using `{_safe(b)}`.",
                     targets=[cand_path],
                     evidence=f"cred_access:{cand_path}",
                 )

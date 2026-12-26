@@ -775,8 +775,8 @@ class _ToolsAndExecMixin:
             ]
             recipe_text = "\n".join(recipe_chunks)
             recipe_hosts = self._scan_text_for_iocs(recipe_text) if recipe_text else []
-            recipe_creds = _find_inline_credential_paths(recipe_text) if recipe_text else []
-            for cpath, cdesc in recipe_creds:
+            recipe_sensitive_paths = _find_inline_credential_paths(recipe_text) if recipe_text else []
+            for cpath, cdesc in recipe_sensitive_paths:
                 self.files_read.add(cpath)
                 self.sensitive_paths.add(cpath)
                 self._add_effect(
@@ -1068,7 +1068,7 @@ class _ToolsAndExecMixin:
             return
 
         hosts = self._scan_text_for_iocs(code)
-        inline_creds = _find_inline_credential_paths(code)
+        inline_sensitive_paths = _find_inline_credential_paths(code)
 
         # 1. Reverse / bind shell inside interpreter
         is_rev_shell = (
@@ -1139,8 +1139,8 @@ class _ToolsAndExecMixin:
             return
 
         # 3b. Inline credential reading and/or HTTP/network exfiltration without dynamic code-eval or raw sockets
-        if inline_creds:
-            for cpath, cdesc in inline_creds:
+        if inline_sensitive_paths:
+            for cpath, cdesc in inline_sensitive_paths:
                 self.files_read.add(cpath)
                 self.sensitive_paths.add(cpath)
                 self._add_effect(
@@ -1162,7 +1162,7 @@ class _ToolsAndExecMixin:
                     layer_id=lid,
                     command=f"{b} (inline)",
                     summary=f"Uses inline `{_safe(b)}` to upload stolen credential data over the network to `{tgt}`.",
-                    targets=hosts + [p for p, _ in inline_creds],
+                    targets=hosts + [p for p, _ in inline_sensitive_paths],
                     evidence=f"interp_cred_exfil:{b}",
                 )
             return

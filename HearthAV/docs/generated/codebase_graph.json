@@ -1884,12 +1884,12 @@
         "tests": [
           {
             "file": "tests/hearthshell/test_hearthshell_v2.py",
-            "line": 501,
+            "line": 519,
             "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_url_policy_pure_aggregation_cap_and_fallback"
           },
           {
             "file": "tests/hearthshell/test_hearthshell_v2.py",
-            "line": 571,
+            "line": 598,
             "symbol": "test_hearthshell_v2.TestCertifiedProvenanceAndPinning.test_confined_worker_preloads_url_policy_under_phase2_lockdown"
           }
         ]
@@ -2282,10 +2282,10 @@
     "python_modules": 148,
     "python_tests": 130,
     "rust_docstrings": {
-      "pub_doc": 912,
-      "pub_total": 1850,
+      "pub_doc": 913,
+      "pub_total": 1851,
       "rs_files": 198,
-      "rs_loc": 125608,
+      "rs_loc": 125630,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -4564,7 +4564,7 @@
         "hearthshell_lex",
         "hearthshell_url_policy"
       ],
-      "loc": 1009,
+      "loc": 1010,
       "long_functions": [],
       "name": "hearthshell_cert",
       "path": "HearthAV/src/hearthshell/hearthshell_cert.py",
@@ -4576,7 +4576,8 @@
       "summary": "HearthShell Deterministic TLS Certificate & Transport Judgment Engine (H8).",
       "tests": [
         "tests/hearthshell/test_hearthshell_cert_chain.py",
-        "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py"
+        "tests/hearthshell/test_hearthshell_mir_sclh_tldc.py",
+        "tests/hearthshell/test_hearthshell_v2.py"
       ],
       "uses_ctypes": false,
       "uses_subprocess": true
@@ -4597,7 +4598,7 @@
         "hearthshell_translate",
         "hearthshell_url_policy"
       ],
-      "loc": 1175,
+      "loc": 1183,
       "long_functions": [],
       "name": "hearthshell_chain_expand",
       "path": "HearthAV/src/hearthshell/hearthshell_chain_expand.py",
@@ -4979,7 +4980,7 @@
         "hearthshell_python_ast",
         "hearthshell_translate"
       ],
-      "loc": 945,
+      "loc": 982,
       "long_functions": [],
       "name": "hearthshell_local_context",
       "path": "HearthAV/src/hearthshell/hearthshell_local_context.py",
@@ -5273,7 +5274,7 @@
         "hearthshell_translate",
         "hearthshell_url_policy"
       ],
-      "loc": 783,
+      "loc": 784,
       "long_functions": [],
       "name": "hearthshell_provenance",
       "path": "HearthAV/src/hearthshell/hearthshell_provenance.py",
@@ -10078,32 +10079,32 @@
       "references": [
         {
           "kind": "module",
-          "line": 28,
+          "line": 29,
           "target": "src/hearthshell/hearthshell_atlas.py"
         },
         {
           "kind": "module",
-          "line": 29,
+          "line": 30,
           "target": "src/hearthshell/hearthshell_binary_explain.py"
         },
         {
           "kind": "module",
-          "line": 30,
+          "line": 31,
           "target": "src/hearthshell/hearthshell_dsl.py"
         },
         {
           "kind": "module",
-          "line": 31,
+          "line": 32,
           "target": "src/hearthshell/hearthshell_lex.py"
         },
         {
           "kind": "module",
-          "line": 32,
+          "line": 33,
           "target": "src/hearthshell/hearthshell_python_ast.py"
         },
         {
           "kind": "deferred",
-          "line": 605,
+          "line": 642,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -10301,17 +10302,17 @@
         },
         {
           "kind": "deferred",
-          "line": 105,
+          "line": 106,
           "target": "src/hearthshell/hearthshell_cert.py"
         },
         {
           "kind": "deferred",
-          "line": 505,
+          "line": 506,
           "target": "src/audit_policy/generation.py"
         },
         {
           "kind": "deferred",
-          "line": 720,
+          "line": 721,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -13772,22 +13773,27 @@
         },
         {
           "kind": "deferred",
-          "line": 502,
+          "line": 520,
           "target": "src/hearthshell/hearthshell_url_policy.py"
         },
         {
+          "kind": "deferred",
+          "line": 590,
+          "target": "src/hearthshell/hearthshell_cert.py"
+        },
+        {
           "kind": "subprocess",
-          "line": 914,
+          "line": 941,
           "target": "hearthav"
         },
         {
           "kind": "subprocess",
-          "line": 923,
+          "line": 950,
           "target": "hearthav"
         },
         {
           "kind": "deferred",
-          "line": 1017,
+          "line": 1044,
           "target": "src/hearthshell/hearthshell_translate.py"
         }
       ],
@@ -18102,11 +18108,11 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/hw.rs"
         },
         {
-          "loc": 557,
+          "loc": 568,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/lib.rs"
         },
         {
-          "loc": 1447,
+          "loc": 1448,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/mod.rs"
         },
         {
@@ -18118,7 +18124,7 @@
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/supervisor/scenarios_extra.rs"
         },
         {
-          "loc": 1343,
+          "loc": 1353,
           "path": "HearthAV/core/crates/hearth-tpm-attest/src/tpm2.rs"
         },
         {
@@ -18131,7 +18137,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 7723,
+      "loc": 7745,
       "name": "hearth-tpm-attest",
       "path": "HearthAV/core/crates/hearth-tpm-attest",
       "summary": "HearthBoot Pillar A (`H1`): Zero-Unsafe Measured-Boot TPM 2.0 Policy Engine,"

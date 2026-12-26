@@ -461,9 +461,12 @@ def _build_downgrade_cert(
 ) -> dict[str, Any]:
     parsed = urllib.parse.urlsplit(cur_url)
     empty_dn = {"CN": "", "O": "", "OU": "", "C": "", "raw": ""}
+    red_start = hs_url_policy.redact_url_for_display(start_url)
+    red_prev = hs_url_policy.redact_url_for_display(prev_url)
+    red_cur = hs_url_policy.redact_url_for_display(cur_url)
     dg_cert: dict[str, Any] = {
         "schema_version": "hearthshell.cert.v1",
-        "url": _safe(start_url, 200),
+        "url": _safe(red_start, 200),
         "host": _safe(parsed.hostname or "", 120),
         "port": parsed.port or 80,
         "scheme": cur_scheme,
@@ -473,11 +476,11 @@ def _build_downgrade_cert(
         "cert_grade": "F",
         "subject": hop_certs[0]["subject"] if hop_certs else dict(empty_dn),
         "issuer": hop_certs[0]["issuer"] if hop_certs else dict(empty_dn),
-        "downgraded_from": _safe(prev_url, 200),
-        "downgraded_to": _safe(cur_url, 200),
+        "downgraded_from": _safe(red_prev, 200),
+        "downgraded_to": _safe(red_cur, 200),
         "tls_version": "",
         "findings": [
-            f"CRITICAL: HTTPS (`{_safe(prev_url, 120)}`) redirected to unencrypted plaintext `{cur_scheme.upper()}` (`{_safe(cur_url, 120)}`)!"
+            f"CRITICAL: HTTPS (`{_safe(red_prev, 120)}`) redirected to unencrypted plaintext `{cur_scheme.upper()}` (`{_safe(red_cur, 120)}`)!"
         ],
         "error": "HTTPS-to-HTTP redirect downgrade detected",
     }
@@ -955,7 +958,11 @@ def _record_hop_disclosure(
     cl = bool((hop_res.get("cloaking") or {}).get("cloaked"))
 
     if dg:
-        msg = f"Stage {depth} HTTPS->HTTP downgrade detected: `{_safe(url, 100)}` redirected to plaintext `{_safe(hop_res['final_url'], 100)}`."
+        msg = (
+            f"Stage {depth} HTTPS->HTTP downgrade detected: "
+            f"`{_safe(hs_url_policy.redact_url_for_display(url), 100)}` redirected to plaintext "
+            f"`{_safe(hs_url_policy.redact_url_for_display(hop_res['final_url']), 100)}`."
+        )
         disclosure_steps.append(msg)
         disclosure_badges[msg] = ("CERT ALERT", "danger")
     elif co and hop_res["cross_org_pair"]:
@@ -1038,6 +1045,7 @@ def expand_command_chain(
     bound_depth = max(1, min(int(max_depth), 4))
     bound_urls = max(1, min(int(max_urls), 16))
     stage0_urls = _extract_download_urls(stage0_report, cmd_str, limit=bound_urls, allow_raw_regex=True)
+    display_stage0_urls = [hs_url_policy.redact_url_for_display(u) for u in stage0_urls]
     stage0_entry: dict[str, Any] = {
         "stage_depth": 0,
         "url": None,
@@ -1045,11 +1053,11 @@ def expand_command_chain(
         "tier": str(stage0_report.get("tier", "T0")),
         "tier_num": int(stage0_report.get("tier_num", 0)),
         "tldr": str(stage0_report.get("tldr") or stage0_report.get("headline") or ""),
-        "urls": stage0_urls,
+        "urls": display_stage0_urls,
         "confined_parser": stage0_confined,
     }
     if not allow_network:
-        return _build_offline_chain_result(stage0_report, stage0_entry, stage0_urls, offline_posture)
+        return _build_offline_chain_result(stage0_report, stage0_entry, display_stage0_urls, offline_posture)
 
     queue: deque[tuple[str, int, str | None]] = deque((u, 1, None) for u in stage0_urls[:bound_urls])
     visited: set[str] = set()
@@ -1083,10 +1091,10 @@ def expand_command_chain(
 
         stage_node: dict[str, Any] = {
             "stage_depth": depth,
-            "url": _safe(url, 200),
-            "final_url": _safe(hop_res["final_url"], 200),
-            "parent_url": _safe(parent_url, 200) if parent_url else None,
-            "redirect_chain": [_safe(u, 200) for u in hop_res["redirect_chain"]],
+            "url": _safe(hs_url_policy.redact_url_for_display(url), 200),
+            "final_url": _safe(hs_url_policy.redact_url_for_display(hop_res["final_url"]), 200),
+            "parent_url": _safe(hs_url_policy.redact_url_for_display(parent_url), 200) if parent_url else None,
+            "redirect_chain": [_safe(hs_url_policy.redact_url_for_display(u), 200) for u in hop_res["redirect_chain"]],
             "fetched": bool(hop_res["ok"]),
             "stream_capped": bool(hop_res.get("stream_capped")),
             "decompression_bomb": bool(hop_res.get("decompression_bomb")),
@@ -1156,7 +1164,7 @@ def expand_command_chain(
         "allow_network": True,
         "expanded": True,
         "expansion_available": bool(stage0_urls),
-        "remote_urls": stage0_urls,
+        "remote_urls": display_stage0_urls,
         "tls_posture_offline": offline_posture,
         "certificates": certificates,
         "chain_stages": chain_stages,

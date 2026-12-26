@@ -404,7 +404,7 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
                     root_dirs.push(dir);
                 }
                 Err(err) => {
-                    eprintln!("HearthGate scope degraded for uid {uid}: {err}");
+                    eprintln!("HearthGate scope degraded: {err}");
                     uid_failed = true;
                     break;
                 }
@@ -443,7 +443,7 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
                     fallback_needed = true;
                 }
                 Err(err) => {
-                    eprintln!("HearthGate fanotify scope mark degraded for uid {uid}: {err}");
+                    eprintln!("HearthGate fanotify scope mark degraded: {err}");
                     fallback_needed = false;
                     break;
                 }
@@ -471,7 +471,7 @@ pub(super) fn prepare(config: &Config) -> Result<(Monitor, Vec<Group>, BTreeSet<
                 } < 0
                 {
                     let err = io::Error::last_os_error();
-                    eprintln!("HearthGate fanotify mark degraded for uid {uid}: {err}");
+                    eprintln!("HearthGate fanotify mark degraded: {err}");
                     marked_ok = false;
                     break;
                 }

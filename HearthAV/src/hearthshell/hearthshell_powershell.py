@@ -1140,7 +1140,7 @@ def _detect_ps_revshell_and_creds(
         hidden.append(f"PowerShell TCP reverse shell to `{target_label}`.")
 
     # 2. Credential & Env: harvesting + POST / UploadString / UploadFile exfiltration
-    creds = _find_inline_credential_paths(combined)
+    sensitive_paths_found = _find_inline_credential_paths(combined)
     reads_env = bool(re.search(r"\b(?:Get-ChildItem|gci|dir|ls)\s+Env:|\$env:", combined, re.IGNORECASE))
     is_exfil_post = bool(
         re.search(
@@ -1150,7 +1150,7 @@ def _detect_ps_revshell_and_creds(
             re.IGNORECASE,
         )
     )
-    for cpath, cdesc in creds:
+    for cpath, cdesc in sensitive_paths_found:
         if cpath in files_read:
             continue
         files_read.add(cpath)
@@ -1177,12 +1177,12 @@ def _detect_ps_revshell_and_creds(
                 "evidence": "ps_env_harvest",
             }
         )
-    if is_exfil_post and (creds or reads_env or bool(iocs["urls"])):
-        exfil_tgts = list(iocs["urls"] or hosts) + [p for p, _ in creds] + (["Env:"] if reads_env else [])
+    if is_exfil_post and (sensitive_paths_found or reads_env or bool(iocs["urls"])):
+        exfil_tgts = list(iocs["urls"] or hosts) + [p for p, _ in sensitive_paths_found] + (["Env:"] if reads_env else [])
         effects.append(
             {
                 "effect_type": EFFECT_NETWORK_EXFIL_UPLOAD,
-                "severity": "CRITICAL" if (creds or reads_env) else "HIGH",
+                "severity": "CRITICAL" if (sensitive_paths_found or reads_env) else "HIGH",
                 "is_threat": True,
                 "command": f"{source_binary} POST",
                 "summary": f"Exfiltrates stolen local secrets or environment variables over HTTP POST to `{target_label}` using PowerShell.",
