@@ -329,6 +329,47 @@ class TestHearthMeshProduction(unittest.TestCase):
         self.assertLess(v32.response_level, 3)
         self.assertNotIn(rules.PLANE_MEMORY, v32.active_planes)
 
+    def test_h13_law5d_rc34_rc35_regressions(self) -> None:
+        t0 = 120_000 * SEC
+
+        # RC-34: Shared-lineage child running /usr/bin/dbus-daemon NEVER launders E_sys onto parent implant
+        e34 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e34.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=3.2, pid=84002, start_ns=84002, lineage_id=840001, cause_key=840001,
+        ))
+        e34.ingest(rules.MeshObservation(
+            ts_ns=t0 + 50 * MS, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=5.2, pid=84001, start_ns=84001, lineage_id=840001, cause_key=840002,
+        ))
+        e34.register_exec_role(84002, 84002, "/usr/bin/dbus-daemon")
+        e34.unregister_exec_role(84002, 84002)
+        v34 = e34.ingest(rules.MeshObservation(
+            ts_ns=t0 + 150 * MS, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.4, pid=84001, start_ns=84001, lineage_id=840001, cause_key=840003,
+        ))
+        self.assertGreaterEqual(v34.response_level, 3)
+        self.assertNotEqual(v34.rule_id, "mesh.esys_advisory_only")
+
+        # RC-35: Bare-PID 3s TTL enforced even after bare PID merged into a non-synthetic lineage
+        e35 = hearth_mesh.HearthMeshEngine(mode="adaptive", power="battery")
+        e35.ingest(rules.MeshObservation(
+            ts_ns=t0, plane=rules.PLANE_MEMORY, tactic=rules.TAC_DEFENSE_EVASION,
+            e_value=6.0, pid=85001, start_ns=0, lineage_id=0, cause_key=850001,
+        ))
+        merged = e35.ingest(rules.MeshObservation(
+            ts_ns=t0 + 2 * SEC, plane=rules.PLANE_NETWORK, tactic=rules.TAC_EXFIL_C2,
+            e_value=5.4, pid=85001, start_ns=0, lineage_id=850001, cause_key=850002,
+        ))
+        self.assertGreaterEqual(merged.response_level, 3)
+        recycled = e35.ingest(rules.MeshObservation(
+            ts_ns=t0 + 3600 * SEC, plane=rules.PLANE_STATIC, tactic=rules.TAC_EXECUTION,
+            e_value=5.4, pid=85001, start_ns=0, lineage_id=0, cause_key=850003,
+        ))
+        self.assertLess(recycled.response_level, 3)
+        self.assertNotIn(rules.PLANE_MEMORY, recycled.active_planes)
+        self.assertNotIn(rules.PLANE_NETWORK, recycled.active_planes)
+
 
 if __name__ == "__main__":
     unittest.main()

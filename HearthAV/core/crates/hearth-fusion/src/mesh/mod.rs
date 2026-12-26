@@ -530,24 +530,32 @@ impl MeshEngine {
         let mut updated = false;
         if let Some(ek) = mapped_key {
             if let Some(ent) = self.latch.get_mut(&ek) {
-                ent.esys_protected = new_esys;
-                ent.benign_role = new_benign;
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&ek) {
-                ent.esys_protected = new_esys;
-                ent.benign_role = new_benign;
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
                 updated = true;
             }
         }
         if !updated {
             let sk = Self::synthetic_pid_key(pid, start_ns);
             if let Some(ent) = self.latch.get_mut(&sk) {
-                ent.esys_protected = new_esys;
-                ent.benign_role = new_benign;
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
                 updated = true;
             } else if let Some(ent) = self.cold.get_mut(&sk) {
-                ent.esys_protected = new_esys;
-                ent.benign_role = new_benign;
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = new_esys;
+                    ent.benign_role = new_benign;
+                }
                 updated = true;
             }
         }
@@ -567,7 +575,7 @@ impl MeshEngine {
         }
     }
 
-    /// Release verified executing-binary provenance when a process exits (`Kind::Exit`, `RC-29`).
+    /// Release verified executing-binary provenance when a process exits (`Kind::Exit`, `RC-29`, `RC-34`).
     pub fn unregister_exec_role(&mut self, pid: u32, start_ns: u64) {
         if pid == 0 {
             return;
@@ -575,6 +583,27 @@ impl MeshEngine {
         let pk = (pid, start_ns);
         self.esys_exec_roles.remove(&pk);
         self.exec_roles.remove(&pk);
+        if pid == 1 {
+            return;
+        }
+        let mapped_key = self
+            .pid_index_latch
+            .get(&pk)
+            .map(|&(ek, _)| ek)
+            .or_else(|| self.pid_index_cold.get(&pk).map(|&(ek, _)| ek));
+        if let Some(ek) = mapped_key {
+            if let Some(ent) = self.latch.get_mut(&ek) {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = false;
+                    ent.benign_role = BenignRole::None;
+                }
+            } else if let Some(ent) = self.cold.get_mut(&ek) {
+                if ent.last_pid == pid && ent.last_start_ns == start_ns {
+                    ent.esys_protected = false;
+                    ent.benign_role = BenignRole::None;
+                }
+            }
+        }
     }
 
     /// Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-29`).
@@ -847,17 +876,74 @@ impl MeshEngine {
         if obs.pid > 0 {
             let pk = (obs.pid, obs.start_ns);
             if let Some(&(existing, _)) = self.pid_index_latch.get(&pk) {
-                let was_synth = self
-                    .latch
-                    .get(&existing)
-                    .map(|e| e.is_synthetic)
-                    .unwrap_or(false);
-                return (existing, was_synth);
+                let ent_ref = self.latch.get(&existing);
+                // Enforce UNVERIFIED_PID_TTL_NS (3 s) for bare PIDs (`start_ns == 0`) regardless
+                // of `is_synthetic`, preventing recycled PIDs from inheriting stale lineages (`RC-35`).
+                let bare_expired = obs.start_ns == 0
+                    && match ent_ref {
+                        Some(e) => {
+                            e.last_seen_ns == 0
+                                || e.last_pid != obs.pid
+                                || e.last_start_ns != 0
+                                || raw_ts.saturating_sub(e.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                        }
+                        None => true,
+                    };
+                if bare_expired {
+                    let was_synth = ent_ref.is_some_and(|e| e.is_synthetic);
+                    self.pid_index_latch.remove(&pk);
+                    self.pid_index_cold.remove(&pk);
+                    if was_synth {
+                        self.latch.remove(&existing);
+                        self.cold.remove(&existing);
+                    }
+                } else {
+                    let was_synth = ent_ref.map(|e| e.is_synthetic).unwrap_or(false);
+                    return (existing, was_synth);
+                }
             }
             if let Some(&(existing, was_synth)) = self.pid_index_cold.touch_get(&pk) {
-                return (existing, was_synth);
+                if obs.start_ns == 0 {
+                    let ent_ref = self.latch.get(&existing).or_else(|| self.cold.get(&existing));
+                    let bare_expired = match ent_ref {
+                        Some(e) => {
+                            e.last_seen_ns == 0
+                                || e.last_pid != obs.pid
+                                || e.last_start_ns != 0
+                                || raw_ts.saturating_sub(e.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                        }
+                        None => true,
+                    };
+                    if bare_expired {
+                        let is_s = ent_ref.is_some_and(|e| e.is_synthetic);
+                        self.pid_index_cold.remove(&pk);
+                        if is_s {
+                            self.latch.remove(&existing);
+                            self.cold.remove(&existing);
+                        }
+                    } else {
+                        return (existing, was_synth);
+                    }
+                } else {
+                    return (existing, was_synth);
+                }
             }
             let synth = Self::synthetic_pid_key(obs.pid, obs.start_ns);
+            if obs.start_ns == 0 {
+                let stale_synth = self
+                    .latch
+                    .get(&synth)
+                    .or_else(|| self.cold.get(&synth))
+                    .is_some_and(|e| {
+                        e.is_synthetic
+                            && (e.last_seen_ns == 0
+                                || raw_ts.saturating_sub(e.last_seen_ns) > UNVERIFIED_PID_TTL_NS)
+                    });
+                if stale_synth {
+                    self.latch.remove(&synth);
+                    self.cold.remove(&synth);
+                }
+            }
             self.pid_index_cold.insert(pk, (synth, true));
             return (synth, true);
         }
@@ -1455,6 +1541,35 @@ impl MeshEngine {
             learning_frozen: self.learning_frozen(),
             skipped_fastpath: false,
         }
+    }
+
+    /// Return `true` iff `rule` is a primary (non-`fusion.major`) rule that maps to
+    /// non-trivial physical evidence (`e > 1.0`, hard invariant, or telemetry loss) in
+    /// `ingest_fusion_card_with_path`. Advisory zero-evidence cards (`fusion.suspicion`,
+    /// `fw.shadow`, etc.) return `false` so derived `fusion.major` cards are never dropped
+    /// when paired only with non-scoring advisories (`RC-36`).
+    pub fn is_scoring_primary_card(rule: &str) -> bool {
+        matches!(
+            rule,
+            "sensor.telemetry_loss"
+                | "protect.self_defense"
+                | "protect.rogue_bpf"
+                | "sensor.memory_execution"
+                | "fusion.yara"
+                | "protect.denied"
+                | "protect.quarantine"
+                | "fusion.sigma"
+                | "fusion.eql"
+                | "sensor.credential_egress"
+                | "sensor.credential_local_dns"
+                | "sensor.document_burst"
+                | "sensor.persistence_write"
+                | "sensor.process_interference"
+                | "sensor.kernel_activity"
+                | "fw.feed"
+                | "fw.uncategorized"
+                | "agent.denied"
+        )
     }
 
     /// Translate a `hearth-fusion::Card` emitted inside `hearthd` into a `MeshObservation`

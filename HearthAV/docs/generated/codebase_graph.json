@@ -2282,10 +2282,10 @@
     "python_modules": 148,
     "python_tests": 130,
     "rust_docstrings": {
-      "pub_doc": 911,
-      "pub_total": 1849,
+      "pub_doc": 912,
+      "pub_total": 1850,
       "rs_files": 198,
-      "rs_loc": 125397,
+      "rs_loc": 125611,
       "rs_mod_doc": 178
     },
     "rust_members": 24,
@@ -3943,7 +3943,7 @@
       "imports": [
         "hearth_mesh_rules"
       ],
-      "loc": 1628,
+      "loc": 1693,
       "long_functions": [],
       "name": "hearth_mesh",
       "path": "HearthAV/src/monitoring/hearth_mesh.py",
@@ -17582,11 +17582,11 @@
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/efuse.rs"
         },
         {
-          "loc": 1548,
+          "loc": 1663,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/mod.rs"
         },
         {
-          "loc": 1047,
+          "loc": 1144,
           "path": "HearthAV/core/crates/hearth-fusion/src/mesh/tests.rs"
         },
         {
@@ -17639,7 +17639,7 @@
         }
       ],
       "kind": "crate",
-      "loc": 11484,
+      "loc": 11696,
       "name": "hearth-fusion",
       "path": "HearthAV/core/crates/hearth-fusion",
       "summary": "Local, advisory-only evaluation of a single boot's normalized events."
@@ -18365,7 +18365,7 @@
           "path": "HearthAV/core/bins/hearthd/src/readiness.rs"
         },
         {
-          "loc": 1904,
+          "loc": 1906,
           "path": "HearthAV/core/bins/hearthd/src/service.rs"
         },
         {
@@ -18394,7 +18394,7 @@
         }
       ],
       "kind": "bin",
-      "loc": 10099,
+      "loc": 10101,
       "name": "hearthd",
       "path": "HearthAV/core/bins/hearthd",
       "summary": "Unified HearthAV defense daemon (`serve`), HearthGate watcher (`gate-watch`), confined DNS worker (`dns-worker`), and offline event replay CLI."

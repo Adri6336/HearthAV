@@ -1587,7 +1587,9 @@ pub(super) fn run() -> Result<()> {
                     None
                 }
             });
-            let has_primary_card = cards.iter().any(|c| c.rule != "fusion.major");
+            let has_primary_card = cards
+                .iter()
+                .any(|c| hearth_fusion::mesh::MeshEngine::is_scoring_primary_card(c.rule));
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();

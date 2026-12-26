@@ -1045,3 +1045,100 @@ fn h12_law5c_rc28_to_rc32_regressions() {
     // Memory ceiling strictly <= 512 KiB
     assert!(MeshEngine::fixed_memory_bytes() <= 524_288);
 }
+
+#[test]
+fn h13_law5d_rc34_to_rc36_regressions() {
+    let t0 = 120_000 * SECOND;
+
+    // RC-34: Shared-lineage child running /usr/bin/dbus-daemon NEVER launders E_sys onto parent implant
+    let mut e34 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    // Parent P1 and child P2 share lineage 840001
+    e34.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 3.2,
+        pid: 84002,
+        start_ns: 84002,
+        lineage_id: 840001,
+        cause_key: 840001,
+        ..Default::default()
+    });
+    e34.ingest(&MeshObservation {
+        ts_ns: t0 + 50 * MS,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.2,
+        pid: 84001,
+        start_ns: 84001,
+        lineage_id: 840001,
+        cause_key: 840002,
+        ..Default::default()
+    });
+    // Child P2 runs /usr/bin/dbus-daemon --version -> MUST NOT grant E_sys to parent P1!
+    e34.register_exec_role(84002, 84002, "/usr/bin/dbus-daemon");
+    e34.unregister_exec_role(84002, 84002);
+    let v34 = e34.ingest(&MeshObservation {
+        ts_ns: t0 + 150 * MS,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.4,
+        pid: 84001,
+        start_ns: 84001,
+        lineage_id: 840001,
+        cause_key: 840003,
+        ..Default::default()
+    });
+    assert!(v34.response_level >= 3);
+    assert_ne!(v34.rule_id, "mesh.esys_advisory_only");
+
+    // RC-35: Bare-PID 3s TTL enforced even after bare PID merged into a non-synthetic lineage
+    let mut e35 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    e35.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 6.0,
+        pid: 85001,
+        start_ns: 0,
+        lineage_id: 0,
+        cause_key: 850001,
+        ..Default::default()
+    });
+    // Within 2s <= 3s TTL: legitimate lineage merge succeeds
+    let merged = e35.ingest(&MeshObservation {
+        ts_ns: t0 + 2 * SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 5.4,
+        pid: 85001,
+        start_ns: 0,
+        lineage_id: 850001,
+        cause_key: 850002,
+        ..Default::default()
+    });
+    assert!(merged.response_level >= 3);
+    // 1 hour later (> 3s TTL): recycled bare PID (85001, 0) MUST NOT inherit lineage 850001!
+    let recycled = e35.ingest(&MeshObservation {
+        ts_ns: t0 + 3600 * SECOND,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 5.4,
+        pid: 85001,
+        start_ns: 0,
+        lineage_id: 0,
+        cause_key: 850003,
+        ..Default::default()
+    });
+    assert!(recycled.response_level < 3);
+    assert_eq!(recycled.active_planes_mask & Plane::Memory.bit(), 0);
+    assert_eq!(recycled.active_planes_mask & Plane::Network.bit(), 0);
+
+    // RC-36: Advisory zero-evidence cards are NOT primary scoring cards
+    assert!(!MeshEngine::is_scoring_primary_card("fusion.suspicion"));
+    assert!(!MeshEngine::is_scoring_primary_card("fw.shadow"));
+    assert!(!MeshEngine::is_scoring_primary_card("fusion.major"));
+    assert!(MeshEngine::is_scoring_primary_card("sensor.memory_execution"));
+    assert!(MeshEngine::is_scoring_primary_card("fw.feed"));
+    assert!(MeshEngine::is_scoring_primary_card("agent.denied"));
+}

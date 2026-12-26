@@ -520,15 +520,17 @@ class HearthMeshEngine:
             if mapped_key is not None:
                 ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
                 if ent is not None:
-                    ent.esys_protected = new_esys
-                    ent.benign_role = new_benign
+                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
+                        ent.esys_protected = new_esys
+                        ent.benign_role = new_benign
                     updated = True
             if not updated:
                 sk = self._synthetic_pid_key(pid, start_ns)
                 ent = self._latch.get(sk) or self._cold.get(sk)
                 if ent is not None:
-                    ent.esys_protected = new_esys
-                    ent.benign_role = new_benign
+                    if ent.last_pid == pid and ent.last_start_ns == start_ns:
+                        ent.esys_protected = new_esys
+                        ent.benign_role = new_benign
                     updated = True
             if not updated:
                 for ent in self._latch.values():
@@ -541,13 +543,27 @@ class HearthMeshEngine:
                         ent.benign_role = new_benign
 
     def unregister_exec_role(self, pid: int, start_ns: int) -> None:
-        """Release verified executing-binary provenance on process exit (`RC-29`)."""
+        """Release verified executing-binary provenance on process exit (`RC-29`, `RC-34`)."""
         if pid <= 0:
             return
         pk = (pid, start_ns)
         with self._lock:
             self._esys_exec_roles.pop(pk, None)
             self._exec_roles.pop(pk, None)
+            if pid == 1:
+                return
+            latch_entry = self._pid_index_latch.get(pk)
+            cold_entry = self._pid_index_cold.get(pk)
+            mapped_key = (
+                latch_entry[0]
+                if latch_entry is not None
+                else (cold_entry[0] if cold_entry is not None else None)
+            )
+            if mapped_key is not None:
+                ent = self._latch.get(mapped_key) or self._cold.get(mapped_key)
+                if ent is not None and ent.last_pid == pid and ent.last_start_ns == start_ns:
+                    ent.esys_protected = False
+                    ent.benign_role = ""
 
     def _lookup_exec_role(self, pid: int, start_ns: int) -> str:
         """Look up cached verified executing-binary role, refreshing LRU recency on hit (`RC-28`, `RC-29`)."""
@@ -772,12 +788,61 @@ class HearthMeshEngine:
             if latch_entry is not None:
                 existing = latch_entry[0]
                 ent_ref = self._latch.get(existing)
-                return existing, (ent_ref.is_synthetic if ent_ref is not None else False)
+                # Enforce UNVERIFIED_PID_TTL_NS (3 s) for bare PIDs (`start_ns == 0`) regardless
+                # of `is_synthetic`, preventing recycled PIDs from inheriting stale lineages (`RC-35`).
+                bare_expired = obs.start_ns == 0 and (
+                    ent_ref is None
+                    or ent_ref.last_seen_ns == 0
+                    or ent_ref.last_pid != obs.pid
+                    or ent_ref.last_start_ns != 0
+                    or max(0, raw_ts - ent_ref.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                )
+                if bare_expired:
+                    was_synth = ent_ref is not None and ent_ref.is_synthetic
+                    self._pid_index_latch.pop(pk, None)
+                    self._pid_index_cold.pop(pk, None)
+                    if was_synth:
+                        self._latch.pop(existing, None)
+                        self._cold.pop(existing, None)
+                else:
+                    return existing, (ent_ref.is_synthetic if ent_ref is not None else False)
             cold_entry = self._pid_index_cold.get(pk)
             if cold_entry is not None:
-                self._pid_index_cold.move_to_end(pk)
-                return cold_entry[0], cold_entry[1]
+                existing, was_synth = cold_entry
+                if obs.start_ns == 0:
+                    ent_ref = self._latch.get(existing) or self._cold.get(existing)
+                    bare_expired = (
+                        ent_ref is None
+                        or ent_ref.last_seen_ns == 0
+                        or ent_ref.last_pid != obs.pid
+                        or ent_ref.last_start_ns != 0
+                        or max(0, raw_ts - ent_ref.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                    )
+                    if bare_expired:
+                        is_s = ent_ref is not None and ent_ref.is_synthetic
+                        self._pid_index_cold.pop(pk, None)
+                        if is_s:
+                            self._latch.pop(existing, None)
+                            self._cold.pop(existing, None)
+                    else:
+                        self._pid_index_cold.move_to_end(pk)
+                        return existing, was_synth
+                else:
+                    self._pid_index_cold.move_to_end(pk)
+                    return existing, was_synth
             synth = self._synthetic_pid_key(obs.pid, obs.start_ns)
+            if obs.start_ns == 0:
+                s_ref = self._latch.get(synth) or self._cold.get(synth)
+                if (
+                    s_ref is not None
+                    and s_ref.is_synthetic
+                    and (
+                        s_ref.last_seen_ns == 0
+                        or max(0, raw_ts - s_ref.last_seen_ns) > UNVERIFIED_PID_TTL_NS
+                    )
+                ):
+                    self._latch.pop(synth, None)
+                    self._cold.pop(synth, None)
             self._pid_index_cold[pk] = (synth, True)
             self._pid_index_cold.move_to_end(pk)
             while len(self._pid_index_cold) > MAX_PID_INDEX_COLD:
