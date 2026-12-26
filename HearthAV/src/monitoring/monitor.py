@@ -25,6 +25,7 @@ import browser
 import core_alerts
 import deception
 import guard
+import hearth_mesh
 import hearthprobe
 import inspection
 import notify
@@ -1051,6 +1052,7 @@ class Monitor:
         self.deception = None
         self.deception_enabled = self.watch_profile if deception_enabled is None else deception_enabled
         self.immune = None
+        self.mesh = hearth_mesh.HearthMeshEngine(mode="shadow")
         self.immune_readonly_home = False
         self._immune_readonly_reported = False
         self._immune_ml_levels = {}
@@ -1169,6 +1171,8 @@ class Monitor:
         recorded = self.log.emit(level, *args, **kwargs)
         if recorded is not False and level == "review":
             self.reviews.set()
+        if recorded is not False:
+            hearth_mesh.dispatch_monitor_signal(self, level, args[0] if args else "", args[1] if len(args) > 1 else "", kwargs.get("rule_id"))
         if (recorded is not False and self.immune is not None and level == "match"
                 and kwargs.get("rule_id") == "deception.major"):
             self._dispatch_immune_major()
@@ -1302,7 +1306,8 @@ class Monitor:
         try:
             import hearth_immune
             _ass, rep = self.immune.assess_telemetry(
-                lineage_id, vector16, dt_seconds, pids=(pid,), corroborated=False, canary_tripped=False,
+                lineage_id, vector16, dt_seconds, pids=(pid,),
+                corroborated=bool(getattr(self, "mesh", None) and self.mesh.is_pid_corroborated(pid)), canary_tripped=False,
                 allow_adapt=bool(self.settings.get("learn") and not self.profile.paused),
                 is_benign_hint=bool(clean), incident_id=f"ml-{int(time.time())}-{pid}", min_dispatch_level=prev_lvl + 1,
             )

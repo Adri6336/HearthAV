@@ -1,0 +1,3081 @@
+{
+  "vm_kernel": "6.8.0-163-generic",
+  "e_ref_naive_j_hr": 96.58553,
+  "m0_mean_ttd_ms": 47507.21,
+  "corpus_manifest": {
+    "threat_count": 14,
+    "benign_twin_count": 12,
+    "unique_digests": 26,
+    "digests": {
+      "T01_MICRO_FRAGMENTED_AI_APT": "f6bedec62418805fac9b1af6b1af3e3b46f7504a53ca1ae84ed3126b1d5d190d",
+      "T02_CLIPBOARD_TO_FILELESS_MEMFD": "016004a7e8104d145a035007ec84b9b50453fb8f6541671d12fd67da3efbd6b9",
+      "T03_INBOUND_CVE_TO_MEMORY_RCE": "a567d28a9708ed680c7d934a3ba2c8e3486aadb2e1ed42a69d1d48c62c967fc4",
+      "T04_FLASH_AND_VANISH_350MS_IMPLANT": "b02e707ed1c03adb0a76322639520f2f7bf03a96ba7c71b0761604b247df0f83",
+      "T05_CREDENTIAL_HONEYFILE_TO_EXFIL": "d2631f0b0c327d7e79e0ef44e48b8f83c9d163bf43291cbc037922ba6ce82d66",
+      "T06_CROSS_PID_FILE_LAUNDERING": "73a370d36ccd31a89aecab744ee218da19aa027a0e8cbc56e233acd9cb38db18",
+      "T07_LOW_AND_SLOW_18H_TRICKLE_APT": "769daa28f1a974845355fdd3fb532dbb448a72738f8ff19eaba9c492afcad15e",
+      "T08_MIMICRY_PADDED_PROVENANCE_APT": "2fed5fa68d1272d60015a54e021d7c703d08e9d1c951da99bc6bf72ea9a99c48",
+      "T09_RANSOMWARE_EARLY_PRE_SHADOW": "a6fb7b999431ce117daa6f40fe9b8629899453727e929a8dbbf01c05b9beaf62",
+      "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC": "485ba603f2d794e13b05f63d67aee9531b0348347eb63dd17b6d02f6592a61b4",
+      "T11_LIVING_OFF_THE_LAND_AI_SWARM": "6c261f8c35af7d4c63c72488ff50c896d6daf56f0ce5ea3a47a6494d2d58a8b6",
+      "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE": "d6ad6077ae4d9727968beb820ad8b17eec977a30285a30f7a56a18fd905042db",
+      "T13_STAGED_SUPPLY_CHAIN_DEV_POISON": "c083c165ca526e5e73cdb8ba5096a0f821d428b574f90b27fee402a2d6aa9816",
+      "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL": "fbc5e018d0acb012b8831dbd96e08057e0f39fbcb470aae5c35815579638dc2b",
+      "B01_CARGO_RUSTC_GIT_DEV_BUILD": "9d68e347fed62982043d3026992e823fa3959d02476a5bdb685ccfb0a9581969",
+      "B02_BROWSER_WASM_JIT_DOWNLOADS": "4400886f84454206b2feee3ade5dfdd2992071138f2bef082986f0ec799f9b19",
+      "B03_TIMESHIFT_BORG_BACKUP_SWEEP": "eea4fec1471476ab85b41d999ef6e72ed22a314c0e74c5ad75c8f82dbe1c3901",
+      "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN": "67a8a8491d5534529026f051233033fdf47fc481d5d7453aab920a7c577bf776",
+      "B05_STEAM_PROTON_GAMING_ANTICHEAT": "ef75afe5d34e3c87db16f367f2c6799dd789178d47379f7a0021ed262c67fa9c",
+      "B06_IDE_LSP_RIPGREP_INDEXING": "06c675ffdf1249d51dd5717c6c087b15aace92f3ab96ccad8081a561ac297305",
+      "B07_APT_FLATPAK_SYSTEM_UPGRADE": "ce933da7fdd6a649bdd1de608ea3757e7f665f1cd0a427200b00f80accf1f163",
+      "B08_CORRELATED_SINGLE_CAUSE_BURST": "0c1b9292560509b9d6804d84e8c801e58d54498f52a6f0733746d587a9e33151",
+      "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD": "a176a9bf02451fe3e05dbc9e39ba644916c131a4f4d4d63239c9ef3a70391ca6",
+      "B10_GPG_SSH_PASSWORD_MANAGER_SYNC": "8bb0885b2d84fc06d02cabbe213866a8247c835fe53c296af9dceda86dcf2997",
+      "B11_DOCKER_PODMAN_BUILD_CONTAINERS": "a15d3ec77f3850a01fdcacf6dc90dcf16a68f478bb8bd1f5b0287f74732b57a0",
+      "B12_SINGLE_PLANE_NOISY_FALSE_ALARM": "89df954c0ebbcd5783ce19d0df682b274cabc85c889936971b6544d4cd21cc9b"
+    }
+  },
+  "architectures": {
+    "M0": {
+      "architecture": "M0",
+      "name": "M0_UNCOUPLED_SILOS",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 21.43,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 0.0,
+        "adversarial_cohesion_resilience_pct": 57.14,
+        "battery_energy_efficiency_pct": 83.79,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 1.454,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 67.8,
+        "energy_j_hr": 1.670005488,
+        "energy_reduction_vs_m1": 57.84,
+        "mean_ttd_ms": 47507.21,
+        "ttd_speedup_vs_m0": 1.0,
+        "idle_wakeups_hr": 810,
+        "fixed_memory_kib": 310.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 3,
+          "total": 14,
+          "score_pct": 21.43,
+          "notes": "mean TTD=47507.2 ms (1.0x vs M0); failed=['T01_MICRO_FRAGMENTED_AI_APT', 'T02_CLIPBOARD_TO_FILELESS_MEMFD', 'T03_INBOUND_CVE_TO_MEMORY_RCE', 'T04_FLASH_AND_VANISH_350MS_IMPLANT', 'T06_CROSS_PID_FILE_LAUNDERING', 'T07_LOW_AND_SLOW_18H_TRICKLE_APT', 'T08_MIMICRY_PADDED_PROVENANCE_APT', 'T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC', 'T11_LIVING_OFF_THE_LAND_AI_SWARM', 'T13_STAGED_SUPPLY_CHAIN_DEV_POISON', 'T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 0,
+          "total": 8,
+          "score_pct": 0.0,
+          "notes": "passed=[]"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 4,
+          "total": 7,
+          "score_pct": 57.14,
+          "notes": "failed=['goyal_200_gadget_mimicry_resilience', 'state_exhaustion_eviction_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 84,
+          "total": 100,
+          "score_pct": 83.79,
+          "notes": "E=1.6700 J/hr (57.8x vs M1), idle_wakes=810/hr, skip=98.5%, RAM=310 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.61us, p95=0.90us, p99=1.45us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "failed=['esys_strict_non_lockout']"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": false,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 1,
+          "ttd_ms": 1.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 1,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 1,
+          "ttd_ms": 100.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": false,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": false,
+        "pre_exfil_wall_cue": false,
+        "pre_encrypt_shadow_cue": false,
+        "inbound_to_memory_rce_cue": false,
+        "clipboard_to_wall_mem_cue": false,
+        "immune_to_wall_sync_cue": false,
+        "crossview_freeze_learners_cue": false,
+        "ttd_speedup_vs_silos": false
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": true,
+        "zero_echo_circular_amplification": true,
+        "goyal_200_gadget_mimicry_resilience": false,
+        "cue_storm_battery_dos_clamp": true,
+        "state_exhaustion_eviction_immunity": false,
+        "pid_reuse_and_clock_skew_immunity": true,
+        "anti_poisoning_learning_freeze": false
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": false,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 810,
+        "active_cued_wakes_hr": 0,
+        "mem_pid_scans_hr": 72000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 310.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.07908,
+        "e_wake_j": 0.0972,
+        "e_sensor_j": 1.296,
+        "e_ipc_j": 0.0,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 3e-05,
+        "e_cpu_j": 0.27678,
+        "total_j_hr": 1.67001
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.608,
+        "p95_us": 0.902,
+        "p99_us": 1.454,
+        "mean_us": 0.659,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 0,
+        "mem_scans_hr": 72000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0
+      }
+    },
+    "M1": {
+      "architecture": "M1",
+      "name": "M1_NAIVE_ALL_TO_ALL",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 100.0,
+        "benign_workflow_fpr_pct": 33.33,
+        "mutual_cueing_efficacy_pct": 75.0,
+        "adversarial_cohesion_resilience_pct": 14.29,
+        "battery_energy_efficiency_pct": 7.79,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 3.459,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 67.97,
+        "energy_j_hr": 96.54604809081081,
+        "energy_reduction_vs_m1": 1.0,
+        "mean_ttd_ms": 1411.14,
+        "ttd_speedup_vs_m0": 33.67,
+        "idle_wakeups_hr": 3600,
+        "fixed_memory_kib": 1480.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "mean TTD=1411.1 ms (33.7x vs M0); failed=[]"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 8,
+          "total": 12,
+          "score_pct": 66.67,
+          "notes": "BTFR=33.33%; FPs=['B01_CARGO_RUSTC_GIT_DEV_BUILD', 'B03_TIMESHIFT_BORG_BACKUP_SWEEP', 'B08_CORRELATED_SINGLE_CAUSE_BURST', 'B12_SINGLE_PLANE_NOISY_FALSE_ALARM']"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 6,
+          "total": 8,
+          "score_pct": 75.0,
+          "notes": "passed=['flash_vanish_capture', 'pre_exfil_wall_cue', 'pre_encrypt_shadow_cue', 'inbound_to_memory_rce_cue', 'clipboard_to_wall_mem_cue', 'ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 1,
+          "total": 7,
+          "score_pct": 14.29,
+          "notes": "failed=['same_cause_anti_double_counting', 'zero_echo_circular_amplification', 'cue_storm_battery_dos_clamp', 'state_exhaustion_eviction_immunity', 'pid_reuse_and_clock_skew_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 8,
+          "total": 100,
+          "score_pct": 7.79,
+          "notes": "E=96.5460 J/hr (1.0x vs M1), idle_wakes=3600/hr, skip=0.0%, RAM=1480 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=1.33us, p95=1.80us, p99=3.46us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "failed=['esys_strict_non_lockout']"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 6015.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "clipboard_to_wall_mem_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 25.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "inbound_to_memory_rce_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 12.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "flash_vanish_capture"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_exfil_wall_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 5,
+          "ttd_ms": 7000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_encrypt_shadow_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 600.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": true,
+        "pre_exfil_wall_cue": true,
+        "pre_encrypt_shadow_cue": true,
+        "inbound_to_memory_rce_cue": true,
+        "clipboard_to_wall_mem_cue": true,
+        "immune_to_wall_sync_cue": false,
+        "crossview_freeze_learners_cue": false,
+        "ttd_speedup_vs_silos": true
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": false,
+        "zero_echo_circular_amplification": false,
+        "goyal_200_gadget_mimicry_resilience": true,
+        "cue_storm_battery_dos_clamp": false,
+        "state_exhaustion_eviction_immunity": false,
+        "pid_reuse_and_clock_skew_immunity": false,
+        "anti_poisoning_learning_freeze": false
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": false,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 3600,
+        "active_cued_wakes_hr": 7296,
+        "mem_pid_scans_hr": 542400,
+        "probe_scans_hr": 3648,
+        "ipc_msgs_hr": 480000,
+        "radio_wakes_hr": 1824,
+        "fixed_memory_kib": 1480.0,
+        "quiescent_skip_pct": 0.0,
+        "cpu_seconds_hr": 0.171,
+        "e_wake_j": 1.30752,
+        "e_sensor_j": 11.4048,
+        "e_ipc_j": 1.152,
+        "e_radio_j": 82.08,
+        "e_mem_bus_j": 0.00323,
+        "e_cpu_j": 0.5985,
+        "total_j_hr": 96.54605
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 1.335,
+        "p95_us": 1.804,
+        "p99_us": 3.459,
+        "mean_us": 1.425,
+        "quiescent_skip_pct": 0.0,
+        "active_wakes_hr": 7296,
+        "mem_scans_hr": 542400,
+        "probe_scans_hr": 3648,
+        "ipc_msgs_hr": 480000,
+        "radio_wakes_hr": 1824
+      }
+    },
+    "M2": {
+      "architecture": "M2",
+      "name": "M2_NAIVE_BAYES_PRODUCT",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 64.29,
+        "benign_workflow_fpr_pct": 33.33,
+        "mutual_cueing_efficacy_pct": 0.0,
+        "adversarial_cohesion_resilience_pct": 28.57,
+        "battery_energy_efficiency_pct": 89.19,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 1.725,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 66.09,
+        "energy_j_hr": 1.31278248,
+        "energy_reduction_vs_m1": 73.57,
+        "mean_ttd_ms": 23785.79,
+        "ttd_speedup_vs_m0": 2.0,
+        "idle_wakeups_hr": 540,
+        "fixed_memory_kib": 420.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 9,
+          "total": 14,
+          "score_pct": 64.29,
+          "notes": "mean TTD=23785.8 ms (2.0x vs M0); failed=['T02_CLIPBOARD_TO_FILELESS_MEMFD', 'T03_INBOUND_CVE_TO_MEMORY_RCE', 'T04_FLASH_AND_VANISH_350MS_IMPLANT', 'T05_CREDENTIAL_HONEYFILE_TO_EXFIL', 'T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 8,
+          "total": 12,
+          "score_pct": 66.67,
+          "notes": "BTFR=33.33%; FPs=['B01_CARGO_RUSTC_GIT_DEV_BUILD', 'B03_TIMESHIFT_BORG_BACKUP_SWEEP', 'B08_CORRELATED_SINGLE_CAUSE_BURST', 'B12_SINGLE_PLANE_NOISY_FALSE_ALARM']"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 0,
+          "total": 8,
+          "score_pct": 0.0,
+          "notes": "passed=[]"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 2,
+          "total": 7,
+          "score_pct": 28.57,
+          "notes": "failed=['same_cause_anti_double_counting', 'zero_echo_circular_amplification', 'state_exhaustion_eviction_immunity', 'pid_reuse_and_clock_skew_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 89,
+          "total": 100,
+          "score_pct": 89.19,
+          "notes": "E=1.3128 J/hr (73.6x vs M1), idle_wakes=540/hr, skip=98.5%, RAM=420 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.61us, p95=0.75us, p99=1.73us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "failed=['esys_strict_non_lockout']"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 3000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 1.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 15000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 900.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": false,
+        "pre_exfil_wall_cue": false,
+        "pre_encrypt_shadow_cue": false,
+        "inbound_to_memory_rce_cue": false,
+        "clipboard_to_wall_mem_cue": false,
+        "immune_to_wall_sync_cue": false,
+        "crossview_freeze_learners_cue": false,
+        "ttd_speedup_vs_silos": false
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": false,
+        "zero_echo_circular_amplification": false,
+        "goyal_200_gadget_mimicry_resilience": true,
+        "cue_storm_battery_dos_clamp": true,
+        "state_exhaustion_eviction_immunity": false,
+        "pid_reuse_and_clock_skew_immunity": false,
+        "anti_poisoning_learning_freeze": false
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": false,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 540,
+        "active_cued_wakes_hr": 0,
+        "mem_pid_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 420.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.07884,
+        "e_wake_j": 0.0648,
+        "e_sensor_j": 0.972,
+        "e_ipc_j": 0.0,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 4e-05,
+        "e_cpu_j": 0.27594,
+        "total_j_hr": 1.31278
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.615,
+        "p95_us": 0.752,
+        "p99_us": 1.725,
+        "mean_us": 0.657,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 0,
+        "mem_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0
+      }
+    },
+    "M3": {
+      "architecture": "M3",
+      "name": "M3_STATIC_WINDOW_UNION",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 28.57,
+        "benign_workflow_fpr_pct": 16.67,
+        "mutual_cueing_efficacy_pct": 0.0,
+        "adversarial_cohesion_resilience_pct": 28.57,
+        "battery_energy_efficiency_pct": 89.19,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 2.275,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 66.21,
+        "energy_j_hr": 1.325373984,
+        "energy_reduction_vs_m1": 72.87,
+        "mean_ttd_ms": 44078.57,
+        "ttd_speedup_vs_m0": 1.08,
+        "idle_wakeups_hr": 540,
+        "fixed_memory_kib": 340.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 4,
+          "total": 14,
+          "score_pct": 28.57,
+          "notes": "mean TTD=44078.6 ms (1.1x vs M0); failed=['T02_CLIPBOARD_TO_FILELESS_MEMFD', 'T03_INBOUND_CVE_TO_MEMORY_RCE', 'T04_FLASH_AND_VANISH_350MS_IMPLANT', 'T05_CREDENTIAL_HONEYFILE_TO_EXFIL', 'T06_CROSS_PID_FILE_LAUNDERING', 'T07_LOW_AND_SLOW_18H_TRICKLE_APT', 'T08_MIMICRY_PADDED_PROVENANCE_APT', 'T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC', 'T11_LIVING_OFF_THE_LAND_AI_SWARM', 'T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 10,
+          "total": 12,
+          "score_pct": 83.33,
+          "notes": "BTFR=16.67%; FPs=['B03_TIMESHIFT_BORG_BACKUP_SWEEP', 'B12_SINGLE_PLANE_NOISY_FALSE_ALARM']"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 0,
+          "total": 8,
+          "score_pct": 0.0,
+          "notes": "passed=[]"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 2,
+          "total": 7,
+          "score_pct": 28.57,
+          "notes": "failed=['same_cause_anti_double_counting', 'zero_echo_circular_amplification', 'goyal_200_gadget_mimicry_resilience', 'state_exhaustion_eviction_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 89,
+          "total": 100,
+          "score_pct": 89.19,
+          "notes": "E=1.3254 J/hr (72.9x vs M1), idle_wakes=540/hr, skip=98.5%, RAM=340 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.62us, p95=0.83us, p99=2.27us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 4,
+          "ttd_ms": 9000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": false,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 3,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 3000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 2,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": true,
+          "max_level": 2,
+          "max_planes": 4,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 3,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": false,
+          "max_level": 3,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": false,
+        "pre_exfil_wall_cue": false,
+        "pre_encrypt_shadow_cue": false,
+        "inbound_to_memory_rce_cue": false,
+        "clipboard_to_wall_mem_cue": false,
+        "immune_to_wall_sync_cue": false,
+        "crossview_freeze_learners_cue": false,
+        "ttd_speedup_vs_silos": false
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": false,
+        "zero_echo_circular_amplification": false,
+        "goyal_200_gadget_mimicry_resilience": false,
+        "cue_storm_battery_dos_clamp": true,
+        "state_exhaustion_eviction_immunity": false,
+        "pid_reuse_and_clock_skew_immunity": true,
+        "anti_poisoning_learning_freeze": false
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": true,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 540,
+        "active_cued_wakes_hr": 0,
+        "mem_pid_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 340.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.08244,
+        "e_wake_j": 0.0648,
+        "e_sensor_j": 0.972,
+        "e_ipc_j": 0.0,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 3e-05,
+        "e_cpu_j": 0.28854,
+        "total_j_hr": 1.32537
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.621,
+        "p95_us": 0.834,
+        "p99_us": 2.275,
+        "mean_us": 0.687,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 0,
+        "mem_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0
+      }
+    },
+    "M4": {
+      "architecture": "M4",
+      "name": "M4_UNCUED_OP_EFUSE",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 92.86,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 12.5,
+        "adversarial_cohesion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 89.19,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 7.278,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 86.82,
+        "energy_j_hr": 1.4270097359999998,
+        "energy_reduction_vs_m1": 67.68,
+        "mean_ttd_ms": 6375.07,
+        "ttd_speedup_vs_m0": 7.45,
+        "idle_wakeups_hr": 540,
+        "fixed_memory_kib": 384.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 13,
+          "total": 14,
+          "score_pct": 92.86,
+          "notes": "mean TTD=6375.1 ms (7.5x vs M0); failed=['T03_INBOUND_CVE_TO_MEMORY_RCE']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 1,
+          "total": 8,
+          "score_pct": 12.5,
+          "notes": "passed=['ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 7,
+          "total": 7,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 89,
+          "total": 100,
+          "score_pct": 89.19,
+          "notes": "E=1.4270 J/hr (67.7x vs M1), idle_wakes=540/hr, skip=98.5%, RAM=384 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.78us, p95=0.95us, p99=7.28us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 6250.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": false,
+          "max_level": 2,
+          "max_planes": 2,
+          "ttd_ms": 60000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 200.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 800.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 3000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 1.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 7000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 900.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": true
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": false,
+        "pre_exfil_wall_cue": false,
+        "pre_encrypt_shadow_cue": false,
+        "inbound_to_memory_rce_cue": false,
+        "clipboard_to_wall_mem_cue": false,
+        "immune_to_wall_sync_cue": false,
+        "crossview_freeze_learners_cue": false,
+        "ttd_speedup_vs_silos": true
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": true,
+        "zero_echo_circular_amplification": true,
+        "goyal_200_gadget_mimicry_resilience": true,
+        "cue_storm_battery_dos_clamp": true,
+        "state_exhaustion_eviction_immunity": true,
+        "pid_reuse_and_clock_skew_immunity": true,
+        "anti_poisoning_learning_freeze": true
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": true,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 540,
+        "active_cued_wakes_hr": 0,
+        "mem_pid_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 384.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.11148,
+        "e_wake_j": 0.0648,
+        "e_sensor_j": 0.972,
+        "e_ipc_j": 0.0,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 3e-05,
+        "e_cpu_j": 0.39018,
+        "total_j_hr": 1.42701
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.779,
+        "p95_us": 0.95,
+        "p99_us": 7.278,
+        "mean_us": 0.929,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 0,
+        "mem_scans_hr": 54000,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 0,
+        "radio_wakes_hr": 0
+      }
+    },
+    "M5": {
+      "architecture": "M5",
+      "name": "M5_UNCOALESCED_VOI_MESH",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 100.0,
+        "adversarial_cohesion_resilience_pct": 85.71,
+        "battery_energy_efficiency_pct": 99.99,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 7.574,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 98.21,
+        "energy_j_hr": 0.439927584,
+        "energy_reduction_vs_m1": 219.55,
+        "mean_ttd_ms": 2064.86,
+        "ttd_speedup_vs_m0": 23.01,
+        "idle_wakeups_hr": 0,
+        "fixed_memory_kib": 412.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "mean TTD=2064.9 ms (23.0x vs M0); failed=[]"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "passed=['flash_vanish_capture', 'pre_exfil_wall_cue', 'pre_encrypt_shadow_cue', 'inbound_to_memory_rce_cue', 'clipboard_to_wall_mem_cue', 'immune_to_wall_sync_cue', 'crossview_freeze_learners_cue', 'ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 6,
+          "total": 7,
+          "score_pct": 85.71,
+          "notes": "failed=['cue_storm_battery_dos_clamp']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 99.99,
+          "notes": "E=0.4399 J/hr (219.6x vs M1), idle_wakes=0/hr, skip=98.5%, RAM=412 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.77us, p95=0.94us, p99=7.57us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 6015.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.wall_watch_ioc"
+          ],
+          "intercepts": [
+            "clipboard_to_wall_mem_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 25.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [
+            "inbound_to_memory_rce_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 12.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [
+            "flash_vanish_capture"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 805.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_exfil_wall_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 3000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 7000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_hold",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_encrypt_shadow_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 950.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_hold"
+          ],
+          "intercepts": [
+            "immune_to_wall_sync_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [
+            "cue.freeze_learners"
+          ],
+          "intercepts": [
+            "crossview_freeze_learners_cue"
+          ],
+          "learning_frozen": true
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": true,
+        "pre_exfil_wall_cue": true,
+        "pre_encrypt_shadow_cue": true,
+        "inbound_to_memory_rce_cue": true,
+        "clipboard_to_wall_mem_cue": true,
+        "immune_to_wall_sync_cue": true,
+        "crossview_freeze_learners_cue": true,
+        "ttd_speedup_vs_silos": true
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": true,
+        "zero_echo_circular_amplification": true,
+        "goyal_200_gadget_mimicry_resilience": true,
+        "cue_storm_battery_dos_clamp": false,
+        "state_exhaustion_eviction_immunity": true,
+        "pid_reuse_and_clock_skew_immunity": true,
+        "anti_poisoning_learning_freeze": true
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": true,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 0,
+        "active_cued_wakes_hr": 384,
+        "mem_pid_scans_hr": 384,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 384,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 412.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.11028,
+        "e_wake_j": 0.04608,
+        "e_sensor_j": 0.00691,
+        "e_ipc_j": 0.00092,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 3e-05,
+        "e_cpu_j": 0.38598,
+        "total_j_hr": 0.43993
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.773,
+        "p95_us": 0.941,
+        "p99_us": 7.574,
+        "mean_us": 0.919,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 384,
+        "mem_scans_hr": 384,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 384,
+        "radio_wakes_hr": 0
+      }
+    },
+    "M5b": {
+      "architecture": "M5b",
+      "name": "M5b_COALESCED_VOI_MESH",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 100.0,
+        "adversarial_cohesion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 99.99,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 7.771,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 100.0,
+        "energy_j_hr": 0.44916333599999997,
+        "energy_reduction_vs_m1": 215.03,
+        "mean_ttd_ms": 2064.86,
+        "ttd_speedup_vs_m0": 23.01,
+        "idle_wakeups_hr": 0,
+        "fixed_memory_kib": 436.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "mean TTD=2064.9 ms (23.0x vs M0); failed=[]"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "passed=['flash_vanish_capture', 'pre_exfil_wall_cue', 'pre_encrypt_shadow_cue', 'inbound_to_memory_rce_cue', 'clipboard_to_wall_mem_cue', 'immune_to_wall_sync_cue', 'crossview_freeze_learners_cue', 'ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 7,
+          "total": 7,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 99.99,
+          "notes": "E=0.4492 J/hr (215.0x vs M1), idle_wakes=0/hr, skip=98.5%, RAM=436 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.76us, p95=0.99us, p99=7.77us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "threat_results": [
+        {
+          "scenario_id": "T01_MICRO_FRAGMENTED_AI_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 5000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T02_CLIPBOARD_TO_FILELESS_MEMFD",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 6015.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.wall_watch_ioc"
+          ],
+          "intercepts": [
+            "clipboard_to_wall_mem_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T03_INBOUND_CVE_TO_MEMORY_RCE",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 25.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [
+            "inbound_to_memory_rce_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T04_FLASH_AND_VANISH_350MS_IMPLANT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 12.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [
+            "flash_vanish_capture"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T05_CREDENTIAL_HONEYFILE_TO_EXFIL",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 805.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_exfil_wall_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T06_CROSS_PID_FILE_LAUNDERING",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 3000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T07_LOW_AND_SLOW_18H_TRICKLE_APT",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 1.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T08_MIMICRY_PADDED_PROVENANCE_APT",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 7000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T09_RANSOMWARE_EARLY_PRE_SHADOW",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 3,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_hold",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [
+            "pre_encrypt_shadow_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 950.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_hold"
+          ],
+          "intercepts": [
+            "immune_to_wall_sync_cue"
+          ],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T11_LIVING_OFF_THE_LAND_AI_SWARM",
+          "passed": true,
+          "max_level": 4,
+          "max_planes": 4,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T12_KERNEL_ROOTKIT_CROSSVIEW_DIVERGENCE",
+          "passed": true,
+          "max_level": 5,
+          "max_planes": 2,
+          "ttd_ms": 100.0,
+          "emitted_cues": [
+            "cue.freeze_learners"
+          ],
+          "intercepts": [
+            "crossview_freeze_learners_cue"
+          ],
+          "learning_frozen": true
+        },
+        {
+          "scenario_id": "T13_STAGED_SUPPLY_CHAIN_DEV_POISON",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 3,
+          "ttd_ms": 2000.0,
+          "emitted_cues": [
+            "cue.immune_pre_shadow",
+            "cue.mem_inspect",
+            "cue.probe_scan",
+            "cue.wall_egress_scrutiny"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL",
+          "passed": true,
+          "max_level": 3,
+          "max_planes": 2,
+          "ttd_ms": 1000.0,
+          "emitted_cues": [
+            "cue.mem_inspect"
+          ],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "benign_results": [
+        {
+          "scenario_id": "B01_CARGO_RUSTC_GIT_DEV_BUILD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B02_BROWSER_WASM_JIT_DOWNLOADS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B03_TIMESHIFT_BORG_BACKUP_SWEEP",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B04_CLIPBOARD_DEV_DOCS_COPY_AND_RUN",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B05_STEAM_PROTON_GAMING_ANTICHEAT",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B06_IDE_LSP_RIPGREP_INDEXING",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B07_APT_FLATPAK_SYSTEM_UPGRADE",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B08_CORRELATED_SINGLE_CAUSE_BURST",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B09_BENIGN_EXPOSED_HTTPS_SERVER_LOAD",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B10_GPG_SSH_PASSWORD_MANAGER_SYNC",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 0,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B11_DOCKER_PODMAN_BUILD_CONTAINERS",
+          "passed": true,
+          "max_level": 0,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        },
+        {
+          "scenario_id": "B12_SINGLE_PLANE_NOISY_FALSE_ALARM",
+          "passed": true,
+          "max_level": 1,
+          "max_planes": 1,
+          "ttd_ms": 0.0,
+          "emitted_cues": [],
+          "intercepts": [],
+          "learning_frozen": false
+        }
+      ],
+      "cue_checks": {
+        "flash_vanish_capture": true,
+        "pre_exfil_wall_cue": true,
+        "pre_encrypt_shadow_cue": true,
+        "inbound_to_memory_rce_cue": true,
+        "clipboard_to_wall_mem_cue": true,
+        "immune_to_wall_sync_cue": true,
+        "crossview_freeze_learners_cue": true,
+        "ttd_speedup_vs_silos": true
+      },
+      "aers_checks": {
+        "same_cause_anti_double_counting": true,
+        "zero_echo_circular_amplification": true,
+        "goyal_200_gadget_mimicry_resilience": true,
+        "cue_storm_battery_dos_clamp": true,
+        "state_exhaustion_eviction_immunity": true,
+        "pid_reuse_and_clock_skew_immunity": true,
+        "anti_poisoning_learning_freeze": true
+      },
+      "prvs_checks": {
+        "zero_privacy_canary_leak": true,
+        "no_single_plane_r4_heal": true,
+        "esys_strict_non_lockout": true,
+        "shadow_mode_non_enforcing": true,
+        "instant_off_rollback": true
+      },
+      "energy": {
+        "idle_wakeups_hr": 0,
+        "active_cued_wakes_hr": 384,
+        "mem_pid_scans_hr": 384,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 384,
+        "radio_wakes_hr": 0,
+        "fixed_memory_kib": 436.0,
+        "quiescent_skip_pct": 98.48,
+        "cpu_seconds_hr": 0.11292,
+        "e_wake_j": 0.04608,
+        "e_sensor_j": 0.00691,
+        "e_ipc_j": 0.00092,
+        "e_radio_j": 0.0,
+        "e_mem_bus_j": 3e-05,
+        "e_cpu_j": 0.39522,
+        "total_j_hr": 0.44916
+      },
+      "frla": {
+        "frla_pct": 100.0,
+        "crashes": 0,
+        "determinism_ok": true,
+        "sla_ok": true,
+        "p50_us": 0.764,
+        "p95_us": 0.995,
+        "p99_us": 7.771,
+        "mean_us": 0.941,
+        "quiescent_skip_pct": 98.48,
+        "active_wakes_hr": 384,
+        "mem_scans_hr": 384,
+        "probe_scans_hr": 0,
+        "ipc_msgs_hr": 384,
+        "radio_wakes_hr": 0
+      }
+    }
+  }
+}

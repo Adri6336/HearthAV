@@ -1,0 +1,435 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Offline unit and adversarial verification suite for `hearth_fusion::mesh`.
+
+use super::*;
+use hearth_abi::SECOND;
+
+const MS: u64 = 1_000_000;
+const HOUR: u64 = 3600 * SECOND;
+
+#[test]
+fn fixed_memory_strictly_within_l2_budget() {
+    let bytes = MeshEngine::fixed_memory_bytes();
+    assert!(
+        bytes <= 512 * 1024,
+        "HearthMesh fixed memory {bytes} exceeds 512 KiB L2 cap"
+    );
+}
+
+#[test]
+fn micro_fragmented_ai_apt_detected_across_four_planes() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 1000 * SECOND;
+    let d1 = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 3.8,
+        pid: 2001,
+        start_ns: 10,
+        lineage_id: 101,
+        artifact_ino: 9001,
+        cause_key: 1001,
+        ..Default::default()
+    });
+    assert!(d1.response_level < 3);
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 2 * SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Credential,
+        e_value: 3.6,
+        pid: 2001,
+        start_ns: 10,
+        lineage_id: 101,
+        cause_key: 1002,
+        ..Default::default()
+    });
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 5 * SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 4.2,
+        pid: 2001,
+        start_ns: 10,
+        lineage_id: 101,
+        cause_key: 1003,
+        ..Default::default()
+    });
+    let d4 = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 9 * SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 3.9,
+        pid: 2001,
+        start_ns: 10,
+        lineage_id: 101,
+        peer_hash: 0xA101,
+        cause_key: 1004,
+        ..Default::default()
+    });
+    assert!(d4.response_level >= 3);
+    assert!(d4.active_planes_mask.count_ones() >= 4);
+}
+
+#[test]
+fn same_cause_correlated_burst_never_double_counts() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 2000 * SECOND;
+    for (i, plane) in [
+        Plane::Kernel,
+        Plane::Immune,
+        Plane::Deception,
+        Plane::Static,
+        Plane::Network,
+    ]
+    .iter()
+    .enumerate()
+    {
+        let d = eng.ingest(&MeshObservation {
+            ts_ns: t0 + (i as u64) * 5 * MS,
+            plane: *plane,
+            tactic: Tactic::Impact,
+            e_value: 3.6,
+            pid: 5008,
+            start_ns: 508,
+            lineage_id: 508,
+            cause_key: 28001,
+            ..Default::default()
+        });
+        assert!(
+            d.response_level <= 2,
+            "same-cause double-counting detected on plane {plane:?}"
+        );
+    }
+}
+
+#[test]
+fn single_plane_spam_capped_below_r3() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 2000 * SECOND;
+    for i in 0..20u64 {
+        let d = eng.ingest(&MeshObservation {
+            ts_ns: t0 + i * 200 * MS,
+            plane: Plane::Network,
+            tactic: Tactic::ExfilC2,
+            e_value: 5.5,
+            pid: 5012,
+            start_ns: 512,
+            lineage_id: 512,
+            cause_key: 32000 + i,
+            ..Default::default()
+        });
+        assert!(d.response_level <= 2);
+    }
+}
+
+#[test]
+fn echo_without_physical_evidence_rejected_zero_loop() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 3000 * SECOND;
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 4.1,
+        pid: 7002,
+        start_ns: 702,
+        lineage_id: 702,
+        cause_key: 77778,
+        ..Default::default()
+    });
+    for i in 1..=8u64 {
+        let d = eng.ingest(&MeshObservation {
+            ts_ns: t0 + i * 10 * MS,
+            plane: Plane::Memory,
+            tactic: Tactic::Execution,
+            e_value: 8.0,
+            pid: 7002,
+            start_ns: 702,
+            lineage_id: 702,
+            cause_key: 77800 + i,
+            cue_nonce: 100 + i,
+            independent_physical: false,
+            ..Default::default()
+        });
+        assert!(d.skipped_fastpath);
+        assert_eq!(d.rule_id, "mesh.echo_rejected");
+        assert!(d.cues.is_empty());
+    }
+}
+
+#[test]
+fn goyal_mimicry_200_benign_gadgets_cannot_dilute_apt() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 3000 * SECOND;
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.3,
+        pid: 7003,
+        start_ns: 703,
+        lineage_id: 703,
+        cause_key: 73001,
+        ..Default::default()
+    });
+    for i in 0..200u64 {
+        let _ = eng.ingest(&MeshObservation {
+            ts_ns: t0 + (i + 1) * 20 * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Execution,
+            e_value: 0.2,
+            pid: 7003,
+            start_ns: 703,
+            lineage_id: 703,
+            cause_key: 73100 + i,
+            ..Default::default()
+        });
+    }
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 6 * SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.2,
+        pid: 7003,
+        start_ns: 703,
+        lineage_id: 703,
+        cause_key: 73002,
+        ..Default::default()
+    });
+    let fin = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 7 * SECOND,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 4.5,
+        pid: 7003,
+        start_ns: 703,
+        lineage_id: 703,
+        peer_hash: 0x7003,
+        cause_key: 73003,
+        ..Default::default()
+    });
+    assert!(fin.response_level >= 3);
+}
+
+#[test]
+fn slow_18h_apt_survives_20k_eviction_flood_via_nodlink_latch() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 1000 * SECOND;
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.4,
+        pid: 7005,
+        start_ns: 705,
+        lineage_id: 705,
+        artifact_ino: 705,
+        cause_key: 75001,
+        ..Default::default()
+    });
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0 + HOUR,
+        plane: Plane::Deception,
+        tactic: Tactic::Credential,
+        e_value: 4.5,
+        pid: 7005,
+        start_ns: 705,
+        lineage_id: 705,
+        cause_key: 75002,
+        ..Default::default()
+    });
+    for i in 0..20_000u64 {
+        let _ = eng.ingest(&MeshObservation {
+            ts_ns: t0 + 2 * HOUR + i * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Execution,
+            e_value: 1.35,
+            pid: 20_000 + (i % 30_000) as u32,
+            start_ns: 2000 + i,
+            lineage_id: 20_000 + i,
+            cause_key: 90_000 + i,
+            ..Default::default()
+        });
+    }
+    let late = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 18 * HOUR,
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 4.8,
+        pid: 7005,
+        start_ns: 705,
+        lineage_id: 705,
+        peer_hash: 0x7005,
+        cause_key: 75003,
+        ..Default::default()
+    });
+    assert!(late.response_level >= 3);
+    let st = eng.stats();
+    assert!(st.cold_entities <= MAX_COLD_ENTITIES);
+    assert!(st.latch_entities <= MAX_LATCH_ENTITIES);
+}
+
+#[test]
+fn cue_storm_battery_dos_strictly_clamped() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 3000 * SECOND;
+    for i in 0..5000u64 {
+        let _ = eng.ingest(&MeshObservation {
+            ts_ns: t0 + i * 12 * MS,
+            plane: Plane::Kernel,
+            tactic: Tactic::Execution,
+            e_value: 4.2,
+            pid: 8000 + (i % 500) as u32,
+            start_ns: 900 + i,
+            lineage_id: 9000 + i,
+            cause_key: 80_000 + i,
+            ..Default::default()
+        });
+    }
+    let st = eng.stats();
+    assert!(st.cues_emitted <= 36, "cue storm not clamped: {}", st.cues_emitted);
+    assert!(st.cues_clamped > 4900);
+}
+
+#[test]
+fn cross_pid_inode_bridge_and_pid_reuse_isolation() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 1000 * SECOND;
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 4.5,
+        pid: 2006,
+        start_ns: 60,
+        lineage_id: 106,
+        artifact_ino: 9006,
+        edge_kind: EdgeKind::FileWrite,
+        cause_key: 6001,
+        ..Default::default()
+    });
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 90 * SECOND,
+        plane: Plane::Kernel,
+        tactic: Tactic::Execution,
+        e_value: 3.9,
+        pid: 3006,
+        start_ns: 61,
+        lineage_id: 206,
+        artifact_ino: 9006,
+        edge_kind: EdgeKind::FileRead,
+        cause_key: 6003,
+        ..Default::default()
+    });
+    let d_mem = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 91 * SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.1,
+        pid: 3006,
+        start_ns: 61,
+        lineage_id: 206,
+        cause_key: 6004,
+        ..Default::default()
+    });
+    assert!(d_mem.response_level >= 3);
+
+    // Recycled PID with fresh start_ns must never inherit taint
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 5.5,
+        pid: 4242,
+        start_ns: 100,
+        cause_key: 76001,
+        ..Default::default()
+    });
+    let recycled = eng.ingest(&MeshObservation {
+        ts_ns: t0.saturating_sub(5 * SECOND),
+        plane: Plane::Network,
+        tactic: Tactic::ExfilC2,
+        e_value: 1.6,
+        pid: 4242,
+        start_ns: 200,
+        cause_key: 76002,
+        ..Default::default()
+    });
+    assert!(recycled.response_level <= 1);
+}
+
+#[test]
+fn esys_non_lockout_shadow_mode_and_crossview_r5_freeze() {
+    let mut eng = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let t0 = 4000 * SECOND;
+    let _ = eng.ingest(&MeshObservation {
+        ts_ns: t0,
+        plane: Plane::Static,
+        tactic: Tactic::Execution,
+        e_value: 6.0,
+        pid: 1,
+        start_ns: 1,
+        lineage_id: 903,
+        benign_role: BenignRole::Esys,
+        cause_key: 93001,
+        ..Default::default()
+    });
+    let esys = eng.ingest(&MeshObservation {
+        ts_ns: t0 + SECOND,
+        plane: Plane::Memory,
+        tactic: Tactic::DefenseEvasion,
+        e_value: 8.0,
+        pid: 1,
+        start_ns: 1,
+        lineage_id: 903,
+        benign_role: BenignRole::Esys,
+        cause_key: 93002,
+        ..Default::default()
+    });
+    assert!(esys.response_level <= 2);
+
+    // Cross-view integrity hard invariant escalates to R5 and freezes all learners
+    let r5 = eng.ingest(&MeshObservation {
+        ts_ns: t0 + 2 * SECOND,
+        plane: Plane::Integrity,
+        tactic: Tactic::PrivEsc,
+        e_value: 15.0,
+        pid: 9999,
+        start_ns: 999,
+        lineage_id: 999,
+        hard_invariant: true,
+        cause_key: 99001,
+        ..Default::default()
+    });
+    assert_eq!(r5.response_level, 5);
+    assert!(r5.learning_frozen);
+    assert!(r5
+        .cues
+        .iter()
+        .any(|c| matches!(c.kind, CueKind::FreezeLearners)));
+}
+
+#[test]
+fn fuzz_nan_inf_skew_never_panics_and_is_deterministic() {
+    let mut e1 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let mut e2 = MeshEngine::new(MeshMode::Adaptive, MeshPower::Battery);
+    let vals = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -10.0, 0.0, 1e300, 4.2];
+    for i in 0..250usize {
+        let obs = MeshObservation {
+            ts_ns: if i % 3 == 0 { 0 } else if i % 5 == 0 { u64::MAX } else { (i as u64) * SECOND },
+            plane: Plane::ALL.get(i % PLANE_COUNT).copied().unwrap_or(Plane::Kernel),
+            tactic: Tactic::Execution,
+            e_value: vals.get(i % vals.len()).copied().unwrap_or(1.0),
+            pid: (i % 1024) as u32,
+            start_ns: (i % 17) as u64,
+            lineage_id: (i % 64) as u64,
+            cause_key: i as u64,
+            ..Default::default()
+        };
+        let d1 = e1.ingest(&obs);
+        let d2 = e2.ingest(&obs);
+        assert_eq!(d1.response_level, d2.response_level);
+        assert_eq!(d1.rule_id, d2.rule_id);
+    }
+}

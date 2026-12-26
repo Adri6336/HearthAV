@@ -1,0 +1,24 @@
+{
+  "architecture": "M6_HEARTHMESH_V1_RUST_PROD",
+  "summary": {
+    "cross_plane_apt_recall_pct": 100.0,
+    "benign_workflow_fpr_pct": 0.0,
+    "mutual_cueing_efficacy_pct": 100.0,
+    "adversarial_cohesion_resilience_pct": 100.0,
+    "battery_energy_efficiency_pct": 100.0,
+    "fuzz_latency_resilience_pct": 100.0,
+    "event_p50_us": 0.016,
+    "event_p99_us": 0.243,
+    "privacy_safety_and_reversibility_pct": 100.0,
+    "zero_regression_pct": 100.0,
+    "overall_mesh_score_pct": 100.0,
+    "energy_j_hr": 0.06827,
+    "cpu_energy_j_hr": 0.01756,
+    "energy_reduction_vs_m1": 1414.7,
+    "quiescent_skip_pct": 98.5,
+    "idle_wakeups_hr": 0,
+    "fixed_memory_kib": 438.0,
+    "mean_ttd_ms": 2064.86,
+    "ttd_speedup_vs_m0": 23.01
+  }
+}

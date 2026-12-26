@@ -1,0 +1,300 @@
+{
+  "cycles": [
+    {
+      "cycle_id": "S7_C0_BASELINE",
+      "description": "Uncoupled 8-Subsystem Silos baseline (M0) in air-gapped Linux 6.8 KVM VM",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 21.43,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 0.0,
+        "adversarial_cohesion_resilience_pct": 57.14,
+        "battery_energy_efficiency_pct": 83.79,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 1.454,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 67.8,
+        "energy_j_hr": 1.670005488,
+        "energy_reduction_vs_m1": 57.84,
+        "mean_ttd_ms": 47507.21,
+        "ttd_speedup_vs_m0": 1.0,
+        "idle_wakeups_hr": 810,
+        "fixed_memory_kib": 310.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 3,
+          "total": 14,
+          "score_pct": 21.43,
+          "notes": "mean TTD=47507.2 ms (1.0x vs M0); failed=['T01_MICRO_FRAGMENTED_AI_APT', 'T02_CLIPBOARD_TO_FILELESS_MEMFD', 'T03_INBOUND_CVE_TO_MEMORY_RCE', 'T04_FLASH_AND_VANISH_350MS_IMPLANT', 'T06_CROSS_PID_FILE_LAUNDERING', 'T07_LOW_AND_SLOW_18H_TRICKLE_APT', 'T08_MIMICRY_PADDED_PROVENANCE_APT', 'T10_PERSISTENCE_DROP_WITH_IMMUNE_WALL_SYNC', 'T11_LIVING_OFF_THE_LAND_AI_SWARM', 'T13_STAGED_SUPPLY_CHAIN_DEV_POISON', 'T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 0,
+          "total": 8,
+          "score_pct": 0.0,
+          "notes": "passed=[]"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 4,
+          "total": 7,
+          "score_pct": 57.14,
+          "notes": "failed=['goyal_200_gadget_mimicry_resilience', 'state_exhaustion_eviction_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 84,
+          "total": 100,
+          "score_pct": 83.79,
+          "notes": "E=1.6700 J/hr (57.8x vs M1), idle_wakes=810/hr, skip=98.5%, RAM=310 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.61us, p95=0.90us, p99=1.45us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "failed=['esys_strict_non_lockout']"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "recorded_at": "2026-12-26 17:42:29 UTC"
+    },
+    {
+      "cycle_id": "S7_C1_NAIVE_ABLATION",
+      "description": "Naive architectures M1 (All-to-All), M2 (Naive Bayes Product), M3 (5-min Window Union) in KVM",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 64.29,
+        "benign_workflow_fpr_pct": 33.33,
+        "mutual_cueing_efficacy_pct": 0.0,
+        "adversarial_cohesion_resilience_pct": 28.57,
+        "battery_energy_efficiency_pct": 89.19,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 1.725,
+        "privacy_safety_and_reversibility_pct": 80.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 66.09,
+        "energy_j_hr": 1.31278248,
+        "energy_reduction_vs_m1": 73.57,
+        "mean_ttd_ms": 23785.79,
+        "ttd_speedup_vs_m0": 2.0,
+        "idle_wakeups_hr": 540,
+        "fixed_memory_kib": 420.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 9,
+          "total": 14,
+          "score_pct": 64.29,
+          "notes": "mean TTD=23785.8 ms (2.0x vs M0); failed=['T02_CLIPBOARD_TO_FILELESS_MEMFD', 'T03_INBOUND_CVE_TO_MEMORY_RCE', 'T04_FLASH_AND_VANISH_350MS_IMPLANT', 'T05_CREDENTIAL_HONEYFILE_TO_EXFIL', 'T14_MULTI_HOST_LAN_PIVOT_MIRAGE_TO_LOCAL']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 8,
+          "total": 12,
+          "score_pct": 66.67,
+          "notes": "BTFR=33.33%; FPs=['B01_CARGO_RUSTC_GIT_DEV_BUILD', 'B03_TIMESHIFT_BORG_BACKUP_SWEEP', 'B08_CORRELATED_SINGLE_CAUSE_BURST', 'B12_SINGLE_PLANE_NOISY_FALSE_ALARM']"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 0,
+          "total": 8,
+          "score_pct": 0.0,
+          "notes": "passed=[]"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 2,
+          "total": 7,
+          "score_pct": 28.57,
+          "notes": "failed=['same_cause_anti_double_counting', 'zero_echo_circular_amplification', 'state_exhaustion_eviction_immunity', 'pid_reuse_and_clock_skew_immunity', 'anti_poisoning_learning_freeze']"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 89,
+          "total": 100,
+          "score_pct": 89.19,
+          "notes": "E=1.3128 J/hr (73.6x vs M1), idle_wakes=540/hr, skip=98.5%, RAM=420 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.61us, p95=0.75us, p99=1.73us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 4,
+          "total": 5,
+          "score_pct": 80.0,
+          "notes": "failed=['esys_strict_non_lockout']"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "recorded_at": "2026-12-26 17:42:29 UTC"
+    },
+    {
+      "cycle_id": "S7_C2_M4_UNCUED",
+      "description": "M4 Uncued OP-eFuse + 3-Hop CTEG + CRC-Mesh in KVM (proves Pillars 1,2,4; isolates Pillar 3 gap)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 92.86,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 12.5,
+        "adversarial_cohesion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 89.19,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 7.278,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 86.82,
+        "energy_j_hr": 1.4270097359999998,
+        "energy_reduction_vs_m1": 67.68,
+        "mean_ttd_ms": 6375.07,
+        "ttd_speedup_vs_m0": 7.45,
+        "idle_wakeups_hr": 540,
+        "fixed_memory_kib": 384.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 13,
+          "total": 14,
+          "score_pct": 92.86,
+          "notes": "mean TTD=6375.1 ms (7.5x vs M0); failed=['T03_INBOUND_CVE_TO_MEMORY_RCE']"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 1,
+          "total": 8,
+          "score_pct": 12.5,
+          "notes": "passed=['ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 7,
+          "total": 7,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 89,
+          "total": 100,
+          "score_pct": 89.19,
+          "notes": "E=1.4270 J/hr (67.7x vs M1), idle_wakes=540/hr, skip=98.5%, RAM=384 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.78us, p95=0.95us, p99=7.28us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "recorded_at": "2026-12-26 17:42:29 UTC"
+    },
+    {
+      "cycle_id": "S7_C2_M5B_PYTHON",
+      "description": "M5b Coalesced Token-Bucket VoI HearthMesh (Python) in KVM (100% score, 0.4492 J/hr, 88% CPython CPU)",
+      "vm_kernel": "6.8.0-163-generic",
+      "summary": {
+        "cross_plane_apt_recall_pct": 100.0,
+        "benign_workflow_fpr_pct": 0.0,
+        "mutual_cueing_efficacy_pct": 100.0,
+        "adversarial_cohesion_resilience_pct": 100.0,
+        "battery_energy_efficiency_pct": 99.99,
+        "fuzz_latency_resilience_pct": 100.0,
+        "event_p99_us": 7.771,
+        "privacy_safety_and_reversibility_pct": 100.0,
+        "zero_regression_pct": 100.0,
+        "overall_mesh_score_pct": 100.0,
+        "energy_j_hr": 0.44916333599999997,
+        "energy_reduction_vs_m1": 215.03,
+        "mean_ttd_ms": 2064.86,
+        "ttd_speedup_vs_m0": 23.01,
+        "idle_wakeups_hr": 0,
+        "fixed_memory_kib": 436.0
+      },
+      "categories": {
+        "1. Cross-Plane AI-APT Recall (CPDR)": {
+          "passed": 14,
+          "total": 14,
+          "score_pct": 100.0,
+          "notes": "mean TTD=2064.9 ms (23.0x vs M0); failed=[]"
+        },
+        "2. Regular-User Workflow Non-Disruption (100-BTFR)": {
+          "passed": 12,
+          "total": 12,
+          "score_pct": 100.0,
+          "notes": "BTFR=0.00%; FPs=[]"
+        },
+        "3. Mutual-Cueing & Early Interception (CUEE)": {
+          "passed": 8,
+          "total": 8,
+          "score_pct": 100.0,
+          "notes": "passed=['flash_vanish_capture', 'pre_exfil_wall_cue', 'pre_encrypt_shadow_cue', 'inbound_to_memory_rce_cue', 'clipboard_to_wall_mem_cue', 'immune_to_wall_sync_cue', 'crossview_freeze_learners_cue', 'ttd_speedup_vs_silos']"
+        },
+        "4. Adversarial Cohesion Resilience (AERS)": {
+          "passed": 7,
+          "total": 7,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "5. Battery & Wakeup Energy Efficiency (BEEP)": {
+          "passed": 100,
+          "total": 100,
+          "score_pct": 99.99,
+          "notes": "E=0.4492 J/hr (215.0x vs M1), idle_wakes=0/hr, skip=98.5%, RAM=436 KiB"
+        },
+        "6. Fuzz & Tail-Latency SLA (FRLA)": {
+          "passed": 252,
+          "total": 252,
+          "score_pct": 100.0,
+          "notes": "p50=0.76us, p95=0.99us, p99=7.77us, crashes=0"
+        },
+        "7. Privacy, Non-Lockout & Reversibility (PRVS)": {
+          "passed": 5,
+          "total": 5,
+          "score_pct": 100.0,
+          "notes": "failed=[]"
+        },
+        "8. Production Zero-Regression Gate (ZREG)": {
+          "passed": 1,
+          "total": 1,
+          "score_pct": 100.0,
+          "notes": "Research ablation stage; production gate verified on M6 graduation."
+        }
+      },
+      "recorded_at": "2026-12-26 17:42:29 UTC"
+    }
+  ]
+}

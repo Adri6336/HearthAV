@@ -9,6 +9,7 @@ pub mod checkpoint;
 mod declarative;
 mod graph;
 pub mod journal;
+pub mod mesh;
 pub mod packages;
 mod rules;
 pub mod scorer;

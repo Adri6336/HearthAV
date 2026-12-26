@@ -24,12 +24,12 @@ When orienting in this repository, follow this strict authority order:
 | Metric | Measured Value |
 | :--- | :--- |
 | Classified Subsystems | **10** (0 unclassified files) |
-| Root Python Modules (non-test / test) | **146** (119,230 LOC) / **129** test suites |
-| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (121,471 LOC across 194 `.rs` files) |
+| Root Python Modules (non-test / test) | **148** (120,308 LOC) / **130** test suites |
+| Rust Workspace (`HearthAV/core`) | **18** crates + **6** binaries (123,515 LOC across 198 `.rs` files) |
 | Systemd Units / Privileged-Cap Units | **27** total / **12** holding Linux capabilities |
 | eBPF Kernel Hooks / C `_Static_assert` Contracts | **107** `SEC(...)` hooks / **35** ABI static asserts |
 | Python `ctypes` FFI Bridges | **15** modules |
-| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **146/146** (100%) / **33.1%** / **46.0%** |
+| Docstring Coverage (Py Mod / Py Pub Fn / Rust Pub) | **148/148** (100%) / **33.4%** / **48.2%** |
 
 ## 3. Subsystem Context Graph
 
@@ -48,7 +48,7 @@ flowchart LR
     audit_policy_integrity -->|1 py imports| bash_inspector
     audit_policy_integrity -->|3 py imports| desktop_ux
     audit_policy_integrity -->|1 py imports| hearth_immune
-    audit_policy_integrity -->|4 py imports| monitoring_response
+    audit_policy_integrity -->|5 py imports| monitoring_response
     audit_policy_integrity -->|9 py imports| scanning_engines
     audit_policy_integrity -->|2 py imports| unified_core_bpf
     bash_inspector -->|5 py imports| audit_policy_integrity
@@ -115,6 +115,7 @@ Production code in `HearthAV/` must remain self-contained. Any reference to top-
 | Source | Research Target | Status | Justification |
 | :--- | :--- | :--- | :--- |
 | `HearthAV/tests/offline_rescue/test_crossview_snap.py` | `research/old/offline_boot/blue` | `allowlisted` | Unit test validates live-to-offline snapshot compatibility against the reference reader. |
+| `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthmesh_v1` | `allowlisted` | Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v3` | `allowlisted` | Reusable KVM VM lab packs Session 1 HearthShell v3 regression corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthshell_v4` | `allowlisted` | Reusable KVM VM lab packs Session 2 HearthShell v4 moved-goalpost defense corpus into ephemeral read-only guest workspaces. |
 | `HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py` | `research/hearthwall_v2` | `allowlisted` | Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces. |
@@ -133,17 +134,17 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 - **Privilege-tier alignment:** Any systemd unit holding Linux capabilities (`PRIVILEGED_CAPS`) must belong to a `privileged-kernel` subsystem.
 - **Shipment closure:** Every shipped Python module's imports are statically verified across `desktop`, `portable`, `setup`, `offline`, and `rescue` editions.
 - **Modularity & size ratchets (`size_budgets` in [`subsystems.json`](../subsystems.json)):**
-  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,997` LOC)
+  - Python runtime modules: `<= 2,000` LOC (**0** over budget; largest: `1,998` LOC)
   - Python functions/methods: `< 300` LOC (**6** grandfathered legacy caps; strictly non-growing ratchet)
   - Rust workspace `.rs` files: `<= 2,500` LOC (**0** over budget; largest: `2,431` LOC)
-  - Python module docstrings: **100% required** (`146/146`)
+  - Python module docstrings: **100% required** (`148/148`)
 
 ### Largest Python Modules & Grandfathered Functions (>= 300 LOC)
 
 | Module | LOC | Subsystem | Longest Functions (>= 300 LOC) |
 | :--- | :---: | :--- | :--- |
+| [`monitor.py`](../../src/monitoring/monitor.py) | **1,998** | `monitoring_response` | — |
 | [`setup_desktop.py`](../../src/setup/setup_desktop.py) | **1,997** | `desktop_ux` | — |
-| [`monitor.py`](../../src/monitoring/monitor.py) | **1,993** | `monitoring_response` | — |
 | [`guard.py`](../../src/audit_policy/guard.py) | **1,971** | `audit_policy_integrity` | — |
 | [`hearthshell_translate_commands.py`](../../src/hearthshell/hearthshell_translate_commands.py) | **1,962** | `bash_inspector` | — |
 | [`scanner.py`](../../src/scanning/scanner.py) | **1,920** | `scanning_engines` | — |
@@ -164,7 +165,7 @@ Static drift gates in [`python_graph.py`](../../tools/python_graph.py) and [`gen
 | [`crates/hearth-netlink/src/tests.rs`](../../core/crates/hearth-netlink/src/tests.rs) | **2,152** | `hearth-netlink` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/lib.rs`](../../core/crates/hearth-probe/src/lib.rs) | **2,004** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-probe/src/stage1/codecs_xor.rs`](../../core/crates/hearth-probe/src/stage1/codecs_xor.rs) | **1,868** | `hearth-probe` | `scanning_engines` |
-| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **1,822** | `hearthd` | `unified_core_bpf` |
+| [`bins/hearthd/src/service.rs`](../../core/bins/hearthd/src/service.rs) | **1,852** | `hearthd` | `unified_core_bpf` |
 | [`crates/hearth-probe/src/stage2/rules.rs`](../../core/crates/hearth-probe/src/stage2/rules.rs) | **1,818** | `hearth-probe` | `scanning_engines` |
 | [`crates/hearth-crossview/src/persistence/auditors.rs`](../../core/crates/hearth-crossview/src/persistence/auditors.rs) | **1,748** | `hearth-crossview` | `offline_boot_rescue` |
 

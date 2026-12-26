@@ -10,6 +10,7 @@ import time
 
 from correlation import SUMMARIES
 from firewall_adaptive import INBOUND_RULE_CATALOG as _WALL_INBOUND_RULES
+from hearth_mesh_rules import MESH_RULE_CATALOG as _MESH_RULES
 
 SHIELD = {
     "shield.blocked": "Direct execution from Downloads denied by kernel policy",
@@ -273,6 +274,7 @@ UNIFIED = {
     "coverage.unified_history": "Some protection events are over a minute old. Ask an administrator to review the service history.",
 }
 UNIFIED.update({rule: meta["summary"] for rule, meta in _WALL_INBOUND_RULES.items()})
+UNIFIED.update({rule: meta["summary"] for rule, meta in _MESH_RULES.items()})
 PROFILES = ("off", "balanced", "public", "server", "lockdown", "strict", "shadow")
 MODES = ("lsm", "cgroup", "firewall", "safe")
 

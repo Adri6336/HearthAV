@@ -1244,6 +1244,7 @@ pub(super) fn run() -> Result<()> {
     let mut ledger_limiter = LedgerLimiter::new();
     let mut behavior = BehaviorTracker::default();
     let mut pipeline = Pipeline::default();
+    let mut mesh = hearth_fusion::mesh::MeshEngine::default();
     let _ = pipeline.load_packages(Path::new("/etc/hearthd/package.index"));
     let mut analysis = analysis::Analysis::load(&mut pipeline, &ids, state, &mut host)?;
     let mut checkpoint = Instant::now();
@@ -1398,6 +1399,16 @@ pub(super) fn run() -> Result<()> {
                 );
                 if repeat.is_some_and(|count| count > 0) {
                     let _ = host.notice("coverage.cross_view");
+                    let _ = mesh.ingest(&hearth_fusion::mesh::MeshObservation {
+                        ts_ns: now(),
+                        plane: hearth_fusion::mesh::Plane::Integrity,
+                        tactic: hearth_fusion::mesh::Tactic::DefenseEvasion,
+                        e_value: 15.0,
+                        hard_invariant: true,
+                        telemetry_loss: true,
+                        ..Default::default()
+                    });
+                    pipeline.suspend_learning();
                 }
             }
             verify = Instant::now()
@@ -1531,6 +1542,25 @@ pub(super) fn run() -> Result<()> {
             for c in cards {
                 if c.rule == "sensor.telemetry_loss" {
                     host.mark_degraded();
+                }
+                let mesh_verdict = mesh.ingest_fusion_card(&c);
+                if mesh_verdict.learning_frozen {
+                    pipeline.suspend_learning();
+                }
+                if mesh_verdict.response_level >= 3 && host.clients.contains_key(&c.uid) {
+                    dirty |= host.record_ledger_limited(
+                        &mut ledger_limiter,
+                        c.uid,
+                        mesh_verdict.rule_id,
+                        json!({
+                            "uid": c.uid,
+                            "pid": c.pid,
+                            "lineage": c.lineage,
+                            "level": mesh_verdict.response_level,
+                            "planes_mask": mesh_verdict.active_planes_mask,
+                            "tactics": mesh_verdict.tactic_count
+                        }),
+                    );
                 }
                 let app_rule = host
                     .plane

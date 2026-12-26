@@ -1,0 +1,129 @@
+{
+  "program": "HearthMesh v1 (Session 7) \u2014 Cross-Subsystem Cohesion, Causal Orthogonal e-Fusion & VoI Active Sensing against AI APTs",
+  "branch": "research/hearthmesh-v1",
+  "started_at": "2026-12-26 17:34:54 UTC",
+  "updated_at": "2026-12-26 17:42:29 UTC",
+  "status": "RUNNING",
+  "current_phase": "Phase 3 \u00b7 Graduating HearthMesh v1 (M6 / H8) to Zero-Unsafe Rust (hearth-fusion::mesh + hearthd) & Flat Python (hearth_mesh + monitor/immune/shell)",
+  "vm_lab": {
+    "status": "READY",
+    "isolation": "Hardware KVM (hearthav-kvm-testvm:v1, Linux 6.8.0-163-generic, Landlock v4, -nic none) + Offline Rust/eBPF Lab (hearthav-lab:phase3)",
+    "kernel": "6.8.0-163-generic",
+    "runs_completed": 5,
+    "last_run_at": "2026-12-26 17:42:29 UTC"
+  },
+  "kpis": {
+    "baseline": {
+      "cross_plane_apt_recall_pct": 21.43,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 0.0,
+      "adversarial_cohesion_resilience_pct": 57.14,
+      "battery_energy_efficiency_pct": 83.79,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p99_us": 1.454,
+      "privacy_safety_and_reversibility_pct": 80.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 67.8,
+      "energy_j_hr": 1.670005488,
+      "energy_reduction_vs_m1": 57.84,
+      "mean_ttd_ms": 47507.21,
+      "ttd_speedup_vs_m0": 1.0,
+      "idle_wakeups_hr": 810,
+      "fixed_memory_kib": 310.0
+    },
+    "current": {
+      "cross_plane_apt_recall_pct": 100.0,
+      "benign_workflow_fpr_pct": 0.0,
+      "mutual_cueing_efficacy_pct": 100.0,
+      "adversarial_cohesion_resilience_pct": 100.0,
+      "battery_energy_efficiency_pct": 99.99,
+      "fuzz_latency_resilience_pct": 100.0,
+      "event_p99_us": 7.771,
+      "privacy_safety_and_reversibility_pct": 100.0,
+      "zero_regression_pct": 100.0,
+      "overall_mesh_score_pct": 100.0,
+      "energy_j_hr": 0.44916333599999997,
+      "energy_reduction_vs_m1": 215.03,
+      "mean_ttd_ms": 2064.86,
+      "ttd_speedup_vs_m0": 23.01,
+      "idle_wakeups_hr": 0,
+      "fixed_memory_kib": 436.0
+    }
+  },
+  "agents": [
+    {
+      "name": "Coordinator (Principal Investigator)",
+      "branch": "research/hearthmesh-v1",
+      "status": "ACTIVE",
+      "focus": "Session 7 orchestration, 26-citation peer-reviewed synthesis, falsifiable hypotheses, KVM/Rust verification & graduation"
+    },
+    {
+      "name": "Cross-Plane Corpus & Energy Scientist",
+      "branch": "research/hearthmesh-v1",
+      "status": "DONE",
+      "focus": "14 AI-APT kill-chains + 12 regular-user benign twins + 1-hour laptop energy model & S7-C0 KVM baseline"
+    },
+    {
+      "name": "Cohesion & VoI Sensing Architect",
+      "branch": "research/hearthmesh-v1",
+      "status": "DONE",
+      "focus": "Controlled ablation M0..M5 (Uncoupled Silos, Naive All-to-All, Naive Bayes Product, Static Union, Uncued OP-eFuse, VoI-Cued HearthMesh)"
+    },
+    {
+      "name": "Rust Core & Python Mesh Engineer",
+      "branch": "research/hearthmesh-v1",
+      "status": "ACTIVE",
+      "focus": "Zero-unsafe Rust hearth-fusion::mesh + hearthd wiring, flat Python hearth_mesh_rules/hearth_mesh + monitor/immune/shell bridge"
+    },
+    {
+      "name": "Independent Red-Team Reviewer (Read-Only)",
+      "branch": "research/hm1/redteam",
+      "status": "PENDING",
+      "focus": "Law 4 & Law 5 SHA-256 disjoint mimicry, echo-loop amplification, PID-laundering, cue-storm battery DoS & benign-twin wargame"
+    },
+    {
+      "name": "Blue-Team Hardening Engineer",
+      "branch": "research/hearthmesh-v1",
+      "status": "PENDING",
+      "focus": "Root-cause remediation of Red-Team findings & Law 5 unseen generalization sign-off"
+    }
+  ],
+  "git": {
+    "current_branch": "research/hearthmesh-v1",
+    "base_branch": "main",
+    "research_branches": [
+      {
+        "name": "research/hearthmesh-v1",
+        "sha": "0dae494",
+        "when": "17 minutes ago",
+        "subject": "fix(wall,immune): close audit gaps in HearthWall v2 and HearthImmune ML v2"
+      },
+      {
+        "name": "research/hearthwall-v2",
+        "sha": "306186e",
+        "when": "84 minutes ago",
+        "subject": "feat(hearthwall-v2): wire InboundSentinel into hearthd/core_alerts and update README"
+      },
+      {
+        "name": "research/memory-inspector-v1",
+        "sha": "631c343",
+        "when": "3 hours ago",
+        "subject": "docs(readme): document HearthMem v1 battery-optimized live memory inspector & paper"
+      },
+      {
+        "name": "research/immune-ml-v2",
+        "sha": "ae2a431",
+        "when": "12 hours ago",
+        "subject": "docs(readme): document HearthImmune ML v2 battery-efficient liquid sentinel & paper"
+      },
+      {
+        "name": "research/scanner-v5",
+        "sha": "a5186bf",
+        "when": "18 hours ago",
+        "subject": "docs(readme): bump Desktop to 4.1.0~rc2~dev6.4.5, document Custom Scanner v5 & refresh live GTK 3 screenshots"
+      }
+    ],
+    "commits_ahead_of_main": 0,
+    "recent_commits": []
+  }
+}

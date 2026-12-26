@@ -159,6 +159,11 @@
       "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
       "target": "research/hearthwall_v2",
       "reason": "Reusable KVM VM lab packs Session 6 HearthWall v2 adaptive deceptive stateful firewall corpus & benchmarks into ephemeral read-only guest workspaces."
+    },
+    {
+      "source": "HearthAV/tests/vm/hearthshell_vm_lab/vm_runner.py",
+      "target": "research/hearthmesh_v1",
+      "reason": "Reusable KVM VM lab packs Session 7 HearthMesh v1 cross-subsystem cohesion, causal e-fusion & VoI cueing corpus & benchmarks into ephemeral read-only guest workspaces."
     }
   ],
   "subsystems": [
@@ -254,6 +259,8 @@
         "deception_attribution",
         "deception_decoys",
         "deception_evidence",
+        "hearth_mesh",
+        "hearth_mesh_rules",
         "intake",
         "intake_policy",
         "mem_inspector",
